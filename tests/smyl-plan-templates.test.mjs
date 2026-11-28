@@ -45,8 +45,8 @@ test('el plan ofrece planes tipo, orden y etapas con subtotal sin tocar el docum
   for (const f of ['smyl-plan-templates.js', 'smyl-clinic.js', 'smyl-clinic.css', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
-  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=2[\s\S]{0,80}smyl-clinic\.js\?v=36/);
-  assert.match(read('sw.js'), /smyl-plan-templates\.js\?v=2/);
+  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=3[\s\S]{0,200}smyl-clinic\.js\?v=37/);
+  assert.match(read('sw.js'), /smyl-plan-templates\.js\?v=3/);
 });
 
 test('summarize da el total con el precio vigente, avisa lo que falta y lo que depende de las piezas', () => {
@@ -81,7 +81,7 @@ test('rank pone primero los planes completos, luego los más completos y conserv
 
 test('el panel Plan tipo muestra estado y total, se centra y no depende de un salto a otra pantalla', () => {
   const clinic = read('smyl-clinic.js'), css = read('smyl-clinic.css'), proposals = read('smyl-proposals.css');
-  assert.match(clinic, /SmylPlanTemplates\.rank\(SmylPlanTemplates\.TEMPLATES\.map/);
+  assert.match(clinic, /SmylPlanTemplates\.rank\(templates\.map/);
   assert.match(clinic, /'Total aprox\. '/);
   assert.match(clinic, /'Agregar ' \+ sum\.ready \+ ' de ' \+ sum\.count/, 'el botón dice cuántos servicios agrega');
   assert.match(clinic, /firstAdd\.autofocus = true/);
@@ -89,5 +89,5 @@ test('el panel Plan tipo muestra estado y total, se centra y no depende de un sa
   assert.match(css, /\.proposal-service-dialog\.clinic-template-dialog form\{grid-template-rows:auto minmax\(0,1fr\) auto\}/, 'encabezado y pie fijos; la lista se desplaza');
   assert.match(proposals, /\.proposal-service-dialog\{margin:auto;/, 'sin margin:auto la regla global *{margin:0} deja el diálogo en la esquina');
   for (const f of ['smyl-clinic.js', 'smyl-clinic.css', 'smyl-proposals.css', 'smyl-plan-templates.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f + ' móvil igual');
-  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=2/);
+  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=3/);
 });

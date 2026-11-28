@@ -9,18 +9,18 @@ const schedule = readFileSync(new URL('../smyl-schedule.js', import.meta.url), '
 const clinic = readFileSync(new URL('../smyl-clinic.js', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../supabase/migrations/20261013040000_smyl_professional_permissions_v1.sql', import.meta.url), 'utf8');
 
-test('Servicios y tarifas es una función visible del negocio', () => {
+test('Servicios y planes es una función visible del negocio', () => {
   assert.match(nav, /var BUSINESS = \[/);
-  assert.match(nav, /\['Servicios y tarifas', 'precios'/);
+  assert.match(nav, /\['Servicios y planes', 'precios'/);
   assert.doesNotMatch(nav, /Precios de la clínica/);
   assert.match(command, /label:'Negocio'/);
-  assert.match(command, /Servicios y tarifas/);
-  assert.match(catalog, /<h1>Servicios y tarifas<\/h1>/);
+  assert.match(command, /Servicios y planes/);
+  assert.match(catalog, /<h1>Servicios y planes<\/h1>/);
   assert.match(catalog, /Precios y claves que usan Agenda, cotizaciones y Finanzas/);
 });
 
 test('Agenda consulta el catálogo y ya no desactiva servicios', () => {
-  assert.match(schedule, /Abrir Servicios y tarifas/);
+  assert.match(schedule, /Abrir Servicios y planes/);
   assert.match(schedule, /administran en un solo catálogo/);
   assert.doesNotMatch(schedule, /data-service-off/);
   assert.match(schedule, /if\(!h\)return/);

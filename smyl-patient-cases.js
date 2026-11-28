@@ -333,7 +333,7 @@
             }, 'pc-secondary');
             box.append(charge);
           } else if (info.can_charge) {
-            box.append(node('small','pc-billing-hint','Para cobrarla, ponle precio a «Simulación de diseño de sonrisa» en Servicios y tarifas.'));
+            box.append(node('small','pc-billing-hint','Para cobrarla, ponle precio a «Simulación de diseño de sonrisa» en Servicios y planes.'));
           } else box.hidden = true;
         });
       }
