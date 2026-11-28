@@ -13,10 +13,10 @@ test('Servicios y planes es una función visible del negocio', () => {
   assert.match(nav, /var BUSINESS = \[/);
   assert.match(nav, /\['Servicios y planes', 'precios'/);
   assert.doesNotMatch(nav, /Precios de la clínica/);
-  assert.match(command, /label:'Negocio'/);
+  assert.match(command, /label:'Mi clínica'/);
   assert.match(command, /Servicios y planes/);
   assert.match(catalog, /<h1>Servicios y planes<\/h1>/);
-  assert.match(catalog, /Precios y claves que usan Agenda, cotizaciones y Finanzas/);
+  assert.match(catalog, /Precios, claves y planes tipo que usan Agenda, cotizaciones y Cobros y caja/);
 });
 
 test('Agenda consulta el catálogo y ya no desactiva servicios', () => {
