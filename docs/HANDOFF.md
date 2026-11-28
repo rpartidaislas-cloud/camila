@@ -1,3 +1,15 @@
+## 2026-11-28 — Claude — Evidencia clínica, etapa 1: agregar en una sola pantalla
+
+- Solicitud de Ricardo: simplificar cómo se sube y se archiva evidencia (rayos X, fotografías, documentos) para trabajarla desde el Diagnóstico. Etapa 1 aprobada por él; las etapas 2 y 3 no se tocaron (sin migraciones, sin mover datos).
+- **Antes:** el asistente de «Agregar evidencia» eran dos pasos con ~12–13 clics; una radiografía pasaba además por el editor y pedía un segundo «Guardar radiografía».
+- **Ahora** (`smyl-evidence-center.js` v13 / `.css` v9, `smyl-evidence-center-integration.js` v13, `smyl-patient-360.js` v45): una sola pantalla con tipo (Radiografía · Fotografías · Documento), varios archivos a la vez con su vista y su tipo, categoría (chips) y fecha, y un solo botón de guardar (~3 clics). La fecha de una radiografía es opcional y nunca se pide pieza antes de la valoración profesional.
+- Fotos y documentos se guardan directo (`SmylPatientFiles.saveFile`, nuevo, mismo bucket y mismas reglas de rol); la radiografía se guarda sola cuando el editor la prepara (`intake.autoSaved`; si el clic automático no aplica queda el botón manual). La IA nunca corre sola al subir; nada se marca firmado.
+- Categorías: se siembran las 8 sugeridas sin forzarlas, se recuerda la última elegida y se pueden **ocultar** («Ocultar categorías»). Estados unificados en tarjetas: Sin revisar / En revisión / Revisada, y «Archivado» para lo no revisable. Corregidos tres errores: «Iniciar revisión» de una radiografía heredada solo abría el archivo, una foto revisada salía «Borrador» y aparecía «Interpretación firmada» sin firma.
+- El botón «Agregar documento» del expediente 360 abre esta misma pantalla (con el diálogo anterior como respaldo si el centro no está montado).
+- Detalle técnico: el formulario usa la clase `sec-quickadd` (la clase `sec-quick` ya la usaba el botón de acceso rápido y rompía el diseño). `app.html`, `sw.js` (`evidencia-agregar-una-pantalla-v1`) y copias idénticas en `mobile/www/`.
+- Pruebas: nueva `smyl-evidence-quick-add-v1.test.mjs` (mutaciones comprobadas); se actualizaron las del asistente anterior (`smyl-evidence-center-v1`, `-integration-v1`, `-release-v1`, `-single-intake-v1`, `-review-simplification-v1`, `-radiograph-location-contract`, `smyl-radiograph-intake-*` y la maqueta de navegador) y los pines de `smyl-patient-360.js`. Suite completa: sin fallos nuevos frente a la base.
+- No incluido (etapas siguientes): unificar los cuatro almacenes de evidencia, una sola lista con migración de datos, y retirar el código muerto del asistente anterior (TYPE_ILLUSTRATIONS, TYPE_DESCRIPTIONS, TYPE_VISUALS y helpers).
+
 ## 2026-11-28 — Claude — Diagnóstico en 2 pasos, con impresión diagnóstica
 
 - Solicitud de Ricardo: el paso «Conclusión» sobraba (duplicaba «Revisión profesional») y debía terminar en una conclusión de verdad: la **impresión diagnóstica**.
