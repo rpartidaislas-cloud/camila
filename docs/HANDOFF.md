@@ -1,3 +1,16 @@
+## 2026-11-28 — Claude — Consulta · Fase 0: la escritura clínica se valida en el servidor
+
+- Contexto: revisión crítica de «Consulta» (informe en el chat de Ricardo). Fase 0 = cerrar los huecos donde el servidor aceptaba lo que solo el navegador validaba. **No agrega pantallas ni entidades nuevas.**
+- **Migración `20261205100000_smyl_consulta_write_guards.sql`** (se aplica a mano en el SQL Editor; no modifica datos ni columnas, solo funciones y un trigger):
+  - `smyl_procedure_block_issue/valid(jsonb)`: contrato del bloque `procedure` (pieza FDI/zona, sitio confirmado, alergias, tipo, presión, cartuchos 1–12, dosis, peso, sobre-máximo marcado). Nunca lanza.
+  - Trigger `smyl_note_procedure_guard` en `smyl_clinical_notes`: al **crear** valida el bloque y que el consentimiento sea del mismo paciente y no esté revocado; en **borrador** el bloque `procedure`/`orthodontics` no se reescribe (si una pantalla en caché lo omite se restaura; no se pueden agregar bloques a notas normales); al **firmar** revisa que el consentimiento siga vigente y que `execution_id` apunte a esta nota. No muta el documento al firmar (el hash firmado no cambia).
+  - Rigor por versión: `v>=3` exige `confirmed_tooth` igual a la pieza y, en cirugía, `informed_consent_id`; `v2` (pantallas en caché) se acepta con lo básico.
+  - `smyl_add_clinical_note_addendum`: ahora exige alcance clínico sobre el paciente. `smyl_treatment_progress`: los importes solo con `finance.read` **y** alcance financiero del paciente; devuelve `basis: 'appointments'`. `smyl_compliance_overview`: `verified_procedures` cuenta bloques que pasan el validador, no solo la existencia de la llave.
+- **Cliente** (`smyl-procedure-safety.js` v5): bloque `v:3` con `confirmed_tooth` e `informed_consent_id`; cambiar la pieza desmarca «sitio confirmado»; el peso de signos vitales solo vale si tiene ≤180 días. `smyl-treatments.js` v7: el avance dice «citas completadas» (es un hecho de agenda, no clínico). `sw.js` `-consulta-escritura-v1`, `app.html` y copias en `mobile/www/`.
+- Pruebas: `tests/smyl-consulta-write-guards-pglite.test.mjs` (PGlite, 4 pruebas), `smyl-procedure-safety.test.mjs` actualizado; sentinela en `scripts/migration-sentinels.mjs`.
+- **Antes de aplicar en producción:** correr las 5 consultas de solo lectura del informe para saber cuántas notas/borradores existentes incumplirían el contrato (el trigger solo actúa sobre escrituras nuevas; lo ya guardado no cambia).
+- Siguiente (Fase 1, no iniciada): libro de realizaciones `smyl_procedure_performances` para reemplazar `basis: 'appointments'`.
+
 ## 2026-11-28 — Claude — Diagnóstico en 2 pasos, con impresión diagnóstica
 
 - Solicitud de Ricardo: el paso «Conclusión» sobraba (duplicaba «Revisión profesional») y debía terminar en una conclusión de verdad: la **impresión diagnóstica**.

@@ -21,6 +21,6 @@ test('el procedimiento deja ligar la cita a su concepto cotizado con las mismas 
 test('web, PWA y móvil publican la misma versión', () => {
   for (const f of ['smyl-procedure-safety.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'app.html', 'sw.js'])
     assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-procedure-safety\.js\?v=4/);
+  assert.match(read('app.html'), /smyl-procedure-safety\.js\?v=5/);
   assert.match(read('sw.js'), /procedimiento-cotizacion-v1/);
 });

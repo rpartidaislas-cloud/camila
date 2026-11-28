@@ -31,6 +31,6 @@ test('la etapa En tratamiento muestra el avance y el cierre avisa lo pendiente s
 test('web, PWA y móvil publican la misma versión', () => {
   for (const f of ['smyl-treatments.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js'])
     assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-treatments\.js\?v=6/);
+  assert.match(read('app.html'), /smyl-treatments\.js\?v=7/);
   assert.match(read('sw.js'), /avance-tratamiento-v1/);
 });
