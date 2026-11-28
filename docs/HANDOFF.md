@@ -1,3 +1,11 @@
+## 2026-11-28 — Claude — «Saldo: No disponible» en el Resumen del paciente y en el chat
+
+- Síntoma: en el expediente (Resumen) y en la tarjeta «Cuenta del paciente» del chat, el saldo salía «No disponible · No se pudo consultar la cuenta». Prueba en la consola del navegador de Ricardo: `smyl_finance_payment_allocations` y `smyl_finance_refund_allocations` respondían 42703 «column … id does not exist».
+- Causa: esas dos tablas se identifican por (tenant, pago/devolución, cargo) y **no tienen columna `id`** (migración `20261012330000_smyl_finance.sql`), pero `accountSummary` en `smyl-finance.js` les pedía `id` en tres consultas. Solo fallaba con pacientes que ya tienen cargos o pagos (con cero movimientos no se consultan las asignaciones), por eso parecía intermitente. Cualquier error de esa función muestra «No disponible», y el código no guardaba cuál falló.
+- Arreglo (`smyl-finance.js` v96): se piden solo `charge_id,payment_id,amount` / `charge_id,amount` y las asignaciones que llegan por pago y por cargo se deduplican por `payment_id:charge_id` en vez del `id` inexistente. Sin migración ni cambios de datos.
+- Prueba nueva en `tests/cobros-chat-link.test.mjs`: lee las columnas reales de las dos tablas en la migración y exige que toda consulta de `smyl-finance.js` (web y móvil) pida solo columnas existentes; falla con la versión anterior. `sw.js` (`saldo-asignaciones-v1`) y copias en `mobile/www/`.
+- Pendiente (no tocado): que la tarjeta registre en consola qué consulta falló y ofrezca «Reintentar», para que el próximo fallo no sea mudo.
+
 ## 2026-11-28 — Claude — Expediente: de 6 a 4 pestañas
 
 - Solicitud de Ricardo: quitar las pestañas «Diseño de sonrisa» e «Imágenes y estudios» del expediente. Decisión suya: mover su contenido a otras pestañas, no esconderlo.
