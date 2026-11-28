@@ -996,9 +996,9 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-messaging.css?v=1">
 <script defer src="smyl-messaging.js?v=1"></script>
 <link rel="stylesheet" href="smyl-service-catalog.css?v=6">
-<link rel="stylesheet" href="smyl-service-catalog-stage1.css?v=7">
+<link rel="stylesheet" href="smyl-service-catalog-stage1.css?v=8">
 <script defer src="smyl-service-catalog-model.js?v=4"></script>
-<script defer src="smyl-service-catalog.js?v=22"></script>
+<script defer src="smyl-service-catalog.js?v=23"></script>
 <link rel="stylesheet" href="smyl-inventory.css?v=16">
 <script defer src="smyl-inventory-routing.js?v=2"></script>
 <script defer src="smyl-inventory-procurement.js?v=3"></script>
@@ -1075,13 +1075,14 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-navigation.js?v=37"></script>
 <link rel="stylesheet" href="smyl-command-menu.css?v=3">
 <script defer src="smyl-command-menu.js?v=6"></script>
-<link rel="stylesheet" href="smyl-clinic.css?v=19">
+<link rel="stylesheet" href="smyl-clinic.css?v=20">
 <script defer src="smyl-clinical-model.js?v=3"></script>
 <script defer src="smyl-treatment-plan-model.js?v=1"></script>
 <script defer src="smyl-treatment-plan-client.js?v=2"></script>
 <script defer src="smyl-plan-suggestions.js?v=1"></script>
-<script defer src="smyl-plan-templates.js?v=2"></script>
-<script defer src="smyl-clinic.js?v=36"></script>
+<script defer src="smyl-plan-templates.js?v=3"></script>
+<script defer src="smyl-plan-catalog.js?v=1"></script>
+<script defer src="smyl-clinic.js?v=37"></script>
 <link rel="stylesheet" href="smyl-patient-360.css?v=26">
 <link rel="stylesheet" href="smyl-patient-privacy-panel.css?v=4">
 <link rel="stylesheet" href="smyl-mila-interview.css?v=5">
@@ -1097,14 +1098,14 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-mila-interview.js?v=7"></script>
 <link rel="stylesheet" href="smyl-patient-record-stage2.css?v=2">
 <script defer src="smyl-patient-record-stage2.js?v=2"></script>
-<link rel="stylesheet" href="smyl-proposals.css?v=22">
+<link rel="stylesheet" href="smyl-proposals.css?v=23">
 <link rel="stylesheet" href="smyl-prescription.css?v=2">
 <script defer src="smyl-proposal-model.js?v=9"></script>
 <script defer src="smyl-proposal-print.js?v=9"></script>
 <script defer src="smyl-prescription-model.js?v=2"></script>
 <script defer src="smyl-prescription-print.js?v=2"></script>
 <script defer src="smyl-prescriptions.js?v=2"></script>
-<script defer src="smyl-proposals.js?v=34"></script>
+<script defer src="smyl-proposals.js?v=35"></script>
 <link rel="stylesheet" href="smyl-treatment-quote-stage3.css?v=3">
 <script defer src="smyl-treatment-quote-stage3.js?v=1"></script>
 <link rel="stylesheet" href="smyl-patient-cases.css?v=4">
@@ -2473,7 +2474,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
         <div class="pam-group-label">Configuración</div>
         <div class="pam-row" onclick="pamIr('precios')">
           <div class="pam-row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
-          <div class="pam-row-label">Servicios y tarifas</div>
+          <div class="pam-row-label">Servicios y planes</div>
           <div class="pam-row-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
         </div>
         <div class="pam-row" onclick="pamIr('mi-cuenta')">
@@ -3597,7 +3598,7 @@ var TITULOS = {
   historial: 'Simulaciones de sonrisa',
   colaboraciones: 'Colaboraciones',
   notificaciones: 'Notificaciones',
-  precios: 'Servicios y tarifas',
+  precios: 'Servicios y planes',
   'mi-cuenta': 'Mi Cuenta',
   plan: 'Plan y suscripción',
   'mi-consultorio': 'Mi consultorio',

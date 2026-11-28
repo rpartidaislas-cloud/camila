@@ -4,7 +4,7 @@
   var ROUTES={
     dashboard:['Inicio','Resumen operativo de la clínica'],agenda:['Agenda','Citas, llegadas y disponibilidad'],pacientes:['Pacientes','Directorio y expedientes clínicos'],
     'paciente-detalle':['Expediente','Atención clínica del paciente'],propuestas:['Cotizaciones','Seguimiento de las cotizaciones a tus pacientes'],caja:['Cobros y caja','Saldos de pacientes, recibos y cortes de caja'],
-    inbox:['Mensajes','Conversaciones que requieren atención'],precios:['Servicios y tarifas','Catálogo clínico, precios y claves fiscales'],inventario:['Inventario','Existencias, compras y trazabilidad'],
+    inbox:['Mensajes','Conversaciones que requieren atención'],precios:['Servicios y planes','Catálogo clínico, precios y claves fiscales'],inventario:['Inventario','Existencias, compras y trazabilidad'],
     reportes:['Reportes','Indicadores operativos del negocio'],configuracion:['Configuración','Todo lo que puedes ajustar en tu clínica'],clinica:['Mi clínica','Sucursales, equipo y permisos'],conexiones:['Canales y asistente','Conexiones y automatización supervisada']
   };
   var taskDialog,taskType='',taskPatients=[],taskPlans=null,taskQuotes=null,taskQuoteFilter='ready',taskSequence=0,taskSearchTimer=0,taskSearchRequest=0,taskRemotePatients=null,taskSearchBusy=false,taskSearchError='',taskContextWarning='',taskHasMore=false,taskReturnFocus=null;
