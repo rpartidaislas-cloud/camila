@@ -573,6 +573,16 @@
 
 # Bitácora compartida — SMYL
 
+## 2026-11-29 — Claude Code — Cotización: se administra, no se arma de nuevo (descuento general)
+
+A pedido del usuario: la lista de servicios se arma **solo en Tratamiento**; la cotización sirve para administrar (descuento, condiciones, enviar, decisión del paciente, cobros). Solo interfaz; sin SQL.
+- **Armado:** el texto de la sección dice «La lista viene del Tratamiento: ahí se arma». «+ Agregar servicio» y «+ Otro concepto» salieron de la acción principal y quedaron en «Agregar un concepto extra · material, laboratorio…» (plegado) como «+ Servicio del catálogo» y «+ Concepto extra». Estado vacío: «Arma la lista de servicios en Tratamiento y vuelve aquí; se actualiza sola». «Usar plan revisado actual» sigue siendo el modo de traer cambios del plan.
+- **Descuento general** (`applyDiscount` en `smyl-proposals.js`): porcentaje de 0 a 90 % que baja el precio de **cada concepto desde su precio de lista** (el de la sucursal si lo tiene); aplicarlo de nuevo no se acumula y 0 % restaura la lista. Cada fila con descuento muestra «Descuento 10 % · precio de lista $900.00» y el resumen «Ahorro para el paciente: $2,050.00 (10 % sobre el precio de lista)». Un precio descontado se marca como manual para que el cambio de sucursal no lo pise. **Limitación:** el documento guarda solo el precio final por concepto; el documento del paciente y los cargos no llevan una línea «Descuento» ni conservan el precio de lista (eso pediría ampliar el esquema de la propuesta y un SQL).
+- Versiones: `smyl-proposals.js?v=35`, `smyl-proposals.css?v=23`, caché `cotizacion-administrar-v1`; `mobile/www` sincronizado.
+- Verificado en Playwright montando el `smyl-proposals.js` real con Supabase simulado y un plan revisado ficticio (Limpieza $700, Resina 2 piezas × $900, Brackets $18,000 = $20,500) a 1100 y 390 px: 10 % → $18,450 con ahorro de $2,050, repetirlo no cambia, 0 % restaura, 95 % se rechaza, los extras quedan plegados. `tests/smyl-proposal-administer.test.mjs` (3). No probado en la app real.
+- **Aviso de proceso:** durante esta sesión una reinicialización de mi rama a `main` dejó temporalmente fuera el trabajo de «Servicios y planes»; se recuperó con `cherry-pick` y se combinó con el cambio de otro desarrollo en `Plan tipo` (#357: estado de cada plan y precio total — `summarize`/`rank` ahora también resuelven planes de la clínica por posición de paso).
+- Siguen, acordados: que la simulación del paciente entre sola a la cotización (hoy se suben dos archivos a mano), seguimiento automático de cotizaciones, plan de pagos y, si hace falta, descuento formal con SQL.
+
 ## 2026-11-29 — Claude Code — «Servicios y planes»: la clínica crea sus propios planes tipo
 
 A pedido del usuario: que los dentistas creen planes propios y que el módulo se llame mejor. Orden pedido: nombre y pestañas → tabla y editor → conectar el plan del paciente.

@@ -96,11 +96,40 @@
     if(!ctx)return null;var summary=rememberSummary(ctx.row,currentDecisionSummary());
     window.dispatchEvent(new CustomEvent('smyl:proposal-decision-updated',{detail:{patientId:ctx.row.patient_id,treatmentId:ctx.row.treatment_id||null,proposalId:ctx.row.id,summary:summary}}));return summary;
   }
+  // ── Descuento sobre el precio de lista ─────────────────────────────────────────────────────────────────────
+  function listCentsOf(row){var meta=JSON.parse(row.dataset.itemMeta||'{}');return branchUnitCents(meta,currentBranchId());}
+  function applyDiscount(value){
+    var pct=Number(String(value||'').replace(',','.'));
+    if(!isFinite(pct)||pct<0||pct>90){feedback('Escribe un descuento entre 0 y 90 %.',true);return;}
+    var changed_=0;
+    document.querySelectorAll('.proposal-item').forEach(function(row){
+      var list=listCentsOf(row),input=row.querySelector('[data-field="price"]');
+      if(list===undefined||!input)return;
+      input.value=(Math.round(list*(1-pct/100))/100).toFixed(2);row.dataset.priceManual=pct>0?'1':'';changed_++;
+    });
+    if(!changed_){feedback('Ningún concepto tiene precio de lista para descontar. Ponle precio a los servicios en Servicios y planes.',true);return;}
+    feedback(pct>0?'Descuento de '+pct+' % aplicado a '+changed_+(changed_===1?' concepto':' conceptos')+'.':'Precios de lista restaurados.');changed();
+  }
+  // Muestra, por concepto y en el resumen, cuánto se descuenta frente al precio de lista.
+  function paintDiscounts(){
+    var listTotal=0,finalTotal=0,any=false;
+    document.querySelectorAll('.proposal-item').forEach(function(row){
+      var note=row.querySelector('.proposal-item-discount');if(note)note.remove();
+      var list=listCentsOf(row),input=row.querySelector('[data-field="price"]'),qty=Number((row.querySelector('[data-field="quantity"]')||{}).value)||1;
+      if(list===undefined||!input||input.value==='')return;
+      var cents=Math.round(Number(String(input.value).replace(',','.'))*100);if(!isFinite(cents))return;
+      listTotal+=list*qty;finalTotal+=cents*qty;
+      if(cents<list){any=true;var pct=Math.round((1-cents/list)*100);var tag=n('small','proposal-item-discount','Descuento '+pct+' % · precio de lista '+M.money(list));input.closest('.clinic-field')&&input.closest('.clinic-field').append(tag);}
+    });
+    var side=document.getElementById('proposal-discount-note');
+    if(side)side.textContent=any&&listTotal>finalTotal?'Ahorro para el paciente: '+M.money(listTotal-finalTotal)+' ('+Math.round((1-finalTotal/listTotal)*100)+' % sobre el precio de lista).':'';
+  }
   function controls(){
     if(!ctx)return;
     document.getElementById('proposal-form').disabled=ctx.busy||ctx.historical||!ctx.access.write;
     var doc=rowFromForm().document,approved=ctx.row.status==='approved'&&!ctx.dirty&&!ctx.stale;
     document.getElementById('proposal-state').textContent=ctx.busy?'Procesando…':ctx.historical?'Histórica · solo lectura':ctx.stale?'Plan actualizado: requiere revisión':ctx.dirty?'Cambios sin guardar':approved?'Aprobada · no enviada':ctx.row.revision?'Borrador guardado':'Borrador nuevo';
+    paintDiscounts();
     document.getElementById('proposal-estimate').textContent=doc.items.some(function(i){return i.unit_cents===null;})?'Total por completar':M.money(M.total(doc));
     var downNote=document.getElementById('proposal-down-note');if(downNote){var dp=M.downPayment(doc,M.total(doc));downNote.textContent=dp>0&&!doc.items.some(function(i){return i.unit_cents===null;})?'Anticipo al aceptar ('+doc.down_payment_pct+' %): '+M.money(dp)+'.':'';}
     document.getElementById('proposal-save').disabled=ctx.busy||ctx.historical||ctx.stale||!ctx.access.write;
@@ -653,8 +682,20 @@
       branchField.append(branchSelect,n('small','','Define el precio de lista de cada concepto y dónde se atenderá.'));form.append(branchField);
     }
     form.append(field('Mensaje para el paciente · opcional','proposal-intro',doc.introduction,'textarea'));
-    var quotation=n('div','clinic-section-heading');quotation.append(n('h2','','Tratamiento e inversión'),n('p','','Los conceptos vienen del plan revisado. Ajusta su descripción, cantidad y precio. No se copian las notas clínicas internas.'));
-    var items=n('div');items.id='proposal-items';var add=b('+ Otro concepto',function(){addLine();changed();});add.id='proposal-add';var addService=b('+ Agregar servicio',openServicePicker,'btn btn-primary');addService.id='proposal-add-service';var addRow=n('div','proposal-add-row');addRow.append(addService,add);form.append(quotation,items,addRow);
+    var quotation=n('div','clinic-section-heading');quotation.append(n('h2','','Tratamiento e inversión'),n('p','','La lista viene del Tratamiento: ahí se arma. Aquí ajustas el precio final, aplicas un descuento y envías. No se copian las notas clínicas internas.'));
+    var items=n('div');items.id='proposal-items';
+    // La lista se arma en Tratamiento. Aquí solo se actualiza desde él; los extras (material, laboratorio…) quedan aparte.
+    var extras=n('details','clinic-secondary proposal-extras');extras.append(n('summary','','Agregar un concepto extra · material, laboratorio…'));
+    var add=b('+ Concepto extra',function(){addLine();changed();});add.id='proposal-add';
+    var addService=b('+ Servicio del catálogo',openServicePicker);addService.id='proposal-add-service';
+    var extraRow=n('div','proposal-add-row');extraRow.append(addService,add);extras.append(n('p','proposal-extras-note','Solo para lo que no está en el plan. Los servicios del tratamiento se arman en Tratamiento y aquí se actualizan solos.'),extraRow);
+    // Descuento general: baja el precio de cada concepto desde su precio de lista (aplicarlo otra vez no lo acumula; 0 % lo restaura).
+    var discount=n('div','proposal-discount');discount.id='proposal-discount';
+    var discLabel=n('label','','Descuento general'),discInput=document.createElement('input');discInput.type='number';discInput.id='proposal-discount-pct';discInput.min='0';discInput.max='90';discInput.step='1';discInput.placeholder='0';discInput.inputMode='numeric';discLabel.htmlFor=discInput.id;
+    var discPct=n('span','proposal-discount-pct','%');
+    var discApply=b('Aplicar descuento',function(){applyDiscount(discInput.value);},'btn btn-secondary');discApply.id='proposal-discount-apply';
+    discount.append(discLabel,n('div','proposal-discount-field'),discApply,n('small','','Se calcula sobre el precio de lista de cada concepto. También puedes cambiar el precio de uno en su fila.'));discount.querySelector('.proposal-discount-field').append(discInput,discPct);
+    form.append(quotation,items,discount,extras);
     var photo=n('details','clinic-secondary');photo.append(n('summary','','Comparación de sonrisa · opcional'));
     var include=n('label','clinic-confirm'),includeCheck=n('input');includeCheck.type='checkbox';includeCheck.id='proposal-include-photos';includeCheck.checked=!!doc.photos;include.append(includeCheck,document.createTextNode('Incluir foto original y simulación'));photo.append(include);
     var inputs=n('div');inputs.id='proposal-photo-inputs';
@@ -671,7 +712,7 @@
     downSelect.value=Number.isInteger(doc.down_payment_pct)&&doc.down_payment_pct>0?String(doc.down_payment_pct):'';
     downField.append(downSelect,n('small','','Lo que deja el paciente al aceptar. El resto se cobra al realizar cada concepto.'));
     form.append(field('Válida hasta','proposal-valid',doc.valid_until,'date'),downField,field('Qué incluye y condiciones','proposal-terms',doc.terms,'textarea'));
-    var side=n('aside','proposal-summary');side.append(n('p','pro-eyebrow','TODO EN UNA PROPUESTA'),n('h2','','Lista para conversar.'));var total=n('strong');total.id='proposal-estimate';var downNoteEl=n('p','proposal-down-note');downNoteEl.id='proposal-down-note';side.append(total,downNoteEl,n('p','','MXN · Importe estimado. Aclara en las condiciones lo incluido, impuestos y forma de pago.'));
+    var side=n('aside','proposal-summary');side.append(n('p','pro-eyebrow','TODO EN UNA PROPUESTA'),n('h2','','Lista para conversar.'));var total=n('strong');total.id='proposal-estimate';var downNoteEl=n('p','proposal-down-note');downNoteEl.id='proposal-down-note';var discNoteEl=n('p','proposal-down-note proposal-discount-note');discNoteEl.id='proposal-discount-note';side.append(total,discNoteEl,downNoteEl,n('p','','MXN · Importe estimado. Aclara en las condiciones lo incluido, impuestos y forma de pago.'));
     var saveButton=b('Guardar borrador',function(){save(false);});saveButton.id='proposal-save';var previewButton=b('Vista previa y revisión',preview,'btn btn-primary');previewButton.id='proposal-preview';var exportButton=b('Guardar como PDF',exportPDF);exportButton.id='proposal-export';var shareButton=b('Compartir con el paciente',openShare);shareButton.id='proposal-share';side.append(saveButton,previewButton,exportButton,shareButton,n('p','proposal-privacy','El paciente solo verá la propuesta. Antecedentes y notas internas no se incluyen.'));
     var tracking=n('details','proposal-tracking proposal-fold'),trackingHead=n('summary','proposal-fold-head'),trackingTitle=n('div');trackingTitle.append(n('p','pro-eyebrow','SEGUIMIENTO'),n('h2','','Decisión del paciente'));var decision=n('span','proposal-decision-state','Sin presentar');decision.id='proposal-decision-state';decision.dataset.state='pending';trackingHead.append(trackingTitle,decision);var eventList=n('div','proposal-event-list');eventList.id='proposal-event-list';eventList.append(n('p','proposal-event-empty','Aprueba la propuesta para iniciar el seguimiento.'));var typeWrap=n('label','clinic-field'),typeLabel=n('span','','Resultado'),typeSelect=n('select');typeSelect.id='proposal-event-type';typeSelect.append(new Option('Presentada al paciente','presented'));typeWrap.append(typeLabel,typeSelect);var channelWrap=n('label','clinic-field'),channelLabel=n('span','','Medio'),channelSelect=n('select');channelSelect.id='proposal-event-channel';Object.entries(channelLabels).forEach(function(entry){channelSelect.append(new Option(entry[1],entry[0]));});channelWrap.append(channelLabel,channelSelect);var noteWrap=n('label','clinic-field'),noteLabel=n('span','','Nota de la conversación · opcional'),note=n('textarea');note.id='proposal-event-note';note.maxLength=1000;note.rows=3;note.placeholder='Acuerdo, duda o motivo comunicado por el paciente';noteWrap.append(noteLabel,note);var presentationControls=n('div','proposal-presentation-controls');presentationControls.id='proposal-presentation-controls';var eventButton=b('Registrar presentación',recordEvent);eventButton.id='proposal-record-event';presentationControls.append(typeWrap,eventButton);var lineDecisions=n('div','proposal-line-decisions');lineDecisions.id='proposal-line-decisions';tracking.append(trackingHead,eventList,presentationControls,channelWrap,noteWrap,lineDecisions,n('p','proposal-privacy','Es un registro del equipo sobre lo comunicado por el paciente. No sustituye firma, consentimiento informado ni autorización clínica.'));side.append(tracking);
     var activation=n('details','proposal-activation proposal-fold'),activationHead=n('summary','proposal-fold-head'),activationTitle=n('div');activationTitle.append(n('p','pro-eyebrow','ACTIVACIÓN'),n('h2','','Iniciar tratamiento'));var activationState=n('span','proposal-decision-state','Esperando aceptación');activationState.id='proposal-activation-state';activationState.dataset.state='pending';activationHead.append(activationTitle,activationState);var activationCopy=n('p','proposal-activation-copy','Registra primero la presentación y la decisión por concepto. Aprobar internamente no autoriza cargos ni citas.');activationCopy.id='proposal-activation-copy';var activationActions=n('div','proposal-activation-actions'),chargeButton=b('Crear cargos en Caja',function(){if(!window.SmylFinance)return;if(ctx.decision)SmylFinance.fromProposal(ctx.row.id,{guided:true,decisionId:ctx.decision.id});else SmylFinance.fromProposal(ctx.row.id,{guided:true});}),scheduleButton=b('Agendar primera cita',function(){if(window.SmylSchedule)SmylSchedule.forPatient(ctx.row.patient_id);});chargeButton.id='proposal-to-charges';scheduleButton.id='proposal-to-schedule';activationActions.append(chargeButton,scheduleButton);activation.append(activationHead,activationCopy,activationActions,n('p','proposal-privacy','La aceptación no sustituye el consentimiento informado. Caja y Agenda vuelven a validar permisos, importes y disponibilidad.'));side.append(activation);
@@ -683,7 +724,7 @@
     form.addEventListener('input',changed);form.addEventListener('change',changed);controls();
     if(ctx.historical)feedback('Esta cotización pertenece a un tratamiento cerrado. Se conserva en modo consulta y puede exportarse sin mezclarla con el capítulo activo.');
     else if(ctx.stale)feedback('Esta propuesta pertenece a otra versión del plan. Usa el plan revisado actual antes de aprobar o exportar.',true);
-    else if(!doc.items.length)feedback('Este plan no tiene servicios con cobro. Agrega servicios del catálogo con «+ Agregar servicio» para armar el presupuesto.');
+    else if(!doc.items.length)feedback('Este plan no tiene servicios con cobro. Arma la lista de servicios en Tratamiento y vuelve aquí; se actualiza sola.');
     if(ctx.row.revision)loadEvents();
     if(doc.photos){var current=ctx;assetsFor(ctx.row,ctx,false).then(function(assets){if(ctx!==current)return;Object.keys(assets).forEach(function(key){var img=document.getElementById('proposal-photo-'+key);img.src=assets[key];img.hidden=false;});}).catch(function(){if(ctx===current)feedback('No se pudieron cargar las fotos guardadas. La propuesta conserva sus referencias; vuelve a intentar antes de exportar.',true);});}
   }
