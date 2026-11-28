@@ -13180,3 +13180,10 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 ## 2026-11-28 · Claude · Etapa «Disponible» del recorrido en índigo (corrección)
 
 - Detectado en la prueba con Ricardo: «Plan de tratamiento» (etapa disponible) seguía verde azulado aunque `smyl-case-workspace.css` ya la pintaba índigo, porque `smyl-orthodontics.css` (se carga después, misma especificidad) tenía su propia regla teal para `[data-route=available]`. `smyl-orthodontics.css` v3 usa ahora el índigo de la plataforma (#2d3a9e / #c9d3f5 / #f8f9ff). Sufijo SW `-etapa-disponible-indigo-v1`, copias en `mobile/www/`. Comprobado en navegador (estilo calculado).
+
+## 2026-11-28 · Claude · MILA global, fase 1: orbe siempre disponible que abre pantallas por texto o voz
+
+- Nuevo: `smyl-mila-core.js` (lógica pura: entiende la orden, separa al paciente, busca sin acentos), `smyl-mila-dock.js/.css` (orbe flotante + panel; atajo Alt+M). Cargados en `app.html` y precargados en `sw.js` (sufijo `-mila-dock-v1`), copias en `mobile/www/`.
+- Qué hace: «abre diagnóstico / plan / cotización / cobros / archivos / historia / expediente», «agenda», «nueva cita», «nueva simulación», «pacientes», «inicio». Si estás en el expediente de alguien usa a ese paciente; si no, pregunta «¿de qué paciente?» con opciones; con homónimos pide elegir. Navega con las mismas APIs que los botones (`verPaciente`, `SmylPatient360.open`, `SmylCaseWorkspace.open/openQuote`), así que los permisos de cada pantalla siguen mandando.
+- Solo navega: NO consulta ni escribe en la base, NO toca Edge Functions ni prompts. La voz usa el reconocimiento del navegador (pulsar el micrófono; se oculta si no existe). Las herramientas de `mila-actions` (cita/cotización con confirmación) no se tocaron.
+- Pruebas: `tests/smyl-mila-dock.test.mjs`, humo `tests/qa/mila-dock-smoke.cjs`. Siguiente (fase 2): unificar el cerebro con `mila-actions`/dictado en un solo punto de entrada (requeriría desplegar funciones).
