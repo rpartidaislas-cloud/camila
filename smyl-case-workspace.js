@@ -12,8 +12,8 @@
  const moduleId=id=>id==='photos'||id==='review'?'evaluation':id==='share'?'approval':id;
  const viewKey=ctx=>String(ctx?.tenant||'')+'::'+String(ctx?.patient||'');
  function restoreView(ctx){
-  const saved=views.get(viewKey(ctx))||{},stages=['evaluation','plan','approval','followup'],tasks=['context','findings','closure'];
-  const requested=saved.task==='evidence'?'findings':saved.task;
+  const saved=views.get(viewKey(ctx))||{},stages=['evaluation','plan','approval','followup'],tasks=['context','findings'];
+  const requested=saved.task==='evidence'||saved.task==='closure'?'findings':saved.task;
   return {stage:stages.includes(saved.stage)?saved.stage:'evaluation',task:tasks.includes(requested)?requested:'context'};
  }
  function rememberView(ctx){
@@ -24,7 +24,6 @@
   if(!ctx?.evaluationTasks?.[id])return false;
   ctx.evaluationTask=id;
   if(ctx.clinicalMap&&id==='findings'&&ctx.clinicalMap.parentNode!==ctx.reviewPart.body)ctx.reviewPart.body.insertBefore(ctx.clinicalMap,ctx.reviewHelp);
-  if(ctx.clinicalMap&&id==='closure'&&ctx.clinicalMap.parentNode!==ctx.closePart.body)ctx.closePart.body.append(ctx.clinicalMap);
   if(ctx.evaluationFlow)ctx.evaluationFlow.dataset.activeTask=id;
   for(const [key,task] of Object.entries(ctx.evaluationTasks)){
    const selected=key===id;task.panel.hidden=!selected;
@@ -45,6 +44,74 @@
   const panel=n('section','cw-evaluation-panel');panel.id='cw-evaluation-panel-'+id;panel.dataset.task=id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',button.id);const body=n('div','cw-evaluation-panel-body');panel.append(body);ctx.evaluationPanels.append(panel);
   const task={id,index,title,item,button,panel,root:panel,body,badge:stateLabel};ctx.evaluationTasks[id]=task;return task;
  }
+
+ // <impression-glue>
+ // ── Impresión diagnóstica ────────────────────────────────────────────────────────────────────────────────────────
+ // La conclusión clínica se escribe en el paso de revisión y se guarda como «Valoración del profesional» del plan:
+ // es el mismo dato (#clinic-assessment), así que no se escribe dos veces ni hay un segundo guardado.
+ const planField=()=>document.getElementById('clinic-assessment');
+ function impressionState(ctx,clinical){
+  const field=planField(),available=!!clinical?.available&&!!field,text=available?field.value:'';
+  const I=window.SmylDiagnosisImpression,written=I?I.isWritten(text):!!String(text).trim();
+  if(available&&!clinical.dirty&&!clinical.saving)ctx.impressionSaved=text;
+  const form=document.getElementById('clinic-form');
+  return {available,text,written,done:!available||written,editable:available&&!form?.disabled,saving:!!clinical?.saving,planApproved:!!clinical?.ready,
+   dirty:available&&!!clinical.dirty&&ctx.impressionSaved!==undefined&&text!==ctx.impressionSaved};
+ }
+ function buildImpression(ctx){
+  const root=n('section','cw-impression');root.setAttribute('aria-labelledby','cw-impression-title');
+  const head=n('header','cw-impression-head'),titles=n('div',''),title=n('strong','','Tu conclusión clínica');title.id='cw-impression-title';
+  titles.append(n('span','cw-kicker','IMPRESIÓN DIAGNÓSTICA'),title,n('p','','Escríbela aquí o prepárala con lo que ya confirmaste. Es la misma «Valoración del profesional» del plan: no hay que escribirla dos veces.'));head.append(titles);
+  const field=n('textarea','cw-impression-field');field.id='cw-impression-field';field.rows=6;field.maxLength=8000;field.setAttribute('aria-label','Impresión diagnóstica');field.placeholder='Hallazgos y valoración tras revisar al paciente.';
+  field.addEventListener('input',()=>{const target=planField();if(!target||target.disabled)return;target.value=field.value;target.dispatchEvent(new Event('input',{bubbles:true}));});
+  ctx.impressionDraft=btn('Preparar con hallazgos confirmados',()=>prepareImpression(ctx));
+  ctx.impressionDictate=btn('Dictar',()=>dictateImpression(ctx));
+  ctx.impressionSave=btn('Guardar impresión',()=>saveImpression(ctx));
+  ctx.impressionStatus=n('span','cw-impression-status','');ctx.impressionStatus.setAttribute('role','status');
+  const actions=n('div','cw-impression-actions');actions.append(ctx.impressionDraft,ctx.impressionDictate,ctx.impressionSave,ctx.impressionStatus);
+  ctx.impressionPrivacy=n('p','cw-impression-privacy','Al dictar, el navegador procesa tu voz. SMYL no guarda el audio.');ctx.impressionPrivacy.hidden=true;
+  root.append(head,field,actions,ctx.impressionPrivacy);ctx.impressionRoot=root;ctx.impressionField=field;
+  return root;
+ }
+ function renderImpression(ctx,snapshot,imp){
+  const root=ctx.impressionRoot,field=ctx.impressionField;if(!root||!field)return;
+  root.hidden=!imp.available;if(!imp.available)return;
+  field.readOnly=!imp.editable;
+  if(document.activeElement!==field&&field.value!==imp.text)field.value=imp.text;
+  const drafted=window.SmylDiagnosisImpression?.draft(snapshot)||'';ctx.impressionDrafted=drafted;
+  ctx.impressionDraft.disabled=!imp.editable||!drafted;ctx.impressionDraft.title=drafted?'':'Todavía no hay hallazgos confirmados para armar el texto';
+  ctx.impressionDictate.hidden=!imp.editable||!window.SmylDentalDictation?.supported?.();
+  ctx.impressionSave.disabled=!imp.editable||!imp.dirty||imp.saving;copy(ctx.impressionSave,imp.saving?'Guardando…':'Guardar impresión');
+  copy(ctx.impressionStatus,imp.saving?'Guardando…':imp.dirty?(imp.planApproved?'Sin guardar · al guardar, el plan aprobado vuelve a borrador':'Sin guardar'):imp.written?'Guardada con el plan':'Aún sin escribir');
+  root.dataset.state=imp.written?(imp.dirty?'dirty':'saved'):'empty';
+ }
+ function prepareImpression(ctx){
+  const field=planField(),mine=ctx.impressionField,I=window.SmylDiagnosisImpression;if(!field||field.disabled||!mine||!I||!ctx.impressionDrafted)return;
+  const current=field.value,next=I.merge(current,ctx.impressionDrafted);if(next===current)return;
+  if(I.isWritten(current)&&!window.confirm('Ya escribiste una impresión. ¿Agregar al final los hallazgos confirmados? No se borra lo que escribiste.'))return;
+  field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));mine.value=next;mine.focus({preventScroll:true});
+ }
+ function focusImpression(ctx){
+  showEvaluationTask(ctx,'findings',false);
+  const field=ctx.impressionField;if(!field||ctx.impressionRoot?.hidden)return;
+  field.scrollIntoView({block:'center',behavior:'smooth'});field.focus({preventScroll:true});
+ }
+ function saveImpression(ctx){const save=document.getElementById('clinic-save');if(save&&!save.disabled)save.click();}
+ function dictateImpression(ctx){
+  const field=planField(),mine=ctx.impressionField,Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!field||field.disabled||!mine||!Recognition)return;
+  if(ctx.impressionListening){try{ctx.impressionListening.stop();}catch(_){}return;}
+  const recognition=new Recognition();recognition.lang='es-MX';recognition.continuous=false;recognition.interimResults=false;ctx.impressionListening=recognition;
+  ctx.impressionPrivacy.hidden=false;copy(ctx.impressionDictate,'Detener');
+  recognition.onresult=event=>{
+   const heard=Array.prototype.map.call(event.results,r=>r[0]?.transcript||'').join(' ').replace(/\s+/g,' ').trim();if(!heard)return;
+   const base=field.value.replace(/\s+$/,'');field.value=((base?base+' ':'')+heard).slice(0,8000);field.dispatchEvent(new Event('input',{bubbles:true}));mine.value=field.value;
+  };
+  const finish=()=>{ctx.impressionListening=null;copy(ctx.impressionDictate,'Dictar');};
+  recognition.onend=finish;recognition.onerror=finish;
+  try{recognition.start();}catch(_){finish();}
+ }
+ // </impression-glue>
  function updateEvaluationAction(ctx){
   if(!ctx?.evaluationCta)return;
   const task=ctx.evaluationTask||'context',flow=ctx.evaluationFlowState||{};
@@ -59,16 +126,18 @@
   }
   else if(task==='findings'){
     status=flow.reviewStatus||ctx.reviewPart?.badge?.textContent||'Completa la revisión profesional';
-    if(flow.findingsComplete){label='Continuar a conclusión';action=()=>showEvaluationTask(ctx,'closure');}
+    if(flow.findingsComplete){
+      // Revisión terminada: el botón lleva a lo que falte, en este orden (contexto, impresión, guardado) y por último al plan.
+      if(!flow.contextReviewed){label=ctx.contextState?.stale?'Revisar contexto actualizado':'Confirmar contexto';status='Falta confirmar el contexto clínico';action=()=>showEvaluationTask(ctx,'context');}
+      else if(!flow.impressionDone){label='Escribir impresión diagnóstica';status='Falta tu impresión diagnóstica';action=()=>focusImpression(ctx);}
+      else if(flow.impressionDirty){label=flow.impressionSaving?'Guardando…':'Guardar impresión';status='La impresión diagnóstica no está guardada';disabled=!!flow.impressionSaving;action=()=>saveImpression(ctx);}
+      else{label='Continuar al plan';status='Diagnóstico listo para armar el plan';action=()=>open('plan');}
+    }
     else if(flow.reviewSource==='radiograph'){
      // La cola ya contiene la única acción clínica de cada estudio. El pie informa avance,
      // pero no abre de nuevo la misma radiografía con otro nombre.
      ctx.evaluationCta.hidden=true;disabled=true;action=()=>{};
     }else{label=flow.reviewLabel||'Continuar revisión';disabled=!!flow.reviewDisabled;action=()=>{if(ctx.reviewAction)ctx.reviewAction();};}
-  }else if(task==='closure'){
-   status=flow.reviewComplete?'Diagnóstico listo para armar el plan':'Aún hay pendientes en el diagnóstico';
-   if(flow.reviewComplete){label='Confirmar diagnóstico';action=()=>open('plan');}
-   else{label=ctx.contextState?.reviewed?'Volver a valoración':'Volver a contexto';action=()=>showEvaluationTask(ctx,ctx.contextState?.reviewed?'findings':'context');}
   }
   if(ctx.evaluationFooterStatus)copy(ctx.evaluationFooterStatus,status);
   copy(ctx.evaluationCta,label);ctx.evaluationCta.disabled=disabled;ctx.evaluationAction=action;
@@ -447,7 +516,11 @@
   const state=ctx.findingsActionState;if(!state)return;
   const filter=ctx.mapFilter||'all',baseDisabled=!!state.reviewDisabled,data=ctx.sourceData||{};
    let label='Seleccionar una pieza',disabled=baseDisabled,action=()=>ctx.mapHost?.scrollIntoView({block:'center',behavior:'smooth'}),reviewSource='tooth',reviewStatus='';
-  if(state.findingsComplete){label='Revisar evaluación';action=()=>showEvaluationTask(ctx,'closure');}
+  if(state.findingsComplete){
+   if(!state.contextReviewed){label='Confirmar contexto';action=()=>showEvaluationTask(ctx,'context');}
+   else if(!state.impressionDone){label='Escribir impresión diagnóstica';action=()=>focusImpression(ctx);}
+   else{label='Continuar al plan';action=()=>open('plan');}
+  }
   else if(filter==='periodontal'){
    const closed=state.dental?.periodontalStatus==='closed';
    label=closed?'Consultar periodontograma':ctx.selectedTooth?'Abrir pieza '+ctx.selectedTooth:'Abrir periodontograma';
@@ -481,7 +554,7 @@
    else if(state.photoCount){reviewSource='photo';label=state.hasReview?'Continuar análisis':'Analizar fotografías';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPhotoStudy);}
   else if(ctx.selectedTooth){label='Editar pieza '+ctx.selectedTooth;action=()=>window.SmylDentalProgress?.openTooth(ctx.tenant,ctx.patient,ctx.selectedTooth);}
   ctx.reviewAction=action;
-   ctx.evaluationFlowState={reviewComplete:state.evaluationComplete,findingsComplete:state.findingsComplete,reviewLabel:label,reviewDisabled:disabled,reviewSource,reviewStatus};updateEvaluationAction(ctx);
+   ctx.evaluationFlowState={reviewComplete:state.evaluationComplete,findingsComplete:state.findingsComplete,contextReviewed:state.contextReviewed,impressionDone:state.impressionDone,impressionDirty:state.impressionDirty,impressionSaving:state.impressionSaving,reviewLabel:label,reviewDisabled:disabled,reviewSource,reviewStatus};updateEvaluationAction(ctx);
  }
  function renderClinicalMap(ctx,snapshot){
   if(!ctx.mapHost||!window.SmylToothMap)return;
@@ -596,10 +669,9 @@
   const chapters=window.SmylTreatments?.attach?.(ctx);if(chapters)progress.before(chapters);
   const findingsBox=window.SmylTreatments?.attachFindings?.(ctx);
   const routeBar=n('div','cw-route-bar');routeBar.setAttribute('aria-hidden','true');ctx.routeFill=n('span','');routeBar.append(ctx.routeFill);ctx.overview.before(routeBar);
-  const evaluationFlow=n('section','cw-evaluation-flow');ctx.evaluationFlow=evaluationFlow;ctx.evaluationMobileProgress=n('p','cw-evaluation-mobile-progress','Paso 1 de 3 · Contexto');ctx.evaluationTaskList=n('ol','cw-evaluation-tasks');ctx.evaluationTaskList.setAttribute('role','tablist');ctx.evaluationTaskList.setAttribute('aria-label','Tareas de la evaluación');ctx.evaluationPanels=n('div','cw-evaluation-panels');ctx.evaluationTasks={};evaluationFlow.append(ctx.evaluationMobileProgress,ctx.evaluationTaskList,ctx.evaluationPanels);evaluation.body.append(evaluationFlow);
+  const evaluationFlow=n('section','cw-evaluation-flow');ctx.evaluationFlow=evaluationFlow;ctx.evaluationMobileProgress=n('p','cw-evaluation-mobile-progress','Paso 1 de 2 · Contexto');ctx.evaluationTaskList=n('ol','cw-evaluation-tasks');ctx.evaluationTaskList.setAttribute('role','tablist');ctx.evaluationTaskList.setAttribute('aria-label','Tareas de la evaluación');ctx.evaluationPanels=n('div','cw-evaluation-panels');ctx.evaluationTasks={};evaluationFlow.append(ctx.evaluationMobileProgress,ctx.evaluationTaskList,ctx.evaluationPanels);evaluation.body.append(evaluationFlow);
   ctx.contextPart=evaluationTask(ctx,'context','01','Contexto','Historia y alertas');
-  ctx.reviewPart=evaluationTask(ctx,'findings','02','Revisión profesional','Comprobar y decidir');ctx.reviewSection=ctx.reviewPart.root;if(findingsBox)ctx.reviewPart.body.prepend(findingsBox);
-  ctx.closePart=evaluationTask(ctx,'closure','03','Conclusión','Hallazgos confirmados');
+  ctx.reviewPart=evaluationTask(ctx,'findings','02','Revisión profesional','Hallazgos e impresión');ctx.reviewSection=ctx.reviewPart.root;if(findingsBox)ctx.reviewPart.body.prepend(findingsBox);
   ctx.contextCopy=n('p','cw-evaluation-intro','Confirma la seguridad clínica antes de revisar imágenes.');ctx.contextPart.body.append(ctx.contextCopy);mountContext(ctx,patient);
   const versionNote=n('aside','cw-version-note'),versionCopy=n('div');versionCopy.append(n('strong','','Versiones guardadas'),n('p','','Cada guardado crea una nueva versión. Lo anterior no se reemplaza.'));ctx.planHistory=btn('Ver historial',()=>{const history=document.getElementById('clinic-history');if(!history)return;history.hidden=false;history.open=true;history.scrollIntoView({block:'start',behavior:'smooth'});});versionNote.append(n('span','','✓'),versionCopy,ctx.planHistory);
   const clinical=screen.querySelector('.clinic-workspace');if(clinical)plan.body.append(clinical);
@@ -618,7 +690,7 @@
   ctx.mapContext=n('section','cw-map-context');ctx.mapContextClasses={copy:'cw-map-context-copy',metrics:'cw-map-context-metrics',chip:'cw-map-context-chip'};clinicalMap.append(ctx.mapContext);
   const mapLegend=n('div','cw-map-legend');ctx.mapLegend=mapLegend;[['manual','Clínica'],['periodontal','Con registro periodontal'],['photo','Fotografía confirmada'],['radiograph','Hallazgo radiográfico confirmado'],['pending','IA por revisar']].forEach(([tone,label])=>mapLegend.append(n('span','cw-map-key cw-map-key-'+tone,label)));clinicalMap.append(mapLegend);
   ctx.reviewHelp=n('p','cw-help','La IA sugiere; el dentista confirma. Revisa cada fuente y decide qué hallazgos pasan a la conclusión clínica.');ctx.reviewPart.body.append(ctx.reviewHelp);
-  const closeSummary=n('section','cw-evaluation-close');ctx.closeTitle=n('h3','','Conclusión pendiente');ctx.closeCopy=n('p','','Comprueba el contexto, los archivos consultados y las decisiones profesionales antes de preparar la propuesta.');const closeFacts=n('dl','cw-evaluation-close-facts'),contextFact=n('div',''),evidenceFact=n('div',''),findingsFact=n('div','');contextFact.append(n('dt','','Contexto'),ctx.closeContext=n('dd','','Sin revisar'));evidenceFact.append(n('dt','','Archivos consultados'),ctx.closeEvidence=n('dd','','Sin comprobar'));findingsFact.append(n('dt','','Hallazgos confirmados'),ctx.closeFindings=n('dd','','Pendiente'));closeFacts.append(contextFact,evidenceFact,findingsFact);closeSummary.append(ctx.closeTitle,ctx.closeCopy,closeFacts);ctx.closePart.body.append(closeSummary,clinicalMap);
+  ctx.reviewPart.body.insertBefore(clinicalMap,ctx.reviewHelp);clinicalMap.after(buildImpression(ctx));
   const evaluationFoot=n('footer','cw-evaluation-footer');ctx.evaluationFooterStatus=n('span','cw-evaluation-footer-status','Cargando contexto clínico');ctx.evaluationCta=btn('Continuar a revisión',()=>{if(valid(ctx)&&ctx.evaluationAction)ctx.evaluationAction();},true);ctx.evaluationCta.classList.add('cw-evaluation-cta','cw-dock-mirrored');evaluationFoot.append(ctx.evaluationFooterStatus,ctx.evaluationCta);evaluationFlow.append(evaluationFoot);showEvaluationTask(ctx,resume.task,false);
   const planProgress=n('ul','cw-checklist');ctx.planChecks={};
   for(const [id,label] of [['assessment','Completar valoración'],['treatments','Elegir tratamientos'],['approved','Aprobar plan']]){const item=n('li','',label);item.dataset.label=label;planProgress.append(item);ctx.planChecks[id]=item;}
@@ -700,25 +772,21 @@
   }
   if(dental?.studies&&dental.rxLoaded)reviewCopy+=' Radiografías: '+dental.studies+' guardadas · '+dental.rxReviews+' revisadas · '+dental.rxConfirmed+' confirmadas · '+dental.rxPending+' pendientes.';
   else if(dental?.studies&&!dental.rxLoaded)reviewCopy+=' El avance de radiografías aún no pudo comprobarse.';
-  partState(ctx.reviewPart,reviewLabel,findingsComplete?'done':hasReviewActivity?'neutral':'pending');copy(ctx.reviewText,reviewCopy);
+  const impression=impressionState(ctx,clinical);
+  const evaluationComplete=findingsComplete&&contextReviewed&&impression.done;
+  partState(ctx.reviewPart,findingsComplete&&!impression.done?'Falta la impresión':reviewLabel,findingsComplete&&impression.done?'done':hasReviewActivity||findingsComplete?'neutral':'pending');copy(ctx.reviewText,reviewCopy);
   const reviewDisabled=!dental?.ready||dental.busy||dental.dirty;
-  const evaluationComplete=findingsComplete&&contextReviewed;
-  partState(ctx.closePart,evaluationComplete?'Lista para el plan':'Pendiente',evaluationComplete?'done':'pending');
-  copy(ctx.closeTitle,evaluationComplete?'Diagnóstico listo para el plan':'Conclusión pendiente');
-  copy(ctx.closeCopy,evaluationComplete?'El contexto, los archivos consultados y los hallazgos profesionales quedaron revisados en esta sesión.':'Completa la revisión profesional antes de armar el plan.');
-  copy(ctx.closeContext,contextState?.stale?'Cambió · revisar':contextReviewed?'Revisado en esta sesión':contextState?.state==='attention'?'Alertas por revisar':'Sin revisar');
-  copy(ctx.closeEvidence,evidenceLabel);copy(ctx.closeFindings,reviewLabel);
   ctx.studyItems=dental?.studyItems||[];ctx.sourceData={photos:photoCount,photoPending,photoConfirmed:(dental?.confirmed||0)+(photoStatus?.reviewed||0),studies:ctx.studyItems.length,rxPending,rxUnresolved,rxConfirmed:dental?.rxConfirmed||0,firstStudy:ctx.studyItems.find(study=>!study.reviewed)?.id||ctx.studyItems[0]?.id||'',files:files?.total||0,teethFollowing:dental?.teeth?.following||0,teethDone:dental?.teeth?.done||0};
-  ctx.findingsActionState={entry,dental,photoCount,photoPending,rxPending,rxUnresolved,findingsComplete,evaluationComplete,reviewDisabled,hasReview:hasReviewActivity,firstPhotoStudy:photoStatus?.firstStudyId||'',firstPendingPhotoStudy:photoStatus?.firstPendingStudyId||''};
+  ctx.findingsActionState={entry,dental,photoCount,photoPending,rxPending,rxUnresolved,findingsComplete,evaluationComplete,contextReviewed,impressionDone:impression.done,impressionDirty:impression.dirty,impressionSaving:impression.saving,reviewDisabled,hasReview:hasReviewActivity,firstPhotoStudy:photoStatus?.firstStudyId||'',firstPendingPhotoStudy:photoStatus?.firstPendingStudyId||''};
   const mapSnapshot=window.SmylDentalProgress?.map?.(ctx.tenant,ctx.patient,entry?.row.id);
-  renderClinicalMap(ctx,mapSnapshot);window.SmylTreatments?.syncFindings?.(ctx,mapSnapshot);
+  renderClinicalMap(ctx,mapSnapshot);renderImpression(ctx,mapSnapshot,impression);window.SmylTreatments?.syncFindings?.(ctx,mapSnapshot);
   syncFindingsAction(ctx);
   state(ctx,'evaluation',evaluationComplete?'Diagnóstico listo':contextState?.stale?'Contexto actualizado':!contextReviewed?'Contexto por revisar':hasReviewActivity?'Revisión en curso':'Requiere revisión',evaluationComplete?'done':hasReviewActivity?'neutral':'pending');
   const planComplete=evaluationComplete&&clinical?.ready;
   ctx.planHistory.disabled=!document.getElementById('clinic-history');
   state(ctx,'plan',clinical?.saving?'Guardando':clinical?.dirty?'Cambios sin guardar':clinical?.ready?'Plan aprobado':clinical?.saved?'Borrador guardado':clinical?.available?'Por completar':'No disponible',clinical?.ready?'done':'pending');
   for(const [id,done] of [['assessment',clinical?.assessment],['treatments',clinical?.treatments],['approved',clinical?.ready]]){const item=ctx.planChecks[id];copy(item,(done?'✓ ':'○ ')+item.dataset.label);item.dataset.done=String(!!done);}
-  const diagnosisPending=[!contextReviewed?'contexto sin revisar':'',!findingsComplete?'hallazgos sin cerrar':''].filter(Boolean);
+  const diagnosisPending=[!contextReviewed?'contexto sin revisar':'',!findingsComplete?'hallazgos sin cerrar':'',!impression.done?'impresión diagnóstica sin escribir':''].filter(Boolean);
   if(!clinical?.ready){const reviewButton=document.getElementById('clinic-review');copy(ctx.planNext,'Aprobar plan');ctx.planNext.disabled=!reviewButton||reviewButton.disabled;ctx.planNext.onclick=()=>{if(!evaluationComplete&&!window.confirm('El diagnóstico no está completo ('+(diagnosisPending.join(', ')||'por cerrar')+').\n\nPuedes aprobar el plan y preparar el presupuesto de todos modos. Queda registrado que seguiste sin completarlo.\n\n¿Continuar?'))return;reviewButton?.click();};}
   else {copy(ctx.planNext,'Continuar al presupuesto');ctx.planNext.disabled=false;ctx.planNext.onclick=()=>open('approval');}
   // Constancia (una por revisión del plan): el diagnóstico guía, pero la decisión de seguir sin cerrarlo queda registrada con fecha y usuario.
