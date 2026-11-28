@@ -104,7 +104,7 @@
   const recognition=new Recognition();recognition.lang='es-MX';recognition.continuous=false;recognition.interimResults=false;ctx.impressionListening=recognition;
   ctx.impressionPrivacy.hidden=false;copy(ctx.impressionDictate,'Detener');
   recognition.onresult=event=>{
-   const heard=Array.from(event.results).map(r=>r[0]?.transcript||'').join(' ').replace(/\s+/g,' ').trim();if(!heard)return;
+   const heard=Array.prototype.map.call(event.results,r=>r[0]?.transcript||'').join(' ').replace(/\s+/g,' ').trim();if(!heard)return;
    const base=field.value.replace(/\s+$/,'');field.value=((base?base+' ':'')+heard).slice(0,8000);field.dispatchEvent(new Event('input',{bubbles:true}));mine.value=field.value;
   };
   const finish=()=>{ctx.impressionListening=null;copy(ctx.impressionDictate,'Dictar');};

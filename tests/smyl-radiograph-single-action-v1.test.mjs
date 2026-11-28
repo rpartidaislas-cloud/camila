@@ -23,7 +23,7 @@ test('cada estudio radiográfico presenta una sola acción clínica según su es
 test('la etapa radiográfica no repite la acción de la tarjeta en el pie', () => {
   assert.match(workspace, /reviewSource==='radiograph'/);
   assert.match(workspace, /ctx\.evaluationCta\.hidden=true/);
-  assert.match(workspace, /label='Continuar a conclusión'/);
+  assert.match(workspace, /label='Continuar al plan'/);
   assert.doesNotMatch(workspace, /ctx\.reviewButton=btn/);
 });
 

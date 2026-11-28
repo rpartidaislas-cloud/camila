@@ -28,7 +28,7 @@ test('el expediente no apila una segunda identidad ni el flujo completo bajo el 
 });
 
 test('la documentación clínica no presenta simulaciones como evidencia', () => {
-  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Comprobar y decidir'\)/);
+  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Hallazgos e impresión'\)/);
   assert.match(workspace, /aria-label','Archivos clínicos consultados en esta revisión'/);
   assert.match(workspace, /Cada original se conserva una sola vez\. Aquí sólo eliges qué fuente revisar\./);
   assert.doesNotMatch(workspace, /cw-simulation-link|ESPACIO INDEPENDIENTE|data-open-simulations/);
