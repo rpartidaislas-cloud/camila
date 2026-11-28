@@ -14,6 +14,9 @@ test('MILA entiende la orden y separa al paciente', () => {
   assert.equal(C.parse('ábreme la agenda').action, 'agenda');
   assert.equal(C.parse('saldo de luis ortega').action, 'billing');
   assert.equal(C.parse('ana').action, null);
+  assert.deepEqual(C.parse('dictar nota de ana'), { action: 'note', query: 'ana' });
+  assert.equal(C.parse('Cobros').action, 'billing');
+  assert.deepEqual(C.nextFor('diagnosis').map((a) => a.id), ['plan', 'files', 'note']);
 });
 
 test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay homónimos', () => {
@@ -27,7 +30,7 @@ test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay ho
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=1', 'smyl-mila-dock.js?v=1', 'smyl-mila-dock.css?v=1']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=2', 'smyl-mila-dock.js?v=2', 'smyl-mila-dock.css?v=1']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');

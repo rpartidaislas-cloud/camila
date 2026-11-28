@@ -6,7 +6,7 @@
   'use strict';
   var Core = window.SmylMilaCore;
   if (!Core || window.SmylMilaDock) return;
-  var pending = null, root, panel, log, input, mic, recog = null, listening = false;
+  var last = null, pending = null, root, panel, log, input, mic, recog = null, listening = false;
 
   function patients() { try { return Array.isArray(window.todosLosPacientes) ? window.todosLosPacientes : []; } catch (_) { return []; } }
   // La lista de pacientes se carga al visitar Pacientes; si MILA la necesita antes, la pide.
@@ -73,6 +73,10 @@
     },
     files: async function (p) { return tab(p, 'files', 'sus archivos'); },
     history: async function (p) { return tab(p, 'history', 'su historia clínica'); },
+    note: async function (p) {
+      var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
+      return s.newNote() ? 'Abrí una nota de evolución de ' + Core.fullName(p) + '. Dicta o escribe y tú la revisas antes de guardar.' : 'Tu rol no puede crear notas clínicas.';
+    },
     patient: async function (p) { var s = await openPatient(p); return s ? 'Abrí el expediente de ' + Core.fullName(p) + '.' : 'No pude abrir el expediente.'; },
   };
   async function stage(p, id, what) {
@@ -105,12 +109,19 @@
       thinking.textContent = msg;
     } catch (e) { thinking.textContent = 'No pude completarlo. Inténtalo desde el menú.'; }
     pending = null;
+    if (a.needsPatient && p) {
+      last = { p: p, at: Date.now() };
+      var nx = Core.nextFor(actionId);
+      if (nx.length) choices(nx.map(function (n) { return { label: n.label, id: n.id }; }), function (it) { execute(it.id, p); });
+    }
     if (window.matchMedia && window.matchMedia('(max-width:720px)').matches) toggle(false);
   }
 
   async function askWho(actionId) {
     pending = { action: actionId };
     var a = Core.actionById(actionId), list = (await ensurePatients()).slice(0, 4);
+    // El último paciente con el que se trabajó va primero (10 min): basta un toque para seguir con él.
+    if (last && Date.now() - last.at < 600000) list = [last.p].concat(list.filter(function (x) { return x.id !== last.p.id; })).slice(0, 4);
     say('¿De qué paciente quieres abrir ' + a.label.toLowerCase() + '?');
     if (list.length) choices(list.map(function (p) { return { label: patientLabel(p), p: p }; }), function (it) { execute(actionId, it.p); });
   }
@@ -133,7 +144,7 @@
     if (pending && !actionId) return resolvePatient(pending.action, r.query || text);
     if (pending && actionId && !Core.actionById(actionId).needsPatient) pending = null;
     if (!actionId) {
-      say('Todavía no sé hacer eso. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «agenda» o «nueva cita».');
+      say('Todavía no sé hacer eso. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «dictar nota», «agenda» o «nueva cita».');
       return;
     }
     var a = Core.actionById(actionId);
@@ -168,7 +179,7 @@
   function greet() {
     var cur = currentPatient();
     say(cur ? 'Hola, estás en el expediente de ' + Core.fullName(cur) + '. ¿Qué abro?' : 'Hola, soy MILA. Dime qué necesitas abrir, por ejemplo «diagnóstico de Ana».');
-    var tips = cur ? ['Diagnóstico', 'Plan de tratamiento', 'Cotización', 'Cobros'] : ['Agenda', 'Nueva cita', 'Pacientes'];
+    var tips = cur ? ['Diagnóstico', 'Plan de tratamiento', 'Cotización', 'Cobros', 'Nota de evolución'] : ['Agenda', 'Nueva cita', 'Pacientes'];
     choices(tips.map(function (t) { return { label: t }; }), function (it) { handle(it.label); });
   }
 

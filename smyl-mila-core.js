@@ -11,9 +11,10 @@
     { id: 'diagnosis', label: 'Diagnóstico', needsPatient: true, words: ['diagnostico', 'diagnosticar', 'exploracion', 'odontograma', 'revision clinica'] },
     { id: 'plan', label: 'Plan de tratamiento', needsPatient: true, words: ['plan de tratamiento', 'plan'] },
     { id: 'quote', label: 'Cotización', needsPatient: true, words: ['cotizacion', 'cotizar', 'presupuesto'] },
-    { id: 'billing', label: 'Cobros y saldo', needsPatient: true, words: ['cobro', 'cobrar', 'saldo', 'pagos', 'finanzas', 'anticipo'] },
+    { id: 'billing', label: 'Cobros y saldo', needsPatient: true, words: ['cobro', 'cobros', 'cobrar', 'saldo', 'pagos', 'finanzas', 'anticipo'] },
     { id: 'files', label: 'Archivos y radiografías', needsPatient: true, words: ['radiografia', 'radiografias', 'archivos', 'fotos', 'estudios'] },
     { id: 'history', label: 'Historia clínica', needsPatient: true, words: ['historia clinica', 'historial clinico', 'antecedentes'] },
+    { id: 'note', label: 'Nota de evolución', needsPatient: true, words: ['nota de evolucion', 'nota clinica', 'evolucion', 'dictar', 'dictado', 'dictame', 'nota'] },
     { id: 'patient', label: 'Expediente', needsPatient: true, words: ['expediente', 'ficha', 'paciente'] },
     { id: 'appointment', label: 'Nueva cita', needsPatient: false, words: ['nueva cita', 'agendar', 'agenda una cita', 'programar cita', 'crear cita'] },
     { id: 'agenda', label: 'Agenda', needsPatient: false, words: ['agenda', 'citas de hoy', 'mis citas', 'calendario'] },
@@ -69,7 +70,11 @@
     return (exact.length ? exact : rows).map(function (r) { return r.p; });
   }
 
+  // Qué suele seguir después de abrir cada pantalla: MILA lo ofrece como botones, nunca lo hace sola.
+  var NEXT = { diagnosis: ['plan', 'files', 'note'], plan: ['quote', 'diagnosis'], quote: ['billing', 'plan'], billing: ['quote', 'patient'], files: ['diagnosis'], history: ['diagnosis'], note: ['billing'], patient: ['diagnosis', 'plan', 'quote', 'billing'] };
+  function nextFor(id) { return (NEXT[id] || []).map(actionById).filter(Boolean); }
+
   function actionById(id) { return ACTIONS.filter(function (a) { return a.id === id; })[0] || null; }
 
-  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById };
+  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById, nextFor: nextFor };
 });
