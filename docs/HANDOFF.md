@@ -557,6 +557,16 @@
 
 # Bitácora compartida — SMYL
 
+## 2026-11-28 — Claude Code — Plan de tratamiento v2, fase 3: planes tipo, orden y etapas
+
+Solo interfaz; sin SQL ni campos nuevos en el documento del plan. **No se tocó el modelo de capítulos (`smyl_treatments`) ni la aceptación por concepto de Codex**: ya cubren «carillas opcionales» (en la propuesta cada concepto se acepta, rechaza o se decide después) y el cambio de capítulo; esto solo ayuda a armar el plan.
+- **`smyl-plan-templates.js`** (módulo puro, `SmylPlanTemplates`): 6 planes tipo — Ortodoncia → encía → carillas, Diseño de sonrisa con carillas (6 anteriores superiores ya marcados), Valoración y limpieza, Implante con corona, Endodoncia con muñón y corona, Periodoncia y mantenimiento. Cada paso apunta a una plantilla del catálogo (`template_key`) o, si la clínica creó el suyo, a su nombre; nunca usa servicios inactivos y avisa «falta en tu catálogo» en vez de inventar.
+- **Plan** (`smyl-clinic.js`): botón «📋 Plan tipo» (ventana con la secuencia de cada uno y «Agregar»), flechas ↑ ↓ por fila y **etapas visibles**: filas seguidas del mismo tipo de servicio (Ortodoncia, Periodoncia, Estética y carillas…) llevan un rótulo «1 · Ortodoncia · 2 servicios · $19,200». Con una sola etapa no se rotula.
+- **El orden de las filas es el orden guardado** (`formDocument` recorre el DOM en orden), por eso no hace falta migración ni RPC nuevo. La «etapa» se deriva de la categoría del servicio (`service_snapshot.category`), no se guarda.
+- Versiones: `smyl-plan-templates.js?v=1` (nuevo), `smyl-clinic.js?v=35`, `smyl-clinic.css?v=18`, caché `plan-etapas-v1`; `mobile/www` sincronizado.
+- Verificado en Playwright (editor real, catálogo ficticio con ortodoncia, encía y carillas) a 1100 y 390 px: «Ortodoncia → encía → carillas» agrega 4 pasos (los que existen) en orden, con 3 etapas y subtotales ($19,200 / $3,500 / $8,500) y total $31,200; subir una fila reordena las etapas; lo que falta del catálogo se marca. `tests/smyl-plan-templates.test.mjs` (4); sin fallas nuevas contra `main` en las pruebas de ficha/plan. No probado en la app real.
+- Pendiente (necesita decisión): una **fase clínica propia por especialidad** en el documento (hoy es el enum Evaluación/Prevención/Estabilización/Tratamiento/Mantenimiento) pediría migración y RPC v3 y chocaría con los capítulos de Codex; ver si hace falta tras usar las etapas derivadas.
+
 ## 2026-11-28 — Claude Code — Plan de tratamiento v2, fase 2: sugerencias desde el odontograma
 
 Solo interfaz y un método de lectura; sin SQL ni cambios al documento del plan.

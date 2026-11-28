@@ -572,3 +572,21 @@ details.clinic-ai[open]{padding-bottom:16px}details.clinic-ai>p{font-size:13px;c
 .clinic-suggest-off{width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:#8a93a8;cursor:pointer;font-size:15px}.clinic-suggest-off:hover{background:#eef0f6;color:#4a5a78}
 .clinic-suggest-gap{margin:0;color:#8a5a0a;font-size:12.5px;line-height:1.5}
 @media(max-width:600px){.clinic-suggest-item{grid-template-columns:minmax(0,1fr) auto}.clinic-suggest-price{grid-column:1;grid-row:2}.clinic-suggest-add{grid-column:1/-1;grid-row:3;width:100%}.clinic-suggest-off{grid-column:2;grid-row:1}}
+
+/* Plan por etapas: orden, rótulos y planes tipo */
+.clinic-treatment-order{display:flex;gap:2px}
+.clinic-move{width:36px;height:40px;border:0;border-radius:10px;background:transparent;color:#6b7893;font-size:16px;cursor:pointer}
+.clinic-move:hover{background:#eef0f6;color:#2d3a9e}.clinic-move:focus-visible{outline:2px solid #5d51a4;outline-offset:1px}
+.clinic-treatment-head{grid-template-columns:minmax(0,1fr) auto auto auto}
+@media(max-width:600px){.clinic-treatment-head{grid-template-columns:minmax(0,1fr) auto auto}.clinic-treatment-order{grid-column:2;grid-row:1}.clinic-treatment .clinic-remove{grid-column:3;grid-row:1}.clinic-treatment .clinic-treatment-price{grid-column:1/-1;grid-row:2}}
+.clinic-stage-head{display:flex;align-items:center;gap:10px;margin:18px 2px 8px;padding-bottom:6px;border-bottom:1px solid #dde3f0}
+.clinic-stage-head:first-child{margin-top:4px}
+.clinic-stage-number{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2d3a9e;color:#fff;font-size:13px;font-weight:700;flex:none}
+.clinic-stage-head b{font-size:15px;color:#12233f}.clinic-stage-head small{color:#6b7893;font-size:12.5px;flex:1}
+.clinic-stage-total{font-size:14px;font-weight:700;color:#2d3a9e;font-variant-numeric:tabular-nums}
+.clinic-template-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center;padding:14px 16px;border:1px solid #dde3f0;border-radius:14px;background:#fff;margin-bottom:10px}
+.clinic-template-copy{display:grid;gap:4px;min-width:0}.clinic-template-copy b{font-size:15px;color:#12233f}.clinic-template-copy small{color:#5b6b86;font-size:12.5px;line-height:1.5}
+.clinic-template-steps{margin:4px 0 0;padding-left:20px;font-size:13px;color:#33415c}.clinic-template-steps .is-missing{color:#9a5a12}
+.clinic-template-add{min-height:44px;padding:0 18px}
+@media(max-width:600px){.clinic-template-card{grid-template-columns:1fr}.clinic-template-add{width:100%}}
+@media(max-width:600px){.clinic-treatment-head{gap:6px 4px}.clinic-move{width:32px}.clinic-treatment .clinic-remove{width:36px}.clinic-treatment-name input{font-size:15px!important}}
