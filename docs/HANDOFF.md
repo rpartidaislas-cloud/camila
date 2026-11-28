@@ -1,3 +1,10 @@
+## 2026-11-28 — Claude — Expediente: de 6 a 4 pestañas
+
+- Solicitud de Ricardo: quitar las pestañas «Diseño de sonrisa» e «Imágenes y estudios» del expediente. Decisión suya: mover su contenido a otras pestañas, no esconderlo.
+- `smyl-patient-360.js` v44 / `.css` v26: la barra queda en **Resumen · Historia clínica · Consulta · Tratamiento**. «Imágenes y estudios» (documentos, radiografías y fotos del paciente) pasa dentro de **Consulta**, después de evoluciones y citas. «Diseño de sonrisa» (simulaciones del paciente) pasa dentro de **Tratamiento**, arriba del plan (primero se diseña, luego se planea). Los accesos antiguos siguen funcionando: `showSection('files')` abre Consulta y baja a la sección; `'simulations'` / `'smile'` abren Tratamiento. Ortodoncia («Abrir Imágenes y estudios») y la línea de tiempo no cambian.
+- El **Resumen** gana una tarjeta «Imágenes y estudios» (número de archivos y el último) con dos accesos: «Abrir imágenes y estudios» y «Diseño de sonrisa», para que no queden escondidos. No se tocan datos, permisos ni el documento guardado.
+- `app.html`, `sw.js` (`expediente-4-pestanas-v1`) y copias idénticas en `mobile/www/`. Pruebas actualizadas: `smyl-patient-datos`, `patient-record-simplification-stage4`, `smyl-patient-simulations-v46`, `smyl-simulation-billing`, `patient-context-summary`, y las que fijaban `smyl-patient-360.js?v=43` / `.css?v=25`.
+
 ## 2026-11-28 — Claude — Plan tipo: centrado, estado de cada plan y precio total
 
 - Solicitud de Ricardo: mejorar el panel «Plan tipo» del expediente (salía pegado a la esquina superior izquierda, sin precios y sin avisar cuántos servicios faltaban).

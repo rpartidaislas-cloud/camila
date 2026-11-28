@@ -13,7 +13,7 @@ test('el Resumen muestra saldo, próxima cita, última visita y el recorrido de 
   assert.ok(block.length > 3000, 'no se encontró el bloque de contexto');
   for (const name of ['balanceCard', 'nextCard', 'lastVisitCard', 'contextHtml', 'visitsHtml', 'bindContext']) assert.match(block, new RegExp(`function ${name}\\(`));
   assert.match(p360, /contextHtml\(s\)\+\s*'<section class="p360-summary-section" aria-labelledby="p360-today-title">/, 'el contexto va antes de «Hoy»');
-  assert.match(p360, /visitsHtml\(s\)\+\s*'<section class="p360-summary-section" aria-labelledby="p360-activity-title">/, 'las citas van antes de la actividad');
+  assert.match(p360, /visitsHtml\(s\)\+studiesHtml\(s\)\+\s*'<section class="p360-summary-section" aria-labelledby="p360-activity-title">/, 'las citas y los estudios van antes de la actividad');
   assert.match(p360, /bindOverview\(s\);bindContext\(s\);/);
   assert.match(block, /Citas y visitas/);
   assert.match(block, /Próximas/);
@@ -62,8 +62,8 @@ test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
 test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=43/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=25/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=44/);
+    assert.match(read(file), /smyl-patient-360\.css\?v=26/);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
   }
 });
