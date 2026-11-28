@@ -1,3 +1,12 @@
+## 2026-11-28 — Claude — Plan tipo: centrado, estado de cada plan y precio total
+
+- Solicitud de Ricardo: mejorar el panel «Plan tipo» del expediente (salía pegado a la esquina superior izquierda, sin precios y sin avisar cuántos servicios faltaban).
+- **Error de posición:** `.proposal-service-dialog` no tenía `margin:auto` y la regla global `*{margin:0}` de `app.html` anulaba el centrado nativo del `<dialog>`; quedaba en `left 0, top 0` (reproducido en Chromium). Corregido en `smyl-proposals.css` v22; arregla también «Agregar servicio», que usa la misma clase.
+- `smyl-plan-templates.js` v2: `summarize(plan, servicios, precioVigente)` (total con el precio de la sucursal activa, servicios sin precio, servicios por pieza que se calculan con 1 pieza si el plan no trae piezas) y `rank()` (completos primero, luego los más completos, a igualdad el orden original). Módulo puro con pruebas.
+- `smyl-clinic.js` v36 / `smyl-clinic.css` v19: cada tarjeta muestra «Listo 4/4» / «Faltan 3 de 4», pasos como etiquetas ✓ / ⚠, «Total aprox. $X» con sus avisos, y el botón dice «Agregar plan» o «Agregar 1 de 4» (agrega solo lo disponible, igual que antes, pero ahora se ve). Encabezado y «Cerrar» fijos con la lista desplazable; en celular el panel sube desde abajo; el foco inicial cae en el primer «Agregar» (antes un borde negro en la lista). No se agrega ningún campo al documento guardado ni se navega a otra pantalla.
+- `sw.js` (`plan-tipo-precio-v1`) y copias idénticas en `mobile/www/`. Pruebas nuevas en `tests/smyl-plan-templates.test.mjs`; versiones actualizadas en 3 pruebas existentes.
+- No incluido: «Crear los que faltan» como enlace directo (navegar a Servicios y tarifas perdería el plan sin guardar), filtros por tipo y «guardar mi plan como plan tipo».
+
 ## 2026-11-27 — Claude — Muse: la lista de chats ya no falla por un chat ilegible
 
 - Síntoma (primera prueba real con la cuenta de Muse): `POST /chats` devolvía 503 `muse_temporarily_unavailable` dos veces. Causa: la única asignación del usuario (`e77f747d-…`, del 19 de noviembre, pruebas del sistema de asignación) apunta a una conversación que no existe en LANA; LANA respondía 404 a `GET /inbox/conversations/:id/messages` y `muse-connector` convertía ese fallo de un solo chat en un 503 de toda la lista. La autenticación y el formato de la petición eran correctos.

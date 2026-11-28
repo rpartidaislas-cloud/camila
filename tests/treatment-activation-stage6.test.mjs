@@ -43,7 +43,7 @@ test('caja sólo muestra cotizaciones aceptadas o lotes ya existentes',()=>{
 });
 
 test('web, móvil y PWA distribuyen la activación de tratamiento',()=>{
-  assert.match(app,/smyl-proposals\.css\?v=21/);
+  assert.match(app,/smyl-proposals\.css\?v=22/);
   assert.match(app,/smyl-proposals\.js\?v=34/);
   assert.match(app,/smyl-schedule\.js\?v=(?:1[1-9]|[2-9][0-9])/);
   assert.match(app,/smyl-finance\.js\?v=(?:1[6-9]|[2-9][0-9])/);

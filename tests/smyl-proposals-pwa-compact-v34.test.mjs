@@ -31,7 +31,7 @@ test('seguimiento y activación son acciones progresivas sin perder controles',(
 test('versiones PWA y espejos móviles quedan sincronizados',()=>{
   const app=read('app.html');
   const worker=read('sw.js');
-  assert.match(app,/smyl-proposals\.css\?v=21/);
+  assert.match(app,/smyl-proposals\.css\?v=22/);
   assert.match(app,/smyl-proposals\.js\?v=34/);
   assert.match(app,/smyl-treatment-quote-stage3\.css\?v=3/);
   assert.match(worker,/proposal-pwa-compact-v1/);

@@ -393,17 +393,35 @@
     var foot = el('footer'), close = button('Cerrar', function () { dlg.close(); }, 'btn btn-secondary'); foot.append(status, close);
     form.append(head, list, foot); dlg.append(form); document.body.append(dlg);
     dlg.addEventListener('close', function () { dlg.remove(); });
-    SmylPlanTemplates.TEMPLATES.forEach(function (tpl) {
-      var res = SmylPlanTemplates.resolve(tpl, current.services || []);
+    // Completos primero y con su precio total; lo que falta en el catálogo se ve antes de agregar.
+    var summaries = SmylPlanTemplates.rank(SmylPlanTemplates.TEMPLATES.map(function (tpl) {
+      return SmylPlanTemplates.summarize(tpl, current.services || [], function (service) { return unitPrice(service.id); });
+    }));
+    summaries.forEach(function (sum) {
+      var tpl = sum.template, res = sum.resolution;
       var card = el('div', 'clinic-template-card');
-      var copy = el('div', 'clinic-template-copy'); copy.append(el('b', '', tpl.title), el('small', '', tpl.blurb));
-      var steps = el('ol', 'clinic-template-steps');
-      tpl.steps.forEach(function (st) {
-        var found = res.items.some(function (i) { return i.label === st.label; });
-        var li = el('li', found ? '' : 'is-missing', st.label + (found ? '' : ' · falta en tu catálogo')); steps.append(li);
+      var copy = el('div', 'clinic-template-copy'), top = el('div', 'clinic-template-top');
+      var badge = el('span', 'clinic-template-badge', sum.complete ? 'Listo ' + sum.ready + '/' + sum.count : sum.ready ? 'Faltan ' + (sum.count - sum.ready) + ' de ' + sum.count : 'Sin servicios en tu catálogo');
+      badge.dataset.state = sum.complete ? 'complete' : sum.ready ? 'partial' : 'none';
+      top.append(el('b', '', tpl.title), badge);
+      copy.append(top, el('small', '', tpl.blurb));
+      var chips = el('ul', 'clinic-template-chips');
+      sum.steps.forEach(function (st) {
+        var li = el('li', st.found ? '' : 'is-missing', st.label);
+        if (!st.found) li.title = 'Falta en tu catálogo: agrégalo en Servicios y tarifas';
+        chips.append(li);
       });
-      copy.append(steps);
-      var add = button('Agregar', function () {
+      copy.append(chips);
+      if (sum.ready) {
+        var total = el('p', 'clinic-template-total'); total.append('Total aprox. ', el('b', '', planMoney(sum.total)));
+        var notes = [];
+        if (sum.perPiece) notes.push('los servicios por pieza van con 1 pieza; se ajusta al elegir las piezas');
+        if (sum.unpriced) notes.push(sum.unpriced + (sum.unpriced === 1 ? ' servicio sin precio' : ' servicios sin precio'));
+        if (!sum.complete) notes.push('sin lo que falta en tu catálogo');
+        if (notes.length) total.append(el('small', '', ' · ' + notes.join(' · ')));
+        copy.append(total);
+      }
+      var add = button(sum.complete ? 'Agregar plan' : sum.ready ? 'Agregar ' + sum.ready + ' de ' + sum.count : 'Agregar', function () {
         var free = 20 - document.querySelectorAll('.clinic-treatment').length;
         if (!res.items.length) { status.textContent = 'Tu catálogo no tiene estos servicios. Agrégalos en Servicios y tarifas.'; return; }
         if (res.items.length > free) { status.textContent = 'El plan admite hasta 20 tratamientos; quita alguno primero.'; return; }
@@ -414,9 +432,11 @@
         });
         changed(); dlg.close(); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
       }, 'btn btn-primary clinic-template-add'); add.disabled = !res.items.length;
-      add.setAttribute('aria-label', 'Agregar el plan tipo ' + tpl.title);
+      add.setAttribute('aria-label', (sum.complete ? 'Agregar el plan tipo ' : 'Agregar lo disponible del plan tipo ') + tpl.title + (sum.complete ? '' : ' (' + sum.ready + ' de ' + sum.count + ' servicios)'));
       card.append(copy, add); list.append(card);
     });
+    // El foco inicial cae en la acción principal, no en la lista con desplazamiento (que se dibujaba con un borde negro).
+    var firstAdd = list.querySelector('.clinic-template-add:not(:disabled)'); if (firstAdd) firstAdd.autofocus = true;
     dlg.showModal();
   }
   function openServicePicker() {
