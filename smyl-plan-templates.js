@@ -27,6 +27,8 @@
 
   function find(services, st) {
     var active = (services || []).filter(function (s) { return s && s.active && s.name; });
+    // Los planes de la clínica apuntan a un servicio concreto de su catálogo.
+    if (st.serviceId) return active.filter(function (s) { return s.id === st.serviceId; })[0] || null;
     for (var i = 0; i < st.keys.length; i++) {
       var hit = active.filter(function (s) { return s.template_key === st.keys[i]; })[0];
       if (hit) return hit;
@@ -34,15 +36,41 @@
     return active.filter(function (s) { return st.name.test((s.patient_name || '') + ' ' + s.name); })[0] || null;
   }
 
-  /* → { items:[{label,service,teeth}], missing:[label] } en el orden del plan tipo */
+  function stepLabel(st, service) { return st.label || (service && (service.patient_name || service.name)) || 'Servicio que ya no está activo'; }
+
+  /* → { steps:[{label,service|null,teeth}], items:[{label,service,teeth}], missing:[label] } en el orden del plan tipo */
   function resolve(template, services) {
-    var items = [], missing = [];
+    var steps = [], items = [], missing = [];
     template.steps.forEach(function (st) {
-      var service = find(services, st);
-      if (service) items.push({ label: st.label, service: service, teeth: st.teeth.slice() }); else missing.push(st.label);
+      var service = find(services, st), label = stepLabel(st, service), teeth = (st.teeth || []).slice();
+      steps.push({ label: label, service: service, teeth: teeth });
+      if (service) items.push({ label: label, service: service, teeth: teeth }); else missing.push(label);
     });
-    return { items: items, missing: missing };
+    return { steps: steps, items: items, missing: missing };
   }
 
-  return Object.freeze({ TEMPLATES: TEMPLATES, resolve: resolve });
+  // Un plan guardado por la clínica (fila de smyl_plan_template_*) con la misma forma que los del sistema.
+  function fromRow(row) {
+    return { id: 'c:' + row.id, custom: true, rowId: row.id, title: row.name, blurb: row.description || '', canEdit: !!row.can_edit, mine: !!row.mine,
+      steps: (row.steps || []).map(function (st) { return { label: '', keys: [], name: null, serviceId: st.service_id, teeth: (st.teeth || []).slice() }; }) };
+  }
+  // Pasos a guardar a partir de filas de un plan (solo las que tienen servicio del catálogo), en su orden.
+  function stepsFromRows(rows) {
+    return (rows || []).filter(function (r) { return r && r.serviceId; }).map(function (r) { return { service_id: r.serviceId, teeth: (r.teeth || []).map(String) }; });
+  }
+  // Total estimado con el precio vigente del catálogo (no se guarda en el plan).
+  function totalOf(steps, services, priceOf) {
+    var total = 0, priced = true;
+    (steps || []).forEach(function (st) {
+      var service = (services || []).filter(function (x) { return x.id === st.service_id; })[0];
+      if (!service) return;
+      var unit = typeof priceOf === 'function' ? priceOf(service.id) : service.reference_price;
+      if (unit == null) { priced = false; return; }
+      var n = (st.teeth || []).length, qty = service.pricing_mode === 'per_tooth' ? Math.max(1, n) : 1;
+      total += Number(unit) * qty;
+    });
+    return { total: total, complete: priced };
+  }
+
+  return Object.freeze({ TEMPLATES: TEMPLATES, resolve: resolve, fromRow: fromRow, stepsFromRows: stepsFromRows, totalOf: totalOf });
 });

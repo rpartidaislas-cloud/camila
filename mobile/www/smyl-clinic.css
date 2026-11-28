@@ -590,3 +590,6 @@ details.clinic-ai[open]{padding-bottom:16px}details.clinic-ai>p{font-size:13px;c
 .clinic-template-add{min-height:44px;padding:0 18px}
 @media(max-width:600px){.clinic-template-card{grid-template-columns:1fr}.clinic-template-add{width:100%}}
 @media(max-width:600px){.clinic-treatment-head{gap:6px 4px}.clinic-move{width:32px}.clinic-treatment .clinic-remove{width:36px}.clinic-treatment-name input{font-size:15px!important}}
+.clinic-template-tag{margin-left:8px;padding:2px 8px;border-radius:999px;background:#e3f6ec;color:#1c6a4c;font-size:11.5px;font-weight:700;vertical-align:middle}
+.clinic-save-template{margin-left:auto}
+@media(max-width:600px){.clinic-save-template{margin-left:0}}

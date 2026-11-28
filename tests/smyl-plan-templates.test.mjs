@@ -45,6 +45,6 @@ test('el plan ofrece planes tipo, orden y etapas con subtotal sin tocar el docum
   for (const f of ['smyl-plan-templates.js', 'smyl-clinic.js', 'smyl-clinic.css', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
-  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=1[\s\S]{0,80}smyl-clinic\.js\?v=35/);
-  assert.match(read('sw.js'), /smyl-plan-templates\.js\?v=1/);
+  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=2[\s\S]{0,200}smyl-clinic\.js\?v=36/);
+  assert.match(read('sw.js'), /smyl-plan-templates\.js\?v=2/);
 });

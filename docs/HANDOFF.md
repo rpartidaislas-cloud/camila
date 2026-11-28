@@ -557,6 +557,18 @@
 
 # Bitácora compartida — SMYL
 
+## 2026-11-29 — Claude Code — «Servicios y planes»: la clínica crea sus propios planes tipo
+
+A pedido del usuario: que los dentistas creen planes propios y que el módulo se llame mejor. Orden pedido: nombre y pestañas → tabla y editor → conectar el plan del paciente.
+- **Nombre:** «Servicios y tarifas» pasó a **«Servicios y planes»** en el menú, Configuración, el título de la pantalla, el menú de comandos, permisos de roles y los mensajes que mandan a esa pantalla (solo texto de interfaz; ids y rutas `precios` no cambian).
+- **Pantalla** (`smyl-service-catalog.js`): dos pestañas, **Servicios** (igual que antes) y **Planes**. En «Planes» se ocultan «Editar varios» y «+ Servicio personalizado».
+- **`smyl-plan-catalog.js`** (pestaña Planes): tarjetas «De tu clínica» (con «Tuyo»/«De tu clínica») y «Del sistema» (los 6 fijos), cada una con sus pasos, el precio vigente de cada servicio y el total estimado. **+ Plan nuevo** abre un editor (nombre, descripción opcional, buscador de servicios activos, ↑ ↓ ✕, piezas por paso, total vivo); los del sistema se **duplican** para ajustarlos; editar, duplicar y borrar los de la clínica. Todo se pinta como texto (sin `innerHTML`).
+- **Plan del paciente** (`smyl-clinic.js`): «Plan tipo» ahora muestra primero los de la clínica (etiqueta «De tu clínica») y luego los del sistema; nuevo botón **«💾 Guardar como plan tipo»** (nombre → guarda los servicios del plan, en orden y con piezas; sin datos del paciente ni precios).
+- **Migración `20261204100000_smyl_plan_templates.sql`** (**requiere aplicarla en el SQL Editor**): tabla `smyl_plan_templates` (RLS sin políticas, auditada) y 3 funciones `security definer`: `smyl_plan_templates_list`, `smyl_plan_template_save` (idempotente por id) y `smyl_plan_template_delete`. Permisos decididos por la base: leer = `clinical.read`/`clinical.write`/`catalog.manage`; crear = `clinical.write` o `catalog.manage`; editar/borrar = `catalog.manage` cualquiera, quien solo tiene `clinical.write` únicamente lo suyo. Cada paso se valida como servicio **activo de esa clínica** y piezas FDI válidas; nombre único por clínica. El precio nunca se guarda: sale del catálogo vigente. Validada con el parser de PostgreSQL (`pglast`), no ejecutada contra una base real.
+- Si la migración aún no está aplicada: la pestaña «Planes» muestra un aviso y los 6 del sistema siguen funcionando; «Plan tipo» del paciente omite los de la clínica.
+- Versiones: `smyl-plan-catalog.js?v=1` (nuevo), `smyl-plan-templates.js?v=2`, `smyl-service-catalog.js?v=23`, `smyl-service-catalog-stage1.css?v=8`, `smyl-clinic.js?v=36`, `smyl-clinic.css?v=19`, caché `servicios-y-planes-v1`; `mobile/www` sincronizado.
+- Verificado en Playwright con Supabase simulado (a 1100 y 390 px): crear un plan de 3 servicios con 6 piezas ($72,500), reordenar, guardar, duplicar uno del sistema, nombre repetido (mensaje claro), sin permiso (sin botón «+ Plan nuevo»), borrar; en el plan del paciente: «Plan tipo» muestra «De tu clínica» y «Guardar como plan tipo» envía los pasos correctos. `tests/smyl-plan-catalog.test.mjs` (4). **No probado en la app real ni las funciones SQL contra PostgreSQL.**
+
 ## 2026-11-28 — Claude Code — Plan de tratamiento v2, fase 3: planes tipo, orden y etapas
 
 Solo interfaz; sin SQL ni campos nuevos en el documento del plan. **No se tocó el modelo de capítulos (`smyl_treatments`) ni la aceptación por concepto de Codex**: ya cubren «carillas opcionales» (en la propuesta cada concepto se acepta, rechaza o se decide después) y el cambio de capítulo; esto solo ayuda a armar el plan.

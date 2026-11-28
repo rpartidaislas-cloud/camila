@@ -32,7 +32,7 @@
     { name: 'Pacientes y atención', keys: ['patients.read', 'patients.manage', 'clinical.read', 'clinical.write', 'clinical.approve'] },
     { name: 'Agenda', keys: ['schedule.read', 'schedule.manage'] },
     { name: 'Cotizaciones', keys: ['proposal.read', 'proposal.write', 'proposal.approve', 'proposal.followup'] },
-    { name: 'Servicios y tarifas', keys: ['catalog.manage', 'catalog.prices'] },
+    { name: 'Servicios y planes', keys: ['catalog.manage', 'catalog.prices'] },
     { name: 'Cobros y caja', keys: ['finance.read', 'finance.manage', 'finance.cash', 'finance.cash.supervise', 'finance.refund'] },
     { name: 'Facturación', keys: ['finance.invoice'] },
     { name: 'Inventario', keys: ['inventory.read', 'inventory.manage', 'inventory.consume', 'inventory.adjust', 'inventory.purchase'] },
@@ -1558,7 +1558,7 @@
   var servicesQueue = Promise.resolve();
   function servicesSection(professional) {
     var section = sheetSection('Servicios que realiza', 'Marca los servicios de la clínica que atiende. Al buscar horarios (agenda y asistente de chat) solo se le ofrecen estos; sin ninguno marcado no recibe citas nuevas por esa vía.');
-    if (!state.services.length) { section.append(el('p', 'clinic-admin-muted', 'Primero activa los servicios de la clínica en Servicios y tarifas.')); return section; }
+    if (!state.services.length) { section.append(el('p', 'clinic-admin-muted', 'Primero activa los servicios de la clínica en Servicios y planes.')); return section; }
     var canEdit = state.canScheduleManage;
     var head = el('div', 'clinic-admin-services-head');
     var counter = el('strong', 'clinic-admin-services-count'); counter.setAttribute('aria-live', 'polite');
