@@ -37,9 +37,10 @@ test('ficha, cobros y catálogo usan el cobro y el descuento', () => {
   assert.match(catalog, /p\('aesthetic-smile-simulation','aesthetic','Simulación de diseño de sonrisa'/);
   assert.match(catalog, /p\('periodontic-gingivoplasty','periodontic','Gingivoplastia \/ contorneado gingival'/);
   const ficha = read('../smyl-patient-360.js');
-  assert.match(ficha, /data-p360-tab="smile" data-p360-clinical>Diseño de sonrisa</);
-  assert.match(ficha, /treatment:\[\],smile:\['simulations'\]/);
-  assert.match(ficha, /if\(key==='simulations'\)key='smile';/);
+  assert.doesNotMatch(ficha, /data-p360-tab="smile"/);
+  assert.match(ficha, /data-p360-panel="simulations"/);
+  assert.match(ficha, /treatment:\['simulations'\]/);
+  assert.match(ficha, /if\(key==='simulations'\|\|key==='smile'\)key='treatment';/);
   const cases = read('../smyl-patient-cases.js');
   assert.match(cases, /smyl_patient_simulation_billing/);
   assert.match(cases, /smyl_post_simulation_charge/);
