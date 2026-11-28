@@ -558,3 +558,17 @@ body.smyl-ui-governed #modal-paciente .fg>:is(input,select,textarea),body.smyl-u
 details.clinic-ai{border:1px dashed #b9c4d6;border-radius:14px;background:#fafbff;padding:0 16px;margin:0 0 14px}
 details.clinic-ai>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:650;color:#3a4a9e}
 details.clinic-ai[open]{padding-bottom:16px}details.clinic-ai>p{font-size:13px;color:#5b6b86}
+
+/* Sugerencias desde el odontograma */
+.clinic-suggest{margin:0 0 14px;padding:14px 16px;border:1px solid #cdd6f5;border-radius:14px;background:linear-gradient(180deg,#f5f7ff,#fbfcff);display:grid;gap:10px}
+.clinic-suggest[hidden]{display:none}
+.clinic-suggest-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.clinic-suggest-head strong{font-size:14px;color:#2d3a9e}.clinic-suggest-head small{color:#5b6b86;font-size:12.5px;flex:1 1 220px}
+.clinic-suggest-all{min-height:40px}
+.clinic-suggest-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid #dde3f0;border-radius:12px;background:#fff}
+.clinic-suggest-copy{display:grid;gap:2px;min-width:0}.clinic-suggest-copy b{font-size:14px;color:#12233f}.clinic-suggest-copy small{color:#6b7893;font-size:12.5px}
+.clinic-suggest-price{font-size:13.5px;font-weight:700;color:#2d3a9e;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clinic-suggest-add{min-height:44px;padding:0 18px}
+.clinic-suggest-off{width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:#8a93a8;cursor:pointer;font-size:15px}.clinic-suggest-off:hover{background:#eef0f6;color:#4a5a78}
+.clinic-suggest-gap{margin:0;color:#8a5a0a;font-size:12.5px;line-height:1.5}
+@media(max-width:600px){.clinic-suggest-item{grid-template-columns:minmax(0,1fr) auto}.clinic-suggest-price{grid-column:1;grid-row:2}.clinic-suggest-add{grid-column:1/-1;grid-row:3;width:100%}.clinic-suggest-off{grid-column:2;grid-row:1}}
