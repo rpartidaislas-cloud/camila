@@ -557,6 +557,17 @@
 
 # Bitácora compartida — SMYL
 
+## 2026-11-28 — Claude Code — Plan de tratamiento v2, fase 2: sugerencias desde el odontograma
+
+Solo interfaz y un método de lectura; sin SQL ni cambios al documento del plan.
+- **`smyl-plan-suggestions.js`** (módulo puro, `SmylPlanSuggestions.suggest`): convierte los hallazgos vigentes del profesional en servicios del catálogo. Solo genera sugerencias para **necesidades** — caries (resina), fractura (resina) y pieza ausente (implante) —; lo ya hecho (restauración, corona, endodoncia, implante, sellador, otra) no sugiere nada. El servicio se busca por `template_key` y, si la clínica creó el suyo, por nombre; nunca se sugiere uno inactivo. Agrupa por servicio con todas las piezas, calcula cantidad y total con el precio de sucursal, no repite lo que el plan ya cubre con ese servicio y respeta lo descartado.
+- **`SmylDentalProgress.findings(tenant, patient)`** (`smyl-dental-record.js`): hallazgos vigentes en solo lectura (`id, tooth, surface, conditionCode, condition`); `null` si el mapa no está listo o no hay permiso de lectura.
+- **Plan** (`smyl-clinic.js`): tarjeta «✨ Sugerido por tus hallazgos» sobre la lista, con «Agregar» por sugerencia (se agrega con piezas, zona, fase y precio), «Agregar todo (N)» y ✕ para no volver a sugerir esas piezas (se recuerda en `localStorage`, `smyl_plan_sug_off_<tenant>_<paciente>`). Se actualiza con cada cambio del plan y con `smyl:dental-context-updated`, y no se redibuja si nada cambió. Si un hallazgo no tiene servicio en el catálogo, avisa «agrégalo en Servicios y tarifas» en vez de adivinar.
+- **Decisión clínica que queda al profesional:** la sugerencia es un punto de partida (p. ej. una fractura puede resolverse con corona); no se agrega nada sin tocar «Agregar».
+- Versiones: `smyl-plan-suggestions.js?v=1` (nuevo, en `app.html`, `sw.js` y `mobile/www`), `smyl-clinic.js?v=34`, `smyl-clinic.css?v=17`, `smyl-dental-record.js?v=36`, caché `plan-sugerencias-v1`.
+- Verificado en Playwright (editor real + hallazgos ficticios) a 1100 y 390 px: 3 sugerencias (caries 15·16, fractura 11, ausente 36; la restauración no sugiere), agregar → desaparece de la lista y queda la fila con piezas/precio, descartar se recuerda, escribir en otro campo no redibuja. `tests/smyl-plan-suggestions.test.mjs` (5); sin fallas nuevas contra `main` en las pruebas de ficha/plan. No probado en la app real.
+- Sigue la **fase 3**: planes tipo (p. ej. ortodoncia → encía → carillas) con el plan por fases.
+
 ## 2026-11-28 — Claude Code — Plan de tratamiento v2, fase 1: agregar servicios en un paso
 
 A pedido del usuario («simple, ya prerrellenado, fácil de llenar»). Solo interfaz: el documento del plan (`treatments[]`, `data-field`) y las RPC no cambian; no hay SQL.
