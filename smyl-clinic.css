@@ -586,7 +586,18 @@ details.clinic-ai[open]{padding-bottom:16px}details.clinic-ai>p{font-size:13px;c
 .clinic-stage-total{font-size:14px;font-weight:700;color:#2d3a9e;font-variant-numeric:tabular-nums}
 .clinic-template-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center;padding:14px 16px;border:1px solid #dde3f0;border-radius:14px;background:#fff;margin-bottom:10px}
 .clinic-template-copy{display:grid;gap:4px;min-width:0}.clinic-template-copy b{font-size:15px;color:#12233f}.clinic-template-copy small{color:#5b6b86;font-size:12.5px;line-height:1.5}
-.clinic-template-steps{margin:4px 0 0;padding-left:20px;font-size:13px;color:#33415c}.clinic-template-steps .is-missing{color:#9a5a12}
+.clinic-template-top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.clinic-template-badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;line-height:1.5;white-space:nowrap}
+.clinic-template-badge[data-state=complete]{background:#e3f4ec;color:#0f6a49}.clinic-template-badge[data-state=partial]{background:#fff0d6;color:#8a5a05}.clinic-template-badge[data-state=none]{background:#eef1f6;color:#5b6b86}
+.clinic-template-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0;list-style:none}
+.clinic-template-chips li{padding:3px 10px;border-radius:999px;background:#eef1ff;color:#2d3a9e;font-size:12.5px;line-height:1.5}
+.clinic-template-chips li::before{content:"\2713\00a0";font-weight:700}
+.clinic-template-chips li.is-missing{background:#fff4e0;color:#9a5a12}.clinic-template-chips li.is-missing::before{content:"\26A0\00a0"}
+.clinic-template-total{margin:8px 0 0;font-size:13px;color:#33415c}.clinic-template-total b{font-size:15px;color:#2d3a9e;font-variant-numeric:tabular-nums}.clinic-template-total small{color:#6b7893}
+.proposal-service-dialog.clinic-template-dialog form{grid-template-rows:auto minmax(0,1fr) auto}
+.proposal-service-dialog.clinic-template-dialog .clinic-template-list{padding:4px 16px 8px}
+@media(max-width:600px){.proposal-service-dialog.clinic-template-dialog{margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:18px 18px 0 0}.proposal-service-dialog.clinic-template-dialog form{max-height:92dvh}}
 .clinic-template-add{min-height:44px;padding:0 18px}
 @media(max-width:600px){.clinic-template-card{grid-template-columns:1fr}.clinic-template-add{width:100%}}
 @media(max-width:600px){.clinic-treatment-head{gap:6px 4px}.clinic-move{width:32px}.clinic-treatment .clinic-remove{width:36px}.clinic-treatment-name input{font-size:15px!important}}
+.clinic-template-list:focus-visible{outline:2px solid #4f5ae8;outline-offset:-2px;border-radius:12px}

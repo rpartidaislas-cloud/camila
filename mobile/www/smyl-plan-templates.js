@@ -44,5 +44,34 @@
     return { items: items, missing: missing };
   }
 
-  return Object.freeze({ TEMPLATES: TEMPLATES, resolve: resolve });
+  /* Resumen de un plan tipo para elegirlo: qué tan completo está en el catálogo de la clínica y cuánto costaría.
+   * `priceOf(service)` da el precio vigente (p. ej. el de la sucursal activa); sin él se usa reference_price.
+   * Los servicios por pieza se calculan con las piezas que el plan ya trae, o con 1 pieza (`perPiece`: el precio final depende de las piezas). */
+  function summarize(template, services, priceOf) {
+    var res = resolve(template, services), total = 0, unpriced = 0, perPiece = false;
+    var steps = template.steps.map(function (st) {
+      var item = res.items.filter(function (i) { return i.label === st.label; })[0];
+      if (!item) return { label: st.label, found: false };
+      var mode = item.service.pricing_mode, byUnit = mode === 'per_tooth' || mode === 'per_surface';
+      var qty = byUnit ? Math.max(1, item.teeth.length) : 1;
+      var raw = priceOf ? priceOf(item.service) : item.service.reference_price, price = raw == null || raw === '' ? null : Number(raw);
+      if (price == null || !isFinite(price)) { unpriced++; return { label: st.label, found: true, price: null, qty: qty }; }
+      if (byUnit && !item.teeth.length) perPiece = true;
+      total += price * qty;
+      return { label: st.label, found: true, price: price, qty: qty, line: price * qty };
+    });
+    return { template: template, resolution: res, steps: steps, total: total, ready: res.items.length, count: template.steps.length,
+      unpriced: unpriced, perPiece: perPiece, complete: res.items.length === template.steps.length };
+  }
+
+  /* Completos primero; luego los más completos; a igualdad, el orden original. */
+  function rank(summaries) {
+    return summaries.map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+      if (a.s.complete !== b.s.complete) return a.s.complete ? -1 : 1;
+      var ra = a.s.ready / a.s.count, rb = b.s.ready / b.s.count;
+      return ra !== rb ? rb - ra : a.i - b.i;
+    }).map(function (x) { return x.s; });
+  }
+
+  return Object.freeze({ TEMPLATES: TEMPLATES, resolve: resolve, summarize: summarize, rank: rank });
 });

@@ -456,7 +456,7 @@
 /* Editor: etapa por concepto y selector de servicios del catálogo */
 .proposal-item .proposal-phase-field select{width:100%}
 .proposal-add-row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
-.proposal-service-dialog{border:0;border-radius:18px;padding:0;width:min(560px,calc(100vw - 24px));max-height:88dvh;box-shadow:0 24px 70px rgba(18,35,63,.3)}
+.proposal-service-dialog{margin:auto;border:0;border-radius:18px;padding:0;width:min(560px,calc(100vw - 24px));max-height:88dvh;box-shadow:0 24px 70px rgba(18,35,63,.3)}
 .proposal-service-dialog::backdrop{background:rgba(18,35,63,.45)}
 .proposal-service-dialog form{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;max-height:88dvh}
 .proposal-service-dialog header{padding:18px 20px 8px}.proposal-service-dialog h2{margin:0;font-size:18px}.proposal-service-dialog header p{margin:4px 0 0;color:#65758b;font-size:13px}
