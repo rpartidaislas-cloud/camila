@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const read = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const js = read("smyl-finance.js"), sql = read("supabase/migrations/20261211100000_smyl_cash_variance_review.sql");
+const js = read("smyl-finance.js"), sql = read("supabase/migrations/20261211110000_smyl_cash_variance_review.sql");
 
 test("migración: umbral por clínica, revisión por corte, permisos y sin tocar cortes existentes", () => {
   assert.match(sql, /add column if not exists cash_variance_threshold numeric\(12,2\) not null default 100/);
