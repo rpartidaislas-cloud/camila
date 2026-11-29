@@ -7,6 +7,8 @@
   var SOURCE = { appointment: 'Con cita', walk_in: 'Sin cita', consulta: 'Desde Consultorio', tratamiento: 'Desde Tratamiento', legacy: 'Histórica' };
   var NOTE = { initial: 'Nota inicial', progress: 'Evolución', procedure: 'Procedimiento', postoperative: 'Postoperatorio', emergency: 'Urgencia', consultation: 'Interconsulta' };
   var MOVEMENT = { consumption: 'Consumo', waste: 'Merma', transfer: 'Traspaso', receipt: 'Entrada', adjustment_in: 'Ajuste (+)', adjustment_out: 'Ajuste (−)', reversal: 'Reverso' };
+  var KIND = { allergy_records: 'Alergia', condition_records: 'Condición', medication_records: 'Medicamento', family_notes: 'Antecedentes familiares', soft_tissue: 'Tejidos blandos', tmj: 'ATM', other: 'Otros' };
+  var ORIGIN = { professional: 'propuesta de una persona', dictation: 'sale de un dictado', ai: 'sugerida por IA' };
   var open = {}; // `${tenant}:${patient}` → id de la atención abierta (para ligar el procedimiento que se registre)
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -46,6 +48,13 @@
     return out;
   }
 
+  /* Una propuesta en una línea legible; nunca HTML. */
+  function proposalText(p) {
+    var d = p.payload || {}, what = p.op === 'append_text' ? (d.text || '') : (d.substance || d.name || '');
+    var extra = p.op === 'add_record' ? [d.reaction, d.dose, d.frequency, d.status].filter(Boolean).join(' · ') : '';
+    return (KIND[p.field] || 'Cambio') + ': ' + what + (extra ? ' (' + extra + ')' : '');
+  }
+  function uuid() { try { if (globalThis.crypto && globalThis.crypto.randomUUID) return globalThis.crypto.randomUUID(); } catch (e) {} return '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12); }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   async function rpc(sb, name, args) { var r = await sb.rpc(name, args); if (r && r.error) throw r.error; return r ? r.data : null; }
 
@@ -57,6 +66,8 @@
       var data;
       try { data = await rpc(sb, 'smyl_patient_encounters', { p_patient_id: ctx.patient, p_limit: 20 }); }
       catch (e) { host.hidden = true; return; } // sin migración o sin permiso: la ficha sigue como estaba
+      var props = [];
+      try { var pr = await sb.from('smyl_history_proposals').select('id,field,op,payload,origin,proposed_by,proposed_at').eq('tenant_id', ctx.tenant).eq('patient_id', ctx.patient).eq('status', 'proposed').order('proposed_at', { ascending: false }).limit(20); props = (pr && pr.data) || []; } catch (e) { props = []; }
       if (host._encSeq !== seq || !data) return;
       host.hidden = false; host.replaceChildren();
       var encs = data.encounters || [], without = data.without_encounter || [], current = encs.filter(function (e) { return e.status === 'open'; })[0];
@@ -77,6 +88,31 @@
       if (!encs.length) card.append(el('div', 'p360-empty', 'Todavía no hay atenciones registradas.'));
       encs.forEach(function (e) { card.append(row(e)); });
       host.append(head, note, card);
+      var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', 'Cambios propuestos a los antecedentes');
+      section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación.'));
+      props.forEach(function (p) {
+        var line = el('div', 'p360-enc-prop'), mine = ctx.actor && p.proposed_by === ctx.actor;
+        line.append(el('span', '', proposalText(p) + ' — ' + (ORIGIN[p.origin] || '') + (mine ? ' (tuya)' : '')));
+        var acts = el('span', 'p360-enc-actions');
+        function act(label, fn) { var b = el('button', '', label); b.type = 'button'; b.onclick = async function () { b.disabled = true; try { await fn(); await paint(); } catch (err) { b.disabled = false; note.textContent = (err && err.message) || 'No se pudo completar la acción.'; } }; acts.append(b); }
+        if (ctx.canApprove) { act('Confirmar', function () { return rpc(sb, 'smyl_decide_history_proposal', { p_id: p.id, p_decision: 'confirm', p_note: '' }); }); act('Rechazar', function () { return rpc(sb, 'smyl_decide_history_proposal', { p_id: p.id, p_decision: 'reject', p_note: '' }); }); }
+        if (mine) act('Retirar', function () { return rpc(sb, 'smyl_withdraw_history_proposal', { p_id: p.id }); });
+        line.append(acts); section.append(line);
+      });
+      if (!props.length) section.append(el('p', 'p360-readonly', 'No hay cambios pendientes.'));
+      if (ctx.canWrite) {
+        var form = el('div', 'p360-enc-link'), kind = el('select'), input = el('input'), send = el('button', '', 'Proponer'); send.type = 'button';
+        kind.setAttribute('aria-label', 'Tipo de antecedente'); [['allergy_records', 'Alergia'], ['condition_records', 'Condición'], ['medication_records', 'Medicamento']].forEach(function (k) { var o = el('option', '', k[1]); o.value = k[0]; kind.append(o); });
+        input.type = 'text'; input.maxLength = 120; input.placeholder = 'Ej. Penicilina'; input.setAttribute('aria-label', 'Qué se propone agregar');
+        send.onclick = async function () {
+          var v = String(input.value || '').trim(); if (!v) { note.textContent = 'Escribe qué se propone agregar.'; return; }
+          send.disabled = true;
+          try { await rpc(sb, 'smyl_propose_history_change', { p_patient_id: ctx.patient, p_source_note_id: null, p_target: 'history', p_op: 'add_record', p_field: kind.value, p_payload: kind.value === 'allergy_records' ? { substance: v } : { name: v }, p_origin: 'professional', p_idempotency_key: uuid(), p_encounter_id: open[key] || null }); await paint(); }
+          catch (err) { send.disabled = false; note.textContent = (err && err.message) || 'No se pudo proponer el cambio.'; }
+        };
+        form.append(kind, input, send); section.append(form);
+      }
+      host.append(section);
       if (without.length) {
         var det = el('details', 'p360-enc-legacy'), sum = el('summary', '', 'Sin atención asociada (' + without.length + ')');
         det.append(sum, el('p', 'p360-readonly', 'Notas anteriores que no se registraron dentro de una atención. Siguen siendo válidas; solo no están agrupadas.'));
@@ -132,5 +168,5 @@
     await paint();
   }
   function openEncounterId(tenant, patient) { return open[tenant + ':' + patient] || null; }
-  return { mount: mount, blocks: blocks, openEncounterId: openEncounterId };
+  return { mount: mount, blocks: blocks, openEncounterId: openEncounterId, proposalText: proposalText, ORIGIN: ORIGIN };
 });

@@ -38,13 +38,21 @@ test('sin cita no se inventan recetas, consumos ni cargos', () => {
 test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y PWA', () => {
   const js = read('smyl-encounter-panel.js');
   assert.doesNotMatch(js, /innerHTML/);
-  assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite\}\)/);
+  assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite,canApprove:s\.canApprove,actor:s\.actor\}\)/);
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=2/); assert.match(read(file), /smyl-encounter-panel\.css\?v=2/); assert.match(read(file), /smyl-patient-360\.js\?v=45/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=3/); assert.match(read(file), /smyl-encounter-panel\.css\?v=3/); assert.match(read(file), /smyl-patient-360\.js\?v=46/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);
   assert.match(js, /smyl_link_procedure_evidence_v1/);
+  assert.match(js, /smyl_decide_history_proposal/); assert.match(js, /smyl_propose_history_change/);
   for (const file of ['smyl-encounter-panel.js', 'smyl-encounter-panel.css', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
+});
+
+test('las propuestas de antecedentes se leen en una línea y distinguen su origen', () => {
+  assert.equal(P.proposalText({ field: 'allergy_records', op: 'add_record', payload: { substance: 'Penicilina', reaction: 'Urticaria' } }), 'Alergia: Penicilina (Urticaria)');
+  assert.equal(P.proposalText({ field: 'medication_records', op: 'add_record', payload: { name: 'Losartán', dose: '50 mg', frequency: 'cada 24 h' } }), 'Medicamento: Losartán (50 mg · cada 24 h)');
+  assert.equal(P.proposalText({ field: 'other', op: 'append_text', payload: { text: 'Bruxismo' } }), 'Otros: Bruxismo');
+  assert.match(P.ORIGIN.ai, /IA/); assert.match(P.ORIGIN.dictation, /dictado/);
 });
