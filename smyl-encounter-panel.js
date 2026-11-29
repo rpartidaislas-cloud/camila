@@ -31,7 +31,7 @@
     });
     block('evidence', 'Evidencia', ev, function (d) {
       var links = d.links || [];
-      return links.length ? links.map(function (l) { return (l.name || 'Estudio') + (l.context_type === 'procedure_execution' ? ' · del procedimiento' : ' · de la nota'); }) : ['Sin estudios ligados'];
+      return links.length ? links.map(function (l) { return (l.name || 'Estudio') + (l.context_type === 'procedure_execution' ? ' · del procedimiento' : l.context_type === 'encounter' ? ' · capturado en la consulta' : ' · de la nota'); }) : ['Sin estudios ligados'];
     });
     block('prescriptions', 'Recetas', rx, function (d) {
       if (d.linked_by === 'none') return ['Sin cita: no hay receta que asociar'];
@@ -108,7 +108,7 @@
           line.append(el('span', 'p360-today-dot'), el('span', '', 'Consulta abierta · ' + when(current.opened_at) + ' · ' + plural(Number(current.notes) || 0, 'nota', 'notas')));
           if (ctx.canWrite) { var close = el('button', 'p360-enc-linkbtn', 'Cerrar consulta'); close.type = 'button'; close.onclick = async function () { close.disabled = true; try { await rpc(sb, 'smyl_close_encounter', { p_encounter_id: current.id }); if (globalThis.SmylEncounters) globalThis.SmylEncounters.forgetKey(ctx.patient, current.appointment_id || null); await again(); } catch (err) { close.disabled = false; note.textContent = (err && err.message) || 'No se pudo cerrar la consulta.'; } }; line.append(close); }
         } else {
-          line.append(el('span', 'p360-today-dot is-off'), el('span', '', 'Sin consulta abierta'));
+          line.append(el('span', 'p360-today-dot is-off'), el('span', '', 'Sin consulta abierta · se abre sola al guardar la primera nota o procedimiento'));
           if (ctx.canWrite) {
             var add = el('button', 'p360-enc-linkbtn', 'Abrir consulta de hoy'); add.type = 'button';
             add.onclick = async function () { add.disabled = true; try { var E = globalThis.SmylEncounters; var enc = E && await E.open({ patientId: ctx.patient, source: 'consulta' }); if (!enc) throw new Error('No se pudo abrir la consulta. Si tienes varias sucursales, ábrela desde una cita.'); await again(); } catch (e) { add.disabled = false; note.textContent = (e && e.message) || 'No se pudo abrir la consulta.'; } };
@@ -157,9 +157,16 @@
       function paintHistory() {
         var card = el('div', 'p360-enc-list');
         if (!encs.length && !legacy.length) card.append(el('div', 'p360-empty', 'Todavía no hay consultas registradas.'));
-        encs.forEach(function (e) { card.append(row(e)); });
+        else if (!encs.filter(function (e) { return e.has_content !== false || e.status === 'open'; }).length && !legacy.length) card.append(el('div', 'p360-empty', 'Todavía no hay consultas con registros.'));
+        var shown = encs.filter(function (e) { return e.has_content !== false || e.status === 'open'; }), hiddenEmpty = encs.length - shown.length;
+        shown.forEach(function (e) { card.append(row(e)); });
         legacy.forEach(function (g) { card.append(row({ virtual: true, id: null, appointment_id: g.appointment_id, opened_at: g.starts_at, source: 'legacy', status: 'closed', notes: g.notes })); });
         host.append(note, card);
+        if (hiddenEmpty) {
+          var ed = el('details', 'p360-enc-legacy'); ed.append(el('summary', '', 'Consultas sin registros (' + hiddenEmpty + ')'), el('p', 'p360-readonly', 'Se abrieron pero no tienen notas, procedimientos, recetas, consumos ni estudios. Se conservan; solo no se muestran en la lista.'));
+          encs.filter(function (e) { return e.has_content === false && e.status !== 'open'; }).forEach(function (e) { ed.append(el('div', 'p360-enc-line', when(e.opened_at) + ' · ' + (SOURCE[e.source] || 'Consulta'))); });
+          host.append(ed);
+        }
         if (closedNoRecord.length) {
           var cd = el('details', 'p360-enc-legacy'); cd.append(el('summary', '', 'Citas cerradas sin registro clínico (' + closedNoRecord.length + ')'), el('p', 'p360-readonly', 'La cita quedó como terminada, pero no hay nota ni consulta. No se convierten en procedimientos realizados: si ocurrió algo clínico, abre una consulta desde esa cita.'));
           closedNoRecord.forEach(function (c) { cd.append(el('div', 'p360-enc-line', when(c.starts_at))); });
