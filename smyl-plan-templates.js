@@ -81,6 +81,7 @@
   // Un plan guardado por la clínica (fila de smyl_plan_template_*) con la misma forma que los del sistema.
   function fromRow(row) {
     return { id: 'c:' + row.id, custom: true, rowId: row.id, title: row.name, blurb: row.description || '', canEdit: !!row.can_edit, mine: !!row.mine,
+      revision: Number(row.revision || 1), archived: !!row.archived_at, updatedAt: row.updated_at || '',
       steps: (row.steps || []).map(function (st) { return { label: '', keys: [], name: null, serviceId: st.service_id, teeth: (st.teeth || []).slice() }; }) };
   }
   // Pasos a guardar a partir de filas de un plan (solo las que tienen servicio del catálogo), en su orden.

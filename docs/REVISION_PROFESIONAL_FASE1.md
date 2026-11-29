@@ -46,3 +46,37 @@ paciente).
 
 Avance por evaluación (Atención) en lugar de pendientes globales del paciente, y
 tabla de vínculos evidencia ↔ atención.
+
+---
+
+# Fase 2 · Evaluación apoyada en Atenciones (2026-11-29)
+
+Migración aditiva `20261206110000_smyl_encounter_evidence.sql` (requiere las de Consulta
+`20261205120000`+). **En el repo; aplicar en el SQL Editor antes de usarla.** Sin la
+migración, la pantalla se comporta exactamente como en la Fase 1.
+
+## Modelo
+
+`smyl_encounter_evidence_links`: «esta evidencia forma parte de esta Atención».
+Liga por fuente + id (`patient_file`, `clinical_photo_study`, `dental_record`), igual que
+las categorías de evidencia: no copia archivos, hallazgos ni decisiones. Sólo se liga o
+quita con la Atención **abierta**; quitar revoca (no borra) y queda auditado. Escritura
+sólo por `smyl_set_encounter_evidence` (el cliente la llama desde `smyl-encounters.js` v2; la integración del centro no consulta la base) (clinical.write + acceso al paciente y a la agenda
+de esa Atención); lectura por RLS (clinical.read).
+
+## Matriz (antes → después)
+
+| Función | Antes | Después |
+|---|---|---|
+| Avance de la revisión (Diagnóstico) | Pendientes de toda la evidencia del paciente; una radiografía vieja bloqueaba la evaluación de hoy | Con Atención abierta y evidencia ligada: sólo cuenta esa evidencia. Lo de otras fechas se informa («N estudios de otras fechas siguen sin revisar; no bloquean») |
+| Sin Atención abierta o sin evidencia ligada | — | Igual que antes (pendientes globales) |
+| Resguardo de seguridad | — | Una foto o radiografía sin revisar con fecha del día de la Atención (o posterior) bloquea aunque no esté ligada; sólo lo de otras fechas deja de bloquear |
+| Centro de evidencia | Sin relación con la Atención | Filtro «Todo el historial / Atención del …», etiqueta «En esta atención», y en «Más acciones»: «Ligar a esta atención» / «Quitar de esta atención» |
+| Subir evidencia con Atención abierta | Sin relación | Lo nuevo de esa subida se liga solo: un elemento por archivo, sólo si todas las fuentes ya habían cargado, ventana de 2 min; nunca lo histórico |
+| Atención cerrada | — | Su evidencia queda fija (el servidor lo impide) |
+| Revisión, decisiones de IA, archivado, categorías, permisos | — | Sin cambios |
+
+## Pendiente (Fase 3)
+
+Mostrar la evidencia ligada en el resumen de la Atención (`smyl_encounter_overview`,
+bloque Evidencia) y columna de cita/atención en `smyl_radiograph_sources`.

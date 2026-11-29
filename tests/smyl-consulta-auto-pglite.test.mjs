@@ -113,12 +113,11 @@ test('una consulta sin cita de días anteriores se cierra al abrir la nueva, y n
   assert.equal(await count(db, 'smyl_encounters'), 2, 'la vieja se conserva');
 });
 
-test('recetas, consumos y estudios también abren la consulta; una recepción de inventario no; sin permiso clínico el registro se guarda igual', { skip }, async (t) => {
+test('recetas y consumos también abren la consulta; una recepción de inventario y la evidencia no; sin permiso clínico el registro se guarda igual', { skip }, async (t) => {
   const { PGlite } = await import(pathToFileURL(pgliteEntry).href);
   const db = await setup(PGlite); t.after(() => db.close());
   await server(db);
   const a1 = await appt(db);
-  await db.exec(`insert into public.smyl_clinical_evidence_studies(id, tenant_id, patient_id, display_name) values ('e5e5e5e5-5555-4555-8555-e5e5e5e5e5e5', '${OWNER}', '${PATIENT}', 'Radiografía previa')`);
   await as(db, OWNER);
   // Receta con cita, sin nota previa
   await db.exec(`insert into public.smyl_prescriptions(tenant_id, patient_id, appointment_id, branch_id, folio) values ('${OWNER}', '${PATIENT}', '${a1}', '${BRANCH_A}', 1)`);
@@ -131,12 +130,10 @@ test('recetas, consumos y estudios también abren la consulta; una recepción de
   const before = await count(db, 'smyl_encounters');
   await db.exec(`insert into public.smyl_inventory_movements(tenant_id, patient_id, movement_type) values ('${OWNER}', null, 'receipt')`);
   assert.equal(await count(db, 'smyl_encounters'), before, 'una recepción de inventario no abre consulta');
-  // Estudio con cita: queda en la consulta y se ve en la lectura
-  await db.exec(`insert into public.smyl_clinical_evidence_studies(id, tenant_id, patient_id, appointment_id, display_name) values ('e6e6e6e6-6666-4666-8666-e6e6e6e6e6e6', '${OWNER}', '${PATIENT}', '${a1}', 'Fotografía inicial')`);
-  const study = (await db.query(`select encounter_id from public.smyl_clinical_evidence_studies where id = 'e6e6e6e6-6666-4666-8666-e6e6e6e6e6e6'`)).rows[0].encounter_id;
-  assert.equal(study, rx, 'el estudio quedó en la consulta de la cita');
-  const ov = (await db.query(`select public.smyl_encounter_overview('${rx}') o`)).rows[0].o;
-  assert.deepEqual(ov.evidence.links.map((l) => [l.name, l.context_type]), [['Fotografía inicial', 'encounter']]);
+  // La evidencia NO abre consultas (la liga Revisión profesional a la consulta abierta).
+  const before2 = await count(db, 'smyl_encounters');
+  await db.exec(`insert into public.smyl_clinical_evidence_studies(id, tenant_id, patient_id) values ('e6e6e6e6-6666-4666-8666-e6e6e6e6e6e6', '${OWNER}', '${PATIENT}')`);
+  assert.equal(await count(db, 'smyl_encounters'), before2);
 
   // Sin permiso de escritura clínica (inventario): el consumo se guarda igual, sin abrir consulta.
   await as(db, STOCK);
@@ -179,6 +176,16 @@ test('es atómico: si el registro falla, no queda ninguna consulta; y la bandera
   await as(db, MULTI);
   list = (await db.query(`select public.smyl_patient_encounters('${PATIENT}') l`)).rows[0].l;
   assert.deepEqual(list.encounters.map((e) => e.has_content), [true], 'con solo una receta ya tiene contenido, sin permisos de finanzas ni inventario');
+
+  // Evidencia ligada desde Revisión profesional (tabla de otra migración): también cuenta, y una revocada no.
+  await server(db);
+  await db.exec(`create table public.smyl_encounter_evidence_links (id uuid primary key default gen_random_uuid(), tenant_id uuid, patient_id uuid, encounter_id uuid, source_type text, source_id text, revoked_at timestamptz);
+    grant select on public.smyl_encounter_evidence_links to authenticated;
+    insert into public.smyl_encounters(id, tenant_id, patient_id, branch_id, source, idempotency_key, opened_by) values ('e7e7e7e7-7777-4777-8777-e7e7e7e7e7e7', '${OWNER}', '${PATIENT}', '${BRANCH_A}', 'walk_in', 'solo-evidencia-1', '${OWNER}'), ('e8e8e8e8-8888-4888-8888-e8e8e8e8e8e8', '${OWNER}', '${PATIENT}', '${BRANCH_A}', 'walk_in', 'evidencia-revoc-1', '${OWNER}');
+    insert into public.smyl_encounter_evidence_links(tenant_id, patient_id, encounter_id, source_type, source_id) values ('${OWNER}', '${PATIENT}', 'e7e7e7e7-7777-4777-8777-e7e7e7e7e7e7', 'patient_file', 'f1');
+    insert into public.smyl_encounter_evidence_links(tenant_id, patient_id, encounter_id, source_type, source_id, revoked_at) values ('${OWNER}', '${PATIENT}', 'e8e8e8e8-8888-4888-8888-e8e8e8e8e8e8', 'patient_file', 'f2', now())`);
+  const flags = (await db.query(`select id, public.smyl_encounter_has_content(tenant_id, id) as c from public.smyl_encounters where id in ('e7e7e7e7-7777-4777-8777-e7e7e7e7e7e7', 'e8e8e8e8-8888-4888-8888-e8e8e8e8e8e8') order by id`)).rows;
+  assert.deepEqual(flags.map((f) => f.c), [true, false], 'solo la evidencia vigente da contenido');
 });
 
 test('la migración es aditiva y nunca borra consultas ni bloquea un registro', () => {
@@ -187,5 +194,6 @@ test('la migración es aditiva y nunca borra consultas ni bloquea un registro', 
   assert.match(migration, /interval '18 hours'/);
   assert.match(migration, /revoke all on function public\.smyl_ensure_encounter\(uuid, uuid, uuid, uuid\) from public, anon, authenticated;/);
   assert.doesNotMatch(migration, /\bdelete from\b|\bdrop table\b|\btruncate\b/i);
-  assert.match(migration, /add column if not exists encounter_id uuid/);
+  assert.doesNotMatch(migration, /create or replace function public\.smyl_encounter_overview/, 'no pisa la lectura de la consulta de otras ramas');
+  assert.doesNotMatch(migration, /alter table public\.smyl_clinical_evidence_studies/);
 });

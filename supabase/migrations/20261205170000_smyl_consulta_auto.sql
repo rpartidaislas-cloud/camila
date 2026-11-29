@@ -7,21 +7,13 @@
 --       - la sucursal sale de la cita, del registro, de la única sucursal de la persona o de la única sucursal de la clínica; si no hay una
 --         sola, NO se crea consulta y el registro se guarda igual (nunca se bloquea un registro clínico por esto).
 --       - exige permiso de escritura clínica y alcance sobre el paciente; sin ellos no hace nada.
---   * Disparan la creación: notas, recetas, consumos/mermas de inventario con paciente y estudios de evidencia (nueva columna `encounter_id`).
---   * `smyl_encounter_has_content`: marca si una consulta tiene algo (notas, realizaciones, recetas, consumos, estudios o propuestas), sin
+--   * Disparan la creación: notas, recetas y consumos/mermas de inventario con paciente. La evidencia NO crea consultas: la liga Revisión
+--     profesional a la consulta abierta (`smyl_encounter_evidence_links`), y si no hay una, se abre desde «Consulta de hoy».
+--   * `smyl_encounter_has_content`: marca si una consulta tiene algo (notas, realizaciones, recetas, consumos, propuestas o evidencia ligada), sin
 --     depender de quién mira. `smyl_patient_encounters` la devuelve como `has_content` para ocultar las vacías SIN borrarlas.
---   * La lectura de la consulta incluye los estudios capturados en ella.
+-- No modifica la lectura de la consulta (`smyl_encounter_overview`) para no pisar la evolución de Revisión profesional.
 -- No modifica filas existentes (salvo cerrar, al crear una nueva, la consulta sin cita abierta de días anteriores de la misma persona).
 begin;
-
-alter table public.smyl_clinical_evidence_studies add column if not exists encounter_id uuid;
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'smyl_clinical_evidence_studies_encounter_fk') then
-    alter table public.smyl_clinical_evidence_studies add constraint smyl_clinical_evidence_studies_encounter_fk
-      foreign key (tenant_id, encounter_id) references public.smyl_encounters(tenant_id, id) on delete restrict;
-  end if;
-end $$;
-create index if not exists smyl_clinical_evidence_studies_encounter_idx on public.smyl_clinical_evidence_studies(tenant_id, encounter_id) where encounter_id is not null;
 
 create or replace function public.smyl_ensure_encounter(p_tenant uuid, p_patient uuid, p_appointment uuid, p_branch uuid default null)
 returns uuid
@@ -93,17 +85,28 @@ revoke all on function public.smyl_ensure_encounter(uuid, uuid, uuid, uuid) from
 
 create or replace function public.smyl_encounter_has_content(p_tenant uuid, p_encounter uuid)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = pg_catalog, public
 as $$
-  select exists (select 1 from public.smyl_clinical_notes x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
-      or exists (select 1 from public.smyl_procedure_performances x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
-      or exists (select 1 from public.smyl_prescriptions x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
-      or exists (select 1 from public.smyl_inventory_movements x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
-      or exists (select 1 from public.smyl_clinical_evidence_studies x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
-      or exists (select 1 from public.smyl_history_proposals x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
+declare v boolean;
+begin
+  if exists (select 1 from public.smyl_clinical_notes x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
+     or exists (select 1 from public.smyl_procedure_performances x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
+     or exists (select 1 from public.smyl_prescriptions x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
+     or exists (select 1 from public.smyl_inventory_movements x where x.tenant_id = p_tenant and x.encounter_id = p_encounter)
+     or exists (select 1 from public.smyl_history_proposals x where x.tenant_id = p_tenant and x.encounter_id = p_encounter) then
+    return true;
+  end if;
+  -- Evidencia ligada a la consulta desde Revisión profesional (si esa migración ya está aplicada).
+  if to_regclass('public.smyl_encounter_evidence_links') is not null then
+    execute 'select exists (select 1 from public.smyl_encounter_evidence_links x where x.tenant_id = $1 and x.encounter_id = $2 and x.revoked_at is null)'
+      into v using p_tenant, p_encounter;
+    if v then return true; end if;
+  end if;
+  return false;
+end;
 $$;
 revoke all on function public.smyl_encounter_has_content(uuid, uuid) from public, anon, authenticated;
 
@@ -173,100 +176,6 @@ begin
 end;
 $$;
 
-create or replace function public.smyl_encounter_overview(p_encounter_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = pg_catalog, public
-as $$
-declare
-  v_tenant uuid := public.smyl_current_tenant();
-  v_enc public.smyl_encounters;
-  v_inv boolean; v_fin boolean;
-  v_appt jsonb;
-  v_note_ids uuid[]; v_exec_ids uuid[];
-  v_clinical jsonb; v_evidence jsonb; v_rx jsonb; v_inventory jsonb; v_finance jsonb;
-begin
-  select * into v_enc from public.smyl_encounters where tenant_id = v_tenant and id = p_encounter_id;
-  if v_tenant is null or not found
-     or not public.smyl_has_permission(v_tenant, 'clinical.read')
-     or not public.smyl_can_access_patient(v_tenant, v_enc.patient_id, 'clinical')
-     or not public.smyl_can_access_schedule_row(v_tenant, v_enc.branch_id, v_enc.lead_professional_id, v_enc.patient_id) then
-    raise exception using errcode = '42501', message = 'No tienes acceso a esta atención.';
-  end if;
-  v_inv := public.smyl_has_permission(v_tenant, 'inventory.read');
-  v_fin := public.smyl_has_permission(v_tenant, 'finance.read')
-           and public.smyl_can_access_finance_patient(v_tenant, v_enc.patient_id, v_enc.branch_id);
-
-  select to_jsonb(x) into v_appt from (
-    select a.id, a.status, a.starts_at from public.smyl_appointments a where a.tenant_id = v_tenant and a.id = v_enc.appointment_id) x;
-  select coalesce(array_agg(n.id), '{}') into v_note_ids from public.smyl_clinical_notes n where n.tenant_id = v_tenant and n.encounter_id = v_enc.id;
-  select coalesce(array_agg(p.execution_id), '{}') into v_exec_ids from public.smyl_procedure_performances p where p.tenant_id = v_tenant and p.encounter_id = v_enc.id;
-
-  -- Clínico, evidencia y recetas comparten clinical.read, que ya se exigió arriba para entrar a la atención.
-  v_clinical := jsonb_build_object('restricted', false,
-    'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'note_type', n.note_type, 'status', n.status,
-               'revision', n.revision, 'signed_at', n.signed_at, 'created_at', n.created_at,
-               'history_revision', r.history_revision, 'background_revision', r.background_revision) order by n.created_at)
-               from public.smyl_clinical_notes n
-               left join public.smyl_note_context_refs r on r.tenant_id = n.tenant_id and r.note_id = n.id
-              where n.tenant_id = v_tenant and n.encounter_id = v_enc.id), '[]'::jsonb),
-    'performances', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'execution_id', p.execution_id, 'kind', p.kind, 'quantity', p.quantity,
-               'sites', p.sites, 'proposal_item_id', p.proposal_item_id, 'performed_at', p.performed_at) order by p.performed_at)
-               from public.smyl_procedure_performances p where p.tenant_id = v_tenant and p.encounter_id = v_enc.id), '[]'::jsonb));
-  v_evidence := jsonb_build_object('restricted', false,
-    'links', coalesce((select jsonb_agg(x.item order by x.at) from (
-               select jsonb_build_object('study_id', l.study_id, 'name', s.display_name, 'context_type', l.context_type,
-                      'context_id', l.context_id, 'relationship', l.relationship) as item, l.created_at as at
-                 from public.smyl_clinical_evidence_context_links l
-                 join public.smyl_clinical_evidence_studies s on s.tenant_id = l.tenant_id and s.id = l.study_id
-                where l.tenant_id = v_tenant and l.patient_id = v_enc.patient_id and l.revoked_at is null
-                  and ((l.context_type = 'clinical_note' and l.context_id = any (v_note_ids))
-                    or (l.context_type = 'procedure_execution' and l.context_id = any (v_exec_ids)))
-               union all
-               -- Estudios capturados en esta consulta (fase B), aunque todavía no estén ligados a una nota o procedimiento.
-               select jsonb_build_object('study_id', s.id, 'name', s.display_name, 'context_type', 'encounter', 'context_id', v_enc.id, 'relationship', 'captured'), s.created_at
-                 from public.smyl_clinical_evidence_studies s
-                where s.tenant_id = v_tenant and s.patient_id = v_enc.patient_id and s.encounter_id = v_enc.id
-                  and not exists (select 1 from public.smyl_clinical_evidence_context_links l2
-                                   where l2.tenant_id = s.tenant_id and l2.study_id = s.id and l2.revoked_at is null
-                                     and ((l2.context_type = 'clinical_note' and l2.context_id = any (v_note_ids))
-                                       or (l2.context_type = 'procedure_execution' and l2.context_id = any (v_exec_ids))))
-             ) x), '[]'::jsonb));
-  v_rx := jsonb_build_object('restricted', false, 'linked_by', 'encounter',
-    'items', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'folio', r.folio, 'status', r.status, 'issued_at', r.issued_at,
-               'has_antibiotic', r.has_antibiotic, 'via', case when r.encounter_id is not null then 'encounter' else 'appointment' end) order by r.issued_at)
-               from public.smyl_prescriptions r
-              where r.tenant_id = v_tenant and r.patient_id = v_enc.patient_id
-                and (r.encounter_id = v_enc.id or (r.encounter_id is null and v_enc.appointment_id is not null and r.appointment_id = v_enc.appointment_id))), '[]'::jsonb));
-
-  if not v_inv then v_inventory := jsonb_build_object('restricted', true);
-  else
-    v_inventory := jsonb_build_object('restricted', false, 'linked_by', 'encounter',
-      'items', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'movement_type', m.movement_type, 'occurred_at', m.occurred_at,
-                 'via', case when m.encounter_id is not null then 'encounter' else 'appointment' end) order by m.occurred_at)
-                 from public.smyl_inventory_movements m
-                where m.tenant_id = v_tenant and m.patient_id = v_enc.patient_id
-                  and (m.encounter_id = v_enc.id or (m.encounter_id is null and v_enc.appointment_id is not null and m.appointment_id = v_enc.appointment_id))), '[]'::jsonb));
-  end if;
-
-  -- Cobros: aún se asocian solo por la cita (los cargos no guardan atención).
-  if not v_fin then v_finance := jsonb_build_object('restricted', true);
-  elsif v_enc.appointment_id is null then v_finance := jsonb_build_object('restricted', false, 'linked_by', 'none', 'charges', 0, 'total', 0);
-  else
-    select jsonb_build_object('restricted', false, 'linked_by', 'appointment', 'charges', count(*), 'total', coalesce(sum(c.total_amount), 0))
-      into v_finance from public.smyl_finance_charges c
-     where c.tenant_id = v_tenant and c.patient_id = v_enc.patient_id and c.appointment_id = v_enc.appointment_id and c.status <> 'voided';
-  end if;
-
-  return jsonb_build_object(
-    'encounter', jsonb_build_object('id', v_enc.id, 'patient_id', v_enc.patient_id, 'branch_id', v_enc.branch_id, 'source', v_enc.source,
-      'status', v_enc.status, 'opened_at', v_enc.opened_at, 'closed_at', v_enc.closed_at, 'appointment', v_appt),
-    'clinical', v_clinical, 'evidence', v_evidence, 'prescriptions', v_rx, 'inventory', v_inventory, 'finance', v_finance);
-end;
-$$;
-
 create or replace function public.smyl_patient_encounters(p_patient_id uuid, p_limit integer default 30)
 returns jsonb
 language plpgsql
@@ -315,13 +224,7 @@ begin
 end;
 $$;
 
-drop trigger if exists smyl_clinical_evidence_studies_encounter_guard on public.smyl_clinical_evidence_studies;
-create trigger smyl_clinical_evidence_studies_encounter_guard before insert or update on public.smyl_clinical_evidence_studies
-  for each row execute function public.smyl_record_encounter_guard();
-
-revoke all on function public.smyl_encounter_overview(uuid) from public, anon;
 revoke all on function public.smyl_patient_encounters(uuid, integer) from public, anon;
-grant execute on function public.smyl_encounter_overview(uuid) to authenticated;
 grant execute on function public.smyl_patient_encounters(uuid, integer) to authenticated;
 
 commit;
