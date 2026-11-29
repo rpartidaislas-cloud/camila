@@ -41,12 +41,12 @@ test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y
   assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite,canApprove:s\.canApprove,actor:s\.actor\}\)/);
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=3/); assert.match(read(file), /smyl-encounter-panel\.css\?v=3/); assert.match(read(file), /smyl-patient-360\.js\?v=46/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=4/); assert.match(read(file), /smyl-encounter-panel\.css\?v=3/); assert.match(read(file), /smyl-patient-360\.js\?v=46/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);
   assert.match(js, /smyl_link_procedure_evidence_v1/);
-  assert.match(js, /smyl_decide_history_proposal/); assert.match(js, /smyl_propose_history_change/);
+  assert.match(js, /smyl_decide_history_proposal/); assert.match(js, /smyl_appointment_clinical_overview/); assert.match(js, /smyl_consulta_migration_report/); assert.match(js, /smyl_propose_history_change/);
   for (const file of ['smyl-encounter-panel.js', 'smyl-encounter-panel.css', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
 });
 

@@ -49,6 +49,7 @@ export const SENTINELAS = {
   '20261205130000': { sentinel: `select (${proc('smyl_encounter_overview')} and ${proc('smyl_patient_encounters')}) as ok` },
   '20261205140000': { sentinel: `select (to_regclass('public.smyl_note_context_refs') is not null and ${proc('smyl_link_prescription_to_encounter')} and ${proc('smyl_capture_note_context')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_prescriptions' and column_name = 'encounter_id') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_inventory_movements' and column_name = 'encounter_id')) as ok` },
   '20261205150000': { sentinel: `select (to_regclass('public.smyl_history_proposals') is not null and ${proc('smyl_propose_history_change')} and ${proc('smyl_decide_history_proposal')} and ${proc('smyl_withdraw_history_proposal')}) as ok` },
+  '20261205160000': { sentinel: `select (${proc('smyl_appointment_clinical_overview')} and ${proc('smyl_consulta_migration_report')}) as ok` },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
 };

@@ -4,7 +4,7 @@
  * Todo texto del servidor se pinta con textContent. Si la migración no está aplicada, el panel se oculta y la ficha sigue igual. */
 (function (root, factory) { var api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.SmylEncounterPanel = api; })(globalThis, function () {
   'use strict';
-  var SOURCE = { appointment: 'Con cita', walk_in: 'Sin cita', consulta: 'Desde Consultorio', tratamiento: 'Desde Tratamiento', legacy: 'Histórica' };
+  var SOURCE = { legacy: 'Anterior (sin registrar como atención)', appointment: 'Con cita', walk_in: 'Sin cita', consulta: 'Desde Consultorio', tratamiento: 'Desde Tratamiento', legacy: 'Histórica' };
   var NOTE = { initial: 'Nota inicial', progress: 'Evolución', procedure: 'Procedimiento', postoperative: 'Postoperatorio', emergency: 'Urgencia', consultation: 'Interconsulta' };
   var MOVEMENT = { consumption: 'Consumo', waste: 'Merma', transfer: 'Traspaso', receipt: 'Entrada', adjustment_in: 'Ajuste (+)', adjustment_out: 'Ajuste (−)', reversal: 'Reverso' };
   var KIND = { allergy_records: 'Alergia', condition_records: 'Condición', medication_records: 'Medicamento', family_notes: 'Antecedentes familiares', soft_tissue: 'Tejidos blandos', tmj: 'ATM', other: 'Otros' };
@@ -70,7 +70,7 @@
       try { var pr = await sb.from('smyl_history_proposals').select('id,field,op,payload,origin,proposed_by,proposed_at').eq('tenant_id', ctx.tenant).eq('patient_id', ctx.patient).eq('status', 'proposed').order('proposed_at', { ascending: false }).limit(20); props = (pr && pr.data) || []; } catch (e) { props = []; }
       if (host._encSeq !== seq || !data) return;
       host.hidden = false; host.replaceChildren();
-      var encs = data.encounters || [], without = data.without_encounter || [], current = encs.filter(function (e) { return e.status === 'open'; })[0];
+      var legacy = data.legacy || [], closedNoRecord = data.closed_without_record || [], encs = data.encounters || [], without = data.without_encounter || [], current = encs.filter(function (e) { return e.status === 'open'; })[0];
       if (current) open[key] = current.id; else delete open[key];
       var head = el('div', 'p360-section-head'), title = el('div'); title.append(el('span', '', 'ATENCIONES'), el('h2', '', 'Atenciones del paciente'), el('p', '', 'Cada atención reúne lo que pasó ese día. Los datos de otros módulos se muestran solo si tu rol los permite.'));
       head.append(title);
@@ -87,6 +87,7 @@
       var card = el('div', 'p360-enc-list');
       if (!encs.length) card.append(el('div', 'p360-empty', 'Todavía no hay atenciones registradas.'));
       encs.forEach(function (e) { card.append(row(e)); });
+      legacy.forEach(function (g) { card.append(row({ virtual: true, id: null, appointment_id: g.appointment_id, opened_at: g.starts_at, source: 'legacy', status: 'closed', notes: g.notes })); });
       host.append(head, note, card);
       var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', 'Cambios propuestos a los antecedentes');
       section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación.'));
@@ -113,6 +114,27 @@
         form.append(kind, input, send); section.append(form);
       }
       host.append(section);
+      if (closedNoRecord.length) {
+        var cd = el('details', 'p360-enc-legacy'); cd.append(el('summary', '', 'Citas cerradas sin registro clínico (' + closedNoRecord.length + ')'), el('p', 'p360-readonly', 'La cita quedó como terminada, pero no hay nota ni atención. No se convierten en procedimientos realizados: si ocurrió algo clínico, abre una atención desde esa cita.'));
+        closedNoRecord.forEach(function (c) { cd.append(el('div', 'p360-enc-line', when(c.starts_at))); });
+        host.append(cd);
+      }
+      if (ctx.canApprove) {
+        var rd = el('details', 'p360-enc-legacy'), rbody = el('div'); rd.append(el('summary', '', 'Estado de los datos anteriores (equipo clínico)'), rbody);
+        rd.ontoggle = async function () {
+          if (!rd.open || rd.dataset.loaded) return; rbody.replaceChildren(el('p', 'p360-readonly', 'Cargando…'));
+          try {
+            var r = await rpc(sb, 'smyl_consulta_migration_report', {}); rd.dataset.loaded = '1'; rbody.replaceChildren();
+            [['Notas', r.notes.total + ' (' + r.notes.signed + ' firmadas, ' + r.notes.draft + ' borradores)'], ['Notas sin atención', String(r.notes.without_encounter)],
+             ['Procedimientos firmados sin ejecución', String(r.notes.signed_procedure_without_execution)], ['Cirugías firmadas sin consentimiento en la nota', String(r.notes.signed_surgery_without_consent)],
+             ['Borradores de procedimiento con datos inválidos', String(r.notes.draft_procedure_with_invalid_block)], ['Citas terminadas sin nota', String(r.appointments.completed_without_note)],
+             ['Citas ligadas a un concepto sin realización firmada (bajan del avance)', String(r.appointments.completed_linked_to_concept_without_performance)],
+             ['Realizaciones (firmadas / históricas)', r.performances.performed + ' / ' + r.performances.legacy_execution], ['Atenciones (abiertas / total)', r.encounters.open + ' / ' + r.encounters.total], ['Propuestas de antecedentes pendientes', String(r.proposals_pending)]
+            ].forEach(function (f) { rbody.append(el('div', 'p360-enc-line', f[0] + ': ' + f[1])); });
+          } catch (err) { rbody.replaceChildren(el('p', 'p360-readonly', (err && err.message) || 'No se pudo cargar el informe.')); }
+        };
+        host.append(rd);
+      }
       if (without.length) {
         var det = el('details', 'p360-enc-legacy'), sum = el('summary', '', 'Sin atención asociada (' + without.length + ')');
         det.append(sum, el('p', 'p360-readonly', 'Notas anteriores que no se registraron dentro de una atención. Siguen siendo válidas; solo no están agrupadas.'));
@@ -134,7 +156,7 @@
         async function loadBody() {
           body.replaceChildren(el('p', 'p360-readonly', 'Cargando…'));
           try {
-            var ov = await rpc(sb, 'smyl_encounter_overview', { p_encounter_id: e.id }); body.replaceChildren(); body.dataset.loaded = '1';
+            var ov = await (e.virtual ? rpc(sb, 'smyl_appointment_clinical_overview', { p_patient_id: ctx.patient, p_appointment_id: e.appointment_id }) : rpc(sb, 'smyl_encounter_overview', { p_encounter_id: e.id })); body.replaceChildren(); body.dataset.loaded = '1';
             blocks(ov).forEach(function (b) {
               var s = el('section', 'p360-enc-block'); if (b.restricted) s.dataset.restricted = 'true'; s.append(el('h3', '', b.title)); b.lines.forEach(function (l) { s.append(el('p', '', l)); });
               if (b.key === 'clinical' && ctx.canWrite) ((ov.clinical && ov.clinical.performances) || []).forEach(function (p) { s.append(linkStudy(p)); });
