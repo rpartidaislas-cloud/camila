@@ -51,7 +51,7 @@ tabla de vínculos evidencia ↔ atención.
 
 # Fase 2 · Evaluación apoyada en Atenciones (2026-11-29)
 
-Migración aditiva `20261206100000_smyl_encounter_evidence.sql` (requiere las de Consulta
+Migración aditiva `20261206110000_smyl_encounter_evidence.sql` (requiere las de Consulta
 `20261205120000`+). **En el repo; aplicar en el SQL Editor antes de usarla.** Sin la
 migración, la pantalla se comporta exactamente como en la Fase 1.
 

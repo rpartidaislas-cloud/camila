@@ -1,4 +1,4 @@
-// Revisión profesional fase 2 — evidencia ligada a la Atención (migración 20261206100000) en PostgreSQL en memoria (PGlite).
+// Revisión profesional fase 2 — evidencia ligada a la Atención (migración 20261206110000) en PostgreSQL en memoria (PGlite).
 // Requiere @electric-sql/pglite: SMYL_PGLITE_DIR=/ruta/con/node_modules node --test <este archivo>   (se omite si no está; falla con SMYL_REQUIRE_PGLITE=1)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,7 +45,7 @@ insert into smyl_encounters values ('${E}','${T}','${P}','${B}',null,'open'),('$
 insert into smyl_patient_files values ('f0000000-0000-0000-0000-000000000001','${T}','${P}'),('f0000000-0000-0000-0000-000000000002','${T}','${P2}');
 insert into smyl_clinical_evidence_studies values ('d0000000-0000-0000-0000-000000000001','${T}','${P}');
 insert into smyl_dental_records values ('${P}','${T}','{"studies":[{"id":"rx-1"}]}');`);
-  const sql = read('supabase/migrations/20261206100000_smyl_encounter_evidence.sql');
+  const sql = read('supabase/migrations/20261206110000_smyl_encounter_evidence.sql');
   await db.exec(sql); await db.exec(sql);
 }
 const set = (enc, type, id, active = true) => db.query(`select smyl_set_encounter_evidence('${enc}','${type}','${id}',${active}) r`).then(r => r.rows[0].r);

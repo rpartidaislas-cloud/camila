@@ -7,7 +7,7 @@ const workspace = read('smyl-case-workspace.js');
 const center = read('smyl-evidence-center.js');
 const integration = read('smyl-evidence-center-integration.js');
 const encounters = read('smyl-encounters.js');
-const migration = read('supabase/migrations/20261206100000_smyl_encounter_evidence.sql');
+const migration = read('supabase/migrations/20261206110000_smyl_encounter_evidence.sql');
 
 test('migración aditiva: liga por fuente + id, sin borrar, sólo con la atención abierta', () => {
   assert.match(migration, /create table if not exists public\.smyl_encounter_evidence_links/);
