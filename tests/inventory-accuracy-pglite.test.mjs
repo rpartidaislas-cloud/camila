@@ -26,6 +26,9 @@ test('inventario: conteo atómico, vencidos, series, material por cita, historia
   const migrations = ['20261012300000_smyl_dental_inventory.sql', '20261012310000_smyl_dental_inventory_actions.sql', '20261012320000_smyl_dental_inventory_hardening.sql', '20261015010000_smyl_inventory_costing_v1.sql', '20261114120000_smyl_inventory_role_permissions.sql', '20261114140000_smyl_inventory_item_costs.sql', '20261118140000_smyl_branch_scope.sql', '20261119100000_smyl_inventory_procurement.sql', '20261203200000_smyl_inventory_accuracy.sql'];
   for (const m of migrations) { try { await exec(await read('supabase/migrations/' + m)); } catch (e) { throw new Error(m + ': ' + e.message, { cause: e }); } }
 
+  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  assert.equal((await db.query(SENTINELAS['20261203200000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+
   const A = uuid(), B = uuid(), clerk = uuid(), roleClerk = uuid(), b1 = uuid(), b2 = uuid(), sup = uuid(), patient = uuid();
   const iPlain = uuid(), iLot = uuid(), iSerial = uuid(), iOther = uuid(), appt = uuid(), appt2 = uuid();
   await q('insert into auth.users(id) values($1),($2),($3)', [A, B, clerk]);
