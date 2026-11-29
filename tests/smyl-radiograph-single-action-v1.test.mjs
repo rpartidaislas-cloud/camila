@@ -58,9 +58,9 @@ test('web y PWA distribuyen el mismo flujo y fuerzan una caché nueva', () => {
   const worker = read('sw.js');
   for (const tag of [
     'smyl-radiograph-review.js?v=34',
-    'smyl-dental-record.js?v=36',
+    'smyl-dental-record.js?v=37',
     'smyl-case-workspace.js?v=52',
-    'smyl-evidence-center-integration.js?v=15',
+    'smyl-evidence-center-integration.js?v=16',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
     assert.match(app, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));

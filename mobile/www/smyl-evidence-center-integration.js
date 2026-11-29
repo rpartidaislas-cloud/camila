@@ -773,15 +773,28 @@
     }
   }
 
+  function sourceState(state) {
+    const files = global.SmylPatientEvidenceFiles?.all?.(state.tenant, state.patient);
+    const caseId = global.SmylCaseWorkspace?.context?.(state.tenant, state.patient)?.caseId;
+    const dental = global.SmylDentalProgress?.status?.(state.tenant, state.patient, caseId) || null;
+    const failed = [];
+    if (files?.error) failed.push('archivos del paciente');
+    if (state.photoError) failed.push('fotografías clínicas');
+    if (dental?.loadState === 'error') failed.push('radiografías');
+    const loading = (!!files && !files.ready && !files.error) || (!!global.SmylClinicalPhotoService?.list && state.photoAvailable === null && !state.photoError);
+    return { loading, failed };
+  }
+
   function refresh(state) {
     if (!current(state)) return dispose(state);
     const items = applyCategoryAssignments(state, collectEvidence(state.tenant, state.patient, state.photoStudies));
-    const fingerprint = JSON.stringify(items);
+    const sources = sourceState(state);
+    const fingerprint = JSON.stringify([items, sources]);
     if (fingerprint === state.fingerprint) return;
     state.fingerprint = fingerprint;
     state.origins = originMap(items);
     state.stripSource = items;
-    state.center.setItems(items);
+    state.center.setItems(items, sources);
     renderPathways(state, items);
     renderValuationArchive(state, items);
   }
@@ -793,11 +806,13 @@
       const response = await global.SmylClinicalPhotoService.list(state.tenant, state.patient, { force: force === true });
       if (!current(state)) return;
       state.photoAvailable = response?.available !== false;
+      state.photoError = false;
       state.photoStudies = Array.isArray(response) ? response : Array.isArray(response?.studies) ? response.studies : [];
       refresh(state);
     } catch (error) {
       if (!current(state)) return;
       state.photoAvailable = false;
+      state.photoError = true;
       state.photoStudies = [];
       refresh(state);
       console.warn('SMYL canonical photo evidence unavailable', error);
@@ -857,6 +872,9 @@
             : { enabled: false, label: 'Editor especializado' };
         },
         onOpen: item => openItem(state, item),
+        sourceState: { loading: true, failed: [] },
+        onRetry: () => { refreshPhotos(state, true); global.SmylPatient360?.reloadFiles?.(state.tenant, state.patient); refresh(state); },
+        getTimeZone: () => global.SmylPatientEvidenceFiles?.all?.(state.tenant, state.patient)?.timezone || 'America/Mexico_City',
         getAppointments: () => global.SmylPatient360?.appointmentOptions?.(state.tenant, state.patient) || [],
         getThumbnail: item => global.SmylEvidenceCenterIntegration?.thumbnail?.(state.tenant, state.patient, itemKey(item)) || Promise.resolve(null),
         onCreate: payload => routeDraft(state, payload),

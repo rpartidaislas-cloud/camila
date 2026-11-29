@@ -17,7 +17,7 @@ test('la carga radiografica no pide una pieza antes de la valoracion profesional
     'los campos de región y pieza sólo existen fuera de Rayos X');
   assert.match(screen, /required: !isRadiograph/,
     'la fecha no debe ser obligatoria para una radiografia historica');
-  assert.match(screen, /isRadiograph \? '' : new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/,
+  assert.match(screen, /isRadiograph \? '' : clinicToday\(this\.options\.getTimeZone\?\.\(\)\)/,
     'una radiografia no debe recibir silenciosamente la fecha de hoy');
   assert.match(screen, /Fecha del estudio · opcional/,
     'el formulario debe explicar que la fecha puede quedar desconocida');

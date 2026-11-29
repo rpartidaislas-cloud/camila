@@ -28,7 +28,7 @@ test('la ficha expone sólo un resumen seguro y conserva el archivo canónico', 
 
 test('fotografías, radiografías y archivos se mantienen diferenciados', () => {
   assert.match(dental, /const studyItems=studies\.map/);
-  for (const label of ['Fotos', 'Radiografías', 'Otros']) {
+  for (const label of ['fotografías', 'radiografías', 'documentos']) {
     assert.match(workspace, new RegExp(label));
   }
   assert.match(fixture, /Panorámica inicial/);
@@ -44,7 +44,7 @@ test('la historia de evidencia es progresiva y móvil', () => {
 
 test('web, móvil y PWA publican la misma etapa', () => {
   assert.match(app, /smyl-patient-360\.js\?v=41/);
-  assert.match(app, /smyl-dental-record\.js\?v=36/);
+  assert.match(app, /smyl-dental-record\.js\?v=37/);
   assert.match(app, /smyl-case-workspace\.css\?v=36/);
   assert.match(app, /smyl-case-workspace\.js\?v=52/);
   assert.match(worker, /evidence-history-v34/);
