@@ -33,7 +33,7 @@
     try { if (value === undefined) return localStorage.getItem('smyl_mila_' + key) === '1'; localStorage.setItem('smyl_mila_' + key, value ? '1' : '0'); } catch (_) {}
     return value === undefined ? false : value;
   }
-  var voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
+  var follow = function () {}, pauseUntil = 0, voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
 
@@ -75,12 +75,41 @@
     return wait(function () { var s = window.SmylPatient360; return s && currentPatient() && currentPatient().id === p.id && document.querySelector('[data-p360-tab]') ? s : null; }, 8000);
   }
 
+  // Diagnóstico guiado: dice qué falta y ofrece ir a cada paso o dictar la conclusión (el dictado queda como borrador en el campo; guardar es tuyo).
+  async function guidedDiagnosis(p) {
+    var W = window.SmylCaseWorkspace, name = Core.fullName(p);
+    // Espera (máx. 5 s) a que termine de cargar el contexto para no decir «cargando».
+    var st = await wait(function () { var x = W && W.diagnosisStatus && W.diagnosisStatus(p.id); return x && !x.tasks.some(function (t) { return /cargand/i.test(t.state); }) ? x : null; }, 5000);
+    st = st || (W && W.diagnosisStatus && W.diagnosisStatus(p.id));
+    if (!st) return 'Listo, abrí el diagnóstico de ' + name + '.';
+    var items = st.tasks.map(function (t) { return t.title + ': ' + (t.state || 'pendiente').toLowerCase(); });
+    if (st.impression.available) items.push('conclusión clínica: ' + (st.impression.written ? 'ya escrita (revísala)' : 'sin escribir'));
+    var chipsList = st.tasks.map(function (t) { return { label: 'Ir a ' + t.title, task: t }; });
+    if (st.impression.canDictate) chipsList.push({ label: st.impression.written ? 'Dictar más a la conclusión' : 'Dictar conclusión', dictate: true });
+    if (chipsList.length) choices(chipsList, function (it) {
+      if (it.dictate) return execute('impression', p);
+      say(W.openDiagnosisTask(p.id, it.task.id) ? 'Abrí ' + it.task.title + '.' : 'No pude abrir ese paso.');
+    });
+    return 'Listo, abrí el diagnóstico de ' + name + '. Estado: ' + items.join(' · ') + '.';
+  }
+
   var RUN = {
     diagnosis: async function (p) {
       var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
       if (!s.open('treatment')) return 'Tu rol no tiene acceso al diagnóstico de este paciente.';
       var ok = await wait(function () { return window.SmylCaseWorkspace && window.SmylCaseWorkspace.open('evaluation'); }, 8000);
-      return ok ? 'Listo, abrí el diagnóstico de ' + Core.fullName(p) + '.' : 'Abrí el expediente de ' + Core.fullName(p) + ', pero el diagnóstico aún no carga. Revisa la pestaña Tratamiento.';
+      if (ok) return guidedDiagnosis(p);
+      return 'Abrí el expediente de ' + Core.fullName(p) + ', pero el diagnóstico aún no carga. Revisa la pestaña Tratamiento.';
+    },
+    impression: async function (p) {
+      var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
+      if (!s.open('treatment')) return 'Tu rol no tiene acceso al diagnóstico de este paciente.';
+      var ok = await wait(function () { return window.SmylCaseWorkspace && window.SmylCaseWorkspace.dictateImpression && window.SmylCaseWorkspace.dictateImpression(p.id); }, 8000);
+      if (!ok) return 'Aún no puedo dictar la conclusión aquí: el campo no está disponible (revisa que el plan esté editable) o tu navegador no tiene dictado por voz.';
+      // El dictado usa su propio reconocimiento: la escucha de «Mila» se pausa para no chocar.
+      pauseUntil = Date.now() + 45000; if (wakeRecog) { var r = wakeRecog; wakeRecog = null; try { r.stop(); } catch (_) {} }
+      setTimeout(startWake, 46000);
+      return 'Te escucho: dicta la conclusión de ' + Core.fullName(p) + '. Queda como borrador en el campo; revísala y toca «Guardar impresión».';
     },
     plan: async function (p) { return stage(p, 'plan', 'el plan de tratamiento'); },
     quote: async function (p) {
@@ -125,7 +154,18 @@
     home: function () { window.ir('dashboard'); return 'Volví al inicio.'; },
   };
 
+  // Un cajón modal abierto (p. ej. Cobros) deja inerte la página aunque se cambie de pantalla: antes de navegar se cierran los cajones del
+  // expediente y cualquier diálogo que ya no se ve. Los demás diálogos (confirmaciones, formularios) no se tocan.
+  function closeStaleDialogs() {
+    // Se saca primero a MILA del diálogo que va a cerrarse, para que no se vaya con él.
+    if (root.parentNode !== document.body) document.body.appendChild(root);
+    document.querySelectorAll('dialog[open]').forEach(function (d) {
+      if (!d.getClientRects().length || d.classList.contains('p360-drawer')) { try { d.close(); } catch (_) {} }
+    });
+    follow();
+  }
   async function execute(actionId, p) {
+    closeStaleDialogs();
     var a = Core.actionById(actionId), thinking = say('Un momento…');
     try {
       var msg = a.needsPatient ? await RUN[actionId](p) : await GO[actionId]();
@@ -251,6 +291,7 @@
 
   function handle(text) {
     text = String(text || '').trim(); if (!text) return;
+    follow();
     say(text, 'user');
     var r = Core.parse(text), actionId = r.action;
     // Cita en curso: «cancelar» la deja; cualquier otra frase completa lo que falta (la IA la mezcla con el borrador).
@@ -296,7 +337,7 @@
   // Manos libres: escucha en segundo plano SOLO mientras lo actives (indicador visible en el orbe). Solo actúa si la frase empieza con «Mila»;
   // lo demás se descarta sin guardarse. Confirmar citas, cobros o notas sigue siendo con un toque.
   function startWake() {
-    if (!wake || !SR || speaking || wakeRecog) return;
+    if (!wake || !SR || speaking || wakeRecog || Date.now() < pauseUntil) return;
     var r = new SR(); r.lang = 'es-MX'; r.continuous = true; r.interimResults = false;
     r.onresult = function (ev) {
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
@@ -307,7 +348,7 @@
       }
     };
     r.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setWake(false); say('No tengo permiso para usar el micrófono. Actívalo en el navegador y vuelve a intentarlo.'); } };
-    r.onend = function () { wakeRecog = null; if (wake && !speaking) setTimeout(startWake, 400); };
+    r.onend = function () { wakeRecog = null; if (wake && !speaking && Date.now() >= pauseUntil) setTimeout(startWake, 400); };
     wakeRecog = r; try { r.start(); } catch (_) { wakeRecog = null; }
   }
   function setWake(on) {
@@ -323,6 +364,7 @@
   }
 
   function toggle(force) {
+    follow();
     var open = typeof force === 'boolean' ? force : panel.hidden;
     panel.hidden = !open; root.classList.toggle('is-open', open);
     document.getElementById('mila-orb').setAttribute('aria-expanded', String(open));
@@ -375,9 +417,10 @@
   function start() {
     build();
     // Un diálogo modal (p. ej. el cajón de Cobros) deja inerte todo lo demás: mientras esté abierto, MILA se mueve dentro de él para seguir usable.
-    var follow = function () {
+    follow = function () {
       var modal = null;
-      document.querySelectorAll('dialog[open]').forEach(function (d) { try { if (d.matches(':modal')) modal = d; } catch (_) {} });
+      // Solo cuenta un diálogo realmente visible: uno abierto dentro de una pantalla oculta no se ve ni se puede usar.
+      document.querySelectorAll('dialog[open]').forEach(function (d) { try { if (d.matches(':modal') && d.getClientRects().length) modal = d; } catch (_) {} });
       var target = modal || document.body;
       if (root.parentNode !== target) { var had = !panel.hidden; target.appendChild(root); if (had) input.focus({ preventScroll: true }); }
     };
