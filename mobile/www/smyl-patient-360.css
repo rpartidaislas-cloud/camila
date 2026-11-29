@@ -1267,3 +1267,5 @@
  .ps-quad-label{display:none}
  .ps-tooth{min-height:82px}
 }
+.ps-missing{margin:0 20px;padding:8px 12px;border-radius:9px;font-size:13px;font-weight:650}.ps-missing:empty{display:none}.ps-missing[data-state=todo]{background:#fff6e5;color:#7a4b00}.ps-missing[data-state=ready]{background:#eef6f1;color:#1f5a3a}
+.p360-missing{color:#7a4b00!important;font-weight:650}
