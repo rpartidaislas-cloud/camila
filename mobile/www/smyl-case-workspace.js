@@ -61,7 +61,7 @@
  function buildImpression(ctx){
   const root=n('section','cw-impression');root.setAttribute('aria-labelledby','cw-impression-title');
   const head=n('header','cw-impression-head'),titles=n('div',''),title=n('strong','','Tu conclusión clínica');title.id='cw-impression-title';
-  titles.append(n('span','cw-kicker','IMPRESIÓN DIAGNÓSTICA'),title,n('p','','Escríbela aquí o prepárala con lo que ya confirmaste. Es la misma «Valoración del profesional» del plan: no hay que escribirla dos veces.'));head.append(titles);
+  titles.append(n('span','cw-kicker','IMPRESIÓN DIAGNÓSTICA'),title,n('p','','Es la conclusión de este caso, no la nota de la visita: la nota de cada consulta se escribe y se firma en Consulta. Escríbela aquí o prepárala con lo que ya confirmaste. Es la misma «Valoración del profesional» del plan: no hay que escribirla dos veces.'));head.append(titles);
   const field=n('textarea','cw-impression-field');field.id='cw-impression-field';field.rows=6;field.maxLength=8000;field.setAttribute('aria-label','Impresión diagnóstica');field.placeholder='Hallazgos y valoración tras revisar al paciente.';
   field.addEventListener('input',()=>{const target=planField();if(!target||target.disabled)return;target.value=field.value;target.dispatchEvent(new Event('input',{bubbles:true}));});
   ctx.impressionDraft=btn('Preparar con hallazgos confirmados',()=>prepareImpression(ctx));
