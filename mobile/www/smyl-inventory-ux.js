@@ -106,7 +106,7 @@
       var host = d.querySelector('[data-ficha-moves]'); if (!host) return;
       host.innerHTML = moves.length ? '<ul class="inventory-ficha-list">' + moves.map(function (m) {
         var line = (m.lines || []).find(function (l) { return l.item_id === itemId; }) || {};
-        return '<li><span>' + esc(c.types[m.movement_type] || m.movement_type) + (m.reversed ? ' · Corregido' : '') + '<small>' + esc(c.date(m.occurred_at)) + ' · ' + esc(m.reason) + '</small></span><span>' + c.fmt(line.quantity) + ' ' + esc(line.unit || '') + '</span></li>';
+        return '<li><span>' + esc(c.types[m.movement_type] || m.movement_type) + (m.reversed ? ' · Corregido' : '') + '<small>' + esc(c.date(m.occurred_at)) + ' · ' + esc(m.reason) + '</small></span><span>' + (line.quantity != null ? c.fmt(line.quantity) + ' ' + esc(line.unit || '') : '') + '</span></li>';
       }).join('') + '</ul>' : '<p>Sin movimientos registrados.</p>';
     } catch (e) {
       var h2 = d.querySelector('[data-ficha-moves]'); if (h2) h2.innerHTML = '<p>No se pudo consultar el historial de este producto. Inténtalo de nuevo.</p>';
