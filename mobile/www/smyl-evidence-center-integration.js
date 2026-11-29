@@ -779,6 +779,7 @@
     if (fingerprint === state.fingerprint) return;
     state.fingerprint = fingerprint;
     state.origins = originMap(items);
+    state.stripSource = items;
     state.center.setItems(items);
     renderPathways(state, items);
     renderValuationArchive(state, items);
@@ -956,6 +957,31 @@
     radiographItem,
     openFinding,
     mount,
+    /* Tira de evidencia del Diagnóstico: lista compacta y ya unificada, más reciente primero. */
+    stripItems(tenantValue, patientValue) {
+      const state = active;
+      if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '') || !Array.isArray(state.stripSource)) return null;
+      const typeNames = { radiograph_2d: 'Radiografía', photograph: 'Fotografía', document: 'Documento' };
+      return state.stripSource
+        .map(item => ({
+          key: itemKey(item),
+          modality: String(item.modality || ''),
+          label: typeNames[item.modality] || 'Archivo',
+          title: String(item.title || item.name || ''),
+          date: String(item.date || ''),
+          status: String(item.status || 'draft'),
+          pending: Math.max(0, Number(item.pendingSuggestions) || 0)
+        }))
+        .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+    },
+    openStripItem(tenantValue, patientValue, key) {
+      const state = active;
+      if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '') || !Array.isArray(state.stripSource)) return false;
+      const item = state.stripSource.find(entry => itemKey(entry) === key);
+      if (!item) return false;
+      openItem(state, item);
+      return true;
+    },
     openAdd(modality) {
       if (!current(active)) mount();
       if (!current(active) || !active.center) return false;

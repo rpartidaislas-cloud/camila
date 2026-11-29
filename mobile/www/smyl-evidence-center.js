@@ -345,6 +345,8 @@
       this.clinicalCategories = Array.isArray(this.options.categories) ? this.options.categories : [];
       this.suggestedCategories = Array.isArray(this.options.suggestions) ? this.options.suggestions : [];
       this.filter = 'all';
+      this.typeFilter = 'all';
+      this.stateFilter = 'all';
       this.draft = { files: [] };
       this.returnFocus = null;
       this.renderShell();
@@ -362,11 +364,12 @@
       head.append(copy, this.addButton);
 
       this.summary = element('div', 'sec-summary');
+      this.facets = element('div', 'sec-facets');
       this.filters = element('section', 'sec-clinical-categories');
       this.filters.setAttribute('aria-label', 'Categorías clínicas del archivo');
       this.list = element('div', 'sec-list');
       this.list.setAttribute('aria-live', 'polite');
-      this.root.append(head, this.summary, this.filters, this.list);
+      this.root.append(head, this.summary, this.facets, this.filters, this.list);
 
       this.dialog = element('dialog', 'sec-dialog');
       this.dialog.setAttribute('aria-labelledby', 'sec-dialog-title');
@@ -387,8 +390,48 @@
     render() {
       this.root.dataset.empty = String(this.items.length === 0);
       this.renderSummary();
+      this.renderFacets();
       this.renderFilters();
       this.renderList();
+    }
+
+    visibleItems() {
+      return this.items.filter(item => {
+        if (this.typeFilter !== 'all' && item.modality !== this.typeFilter) return false;
+        if (this.stateFilter !== 'all' && item.status !== this.stateFilter) return false;
+        if (this.filter === 'all') return true;
+        if (this.filter === 'uncategorized') return !item.categoryIds.length;
+        return item.categoryIds.includes(this.filter);
+      });
+    }
+
+    renderFacets() {
+      this.facets.replaceChildren();
+      if (!this.items.length) { this.facets.hidden = true; return; }
+      this.facets.hidden = false;
+      const types = [['all', 'Todo'], ['radiograph_2d', 'Radiografías'], ['photograph', 'Fotografías'], ['document', 'Documentos']];
+      const states = [['all', 'Cualquier estado'], ['draft', 'Sin revisar'], ['review', 'En revisión'], ['signed', 'Revisadas'], ['filed', 'Archivados']];
+      const group = (label, options, key, countOf) => {
+        const host = element('div', 'sec-facet');
+        host.setAttribute('role', 'group');
+        host.setAttribute('aria-label', label);
+        options.forEach(([id, name]) => {
+          const count = countOf(id);
+          if (id !== 'all' && !count && this[key] !== id) return;
+          const chip = button('', 'sec-facet-chip', () => { this[key] = id; this.renderFacets(); this.renderList(); });
+          chip.setAttribute('aria-pressed', String(this[key] === id));
+          chip.append(element('span', '', name), element('b', '', String(count)));
+          host.append(chip);
+        });
+        return host;
+      };
+      this.facets.append(
+        group('Filtrar por tipo de archivo', types, 'typeFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.modality === id).length),
+        group('Filtrar por estado de revisión', states, 'stateFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.status === id).length)
+      );
+      if (this.typeFilter !== 'all' || this.stateFilter !== 'all') {
+        this.facets.append(button('Limpiar filtros', 'sec-facet-clear', () => { this.typeFilter = 'all'; this.stateFilter = 'all'; this.renderFacets(); this.renderList(); }));
+      }
     }
 
     renderSummary() {
@@ -487,29 +530,32 @@
 
     renderList() {
       this.list.replaceChildren();
-      const visible = this.filter === 'all'
-        ? this.items
-        : this.filter === 'uncategorized'
-          ? this.items.filter(item => !item.categoryIds.length)
-          : this.items.filter(item => item.categoryIds.includes(this.filter));
+      const visible = this.visibleItems();
       if (!visible.length) {
         const empty = element('section', 'sec-empty');
         const selectedCategory = this.clinicalCategories.find(category => category.id === this.filter);
         const archiveEmpty = this.items.length === 0;
         const title = archiveEmpty
           ? 'Aún no hay evidencia clínica'
-          : this.filter === 'uncategorized'
-            ? 'Todo está clasificado'
-            : `Sin archivos en ${selectedCategory?.name || 'esta categoría'}`;
+          : this.filter === 'all'
+            ? 'Ningún archivo coincide con los filtros'
+            : this.filter === 'uncategorized'
+              ? 'Todo está clasificado'
+              : `Sin archivos en ${selectedCategory?.name || 'esta categoría'}`;
         const description = archiveEmpty
           ? 'Agrega radiografías, fotografías o documentos. El original se conserva una sola vez.'
-          : this.filter === 'uncategorized'
-            ? 'Todos los archivos ya tienen una categoría clínica.'
-            : 'Esta categoría todavía no contiene archivos.';
+          : this.filter === 'all'
+            ? 'Prueba con otro tipo o estado, o limpia los filtros.'
+            : this.filter === 'uncategorized'
+              ? 'Todos los archivos ya tienen una categoría clínica.'
+              : 'Esta categoría todavía no contiene archivos.';
         empty.append(icon('document'), element('h3', '', title), element('p', '', description));
         if (archiveEmpty) empty.append(button('Agregar evidencia', 'sec-primary sec-empty-primary', () => this.openAdd()));
         else empty.append(button('Ver todo el archivo', 'sec-secondary sec-empty-primary', () => {
           this.filter = 'all';
+          this.typeFilter = 'all';
+          this.stateFilter = 'all';
+          this.renderFacets();
           this.renderFilters();
           this.renderList();
         }));

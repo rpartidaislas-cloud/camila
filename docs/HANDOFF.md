@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude — Evidencia clínica, etapa 2: lista con filtros y tira en el Diagnóstico
+
+- Solicitud de Ricardo: seguir con la etapa 2 de la simplificación de evidencia (lista unificada con filtros y tira de evidencia dentro del Diagnóstico). Sin migraciones ni cambios de base de datos: solo lee lo que la integración ya junta.
+- **Lista «Archivos clínicos»** (`smyl-evidence-center.js` v14 / `.css` v10): además de la categoría, filtros por **tipo** (Radiografías · Fotografías · Documentos) y por **estado** (Sin revisar · En revisión · Revisadas · Archivados), con conteo y «Limpiar filtros». Los tres filtros se combinan; solo aparecen las opciones que tienen archivos.
+- **Tira en el Diagnóstico** (`smyl-case-workspace.js` v60 / `.css` v43, `smyl-evidence-center-integration.js` v14): en el paso Contexto, la lista de «último registro» pasa a una tira con todo el archivo (hasta 12, más reciente primero), cada uno con tipo, fecha y estado. Al tocar uno se abre su revisión o archivo sin cambiar de pantalla; «+ Agregar» abre la pantalla de agregar evidencia de la etapa 1. Si la integración no está montada se conserva la vista anterior.
+- Nueva API de la integración: `stripItems(tenant, patient)` y `openStripItem(tenant, patient, key)`; el workspace la consulta (no hay acceso a base de datos en el workspace).
+- `app.html`, `sw.js` (`evidencia-lista-filtros-tira-diagnostico-v1`) y copias idénticas en `mobile/www/`.
+- Pruebas: nueva `smyl-evidence-list-strip-v1.test.mjs` (mutaciones comprobadas) y pines de versión actualizados. Suite completa: sin fallos nuevos frente a la base. Revisado en Chromium (1100 y 390 px): filtros, tira, apertura y «+ Agregar».
+- No incluido (etapa 3): ligar evidencia a la cita, comparar antes y después, un solo almacén en la base de datos; miniaturas reales de las imágenes en la tira (hoy ícono por tipo).
+
 ## 2026-11-28 — Claude — Evidencia clínica, etapa 1: agregar en una sola pantalla
 
 - Solicitud de Ricardo: simplificar cómo se sube y se archiva evidencia (rayos X, fotografías, documentos) para trabajarla desde el Diagnóstico. Etapa 1 aprobada por él; las etapas 2 y 3 no se tocaron (sin migraciones, sin mover datos).
