@@ -5,6 +5,7 @@
 - **Interfaz:** `smyl-inventory.js` v24 / CSS v17, `smyl-inventory-ux.js` v1 (nuevo: ficha de producto, preparación guiada, cambio de controles, contexto de consultorio/almacén), `smyl-inventory-routing.js` v3 (la entrega desde el centro ya no ofrece lotes vencidos), `smyl-schedule.js` v71 y `smyl-finance.js` v97 (estado «Sin material utilizado»). `sw.js` `-inventario-exactitud-v1`; copias en `mobile/www/` y `mobile/scripts/sync-web.js` incluye el archivo nuevo.
 - **No incluido (ver docs/SMYL_DENTAL_INVENTORY.md):** permiso `inventory.costs`, buscadores de producto en los formularios de movimiento, cuarentena/devoluciones/apertura de envases/lectura de códigos/tránsito, y relación con la bitácora de esterilización.
 - Pruebas: `inventory-accuracy-pglite` (PostgreSQL real: vencidos, series, conteo atómico/idempotente/conflicto, compensaciones, declaración «sin material», historial, controles, importación, permisos y otra clínica) y `inventory-accuracy-browser` (Chromium: doble clic, respuesta perdida, reintento con la misma clave, conflicto de conteo, historial paginado, importación, ficha, error de consulta y 1440/834/390 px).
+- Al fusionar `main` apareció otra versión repetida (`20261127150000`: `cash_close_reconciliation` y `muse_pilot`): se renombró **`muse_pilot` → `20261127151000`** (solo el nombre; actualizadas la prueba y `docs/MUSE_PILOT.md`). Si ya la habías aplicado con la versión anterior, es idempotente.
 
 ## 2026-11-29 — Claude Code — Cotización: simulación del paciente sin subir archivos
 

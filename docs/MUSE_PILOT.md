@@ -28,7 +28,7 @@ Responder directamente al aviso genérico no constituye una respuesta al pacient
 
 1. Confirmar clínica, usuario profesional activo y cuenta de Muse. Usar primero conversaciones y teléfonos de prueba, sin datos de pacientes.
 2. Aplicar **solo** las migraciones de este cambio en sus proyectos respectivos, revisando antes el historial remoto. No ejecutar un push indiscriminado de todas las migraciones de los worktrees.
-   - SMYL: `20261127150000_smyl_muse_pilot.sql`.
+   - SMYL: `20261127151000_smyl_muse_pilot.sql`.
    - LANA: `20261127150000_smyl_muse_events.sql`.
 3. Desplegar `camila-api` y `smyl-muse-events` en LANA; `muse-manage`, `muse-connector`, `muse-events`, `muse-alerts` en SMYL. Cada endpoint autentica su propia clase de solicitud; respetar `supabase/config.toml`.
 4. Configurar `SMYL_MUSE_WEBHOOK_SECRET` con el mismo secreto nuevo aleatorio de al menos 32 caracteres en ambos servidores, por un canal seguro. No sustituir el secreto de los callbacks de agenda. Mantener las claves de transporte LANA y Supabase únicamente en servidor.
