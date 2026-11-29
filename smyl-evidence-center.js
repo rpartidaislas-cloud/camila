@@ -243,6 +243,7 @@
         under_review: 'review',
         review: 'review',
         signed: 'signed',
+        filed: 'filed',
         superseded: 'superseded'
       })[item?.status] || 'draft',
       findings: Math.max(0, Number(item?.findings) || 0),
@@ -255,9 +256,10 @@
 
   function statusLabel(status) {
     return ({
-      draft: 'Borrador',
-      review: 'Por revisar',
-      signed: 'Interpretación firmada',
+      draft: 'Sin revisar',
+      review: 'En revisión',
+      signed: 'Revisada',
+      filed: 'Archivado',
       superseded: 'Sustituido · conserva historial'
     })[status] || 'Borrador';
   }
@@ -343,9 +345,10 @@
       this.clinicalCategories = Array.isArray(this.options.categories) ? this.options.categories : [];
       this.suggestedCategories = Array.isArray(this.options.suggestions) ? this.options.suggestions : [];
       this.filter = 'all';
-      this.step = 0;
-      this.draft = {};
-      this.previewUrl = '';
+      this.typeFilter = 'all';
+      this.stateFilter = 'all';
+      this.compare = { on: false, picked: [] };
+      this.draft = { files: [] };
       this.returnFocus = null;
       this.renderShell();
       this.render();
@@ -358,15 +361,16 @@
       const head = element('header', 'sec-head');
       const copy = element('div', 'sec-head-copy');
       copy.append(element('span', 'sec-kicker', 'EXPEDIENTE DEL PACIENTE'), element('h2', '', 'Archivos clínicos'), element('p', '', 'Originales ordenados por categoría, fecha y tipo de estudio.'));
-      this.addButton = button('Agregar archivo', 'sec-primary sec-add', () => this.openAdd());
+      this.addButton = button('Agregar evidencia', 'sec-primary sec-add', () => this.openAdd());
       head.append(copy, this.addButton);
 
       this.summary = element('div', 'sec-summary');
+      this.facets = element('div', 'sec-facets');
       this.filters = element('section', 'sec-clinical-categories');
       this.filters.setAttribute('aria-label', 'Categorías clínicas del archivo');
       this.list = element('div', 'sec-list');
       this.list.setAttribute('aria-live', 'polite');
-      this.root.append(head, this.summary, this.filters, this.list);
+      this.root.append(head, this.summary, this.facets, this.filters, this.list);
 
       this.dialog = element('dialog', 'sec-dialog');
       this.dialog.setAttribute('aria-labelledby', 'sec-dialog-title');
@@ -387,12 +391,111 @@
     render() {
       this.root.dataset.empty = String(this.items.length === 0);
       this.renderSummary();
+      this.renderFacets();
       this.renderFilters();
       this.renderList();
     }
 
+    visibleItems() {
+      return this.items.filter(item => {
+        if (this.typeFilter !== 'all' && item.modality !== this.typeFilter) return false;
+        if (this.stateFilter !== 'all' && item.status !== this.stateFilter) return false;
+        if (this.filter === 'all') return true;
+        if (this.filter === 'uncategorized') return !item.categoryIds.length;
+        return item.categoryIds.includes(this.filter);
+      });
+    }
+
+    compareKey(item) { return `${item.id}\u001f${item.modality}`; }
+
+    openCompare() {
+      const chosen = this.compare.picked.map(key => this.items.find(item => this.compareKey(item) === key)).filter(Boolean);
+      if (chosen.length !== 2) return;
+      chosen.sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
+      const dialog = this.compareDialog || (this.compareDialog = Object.assign(element('dialog', 'sec-dialog sec-compare-dialog'), {}));
+      if (!dialog.isConnected) {
+        dialog.setAttribute('aria-labelledby', 'sec-compare-title');
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
+        document.body.append(dialog);
+      }
+      dialog.replaceChildren();
+      const head = element('header', 'sec-dialog-head');
+      const title = element('div');
+      title.append(element('span', 'sec-kicker', 'EVIDENCIA CLÍNICA'), element('h2', '', 'Comparar fotografías'));
+      title.querySelector('h2').id = 'sec-compare-title';
+      head.append(title, button('Cerrar', 'sec-close', () => dialog.close()));
+      const body = element('div', 'sec-dialog-body');
+      const grid = element('div', 'sec-compare-grid');
+      chosen.forEach((item, index) => {
+        const figure = element('figure', 'sec-compare-figure');
+        const frame = element('div', 'sec-compare-frame');
+        frame.append(element('span', 'sec-compare-wait', 'Cargando…'));
+        Promise.resolve(this.options.getThumbnail(item)).then(url => {
+          if (!url || !frame.isConnected) { frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')); return; }
+          const image = element('img');
+          image.alt = item.title || 'Fotografía clínica';
+          image.addEventListener('load', () => frame.replaceChildren(image), { once: true });
+          image.addEventListener('error', () => frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')), { once: true });
+          image.src = url;
+        }).catch(() => frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')));
+        const when = item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha';
+        const caption = element('figcaption');
+        caption.append(element('span', 'sec-kicker', index === 0 ? 'ANTES' : 'DESPUÉS'), element('strong', '', item.title || 'Fotografía clínica'), element('small', '', when));
+        figure.append(frame, caption);
+        grid.append(figure);
+      });
+      body.append(grid, element('p', 'sec-file-help', 'Son los originales, sin modificar. La comparación no guarda nada ni cambia el expediente.'));
+      dialog.append(head, body);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    renderFacets() {
+      this.facets.replaceChildren();
+      if (!this.items.length) { this.facets.hidden = true; return; }
+      this.facets.hidden = false;
+      const types = [['all', 'Todo'], ['radiograph_2d', 'Radiografías'], ['photograph', 'Fotografías'], ['document', 'Documentos']];
+      const states = [['all', 'Cualquier estado'], ['draft', 'Sin revisar'], ['review', 'En revisión'], ['signed', 'Revisadas'], ['filed', 'Archivados']];
+      const group = (label, options, key, countOf) => {
+        const host = element('div', 'sec-facet');
+        host.setAttribute('role', 'group');
+        host.setAttribute('aria-label', label);
+        options.forEach(([id, name]) => {
+          const count = countOf(id);
+          if (id !== 'all' && !count && this[key] !== id) return;
+          const chip = button('', 'sec-facet-chip', () => { this[key] = id; this.renderFacets(); this.renderList(); });
+          chip.setAttribute('aria-pressed', String(this[key] === id));
+          chip.append(element('span', '', name), element('b', '', String(count)));
+          host.append(chip);
+        });
+        return host;
+      };
+      this.facets.append(
+        group('Filtrar por tipo de archivo', types, 'typeFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.modality === id).length),
+        group('Filtrar por estado de revisión', states, 'stateFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.status === id).length)
+      );
+      const photos = this.items.filter(item => item.modality === 'photograph');
+      if (photos.length >= 2 && this.options.getThumbnail) {
+        const toggle = button(this.compare.on ? 'Cancelar comparación' : 'Comparar fotos', 'sec-facet-compare', () => {
+          this.compare = { on: !this.compare.on, picked: [] };
+          if (this.compare.on) this.typeFilter = 'photograph';
+          this.renderFacets();
+          this.renderList();
+        });
+        toggle.setAttribute('aria-pressed', String(this.compare.on));
+        this.facets.append(toggle);
+        if (this.compare.on) {
+          const go = button(`Ver comparación (${this.compare.picked.length} de 2)`, 'sec-primary sec-compare-go', () => this.openCompare());
+          go.disabled = this.compare.picked.length !== 2;
+          this.facets.append(go);
+        }
+      }
+      if (this.typeFilter !== 'all' || this.stateFilter !== 'all') {
+        this.facets.append(button('Limpiar filtros', 'sec-facet-clear', () => { this.typeFilter = 'all'; this.stateFilter = 'all'; this.renderFacets(); this.renderList(); }));
+      }
+    }
+
     renderSummary() {
-      const pending = this.items.filter(item => item.status === 'review').length;
+      const pending = this.items.filter(item => item.status === 'draft' || item.status === 'review').length;
       const uncategorized = this.items.filter(item => !item.categoryIds.length).length;
       this.summary.replaceChildren();
       [[this.items.length, this.items.length === 1 ? 'archivo' : 'archivos'], [uncategorized, 'sin categoría'], [pending, 'por revisar']].forEach(([value, label]) => {
@@ -448,6 +551,28 @@
         more.append(moreList);
         this.filters.append(more);
       }
+      if (this.options.onArchiveCategory && active.length) {
+        const manage = element('details', 'sec-manage-categories');
+        manage.append(element('summary', '', 'Ocultar categorías'));
+        const manageList = element('ul', 'sec-manage-list');
+        active.forEach(category => {
+          const row = element('li');
+          const hide = button('Ocultar', 'sec-manage-hide', async () => {
+            hide.disabled = true;
+            hide.textContent = 'Ocultando…';
+            try { await this.options.onArchiveCategory(category); } catch (error) {
+              hide.disabled = false;
+              hide.textContent = 'Ocultar';
+              this.options.onCategoryError?.(error);
+            }
+          });
+          hide.setAttribute('aria-label', `Ocultar la categoría ${category.name}`);
+          row.append(element('span', '', category.name), hide);
+          manageList.append(row);
+        });
+        manage.append(element('p', 'sec-file-help', 'Los archivos ya clasificados conservan su historial. Puedes volver a activarla desde «Categorías sugeridas» o creándola de nuevo.'), manageList);
+        this.filters.append(manage);
+      }
       if (suggestions.length) {
         const suggested = element('details', 'sec-suggested-categories');
         const suggestedCopy = element('summary');
@@ -465,29 +590,32 @@
 
     renderList() {
       this.list.replaceChildren();
-      const visible = this.filter === 'all'
-        ? this.items
-        : this.filter === 'uncategorized'
-          ? this.items.filter(item => !item.categoryIds.length)
-          : this.items.filter(item => item.categoryIds.includes(this.filter));
+      const visible = this.visibleItems();
       if (!visible.length) {
         const empty = element('section', 'sec-empty');
         const selectedCategory = this.clinicalCategories.find(category => category.id === this.filter);
         const archiveEmpty = this.items.length === 0;
         const title = archiveEmpty
-          ? 'Aún no hay archivos clínicos'
-          : this.filter === 'uncategorized'
-            ? 'Todo está clasificado'
-            : `Sin archivos en ${selectedCategory?.name || 'esta categoría'}`;
+          ? 'Aún no hay evidencia clínica'
+          : this.filter === 'all'
+            ? 'Ningún archivo coincide con los filtros'
+            : this.filter === 'uncategorized'
+              ? 'Todo está clasificado'
+              : `Sin archivos en ${selectedCategory?.name || 'esta categoría'}`;
         const description = archiveEmpty
-          ? 'Agrega el primer archivo clínico. El original se conservará una sola vez.'
-          : this.filter === 'uncategorized'
-            ? 'Todos los archivos ya tienen una categoría clínica.'
-            : 'Esta categoría todavía no contiene archivos.';
+          ? 'Agrega radiografías, fotografías o documentos. El original se conserva una sola vez.'
+          : this.filter === 'all'
+            ? 'Prueba con otro tipo o estado, o limpia los filtros.'
+            : this.filter === 'uncategorized'
+              ? 'Todos los archivos ya tienen una categoría clínica.'
+              : 'Esta categoría todavía no contiene archivos.';
         empty.append(icon('document'), element('h3', '', title), element('p', '', description));
-        if (archiveEmpty) empty.append(button('Agregar archivo', 'sec-primary sec-empty-primary', () => this.openAdd()));
+        if (archiveEmpty) empty.append(button('Agregar evidencia', 'sec-primary sec-empty-primary', () => this.openAdd()));
         else empty.append(button('Ver todo el archivo', 'sec-secondary sec-empty-primary', () => {
           this.filter = 'all';
+          this.typeFilter = 'all';
+          this.stateFilter = 'all';
+          this.renderFacets();
           this.renderFilters();
           this.renderList();
         }));
@@ -500,7 +628,17 @@
         const card = element('article', 'sec-study');
         card.dataset.status = item.status;
         const main = element('div', 'sec-study-main');
-        main.append(icon(category.icon));
+        const tile = icon(category.icon);
+        if (item.modality !== 'document' && this.options.getThumbnail) {
+          Promise.resolve(this.options.getThumbnail(item)).then(url => {
+            if (!url || !tile.isConnected) return;
+            const image = element('img');
+            image.alt = '';
+            image.addEventListener('load', () => { tile.replaceChildren(image); tile.dataset.loaded = 'true'; }, { once: true });
+            image.src = url;
+          }).catch(() => {});
+        }
+        main.append(tile);
         const copy = element('div');
         copy.append(element('span', 'sec-study-category', category.label), element('strong', '', item.title || typeLabel(category, item.subtype)));
         const metadata = [item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha', item.region || 'Sin región vinculada'].join(' · ');
@@ -510,24 +648,39 @@
         if (assigned.length) assigned.forEach(entry => categoryRow.append(element('span', 'sec-study-category-chip', entry.name)));
         else categoryRow.append(element('span', 'sec-study-category-chip is-empty', 'Sin categoría'));
         copy.append(categoryRow);
-        if (item.modality === 'radiograph_2d') {
+        const reviewable = (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed';
+        if (reviewable) {
           const reviewCopy = item.pendingSuggestions > 0
             ? `${item.pendingSuggestions} ${item.pendingSuggestions === 1 ? 'sugerencia pendiente' : 'sugerencias pendientes'} de revisión profesional`
             : item.status === 'signed'
-              ? 'Revisión profesional completada'
-              : 'Lista para iniciar revisión profesional';
+              ? 'Revisada por el profesional'
+              : 'Aún sin revisión profesional';
           const progress = element('span', 'sec-study-review', reviewCopy);
           if (item.quality) progress.dataset.quality = item.quality;
           copy.append(progress);
         }
         main.append(copy);
+        if (this.compare.on && item.modality === 'photograph') {
+          const key = this.compareKey(item);
+          const pick = Object.assign(element('input', 'sec-compare-pick'), { type: 'checkbox', checked: this.compare.picked.includes(key) });
+          pick.setAttribute('aria-label', `Elegir ${item.title || 'fotografía'} para comparar`);
+          pick.addEventListener('change', () => {
+            const rest = this.compare.picked.filter(value => value !== key);
+            this.compare.picked = pick.checked ? [...rest, key].slice(-2) : rest;
+            this.renderFacets();
+            this.renderList();
+          });
+          card.dataset.picked = String(pick.checked);
+          card.prepend(pick);
+        }
         const state = element('span', 'sec-status', statusLabel(item.status));
         state.dataset.tone = item.status;
         const actions = element('div', 'sec-study-actions');
-        const primaryLabel = item.modality === 'radiograph_2d'
+        // Un solo verbo para revisar. Lo que no se revisa (documentos y archivos sueltos) solo se abre.
+        const primaryLabel = reviewable
           ? item.pendingSuggestions > 0
             ? `Revisar ${item.pendingSuggestions} ${item.pendingSuggestions === 1 ? 'sugerencia' : 'sugerencias'}`
-            : item.status === 'signed' ? 'Ver revisión' : 'Iniciar revisión'
+            : item.status === 'signed' ? 'Ver revisión' : 'Revisar'
           : 'Abrir';
         const primary = button(primaryLabel, 'sec-link sec-study-primary', () => this.options.onOpen?.(item));
         const more = element('details', 'sec-study-more');
@@ -637,16 +790,57 @@
       else this.categoryDialog.removeAttribute('open');
     }
 
+    /* ── Agregar evidencia: una sola pantalla ─────────────────────────────────────────────────────────────
+       Tipo (radiografía, fotografías o documento) + archivos (varios a la vez) + categoría y fecha, y un solo «Guardar».
+       Cada archivo se guarda con el mismo contrato de siempre (options.onCreate con una carga por archivo). */
+    quickModalities() {
+      return ['radiograph_2d', 'photograph', 'document'].filter(id => {
+        const raw = this.options.creationAvailability?.(id);
+        return raw === undefined || (raw !== false && raw?.enabled !== false);
+      });
+    }
+
+    quickTypes(modality) {
+      const category = categoryById(modality);
+      return category.types.filter(([id]) => {
+        const raw = this.options.typeAvailability?.(modality, id);
+        return raw === undefined || (raw !== false && raw?.enabled !== false);
+      });
+    }
+
+    remembered() {
+      try { return JSON.parse(global.sessionStorage?.getItem('smyl-evidence-last') || '{}') || {}; } catch (_) { return {}; }
+    }
+
+    remember(patch) {
+      try { global.sessionStorage?.setItem('smyl-evidence-last', JSON.stringify({ ...this.remembered(), ...patch })); } catch (_) { /* sin almacenamiento: no se recuerda */ }
+    }
+
+    defaultSubtype(modality) {
+      const types = this.quickTypes(modality).map(([id]) => id);
+      const saved = this.remembered().subtypes?.[modality];
+      if (saved && types.includes(saved)) return saved;
+      const fallback = { photograph: 'intraoral_frontal', radiograph_2d: 'periapical', document: 'other' }[modality];
+      return types.includes(fallback) ? fallback : (types[0] || 'other');
+    }
+
     openAdd(preselectedModality) {
       this.returnFocus = document.activeElement;
-      this.step = 0;
-      this.draft = preselectedModality ? { modality: preselectedModality } : {};
-      if (this.clinicalCategories.some(category => !category.archived && category.id === this.filter)) this.draft.categoryIds = [this.filter];
+      const available = this.quickModalities();
+      const memory = this.remembered();
+      const modality = available.includes(preselectedModality) ? preselectedModality
+        : available.includes(memory.modality) ? memory.modality
+        : (available[0] || 'photograph');
+      const active = new Set(this.clinicalCategories.filter(category => !category.archived).map(category => category.id));
+      const wanted = this.clinicalCategories.some(category => !category.archived && category.id === this.filter)
+        ? [this.filter]
+        : (Array.isArray(memory.categoryIds) ? memory.categoryIds.filter(id => active.has(id)) : []);
+      this.draft = { modality, files: [], date: '', categoryIds: wanted, regionPreset: '', tooth: '', title: '' };
       this.releasePreview();
-      this.renderWizard();
+      this.renderAdd();
       if (typeof this.dialog.showModal === 'function') this.dialog.showModal();
       else this.dialog.setAttribute('open', '');
-      this.focusWizardTask();
+      queueMicrotask(() => this.dialog.querySelector('.sec-drop-pick')?.focus?.());
     }
 
     closeAdd() {
@@ -656,345 +850,275 @@
       this.returnFocus?.focus?.();
     }
 
-    next() {
-      this.step = Math.min(1, this.step + 1);
-      this.renderWizard();
-      this.focusWizardTask();
-    }
-
-    back() {
-      if (this.step === 1) this.step = 0;
-      else if (this.draft.modality) {
-        delete this.draft.modality;
-        delete this.draft.subtype;
-      }
-      this.renderWizard();
-      this.focusWizardTask();
-    }
-
-    focusWizardTask() {
-      queueMicrotask(() => {
-        const target = this.step === 0
-          ? this.dialog.querySelector('.sec-type:not(:disabled), .sec-category:not([aria-disabled="true"])')
-          : this.dialog.querySelector('.sec-file-preview, input:not([disabled]), select:not([disabled])');
-        target?.focus?.();
-      });
-    }
-
     releasePreview() {
-      if (this.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(this.previewUrl);
-      this.previewUrl = '';
+      (this.draft?.files || []).forEach(entry => { if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl); entry.previewUrl = ''; });
     }
 
-    renderWizard() {
-      const category = this.draft.modality ? categoryById(this.draft.modality) : null;
+    addFiles(fileList, errorNode) {
+      const category = categoryById(this.draft.modality);
+      const accept = String(category.fileAccept || '').split(',').map(value => value.trim()).filter(Boolean);
+      const limit = (this.draft.modality === 'photograph' ? 10 : 20) * 1048576;
+      const single = this.draft.modality === 'radiograph_2d';
+      const rejected = [];
+      [...(fileList || [])].forEach(file => {
+        if (!file) return;
+        if (single) { this.releasePreview(); this.draft.files = []; }
+        if (this.draft.files.length >= 10) { rejected.push(`${file.name}: máximo 10 archivos a la vez`); return; }
+        if (accept.length && !accept.includes(file.type)) { rejected.push(`${file.name}: formato no permitido`); return; }
+        if (!file.size || file.size > limit) { rejected.push(`${file.name}: debe pesar hasta ${limit / 1048576} MB`); return; }
+        if (this.draft.files.some(entry => entry.file.name === file.name && entry.file.size === file.size && entry.file.lastModified === file.lastModified)) return;
+        this.draft.files.push({ id: `f${Date.now().toString(36)}${this.draft.files.length}`, file, subtype: this.defaultSubtype(this.draft.modality), auto: true, previewUrl: '' });
+      });
+      errorNode.textContent = rejected.length ? `No se agregó: ${rejected.join(' · ')}.` : '';
+      this.renderAdd();
+    }
+
+    renderAdd() {
+      const modality = this.draft.modality, category = categoryById(modality), isRadiograph = modality === 'radiograph_2d';
+      const keepScroll = this.dialog.querySelector('.sec-dialog-body')?.scrollTop || 0;
       this.dialog.replaceChildren();
       const head = element('header', 'sec-dialog-head');
       const title = element('div');
-      const stepTitle = this.step === 0 && category ? 'Elige el tipo de estudio' : ['Elige el archivo clínico', 'Confirma el contexto'][this.step];
-      title.append(element('span', 'sec-kicker', `PASO ${this.step + 1} DE 2`), element('h2', '', stepTitle));
+      title.append(element('span', 'sec-kicker', 'EVIDENCIA CLÍNICA'), element('h2', '', 'Agregar evidencia'));
       title.querySelector('h2').id = 'sec-dialog-title';
       head.append(title, button('Cerrar', 'sec-close', () => this.closeAdd()));
-      const progress = element('div', 'sec-progress');
-      progress.setAttribute('aria-label', `Paso ${this.step + 1} de 2`);
-      for (let index = 0; index < 2; index += 1) {
-        const bar = element('i');
-        bar.dataset.complete = String(index <= this.step);
-        progress.append(bar);
-      }
       const body = element('div', 'sec-dialog-body');
-      if (this.step === 0) this.renderCategoryStep(body);
-      if (this.step === 1) this.renderDetailsStep(body, category);
-      const context = body.querySelector('.sec-step-intro, .sec-type-group-heading p, .sec-clinical-note');
-      if (context) {
-        context.id = 'sec-dialog-context';
-        this.dialog.setAttribute('aria-describedby', context.id);
-      } else {
-        this.dialog.removeAttribute('aria-describedby');
-      }
-      this.dialog.append(head, progress, body);
-    }
-
-    renderCategoryStep(body) {
-      if (this.draft.modality) {
-        this.renderTypeStep(body, categoryById(this.draft.modality));
-        return;
-      }
-      body.append(element('p', 'sec-step-intro', 'Selecciona una acción. Sólo mostramos las opciones disponibles en este expediente.'));
-      const grid = element('div', 'sec-category-grid sec-category-primary');
-      const more = element('details', 'sec-more-types');
-      const moreSummary = element('summary');
-      moreSummary.append(element('span', '', 'Más tipos de estudio'), element('small', '', 'Requieren herramientas especializadas'));
-      const moreGrid = element('div', 'sec-category-grid');
-      CATEGORIES.forEach(category => {
-        const rawAvailability = this.options.creationAvailability?.(category.id);
-        const availability = rawAvailability === false
-          ? { enabled: false, label: 'Por activar' }
-          : { enabled: rawAvailability?.enabled !== false, label: rawAvailability?.label || '' };
-        const card = button('', 'sec-category', availability.enabled ? () => {
-          this.draft.modality = category.id;
-          this.renderWizard();
-          this.focusWizardTask();
-        } : null);
-        card.dataset.modality = category.id;
-        card.dataset.available = String(availability.enabled);
-        card.setAttribute('aria-disabled', String(!availability.enabled));
-        card.append(icon(category.icon));
-        const copy = element('span');
-        copy.append(element('strong', '', availability.enabled ? modalityAction(category) : category.label), element('small', '', category.description));
-        card.append(copy);
-        if (!availability.enabled) card.append(element('em', '', availability.label || 'Por activar'));
-        (availability.enabled ? grid : moreGrid).append(card);
-      });
-      body.append(grid);
-      if (moreGrid.childElementCount) {
-        more.append(moreSummary, moreGrid);
-        body.append(more);
-      }
-    }
-
-    renderTypeStep(body, category) {
-      if (!category) {
-        this.step = 0;
-        this.renderWizard();
-        return;
-      }
-      const intro = element('div', 'sec-selected-category sec-selected-category-change');
-      intro.append(icon(category.icon), element('div'));
-      intro.lastChild.append(element('strong', '', category.label), element('small', '', category.description));
-      intro.append(button('Cambiar modalidad', 'sec-text-action', () => {
-        delete this.draft.modality;
-        delete this.draft.subtype;
-        this.renderWizard();
-        this.focusWizardTask();
-      }));
-      body.append(intro);
-      if (category.advanced) body.append(element('p', 'sec-notice', 'CBCT y DICOM requieren un visor especializado. SMYL conservará el volumen original y su informe; no lo convertirá en una imagen plana.'));
-      const groups = new Map();
-      category.types.forEach(([id, label]) => {
-        const rawAvailability = this.options.typeAvailability?.(category.id, id);
-        const availability = rawAvailability === false
-          ? { enabled: false, label: 'Por activar' }
-          : { enabled: rawAvailability?.enabled !== false, label: rawAvailability?.label || '' };
-        const groupName = typeGroup(category, id);
-        if (!groups.has(groupName)) groups.set(groupName, { enabled: [], disabled: [] });
-        const option = button('', 'sec-type', availability.enabled ? () => {
-          this.draft.subtype = id;
-          this.next();
-        } : null);
-        option.dataset.visual = typeVisual(id);
-        const optionCopy = element('span', 'sec-type-copy');
-        const description = typeDescription(id);
-        optionCopy.append(element('strong', 'sec-type-label', label));
-        if (description) optionCopy.append(element('small', '', description));
-        option.append(typeIllustration(id), optionCopy);
-        if (availability.enabled) option.append(element('span', 'sec-type-arrow', '›'));
-        if (!availability.enabled) option.append(element('em', '', availability.label || 'Por activar'));
-        option.setAttribute('aria-disabled', String(!availability.enabled));
-        option.disabled = !availability.enabled;
-        groups.get(groupName)[availability.enabled ? 'enabled' : 'disabled'].push(option);
-      });
-      groups.forEach((options, label) => {
-        if (options.enabled.length) {
-          const group = element('section', 'sec-type-group');
-          const heading = element('div', 'sec-type-group-heading');
-          heading.append(element('h3', '', label), element('p', '', category.id === 'radiograph_2d'
-            ? 'Selecciona el estudio que corresponde al archivo que vas a agregar.'
-            : 'Selecciona la opción que mejor describe el archivo clínico.'));
-          group.append(heading);
-          const grid = element('div', 'sec-type-grid');
-          options.enabled.forEach(option => grid.append(option));
-          group.append(grid);
-          body.append(group);
-        }
-        if (options.disabled.length) {
-          const unavailable = element('details', 'sec-unavailable-types');
-          const summary = element('summary');
-          const summaryCopy = element('span', 'sec-unavailable-copy');
-          summaryCopy.append(element('strong', '', label), element('small', '', category.id === 'radiograph_2d'
-            ? 'Oclusal, serie completa, cefalometrías y ATM'
-            : 'Opciones que requieren configuración adicional'));
-          summary.append(summaryCopy, element('span', 'sec-unavailable-count', `${options.disabled.length} próximamente`));
-          const grid = element('div', 'sec-type-grid');
-          options.disabled.forEach(option => grid.append(option));
-          unavailable.append(summary, grid);
-          body.append(unavailable);
-        }
-      });
-    }
-
-    renderDetailsStep(body, category) {
-      if (!category || !this.draft.subtype) {
-        this.step = 0;
-        this.renderWizard();
-        return;
-      }
-      const form = element('form', 'sec-form');
+      const form = element('form', 'sec-form sec-quickadd');
       const error = element('p', 'sec-inline-error');
       error.setAttribute('role', 'alert');
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        const data = new FormData(form);
-        this.draft.title = String(data.get('title') || '').trim();
-        this.draft.date = String(data.get('date') || '');
-        const capturesRegion = category.id !== 'radiograph_2d';
-        this.draft.regionPreset = capturesRegion ? String(data.get('regionPreset') || '') : '';
-        this.draft.tooth = capturesRegion ? String(data.get('tooth') || '').trim() : '';
-        this.draft.region = capturesRegion
-          ? (this.draft.regionPreset === 'tooth'
-            ? (this.draft.tooth ? `Pieza ${this.draft.tooth}` : '')
-            : (REGION_LABELS[this.draft.regionPreset] || ''))
-          : '';
-        this.draft.file = form.elements.evidenceFile?.files?.[0] || this.draft.file || null;
-        this.draft.categoryIds = [...form.querySelectorAll('input[name="clinicalCategory"]:checked')].map(input => input.value);
-        if (category.fileAccept && !this.draft.file) {
-          error.textContent = 'Selecciona el archivo original para continuar.';
-          form.querySelector('.sec-file-preview')?.focus?.();
-          return;
-        }
-        if (capturesRegion && this.draft.regionPreset === 'tooth' && !/^([1-4][1-8])$/.test(this.draft.tooth)) {
-          error.textContent = 'Escribe una pieza FDI válida, por ejemplo 16, 21, 36 o 48.';
-          form.elements.tooth?.focus();
-          return;
-        }
-        error.textContent = '';
-        this.submitDraft(error);
-      });
-      const summary = element('div', 'sec-selected-category sec-selected-category-change');
-      summary.append(icon(category.icon), element('div'));
-      summary.lastChild.append(element('strong', '', typeLabel(category, this.draft.subtype)), element('small', '', category.label));
-      summary.append(button('Cambiar tipo', 'sec-text-action', () => {
-        this.step = 0;
-        delete this.draft.subtype;
-        this.releasePreview();
-        this.renderWizard();
-        this.focusWizardTask();
-      }));
-      form.append(summary, error);
+      form.addEventListener('submit', event => { event.preventDefault(); this.submitQuick(form, error); });
 
-      const layout = element('div', 'sec-details-layout');
-      const media = element('section', 'sec-media-panel');
-      media.append(element('span', 'sec-panel-label', 'ARCHIVO ORIGINAL'));
-      const preview = element('div', 'sec-file-preview');
-      preview.tabIndex = -1;
-      const renderFile = file => {
-        preview.replaceChildren();
-        preview.dataset.hasFile = String(!!file);
-        this.releasePreview();
-        if (!file) {
-          preview.append(icon(category.icon), element('strong', '', category.id === 'photograph' ? 'Toma o elige una imagen' : 'Selecciona el estudio original'), element('small', '', 'Verás una vista previa antes de continuar.'));
-          return;
-        }
-        if (file.type?.startsWith('image/') && global.URL?.createObjectURL) {
-          this.previewUrl = global.URL.createObjectURL(file);
-          const image = element('img');
-          image.src = this.previewUrl;
-          image.alt = 'Vista previa del archivo seleccionado';
-          preview.append(image);
-        } else {
-          const documentIcon = icon(category.icon);
-          documentIcon.classList.add('sec-file-document');
-          preview.append(documentIcon);
-        }
-        const meta = element('div', 'sec-file-meta');
-        meta.append(element('strong', '', file.name || 'Archivo seleccionado'), element('small', '', humanFileSize(file.size)));
-        preview.append(meta);
-      };
-      renderFile(this.draft.file);
-      media.append(preview);
-
-      const fileInput = Object.assign(element('input', 'sec-file-input'), { type: 'file', name: 'evidenceFile', accept: category.fileAccept || '' });
-      fileInput.setAttribute('aria-label', 'Seleccionar archivo original');
-      fileInput.addEventListener('change', () => {
-        const file = fileInput.files?.[0] || null;
-        this.draft.file = file;
-        renderFile(file);
-        error.textContent = '';
-      });
-      const fileActions = element('div', 'sec-file-actions');
-      if (category.id === 'photograph') {
-        const camera = button('Tomar foto', 'sec-primary sec-file-action', () => {
-          fileInput.setAttribute('capture', this.draft.subtype.startsWith('face_') ? 'user' : 'environment');
-          fileInput.click();
+      // 1 · Tipo
+      const kind = element('fieldset', 'sec-seg');
+      kind.append(element('legend', 'sec-panel-label', 'QUÉ VAS A AGREGAR'));
+      const row = element('div', 'sec-seg-row');
+      this.quickModalities().forEach(id => {
+        const option = button('', 'sec-seg-option', () => {
+          if (this.draft.modality === id) return;
+          this.releasePreview();
+          this.draft.modality = id;
+          this.draft.files = [];
+          this.remember({ modality: id });
+          this.renderAdd();
         });
-        fileActions.append(camera);
-      }
-      fileActions.append(button(this.draft.file ? 'Cambiar archivo' : 'Elegir archivo', 'sec-secondary sec-file-action', () => {
-        fileInput.removeAttribute('capture');
-        fileInput.click();
-      }));
-      media.append(fileActions, fileInput, element('p', 'sec-file-help', category.id === 'radiograph_2d' ? 'JPG o PNG. El original se conserva sin modificaciones.' : 'El original se conserva sin modificaciones.'));
-
-      const fieldsPanel = element('section', 'sec-context-panel');
-      fieldsPanel.append(element('span', 'sec-panel-label', category.id === 'radiograph_2d' ? 'DATOS DEL ESTUDIO' : 'CONTEXTO CLÍNICO'), element('h3', '', category.id === 'radiograph_2d' ? 'Confirma el estudio original' : 'Confirma los datos esenciales'));
-      const fields = element('div', 'sec-field-grid');
-      const isRadiograph = category.id === 'radiograph_2d';
-      const dateField = element('label', 'sec-field');
-      const dateInput = Object.assign(element('input'), {
-        type: 'date',
-        name: 'date',
-        required: !isRadiograph,
-        value: this.draft.date || (isRadiograph ? '' : new Date().toISOString().slice(0, 10))
+        option.setAttribute('aria-pressed', String(id === modality));
+        option.dataset.modality = id;
+        option.append(icon(categoryById(id).icon), element('span', '', ({ radiograph_2d: 'Radiografía', photograph: 'Fotografías', document: 'Documento' })[id]));
+        row.append(option);
       });
-      dateField.append(element('span', '', isRadiograph ? 'Fecha del estudio · opcional' : 'Fecha del estudio'), dateInput);
-      const regionField = element('label', 'sec-field');
-      const regionSelect = element('select');
-      regionSelect.name = 'regionPreset';
-      REGION_OPTIONS.forEach(([value, label]) => regionSelect.append(Object.assign(element('option', '', label), { value })));
-      regionSelect.value = this.draft.regionPreset || defaultRegionFor(this.draft.subtype);
-      regionField.append(element('span', '', 'Región relacionada'), regionSelect);
-      const toothField = element('label', 'sec-field sec-tooth-field');
-      const toothInput = Object.assign(element('input'), { type: 'text', name: 'tooth', value: this.draft.tooth || '', maxLength: 2, inputMode: 'numeric', placeholder: 'Ej. 16' });
-      toothField.append(element('span', '', 'Pieza FDI'), toothInput);
-      const syncTooth = () => { toothField.hidden = regionSelect.value !== 'tooth'; };
-      regionSelect.addEventListener('change', syncTooth);
-      syncTooth();
+      kind.append(row, element('p', 'sec-file-help', ({
+        radiograph_2d: 'Periapical, aleta de mordida o panorámica en JPG o PNG. Si es un PDF, agrégalo como Documento.',
+        photograph: 'Fotos tal como están (JPG, PNG o WebP). Puedes elegir varias a la vez.',
+        document: 'Informes, referencias, laboratorio o consentimientos (PDF, JPG o PNG). Puedes elegir varios.'
+      })[modality]));
+
+      // 2 · Archivos
+      const files = element('section', 'sec-quick-files');
+      files.append(element('span', 'sec-panel-label', isRadiograph ? 'ARCHIVO ORIGINAL' : 'ARCHIVOS ORIGINALES'));
+      const input = Object.assign(element('input', 'sec-file-input'), { type: 'file', accept: category.fileAccept || '', multiple: !isRadiograph });
+      input.setAttribute('aria-label', 'Seleccionar archivos originales');
+      input.addEventListener('change', () => { this.addFiles(input.files, error); });
+      const picks = element('div', 'sec-drop');
+      const pick = button(this.draft.files.length ? (isRadiograph ? 'Cambiar archivo' : 'Agregar más archivos') : (isRadiograph ? 'Elegir archivo' : 'Elegir archivos'), 'sec-primary sec-drop-pick', () => { input.removeAttribute('capture'); input.click(); });
+      picks.append(pick);
+      if (modality === 'photograph') picks.append(button('Tomar foto', 'sec-secondary sec-drop-camera', () => { input.setAttribute('capture', 'environment'); input.click(); }));
+      picks.append(input);
+      ['dragenter', 'dragover'].forEach(name => picks.addEventListener(name, event => { event.preventDefault(); picks.dataset.over = 'true'; }));
+      ['dragleave', 'drop'].forEach(name => picks.addEventListener(name, event => { event.preventDefault(); picks.dataset.over = 'false'; }));
+      picks.addEventListener('drop', event => { this.addFiles(event.dataTransfer?.files, error); });
+      files.append(picks);
+      const list = element('ul', 'sec-quick-list');
+      this.draft.files.forEach(entry => {
+        const item = element('li', 'sec-quick-file');
+        const thumb = element('span', 'sec-quick-thumb');
+        if (entry.file.type?.startsWith('image/') && global.URL?.createObjectURL) {
+          if (!entry.previewUrl) entry.previewUrl = global.URL.createObjectURL(entry.file);
+          const image = element('img');
+          image.src = entry.previewUrl;
+          image.alt = '';
+          image.addEventListener('load', () => {
+            // Una radiografía muy ancha casi siempre es panorámica: se propone, la persona puede cambiarlo.
+            if (isRadiograph && entry.auto && image.naturalHeight && image.naturalWidth / image.naturalHeight > 1.8 && this.quickTypes(modality).some(([id]) => id === 'panoramic')) {
+              entry.subtype = 'panoramic';
+              const select = item.querySelector('select');
+              if (select) select.value = 'panoramic';
+            }
+          }, { once: true });
+          thumb.append(image);
+        } else thumb.append(icon(category.icon));
+        const meta = element('span', 'sec-quick-meta');
+        meta.append(element('strong', '', entry.file.name || 'Archivo'), element('small', '', humanFileSize(entry.file.size)));
+        const select = element('select', 'sec-quick-type');
+        select.setAttribute('aria-label', `${isRadiograph ? 'Tipo de radiografía' : modality === 'photograph' ? 'Vista de la fotografía' : 'Tipo de documento'} de ${entry.file.name || 'archivo'}`);
+        const groups = new Map();
+        this.quickTypes(modality).forEach(([id, label]) => {
+          const group = modality === 'photograph' ? typeGroup(category, id) : '';
+          if (!groups.has(group)) groups.set(group, []);
+          groups.get(group).push(Object.assign(element('option', '', label), { value: id }));
+        });
+        groups.forEach((options, label) => {
+          if (!label) { options.forEach(option => select.append(option)); return; }
+          const optgroup = element('optgroup');
+          optgroup.label = label;
+          options.forEach(option => optgroup.append(option));
+          select.append(optgroup);
+        });
+        select.value = entry.subtype;
+        select.addEventListener('change', () => { entry.subtype = select.value; entry.auto = false; this.remember({ subtypes: { ...(this.remembered().subtypes || {}), [modality]: select.value } }); });
+        const remove = button('Quitar', 'sec-quick-remove', () => {
+          if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl);
+          this.draft.files = this.draft.files.filter(value => value !== entry);
+          this.renderAdd();
+        });
+        remove.setAttribute('aria-label', `Quitar ${entry.file.name || 'archivo'}`);
+        item.append(thumb, meta, select, remove);
+        if (entry.error) { item.dataset.failed = 'true'; item.append(element('p', 'sec-quick-file-error', entry.error)); }
+        list.append(item);
+      });
+      files.append(list);
+
+      // 3 · Fecha, categoría y datos opcionales
+      const details = element('section', 'sec-quick-details');
+      const dateField = element('label', 'sec-field');
+      const dateInput = Object.assign(element('input'), { type: 'date', name: 'date', required: !isRadiograph, value: this.draft.date || (isRadiograph ? '' : new Date().toISOString().slice(0, 10)) });
+      dateInput.addEventListener('change', () => { this.draft.date = dateInput.value; });
+      dateField.append(element('span', '', isRadiograph ? 'Fecha del estudio · opcional' : 'Fecha'), dateInput);
+      details.append(dateField);
+      const active = this.clinicalCategories.filter(item => !item.archived);
+      const categories = element('div', 'sec-field sec-quick-categories');
+      categories.append(element('span', '', 'Categoría · opcional'));
+      if (active.length) {
+        const chips = element('div', 'sec-quick-chips');
+        chips.setAttribute('role', 'group');
+        chips.setAttribute('aria-label', 'Categoría clínica del archivo');
+        active.forEach(item => {
+          const chip = button(item.name, 'sec-quick-chip', () => {
+            const chosen = new Set(this.draft.categoryIds);
+            if (chosen.has(item.id)) chosen.delete(item.id); else chosen.add(item.id);
+            this.draft.categoryIds = [...chosen];
+            this.remember({ categoryIds: this.draft.categoryIds });
+            chip.setAttribute('aria-pressed', String(chosen.has(item.id)));
+          });
+          chip.setAttribute('aria-pressed', String(this.draft.categoryIds.includes(item.id)));
+          chips.append(chip);
+        });
+        categories.append(chips);
+      } else {
+        categories.append(element('small', '', 'Todavía no hay categorías. Podrás clasificar después desde «Más acciones».'));
+      }
+      details.append(categories);
+      const more = element('details', 'sec-quick-more');
+      more.append(element('summary', '', 'Más datos · opcional'));
+      const moreFields = element('div', 'sec-field-grid');
       const titleField = element('label', 'sec-field sec-field-wide');
-      titleField.append(element('span', '', 'Nombre descriptivo · opcional'), Object.assign(element('input'), { type: 'text', name: 'title', value: this.draft.title || '', maxLength: 120, placeholder: category.id === 'photograph' ? 'Ej. Valoración inicial' : 'Ej. Estudio de control' }));
-      fields.append(dateField);
-      if (category.id !== 'radiograph_2d') fields.append(regionField, toothField);
-      fields.append(titleField);
-      fieldsPanel.append(fields, element('p', 'sec-safety', category.id === 'radiograph_2d'
-        ? 'Si desconoces la fecha, déjala vacía. La pieza y los hallazgos se relacionan después, durante la valoración profesional.'
-        : 'Se preparará un borrador. Nada pasa al odontograma sin confirmación profesional.'));
-      layout.append(media, fieldsPanel);
-      form.append(layout);
+      const titleInput = Object.assign(element('input'), { type: 'text', name: 'title', maxLength: 120, value: this.draft.title || '', placeholder: 'Ej. Valoración inicial' });
+      titleInput.addEventListener('input', () => { this.draft.title = titleInput.value; });
+      titleField.append(element('span', '', this.draft.files.length > 1 ? 'Nombre descriptivo · se usa el nombre del archivo' : 'Nombre descriptivo'), titleInput);
+      if (this.draft.files.length > 1) titleInput.disabled = true;
+      moreFields.append(titleField);
+      if (!isRadiograph) {
+        const regionField = element('label', 'sec-field');
+        const regionSelect = element('select');
+        regionSelect.name = 'regionPreset';
+        REGION_OPTIONS.forEach(([value, label]) => regionSelect.append(Object.assign(element('option', '', label), { value })));
+        regionSelect.value = this.draft.regionPreset || '';
+        regionField.append(element('span', '', 'Región relacionada'), regionSelect);
+        const toothField = element('label', 'sec-field sec-tooth-field');
+        const toothInput = Object.assign(element('input'), { type: 'text', name: 'tooth', value: this.draft.tooth || '', maxLength: 2, inputMode: 'numeric', placeholder: 'Ej. 16' });
+        toothField.append(element('span', '', 'Pieza FDI'), toothInput);
+        const syncTooth = () => { toothField.hidden = regionSelect.value !== 'tooth'; this.draft.regionPreset = regionSelect.value; };
+        regionSelect.addEventListener('change', syncTooth);
+        toothInput.addEventListener('input', () => { this.draft.tooth = toothInput.value; });
+        syncTooth();
+        moreFields.append(regionField, toothField);
+      }
+      const appointments = isRadiograph ? [] : (this.options.getAppointments?.() || []);
+      if (appointments.length) {
+        const appointmentField = element('label', 'sec-field sec-field-wide');
+        const appointmentSelect = element('select');
+        appointmentSelect.name = 'appointmentId';
+        appointmentSelect.append(Object.assign(element('option', '', 'Sin cita relacionada'), { value: '' }));
+        appointments.forEach(item => appointmentSelect.append(Object.assign(element('option', '', item.label), { value: item.id })));
+        appointmentSelect.value = appointments.some(item => item.id === this.draft.appointmentId) ? this.draft.appointmentId : '';
+        appointmentSelect.addEventListener('change', () => { this.draft.appointmentId = appointmentSelect.value; });
+        appointmentField.append(element('span', '', 'Cita relacionada'), appointmentSelect);
+        moreFields.append(appointmentField);
+      }
+      more.append(moreFields);
+      details.append(more);
+
+      const status = element('p', 'sec-quick-status');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      const count = this.draft.files.length;
+      const save = Object.assign(element('button', 'sec-primary sec-quick-save', isRadiograph ? 'Guardar radiografía' : count > 1 ? `Guardar ${count} archivos` : 'Guardar'), { type: 'submit' });
+      save.disabled = !count;
       const footer = element('footer', 'sec-dialog-actions');
-      footer.append(button('Atrás', 'sec-secondary', () => this.back()), Object.assign(element('button', 'sec-primary', category.id === 'radiograph_2d' ? 'Continuar al editor' : 'Continuar para guardar'), { type: 'submit' }));
-      form.append(footer);
+      footer.append(button('Cancelar', 'sec-secondary', () => this.closeAdd()), save);
+      form.append(kind, error, files, details, status, footer);
       body.append(form);
+      this.dialog.setAttribute('aria-describedby', 'sec-dialog-title');
+      this.dialog.append(head, body);
+      body.scrollTop = keepScroll;
     }
 
-    async submitDraft(errorNode) {
-      const payload = {
-        modality: this.draft.modality,
-        subtype: this.draft.subtype,
-        title: this.draft.title || '',
-        date: this.draft.date || '',
-        region: this.draft.region || '',
-        regionPreset: this.draft.regionPreset || '',
-        tooth: this.draft.tooth || '',
-        categoryIds: [...new Set((this.draft.categoryIds || []).map(String).filter(Boolean))],
-        file: this.draft.file || null,
-        status: 'draft'
-      };
+    async submitQuick(form, error) {
+      const data = new FormData(form);
+      const modality = this.draft.modality, category = categoryById(modality), isRadiograph = modality === 'radiograph_2d';
+      this.draft.date = String(data.get('date') || '');
+      this.draft.title = String(data.get('title') || '').trim();
+      const preset = isRadiograph ? '' : String(data.get('regionPreset') || '');
+      const tooth = isRadiograph ? '' : String(data.get('tooth') || '').trim();
+      const entries = this.draft.files.slice();
+      if (!entries.length) { error.textContent = 'Elige al menos un archivo original.'; this.dialog.querySelector('.sec-drop-pick')?.focus?.(); return; }
+      if (preset === 'tooth' && !/^([1-4][1-8])$/.test(tooth)) { error.textContent = 'Escribe una pieza FDI válida, por ejemplo 16, 21, 36 o 48.'; form.elements.tooth?.focus(); return; }
+      const region = isRadiograph ? '' : preset === 'tooth' ? `Pieza ${tooth}` : (REGION_LABELS[preset] || '');
+      const categoryIds = [...new Set((this.draft.categoryIds || []).map(String).filter(Boolean))];
+      error.textContent = '';
       this.dialog.dataset.busy = 'true';
-      this.dialog.querySelectorAll('button').forEach(control => { control.disabled = true; });
-      try {
-        if (this.options.onCreate) await this.options.onCreate(payload);
-        else this.root.dispatchEvent(new CustomEvent('smyl:evidence:create', { bubbles: true, detail: payload }));
-        this.closeAdd();
-      } catch (error) {
-        const message = error?.message || 'No se pudo guardar el archivo clínico. Intenta nuevamente.';
-        const target = errorNode || this.dialog.querySelector('.sec-inline-error');
-        if (target) {
-          target.textContent = message;
-          target.tabIndex = -1;
-          target.focus({ preventScroll: true });
+      const controls = [...this.dialog.querySelectorAll('button, input, select')];
+      controls.forEach(control => { control.disabled = true; });
+      const status = this.dialog.querySelector('.sec-quick-status');
+      const failed = [];
+      let saved = 0;
+      for (let index = 0; index < entries.length; index += 1) {
+        const entry = entries[index];
+        if (status) status.textContent = entries.length > 1 ? `Guardando ${index + 1} de ${entries.length}…` : 'Guardando…';
+        const payload = {
+          modality,
+          subtype: entry.subtype,
+          title: entries.length === 1 ? this.draft.title : '',
+          date: this.draft.date,
+          region,
+          regionPreset: preset,
+          tooth: preset === 'tooth' ? tooth : '',
+          categoryIds,
+          appointmentId: isRadiograph ? '' : String(data.get('appointmentId') || ''),
+          file: entry.file,
+          status: 'draft'
+        };
+        try {
+          if (this.options.onCreate) await this.options.onCreate(payload);
+          else this.root.dispatchEvent(new CustomEvent('smyl:evidence:create', { bubbles: true, detail: payload }));
+          saved += 1;
+          entry.saved = true;
+        } catch (failure) {
+          entry.error = failure?.message || 'No se pudo guardar este archivo. Intenta nuevamente.';
+          failed.push(entry);
+          if (isRadiograph) break;
         }
-      } finally {
-        this.dialog.dataset.busy = 'false';
-        this.dialog.querySelectorAll('button').forEach(control => { control.disabled = false; });
+      }
+      this.dialog.dataset.busy = 'false';
+      if (!failed.length) { this.closeAdd(); return; }
+      // Lo que no se pudo guardar se queda en la lista, con su motivo, para reintentar sin volver a elegirlo.
+      this.draft.files.filter(entry => entry.saved).forEach(entry => { if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl); });
+      this.draft.files = this.draft.files.filter(entry => !entry.saved);
+      this.renderAdd();
+      const target = this.dialog.querySelector('.sec-inline-error');
+      if (target) {
+        target.textContent = saved ? `Se guardaron ${saved} de ${entries.length}. Revisa los que faltan y vuelve a guardar.` : failed[0].error;
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
       }
     }
 
