@@ -16,7 +16,7 @@ const code = [
   line('esc'), line('money'), line('date'), line('name'), line('actorName'), line('plural'), line('dayOf'), line('whenLabel'), line('relDay'), line('signed'),
   line('refundOnSession'), pick(/function cashFlow\(s\)\{[\s\S]*?return out;\}/), line('cashExpected'), block('cashMoves'),
   line('atClock'), line('clock'), line('moveWhen'), line('openedLabel'), line('dayLabel'), line('shiftSpan'),
-  line('ledgerRow'), block('cashLedger'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), block('cutRow'), block('teamRow'), block('turnBlock'),
+  line('ledgerRow'), block('cashLedger'), pick(/var METHOD_NAMES=[^\n]*\n/), line('onlinePaymentIds'), line('closePeriodPayments'), block('closeMethodExpected'), block('turnMethods'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), block('cutRow'), block('teamRow'), block('turnBlock'),
   line('receiptConcept'), block('paymentFacts'), block('fiscalReceiptItem'), line('pacConnected'), line('st_armed'),
   pick(/var INVOICE_FILTERS=[^\n]*\n/), line('invoiceBucket'), line('invoiceIsReal'), 'var chatLinks={};', line('waLink'), line('rowMenu'), block('invoiceLine'), block('pendingLine'), block('fiscalStatusStrip'),
 ].join('\n');
@@ -92,7 +92,7 @@ test('los movimientos del turno suman lo mismo que el desglose y van del más re
 
 test('mi turno: quién, desde cuándo, los dos botones una sola vez, el desglose y cada movimiento', () => {
   const state = clinic(), f = build(state), html = f.turnBlock(state.sessions[0], true), plain = text(html);
-  assert.match(plain, /^Abierta Mi caja · Principal La abriste hoy a las 8:02 a\.m\. Entrada o salida Hacer corte Fondo inicial/);
+  assert.match(plain, /^Abierta Mi caja · Principal La abriste hoy a las 8:02 a\.m\. Entrada o salida Hacer corte Efectivo esperado en caja \$1,830\.70 Cobrado en este turno Efectivo \$1,300\.50 Tarjetas \$900\.00 Tarjetas, transferencias y cheques no entran al efectivo de la caja: se concilian al hacer el corte\. Fondo inicial/);
   assert.match(plain, /Efectivo que debe haber \$1,830\.70 Movimientos del turno 6 movimientos/);
   assert.equal((html.match(/>Entrada o salida</g) || []).length, 1); assert.equal((html.match(/>Hacer corte</g) || []).length, 1);
   assert.match(html, /<button type="button" class="btn btn-secondary" id="finance-adjust" data-adjust="s1">Entrada o salida<\/button><button type="button" class="btn btn-secondary" id="finance-close-cash" data-close-cash="s1">Hacer corte<\/button>/);
@@ -262,7 +262,9 @@ test('Caja y Facturación: una tarjeta, sin encabezado repetido y cada cosa una 
   assert.match(src, /<section data-finance-panel="fiscal" id="finance-panel-fiscal" role="tabpanel" aria-labelledby="finance-tab-fiscal" hidden><article class="finance-card finance-list-card finance-fiscal-card"><div id="finance-fiscal"><\/div><\/article><\/section>/);
   const cash = src.slice(src.indexOf('  function renderCash(){'), src.indexOf('  function fiscalReceiptItem('));
   assert.match(cash, /<div class="finance-cash-grid"><div class="finance-cash-main">'\+main\+'<\/div><aside class="finance-cash-side" aria-label="Otras cajas y cortes anteriores">'\+team\+history\+'<\/aside><\/div>/);
-  for (const copy of ['No tienes caja abierta', 'Ábrela para recibir efectivo. Quedas como responsable hasta el corte.', 'Tu rol puede consultar la caja, pero no abrirla ni operarla.', '>Abrir mi caja</button>', '<h2>Cajas abiertas del equipo</h2>', '<h2>Cortes anteriores</h2>', 'data-more-cuts>Ver todos los cortes</button>', 'Los pagos con tarjeta o transferencia no entran a la caja: se revisan al hacer el corte.']) assert.ok(cash.includes(copy), copy);
+  for (const copy of ['<h2>Cajas abiertas del equipo</h2>', '<h2>Cortes anteriores</h2>', 'data-more-cuts>Ver todos los cortes</button>', 'Todo cobro se registra dentro de una caja abierta. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte.']) assert.ok(cash.includes(copy), copy);
+  for (const copy of ['Tu caja está cerrada', 'Ábrela para empezar a cobrar', 'Tu rol puede consultar la caja, pero no abrirla ni operarla.', '>Abrir caja</button>', '<h3>Cobrado hoy</h3>', '<h3>Última caja</h3>', 'Abrir caja para cobrar', "p_opening_cash"]) assert.ok(src.includes(copy), copy);
+  assert.match(cash, /closedPanel\(\)/);
   assert.doesNotMatch(src, /Mi caja abierta|CONTROL POR RESPONSABLE|Revisar corte|¿Cómo funciona la caja\?|finance-cash-help|finance-team-cash|class="finance-session"/);
   const fiscal = src.slice(src.indexOf('  function renderFiscal(){'), src.indexOf('  // ── Configuración de facturación'));
   assert.match(fiscal, /host\.innerHTML=fiscalStatusStrip\(\)\+'<div class="finance-list-tools"><div class="finance-chips" role="group" aria-label="Estado de las facturas">'\+INVOICE_FILTERS\.map\(/);

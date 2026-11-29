@@ -37,7 +37,7 @@ test('el corte sale de UNA función y los reembolsos históricos no cambian ning
 });
 
 test('la pantalla manda método, caja y referencia, y conserva la llave del intento mientras el diálogo siga abierto', () => {
-  const dlg = ui.slice(ui.indexOf('function openRefund(payment){'), ui.indexOf('function openCash(){'));
+  const dlg = ui.slice(ui.indexOf('function openRefund(payment){'), ui.indexOf('function openCash('));
   assert.match(dlg, /var attempt=\{id:crypto\.randomUUID\(\),key:crypto\.randomUUID\(\)\}/, 'la llave se crea al abrir, no en cada clic');
   assert.ok(dlg.indexOf('attempt={') < dlg.indexOf('form.onsubmit'), 'la llave nace antes del envío');
   assert.match(dlg, /p_id:attempt\.id,p_idempotency_key:attempt\.key/);

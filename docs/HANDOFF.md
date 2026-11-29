@@ -13587,3 +13587,11 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - El editor separa información, secuencia y resumen; calcula precio y duración vigentes, advierte servicios sin precio, conserva piezas predeterminadas y confirma antes de descartar cambios.
 - `20261206100000_smyl_plan_template_lifecycle.sql` agrega `revision` y `archived_at`, bloqueo optimista y retiro reversible. Incluso el RPC anterior `smyl_plan_template_delete` archiva para proteger clientes con caché antigua.
 - Las plantillas archivadas no aparecen en el selector del expediente. Los planes y cotizaciones ya creados conservan sus snapshots y no cambian al editar una plantilla.
+
+## 2026-11-29 — Claude Code — Cobros y caja: caja cerrada útil y resumen por forma de pago (sin tocar la base de datos)
+- **Caja cerrada:** el hueco vacío se sustituye por «Tu caja está cerrada» con botón **Abrir caja**, «Cobrado hoy» (total y por forma de pago) y «Última caja» (quién, cuánto se contó y su diferencia). El botón principal de arriba pasa a **«Abrir caja para cobrar»** cuando quien puede abrir caja no tiene una abierta (desde hace poco ningún cobro se registra sin caja abierta) y, al abrirla, sigue con el cobro («Abrir caja y cobrar»).
+- **Fondo sugerido:** «Abrir mi caja» propone el fondo de la última caja de esa sucursal (cambia al cambiar de sucursal salvo que la persona ya lo haya editado) y lo explica.
+- **Caja abierta:** nueva cifra principal «Efectivo esperado en caja» y «Cobrado en este turno» por forma de pago (tarjetas, transferencias y cheques ya se veían solo al hacer el corte; no cuentan para el efectivo). El desglose y los movimientos siguen igual.
+- Pie de página actualizado (todo cobro exige caja abierta; tarjetas y transferencias se concilian en el corte).
+- `smyl-finance.js` v99, `smyl-finance.css` v68 (+ copias móviles y pines). Pruebas actualizadas (`finanzas-caja-facturacion-v8`, `smyl-finance-tabs-v2`) y nuevo humo `tests/qa/caja-cerrada-smoke.cjs`; `finanzas-pestanas-smoke.cjs` sigue pasando (163).
+- Pendiente de la propuesta: historial en tabla + PDF del corte, umbral y revisión de diferencias (requiere migración).
