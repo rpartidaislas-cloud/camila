@@ -33,8 +33,9 @@ const harness = `
   const btn=(text,fn,primary=false)=>{const e=n('button',primary?'pc-primary':'pc-secondary',text);e.type='button';e.onclick=fn;return e;};
   const copy=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
   const showEvaluationTask=()=>true;
+  const valid=()=>true;
   ${glue}
-  window.H = { ctx: {}, buildImpression, renderImpression, impressionState, prepareImpression, saveImpression, dictateImpression, focusImpression };
+  window.H = { ctx: {}, buildImpression, renderImpression, impressionState, prepareImpression, prepareImpressionVisit, saveImpression, dictateImpression, focusImpression };
   document.getElementById('host').append(H.buildImpression(H.ctx));
 </script>`;
 const snapshot = { teeth: { 16: { findingLabels: ['Caries oclusal'], radiograph: 1, photo: 0, periodontalSites: 0 }, 26: { findingLabels: [], radiograph: 0, photo: 0, periodontalSites: 0 } } };
@@ -139,7 +140,7 @@ test('dictar agrega lo escuchado al final y avisa de la privacidad; Detener cort
     });
     await refresh(page, { available: true, dirty: false, saving: false, ready: false });
     await page.locator('.cw-impression-field').fill('Dolor al frío.');
-    const dictate = page.locator('.cw-impression-actions button').nth(1);
+    const dictate = page.locator('.cw-impression-actions [data-impression-action="dictate"]');
     assert.equal(await dictate.isHidden(), false);
     assert.equal(await page.locator('.cw-impression-privacy').isHidden(), true);
     await dictate.click();
@@ -161,5 +162,89 @@ test('en celular los botones ocupan el ancho y no hay desbordamiento', { skip },
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true);
     const heights = await page.locator('.cw-impression-actions button:visible').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
     assert.ok(heights.length >= 2 && Math.min(...heights) >= 44, 'objetivos táctiles de 44 px');
+  } finally { await browser.close(); }
+});
+
+test('«Preparar con lo de esta consulta» solo aparece con consulta abierta, agrega lo registrado desde el inicio del día y no borra lo escrito', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await open(browser);
+    await page.evaluate(() => {
+      window.findingsCalls = [];
+      window.SmylDentalModel = { findingLabel: (e) => `Pieza ${e.tooth} · Oclusal · ${e.condition}` };
+      window.SmylEncounters = { findingsSince: async (patient, from, to) => { window.findingsCalls.push([patient, from, to]); return window.__result; } };
+      window.__result = { events: [{ id: 'e1', tooth: '26', condition: 'Caries', state: 'active' }, { id: 'e2', tooth: '16', condition: 'Restauración', state: 'resolved', replaces: { condition: 'Caries', state: 'active' } }] };
+      H.ctx.patient = 'p1';
+    });
+    const visit = page.locator('.cw-impression-actions button', { hasText: 'Preparar con lo de esta consulta' });
+
+    // Sin consulta abierta no se ofrece.
+    await refresh(page, { available: true, dirty: false, saving: false, ready: false });
+    assert.equal(await visit.isHidden(), true);
+
+    // Con consulta abierta aparece.
+    await page.evaluate(() => { window.SmylEvidenceCenterIntegration = { encounterScope: () => ({ openedAt: '2026-11-29T18:30:00.000Z' }) }; });
+    await refresh(page, { available: true, dirty: false, saving: false, ready: false });
+    assert.equal(await visit.isHidden(), false);
+    await visit.click();
+    await page.waitForFunction(() => document.getElementById('clinic-assessment').value.length > 0);
+    const text = await page.inputValue('#clinic-assessment');
+    assert.match(text, /^Hallazgos registrados desde el .* \(día en que se abrió esta consulta\):/);
+    assert.match(text, /• Pieza 16 · Oclusal · Restauración \(resuelto; corrige: Caries\)\./);
+    assert.match(text, /• Pieza 26 · Oclusal · Caries\./);
+    assert.deepEqual(await page.evaluate(() => window.confirms), [], 'con el campo vacío no pregunta');
+    const [patient, from, to] = await page.evaluate(() => window.findingsCalls[0]);
+    assert.equal(patient, 'p1'); assert.equal(to, null);
+    const localMidnight = await page.evaluate(() => { const d = new Date('2026-11-29T18:30:00.000Z'); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(); });
+    assert.equal(from, localMidnight, 'la ventana empieza al inicio del día de apertura');
+    assert.match(await page.locator('.cw-impression-note').textContent(), /Revisa y edita el texto: es un borrador/);
+
+    // Repetirlo no duplica.
+    await refresh(page, { available: true, dirty: true, saving: false, ready: false });
+    await visit.click();
+    await page.waitForFunction(() => /ya están en la impresión/.test(document.querySelector('.cw-impression-note').textContent));
+    assert.equal(await page.inputValue('#clinic-assessment'), text);
+
+    // Con texto previo pregunta y, si dice que no, queda como estaba.
+    await page.evaluate(() => { window.__answer = false; document.getElementById('clinic-assessment').value = 'Solo mi texto'; });
+    await refresh(page, { available: true, dirty: true, saving: false, ready: false });
+    await visit.click();
+    await page.waitForFunction(() => window.confirms.length === 1);
+    assert.equal(await page.inputValue('#clinic-assessment'), 'Solo mi texto');
+    await page.evaluate(() => { window.__answer = true; });
+    await visit.click();
+    await page.waitForFunction(() => document.getElementById('clinic-assessment').value.startsWith('Solo mi texto\n\nHallazgos registrados'));
+  } finally { await browser.close(); }
+});
+
+test('«Preparar con lo de esta consulta» explica cuando no hay nada nuevo, cuando falta la actualización y no toca el campo', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await open(browser);
+    await page.evaluate(() => {
+      window.SmylDentalModel = { findingLabel: (e) => e.tooth };
+      window.SmylEvidenceCenterIntegration = { encounterScope: () => ({ openedAt: '2026-11-29T18:30:00.000Z' }) };
+      window.SmylEncounters = { findingsSince: async () => window.__next() };
+      H.ctx.patient = 'p1';
+    });
+    await refresh(page, { available: true, dirty: false, saving: false, ready: false });
+    const visit = page.locator('.cw-impression-actions button', { hasText: 'Preparar con lo de esta consulta' });
+    const note = page.locator('.cw-impression-note');
+
+    await page.evaluate(() => { window.__next = async () => ({ events: [] }); });
+    await visit.click();
+    await page.waitForFunction(() => /No se registraron hallazgos nuevos/.test(document.querySelector('.cw-impression-note').textContent));
+    assert.match(await note.textContent(), /Preparar con hallazgos confirmados/);
+    assert.equal(await page.inputValue('#clinic-assessment'), '');
+
+    await page.evaluate(() => { window.__next = async () => { throw new Error('Could not find the function public.smyl_dental_findings_between'); }; });
+    await visit.click();
+    await page.waitForFunction(() => /todavía no está disponible/.test(document.querySelector('.cw-impression-note').textContent));
+    assert.equal(await page.inputValue('#clinic-assessment'), '');
+
+    await page.evaluate(() => { window.__next = async () => { throw new Error('timeout'); }; });
+    await visit.click();
+    await page.waitForFunction(() => /No pudimos consultar/.test(document.querySelector('.cw-impression-note').textContent));
+    assert.equal(await visit.isDisabled(), false, 'el botón vuelve a estar disponible');
   } finally { await browser.close(); }
 });

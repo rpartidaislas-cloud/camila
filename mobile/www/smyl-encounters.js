@@ -69,5 +69,14 @@
     if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'No se pudo actualizar la atención.');
     return r.data || null;
   }
-  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey, openWithEvidence: openWithEvidence, setEvidence: setEvidence };
+  /* Hallazgos del odontograma registrados desde `from` (la apertura de la consulta) hasta `to` (ahora): solo lectura y aproximado, comparando
+   * las versiones guardadas (smyl_dental_findings_between). Lanza si la función no existe todavía o no hay permiso. */
+  async function findingsSince(patient, from, to, sb) {
+    var c = client(sb); if (!c || typeof c.rpc !== 'function' || !patient || !from) throw new Error('Hallazgos no disponibles.');
+    var r = await c.rpc('smyl_dental_findings_between', { p_patient_id: patient, p_from: from, p_to: to || null });
+    if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'Hallazgos no disponibles.');
+    var data = r.data || {};
+    return { baselineRevision: data.baseline_revision == null ? null : Number(data.baseline_revision), endRevision: data.end_revision == null ? null : Number(data.end_revision), events: Array.isArray(data.events) ? data.events : [] };
+  }
+  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey, openWithEvidence: openWithEvidence, setEvidence: setEvidence, findingsSince: findingsSince };
 });
