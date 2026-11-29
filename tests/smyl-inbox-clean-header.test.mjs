@@ -62,8 +62,8 @@ test('el responsable y el relevo privado comparten un solo acceso en el encabeza
 test('web y móvil entregan el mismo chat', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
-  assert.match(read('../app.html'), /smyl-inbox\.js\?v=102/);
-  assert.match(app, /smyl-inbox\.css\?v=83/);
+  assert.match(read('../app.html'), /smyl-inbox\.js\?v=103/);
+  assert.match(app, /smyl-inbox\.css\?v=84/);
 });
 
 test('el filtro de canales muestra marcas legibles sin colisiones entre degradados', () => {
