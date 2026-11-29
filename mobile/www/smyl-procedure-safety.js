@@ -69,6 +69,31 @@
     if (TOOTH_LIST.test(t) || AREAS.indexOf(t) >= 0) return '';
     return 'Escribe piezas válidas (11 a 48, o 51 a 85 si son temporales), separadas por comas, o elige una zona.';
   }
+  /* Odontograma de selección (FDI). Cuadrantes en el orden en que se ven en boca: arriba derecha/izquierda, abajo derecha/izquierda. */
+  var QUADRANTS = {
+    permanent: [{ key: 'q1', label: 'Superior derecho', teeth: ['18', '17', '16', '15', '14', '13', '12', '11'] }, { key: 'q2', label: 'Superior izquierdo', teeth: ['21', '22', '23', '24', '25', '26', '27', '28'] },
+      { key: 'q4', label: 'Inferior derecho', teeth: ['48', '47', '46', '45', '44', '43', '42', '41'] }, { key: 'q3', label: 'Inferior izquierdo', teeth: ['31', '32', '33', '34', '35', '36', '37', '38'] }],
+    deciduous: [{ key: 'q5', label: 'Superior derecho', teeth: ['55', '54', '53', '52', '51'] }, { key: 'q6', label: 'Superior izquierdo', teeth: ['61', '62', '63', '64', '65'] },
+      { key: 'q8', label: 'Inferior derecho', teeth: ['85', '84', '83', '82', '81'] }, { key: 'q7', label: 'Inferior izquierdo', teeth: ['71', '72', '73', '74', '75'] }]
+  };
+  var TOOTH_TOKEN = new RegExp(TOOTH, 'g');
+  /* Piezas escritas en el campo (solo si TODO el texto es una lista de piezas; una zona como «Arcada superior» no marca ninguna). */
+  function parseTeeth(text) {
+    var t = String(text || '').trim();
+    if (!t || !TOOTH_LIST.test(t)) return [];
+    var seen = {}, out = [];
+    (t.match(TOOTH_TOKEN) || []).forEach(function (n) { if (!seen[n]) { seen[n] = 1; out.push(n); } });
+    return out;
+  }
+  function formatTeeth(list) {
+    var seen = {};
+    return (list || []).filter(function (n) { return TOOTH_LIST.test(String(n)) && !seen[n] && (seen[n] = 1); }).sort(function (a, b) { return Number(a) - Number(b); }).join(', ');
+  }
+  function toggleTooth(text, tooth) {
+    var list = parseTeeth(text), at = list.indexOf(tooth);
+    if (at >= 0) list.splice(at, 1); else list.push(tooth);
+    return formatTeeth(list);
+  }
   function needsBp(type, asa) {
     if (type === 'surgery') return true;
     return type === 'anesthesia' && (asa === 'II' || asa === 'III' || asa === 'IV');
@@ -143,7 +168,10 @@
       + (st.execution ? '<section class="ps-accepted"><span>CONCEPTO ACEPTADO</span><strong>' + esc(acceptedLabel(st.execution)) + '</strong><small>' + esc(acceptedTarget(st.execution) || 'Sin pieza específica') + '</small></section>' : '')
       + '<div class="ps-type p360-proc-pick" role="group" aria-label="Tipo de procedimiento">' + TYPES.map(function (t) { return '<button type="button" data-ps-type="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>'
       + '<section class="ps-sec"><h3><span>1</span> Sitio</h3>'
-      + '<label class="ps-field">Pieza o zona<input data-ps="tooth" maxlength="60" autocomplete="off" placeholder="Ej. 36, o 16, 17" value="' + esc(st.tooth) + '"></label>'
+      + '<div class="ps-chart" data-ps-chart role="group" aria-label="Odontograma: toca las piezas">' + chartHtml(false) + '</div>'
+      + '<div class="ps-legend" aria-hidden="true"><span class="ps-legend-sel">Seleccionada</span><span class="ps-legend-finding" data-ps-legend hidden>Con hallazgo en el odontograma</span></div><p class="ps-hint">Numeración FDI. Toca una o varias piezas.</p>'
+      + '<button type="button" class="ps-link" data-ps-deciduous aria-pressed="false">Mostrar dientes temporales</button>'
+      + '<label class="ps-field">Pieza o zona<input data-ps="tooth" maxlength="60" autocomplete="off" placeholder="Toca las piezas arriba o escribe, ej. 36, o 16, 17" value="' + esc(st.tooth) + '"></label>'
       + '<div class="ps-areas" data-ps-areas hidden>' + AREAS.map(function (a) { return '<button type="button" data-ps-area="' + esc(a) + '">' + esc(a) + '</button>'; }).join('') + '</div>'
       + '<button type="button" class="ps-link" data-ps-areas-toggle>Otra zona (cuadrante, arcada, boca completa)</button>'
       + '<label class="p360-proc-check is-key"><input type="checkbox" data-ps="site"> <span><strong>Confirmé el sitio con el paciente</strong><small>Pieza y lado correctos antes de empezar.</small></span></label></section>'
@@ -209,6 +237,27 @@
     load();
   }
 
+  /* Siluetas por tipo de diente (mismo dibujo del selector de radiografías). Las inferiores se voltean con CSS. */
+  var GLYPH = {
+    incisor: ['M16 2C12 2 10 9 10 18L9 29C5 33 4 41 6 49C8 55 12 57 16 57C20 57 24 55 26 49C28 41 27 33 23 29L22 18C22 9 20 2 16 2Z', 'M10 39C13 42 19 42 22 39'],
+    canine: ['M16 1C12 1 11 9 11 20L10 31C7 35 6 42 8 48L16 57L24 48C26 42 25 35 22 31L21 20C21 9 20 1 16 1Z', 'M11 39L16 47L21 39'],
+    premolar: ['M8 3C7 12 9 23 11 30C6 34 5 42 7 49C9 55 13 57 16 54C19 57 23 55 25 49C27 42 26 34 21 30C23 23 25 12 24 4C21 0 18 13 16 25C14 13 11 0 8 3Z', 'M11 36C14 33 18 33 21 36M16 34V51'],
+    molar: ['M6 4C5 13 8 24 10 31C5 34 4 42 6 50C8 56 12 57 16 54C20 57 24 56 26 50C28 42 27 34 22 31C24 23 27 13 26 4C23 0 20 14 18 26C17 15 15 2 13 2C11 2 9 15 8 26C7 18 7 7 6 4Z', 'M10 36C13 33 19 33 22 36M16 34V52']
+  };
+  function toothKind(n) { var d = Number(n) % 10; return d <= 2 ? 'incisor' : d === 3 ? 'canine' : d <= 5 ? 'premolar' : 'molar'; }
+  function glyphSvg(n) {
+    var g = GLYPH[toothKind(n)];
+    return '<svg class="ps-glyph" viewBox="0 0 32 60" aria-hidden="true" focusable="false"><path class="ps-glyph-shape" d="' + g[0] + '"/><path class="ps-glyph-detail" d="' + g[1] + '"/></svg>';
+  }
+  function chartHtml(deciduous) {
+    return '<div class="ps-chart-sides" aria-hidden="true"><span>Derecha del paciente</span><span>Izquierda del paciente</span></div><div class="ps-chart-grid">'
+      + QUADRANTS[deciduous ? 'deciduous' : 'permanent'].map(function (q) {
+        var lower = q.key === 'q3' || q.key === 'q4' || q.key === 'q7' || q.key === 'q8';
+        return '<div class="ps-quad' + (lower ? ' is-lower' : '') + '" data-q="' + q.key + '" role="group" aria-label="Cuadrante ' + q.key.slice(1) + ', ' + q.label.toLowerCase() + '"><span class="ps-quad-label">' + q.label + '</span><div class="ps-teeth">'
+          + q.teeth.map(function (n) { return '<button type="button" class="ps-tooth" data-kind="' + toothKind(n) + '" data-ps-tooth="' + n + '" aria-pressed="false" aria-label="Pieza ' + n + '">' + glyphSvg(n) + '<span class="ps-num">' + n + '</span></button>'; }).join('') + '</div></div>';
+      }).join('') + '</div>';
+  }
+
   function open(opts) {
     var o = opts || {};
     if (!o.tenant || !o.patient) return false;
@@ -251,9 +300,43 @@
 
     dialog.querySelectorAll('[data-ps-type]').forEach(function (b) { b.onclick = function () { st.type = b.dataset.psType; if (st.type === 'none') st.agent = 'none'; paint(); }; });
     function resetSite() { var c = q('site'); if (c && c.checked) { c.checked = false; } st.siteAt = null; }
-    q('tooth').oninput = function () { st.tooth = this.value; resetSite(); };
+    var findings = {};
+    function loadFindings() {
+      try {
+        var list = window.SmylDentalProgress && window.SmylDentalProgress.findings ? window.SmylDentalProgress.findings(st.tenant, st.patient) : null;
+        findings = {}; (list || []).forEach(function (f) { var t = String(f.tooth || ''); if (t) (findings[t] = findings[t] || []).push(f.condition || 'Hallazgo'); });
+      } catch (_) { findings = {}; }
+    }
+    /* Pinta las piezas elegidas y marca con un punto las que ya tienen un hallazgo en el odontograma del paciente. */
+    function syncChart() {
+      var chosen = parseTeeth(st.tooth), legend = dialog.querySelector('[data-ps-legend]'); if (legend) legend.hidden = !Object.keys(findings).length;
+      dialog.querySelectorAll('[data-ps-tooth]').forEach(function (b) {
+        var n = b.dataset.psTooth, has = findings[n];
+        b.setAttribute('aria-pressed', String(chosen.indexOf(n) >= 0));
+        b.classList.toggle('has-finding', !!has);
+        b.title = has ? 'Pieza ' + n + ' · ' + has.slice(0, 3).join(', ') : 'Pieza ' + n;
+        b.setAttribute('aria-label', 'Pieza ' + n + (has ? ', con hallazgo: ' + has.slice(0, 3).join(', ') : ''));
+      });
+    }
+    function bindChart() {
+      dialog.querySelectorAll('[data-ps-tooth]').forEach(function (b) {
+        b.onclick = function () { var v = toggleTooth(st.tooth, b.dataset.psTooth); q('tooth').value = v; st.tooth = v; resetSite(); syncChart(); };
+      });
+      syncChart();
+    }
+    var chart = dialog.querySelector('[data-ps-chart]'), decBtn = dialog.querySelector('[data-ps-deciduous]');
+    decBtn.onclick = function () {
+      var on = decBtn.getAttribute('aria-pressed') !== 'true';
+      decBtn.setAttribute('aria-pressed', String(on)); decBtn.textContent = on ? 'Mostrar dientes permanentes' : 'Mostrar dientes temporales';
+      chart.innerHTML = chartHtml(on); bindChart();
+    };
+    loadFindings(); bindChart();
+    /* El mapa puede terminar de cargar después de abrir el diálogo: se reintenta un momento. */
+    var tries = 0, timer = setInterval(function () { tries++; loadFindings(); syncChart(); if (tries >= 6 || Object.keys(findings).length) clearInterval(timer); }, 700);
+    dialog.addEventListener('close', function () { clearInterval(timer); }, { once: true });
+    q('tooth').oninput = function () { st.tooth = this.value; resetSite(); syncChart(); };
     dialog.querySelector('[data-ps-areas-toggle]').onclick = function () { var box = dialog.querySelector('[data-ps-areas]'); box.hidden = !box.hidden; };
-    dialog.querySelectorAll('[data-ps-area]').forEach(function (b) { b.onclick = function () { q('tooth').value = b.dataset.psArea; st.tooth = b.dataset.psArea; resetSite(); }; });
+    dialog.querySelectorAll('[data-ps-area]').forEach(function (b) { b.onclick = function () { q('tooth').value = b.dataset.psArea; st.tooth = b.dataset.psArea; resetSite(); syncChart(); }; });
     q('site').onchange = function () { st.siteAt = this.checked ? new Date().toISOString() : null; };
     dialog.querySelectorAll('[data-an]').forEach(function (b) { b.onclick = function () { st.agent = b.dataset.an; st.anesthesiaAt = new Date().toISOString(); paint(); }; });
     dialog.querySelectorAll('[data-ps-step]').forEach(function (b) { b.onclick = function () { st.carts = Math.max(1, Math.min(MAX_CARTRIDGES, st.carts + Number(b.dataset.psStep))); st.anesthesiaAt = new Date().toISOString(); paint(); }; });
@@ -424,7 +507,7 @@
 
   return {
     ANESTHETICS: ANESTHETICS, MAX_CARTRIDGES: MAX_CARTRIDGES, TYPES: TYPES, AREAS: AREAS,
-    dose: dose, build: build, line: line, objectiveText: objectiveText, bpFrom: bpFrom, bpAlert: bpAlert, siteError: siteError, needsBp: needsBp,
+    dose: dose, build: build, line: line, objectiveText: objectiveText, bpFrom: bpFrom, bpAlert: bpAlert, siteError: siteError, parseTeeth: parseTeeth, formatTeeth: formatTeeth, toggleTooth: toggleTooth, QUADRANTS: QUADRANTS, needsBp: needsBp,
     open: open, openNext: openNext, renderAccepted: renderAccepted, executions: executions,
     acceptedLabel: acceptedLabel, acceptedTarget: acceptedTarget, statusText: statusText
   };
