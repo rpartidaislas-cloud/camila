@@ -1,3 +1,16 @@
+## 2026-11-29 — Claude — Consulta · Fase A: pestaña reordenada alrededor de «hoy» (solo cliente)
+
+- **Pedido de Ricardo:** priorizar la simplicidad sin perder lo técnico. Esta fase **no toca el servidor ni migraciones**.
+- **Nuevo orden de la pestaña Consulta** (`smyl-patient-360.js` v49, `smyl-encounter-panel.js` v5 / CSS v4):
+  1. **Consulta de hoy** (una sola tarjeta): línea de alergias (confirmadas / «sin confirmar: pregunta antes de empezar»), estado de la consulta (abierta con fecha y nº de notas, o «Sin consulta abierta») con «Cerrar» / «Abrir consulta de hoy», aviso si hay **cambios propuestos a los antecedentes por confirmar** (con «Revisar», que lleva a Historia clínica), botones **Registrar procedimiento** y **Nueva nota**, y **«Por terminar»** con los borradores (hasta 3).
+  2. **Notas clínicas**, con los **borradores primero**.
+  3. **Historial de consultas**, plegado: consultas reales, anteriores (agrupadas por cita), citas cerradas sin registro, notas sin consulta y, para el equipo clínico, «Estado de los datos anteriores».
+  4. Citas y materiales / Archivo privado, sin cambios.
+- **Propuestas de antecedentes:** el formulario y la lista pasan a **Historia clínica** (al final de la vista de lectura). En Consulta queda solo el aviso.
+- Lenguaje: «atención» → «consulta» en la interfaz (el servidor conserva `smyl_encounters`).
+- Una sola lectura por paciente alimenta las tres vistas y tras cualquier cambio se repintan juntas (no se contradicen).
+- **No cambiado a propósito (ver análisis):** (a) Consultorio **sigue abriendo la consulta** al cargar la visita y las consultas vacías **no se ocultan** — hacerlo sin la bandera de «vacía» en servidor escondería consultas con solo receta/inventario; es la fase B. (b) El informe de datos anteriores **no se movió a Configuración** (no hay pantalla de ajustes clínicos aún): queda dentro del historial plegado, accesible solo con permiso de aprobación. (c) «Editar» sobre un borrador de procedimiento sigue editando solo el texto: el bloque de seguridad no se puede retomar hasta la fase C.
+- Pruebas: aserciones del panel actualizadas a las tres vistas; página QA `tests/fixtures/smyl-consulta-orden-preview.html` con datos sintéticos (Chromium: orden de bloques, borradores primero, alerta de alergias, aviso de propuestas y su lista en Historia clínica, sin errores de consola a 1280 y 390 px).
 ## 2026-11-29 — Claude Code — Plan de pagos (mensualidades) sobre los cargos de una cotización aceptada
 
 Un calendario acordado con el paciente, **no cargos nuevos**: nada se cobra solo y los cargos, pagos y recibos siguen siendo los de Cobros y caja.
