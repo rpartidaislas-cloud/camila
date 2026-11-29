@@ -38,10 +38,13 @@ test('sin cita no se inventan recetas, consumos ni cargos', () => {
 test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y PWA', () => {
   const js = read('smyl-encounter-panel.js');
   assert.doesNotMatch(js, /innerHTML/);
-  assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite,canApprove:s\.canApprove,actor:s\.actor\}\)/);
+  const p360 = read('smyl-patient-360.js');
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(th,Object\.assign\(\{mode:'today'/);
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(hh,Object\.assign\(\{mode:'history'\},base\)\)/);
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(ph,\{mode:'proposals'/, 'las propuestas viven en Historia clínica');
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=4/); assert.match(read(file), /smyl-encounter-panel\.css\?v=3/); assert.match(read(file), /smyl-patient-360\.js\?v=48/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=5/); assert.match(read(file), /smyl-encounter-panel\.css\?v=4/); assert.match(read(file), /smyl-patient-360\.js\?v=49/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);
