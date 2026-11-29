@@ -53,7 +53,7 @@
   var BUSINESS = [
     ['Cobros y caja', 'caja', 'cash'],
     ['Inventario', 'inventario', 'inventory'],
-    ['Servicios y tarifas', 'precios', 'pricing'],
+    ['Servicios y planes', 'precios', 'pricing'],
     ['Reportes', 'reportes', 'reports'],
     ['Nube', 'nube', 'cloud']
   ];

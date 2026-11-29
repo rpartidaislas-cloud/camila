@@ -29,18 +29,18 @@ test('Tratamiento separa la decisión clínica en cuatro etapas', () => {
   assert.doesNotMatch(clinic, /Revisar plan|Volver al plan/);
 });
 
-test('la evaluación separa contexto, revisión profesional y conclusión en una sola superficie', () => {
+test('la evaluación separa contexto y revisión profesional (con la impresión diagnóstica) en una sola superficie', () => {
   const tasks = [
     /evaluationTask\(ctx,'context','01','Contexto','Historia y alertas'\)/,
-    /evaluationTask\(ctx,'findings','02','Revisión profesional','Comprobar y decidir'\)/,
-    /evaluationTask\(ctx,'closure','03','Conclusión','Hallazgos confirmados'\)/,
+    /evaluationTask\(ctx,'findings','02','Revisión profesional','Hallazgos e impresión'\)/,
   ];
   for (const task of tasks) assert.match(workspace, task);
+  assert.doesNotMatch(workspace, /evaluationTask\(ctx,'closure'/, 'ya no hay un tercer paso «Conclusión»');
   assert.match(workspace, /aria-label','Tareas de la evaluación/);
   assert.match(workspace, /function showEvaluationTask\(ctx,id,focus=true\)/);
   assert.equal((workspace.match(/ctx\.evaluationCta=btn/g) || []).length, 1);
   assert.match(workspace, /function updateEvaluationAction\(ctx\)/);
-  for (const label of ['Continuar a revisión', 'Continuar a conclusión', 'Continuar revisión', 'Confirmar diagnóstico']) {
+  for (const label of ['Continuar a revisión', 'Confirmar contexto', 'Escribir impresión diagnóstica', 'Guardar impresión', 'Continuar al plan', 'Continuar revisión']) {
     assert.match(workspace, new RegExp(label));
   }
   assert.doesNotMatch(workspace, /evaluationTask\(ctx,'evidence'/);
@@ -128,7 +128,7 @@ test('la política visual conserva jerarquía, una CTA visible, tactilidad y res
 
 test('web, móvil y PWA distribuyen la misma implementación', () => {
   assert.match(app, /smyl-patient-360\.css\?v=23/);
-  assert.match(app, /smyl-clinic\.js\?v=31/);
+  assert.match(app, /smyl-clinic\.js\?v=38/);
   assert.match(app, /smyl-patient-360\.js\?v=41/);
   assert.match(app, /smyl-case-workspace\.css\?v=37/);
   assert.match(app, /smyl-case-workspace\.js\?v=53/);

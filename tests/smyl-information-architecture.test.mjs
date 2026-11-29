@@ -22,7 +22,7 @@ test('la navegación principal prioriza el trabajo diario del dentista', () => {
 test('las herramientas de baja frecuencia ya no compiten en el primer nivel', () => {
   assert.match(nav, /\['Canales y asistente', 'conexiones'/);
   assert.match(nav, /\['Preparación operativa', 'lanzamiento'/);
-  assert.match(nav, /\['Servicios y tarifas', 'precios'/);
+  assert.match(nav, /\['Servicios y planes', 'precios'/);
   assert.doesNotMatch(nav, /\['Tratamientos', 'propuestas'/);
   assert.doesNotMatch(nav, /\['Alertas', 'notificaciones'/);
   assert.doesNotMatch(nav, /\['Nuevo diseño', 'nuevo-diseno'/);

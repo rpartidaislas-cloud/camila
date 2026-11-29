@@ -125,7 +125,11 @@
   });
   return ctx.periodontalContext;
  }
- window.SmylDentalProgress={periodontal:periodontalContext,access(tenant,patient){
+ window.SmylDentalProgress={periodontal:periodontalContext,findings(tenant,patient){
+  // Hallazgos vigentes del profesional (solo lectura), para sugerir servicios en el plan. null si el mapa aún no está listo.
+  const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
+  return (M.activeFindings?.(ctx.doc)||[]).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
+ },access(tenant,patient){
   const ctx=active;
   if(!ctx||!current(ctx)||ctx.patient!==patient||ctx.tenant!==tenant)return null;
   return {state:ctx.loadState||(ctx.ready?'ready':'loading'),canRead:ctx.canRead,canWrite:ctx.canWrite};

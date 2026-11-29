@@ -10,12 +10,14 @@ const recordCss = read('../smyl-patient-360.css');
 const app = read('../app.html');
 
 test('la ficha ordena la navegación clínica en el orden de una consulta', () => {
-  for (const label of ['Resumen','Historia clínica','Consulta','Tratamiento','Imágenes y estudios']) assert.match(record, new RegExp(`>${label}<`));
+  for (const label of ['Resumen','Historia clínica','Consulta','Tratamiento']) assert.match(record, new RegExp(`>${label}<`));
   assert.doesNotMatch(record, /data-p360-scroll="p360-cases"/);
   assert.match(record, /data-p360-tab="treatment"/);
   assert.match(record, /p360-treatment-hidden/);
   assert.match(record, /data-record-tab="notes"/);
-  assert.match(record, /data-p360-tab="files"/);
+  // «Imágenes y estudios» ya no es pestaña: vive dentro de «Consulta».
+  assert.doesNotMatch(record, /data-p360-tab="files"/);
+  assert.match(record, /visits:\['notes','appointments','files'\]/);
 });
 
 test('el expediente no apila una segunda identidad ni el flujo completo bajo el resumen', () => {
@@ -26,7 +28,7 @@ test('el expediente no apila una segunda identidad ni el flujo completo bajo el 
 });
 
 test('la documentación clínica no presenta simulaciones como evidencia', () => {
-  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Comprobar y decidir'\)/);
+  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Hallazgos e impresión'\)/);
   assert.match(workspace, /aria-label','Archivos clínicos consultados en esta revisión'/);
   assert.match(workspace, /Cada original se conserva una sola vez\. Aquí sólo eliges qué fuente revisar\./);
   assert.doesNotMatch(workspace, /cw-simulation-link|ESPACIO INDEPENDIENTE|data-open-simulations/);

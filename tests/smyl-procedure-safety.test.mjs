@@ -69,9 +69,18 @@ test('cada tipo pide solo lo que corresponde: la presión es obligatoria en ciru
   assert.match(P.build({ ...base, type: 'anesthesia', agent: 'lidocaine', cartridges: 2, weightKg: 70 }, { asa: 'II' }).error, /ASA II/);
   assert.ok(P.build({ ...base, type: 'anesthesia', agent: 'lidocaine', cartridges: 2, weightKg: 70 }, { asa: 'I' }).value);
   // Cirugía: la presión siempre; el anestésico es opcional.
-  assert.match(P.build({ ...base, type: 'surgery', consentVerified: true }, {}).error, /cirugía/);
+  assert.match(P.build({ ...base, type: 'surgery', consentVerified: true, consentId: CONSENT }, {}).error, /cirugía/);
   assert.match(P.build({ ...base, type: 'surgery', systolic: '120', diastolic: '80' }, {}).error, /consentimiento/);
-  assert.ok(P.build({ ...base, type: 'surgery', consentVerified: true, systolic: '120', diastolic: '80' }, {}).value);
+  assert.ok(P.build({ ...base, type: 'surgery', consentVerified: true, consentId: CONSENT, systolic: '120', diastolic: '80' }, {}).value);
+});
+
+const CONSENT = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
+test('el bloque v3 guarda la pieza confirmada y el consentimiento vinculado; una cirugía sin id de consentimiento no se arma', () => {
+  const base = { type: 'surgery', tooth: '36', siteConfirmed: true, allergiesReviewed: true, systolic: '120', diastolic: '80' };
+  assert.match(P.build({ ...base, consentVerified: true }, {}).error, /consentimiento/);
+  const v = P.build({ ...base, consentVerified: true, consentId: CONSENT }, {}).value;
+  assert.equal(v.informed_consent_id, CONSENT);
+  assert.equal(v.site.confirmed_tooth, '36');
 });
 
 test('el procedimiento exige sitio confirmado y alergias revisadas, y guarda la hora de cada paso', () => {
@@ -82,8 +91,8 @@ test('el procedimiento exige sitio confirmado y alergias revisadas, y guarda la 
   assert.match(P.build({ ...ok, systolic: '80', diastolic: '90' }).error, /sistólica/);
   assert.match(P.build({ ...ok, cartridges: 0 }).error, /cartuchos/);
   const built = P.build(ok, { asa: 'II' }).value;
-  assert.equal(built.v, 2);
-  assert.deepEqual(built.site, { tooth: '36', confirmed: true, at: '2026-11-23T10:42:00Z' });
+  assert.equal(built.v, 3);
+  assert.deepEqual(built.site, { tooth: '36', confirmed: true, confirmed_tooth: '36', at: '2026-11-23T10:42:00Z' });
   assert.deepEqual(built.bp, { systolic: 120, diastolic: 80 });
   assert.equal(built.anesthesia.mg, 72);
   assert.equal(built.anesthesia.max_mg, 490);
@@ -128,8 +137,8 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=3/);
-    assert.match(read(file), /smyl-patient-360\.js\?v=42/);
+    assert.match(read(file), /smyl-procedure-safety\.js\?v=8/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=47/);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
   assert.ok(read('app.html').indexOf('smyl-procedure-safety.js') < read('app.html').indexOf('smyl-patient-360.js'));
@@ -137,4 +146,33 @@ test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['smyl-procedure-safety.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-clinical-tools.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
   }
+});
+
+test('el odontograma de selección lee, escribe y ordena piezas FDI, y una zona no marca ninguna', () => {
+  assert.deepEqual(P.parseTeeth('16, 17 y 26'), ['16', '17', '26']);
+  assert.deepEqual(P.parseTeeth('Arcada superior'), []);
+  assert.deepEqual(P.parseTeeth('99'), [], 'una pieza inexistente no se marca');
+  assert.deepEqual(P.parseTeeth('36, 36'), ['36'], 'sin repetidas');
+  assert.equal(P.formatTeeth(['26', '11', '16']), '11, 16, 26');
+  assert.equal(P.toggleTooth('16, 17', '17'), '16');
+  assert.equal(P.toggleTooth('16', '36'), '16, 36');
+  assert.equal(P.toggleTooth('Arcada superior', '11'), '11', 'elegir una pieza reemplaza una zona escrita');
+  assert.equal(P.toggleTooth('', '55'), '55', 'temporales también');
+  // Todo lo que el odontograma escribe pasa la validación de sitio
+  for (const t of ['11', '16, 17', '55, 65', '11, 21, 31, 41']) assert.equal(P.siteError(t), '');
+  // 4 cuadrantes de 8 permanentes y de 5 temporales, sin piezas repetidas
+  const count = (k) => P.QUADRANTS[k].reduce((n, q) => n + q.teeth.length, 0);
+  assert.equal(count('permanent'), 32); assert.equal(count('deciduous'), 20);
+  const all = [...P.QUADRANTS.permanent, ...P.QUADRANTS.deciduous].flatMap((q) => q.teeth);
+  assert.equal(new Set(all).size, 52);
+  assert.ok(all.every((n) => P.siteError(n) === ''));
+});
+
+test('el diálogo del procedimiento se centra y en celular es una hoja inferior a todo el ancho', () => {
+  const css = read('smyl-patient-360.css');
+  assert.match(css, /\.ps-dialog\{position:fixed;inset:0;margin:auto;max-width:none;/);
+  assert.match(css, /@media\(max-width:600px\)\{\.ps-dialog\{width:100%;max-width:none;/);
+  assert.match(css, /\.ps-tooth\{[^}]*min-height:76px/);
+  assert.match(css, /\.ps-quad:nth-child\(odd\)\{border-right:2px solid/); // la cruz que separa los cuadrantes
+  assert.match(read('smyl-procedure-safety.js'), /Derecha del paciente/);
 });
