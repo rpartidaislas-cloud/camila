@@ -57,6 +57,8 @@ const server = http.createServer((req, res) => { let p = decodeURIComponent(req.
 
   await p.evaluate(() => window.SmylMilaDock.open());
   await send('dictar conclusión de ' + name); await p.waitForTimeout(6000); out.impr = await last();
+  await send('subir radiografía'); await p.waitForTimeout(5000); out.radio = await last();
+  await send('entrevista'); await p.waitForTimeout(3000); out.interview = await last();
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   console.log(JSON.stringify(out, null, 1)); await b.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });

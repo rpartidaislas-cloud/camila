@@ -33,7 +33,7 @@
     try { if (value === undefined) return localStorage.getItem('smyl_mila_' + key) === '1'; localStorage.setItem('smyl_mila_' + key, value ? '1' : '0'); } catch (_) {}
     return value === undefined ? false : value;
   }
-  var follow = function () {}, pauseUntil = 0, voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
+  var rescue = null, follow = function () {}, pauseUntil = 0, voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
 
@@ -111,6 +111,21 @@
       setTimeout(startWake, 46000);
       return 'Te escucho: dicta la conclusión de ' + Core.fullName(p) + '. Queda como borrador en el campo; revísala y toca «Guardar impresión».';
     },
+    // Herramientas de MILA que ya existían: el orbe solo las abre; cada una conserva su consentimiento, permisos y revisión.
+    interview: async function (p) {
+      var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
+      var I = window.SmylMilaInterview;
+      if (!I || !I.open({ tenant: window.tenantId, patient: p.id, mode: 'history' })) return 'No pude abrir la entrevista de MILA (revisa tus permisos de escritura clínica).';
+      return 'Abrí la entrevista de historia clínica de ' + Core.fullName(p) + '. Muestra el código QR al paciente y él da su consentimiento desde su celular.';
+    },
+    periodontal: async function (p) { return chairside(p, 'periodontal', 'el periodontograma'); },
+    guided_photos: async function (p) { return chairside(p, 'guided-photos', 'la serie de fotos guiadas'); },
+    radiograph: async function (p) {
+      var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
+      if (!s.open('treatment')) return 'Tu rol no tiene acceso al tratamiento de este paciente.';
+      var ok = await wait(function () { return window.SmylCaseWorkspace && window.SmylCaseWorkspace.openRadiographIntake && window.SmylCaseWorkspace.openRadiographIntake(); }, 8000);
+      return ok ? 'Listo, abrí la carga de radiografías de ' + Core.fullName(p) + '. Elige o toma la imagen.' : 'No pude abrir la carga de radiografías aquí; entra a Diagnóstico → Evidencia.';
+    },
     plan: async function (p) { return stage(p, 'plan', 'el plan de tratamiento'); },
     quote: async function (p) {
       var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
@@ -131,6 +146,14 @@
     },
     patient: async function (p) { var s = await openPatient(p); return s ? 'Abrí el expediente de ' + Core.fullName(p) + '.' : 'No pude abrir el expediente.'; },
   };
+  async function chairside(p, tool, what) {
+    var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
+    var W = window.SmylCaseWorkspace;
+    if (!W || !W.openChairside) return 'Esa herramienta aún no terminó de cargar. Actualiza la página.';
+    try { await W.openChairside(tool, window.tenantId, p.id, { isCurrent: function () { return !!currentPatient() && currentPatient().id === p.id; } }); }
+    catch (e) { return (e && e.message) || 'No pude abrir ' + what + '.'; }
+    return 'Listo, abrí ' + what + ' de ' + Core.fullName(p) + '.';
+  }
   async function stage(p, id, what) {
     var s = await openPatient(p); if (!s) return 'No pude abrir el expediente.';
     if (!s.open('treatment')) return 'Tu rol no tiene acceso al tratamiento de este paciente.';
@@ -185,7 +208,7 @@
     var a = Core.actionById(actionId), list = (await ensurePatients()).slice(0, 4);
     // El último paciente con el que se trabajó va primero (10 min): basta un toque para seguir con él.
     if (last && Date.now() - last.at < 600000) list = [last.p].concat(list.filter(function (x) { return x.id !== last.p.id; })).slice(0, 4);
-    say('¿De qué paciente quieres abrir ' + a.label.toLowerCase() + '?');
+    say('¿De qué paciente? (' + a.label + ')');
     if (list.length) choices(list.map(function (p) { return { label: patientLabel(p), p: p }; }), function (it) { execute(actionId, it.p); });
   }
 
@@ -422,7 +445,22 @@
       // Solo cuenta un diálogo realmente visible: uno abierto dentro de una pantalla oculta no se ve ni se puede usar.
       document.querySelectorAll('dialog[open]').forEach(function (d) { try { if (d.matches(':modal') && d.getClientRects().length) modal = d; } catch (_) {} });
       var target = modal || document.body;
-      if (root.parentNode !== target) { var had = !panel.hidden; target.appendChild(root); if (had) input.focus({ preventScroll: true }); }
+      if (root.parentNode !== target) {
+        var had = !panel.hidden; target.appendChild(root); if (had) input.focus({ preventScroll: true });
+        // Si la app quita ese diálogo del documento con MILA dentro, se rescata de inmediato (si no, el orbe desaparecería).
+        // Algunos diálogos repintan su contenido (innerHTML) y se llevarían a MILA: se vuelve a colocar dentro mientras siga abierto.
+        if (rescue) { rescue.disconnect(); rescue = null; }
+        if (modal) {
+          var dlg = modal;
+          rescue = new MutationObserver(function () {
+            if (dlg.contains(root)) return;
+            if (dlg.isConnected && dlg.open) { dlg.appendChild(root); return; }
+            document.body.appendChild(root); rescue.disconnect(); rescue = null;
+          });
+          rescue.observe(dlg, { childList: true });
+          if (dlg.parentNode) rescue.observe(dlg.parentNode, { childList: true });
+        }
+      }
     };
     new MutationObserver(follow).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['open'] });
     // Antes de iniciar sesión (pantalla de acceso visible) el orbe no se muestra.

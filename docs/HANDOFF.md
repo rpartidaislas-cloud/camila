@@ -13417,3 +13417,9 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - `smyl-mila-dock.js` / `smyl-mila-core.js` v6: «abre diagnóstico» ahora responde con el estado («Contexto: por confirmar · Revisión profesional: odontograma pendiente · conclusión: sin escribir») y botones «Ir a …» y «Dictar conclusión». Nueva acción `impression` («dictar conclusión / impresión»); la escucha «Mila» se pausa 45 s mientras se dicta para no chocar con el reconocimiento del dictado.
 - `mila-intent-core.mjs`: `impression` entra en la lista cerrada. **`supabase functions deploy mila-intent`** (sin esto las reglas locales ya la entienden, solo la IA no la propondría).
 - Correcciones del orbe: si un cajón modal del expediente (Cobros) quedaba abierto al navegar, dejaba **toda la página inerte** y el orbe inutilizable; MILA ahora lo cierra antes de navegar, y solo sigue a un diálogo realmente visible. Sin migraciones.
+
+## 2026-11-29 · Claude · MILA: el orbe abre las herramientas de MILA que ya existían (**redesplegar `mila-intent`**)
+
+- `smyl-mila-core.js`/`smyl-mila-dock.js` v7 (sufijo SW `-herramientas-v1`, copias en `mobile/www/`). Acciones nuevas: «entrevista (de historia clínica)» → `SmylMilaInterview.open({mode:'history'})` (QR y consentimiento del paciente siguen igual); «periodontograma» y «fotos guiadas» → `SmylCaseWorkspace.openChairside`; «subir radiografía» → `SmylCaseWorkspace.openRadiographIntake` («ver radiografías» sigue siendo la pestaña de archivos). El orbe solo las abre: cada herramienta conserva sus permisos, consentimiento y revisión.
+- `mila-intent-core.mjs`: `interview`, `periodontal`, `guided_photos`, `radiograph` entran a la lista cerrada → **`supabase functions deploy mila-intent`** (las reglas locales ya las entienden sin eso).
+- Corrección: `smyl-mila-interview.js` repinta su diálogo con `innerHTML` y se llevaba al orbe dentro; el orbe ahora se recoloca solo mientras el diálogo siga abierto (y si el diálogo se quita del documento).

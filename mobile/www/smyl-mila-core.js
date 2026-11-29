@@ -14,6 +14,10 @@
     { id: 'billing', label: 'Cobros y saldo', needsPatient: true, words: ['cobro', 'cobros', 'cobrar', 'saldo', 'pagos', 'finanzas', 'anticipo'] },
     { id: 'files', label: 'Archivos y radiografías', needsPatient: true, words: ['radiografia', 'radiografias', 'archivos', 'fotos', 'estudios'] },
     { id: 'history', label: 'Historia clínica', needsPatient: true, words: ['historia clinica', 'historial clinico', 'antecedentes'] },
+    { id: 'interview', label: 'Entrevista de historia clínica', needsPatient: true, words: ['entrevista', 'entrevistar', 'entrevista de historia', 'historia con mila', 'interrogatorio'] },
+    { id: 'periodontal', label: 'Periodontograma', needsPatient: true, words: ['periodontograma', 'periodontal', 'sondaje', 'sondeo periodontal'] },
+    { id: 'guided_photos', label: 'Fotos guiadas', needsPatient: true, words: ['fotos guiadas', 'serie fotografica', 'serie intraoral', 'fotografias guiadas', 'tomar fotos'] },
+    { id: 'radiograph', label: 'Subir radiografía', needsPatient: true, words: ['subir radiografia', 'cargar radiografia', 'nueva radiografia', 'radiografia nueva', 'agregar radiografia'] },
     { id: 'impression', label: 'Conclusión clínica', needsPatient: true, words: ['dictar conclusion', 'dictar impresion', 'conclusion clinica', 'impresion diagnostica', 'conclusion', 'impresion'] },
     { id: 'note', label: 'Nota de evolución', needsPatient: true, words: ['nota de evolucion', 'nota clinica', 'evolucion', 'dictar', 'dictado', 'dictame', 'nota'] },
     { id: 'patient', label: 'Expediente', needsPatient: true, words: ['expediente', 'ficha', 'paciente'] },
@@ -72,7 +76,7 @@
   }
 
   // Qué suele seguir después de abrir cada pantalla: MILA lo ofrece como botones, nunca lo hace sola.
-  var NEXT = { diagnosis: ['plan', 'files', 'note'], impression: ['plan', 'note'], plan: ['quote', 'diagnosis'], quote: ['billing', 'plan'], billing: ['quote', 'patient'], files: ['diagnosis'], history: ['diagnosis'], note: ['billing'], patient: ['diagnosis', 'plan', 'quote', 'billing'] };
+  var NEXT = { diagnosis: ['plan', 'radiograph', 'periodontal', 'note'], impression: ['plan', 'note'], plan: ['quote', 'diagnosis'], quote: ['billing', 'plan'], billing: ['quote', 'patient'], files: ['diagnosis'], history: ['diagnosis'], note: ['billing'], patient: ['diagnosis', 'plan', 'quote', 'billing'] };
   function nextFor(id) { return (NEXT[id] || []).map(actionById).filter(Boolean); }
 
   // Cita por voz: con las opciones reales de la clínica decide qué falta preguntar. Nunca inventa: si hay duda, devuelve opciones.
