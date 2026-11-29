@@ -853,6 +853,22 @@
  }
  // null = el expediente aún no termina de montarse; false = ya está listo pero no se puede presupuestar (plan sin aprobar); true = abierto.
  function openQuote(patient){const ctx=active;if(!valid(ctx)||ctx.patient!==patient||!ctx.quoteButton||!ctx.routeFlags)return null;if(ctx.quoteButton.disabled)return false;open('approval');ctx.quoteButton.click();return true;}
- window.SmylCaseWorkspace={open,openQuote,openChairside,openRadiographIntake,context(tenant,patient){const ctx=active;if(!valid(ctx)||ctx.tenant!==tenant||ctx.patient!==patient)return null;const entry=ctx.selected;return entry&&entry.current()?{caseId:entry.row.id,isCurrent:()=>valid(ctx)&&ctx.selected===entry&&entry.current()}:null;}};
+ // Lectura y atajos del diagnóstico para MILA: no guardan nada; el dictado usa el mismo botón «Dictar» y la conclusión se guarda solo con «Guardar impresión».
+ function diagnosisStatus(patient){
+  const ctx=active;if(!valid(ctx)||ctx.patient!==patient||!ctx.evaluationTasks)return null;
+  const tasks=Object.values(ctx.evaluationTasks).map(t=>({id:t.id,title:t.title,state:String(t.badge?.textContent||'').trim()}));
+  const field=ctx.impressionField,available=!!ctx.impressionRoot&&!ctx.impressionRoot.hidden;
+  return {tasks,impression:{available,written:available&&!!String(field?.value||'').trim(),canDictate:available&&!!ctx.impressionDictate&&!ctx.impressionDictate.hidden&&!ctx.impressionDictate.disabled},
+   cta:ctx.evaluationCta&&!ctx.evaluationCta.hidden?{label:String(ctx.evaluationCta.textContent||'').trim(),disabled:!!ctx.evaluationCta.disabled}:null};
+ }
+ function openDiagnosisTask(patient,id){const ctx=active;if(!valid(ctx)||ctx.patient!==patient)return false;open('evaluation');return showEvaluationTask(ctx,id);}
+ function dictateImpressionFor(patient){
+  const ctx=active;if(!valid(ctx)||ctx.patient!==patient)return false;
+  open('evaluation');showEvaluationTask(ctx,'findings',false);
+  const b=ctx.impressionDictate;if(!b||b.hidden||b.disabled||!ctx.impressionRoot||ctx.impressionRoot.hidden)return false;
+  ctx.impressionRoot.scrollIntoView({block:'center',behavior:'instant'});
+  if(ctx.impressionListening)return true;b.click();return true;
+ }
+ window.SmylCaseWorkspace={open,openQuote,diagnosisStatus,openDiagnosisTask,dictateImpression:dictateImpressionFor,openChairside,openRadiographIntake,context(tenant,patient){const ctx=active;if(!valid(ctx)||ctx.tenant!==tenant||ctx.patient!==patient)return null;const entry=ctx.selected;return entry&&entry.current()?{caseId:entry.row.id,isCurrent:()=>valid(ctx)&&ctx.selected===entry&&entry.current()}:null;}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

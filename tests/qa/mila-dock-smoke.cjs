@@ -54,6 +54,9 @@ const server = http.createServer((req, res) => { let p = decodeURIComponent(req.
   await p.evaluate(() => window.__wakeRec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'Mila, abre la agenda' }], { isFinal: true })] }));
   await p.waitForTimeout(1500);
   out.ignored = before !== 'p-agenda'; out.woke = await p.evaluate(() => document.querySelector('.pantalla.activa').id); out.spoken = await p.evaluate(() => window.__spoken.slice(-1)[0]);
+
+  await p.evaluate(() => window.SmylMilaDock.open());
+  await send('dictar conclusión de ' + name); await p.waitForTimeout(6000); out.impr = await last();
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   console.log(JSON.stringify(out, null, 1)); await b.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });
