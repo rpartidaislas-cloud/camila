@@ -1238,3 +1238,4 @@
 .ps-quote-btn{border:1px solid #c9d3f5;background:#fff;color:#2d3a9e;border-radius:9px;padding:6px 11px;min-height:34px;font:600 13px/1.2 inherit;cursor:pointer}
 .ps-quote-btn:hover{background:#eceffe}.ps-quote-btn[disabled]{opacity:.55;cursor:wait}
 .ps-quote-error{margin:0;color:#8f2f25;font-size:13px}.ps-quote-error[hidden]{display:none}
+.p360-studies-links{display:flex;flex-wrap:wrap;gap:6px 16px}.p360-studies-card{display:grid;gap:4px;padding:16px 18px}.p360-studies-card strong{font-size:15px;color:#12233f}.p360-studies-card small{color:#5b6b86;font-size:12.5px}.p360-studies-card .p360-empty{margin:0}

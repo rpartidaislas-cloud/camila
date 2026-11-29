@@ -13,12 +13,12 @@ const app = read('app.html');
 const worker = read('sw.js');
 
 test('el expediente ofrece un área única para todas las simulaciones SMYL', () => {
-  // Las simulaciones tienen su propia pestaña «Diseño de sonrisa» (antes vivían dentro de Tratamiento).
+  // Las simulaciones viven dentro de «Tratamiento» (el diseño de sonrisa va antes del plan); ya no hay pestaña propia.
   assert.doesNotMatch(record, /data-p360-tab="simulations"/);
-  assert.match(record, /data-p360-tab="smile"/);
+  assert.doesNotMatch(record, /data-p360-tab="smile"/);
   assert.match(record, /data-p360-panel="simulations"/);
-  assert.match(record, /smile:\['simulations'\]/);
-  assert.match(record, /if\(key==='simulations'\)key='smile';/);
+  assert.match(record, /treatment:\['simulations'\]/);
+  assert.match(record, /if\(key==='simulations'\|\|key==='smile'\)key='treatment';/);
   assert.match(record, /smyl:patient-simulations-updated/);
 });
 

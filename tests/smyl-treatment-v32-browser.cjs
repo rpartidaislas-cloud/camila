@@ -4,8 +4,7 @@ const fs = require('node:fs');
 
 /**
  * Visual smoke test for the current clinical fixture.
- * The evaluation deliberately has three responsibilities:
- * Contexto -> Revisión profesional -> Conclusión.
+ * The evaluation has two steps: Contexto -> Revisión profesional (which ends with the diagnostic impression).
  */
 (async () => {
   const chrome = process.env.SMYL_CHROMIUM || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -50,20 +49,16 @@ const fs = require('node:fs');
     const review = await inspect();
     await page.screenshot({ path: path.join(output, `${viewport.name}-review.png`), fullPage: true });
 
-    await page.evaluate(() => showTask('closure'));
-    const conclusion = await inspect();
-    await page.screenshot({ path: path.join(output, `${viewport.name}-conclusion.png`), fullPage: true });
-
-    report.push({ name: viewport.name, context, review, conclusion });
+    report.push({ name: viewport.name, context, review });
     await page.close();
   }
 
   await browser.close();
   console.log(JSON.stringify(report, null, 2));
 
-  const expectedTitles = JSON.stringify(['Contexto', 'Revisión profesional', 'Conclusión']);
+  const expectedTitles = JSON.stringify(['Contexto', 'Revisión profesional']);
   const failed = report.some(item => {
-    const common = [item.context, item.review, item.conclusion];
+    const common = [item.context, item.review];
     return common.some(state =>
       state.visiblePanels !== 1 ||
       state.overflow ||
@@ -71,15 +66,12 @@ const fs = require('node:fs');
       JSON.stringify(state.taskTitles) !== expectedTitles
     ) ||
       item.context.activeTask !== 'Contexto' ||
-      item.context.progress !== 'Paso 1 de 3 · Contexto' ||
+      item.context.progress !== 'Paso 1 de 2 · Contexto' ||
       item.context.visibleFiles !== 0 ||
       item.context.visibleMaps !== 0 ||
       item.review.activeTask !== 'Revisión profesional' ||
       item.review.visibleFiles !== 1 ||
-      item.review.visibleMaps !== 0 ||
-      item.conclusion.activeTask !== 'Conclusión' ||
-      item.conclusion.visibleFiles !== 0 ||
-      item.conclusion.visibleMaps !== 1;
+      item.review.visibleMaps !== 1;
   });
 
   if (failed) process.exitCode = 1;

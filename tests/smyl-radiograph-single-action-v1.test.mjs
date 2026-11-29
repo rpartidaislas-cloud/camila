@@ -23,7 +23,7 @@ test('cada estudio radiográfico presenta una sola acción clínica según su es
 test('la etapa radiográfica no repite la acción de la tarjeta en el pie', () => {
   assert.match(workspace, /reviewSource==='radiograph'/);
   assert.match(workspace, /ctx\.evaluationCta\.hidden=true/);
-  assert.match(workspace, /label='Continuar a conclusión'/);
+  assert.match(workspace, /label='Continuar al plan'/);
   assert.doesNotMatch(workspace, /ctx\.reviewButton=btn/);
 });
 
@@ -60,7 +60,7 @@ test('web y PWA distribuyen el mismo flujo y fuerzan una caché nueva', () => {
     'smyl-radiograph-review.js?v=34',
     'smyl-dental-record.js?v=36',
     'smyl-case-workspace.js?v=52',
-    'smyl-evidence-center-integration.js?v=12',
+    'smyl-evidence-center-integration.js?v=15',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
     assert.match(app, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));

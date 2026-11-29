@@ -50,12 +50,14 @@
     addEventListener('load',()=>setTimeout(async()=>{
       try{
         await waitFor(()=>window.SmylEvidenceCenterIntegration?.openAdd?.('radiograph_2d'));
-        const panoramic=await waitFor(()=>[...document.querySelectorAll('.sec-type')].find(button=>button.textContent.includes('Panorámica')));
-        panoramic.click();
+        const radiographTab=await waitFor(()=>document.querySelector('.sec-seg-option[data-modality="radiograph_2d"]'));
+        if(radiographTab.getAttribute('aria-pressed')!=='true')radiographTab.click();
         const sourceInput=await waitFor(()=>document.querySelector('.sec-file-input'));
         const transfer=new DataTransfer(),file=new File(['radiograph-qa'],'panoramica-qa.png',{type:'image/png'});
         transfer.items.add(file);sourceInput.files=transfer.files;sourceInput.dispatchEvent(new Event('change',{bubbles:true}));
-        sourceInput.form.requestSubmit();
+        const typeSelect=await waitFor(()=>document.querySelector('.sec-quick-type'));
+        typeSelect.value='panoramic';typeSelect.dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelector('.sec-file-input').form.requestSubmit();
         const editor=await waitFor(()=>{const value=document.querySelector('.cw-advanced-editor');return value?.querySelector('.dr-record')&&value?.querySelector('input[type="file"]')?.files?.length?value:null;});
         const targetInput=editor.querySelector('input[type="file"]');
         window.__radiographIntake={

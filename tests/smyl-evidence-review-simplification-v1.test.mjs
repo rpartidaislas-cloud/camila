@@ -14,7 +14,7 @@ test('el archivo clínico conserva una sola acción cuando todavía está vacío
   assert.match(evidenceCenter, /this\.root\.dataset\.empty = String\(this\.items\.length === 0\)/);
   assert.match(evidenceStyles, /data-empty=true[^}]*\.sec-clinical-categories/);
   assert.match(evidenceStyles, /data-empty=true[^}]*\.sec-head \.sec-add/);
-  assert.match(evidenceCenter, /empty\.append\(button\('Agregar archivo'/);
+  assert.match(evidenceCenter, /archiveEmpty\) empty\.append\(button\('Agregar evidencia'/);
 });
 
 test('fotografías y radiografías aparecen sólo cuando existe material para revisar', () => {
