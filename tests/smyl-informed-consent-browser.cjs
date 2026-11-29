@@ -271,6 +271,8 @@ test('consentimiento: mensajes de error por causa y reintento solo cuando tiene 
   assert.match(api.errText({ code: '42501', message: 'permission denied for function' }), /no tiene permiso/);
   assert.equal(api.errText({ message: 'El enlace ya venció.' }), 'El enlace ya venció.');
   assert.equal(api.errText(null), 'No se pudo completar. Intenta de nuevo.');
+  assert.match(api.errText({ code: '42883', message: 'function gen_random_bytes(integer) does not exist' }), /Falta una función interna.*gen_random_bytes/);
+  assert.equal(api.retryable({ code: '42883', message: 'function x(integer) does not exist' }), false);
   assert.equal(api.retryable(new TypeError('Failed to fetch')), true);
   assert.equal(api.retryable({ code: 'PGRST202', message: '' }), false);
   assert.equal(api.retryable({ code: '42501', message: '' }), false);

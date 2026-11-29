@@ -114,18 +114,19 @@
   function button(text, cls, onClick) { var control = n('button', cls || 'btn btn-secondary', text); control.type = 'button'; if (onClick) control.addEventListener('click', onClick); return control; }
   function labeledInput(label, name, tag, rows) { var wrap = n('label', 'ic-field'), caption = n('span', '', label), input = n(tag || 'input'); input.name = name; if (rows) input.rows = rows; wrap.append(caption, input); return { wrap: wrap, input: input }; }
   function rpc(name, args) { return globalThis.sb.rpc(name, args).then(function (result) { if (result.error) throw result.error; return result.data; }); }
-  var MISSING_RE = /PGRST202|42883|schema cache/i, DENIED_RE = /42501|permission denied|row-level security|\b403\b/i;
+  var MISSING_RE = /PGRST202|schema cache/i, INTERNAL_RE = /\b42883\b|does not exist/i, DENIED_RE = /42501|permission denied|row-level security|\b403\b/i;
   function isMissingBackend(err) { return MISSING_RE.test(String(err && err.code || '') + ' ' + String(err && err.message || '')); }
   // Mensajes por causa: registro inactivo, sin conexión, sesión vencida, sin permiso. Lo demás se muestra tal cual lo devuelve el servidor.
   function errText(err) {
     var msg = String(err && err.message || ''), code = String(err && err.code || ''), all = code + ' ' + msg;
+    if (INTERNAL_RE.test(all) && !isMissingBackend(err)) { var helper = /function ([a-z_.]+)\(/i.exec(msg); return 'Falta una función interna del registro seguro' + (helper ? ' (' + helper[1] + ')' : '') + ' en la base de datos de SMYL. Avisa a soporte; no se perdió nada.'; }
     if (isMissingBackend(err)) return 'El registro seguro de consentimientos todavía no está activo en esta clínica. Pide a quien administra SMYL que aplique las actualizaciones pendientes.';
     if ((typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|network request failed|load failed/i.test(msg)) return 'Sin conexión con SMYL. Revisa tu internet; lo que capturaste se conserva.';
     if (/jwt|PGRST301|not authenticated|\b401\b/i.test(all)) return 'Tu sesión venció. Vuelve a iniciar sesión; el borrador se conserva.';
     if (DENIED_RE.test(all)) return 'Tu rol no tiene permiso para registrar consentimientos.';
     return msg || 'No se pudo completar. Intenta de nuevo.';
   }
-  function retryable(err) { return !isMissingBackend(err) && !DENIED_RE.test(String(err && err.code || '') + ' ' + String(err && err.message || '')); }
+  function retryable(err) { var all = String(err && err.code || '') + ' ' + String(err && err.message || ''); return !isMissingBackend(err) && !INTERNAL_RE.test(all) && !DENIED_RE.test(all); }
 
   // El registro seguro vive en funciones de la base de datos. Se comprueba al abrir (solo lectura) para avisar de entrada y no al llegar a la firma.
   var BACKEND_PARTS = [

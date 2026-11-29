@@ -58,8 +58,8 @@ test('la versión web y la PWA comparten exactamente el mismo flujo profesional'
   for (const file of ['app.html', 'sw.js', 'smyl-informed-consent.js', 'smyl-informed-consent.css', 'firma-consentimiento.html', 'smyl-consent-signature.js', 'smyl-consent-signature.css']) {
     assert.equal(read(file), read(`mobile/www/${file}`), file);
   }
-  assert.match(read('app.html'), /smyl-informed-consent\.css\?v=4/);
-  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=4/);
+  assert.match(read('app.html'), /smyl-informed-consent\.css\?v=5/);
+  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=5/);
   assert.match(read('sw.js'), /firma-consentimiento\.html/);
   assert.match(read('sw.js'), /smyl-consent-signature\.js\?v=1/);
 });
@@ -76,7 +76,7 @@ test('la base guarda texto exacto, huella, firma y profesional con cédula; no s
   assert.match(sql, /p_idempotency_key uuid/);
   assert.doesNotMatch(sql, /pg_trigger_depth\(\) = 1/);
   assert.match(read('smyl-patient-360.js'), /window\.SmylInformedConsent\.mount\(\{host:s\.historyHost/);
-  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=4/);
+  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=5/);
 });
 
 test('la página pública conserva el token fuera de la ruta y exige revisar antes de enviar', () => {
@@ -93,4 +93,13 @@ test('la página pública conserva el token fuera de la ruta y exige revisar ant
   assert.match(js, /output\.height = 200/);
   assert.match(js, /Revisa este consentimiento/);
   assert.match(js, /Confirma tu firma/);
+});
+
+
+test('las funciones de firma del consentimiento ven pgcrypto (gen_random_bytes vive en el esquema extensions)', () => {
+  const fix = read('supabase/migrations/20261130100000_smyl_informed_consent_signing_search_path.sql');
+  assert.match(fix, /alter function public\.smyl_create_informed_consent_signature_link\(uuid, text, text, text, text, text\)\s+set search_path = pg_catalog, public, extensions/);
+  assert.match(fix, /alter function public\.smyl_finalize_informed_consent_signature\(uuid, text, text, text, text, text, text, text, uuid, boolean, boolean\)\s+set search_path = pg_catalog, public, extensions/);
+  const signing = read('supabase/migrations/20261129130000_smyl_informed_consent_signing.sql');
+  assert.match(signing, /gen_random_bytes\(/, 'si la función deja de usar pgcrypto, esta migración correctiva ya no hace falta');
 });
