@@ -1,3 +1,10 @@
+## 2026-11-29 — Claude — Matriz clínica de procedimientos (documento para el responsable clínico)
+
+- Nuevo documento `docs/MATRIZ_CLINICA_PROCEDIMIENTOS.html` (imprimible, horizontal; ábrelo en el navegador): niveles de requisito (siempre disponible / pertinente / guardar borrador / firmar / ayuda opcional), **lo que el sistema exige hoy para firmar** verificado en el código (`smyl_procedure_block_issue`, `smyl_note_procedure_guard`, `smyl_sign_clinical_note`, `smyl-procedure-safety.js`), matriz en blanco por procedimiento, 12 preguntas para el responsable clínico y 3 para el asesor sanitario.
+- **No contiene decisiones clínicas ni interpretación de normas.** Los textos de NOM-004-SSA3 y NOM-013-SSA2 no se pudieron consultar desde el entorno de desarrollo (`sidof.segob.gob.mx` y `dof.gob.mx` bloqueados); el documento no afirma cumplimiento de ningún numeral.
+- **Siguiente paso técnico (cuando se devuelva completa):** cargar la matriz como **configuración** (tabla de requisitos por clase de procedimiento, validada en el servidor y sin cambiar lo ya firmado) y mostrar en pantalla qué falta para firmar por procedimiento. Hoy rigen las reglas de la sección 3 del documento.
+- Observaciones que salieron al prepararla: el tipo por omisión solo distingue «cirugía» de «con anestesia» (limpieza, ortodoncia y blanqueamiento se proponen como «con anestesia»); hoy no se exige peso con anestesia, ni estudio previo, ni nada para guardar un borrador.
+
 ## 2026-12-10 — Claude — Límites de crecimiento del expediente dental (etapa A)
 
 - **Migración nueva, sin aplicar:** `20261210100000_smyl_dental_growth_limits.sql` reemplaza sólo `smyl_save_dental_record`: radiografías 20 → **60**, eventos de hallazgos 200 → **1000**, mensajes claros en español y validación de reemplazos en tiempo lineal (antes recorría la lista por cada evento). Todas las demás reglas iguales (originales inmutables, hallazgos sólo de alta, periodontograma cerrado, revisión, permisos, 500 KB).
@@ -13557,6 +13564,20 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - `smyl-mila-dock.js` / `smyl-mila-core.js` v6: «abre diagnóstico» ahora responde con el estado («Contexto: por confirmar · Revisión profesional: odontograma pendiente · conclusión: sin escribir») y botones «Ir a …» y «Dictar conclusión». Nueva acción `impression` («dictar conclusión / impresión»); la escucha «Mila» se pausa 45 s mientras se dicta para no chocar con el reconocimiento del dictado.
 - `mila-intent-core.mjs`: `impression` entra en la lista cerrada. **`supabase functions deploy mila-intent`** (sin esto las reglas locales ya la entienden, solo la IA no la propondría).
 - Correcciones del orbe: si un cajón modal del expediente (Cobros) quedaba abierto al navegar, dejaba **toda la página inerte** y el orbe inutilizable; MILA ahora lo cierra antes de navegar, y solo sigue a un diálogo realmente visible. Sin migraciones.
+
+## 2026-11-29 · Claude · MILA: el orbe abre las herramientas de MILA que ya existían (**redesplegar `mila-intent`**)
+
+- `smyl-mila-core.js`/`smyl-mila-dock.js` v7 (sufijo SW `-herramientas-v1`, copias en `mobile/www/`). Acciones nuevas: «entrevista (de historia clínica)» → `SmylMilaInterview.open({mode:'history'})` (QR y consentimiento del paciente siguen igual); «periodontograma» y «fotos guiadas» → `SmylCaseWorkspace.openChairside`; «subir radiografía» → `SmylCaseWorkspace.openRadiographIntake` («ver radiografías» sigue siendo la pestaña de archivos). El orbe solo las abre: cada herramienta conserva sus permisos, consentimiento y revisión.
+- `mila-intent-core.mjs`: `interview`, `periodontal`, `guided_photos`, `radiograph` entran a la lista cerrada → **`supabase functions deploy mila-intent`** (las reglas locales ya las entienden sin eso).
+- Corrección: `smyl-mila-interview.js` repinta su diálogo con `innerHTML` y se llevaba al orbe dentro; el orbe ahora se recoloca solo mientras el diálogo siga abierto (y si el diálogo se quita del documento).
+
+## 2026-11-29 · Claude · MILA rediseñada: orbe solo para celular, tipo Siri (sin chat)
+
+- Pedido del usuario: nada de chat; un orbe solo para el celular. `smyl-mila-dock.js` v8 / `.css` v5 (sufijo SW `-orbe-celular-v1`, copias en `mobile/www/`).
+- **Solo ≤720 px** (en pantallas grandes el orbe no existe). Tocar el orbe abre una hoja inferior y **escucha de inmediato**; muestra en vivo lo que va entendiendo, ejecuta, responde **en voz alta** (activa por defecto; 🔊/🔇 la silencia) y **se cierra sola a los 8 s**. Si MILA necesita un dato (paciente, día, servicio, sucursal, profesional) lo pregunta y **vuelve a escuchar sola**. La cita y cualquier confirmación siguen siendo con un toque y la hoja no se cierra mientras espera. El orbe grande cambia según el estado: escuchando (ondas), pensando (giro), hablando (pulso). Botón ⌨ para escribir si no se puede hablar; si el dispositivo no tiene reconocimiento de voz, abre directo en modo escribir con atajos.
+- Se **quitó** el panel de chat con burbujas, el atajo Alt+M y la escucha continua «Mila…» (batería y privacidad; `stripWake` queda en el core sin uso). Las acciones, la IA (`mila-intent`), la cita con confirmación, el diagnóstico guiado y el rescate ante diálogos modales no cambian.
+- **Pendiente de verificar en dispositivo real:** el WebView de la app Capacitor/Android normalmente NO trae `SpeechRecognition`; ahí MILA cae al modo escribir. Para voz nativa haría falta un plugin de Capacitor (p. ej. speech-recognition) en `mobile/` — es infraestructura móvil, no se tocó.
+- Prueba: `tests/qa/mila-dock-smoke.cjs` reescrita (viewport celular, voz simulada), `tests/smyl-mila-dock.test.mjs`.
 ## 2026-11-22 — Claude Code — Publicado en producción: cumplimiento fase 2 y recetas
 - Aplicadas y registradas en `schema_migrations`: `20261126100000` a `20261126160000` (retención, firma v2, consentimiento informado, cédula de especialidad, antecedentes/signos vitales, contexto del aviso, perfiles públicos) y, con autorización del dueño, `20261125130000_smyl_prescriptions.sql` (módulo de recetas de la otra sesión, PR #262).
 - El candado de retención (`smyl_patient_last_clinical_activity`, plpgsql) incluye las recetas porque su tabla ya existe.

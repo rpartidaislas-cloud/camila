@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matriz clínica de procedimientos · SMYL</title>
+<style>
+  :root{--ink:#0b1b2e;--muted:#566578;--line:#cfd9e2;--soft:#f4f7fa;--blue:#2d3a9e;--amber:#fff6e5;--amber-ink:#7a4b00;--green:#eef6f1;--green-ink:#1f5a3a;--bg:#fff}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e8edf3;--muted:#a3b0c0;--line:#33404f;--soft:#161e29;--blue:#9fb0ff;--amber:#3a2c0f;--amber-ink:#ffd98a;--green:#12301f;--green-ink:#9de2b8;--bg:#0f1620}}
+  :root[data-theme="dark"]{--ink:#e8edf3;--muted:#a3b0c0;--line:#33404f;--soft:#161e29;--blue:#9fb0ff;--amber:#3a2c0f;--amber-ink:#ffd98a;--green:#12301f;--green-ink:#9de2b8;--bg:#0f1620}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:1180px;margin:0 auto;padding:24px 16px 56px}
+  h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:34px 0 8px;padding-top:6px;border-top:2px solid var(--line)}h3{font-size:15px;margin:18px 0 6px}
+  p{margin:6px 0}.muted{color:var(--muted)}.kicker{font-size:12px;letter-spacing:.08em;font-weight:700;color:var(--blue)}
+  .box{padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);margin:12px 0}
+  .warn{background:var(--amber);color:var(--amber-ink);border-color:transparent}.ok{background:var(--green);color:var(--green-ink);border-color:transparent}
+  .scroll{overflow-x:auto;margin:10px 0}
+  table{border-collapse:collapse;width:100%;min-width:860px;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:7px 9px;vertical-align:top;text-align:left}
+  th{background:var(--soft);font-size:12.5px;position:sticky;top:0}
+  td.k{font-weight:650;background:var(--soft);white-space:nowrap}
+  .y{color:var(--green-ink);font-weight:700}.o{color:var(--muted)}.q{color:var(--amber-ink);font-weight:650}
+  .blank{min-width:120px;background:repeating-linear-gradient(0deg,transparent,transparent 23px,var(--line) 24px)}
+  ol,ul{margin:6px 0 6px 20px;padding:0}li{margin:3px 0}
+  code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:12.5px}
+  .sig{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:22px}.sig div{border-top:1px solid var(--ink);padding-top:6px;font-size:13px;color:var(--muted)}
+  @media print{main{max-width:none;padding:0}table{min-width:0;font-size:11.5px}th{position:static}h2{break-after:avoid}.scroll{overflow:visible}tr{break-inside:avoid}@page{size:landscape;margin:12mm}}
+</style>
+</head>
+<body>
+<main>
+  <span class="kicker">SMYL · REGISTRO DE PROCEDIMIENTOS</span>
+  <h1>Matriz clínica de procedimientos</h1>
+  <p class="muted">Documento de trabajo para que el <strong>responsable clínico</strong> (y, donde corresponda, un asesor sanitario) defina qué datos son obligatorios en cada procedimiento. Preparado el 29 de noviembre de 2026.</p>
+
+  <div class="box warn">
+    <strong>Qué es y qué no es este documento.</strong> La columna <em>«Hoy»</em> describe lo que el sistema <strong>ya exige</strong> (verificado en el código). Las columnas <em>«Decisión»</em> están en blanco a propósito: <strong>no son una propuesta clínica ni una interpretación de ninguna norma</strong>. Los textos oficiales (NOM-004-SSA3-2012, NOM-013-SSA2-2015 y las que correspondan) <strong>no pude consultarlos desde mi entorno</strong>, así que aquí no se afirma el cumplimiento de ningún numeral; esa verificación la debe hacer el responsable con el texto vigente.
+  </div>
+
+  <h2>1. Cómo se aplicará lo que se decida</h2>
+  <ul>
+    <li>Hoy hay <strong>tres tipos</strong> en el sistema: <code>Sin anestesia</code>, <code>Con anestesia</code> y <code>Cirugía</code>. El tipo propuesto se deduce de la etiqueta del concepto aceptado (palabras como «cirugía», «extracción», «implante», «injerto» → Cirugía; si no, Con anestesia) y el dentista puede cambiarlo.</li>
+    <li>Cada dato se evalúa en <strong>cinco niveles</strong> (sección 2). Los acuerdos se convertirán en <strong>datos de configuración</strong> (una tabla de requisitos por clase de procedimiento), no en reglas escritas a mano en el código; así se pueden ajustar sin cambiar la aplicación.</li>
+    <li>Todo requisito se valida <strong>en el servidor</strong>, no solo en la pantalla. Lo que ya está firmado <strong>no cambia</strong>: una regla nueva solo aplica a lo que se guarde o firme después.</li>
+    <li>Reutilizar un dato anterior (por ejemplo la presión o el peso de otra visita) <strong>muestra su fecha y de dónde viene</strong>; nunca se marca como verificado sin revisión.</li>
+  </ul>
+
+  <h2>2. Los cinco niveles</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Nivel</th><th>Qué significa</th><th>Hoy en SMYL</th><th>Decisión del responsable</th></tr></thead>
+    <tbody>
+      <tr><td class="k">A. Siempre disponible</td><td>Datos que la pantalla siempre ofrece, aunque no sean obligatorios.</td><td>Pieza o zona, confirmación del sitio, alergias, consentimiento vinculado, presión arterial, anestesia (agente, cartuchos, peso), texto «Qué se hizo». Todo está siempre a la vista.</td><td class="blank"></td></tr>
+      <tr><td class="k">B. Pertinente según el caso</td><td>Datos que importan por el procedimiento o por el paciente.</td><td>La presión se exige con ASA II o más cuando hay anestesia (<strong>solo en pantalla</strong>, el servidor no conoce el ASA). Peso: si hay anestesia se usa para calcular el máximo; se reutiliza el de signos vitales solo si tiene ≤ 180 días.</td><td class="blank"></td></tr>
+      <tr><td class="k">C. Guardar un borrador</td><td>Lo mínimo para dejar el trabajo a medias y retomarlo.</td><td>Desde la fase C: <strong>nada es obligatorio</strong> salvo que lo escrito sea coherente (pieza válida, presión posible, cartuchos 1–12, etc.). Se dice qué falta.</td><td class="blank"></td></tr>
+      <tr><td class="k">D. Finalizar y firmar</td><td>Lo indispensable para poder firmar la nota.</td><td>Ver tabla de la sección 3. El servidor <strong>rechaza firmar</strong> un procedimiento incompleto.</td><td class="blank"></td></tr>
+      <tr><td class="k">E. Ayuda opcional</td><td>Apoyos que no condicionan nada.</td><td>Odontograma con hallazgos previos, preselección de la pieza desde el plan, sugerencia de la dosis máxima, aviso de presión alta o baja.</td><td class="blank"></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>3. Para finalizar y firmar: lo que el sistema exige hoy</h2>
+  <p class="muted">✔ = obligatorio hoy · — = no se exige · «solo pantalla» = lo pide la pantalla, el servidor no lo verifica.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Dato</th><th>Sin anestesia</th><th>Con anestesia</th><th>Cirugía</th><th>Qué se guarda y cómo se valida</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Pieza o zona (FDI 11–48, temporales 51–85, o cuadrante/arcada/boca completa)</td><td class="y">✔</td><td class="y">✔</td><td class="y">✔</td><td>Formato validado; admite varias piezas.</td></tr>
+      <tr><td class="k">Sitio confirmado con el paciente</td><td class="y">✔</td><td class="y">✔</td><td class="y">✔</td><td>Casilla fechada. <strong>Si cambia la pieza después, la confirmación se invalida.</strong></td></tr>
+      <tr><td class="k">Alergias revisadas</td><td class="y">✔</td><td class="y">✔</td><td class="y">✔</td><td>Casilla; el sistema muestra las alergias del expediente, pero <strong>no las verifica por la persona</strong>.</td></tr>
+      <tr><td class="k">Presión arterial del día</td><td class="o">—</td><td class="q">solo pantalla, si el paciente es ASA II o más</td><td class="y">✔</td><td>Sistólica 50–260 y diastólica 30–160, sistólica mayor. Avisa si es alta (≥180/110) o baja (&lt;90/60); el aviso no bloquea.</td></tr>
+      <tr><td class="k">Consentimiento informado vinculado</td><td class="o">—</td><td class="o">—</td><td class="y">✔</td><td>Debe ser del paciente y estar vigente (no revocado) al guardar <strong>y al firmar</strong>.</td></tr>
+      <tr><td class="k">Anestésico, cartuchos y dosis</td><td class="o">no lleva</td><td class="y">✔</td><td class="o">opcional (si se usa, se valida igual)</td><td>Lidocaína 2%, articaína 4% o mepivacaína 3%; cartuchos 1–12; dosis calculada; si supera el máximo por peso, <strong>queda marcada como excedida</strong> (no se oculta ni bloquea).</td></tr>
+      <tr><td class="k">Peso del paciente</td><td class="o">—</td><td class="o">no obligatorio (sin peso no se calcula el máximo)</td><td class="o">igual</td><td>Si se reutiliza el de signos vitales, solo con ≤ 180 días.</td></tr>
+      <tr><td class="k">Texto «Qué se hizo e indicaciones»</td><td class="y">✔ (valoración o plan)</td><td class="y">✔</td><td class="y">✔</td><td>Para firmar, el servidor exige que la <strong>valoración o el plan</strong> tengan texto (mínimo 2 caracteres en total). <strong>El contenido no se valida</strong>: no distingue una descripción útil de otra.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="box ok"><strong>Condiciones de firma que ya existen, independientes del procedimiento:</strong> que firme un profesional registrado en la clínica con su cédula profesional capturada, que sea el profesional responsable de la nota, que confirme su identidad al firmar (contraseña o código de verificación), y que la nota no haya cambiado en otra sesión. Una nota firmada ya no se edita; las correcciones se agregan como adendas.</div>
+
+  <h2>4. Matriz por procedimiento (para completar)</h2>
+  <p>En cada celda anota: <strong>O</strong> = obligatorio para firmar · <strong>P</strong> = pertinente (se pide según el paciente) · <strong>—</strong> = no aplica. La columna <em>«Hoy»</em> dice con qué tipo del sistema se registraría actualmente.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Procedimiento</th><th>Hoy se registra como</th><th>Pieza / zona</th><th>Sitio confirmado</th><th>Alergias</th><th>Presión arterial</th><th>Consentimiento firmado</th><th>Anestesia local</th><th>Otro dato pertinente (anote cuál)</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Valoración / consulta sin procedimiento</td><td>No lleva bloque de procedimiento (nota normal)</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Profilaxis / limpieza</td><td>Sin anestesia</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Resina / restauración</td><td>Con anestesia</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Endodoncia</td><td>Con anestesia</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Extracción simple</td><td>Cirugía (por la palabra «extracción»)</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Extracción quirúrgica / tercer molar</td><td>Cirugía</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Implante / injerto</td><td>Cirugía</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Periodoncia (raspado, curetaje)</td><td>Con anestesia</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Ortodoncia (colocación, ajuste)</td><td>Con anestesia (hay que cambiarlo a mano a «sin anestesia»)</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Prótesis / coronas (preparación, cementado)</td><td>Con anestesia</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Blanqueamiento</td><td>Con anestesia (cambiar a mano)</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="k">Otro (anote)</td><td>—</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="box"><strong>Observación sobre el sistema:</strong> hoy el tipo por omisión solo distingue «cirugía» de «con anestesia». Procedimientos como limpieza, ortodoncia o blanqueamiento se proponen como «con anestesia» y la persona los cambia a mano. Si el responsable lo considera, se puede mostrar la clase de procedimiento (esta lista) en lugar de «sin anestesia / con anestesia / cirugía».</div>
+
+  <h2>5. Preguntas para el responsable clínico</h2>
+  <ol>
+    <li><strong>Consentimiento informado.</strong> ¿Para cuáles procedimientos es obligatorio antes de firmar? Hoy solo en cirugía. ¿Debe cubrir el procedimiento y la pieza concretos, o basta uno general vigente? ¿Cuánto tiempo es vigente?</li>
+    <li><strong>Presión arterial.</strong> ¿En qué procedimientos se exige? Hoy: cirugía siempre y, en pantalla, anestesia con ASA II o más. ¿Quién clasifica el ASA y dónde debe quedar registrado? ¿Qué antigüedad máxima es aceptable para una cifra reutilizada (hoy: solo la del día)?</li>
+    <li><strong>Otros signos vitales.</strong> ¿Frecuencia cardíaca, saturación, temperatura o glucosa son pertinentes en algún procedimiento? Hoy no se piden.</li>
+    <li><strong>Alergias.</strong> La casilla confirma que el profesional <em>revisó</em>; ¿debe además nombrar la alergia relevante al procedimiento (por ejemplo a anestésicos o a látex) cuando exista?</li>
+    <li><strong>Medicación y condiciones de riesgo.</strong> ¿Anticoagulantes, antiagregantes, bifosfonatos, embarazo o lactancia, diabetes, cardiopatías deben generar un aviso o un requisito antes de ciertos procedimientos? Hoy solo hay avisos de alertas en el expediente, sin condicionar el registro.</li>
+    <li><strong>Anestesia.</strong> ¿La dosis máxima por peso es una referencia o un límite? Hoy solo se <em>marca</em> si se excede. ¿Se exige el peso cuando hay anestesia? Hoy no. ¿Hay más agentes que agregar a la lista?</li>
+    <li><strong>Sitio.</strong> ¿Debe confirmarse con el paciente en todos los procedimientos, o hay excepciones (profilaxis, ortodoncia)? Hoy en todos.</li>
+    <li><strong>Menores y representantes.</strong> El consentimiento ya admite al tutor como firmante; ¿qué más debe registrarse (parentesco, identificación, testigos)? Esto es de lectura legal.</li>
+    <li><strong>Estudios previos.</strong> ¿Hay procedimientos que requieran una radiografía o estudio previo ligado (extracción de terceros molares, endodoncia, implantes)? Hoy no se exige.</li>
+    <li><strong>Borrador.</strong> ¿Algo debe ser obligatorio incluso para guardar un borrador (por ejemplo, la pieza)? Hoy nada.</li>
+    <li><strong>Reglas por antigüedad.</strong> ¿Qué datos reutilizables caducan y en cuánto tiempo (peso 180 días hoy; presión solo del día)?</li>
+    <li><strong>Adendas y correcciones.</strong> Cuando se descubre que la pieza o la dosis fue mal anotada en una nota firmada, ¿qué debe llevar la adenda (motivo, quién, cuándo)? Hoy son texto libre.</li>
+  </ol>
+
+  <h2>6. Qué necesita el asesor sanitario</h2>
+  <ul>
+    <li>Confirmar contra el <strong>texto oficial vigente</strong> qué datos debe contener el consentimiento informado y el registro de signos vitales, y a partir de qué tipo de procedimiento aplican.</li>
+    <li>Confirmar cuánto tiempo y bajo qué forma debe conservarse cada registro (retención) y qué se considera «corrección» válida de un registro ya firmado.</li>
+    <li>Indicar si la <strong>auto-confirmación</strong> de cambios a los antecedentes (opción predeterminada hoy) es aceptable para la clínica, o si debe exigirse siempre otra persona.</li>
+  </ul>
+
+  <h2>7. Resultado</h2>
+  <p>Con la tabla de la sección 4 completada y las preguntas de la sección 5 respondidas, el trabajo técnico es <strong>cargar esas reglas como configuración</strong> y hacer que la pantalla muestre, para cada procedimiento, qué falta para firmar. Mientras tanto, el sistema sigue con las reglas de la sección 3.</p>
+  <div class="sig">
+    <div>Responsable clínico (nombre y cédula)</div>
+    <div>Asesor sanitario (si aplica)</div>
+    <div>Fecha de revisión</div>
+  </div>
+</main>
+</body>
+</html>
