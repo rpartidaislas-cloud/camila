@@ -83,7 +83,7 @@
   var listBranches=new Map();
   function rowFromForm(){
     var doc={schema:2,title:document.getElementById('proposal-title').value.trim(),introduction:document.getElementById('proposal-intro').value.trim(),terms:document.getElementById('proposal-terms').value.trim(),valid_until:document.getElementById('proposal-valid').value,items:[],photos:null};
-    document.querySelectorAll('.proposal-item').forEach(function(row){var meta=JSON.parse(row.dataset.itemMeta||'{}');doc.items.push(Object.assign(meta,{label:row.querySelector('[data-field="label"]').value.trim(),area:row.querySelector('[data-field="area"]').value.trim(),quantity:Number(row.querySelector('[data-field="quantity"]').value),unit_cents:M.cents(row.querySelector('[data-field="price"]').value),currency:'MXN',phase:M.phaseKey((row.querySelector('[data-field="phase"]')||{}).value||meta.phase)}));});
+    document.querySelectorAll('.proposal-item').forEach(function(row){var meta=JSON.parse(row.dataset.itemMeta||'{}');doc.items.push(Object.assign(meta,{label:row.querySelector('[data-field="label"]').value.trim(),area:row.querySelector('[data-field="area"]').value.trim(),quantity:Number(row.querySelector('[data-field="quantity"]').value),unit_cents:M.cents(row.querySelector('[data-field="price"]').value),currency:'MXN',phase:M.phaseKey((row.querySelector('[data-field="phase"]')||{}).value||meta.phase)}));var built=doc.items[doc.items.length-1],kept=Number(row.dataset.listCents);if(Number.isSafeInteger(kept)&&Number.isSafeInteger(built.unit_cents)&&kept>built.unit_cents)built.list_unit_cents=kept;});
     var downSel=document.getElementById('proposal-down');if(downSel&&downSel.value!=='')doc.down_payment_pct=Number(downSel.value);
     if(document.getElementById('proposal-include-photos').checked)doc.photos={before_path:ctx.files.before?ctx.files.before.path:ctx.photoPaths?.before_path||'',simulation_path:ctx.files.simulation?ctx.files.simulation.path:ctx.photoPaths?.simulation_path||'',view:document.getElementById('proposal-view').value};
     return {...ctx.row,document:doc,plan_revision:ctx.plan.revision,branch_id:currentBranchId()};
@@ -105,7 +105,7 @@
     document.querySelectorAll('.proposal-item').forEach(function(row){
       var list=listCentsOf(row),input=row.querySelector('[data-field="price"]');
       if(list===undefined||!input)return;
-      input.value=(Math.round(list*(1-pct/100))/100).toFixed(2);row.dataset.priceManual=pct>0?'1':'';changed_++;
+      input.value=(Math.round(list*(1-pct/100))/100).toFixed(2);row.dataset.priceManual=pct>0?'1':'';if(pct>0)row.dataset.listCents=String(list);else delete row.dataset.listCents;changed_++;
     });
     if(!changed_){feedback('Ningún concepto tiene precio de lista para descontar. Ponle precio a los servicios en Servicios y planes.',true);return;}
     feedback(pct>0?'Descuento de '+pct+' % aplicado a '+changed_+(changed_===1?' concepto':' conceptos')+'.':'Precios de lista restaurados.');changed();
@@ -204,7 +204,7 @@
   }
   function addLine(item){
     if(document.querySelectorAll('.proposal-item').length>=20)return;item=item||{label:'',area:'',quantity:1,unit_cents:null};lineSequence++;
-    var row=n('article','proposal-item'),meta=M.metadata(item,lineSequence-1);row.dataset.itemMeta=JSON.stringify(meta);
+    var row=n('article','proposal-item'),meta=M.metadata(item,lineSequence-1);row.dataset.itemMeta=JSON.stringify(meta);if(M.listCents(item)!==null)row.dataset.listCents=String(M.listCents(item));
     [['Concepto','label',item.label,'text'],['Zona · opcional','area',item.area,'text'],['Cantidad','quantity',item.quantity,'number'],['Precio por unidad · MXN','price',item.unit_cents===null?'':(item.unit_cents/100).toFixed(2),'text']].forEach(function(e){var f=field(e[0],'proposal-line-'+lineSequence+'-'+e[1],e[2],e[3]);f.lastChild.dataset.field=e[1];if(e[1]==='quantity'){f.lastChild.min='1';f.lastChild.max='100';f.lastChild.step='1';}else{f.lastChild.maxLength=e[1]==='price'?10:200;}if(e[1]==='price'){f.lastChild.inputMode='decimal';f.lastChild.placeholder='Por definir';}row.append(f);});
     var priceInput=row.querySelector('[data-field="price"]');if(priceInput)priceInput.addEventListener('input',function(ev){if(ev.isTrusted)row.dataset.priceManual='1';});
     if(meta.teeth.length){var target=n('p','proposal-item-target','Mapa dental · piezas '+meta.teeth.join(', ')+(meta.surfaces.length?' · superficies '+meta.surfaces.join(', '):''));row.append(target);}
