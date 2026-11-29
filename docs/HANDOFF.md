@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude — Revisión profesional · Fase 1 (solo pantalla, sin migraciones)
+
+- Pedido de Ricardo tras revisar la propuesta de ChatGPT: apoyar la evaluación por fecha en **Atenciones** (`smyl_encounters`, Fase 2) y empezar por la Fase 1 de pantalla. Matriz antes/después en `docs/REVISION_PROFESIONAL_FASE1.md`.
+- **Periodoncia** (`smyl-case-workspace.js` v63, CSS v45; `smyl-dental-record.js` v37): se retiró el botón suelto «Abrir periodontograma» que aparecía en cualquier capa. En la capa Periodoncia hay una tarjeta con estado (en curso / cerrado / sin control), fecha civil, profesional sólo si el historial lo trae, y piezas/sitios con registro (`map().periodontal`). La acción principal dice «Iniciar control periodontal / Continuar control / Ver control cerrado / Registrar pieza N» y abre el mismo editor. Cambiar de capa no toca datos.
+- **Contadores con unidad**: fotografías/radiografías/documentos (antes «Otros» restaba mal), «sugerencias pendientes/confirmadas», sesión fotográfica separa sugerencias de etapas, botón «Revisar fotografías pendientes» (el número mezclaba sugerencias, etapas y estudios), chips del mapa con unidad en aria-label/title.
+- **Estados del centro de evidencia** (`smyl-evidence-center.js` v16, CSS v12, integración v16, `smyl-patient-360.js` v48): cargando / no pudimos cargar + Reintentar / sin evidencia / sin resultados por filtro, y aviso de carga parcial. `SmylPatientEvidenceFiles.all()` ya no devuelve `ready:true` fijo: trae `ready`, `error` y `timezone`; nuevo `SmylPatient360.reloadFiles`; `SmylDentalProgress.status().loadState`.
+- **Fecha sugerida** al agregar evidencia: zona horaria de la sucursal (predeterminada o la primera con zona; si no, America/Mexico_City) en vez de UTC. Radiografías siguen con fecha opcional vacía.
+- Pruebas: nueva `tests/smyl-revision-profesional-fase1.test.mjs`; actualizadas dos aserciones que fijaban el texto/fecha anteriores y las versiones. Suite completa: mismas fallas preexistentes que `main` (ninguna nueva). Humo `patient-open-smoke` OK y Chromium 1440/820/390/320 sin desborde horizontal. `sw.js` `-revision-fase1-v1`; copias en `mobile/www/`.
+- **Pendiente (Fase 2, requiere migración y confirmar si las migraciones de Consulta 20261205* están aplicadas en producción):** avance por Atención en lugar de pendientes globales del paciente y vínculo evidencia ↔ atención.
+
 ## 2026-11-29 — Claude — Procedimiento: diálogo centrado y odontograma para elegir piezas
 
 - Pedido de Ricardo (probando en producción): centrar el diálogo «Procedimiento», optimizarlo y agregar un odontograma.
