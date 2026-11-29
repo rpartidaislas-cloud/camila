@@ -74,7 +74,33 @@
   var NEXT = { diagnosis: ['plan', 'files', 'note'], plan: ['quote', 'diagnosis'], quote: ['billing', 'plan'], billing: ['quote', 'patient'], files: ['diagnosis'], history: ['diagnosis'], note: ['billing'], patient: ['diagnosis', 'plan', 'quote', 'billing'] };
   function nextFor(id) { return (NEXT[id] || []).map(actionById).filter(Boolean); }
 
+  // Cita por voz: con las opciones reales de la clínica decide qué falta preguntar. Nunca inventa: si hay duda, devuelve opciones.
+  function pickAppointment(options, draft) {
+    var o = options || {}, d = draft || {};
+    var services = o.services || [], branches = o.branches || [], pros = o.professionals || [], links = o.professional_branches || [];
+    function name(s) { return s.patient_name || s.name; }
+    var service = null;
+    if (d.serviceId) service = services.filter(function (s) { return s.id === d.serviceId; })[0] || null;
+    else if (norm(d.service_query)) {
+      var q = norm(d.service_query).split(' ');
+      var hits = services.filter(function (s) { var n = norm(name(s) + ' ' + s.name); return q.every(function (w) { return n.indexOf(w) !== -1; }); });
+      if (hits.length === 1) service = hits[0]; else if (hits.length > 1) return { missing: 'service', choices: hits.slice(0, 6).map(function (s) { return { id: s.id, label: name(s) }; }) };
+    }
+    if (!service) return { missing: 'service', choices: services.slice(0, 6).map(function (s) { return { id: s.id, label: name(s) }; }) };
+    var branch = null;
+    if (d.branchId) branch = branches.filter(function (b) { return b.id === d.branchId; })[0] || null;
+    else if (branches.length === 1) branch = branches[0];
+    else { var def = branches.filter(function (b) { return b.is_default; }); if (def.length === 1) branch = def[0]; }
+    if (!branch) return { missing: 'branch', service: service, choices: branches.slice(0, 6).map(function (b) { return { id: b.id, label: b.name }; }) };
+    var here = pros.filter(function (p) { return links.some(function (l) { return l.professional_id === p.id && l.branch_id === branch.id; }); });
+    var pro = null;
+    if (d.professionalId) pro = here.filter(function (p) { return p.id === d.professionalId; })[0] || null;
+    else if (here.length === 1) pro = here[0];
+    if (!pro) return { missing: here.length ? 'professional' : 'none_available', service: service, branch: branch, choices: here.slice(0, 6).map(function (p) { return { id: p.id, label: p.display_name }; }) };
+    return { missing: null, service: service, branch: branch, professional: pro };
+  }
+
   function actionById(id) { return ACTIONS.filter(function (a) { return a.id === id; })[0] || null; }
 
-  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById, nextFor: nextFor };
+  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById, nextFor: nextFor, pickAppointment: pickAppointment };
 });

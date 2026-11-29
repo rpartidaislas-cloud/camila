@@ -6,7 +6,7 @@
   'use strict';
   var Core = window.SmylMilaCore;
   if (!Core || window.SmylMilaDock) return;
-  var last = null, pending = null, root, panel, log, input, mic, recog = null, listening = false;
+  var booking = null, last = null, pending = null, root, panel, log, input, mic, recog = null, listening = false;
 
   function patients() { try { return Array.isArray(window.todosLosPacientes) ? window.todosLosPacientes : []; } catch (_) { return []; } }
   // La lista de pacientes se carga al visitar Pacientes; si MILA la necesita antes, la pide.
@@ -141,21 +141,102 @@
   async function askAI(text) {
     var thinking = say('Déjame pensarlo…');
     try {
-      var res = await window.sb.functions.invoke('mila-intent', { body: { text: text, screen: activeScreen(), has_patient: !!currentPatient() } });
+      var body = { text: text, screen: activeScreen(), has_patient: !!currentPatient(), now: new Date().toString(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      if (booking) body.draft = { patient_query: booking.query || '', when: booking.whenText || '', service_query: booking.service_query || '' };
+      var res = await window.sb.functions.invoke('mila-intent', { body: body });
       var d = res && res.data;
       if (res && res.error) throw res.error;
       thinking.remove();
-      if (d && Core.actionById(d.action)) return route(d.action, String(d.patient_query || ''));
+      if (d && d.action === 'appointment') return startBooking(d);
+      if (booking && d && d.action === 'none') { say(d.reply || 'No entendí. ¿Para qué día y hora, y con qué servicio? Di «cancelar» para dejarlo.'); return; }
+      if (d && Core.actionById(d.action)) { booking = null; return route(d.action, String(d.patient_query || '')); }
       say((d && d.reply) || 'No estoy segura de qué abrir. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «dictar nota», «agenda» o «nueva cita».');
     } catch (_) {
       thinking.textContent = 'No pude interpretar eso ahora. Prueba con: «abre diagnóstico», «cotización de Ana», «agenda» o «nueva cita», o usa los botones.';
     }
   }
 
+  // ---- Cita por voz: MILA junta paciente, día y servicio, prepara la cita con mila-actions y TÚ la confirmas. ----
+  async function api(action, args) {
+    var res = await window.sb.functions.invoke('mila-actions', { body: { action: action, arguments: args } });
+    if (res.error) { var msg = ''; try { var j = await res.error.context.json(); msg = j && j.error; } catch (_) {} throw new Error(msg || 'No se pudo completar la acción.'); }
+    if (res.data && res.data.error) throw new Error(res.data.error);
+    return res.data;
+  }
+  function validWhen(w) { var t = Date.parse(w || ''); return Number.isFinite(t) && t > Date.now() - 60000; }
+
+  function startBooking(d) {
+    if (!d.when && !d.patient_query && !d.service_query && !booking) { booking = null; return execute('appointment'); }
+    booking = booking || { patient: null, query: '', whenText: '', service_query: '' };
+    if (d.patient_query && Core.norm(d.patient_query) !== Core.norm(booking.query)) { booking.query = d.patient_query; booking.patient = null; }
+    if (d.when) booking.whenText = d.when;
+    if (d.service_query && d.service_query !== booking.service_query) { booking.service_query = d.service_query; booking.serviceId = null; booking.options = null; }
+    pending = null;
+    return bookStep();
+  }
+  function bookAsk(q, items, onPick) {
+    say(q); if (items && items.length) choices(items, onPick);
+    booking.waiting = true;
+  }
+  async function bookStep() {
+    var b = booking; if (!b) return;
+    b.waiting = false;
+    if (!b.patient) {
+      var query = b.query, cur = currentPatient();
+      if (!query && cur) { b.patient = cur; }
+      else if (!query) return bookAsk('¿Para qué paciente es la cita?', [], null);
+      else {
+        var found = Core.matchPatients(await ensurePatients(), query);
+        if (!found.length) { b.query = ''; return bookAsk('No encontré a «' + query + '». ¿Para qué paciente es la cita?', [], null); }
+        if (found.length > 1) return bookAsk('Encontré ' + found.length + ' pacientes. ¿Cuál es?', found.slice(0, 6).map(function (p) { return { label: patientLabel(p), p: p }; }), function (it) { b.patient = it.p; bookStep(); });
+        b.patient = found[0];
+      }
+    }
+    if (!validWhen(b.whenText)) { b.whenText = ''; return bookAsk('¿Para qué día y hora agendo la cita de ' + Core.fullName(b.patient) + '?', [], null); }
+    try {
+      if (!b.options) {
+        b.options = await api('buscar_opciones_clinica', { tipo: 'cita', consulta: b.service_query || '' });
+        if (b.service_query && !(b.options.services || []).length) b.options = await api('buscar_opciones_clinica', { tipo: 'cita', consulta: '' });
+      }
+      var r = Core.pickAppointment(b.options, b);
+      if (r.missing === 'none_available') { booking = null; return say('Ese profesional no está en esa sucursal; abre la agenda para elegir otro horario.'); }
+      if (r.missing) {
+        var q = { service: '¿Qué servicio agendo?', branch: '¿En qué sucursal?', professional: '¿Con qué profesional?' }[r.missing];
+        var key = { service: 'serviceId', branch: 'branchId', professional: 'professionalId' }[r.missing];
+        return bookAsk(q, r.choices, function (it) { b[key] = it.id; bookStep(); });
+      }
+      var label = r.service.patient_name || r.service.name;
+      var prep = await api('preparar_cita', { paciente_id: b.patient.id, sucursal_id: r.branch.id, profesional_id: r.professional.id, servicio_id: r.service.id, inicia_en: new Date(b.whenText).toISOString(), motivo: label });
+      showConfirmation(prep);
+    } catch (e) { booking = null; say(e.message || 'No pude preparar la cita.'); }
+  }
+  function showConfirmation(prep) {
+    var card = document.createElement('div'); card.className = 'mila-confirm';
+    var t = document.createElement('p'); t.textContent = prep.summary + ' ¿La confirmo?'; card.appendChild(t);
+    var ok = document.createElement('button'), no = document.createElement('button');
+    ok.type = no.type = 'button'; ok.className = 'mila-chip mila-chip-ok'; no.className = 'mila-chip'; ok.textContent = 'Confirmar cita'; no.textContent = 'Cancelar';
+    ok.onclick = async function () {
+      ok.disabled = no.disabled = true;
+      try { await api('confirm_action', { confirmation_id: prep.confirmation_id }); card.remove(); say('Listo, la cita quedó creada.'); choices([{ label: 'Ver agenda' }], function () { handle('agenda'); }); }
+      catch (e) { ok.disabled = no.disabled = false; say(e.message || 'No se pudo crear la cita.'); }
+      booking = null;
+    };
+    no.onclick = async function () { ok.disabled = no.disabled = true; try { await api('cancel_action', { confirmation_id: prep.confirmation_id }); } catch (_) {} card.remove(); say('Cancelada, no se creó nada.'); booking = null; };
+    card.appendChild(ok); card.appendChild(no); log.appendChild(card); log.scrollTop = log.scrollHeight;
+    booking.waiting = true;
+  }
+
   function handle(text) {
     text = String(text || '').trim(); if (!text) return;
     say(text, 'user');
     var r = Core.parse(text), actionId = r.action;
+    // Cita en curso: «cancelar» la deja; cualquier otra frase completa lo que falta (la IA la mezcla con el borrador).
+    if (booking) {
+      if (/^(cancela|cancelar|olvidalo|ya no|no gracias)\b/.test(Core.norm(text))) { booking = null; say('Listo, lo dejé.'); return; }
+      return askAI(text);
+    }
+    // «Agenda una cita para Ana mañana…»: con datos extra la entiende la IA; «nueva cita» a secas solo abre el formulario.
+    if (actionId === 'appointment' && r.query) return askAI(text);
     // Respuesta a «¿de qué paciente?»: si no trae una acción nueva, el texto es el nombre.
     if (pending && !actionId) {
       // Un nombre corto es la respuesta; una frase larga se la damos a la IA por si cambió de tema.
