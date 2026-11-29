@@ -201,3 +201,24 @@ test('migración de cobros: sin escritura directa, funciones acotadas por permis
   assert.match(wf, /20261108100000/);
   assert.match(wf, /REPAIR_FLAG="--remote --yes"/);
 });
+
+test('la cuenta del paciente solo pide columnas que existen en las tablas de asignaciones (no tienen id)', () => {
+  // Las asignaciones se identifican por (tenant, pago/devolución, cargo): pedirles `id` daba 42703 y la tarjeta «Saldo» decía «No disponible».
+  const sql = read('supabase/migrations/20261012330000_smyl_finance.sql');
+  const columnsOf = (table) => {
+    const body = sql.match(new RegExp(`create table public\\.${table} \\(([\\s\\S]*?)\\n\\);`))[1];
+    return new Set(body.split('\n').map((l) => l.trim()).filter((l) => l && !/^(primary|foreign|check|unique|constraint)\b/i.test(l))
+      .flatMap((l) => l.split(',')).map((p) => p.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w)));
+  };
+  for (const base of ['', 'mobile/www/']) {
+    const f = read(base + 'smyl-finance.js');
+    for (const table of ['smyl_finance_payment_allocations', 'smyl_finance_refund_allocations']) {
+      const cols = columnsOf(table);
+      assert.ok(cols.has('charge_id') && cols.has('amount') && !cols.has('id'), `${table}: columnas leídas de la migración`);
+      const selects = [...f.matchAll(new RegExp(`from\\('${table}'\\)\\.select\\('([a-z_,]+)'\\)`, 'g'))].map((m) => m[1].split(','));
+      assert.ok(selects.length >= 1, `${table}: hay consultas`);
+      for (const wanted of selects) for (const col of wanted) assert.ok(cols.has(col), `${base}${table} no tiene la columna «${col}»`);
+    }
+    assert.match(f, /var key=a\.payment_id\+':'\+a\.charge_id;if\(!seen\[key\]\)/, 'las asignaciones se deduplican por pago y cargo, no por un id inexistente');
+  }
+});

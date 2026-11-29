@@ -52,7 +52,7 @@ test('la nueva superficie concentra mapa, inspector y contexto con respuesta mó
   for (const selector of ['cw-clinical-map-layout', 'cw-map-inspector', 'cw-map-inspector-facts', 'cw-map-context']) assert.match(styles, new RegExp(selector));
   assert.match(styles, /Hallazgos v4\.4/);
   assert.match(styles, /@media\(max-width:760px\)/);
-  assert.match(fixture, /Contexto, revisión y conclusión/);
+  assert.match(fixture, /Contexto y revisión con impresión diagnóstica/);
   assert.match(fixture, /Pieza 11 · Incisivo central superior derecho/);
 });
 

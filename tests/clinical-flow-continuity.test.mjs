@@ -27,20 +27,20 @@ test('Tratamiento conserva cuatro etapas y simplifica Evaluación a tres pasos c
   assert.match(styles, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   for (const task of [
     /evaluationTask\(ctx,'context','01','Contexto','Historia y alertas'\)/,
-    /evaluationTask\(ctx,'findings','02','Revisión profesional','Comprobar y decidir'\)/,
-    /evaluationTask\(ctx,'closure','03','Conclusión','Hallazgos confirmados'\)/,
+    /evaluationTask\(ctx,'findings','02','Revisión profesional','Hallazgos e impresión'\)/,
   ]) assert.match(script, task);
+  assert.doesNotMatch(script, /evaluationTask\(ctx,'closure'/, 'la conclusión es la impresión diagnóstica dentro de la revisión');
   assert.doesNotMatch(script, /evaluationTask\(ctx,'evidence'/);
 });
 
 test('la evaluación conserva una sola acción principal y la adapta al paso pendiente', () => {
   assert.match(script, /function updateEvaluationAction\(ctx\)/);
-  for (const label of ['Continuar a revisión', 'Continuar a conclusión', 'Continuar revisión', 'Confirmar diagnóstico']) {
+  for (const label of ['Continuar a revisión', 'Confirmar contexto', 'Escribir impresión diagnóstica', 'Guardar impresión', 'Continuar al plan', 'Continuar revisión']) {
     assert.match(script, new RegExp(label));
   }
   assert.equal((script.match(/ctx\.evaluationCta=btn/g) || []).length, 1);
   assert.match(script, /copy\(ctx\.evaluationCta,label\);ctx\.evaluationCta\.disabled=disabled;ctx\.evaluationAction=action/);
-  assert.match(script, /ctx\.evaluationFlowState=\{reviewComplete:state\.evaluationComplete,findingsComplete:state\.findingsComplete,reviewLabel:label,reviewDisabled:disabled,reviewSource,reviewStatus\};updateEvaluationAction\(ctx\)/);
+  assert.match(script, /ctx\.evaluationFlowState=\{reviewComplete:state\.evaluationComplete,findingsComplete:state\.findingsComplete,contextReviewed:state\.contextReviewed,impressionDone:state\.impressionDone,impressionDirty:state\.impressionDirty,impressionSaving:state\.impressionSaving,reviewLabel:label,reviewDisabled:disabled,reviewSource,reviewStatus\};updateEvaluationAction\(ctx\)/);
   assert.match(script, /ctx\.evaluationCta\.hidden=true/);
   assert.match(script, /const evaluationComplete=findingsComplete&&contextReviewed/);
 
