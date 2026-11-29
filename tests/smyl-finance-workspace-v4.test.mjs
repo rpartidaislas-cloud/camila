@@ -56,7 +56,7 @@ test('web y PWA publican los mismos archivos y versiones del workspace', () => {
     assert.equal(read('mobile/www/' + file), read(file), file);
   }
   assert.match(read('app.html'), /smyl-finance\.css\?v=6\d/);
-  assert.match(read('app.html'), /smyl-finance\.js\?v=9\d/);
+  assert.match(read('app.html'), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   assert.match(read('sw.js'), /finance-workspace-v4/);
   assert.match(read('sw.js'), /finanzas-workspace-v5/);
 });

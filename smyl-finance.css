@@ -1432,3 +1432,27 @@ dialog[data-smyl-dialog-system="true"] .finance-allocation-input:has(input[value
 .finance-plan-preview{margin-top:12px}
 .finance-plan-form .finance-plan-list li{grid-template-columns:minmax(90px,1.2fr) minmax(60px,.8fr) auto}
 @media(max-width:620px){.finance-plan[data-plan-state="none"]{grid-template-columns:1fr}.finance-plan-list li{grid-template-columns:1fr auto;grid-template-areas:"a c" "b d"}.finance-plan-list li span:nth-child(1){grid-area:a}.finance-plan-list li span:nth-child(2){grid-area:b}.finance-plan-list li strong{grid-area:c;text-align:right}.finance-plan-list li em{grid-area:d}.finance-plan-form .finance-plan-list li{grid-template-columns:1fr auto;grid-template-areas:"a c" "b b"}}
+
+/* Caja cerrada útil, efectivo esperado como cifra principal y cobrado por forma de pago */
+#p-caja .finance-closed{margin:16px;padding:0;display:grid;gap:16px}
+#p-caja .finance-closed-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:20px;border:1px solid #dbe5f3;border-radius:16px;background:linear-gradient(180deg,#f7faff,#fff)}
+#p-caja .finance-closed-head h2{margin:8px 0 4px;font-size:22px}
+#p-caja .finance-closed-head p{margin:0;max-width:56ch;color:#52627a;font-size:14px;line-height:1.55}
+#p-caja .finance-closed-head .btn{min-height:46px;padding:0 24px;font-size:15px}
+#p-caja .finance-closed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+#p-caja .finance-closed-card{padding:16px 18px;border:1px solid #e1e8f3;border-radius:14px;background:#fff}
+#p-caja .finance-closed-card h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#6a7b93;font-weight:700}
+#p-caja .finance-closed-card strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;margin-bottom:8px}
+#p-caja .finance-closed-card p{margin:0 0 6px;color:#3a4a62;font-size:14px;line-height:1.5}
+#p-caja .finance-closed-card ul,#p-caja .finance-turn-methods ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#p-caja .finance-closed-card li,#p-caja .finance-turn-methods li{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:#3a4a62}
+#p-caja .finance-closed-card li b,#p-caja .finance-turn-methods li b{font-variant-numeric:tabular-nums;color:#12233f}
+#p-caja .finance-expected{display:flex;flex-direction:column;gap:2px;margin:4px 16px 14px;padding:16px 18px;border-radius:14px;background:#f1f6ff;border:1px solid #d7e4fb}
+#p-caja .finance-expected span{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#4a638f;font-weight:700}
+#p-caja .finance-expected strong{font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums;color:#12233f}
+#p-caja .finance-turn-methods{margin:0 16px 14px;padding:14px 18px;border:1px solid #e1e8f3;border-radius:14px;background:#fff}
+#p-caja .finance-turn-methods h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#6a7b93;font-weight:700}
+#p-caja .finance-turn-methods p{margin:10px 0 0;color:#6a7b93;font-size:12.5px;line-height:1.5}
+.finance-payment-form small[data-fund-hint],.finance-form-grid small[data-fund-hint]{display:block;margin-top:4px;color:#6a7b93;font-size:12.5px;line-height:1.4}
+@media (max-width:720px){#p-caja .finance-expected,#p-caja .finance-turn-methods{margin-inline:12px}#p-caja .finance-closed{margin:12px}#p-caja .finance-closed-head{padding:16px}#p-caja .finance-closed-head .btn{width:100%}#p-caja .finance-expected strong{font-size:30px}}
+/*contenedor*/@container finance-workspace (max-width:720px){#p-caja .finance-expected,#p-caja .finance-turn-methods{margin-inline:12px}#p-caja .finance-closed{margin:12px}#p-caja .finance-closed-head{padding:16px}#p-caja .finance-closed-head .btn{width:100%}#p-caja .finance-expected strong{font-size:30px}}
