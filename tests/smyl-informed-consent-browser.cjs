@@ -199,3 +199,79 @@ test('página del paciente: documento, aceptación, firma, vista previa y envío
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'página del paciente sin desborde móvil');
   assert.deepEqual(errors, []);
 });
+
+test('consentimiento: si el registro seguro no está activo se avisa al abrir y se puede volver a comprobar', { timeout: 90000 }, async (t) => {
+  const browser = await playwright.chromium.launch({ headless: true, channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => { window.confirm = () => true; window.__icMissing = ['smyl_informed_consent_signature_link_status', 'smyl_finalize_informed_consent_signature']; });
+  await page.goto(pathToFileURL(path.join(root, 'tests/fixtures/smyl-informed-consent-v2-preview.html')).href);
+  await page.getByRole('button', { name: 'Nuevo consentimiento' }).click();
+  const dialog = page.locator('.ic-dialog');
+  const blocked = dialog.locator('.ic-blocked');
+  await blocked.waitFor();
+  assert.match(await blocked.innerText(), /registro seguro de consentimientos no está activo/);
+  assert.match(await blocked.innerText(), /Firma del paciente/);
+  assert.doesNotMatch(await blocked.innerText(), /Registro de consentimientos\n/, 'solo lista lo que falta');
+  assert.equal(await dialog.getByRole('button', { name: 'Continuar' }).isDisabled(), true, 'no se deja capturar un documento que no podrá guardarse');
+  await page.screenshot({ path: path.join(out, 'registro-inactivo-desktop.png') });
+  await page.evaluate(() => { window.__icMissing = []; });
+  await blocked.getByRole('button', { name: 'Volver a comprobar' }).click();
+  await blocked.waitFor({ state: 'detached' });
+  assert.equal(await dialog.getByRole('button', { name: 'Continuar' }).isDisabled(), false);
+  assert.deepEqual(errors, []);
+});
+
+test('consentimiento: el borrador se conserva (sin firma), se ofrece al volver y se borra al guardar; el paso se anuncia', { timeout: 120000 }, async (t) => {
+  const browser = await playwright.chromium.launch({ headless: true, channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => { window.confirm = () => true; });
+  await page.goto(pathToFileURL(path.join(root, 'tests/fixtures/smyl-informed-consent-v2-preview.html')).href);
+  await page.getByRole('button', { name: 'Nuevo consentimiento' }).click();
+  let dialog = page.locator('.ic-dialog');
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('.ic-draft-offer').count(), 0, 'sin borrador previo no hay oferta');
+  await dialog.getByLabel('Nombre que aparecerá en el documento *').fill('Extracción de cordal derecho');
+  await dialog.getByRole('button', { name: 'Continuar' }).click();
+  assert.match(await dialog.locator('.ic-sr').innerText(), /Paso 2 de 5: Documento/, 'el paso se anuncia a lectores de pantalla');
+  await dialog.getByLabel('Riesgos y posibles complicaciones *').fill('Riesgo particular escrito por el profesional');
+  await page.waitForTimeout(800);
+  const saved = await page.evaluate(() => { const key = Object.keys(sessionStorage).find((k) => k.startsWith('smyl-ic-draft:')); return key ? sessionStorage.getItem(key) : null; });
+  assert.ok(saved, 'se guardó el borrador');
+  assert.doesNotMatch(saved, /signature|token|png|explained/i, 'el borrador nunca incluye firma, enlace ni confirmación');
+  await dialog.getByRole('button', { name: 'Cerrar consentimiento' }).click();
+  await page.getByRole('button', { name: 'Nuevo consentimiento' }).click();
+  dialog = page.locator('.ic-dialog');
+  const offer = dialog.locator('.ic-draft-offer');
+  await offer.waitFor();
+  assert.match(await offer.innerText(), /Tienes un borrador de este paciente/);
+  await page.screenshot({ path: path.join(out, 'borrador-oferta-desktop.png') });
+  await offer.getByRole('button', { name: 'Recuperar borrador' }).click();
+  assert.equal(await dialog.getByLabel('Nombre que aparecerá en el documento *').inputValue(), 'Extracción de cordal derecho');
+  await dialog.getByRole('button', { name: 'Continuar' }).click();
+  assert.equal(await dialog.getByLabel('Riesgos y posibles complicaciones *').inputValue(), 'Riesgo particular escrito por el profesional');
+  // Descartar lo borra
+  await dialog.getByRole('button', { name: 'Cerrar consentimiento' }).click();
+  await page.getByRole('button', { name: 'Nuevo consentimiento' }).click();
+  await page.locator('.ic-draft-offer').getByRole('button', { name: 'Descartar' }).click();
+  assert.equal(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('smyl-ic-draft:')).length), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('consentimiento: mensajes de error por causa y reintento solo cuando tiene sentido', () => {
+  const api = require(path.join(root, 'smyl-informed-consent.js'));
+  assert.match(api.errText({ code: 'PGRST202', message: 'Could not find the function' }), /no está activo en esta clínica/);
+  assert.match(api.errText(new TypeError('Failed to fetch')), /Sin conexión con SMYL/);
+  assert.match(api.errText({ message: 'JWT expired' }), /sesión venció/);
+  assert.match(api.errText({ code: '42501', message: 'permission denied for function' }), /no tiene permiso/);
+  assert.equal(api.errText({ message: 'El enlace ya venció.' }), 'El enlace ya venció.');
+  assert.equal(api.errText(null), 'No se pudo completar. Intenta de nuevo.');
+  assert.equal(api.retryable(new TypeError('Failed to fetch')), true);
+  assert.equal(api.retryable({ code: 'PGRST202', message: '' }), false);
+  assert.equal(api.retryable({ code: '42501', message: '' }), false);
+});
