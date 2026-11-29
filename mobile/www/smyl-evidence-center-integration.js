@@ -773,15 +773,143 @@
     }
   }
 
+  // ── Atención abierta (Revisión profesional fase 2) ─────────────────────────────────────────
+  // La evidencia no se copia: la Atención guarda «fuente + id». Sin la migración o sin permiso, todo sigue como antes.
+  const ENCOUNTER_SOURCES = ['patient_file', 'clinical_photo_study', 'dental_record'];
+  const encounterLinkKey = (type, id) => `${type}:${id}`;
+  function encounterSources(item) {
+    const out = [], seen = new Set();
+    const push = (type, id) => {
+      const value = String(id || '');
+      if (!ENCOUNTER_SOURCES.includes(type) || !value || seen.has(encounterLinkKey(type, value))) return;
+      seen.add(encounterLinkKey(type, value));
+      out.push([type, value]);
+    };
+    push(item?.source, item?.sourceId || item?.id);
+    (Array.isArray(item?.aliases) ? item.aliases : []).forEach(alias => push(alias?.source, alias?.id));
+    return out;
+  }
+  function itemInEncounter(state, item) {
+    if (!state?.encounter || !(state.encounterLinks instanceof Set)) return false;
+    return encounterSources(item).some(([type, id]) => state.encounterLinks.has(encounterLinkKey(type, id)));
+  }
+  // Fase 3: otras atenciones (abiertas o cerradas) a las que pertenece un elemento, más reciente primero.
+  function itemEncounterHistory(state, item) {
+    if (!(state?.encounterHistory instanceof Map)) return [];
+    const seen = new Map();
+    encounterSources(item).forEach(([type, id]) => (state.encounterHistory.get(encounterLinkKey(type, id)) || []).forEach(entry => seen.set(entry.encounterId, entry)));
+    return [...seen.values()].sort((a, b) => String(b.openedAt).localeCompare(String(a.openedAt))).map(entry => encounterLabel(entry.openedAt));
+  }
+  function encounterLabel(openedAt) {
+    const date = new Date(openedAt || '');
+    if (!Number.isFinite(date.getTime())) return 'Esta atención';
+    const options = { day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) };
+    return `Atención del ${date.toLocaleDateString('es-MX', options)}`;
+  }
+
+  async function refreshEncounter(state) {
+    if (!current(state) || state.encounterLoading || typeof global.SmylEncounters?.openWithEvidence !== 'function') return;
+    state.encounterLoading = true;
+    let next = null, links = new Set(), history = new Map();
+    try {
+      const result = await global.SmylEncounters.openWithEvidence(state.tenant, state.patient);
+      next = result?.encounter || null;
+      (result?.links || []).forEach(link => links.add(encounterLinkKey(link.type, link.id)));
+      (result?.history || []).forEach(link => {
+        if (next && link.encounterId === next.id) return;
+        const key = encounterLinkKey(link.type, link.id), list = history.get(key) || [];
+        if (!list.some(entry => entry.encounterId === link.encounterId)) list.push({ encounterId: link.encounterId, openedAt: link.openedAt });
+        history.set(key, list);
+      });
+    } catch {
+      next = null; links = new Set(); history = new Map();
+    } finally {
+      state.encounterLoading = false;
+    }
+    if (!current(state)) return;
+    state.encounter = next;
+    state.encounterLinks = links;
+    state.encounterHistory = history;
+    refresh(state);
+  }
+
+  async function toggleEncounterEvidence(state, centerItem, link) {
+    if (!current(state)) throw new Error('El expediente cambió. Vuelve a abrir al paciente.');
+    const encounter = state.encounter;
+    if (!encounter) throw new Error('No hay una atención abierta para este paciente.');
+    const item = state.itemsByKey?.get(itemKey(centerItem)) || centerItem;
+    const sources = encounterSources(item);
+    const targets = link ? sources.slice(0, 1) : sources.filter(([type, id]) => state.encounterLinks.has(encounterLinkKey(type, id)));
+    if (!targets.length) throw new Error('Esta evidencia no se puede ligar a la atención.');
+    if (typeof global.SmylEncounters?.setEvidence !== 'function') throw new Error('Atenciones no disponibles.');
+    for (const [type, id] of targets) await global.SmylEncounters.setEvidence(encounter.id, type, id, link);
+    await refreshEncounter(state);
+    announce(state, link ? 'Ligada a la atención abierta. El original no cambió.' : 'Se quitó de la atención. El original y su revisión no cambiaron.', 'neutral');
+  }
+
+  // Resumen de la evaluación de hoy para el Diagnóstico: sólo la evidencia ligada a la Atención abierta.
+  // Lo que se sube con la Atención abierta queda ligado a ella (sólo lo nuevo; nunca lo histórico).
+  function autoLinkNewEvidence(state, items) {
+    const now = Date.now();
+    const plans = (state.autoLinkPlans || []).filter(plan => plan.remaining > 0 && now <= plan.until && state.encounter?.id === plan.encounterId);
+    state.autoLinkPlans = plans;
+    if (!plans.length) return;
+    state.autoLinked = state.autoLinked || new Set();
+    items.forEach(item => {
+      const sources = encounterSources(item);
+      if (!sources.length) return;
+      const [type, id] = sources[0], key = encounterLinkKey(type, id);
+      if (state.autoLinked.has(key) || state.encounterLinks.has(key)) return;
+      const plan = plans.find(entry => entry.remaining > 0 && !sources.some(([sourceType, sourceId]) => entry.before.has(encounterLinkKey(sourceType, sourceId))));
+      if (!plan) return;
+      plan.remaining -= 1;
+      state.autoLinked.add(key);
+      Promise.resolve(global.SmylEncounters?.setEvidence?.(plan.encounterId, type, id, true))
+        .then(() => refreshEncounter(state))
+        .catch(() => {});
+    });
+  }
+
+  function encounterScope(state) {
+    if (!current(state) || !state.encounter) return null;
+    const items = (state.stripSource || []).filter(item => itemInEncounter(state, item));
+    const reviewable = items.filter(item => (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed');
+    const pendingSuggestions = reviewable.reduce((sum, item) => sum + Math.max(0, Number(item.pendingSuggestions) || 0), 0);
+    const unreviewed = reviewable.filter(item => item.status !== 'signed').length;
+    const opened = new Date(state.encounter.openedAt || ''), openedDay = Number.isFinite(opened.getTime()) ? opened.toLocaleDateString('en-CA') : '';
+    const unlinkedOpen = (state.stripSource || []).filter(item => !itemInEncounter(state, item)
+      && (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed' && item.status !== 'signed');
+    // Resguardo: lo que tiene fecha de este día (o posterior) sigue bloqueando aunque no se haya ligado.
+    const sameDay = openedDay ? unlinkedOpen.filter(item => /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')) && String(item.date) >= openedDay).length : 0;
+    return Object.freeze({ encounterId: state.encounter.id, openedAt: state.encounter.openedAt, label: encounterLabel(state.encounter.openedAt),
+      linked: items.length, reviewable: reviewable.length, pendingSuggestions, unreviewed, sameDayUnlinked: sameDay, otherPending: unlinkedOpen.length - sameDay });
+  }
+
+  function sourceState(state) {
+    const files = global.SmylPatientEvidenceFiles?.all?.(state.tenant, state.patient);
+    const caseId = global.SmylCaseWorkspace?.context?.(state.tenant, state.patient)?.caseId;
+    const dental = global.SmylDentalProgress?.status?.(state.tenant, state.patient, caseId) || null;
+    const failed = [];
+    if (files?.error) failed.push('archivos del paciente');
+    if (state.photoError) failed.push('fotografías clínicas');
+    if (dental?.loadState === 'error') failed.push('radiografías');
+    const loading = (!!files && !files.ready && !files.error) || (!!global.SmylClinicalPhotoService?.list && state.photoAvailable === null && !state.photoError);
+    return { loading, failed };
+  }
+
   function refresh(state) {
     if (!current(state)) return dispose(state);
     const items = applyCategoryAssignments(state, collectEvidence(state.tenant, state.patient, state.photoStudies));
-    const fingerprint = JSON.stringify(items);
+    const sources = sourceState(state);
+    const encounterKey = [state.encounter ? [state.encounter.id, [...(state.encounterLinks || [])].sort()] : null, [...(state.encounterHistory || new Map()).entries()].map(([key, list]) => [key, list.map(entry => entry.encounterId)]).sort()];
+    const fingerprint = JSON.stringify([items, sources, encounterKey]);
     if (fingerprint === state.fingerprint) return;
     state.fingerprint = fingerprint;
     state.origins = originMap(items);
     state.stripSource = items;
-    state.center.setItems(items);
+    state.itemsByKey = new Map(items.map(item => [itemKey(item), item]));
+    autoLinkNewEvidence(state, items);
+    state.center.setItems(items, sources);
     renderPathways(state, items);
     renderValuationArchive(state, items);
   }
@@ -793,11 +921,13 @@
       const response = await global.SmylClinicalPhotoService.list(state.tenant, state.patient, { force: force === true });
       if (!current(state)) return;
       state.photoAvailable = response?.available !== false;
+      state.photoError = false;
       state.photoStudies = Array.isArray(response) ? response : Array.isArray(response?.studies) ? response.studies : [];
       refresh(state);
     } catch (error) {
       if (!current(state)) return;
       state.photoAvailable = false;
+      state.photoError = true;
       state.photoStudies = [];
       refresh(state);
       console.warn('SMYL canonical photo evidence unavailable', error);
@@ -810,6 +940,7 @@
     if (!state) return;
     clearInterval(state.timer);
     clearInterval(state.photoTimer);
+    clearInterval(state.encounterTimer);
     finishRadiographIntake(state);
     state.center?.destroy?.();
     if (state.radiographShelf) {
@@ -857,9 +988,21 @@
             : { enabled: false, label: 'Editor especializado' };
         },
         onOpen: item => openItem(state, item),
+        sourceState: { loading: true, failed: [] },
+        onRetry: () => { refreshPhotos(state, true); global.SmylPatient360?.reloadFiles?.(state.tenant, state.patient); refresh(state); },
+        getTimeZone: () => global.SmylPatientEvidenceFiles?.all?.(state.tenant, state.patient)?.timezone || 'America/Mexico_City',
         getAppointments: () => global.SmylPatient360?.appointmentOptions?.(state.tenant, state.patient) || [],
         getThumbnail: item => global.SmylEvidenceCenterIntegration?.thumbnail?.(state.tenant, state.patient, itemKey(item)) || Promise.resolve(null),
-        onCreate: payload => routeDraft(state, payload),
+        onCreate: payload => {
+          // Se prepara antes y se devuelve la misma promesa: el flujo de guardado no cambia de orden.
+          const encounterId = state.encounter?.id || '', loaded = sourceState(state);
+          // Sólo con todas las fuentes cargadas (así «nuevo» no confunde lo que aún no había llegado) y un elemento por archivo.
+          const plan = encounterId && !loaded.loading && !loaded.failed.length ? { remaining: 1, encounterId, before: new Set((state.stripSource || []).flatMap(item => encounterSources(item).map(([type, id]) => encounterLinkKey(type, id)))), until: Date.now() + 120000 } : null;
+          if (plan) state.autoLinkPlans = [...(state.autoLinkPlans || []), plan].slice(-20);
+          const saving = routeDraft(state, payload);
+          if (plan) Promise.resolve(saving).catch(() => { state.autoLinkPlans = (state.autoLinkPlans || []).filter(entry => entry !== plan); });
+          return saving;
+        },
         categories: state.categorySnapshot.categories,
         suggestions: state.categorySnapshot.suggestions,
         onActivateCategory: async category => {
@@ -882,7 +1025,12 @@
           await refreshCategories(state);
           announce(state, 'Clasificación guardada. El original no cambió.', 'neutral');
         },
-        onCategoryError: error => announce(state, error?.message || 'No se pudo actualizar la categoría.', 'error')
+        onCategoryError: error => announce(state, error?.message || 'No se pudo actualizar la categoría.', 'error'),
+        getEncounter: () => state.encounter ? { id: state.encounter.id, label: encounterLabel(state.encounter.openedAt), canChange: true } : null,
+        isInEncounter: item => itemInEncounter(state, state.itemsByKey?.get(itemKey(item)) || item),
+        encounterHistory: item => itemEncounterHistory(state, state.itemsByKey?.get(itemKey(item)) || item),
+        onEncounterToggle: (item, link) => toggleEncounterEvidence(state, item, link),
+        onEncounterError: error => announce(state, error?.message || 'No se pudo actualizar la atención.', 'error')
       });
       guardUnavailableCreation(state);
       legacy.hidden = true;
@@ -891,6 +1039,8 @@
       refreshPhotos(state, true);
       state.timer = setInterval(() => refresh(state), 1400);
       state.photoTimer = setInterval(() => refreshPhotos(state, false), 6000);
+      refreshEncounter(state);
+      state.encounterTimer = setInterval(() => refreshEncounter(state), 15000);
     } catch (error) {
       legacy.hidden = false;
       root.remove();
@@ -932,7 +1082,7 @@
       if (!current(active) || !active.pendingRadiographIntake || event.detail?.tenant !== active.tenant || event.detail?.patient !== active.patient) return;
       active.pendingRadiographCategory = null;
       finishRadiographIntake(active);
-      announce(active, event.detail?.reason === 'duplicate' ? 'Esta radiografía ya estaba registrada; no se creó otra copia.' : 'La radiografía no se agregó. Revisa el archivo y vuelve a intentarlo.', 'attention');
+      announce(active, event.detail?.reason === 'duplicate' ? 'Esta radiografía ya estaba registrada; no se creó otra copia.' : event.detail?.reason === 'limit' ? 'El expediente llegó al máximo de radiografías; no se agregó la imagen. Avisa a soporte para ampliar el archivo.' : 'La radiografía no se agregó. Revisa el archivo y vuelve a intentarlo.', 'attention');
     });
     ['smyl:patient-file-created', 'smyl:clinical-photo-indexed', 'smyl:clinical-photo-analysis', 'smyl:clinical-photo-decision', 'smyl:clinical-photo-manual-finding'].forEach(name => addEventListener(name, () => {
       if (current(active)) refreshPhotos(active, true);
@@ -960,6 +1110,12 @@
     radiographItem,
     openFinding,
     mount,
+    encounterSources,
+    encounterScope(tenantValue, patientValue) {
+      const state = active;
+      if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '')) return null;
+      return encounterScope(state);
+    },
     /* Tira de evidencia del Diagnóstico: lista compacta y ya unificada, más reciente primero. */
     stripItems(tenantValue, patientValue) {
       const state = active;

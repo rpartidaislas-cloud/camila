@@ -26,6 +26,7 @@ const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 const SOURCES = [
   "patient_first_name", "patient_name", "date", "time", "service",
   "professional", "branch", "branch_phone", "branch_whatsapp", "contact_phone", "clinic", "text",
+  "proposal_title", "proposal_folio", "installment_amount", "installment_due",
 ] as const;
 type Source = typeof SOURCES[number];
 type Variable = { source: Source; value?: string };
@@ -129,6 +130,8 @@ function renderVariable(variable: Variable, row: Claimed, clinicName: string): s
     case "contact_phone": return text(row.professional_phone, 40) || text(row.branch_whatsapp, 40) || text(row.branch_phone, 40) || "";
     case "clinic": return clinicName;
     case "text": return text(variable.value, 200);
+    // Solo tienen sentido en el seguimiento de cotizaciones (renderQuoteVariable).
+    case "proposal_title": case "proposal_folio": case "installment_amount": case "installment_due": return "";
   }
 }
 
@@ -226,6 +229,299 @@ async function assignConversationBranch(tenantId: string, conversationId: string
 
 type Summary = { scheduled: number; waiting: number; failed: number; skipped: number; cancelled_in_lana: number; synced: number; error?: string };
 
+// ── Seguimiento automático de cotizaciones ────────────────────────────────────────────────────────────
+// Misma tubería que los avisos de cita (LANA programa la plantilla aprobada por Meta), pero con su propia cola:
+// smyl_quote_followup_messages. La reclama smyl_claim_quote_followups, que decide qué cotizaciones esperan respuesta.
+type QuoteClaimed = {
+  message_id: string; proposal_id: string; proposal_revision: number; step: number; attempt_count: number; scheduled_for: string;
+  patient_id: string; patient_first_name: string | null; patient_last_name: string | null; proposal_title: string | null;
+  clinic_name: string | null; branch_id: string | null; branch_timezone: string | null; whatsapp_consent: boolean | null;
+};
+const QUOTE_WINDOW_MS = 24 * 60 * 60 * 1000; // si no sale en un día (p. ej. sin chat vinculado), se descarta
+
+function renderQuoteVariable(variable: Variable, row: QuoteClaimed, clinic: string): string {
+  const first = text(row.patient_first_name, 120);
+  switch (variable.source) {
+    case "patient_first_name": return first || "paciente";
+    case "patient_name": return [first, text(row.patient_last_name, 120)].filter(Boolean).join(" ") || "paciente";
+    case "clinic": return text(row.clinic_name, 120) || clinic;
+    case "proposal_title": return text(row.proposal_title, 80) || "de tratamiento";
+    case "proposal_folio": return `COT-${String(row.proposal_id).replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    case "text": return text(variable.value, 200);
+    default: return "";
+  }
+}
+
+async function dispatchQuoteFollowups(
+  tenantId: string, settings: Record<string, unknown>, sendWindow: ReturnType<typeof normalizeWindow>, clinic: string, summary: Summary,
+): Promise<void> {
+  const quoteOn = Boolean(settings.quote_enabled && settings.quote_template_id);
+  const variables = normalizeVariables(settings.quote_variables) || [];
+  const { data: claimed, error } = await admin.rpc("smyl_claim_quote_followups", { p_tenant_id: tenantId, p_limit: 25 });
+  if (error) return;
+  const now = Date.now();
+  const fail = async (id: string, patch: Record<string, unknown>) =>
+    admin.from("smyl_quote_followup_messages").update(patch).eq("id", id).eq("status", "processing");
+  for (const row of (claimed || []) as QuoteClaimed[]) {
+    const dueAt = new Date(row.scheduled_for).getTime();
+    if (!quoteOn) {
+      await fail(row.message_id, { status: "cancelled", last_error: "Se omitió: el seguimiento de cotizaciones está desactivado." });
+      summary.skipped += 1; continue;
+    }
+    if (settings.require_consent === true && row.whatsapp_consent !== true) {
+      await fail(row.message_id, { status: "cancelled", last_error: "Se omitió: el paciente no tiene registrado su consentimiento de WhatsApp." });
+      summary.skipped += 1; continue;
+    }
+    const conversationId = await whatsappConversation(tenantId, row.patient_id);
+    if (!conversationId) {
+      const overdue = now >= dueAt + QUOTE_WINDOW_MS;
+      await fail(row.message_id, overdue
+        ? { status: "failed", last_error: NO_WHATSAPP }
+        : { status: "pending", last_error: NO_WHATSAPP, next_attempt_at: new Date(Math.min(now + WAIT_LINK_MS, dueAt + QUOTE_WINDOW_MS)).toISOString() });
+      if (overdue) summary.failed += 1; else summary.waiting += 1;
+      continue;
+    }
+    const timing = sendAtWithinWindow({
+      dueMs: dueAt, nowMs: now, startsMs: now + QUOTE_WINDOW_MS + MIN_NOTICE_MS, zone: validTimeZone(row.branch_timezone),
+      window: sendWindow, mode: "later", leadMs: SEND_LEAD_MS, minNoticeMs: MIN_NOTICE_MS,
+    });
+    const payload = {
+      type: "template",
+      send_at: new Date(timing.sendAtMs).toISOString(),
+      template_id: settings.quote_template_id,
+      template_variables: variables.map((variable) => renderQuoteVariable(variable, row, clinic).slice(0, 1000) || "—"),
+    };
+    let status = 0; let body: Record<string, unknown> = {};
+    try {
+      const remote = await lanaRequest(tenantId, `/inbox/conversations/${conversationId}/scheduled`, {
+        method: "POST", headers: systemHeaders(tenantId, row.message_id), body: JSON.stringify(payload),
+      }, 15000);
+      status = remote.response.status; body = remote.body;
+    } catch (caught) {
+      body = { error: caught instanceof Error && /LANA todavía no está conectada/.test(caught.message) ? caught.message : "LANA no respondió a tiempo." };
+    }
+    const scheduled = body.scheduled as Record<string, unknown> | undefined;
+    if (status >= 200 && status < 300 && scheduled?.id != null) {
+      const reference = String(scheduled.id).slice(0, 80);
+      const { data: kept } = await admin.from("smyl_quote_followup_messages").update({
+        provider_reference: reference, provider_conversation_id: conversationId,
+        provider_status: text(scheduled.status, 40) || "pendiente", last_error: "",
+      }).eq("id", row.message_id).eq("status", "processing").select("id");
+      if (!kept?.length) {
+        // Se canceló mientras LANA respondía: también se cancela allá.
+        await cancelInLana(tenantId, conversationId, reference);
+        continue;
+      }
+      summary.scheduled += 1;
+      continue;
+    }
+    const message = text(body.error, 400) || `LANA rechazó el seguimiento (HTTP ${status || "sin respuesta"}).`;
+    const transient = status === 0 || status === 429 || status >= 500;
+    if (transient && row.attempt_count < MAX_TRANSIENT_ATTEMPTS && now < dueAt + QUOTE_WINDOW_MS) {
+      await fail(row.message_id, { status: "pending", last_error: message, next_attempt_at: new Date(now + row.attempt_count * 5 * 60 * 1000).toISOString() });
+      summary.waiting += 1;
+    } else {
+      await fail(row.message_id, { status: "failed", last_error: message });
+      summary.failed += 1;
+    }
+  }
+
+  // Sincronizar con LANA el resultado de los que ya debían salir; al enviarse, el escalón queda registrado como seguimiento por WhatsApp.
+  const { data: inFlight } = await admin.from("smyl_quote_followup_messages")
+    .select("id,proposal_id,proposal_revision,tenant_id,provider_reference,provider_conversation_id")
+    .eq("tenant_id", tenantId).eq("status", "processing").not("provider_reference", "is", null)
+    .lte("scheduled_for", new Date(now + QUOTE_WINDOW_MS).toISOString()).limit(30);
+  const byConversation = new Map<string, { id: string; proposal_id: string; revision: number; reference: string }[]>();
+  for (const row of inFlight || []) {
+    if (!row.provider_conversation_id) continue;
+    const list = byConversation.get(row.provider_conversation_id) || [];
+    list.push({ id: row.id, proposal_id: row.proposal_id, revision: row.proposal_revision, reference: String(row.provider_reference) });
+    byConversation.set(row.provider_conversation_id, list);
+  }
+  for (const [conversationId, rows] of byConversation) {
+    let items: Record<string, unknown>[] = [];
+    try {
+      const remote = await lanaRequest(tenantId, `/inbox/conversations/${conversationId}/scheduled`, {
+        method: "GET", headers: systemHeaders(tenantId, crypto.randomUUID()),
+      }, 12000);
+      if (!remote.response.ok) continue;
+      items = Array.isArray(remote.body.scheduled) ? remote.body.scheduled as Record<string, unknown>[] : [];
+    } catch { continue; }
+    for (const row of rows) {
+      const item = items.find((candidate) => String(candidate.id) === row.reference);
+      if (!item) continue;
+      const providerStatus = text(item.status, 40);
+      const update: Record<string, unknown> = { provider_status: providerStatus };
+      if (providerStatus === "enviado") { update.status = "sent"; update.sent_at = text(item.sent_at, 40) || new Date().toISOString(); }
+      else if (providerStatus === "fallido" || providerStatus === "dead_letter") { update.status = "failed"; update.last_error = text(item.last_error, 400) || "LANA no pudo enviar el seguimiento."; }
+      else if (providerStatus === "cancelado") update.status = "cancelled";
+      const { data: changed } = await admin.from("smyl_quote_followup_messages").update(update).eq("id", row.id).eq("status", "processing").select("id");
+      if (update.status === "sent" && changed?.length) {
+        await admin.from("smyl_proposal_followups").insert({
+          tenant_id: tenantId, proposal_id: row.proposal_id, proposal_revision: row.revision, channel: "whatsapp", followed_at: update.sent_at,
+        });
+      }
+      summary.synced += 1;
+    }
+  }
+}
+
+async function cancelQuoteQueued(tenantId: string): Promise<void> {
+  const { data: queued } = await admin.from("smyl_quote_followup_messages")
+    .select("id,provider_reference,provider_conversation_id")
+    .eq("tenant_id", tenantId).in("status", ["pending", "processing"]).limit(500);
+  for (const row of queued || []) {
+    const cancelled = await admin.from("smyl_quote_followup_messages").update({
+      status: "cancelled", last_error: "Seguimiento de cotizaciones desactivado por la clínica.",
+    }).eq("id", row.id).in("status", ["pending", "processing"]).select("id");
+    if (cancelled.data?.length && row.provider_reference && row.provider_conversation_id) {
+      await cancelInLana(tenantId, String(row.provider_conversation_id), String(row.provider_reference));
+    }
+  }
+}
+
+// ── Recordatorio de parcialidades del plan de pagos ───────────────────────────────────────────────────
+// Misma tubería (LANA programa la plantilla aprobada por Meta) con su propia cola: smyl_plan_payment_reminders. La reclama
+// smyl_claim_plan_payment_reminders, que decide qué parcialidades siguen sin pagarse y vencen pronto. Nunca cobra ni crea cargos.
+type PlanClaimed = {
+  reminder_id: string; plan_id: string; n: number; due_on: string; amount_due: number | string; installment_count: number; attempt_count: number;
+  scheduled_for: string; patient_id: string; patient_first_name: string | null; patient_last_name: string | null;
+  branch_id: string | null; branch_timezone: string | null; whatsapp_consent: boolean | null;
+};
+const PLAN_PAY_SOURCES = ["patient_first_name", "patient_name", "clinic", "installment_amount", "installment_due", "text"];
+
+function renderPlanVariable(variable: Variable, row: PlanClaimed, clinic: string): string {
+  const first = text(row.patient_first_name, 120);
+  switch (variable.source) {
+    case "patient_first_name": return first || "paciente";
+    case "patient_name": return [first, text(row.patient_last_name, 120)].filter(Boolean).join(" ") || "paciente";
+    case "clinic": return clinic;
+    case "installment_amount": return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(row.amount_due) || 0);
+    // «25 de octubre»: la fecha del calendario es un día, sin hora ni zona.
+    case "installment_due": return new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${String(row.due_on).slice(0, 10)}T12:00:00Z`));
+    case "text": return text(variable.value, 200);
+    default: return "";
+  }
+}
+
+async function dispatchPlanPaymentReminders(
+  tenantId: string, settings: Record<string, unknown>, sendWindow: ReturnType<typeof normalizeWindow>, clinic: string, summary: Summary,
+): Promise<void> {
+  const planOn = Boolean(settings.plan_pay_enabled && settings.plan_pay_template_id);
+  const variables = normalizeVariables(settings.plan_pay_variables) || [];
+  const { data: claimed, error } = await admin.rpc("smyl_claim_plan_payment_reminders", { p_tenant_id: tenantId, p_limit: 25 });
+  if (error) return;
+  const now = Date.now();
+  const update = async (id: string, patch: Record<string, unknown>) =>
+    admin.from("smyl_plan_payment_reminders").update(patch).eq("id", id).eq("status", "processing");
+  for (const row of (claimed || []) as PlanClaimed[]) {
+    const dueAt = new Date(row.scheduled_for).getTime();
+    if (!planOn) {
+      await update(row.reminder_id, { status: "cancelled", last_error: "Se omitió: el recordatorio de parcialidades está desactivado." });
+      summary.skipped += 1; continue;
+    }
+    if (settings.require_consent === true && row.whatsapp_consent !== true) {
+      await update(row.reminder_id, { status: "cancelled", last_error: "Se omitió: el paciente no tiene registrado su consentimiento de WhatsApp." });
+      summary.skipped += 1; continue;
+    }
+    const conversationId = await whatsappConversation(tenantId, row.patient_id);
+    if (!conversationId) {
+      const overdue = now >= dueAt + QUOTE_WINDOW_MS;
+      await update(row.reminder_id, overdue
+        ? { status: "failed", last_error: NO_WHATSAPP }
+        : { status: "pending", last_error: NO_WHATSAPP, next_attempt_at: new Date(Math.min(now + WAIT_LINK_MS, dueAt + QUOTE_WINDOW_MS)).toISOString() });
+      if (overdue) summary.failed += 1; else summary.waiting += 1;
+      continue;
+    }
+    const timing = sendAtWithinWindow({
+      dueMs: dueAt, nowMs: now, startsMs: now + QUOTE_WINDOW_MS + MIN_NOTICE_MS, zone: validTimeZone(row.branch_timezone),
+      window: sendWindow, mode: "later", leadMs: SEND_LEAD_MS, minNoticeMs: MIN_NOTICE_MS,
+    });
+    const payload = {
+      type: "template",
+      send_at: new Date(timing.sendAtMs).toISOString(),
+      template_id: settings.plan_pay_template_id,
+      template_variables: variables.map((variable) => renderPlanVariable(variable, row, clinic).slice(0, 1000) || "—"),
+    };
+    let status = 0; let body: Record<string, unknown> = {};
+    try {
+      const remote = await lanaRequest(tenantId, `/inbox/conversations/${conversationId}/scheduled`, {
+        method: "POST", headers: systemHeaders(tenantId, row.reminder_id), body: JSON.stringify(payload),
+      }, 15000);
+      status = remote.response.status; body = remote.body;
+    } catch (caught) {
+      body = { error: caught instanceof Error && /LANA todavía no está conectada/.test(caught.message) ? caught.message : "LANA no respondió a tiempo." };
+    }
+    const scheduled = body.scheduled as Record<string, unknown> | undefined;
+    if (status >= 200 && status < 300 && scheduled?.id != null) {
+      const reference = String(scheduled.id).slice(0, 80);
+      const { data: kept } = await admin.from("smyl_plan_payment_reminders").update({
+        provider_reference: reference, provider_conversation_id: conversationId,
+        provider_status: text(scheduled.status, 40) || "pendiente", last_error: "",
+      }).eq("id", row.reminder_id).eq("status", "processing").select("id");
+      if (!kept?.length) { await cancelInLana(tenantId, conversationId, reference); continue; }
+      summary.scheduled += 1;
+      continue;
+    }
+    const message = text(body.error, 400) || `LANA rechazó el recordatorio (HTTP ${status || "sin respuesta"}).`;
+    const transient = status === 0 || status === 429 || status >= 500;
+    if (transient && row.attempt_count < MAX_TRANSIENT_ATTEMPTS && now < dueAt + QUOTE_WINDOW_MS) {
+      await update(row.reminder_id, { status: "pending", last_error: message, next_attempt_at: new Date(now + row.attempt_count * 5 * 60 * 1000).toISOString() });
+      summary.waiting += 1;
+    } else {
+      await update(row.reminder_id, { status: "failed", last_error: message });
+      summary.failed += 1;
+    }
+  }
+
+  // Sincronizar con LANA el resultado de los que ya debían salir.
+  const { data: inFlight } = await admin.from("smyl_plan_payment_reminders")
+    .select("id,provider_reference,provider_conversation_id")
+    .eq("tenant_id", tenantId).eq("status", "processing").not("provider_reference", "is", null).limit(30);
+  const byConversation = new Map<string, { id: string; reference: string }[]>();
+  for (const row of inFlight || []) {
+    if (!row.provider_conversation_id) continue;
+    const list = byConversation.get(row.provider_conversation_id) || [];
+    list.push({ id: row.id, reference: String(row.provider_reference) });
+    byConversation.set(row.provider_conversation_id, list);
+  }
+  for (const [conversationId, rows] of byConversation) {
+    let items: Record<string, unknown>[] = [];
+    try {
+      const remote = await lanaRequest(tenantId, `/inbox/conversations/${conversationId}/scheduled`, {
+        method: "GET", headers: systemHeaders(tenantId, crypto.randomUUID()),
+      }, 12000);
+      if (!remote.response.ok) continue;
+      items = Array.isArray(remote.body.scheduled) ? remote.body.scheduled as Record<string, unknown>[] : [];
+    } catch { continue; }
+    for (const row of rows) {
+      const item = items.find((candidate) => String(candidate.id) === row.reference);
+      if (!item) continue;
+      const providerStatus = text(item.status, 40);
+      const patch: Record<string, unknown> = { provider_status: providerStatus };
+      if (providerStatus === "enviado") { patch.status = "sent"; patch.sent_at = text(item.sent_at, 40) || new Date().toISOString(); }
+      else if (providerStatus === "fallido" || providerStatus === "dead_letter") { patch.status = "failed"; patch.last_error = text(item.last_error, 400) || "LANA no pudo enviar el recordatorio."; }
+      else if (providerStatus === "cancelado") patch.status = "cancelled";
+      await admin.from("smyl_plan_payment_reminders").update(patch).eq("id", row.id).eq("status", "processing");
+      summary.synced += 1;
+    }
+  }
+}
+
+async function cancelPlanPayQueued(tenantId: string): Promise<void> {
+  const { data: queued } = await admin.from("smyl_plan_payment_reminders")
+    .select("id,provider_reference,provider_conversation_id")
+    .eq("tenant_id", tenantId).in("status", ["pending", "processing"]).limit(500);
+  for (const row of queued || []) {
+    const cancelled = await admin.from("smyl_plan_payment_reminders").update({
+      status: "cancelled", last_error: "Recordatorio de parcialidades desactivado por la clínica.",
+    }).eq("id", row.id).in("status", ["pending", "processing"]).select("id");
+    if (cancelled.data?.length && row.provider_reference && row.provider_conversation_id) {
+      await cancelInLana(tenantId, String(row.provider_conversation_id), String(row.provider_reference));
+    }
+  }
+}
+
 async function dispatchTenant(tenantId: string): Promise<Summary> {
   const summary: Summary = { scheduled: 0, waiting: 0, failed: 0, skipped: 0, cancelled_in_lana: 0, synced: 0 };
   const { data: settings } = await admin.from("smyl_reminder_settings").select("*").eq("tenant_id", tenantId).maybeSingle();
@@ -233,7 +529,9 @@ async function dispatchTenant(tenantId: string): Promise<Summary> {
   const confirmOn = Boolean(settings?.confirmation_enabled && settings.confirmation_template_id);
   const noShowOn = Boolean(settings?.no_show_enabled && settings.no_show_template_id);
   const feedbackOn = Boolean(settings?.feedback_enabled && settings.feedback_template_id);
-  if (!settings || (!remindersOn && !confirmOn && !noShowOn && !feedbackOn)) return { ...summary, error: "disabled" };
+  const quoteOn = Boolean(settings?.quote_enabled && settings.quote_template_id);
+  const planPayOn = Boolean(settings?.plan_pay_enabled && settings.plan_pay_template_id);
+  if (!settings || (!remindersOn && !confirmOn && !noShowOn && !feedbackOn && !quoteOn && !planPayOn)) return { ...summary, error: "disabled" };
   await admin.from("smyl_reminder_settings").update({ last_dispatch_at: new Date().toISOString() }).eq("tenant_id", tenantId);
   const reminderVariables = normalizeVariables(settings.variables) || [];
   const confirmVariables = normalizeVariables(settings.confirmation_variables) || [];
@@ -349,6 +647,12 @@ async function dispatchTenant(tenantId: string): Promise<Summary> {
     }
   }
 
+  // 2b. Seguimiento de cotizaciones: nunca debe impedir los avisos de cita.
+  try { await dispatchQuoteFollowups(tenantId, settings, sendWindow, clinic, summary); } catch { /* se reintenta en el siguiente barrido */ }
+
+  // 2c. Recordatorio de parcialidades: tampoco debe impedir los avisos de cita.
+  try { await dispatchPlanPaymentReminders(tenantId, settings, sendWindow, clinic, summary); } catch { /* se reintenta en el siguiente barrido */ }
+
   // 3. Sincronizar con LANA el resultado de los que ya debían salir.
   const { data: inFlight } = await admin.from("smyl_appointment_reminders")
     .select("id,provider_reference,provider_conversation_id")
@@ -407,13 +711,31 @@ async function overview(tenantId: string): Promise<Record<string, number>> {
     .select("status,provider_reference,last_error,reminder_type")
     .eq("tenant_id", tenantId).gte("scheduled_for", since).limit(1000);
   // Los cuatro primeros cuentan recordatorios (igual que antes); confirmation_* cuenta las confirmaciones.
-  const counts: Record<string, number> = { scheduled: 0, waiting: 0, sent: 0, failed: 0, confirmation_scheduled: 0, confirmation_waiting: 0, confirmation_sent: 0, confirmation_failed: 0, no_show_scheduled: 0, no_show_waiting: 0, no_show_sent: 0, no_show_failed: 0, feedback_scheduled: 0, feedback_waiting: 0, feedback_sent: 0, feedback_failed: 0 };
+  const counts: Record<string, number> = { scheduled: 0, waiting: 0, sent: 0, failed: 0, confirmation_scheduled: 0, confirmation_waiting: 0, confirmation_sent: 0, confirmation_failed: 0, no_show_scheduled: 0, no_show_waiting: 0, no_show_sent: 0, no_show_failed: 0, feedback_scheduled: 0, feedback_waiting: 0, feedback_sent: 0, feedback_failed: 0, quote_scheduled: 0, quote_waiting: 0, quote_sent: 0, quote_failed: 0, plan_pay_scheduled: 0, plan_pay_waiting: 0, plan_pay_sent: 0, plan_pay_failed: 0 };
   for (const row of data || []) {
     const prefix = row.reminder_type === "confirmation" ? "confirmation_" : row.reminder_type === "no_show" ? "no_show_" : row.reminder_type === "feedback" ? "feedback_" : "";
     if (row.status === "processing" && row.provider_reference) counts[prefix + "scheduled"] += 1;
     else if (row.status === "pending" || row.status === "processing") counts[prefix + "waiting"] += 1;
     else if (row.status === "sent") counts[prefix + "sent"] += 1;
     else if (row.status === "failed") counts[prefix + "failed"] += 1;
+  }
+  const { data: quotes } = await admin.from("smyl_quote_followup_messages")
+    .select("status,provider_reference")
+    .eq("tenant_id", tenantId).gte("scheduled_for", since).limit(1000);
+  for (const row of quotes || []) {
+    if (row.status === "processing" && row.provider_reference) counts.quote_scheduled += 1;
+    else if (row.status === "pending" || row.status === "processing") counts.quote_waiting += 1;
+    else if (row.status === "sent") counts.quote_sent += 1;
+    else if (row.status === "failed") counts.quote_failed += 1;
+  }
+  const { data: planPays } = await admin.from("smyl_plan_payment_reminders")
+    .select("status,provider_reference")
+    .eq("tenant_id", tenantId).gte("scheduled_for", since).limit(1000);
+  for (const row of planPays || []) {
+    if (row.status === "processing" && row.provider_reference) counts.plan_pay_scheduled += 1;
+    else if (row.status === "pending" || row.status === "processing") counts.plan_pay_waiting += 1;
+    else if (row.status === "sent") counts.plan_pay_sent += 1;
+    else if (row.status === "failed") counts.plan_pay_failed += 1;
   }
   return counts;
 }
@@ -428,13 +750,15 @@ Deno.serve(async (req) => {
   const cronSecret = req.headers.get("x-smyl-cron-secret") || "";
   if (cronSecret) {
     if (!sameSecret(cronSecret, CRON_SECRET)) return json(401, { error: "Secreto de cron no válido." });
-    const [byReminders, byConfirmation, byNoShow, byFeedback] = await Promise.all([
+    const [byReminders, byConfirmation, byNoShow, byFeedback, byQuote, byPlanPay] = await Promise.all([
       admin.from("smyl_reminder_settings").select("tenant_id").eq("enabled", true).limit(200),
       admin.from("smyl_reminder_settings").select("tenant_id").eq("confirmation_enabled", true).limit(200),
       admin.from("smyl_reminder_settings").select("tenant_id").eq("no_show_enabled", true).limit(200),
       admin.from("smyl_reminder_settings").select("tenant_id").eq("feedback_enabled", true).limit(200),
+      admin.from("smyl_reminder_settings").select("tenant_id").eq("quote_enabled", true).limit(200),
+      admin.from("smyl_reminder_settings").select("tenant_id").eq("plan_pay_enabled", true).limit(200),
     ]);
-    const enabled = [...new Map([...(byReminders.data || []), ...(byConfirmation.data || []), ...(byNoShow.data || []), ...(byFeedback.data || [])].map((row) => [row.tenant_id, row])).values()];
+    const enabled = [...new Map([...(byReminders.data || []), ...(byConfirmation.data || []), ...(byNoShow.data || []), ...(byFeedback.data || []), ...(byQuote.data || []), ...(byPlanPay.data || [])].map((row) => [row.tenant_id, row])).values()];
     const results: Record<string, Summary> = {};
     for (const row of enabled) results[row.tenant_id] = await dispatchTenant(row.tenant_id).catch(() => ({ scheduled: 0, waiting: 0, failed: 0, skipped: 0, cancelled_in_lana: 0, synced: 0, error: "Error inesperado." }));
     return json(200, { tenants: Object.keys(results).length, results });
@@ -452,7 +776,7 @@ Deno.serve(async (req) => {
 
   if (action === "settings") {
     const { data: settings } = await admin.from("smyl_reminder_settings")
-      .select("enabled,reminder_48h_enabled,template_id,template_name,template_language,variables,last_dispatch_at,updated_at,confirmation_enabled,confirmation_template_id,confirmation_template_name,confirmation_template_language,confirmation_variables,confirmation_since,no_show_enabled,no_show_template_id,no_show_template_name,no_show_template_language,no_show_variables,no_show_since,feedback_enabled,feedback_template_id,feedback_template_name,feedback_template_language,feedback_variables,feedback_since,send_window_start,send_window_end,require_consent,whatsapp_mode,whatsapp_phone")
+      .select("enabled,reminder_48h_enabled,template_id,template_name,template_language,variables,last_dispatch_at,updated_at,confirmation_enabled,confirmation_template_id,confirmation_template_name,confirmation_template_language,confirmation_variables,confirmation_since,no_show_enabled,no_show_template_id,no_show_template_name,no_show_template_language,no_show_variables,no_show_since,feedback_enabled,feedback_template_id,feedback_template_name,feedback_template_language,feedback_variables,feedback_since,quote_enabled,quote_template_id,quote_template_name,quote_template_language,quote_variables,quote_since,plan_pay_enabled,plan_pay_template_id,plan_pay_template_name,plan_pay_template_language,plan_pay_variables,plan_pay_days_before,plan_pay_since,send_window_start,send_window_end,require_consent,whatsapp_mode,whatsapp_phone")
       .eq("tenant_id", tenantId).maybeSingle();
     const catalog = canConfigure ? await templates(tenantId, userHeaders(auth.user!, tenantId)) : { templates: [] };
     return json(200, {
@@ -461,6 +785,8 @@ Deno.serve(async (req) => {
         confirmation_enabled: false, confirmation_template_id: null, confirmation_template_name: "", confirmation_template_language: "", confirmation_variables: [], confirmation_since: null,
         no_show_enabled: false, no_show_template_id: null, no_show_template_name: "", no_show_template_language: "", no_show_variables: [], no_show_since: null,
         feedback_enabled: false, feedback_template_id: null, feedback_template_name: "", feedback_template_language: "", feedback_variables: [], feedback_since: null,
+        quote_enabled: false, quote_template_id: null, quote_template_name: "", quote_template_language: "", quote_variables: [], quote_since: null,
+        plan_pay_enabled: false, plan_pay_template_id: null, plan_pay_template_name: "", plan_pay_template_language: "", plan_pay_variables: [], plan_pay_days_before: 2, plan_pay_since: null,
         send_window_start: "09:00:00", send_window_end: "20:00:00", require_consent: false, whatsapp_mode: "single", whatsapp_phone: "",
       },
       can_configure: canConfigure, sources: SOURCES, overview: await overview(tenantId), ...catalog,
@@ -483,6 +809,66 @@ Deno.serve(async (req) => {
       }, { onConflict: "tenant_id" });
       if (error) return json(500, { error: "No se pudo guardar la configuración." });
       return json(200, { ok: true });
+    }
+
+    // Seguimiento automático de cotizaciones: 3, 7 y 15 días después de presentarla, si sigue sin respuesta.
+    if (kind === "quote") {
+      if (body.enabled !== true) {
+        const { error } = await admin.from("smyl_reminder_settings").upsert({ tenant_id: tenantId, quote_enabled: false, updated_by: auth.user!.id }, { onConflict: "tenant_id" });
+        if (error) return json(500, { error: "No se pudo guardar la configuración." });
+        await cancelQuoteQueued(tenantId);
+        return json(200, { ok: true });
+      }
+      const quoteTemplateId = body.template_id == null || body.template_id === "" ? null : uuid(body.template_id);
+      const quoteVariables = normalizeVariables(body.variables);
+      if (quoteVariables === null || quoteVariables.some((item) => !["patient_first_name", "patient_name", "clinic", "proposal_title", "proposal_folio", "text"].includes(item.source))) {
+        return json(400, { error: "Las variables de la plantilla no son válidas para cotizaciones." });
+      }
+      if (!quoteTemplateId) return json(400, { error: "Elige una plantilla aprobada para activar el seguimiento de cotizaciones." });
+      const catalog = await templates(tenantId, userHeaders(auth.user!, tenantId));
+      const template = catalog.templates.find((item) => item.id === quoteTemplateId);
+      if (!template) return json(400, { error: catalog.error || "La plantilla elegida ya no existe en LANA." });
+      if (quoteVariables.length !== Number(template.variable_count || 0)) return json(400, { error: `La plantilla necesita ${template.variable_count} variables.` });
+      // Solo cubre cotizaciones presentadas desde que se enciende: nunca en retroactivo.
+      const { data: previous } = await admin.from("smyl_reminder_settings").select("quote_enabled,quote_since").eq("tenant_id", tenantId).maybeSingle();
+      const { error } = await admin.from("smyl_reminder_settings").upsert({
+        tenant_id: tenantId, quote_enabled: true, quote_template_id: quoteTemplateId, quote_template_name: String(template.name || ""),
+        quote_template_language: String(template.language || ""), quote_variables: quoteVariables, updated_by: auth.user!.id,
+        quote_since: previous?.quote_enabled && previous.quote_since ? previous.quote_since : new Date().toISOString(),
+      }, { onConflict: "tenant_id" });
+      if (error) return json(500, { error: "No se pudo guardar la configuración." });
+      return json(200, { ok: true, summary: await dispatchTenant(tenantId) });
+    }
+
+    // Recordatorio de cada parcialidad del plan de pagos, unos días antes de que venza si sigue sin pagarse.
+    if (kind === "plan_pay") {
+      if (body.enabled !== true) {
+        const { error } = await admin.from("smyl_reminder_settings").upsert({ tenant_id: tenantId, plan_pay_enabled: false, updated_by: auth.user!.id }, { onConflict: "tenant_id" });
+        if (error) return json(500, { error: "No se pudo guardar la configuración." });
+        await cancelPlanPayQueued(tenantId);
+        return json(200, { ok: true });
+      }
+      const planTemplateId = body.template_id == null || body.template_id === "" ? null : uuid(body.template_id);
+      const planVariables = normalizeVariables(body.variables);
+      if (planVariables === null || planVariables.some((item) => !PLAN_PAY_SOURCES.includes(item.source))) {
+        return json(400, { error: "Las variables de la plantilla no son válidas para parcialidades." });
+      }
+      const daysBefore = Number(body.days_before);
+      if (!Number.isInteger(daysBefore) || daysBefore < 0 || daysBefore > 7) return json(400, { error: "Elige cuántos días antes avisar (de 0 a 7)." });
+      if (!planTemplateId) return json(400, { error: "Elige una plantilla aprobada para activar el recordatorio de parcialidades." });
+      const catalog = await templates(tenantId, userHeaders(auth.user!, tenantId));
+      const template = catalog.templates.find((item) => item.id === planTemplateId);
+      if (!template) return json(400, { error: catalog.error || "La plantilla elegida ya no existe en LANA." });
+      if (planVariables.length !== Number(template.variable_count || 0)) return json(400, { error: `La plantilla necesita ${template.variable_count} variables.` });
+      // Solo cubre parcialidades que vencen desde que se enciende: nunca en retroactivo.
+      const { data: previous } = await admin.from("smyl_reminder_settings").select("plan_pay_enabled,plan_pay_since").eq("tenant_id", tenantId).maybeSingle();
+      const { error } = await admin.from("smyl_reminder_settings").upsert({
+        tenant_id: tenantId, plan_pay_enabled: true, plan_pay_template_id: planTemplateId, plan_pay_template_name: String(template.name || ""),
+        plan_pay_template_language: String(template.language || ""), plan_pay_variables: planVariables, plan_pay_days_before: daysBefore, updated_by: auth.user!.id,
+        plan_pay_since: previous?.plan_pay_enabled && previous.plan_pay_since ? previous.plan_pay_since : new Date().toISOString(),
+      }, { onConflict: "tenant_id" });
+      if (error) return json(500, { error: "No se pudo guardar la configuración." });
+      return json(200, { ok: true, summary: await dispatchTenant(tenantId) });
     }
 
     if (kind !== "reminder" && kind !== "confirmation" && kind !== "no_show" && kind !== "feedback") return json(400, { error: "Tipo de mensaje no reconocido." });
@@ -542,8 +928,8 @@ Deno.serve(async (req) => {
   }
 
   if (action === "dispatch") {
-    const { data: settings } = await admin.from("smyl_reminder_settings").select("enabled,confirmation_enabled,no_show_enabled,feedback_enabled,last_dispatch_at").eq("tenant_id", tenantId).maybeSingle();
-    if (!settings?.enabled && !settings?.confirmation_enabled && !settings?.no_show_enabled && !settings?.feedback_enabled) return json(200, { skipped: "disabled" });
+    const { data: settings } = await admin.from("smyl_reminder_settings").select("enabled,confirmation_enabled,no_show_enabled,feedback_enabled,quote_enabled,plan_pay_enabled,last_dispatch_at").eq("tenant_id", tenantId).maybeSingle();
+    if (!settings?.enabled && !settings?.confirmation_enabled && !settings?.no_show_enabled && !settings?.feedback_enabled && !settings?.quote_enabled && !settings?.plan_pay_enabled) return json(200, { skipped: "disabled" });
     const recent = settings.last_dispatch_at && Date.now() - new Date(settings.last_dispatch_at).getTime() < 60 * 1000;
     if (recent && !(body.force === true && can["schedule.manage"])) return json(200, { skipped: "recent" });
     return json(200, { summary: await dispatchTenant(tenantId) });

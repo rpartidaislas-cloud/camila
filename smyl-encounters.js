@@ -43,5 +43,31 @@
     return row;
   }
   function link(noteId, encounterId, sb) { return noteId && encounterId ? call(sb, 'smyl_link_note_to_encounter', { p_note_id: noteId, p_encounter_id: encounterId }) : Promise.resolve(null); }
-  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey };
+  /* Revisión profesional fase 2: la Atención abierta del paciente y la evidencia ligada (fuente + id). Lanza si falla
+     (sin migración o sin permiso), para que quien llama distinga «no disponible» de «sin atención». */
+  async function openWithEvidence(tenant, patient, sb) {
+    var c = client(sb); if (!c || typeof c.from !== 'function' || !tenant || !patient) throw new Error('Atenciones no disponibles.');
+    var encs = await c.from('smyl_encounters').select('id,status,opened_at').eq('tenant_id', tenant).eq('patient_id', patient).order('opened_at', { ascending: false }).limit(100);
+    if (!encs || encs.error) throw (encs && encs.error) || new Error('Atenciones no disponibles.');
+    var rows = Array.isArray(encs.data) ? encs.data.filter(function (r) { return r && r.id; }) : [];
+    var row = rows.filter(function (r) { return r.status === 'open'; })[0] || null;
+    if (!rows.length) return { encounter: null, links: [], history: [] };
+    /* Fase 3: los vínculos de todas las atenciones del paciente, para mostrar a cuál pertenece cada estudio. */
+    var links = await c.from('smyl_encounter_evidence_links').select('encounter_id,source_type,source_id').eq('tenant_id', tenant).eq('patient_id', patient).is('revoked_at', null);
+    if (!links || links.error) throw (links && links.error) || new Error('Atenciones no disponibles.');
+    var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
+    var all = (links.data || []).filter(function (l) { return byId[l.encounter_id]; }).map(function (l) { var e = byId[l.encounter_id]; return { encounterId: String(l.encounter_id), openedAt: e.opened_at || '', status: e.status, type: l.source_type, id: String(l.source_id) }; });
+    return {
+      encounter: row ? { id: String(row.id), openedAt: row.opened_at || '' } : null,
+      links: row ? all.filter(function (l) { return l.encounterId === String(row.id); }).map(function (l) { return { type: l.type, id: l.id }; }) : [],
+      history: all
+    };
+  }
+  async function setEvidence(encounterId, sourceType, sourceId, active, sb) {
+    var c = client(sb); if (!c || typeof c.rpc !== 'function') throw new Error('Atenciones no disponibles.');
+    var r = await c.rpc('smyl_set_encounter_evidence', { p_encounter_id: encounterId, p_source_type: sourceType, p_source_id: sourceId, p_active: active !== false });
+    if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'No se pudo actualizar la atención.');
+    return r.data || null;
+  }
+  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey, openWithEvidence: openWithEvidence, setEvidence: setEvidence };
 });

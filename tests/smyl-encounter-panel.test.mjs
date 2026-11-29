@@ -38,10 +38,13 @@ test('sin cita no se inventan recetas, consumos ni cargos', () => {
 test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y PWA', () => {
   const js = read('smyl-encounter-panel.js');
   assert.doesNotMatch(js, /innerHTML/);
-  assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite,canApprove:s\.canApprove,actor:s\.actor\}\)/);
+  const p360 = read('smyl-patient-360.js');
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(th,Object\.assign\(\{mode:'today'/);
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(hh,Object\.assign\(\{mode:'history'\},base\)\)/);
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(ph,\{mode:'proposals'/, 'las propuestas viven en Historia clínica');
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=4/); assert.match(read(file), /smyl-encounter-panel\.css\?v=3/); assert.match(read(file), /smyl-patient-360\.js\?v=47/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=8/); assert.match(read(file), /smyl-encounter-panel\.css\?v=5/); assert.match(read(file), /smyl-patient-360\.js\?v=50/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);
@@ -55,4 +58,15 @@ test('las propuestas de antecedentes se leen en una línea y distinguen su orige
   assert.equal(P.proposalText({ field: 'medication_records', op: 'add_record', payload: { name: 'Losartán', dose: '50 mg', frequency: 'cada 24 h' } }), 'Medicamento: Losartán (50 mg · cada 24 h)');
   assert.equal(P.proposalText({ field: 'other', op: 'append_text', payload: { text: 'Bruxismo' } }), 'Otros: Bruxismo');
   assert.match(P.ORIGIN.ai, /IA/); assert.match(P.ORIGIN.dictation, /dictado/);
+});
+
+test('la regla de confirmación sale de la política de la clínica y la confirmación de lo propio es explícita', () => {
+  const js = read('smyl-encounter-panel.js');
+  assert.match(js, /smyl_get_clinical_policy/); assert.match(js, /smyl_set_clinical_policy/);
+  assert.match(js, /p_acknowledge_self = true/);
+  assert.match(js, /Necesita a otra persona/);
+  assert.match(js, /origen declarado/);
+  // Sin política (migración sin aplicar) no se manda el parámetro nuevo: la función anterior no lo conoce
+  assert.match(js, /if \(mine && policy\)/);
+  assert.equal(read('mobile/www/smyl-encounter-panel.js'), js);
 });

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Consulta · orden de la pestaña · QA visual</title>
+  <link rel="stylesheet" href="../../smyl-ui-template-v3.css">
+  <link rel="stylesheet" href="../../smyl-patient-360.css">
+  <link rel="stylesheet" href="../../smyl-encounter-panel.css">
+  <link rel="stylesheet" href="../../smyl-ui-datta-v4.css">
+  <style>*{box-sizing:border-box}body{margin:0;background:#f4f7fb;font-family:"Open Sans",Inter,system-ui,sans-serif;color:#0b1b2e;font-size:14px}.main{padding:20px;max-width:1100px;margin:auto}.btn{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 16px;border:1px solid #bac7d5;border-radius:8px;background:#fff;color:#0b1b2e;font:500 13px inherit;cursor:pointer}.btn-primary{background:#0b1b2e;border-color:#0b1b2e;color:#fff}[hidden]{display:none!important}</style>
+</head>
+<body>
+  <div class="main"><section id="p-paciente-detalle"></section></div>
+  <script>
+    /* Datos sintéticos (ningún paciente real). ?caso=sin-alergias | proposals | sinborradores */
+    var caso = new URLSearchParams(location.search).get('caso') || 'completo';
+    var documento = caso === 'sin-alergias' ? { allergies_status: 'pending' } : { allergy_records: [{ substance: 'Penicilina', reaction: 'Urticaria', severity: 'high' }], allergies_status: 'yes' };
+    window.miRolEquipo = 'dueño'; window.tenantId = 't1'; window.ir = function () {};
+    window.pacienteActual = { id: 'p1', nombre: 'Ana', apellido: 'Pérez', telefono: '', email: '' };
+    var notas = caso === 'sinborradores' ? [] : [
+      { id: 'n1', tenant_id: 't1', patient_id: 'p1', note_type: 'procedure', status: 'draft', revision: 1, created_at: '2026-11-28T19:25:00Z', document: { plan: 'Resina 36', procedure: { v: 3 } } },
+      { id: 'n2', tenant_id: 't1', patient_id: 'p1', note_type: 'progress', status: 'signed', revision: 2, created_at: '2026-11-20T16:00:00Z', signed_at: '2026-11-20T17:00:00Z', signed_name: 'Dr. Ruiz', document: { assessment: 'Control', plan: 'Seguir' } },
+      { id: 'n3', tenant_id: 't1', patient_id: 'p1', note_type: 'progress', status: 'draft', revision: 1, created_at: '2026-11-25T16:00:00Z', document: { assessment: 'Sensibilidad', plan: 'Valorar' } }
+    ];
+    var props = caso === 'proposals' ? [{ id: 'q1', field: 'allergy_records', op: 'add_record', payload: { substance: 'Látex' }, origin: 'dictation', proposed_by: 'u1', proposed_at: '2026-11-29T01:00:00Z' }] : [];
+    function datos(tabla, unico) {
+      if (tabla === 'smyl_patient_histories') return unico ? { revision: 3, updated_at: '2026-11-04T22:34:00Z', document: documento } : [];
+      if (tabla === 'smyl_clinical_notes') return notas;
+      if (tabla === 'smyl_history_proposals') return props;
+      return unico ? null : [];
+    }
+    function cadena(tabla) { var e = { unico: false }; var px = new Proxy(function () {}, { get: function (_, p) { if (p === 'then') return function (ok) { return Promise.resolve({ data: datos(tabla, e.unico), error: null }).then(ok); }; if (p === 'maybeSingle' || p === 'single') return function () { e.unico = true; return px; }; return function () { return px; }; } }); return px; }
+    window.sb = { from: cadena, auth: { getUser: function () { return Promise.resolve({ data: { user: { id: 'u1' } } }); } },
+      rpc: function (n) { if (n === 'smyl_patient_encounters') return Promise.resolve({ data: { encounters: [{ id: 'e1', status: 'open', source: 'consulta', opened_at: '2026-11-29T05:48:00Z', notes: 1, has_content: true }, { id: 'e0', status: 'closed', source: 'consulta', opened_at: '2026-11-29T05:40:00Z', notes: 0, has_content: false }, { id: 'e2', status: 'closed', source: 'walk_in', opened_at: '2026-11-27T15:00:00Z', notes: 0, has_content: true }], legacy: [], closed_without_record: [], without_encounter: [{ id: 'n9', note_type: 'progress', status: 'signed', created_at: '2026-10-01T10:00:00Z' }] }, error: null });
+        return Promise.resolve({ data: [], error: null }); } };
+    window.SmylProcedureSafety = { open: function () {} };
+  </script>
+  <script src="../../smyl-history-model.js"></script>
+  <script src="../../smyl-history-read.js"></script>
+  <script src="../../smyl-encounter-panel.js"></script>
+  <script src="../../smyl-patient-360.js"></script>
+  <script>
+    var layout = document.createElement('div'); layout.className = 'clinic-layout'; document.getElementById('p-paciente-detalle').appendChild(layout);
+    setTimeout(function () { var tab = document.querySelector('[data-p360-tab="visits"]'); if (tab) tab.click(); }, 500);
+  </script>
+</body>
+</html>

@@ -375,3 +375,6 @@
 .sec-compare-figure figcaption strong{color:var(--sec-ink);font-size:14px}
 .sec-compare-figure figcaption small{color:var(--sec-muted);font-size:12px}
 @media (max-width:640px){.sec-compare-grid{grid-template-columns:1fr}}
+.sec-source-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 10px;padding:10px 12px;border:1px solid #f0d9a8;border-radius:12px;background:#fffaf0;color:#5a4416;font-size:12px;line-height:1.4}.sec-source-notice p{margin:0;flex:1 1 220px}.sec-source-notice .sec-secondary{min-height:44px}.sec-empty[data-state=error]{border-color:#f0d9a8;background:#fffaf0}
+.sec-study-category-chip.sec-study-encounter-chip{border-color:#b9c7f2;background:#eef2ff;color:#2a3a8f;font-weight:700}
+.sec-study-category-chip.sec-study-encounter-chip.is-past{background:#f6f7fb;color:#4a5578;border-color:#d7dcea;font-weight:600}

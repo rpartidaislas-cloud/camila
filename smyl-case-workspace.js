@@ -322,11 +322,11 @@
   const views=entry?.row?.document?.views||[],studyItems=dental?.studyItems||[],photoState={loaded:dental?.photoLoaded,reviewed:dental?.hasReview,pending:dental?.pending||0,workflowPending:dental?.workflowPending||0,confirmed:dental?.confirmed||0,rejected:dental?.rejected||0},fingerprint=JSON.stringify({files,studyItems,photoState,views:views.length,caseId:entry?.row?.id||'',strip});
   if(ctx.evidenceFingerprint===fingerprint)return;ctx.evidenceFingerprint=fingerprint;ctx.evidenceTimeline.replaceChildren();
   const aiPending=(dental?.pending||0)+(dental?.workflowPending||0)+(dental?.rxPending||0),aiConfirmed=(dental?.confirmed||0)+(dental?.rxConfirmed||0),compatible=views.length+studyItems.length,assistant=n('aside','cw-evidence-assistant');assistant.dataset.state=aiPending?'pending':aiConfirmed?'done':'neutral';
-  const head=n('header','cw-evidence-compact'),metrics=n('div','cw-evidence-compact-metrics');[['Fotos',views.length],['Radiografías',studyItems.length],['Otros',Math.max(0,(files?.total||0)-views.length-studyItems.length)]].forEach(([label,value])=>{const item=n('span','');item.append(n('strong','',String(value)),n('small','',label));metrics.append(item);});head.append(metrics);ctx.evidenceTimeline.append(head);
+  const head=n('header','cw-evidence-compact'),metrics=n('div','cw-evidence-compact-metrics');const otherFiles=files?.counts?Object.entries(files.counts).filter(([category])=>category!=='clinical_photo'&&category!=='radiograph').reduce((sum,[,value])=>sum+(Number(value)||0),0):Math.max(0,(files?.total||0)-views.length-studyItems.length);[[views.length,'fotografía','fotografías'],[studyItems.length,'radiografía','radiografías'],[otherFiles,'documento','documentos']].forEach(([value,one,many])=>{const item=n('span','');item.append(n('strong','',String(value)),n('small','',value===1?one:many));metrics.append(item);});head.append(metrics);ctx.evidenceTimeline.append(head);
   const assistantCopy=n('div');assistantCopy.append(n('strong','',aiPending?aiPending+' '+(aiPending===1?'sugerencia pendiente':'sugerencias pendientes'):aiConfirmed?'Revisión al día':compatible?'Lista para revisar':'Revisión profesional'),n('p','',aiPending?'La IA sugiere; el dentista confirma.':compatible?'Cada archivo conserva su fuente y fecha.':'Puedes continuar aunque todavía no existan imágenes.'));
-  const assistantStats=n('div','cw-evidence-ai-stats');assistantStats.append(n('span','',aiPending+' pendientes'),n('span','',aiConfirmed+' confirmadas'));assistant.append(assistantCopy,assistantStats);ctx.evidenceTimeline.append(assistant);
+  const assistantStats=n('div','cw-evidence-ai-stats');assistantStats.append(n('span','',aiPending+(aiPending===1?' sugerencia pendiente':' sugerencias pendientes')),n('span','',aiConfirmed+(aiConfirmed===1?' sugerencia confirmada':' sugerencias confirmadas')));assistant.append(assistantCopy,assistantStats);ctx.evidenceTimeline.append(assistant);
   const hasRadiographs=studyItems.length>0,rows=[];
-  if(views.length){const pending=photoState.pending+photoState.workflowPending,review=photoState.loaded===false?{tone:'neutral',label:'Estado sin comprobar'}:pending?{tone:'pending',label:pending+' por confirmar'}:photoState.confirmed?{tone:'done',label:photoState.confirmed+' confirmada'+(photoState.confirmed===1?'':'s')}:photoState.reviewed?{tone:'done',label:'Revisión completada'}:{tone:'available',label:'IA disponible'};rows.push({kind:'photo',label:'Sesión fotográfica',name:views.length+' fotografía'+(views.length===1?' clínica':'s clínicas'),at:entry?.row?.created_at||'',action:'session',review,button:pending?'Revisar pendientes':photoState.reviewed?'Consultar revisión':'Revisar con IA'});}
+  if(views.length){const pending=photoState.pending+photoState.workflowPending,review=photoState.loaded===false?{tone:'neutral',label:'Estado sin comprobar'}:photoState.pending?{tone:'pending',label:photoState.pending+(photoState.pending===1?' sugerencia por confirmar':' sugerencias por confirmar')}:photoState.workflowPending?{tone:'pending',label:photoState.workflowPending+(photoState.workflowPending===1?' etapa por completar':' etapas por completar')}:photoState.confirmed?{tone:'done',label:photoState.confirmed+' confirmada'+(photoState.confirmed===1?'':'s')}:photoState.reviewed?{tone:'done',label:'Revisión completada'}:{tone:'available',label:'IA disponible'};rows.push({kind:'photo',label:'Sesión fotográfica',name:views.length+' fotografía'+(views.length===1?' clínica':'s clínicas'),at:entry?.row?.created_at||'',action:'session',review,button:pending?'Revisar pendientes':photoState.reviewed?'Consultar revisión':'Revisar con IA'});}
   (files?.items||[]).forEach(file=>{if(hasRadiographs&&file.category==='radiograph')return;rows.push({kind:file.category==='radiograph'?'radiograph':'file',label:file.label,name:file.name,at:file.capturedAt||file.createdAt,detail:Math.max(1,Math.round(file.size/1024))+' KB',action:'file',id:file.id,review:{tone:'manual',label:'Revisión profesional'},button:'Abrir'});});
   if(strip){ctx.evidenceTimeline.append(renderEvidenceStrip(ctx,strip));if(hasRadiographs){const foot=n('footer','cw-evidence-history-foot'),previous=btn('Revisar radiografías',()=>{showEvaluationTask(ctx,'findings');ctx.radiographShelf?.scrollIntoView({block:'start',behavior:'smooth'});});previous.classList.add('cw-evidence-previous');foot.append(previous);ctx.evidenceTimeline.append(foot);}return;}
   rows.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));const list=n('div','cw-evidence-list');
@@ -515,7 +515,6 @@
    ctx.mapEdit.hidden=radiographMode||!tooth||!context?.legacy;
    ctx.mapEdit.disabled=!snapshot?.ready||!tooth;
    periodontalEditor(ctx)?.update({tooth:tooth||''});
-   if(ctx.perioLink)ctx.perioLink.hidden=!snapshot?.periodontalSaved;
  }
   function openClinicalPhotoIntake(ctx){
    showEvaluationTask(ctx,'findings');
@@ -539,9 +538,9 @@
    else{label='Continuar al plan';action=()=>open('plan');}
   }
   else if(filter==='periodontal'){
-   const closed=state.dental?.periodontalStatus==='closed';
-   label=closed?'Consultar periodontograma':ctx.selectedTooth?'Abrir pieza '+ctx.selectedTooth:'Abrir periodontograma';
-   reviewSource='periodontal';reviewStatus=closed?'Exploración periodontal cerrada':state.dental?.dirty?'Cambios pendientes de guardar':'Registro periodontal';
+   const status=state.dental?.periodontalStatus||'',closed=status==='closed';
+   label=closed?'Ver control cerrado':ctx.selectedTooth?'Registrar pieza '+ctx.selectedTooth:status==='draft'?'Continuar control':'Iniciar control periodontal';
+   reviewSource='periodontal';reviewStatus=closed?'Control periodontal cerrado':state.dental?.dirty?'Cambios pendientes de guardar':status==='draft'?'Control periodontal en curso':'Sin control periodontal';
    disabled=!state.dental?.ready||!!state.dental?.busy;
    action=()=>periodontalEditor(ctx)?.open(ctx.selectedTooth?'tooth':'chart');
   }
@@ -550,7 +549,7 @@
    action=()=>ctx.selectedTooth?window.SmylDentalProgress?.openTooth(ctx.tenant,ctx.patient,ctx.selectedTooth):ctx.mapHost?.scrollIntoView({block:'center',behavior:'smooth'});
   }else if(filter==='photo'){
      reviewSource='photo';
-    if(state.photoPending){label='Revisar '+state.photoPending+' sugerencia'+(state.photoPending===1?'':'s');disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
+    if(state.photoPending){label='Revisar fotografías pendientes';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
     else if(!state.photoCount){label='Agregar fotografías';disabled=false;action=()=>openClinicalPhotoIntake(ctx);}
     else{label=state.hasReview?'Revisar fotografías':'Analizar fotografías';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPhotoStudy);}
   }else if(filter==='radiograph'){
@@ -561,11 +560,11 @@
     else if(data.firstStudy){label='Ver revisión';reviewStatus='Los estudios radiográficos están revisados';action=()=>{if(!window.SmylDentalProgress?.openStudy?.(ctx.tenant,ctx.patient,data.firstStudy))openRadiographEvidence(ctx);};}
     else{label='Agregar radiografía';reviewStatus='Todavía no hay estudios radiográficos';action=()=>openRadiographEvidence(ctx);}
   }else if(filter==='pending'){
-    if(state.photoPending){reviewSource='photo';label='Revisar '+state.photoPending+' de fotografías';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
+    if(state.photoPending){reviewSource='photo';label='Revisar fotografías pendientes';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
     else if(state.rxPending){reviewSource='radiograph';label='Revisar '+state.rxPending+' '+(state.rxPending===1?'sugerencia':'sugerencias');reviewStatus='Faltan '+state.rxPending+' '+(state.rxPending===1?'sugerencia por revisar':'sugerencias por revisar');action=()=>{if(!data.firstStudy||!window.SmylDentalProgress?.openStudy?.(ctx.tenant,ctx.patient,data.firstStudy))openRadiographEvidence(ctx);};}
     else if(state.rxUnresolved){reviewSource='radiograph';label='Continuar revisión';reviewStatus='Faltan '+state.rxUnresolved+' '+(state.rxUnresolved===1?'estudio por revisar':'estudios por revisar');action=()=>{if(!data.firstStudy||!window.SmylDentalProgress?.openStudy?.(ctx.tenant,ctx.patient,data.firstStudy))openRadiographEvidence(ctx);};}
    else{label=ctx.selectedTooth?'Editar pieza '+ctx.selectedTooth:'Seleccionar una pieza';action=()=>ctx.selectedTooth?window.SmylDentalProgress?.openTooth(ctx.tenant,ctx.patient,ctx.selectedTooth):ctx.mapHost?.scrollIntoView({block:'center',behavior:'smooth'});}
-   }else if(state.photoPending){reviewSource='photo';label='Revisar '+state.photoPending+' observación'+(state.photoPending===1?'':'es');disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
+   }else if(state.photoPending){reviewSource='photo';label='Revisar fotografías pendientes';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPendingPhotoStudy||state.firstPhotoStudy);}
    else if(state.rxPending){reviewSource='radiograph';label='Revisar '+state.rxPending+' '+(state.rxPending===1?'sugerencia':'sugerencias');reviewStatus='Faltan '+state.rxPending+' '+(state.rxPending===1?'sugerencia por revisar':'sugerencias por revisar');action=()=>{if(!data.firstStudy||!window.SmylDentalProgress?.openStudy?.(ctx.tenant,ctx.patient,data.firstStudy))openRadiographEvidence(ctx);};}
    else if(state.rxUnresolved){reviewSource='radiograph';label='Continuar revisión';reviewStatus='Faltan '+state.rxUnresolved+' '+(state.rxUnresolved===1?'estudio por revisar':'estudios por revisar');action=()=>{if(!data.firstStudy||!window.SmylDentalProgress?.openStudy?.(ctx.tenant,ctx.patient,data.firstStudy))openRadiographEvidence(ctx);};}
    else if(state.photoCount){reviewSource='photo';label=state.hasReview?'Continuar análisis':'Analizar fotografías';disabled=false;action=()=>openClinicalPhotoReview(ctx,state.firstPhotoStudy);}
@@ -611,17 +610,30 @@
    const periodontalKey=key.classList.contains('cw-map-key-periodontal');
    key.hidden=filter==='periodontal'?!periodontalKey:periodontalKey&&(filter!=='all'||counts.periodontal===0);
   }
-  Object.entries(ctx.mapFilters||{}).forEach(([id,button])=>{button.dataset.count=String(counts[id]||0);button.setAttribute('aria-pressed',String(id===filter));button.setAttribute('aria-label',button.dataset.label+' · '+counts[id]+' registros');if(ctx.mapFilterCounts?.[id])copy(ctx.mapFilterCounts[id],String(counts[id]));});
+  Object.entries(ctx.mapFilters||{}).forEach(([id,button])=>{button.dataset.count=String(counts[id]||0);button.setAttribute('aria-pressed',String(id===filter));const unit=layerUnit(id,counts[id]||0);button.setAttribute('aria-label',button.dataset.label+' · '+unit);button.title=unit;if(ctx.mapFilterCounts?.[id])copy(ctx.mapFilterCounts[id],String(counts[id]));});
   const layers={all:{count:totals.annotated,summary:totals.annotated?totals.annotated+' '+(totals.annotated===1?'pieza relacionada':'piezas relacionadas'):'Comienza por seleccionar una pieza',detail:[totals.manual&&totals.manual+' clínicas',totals.photo&&totals.photo+' de fotos',totals.radiograph&&totals.radiograph+' hallazgos radiográficos',totals.pending&&totals.pending+' por revisar'].filter(Boolean).join(' · ')||'Sin hallazgos vinculados todavía.'},manual:{count:totals.manual,summary:totals.manual?totals.manual+' '+(totals.manual===1?'pieza con valoración':'piezas con valoración'):'Sin valoraciones clínicas',detail:totals.manual?'Sólo muestra registros confirmados por el profesional.':'Selecciona una pieza para registrar una valoración profesional.'},photo:{count:counts.photo,summary:counts.photo?counts.photo+' registro'+(counts.photo===1?' fotográfico':'s fotográficos'):'Sin registros fotográficos',detail:[totals.photo&&totals.photo+' confirmada'+(totals.photo===1?'':'s'),totals.photoPending&&totals.photoPending+' por revisar'].filter(Boolean).join(' · ')||'Agrega fotografías desde Archivos clínicos.'},radiograph:{count:studyCount,summary:studyCount?studyCount+' '+(studyCount===1?'estudio radiográfico':'estudios radiográficos'):'Sin estudios radiográficos',detail:[totals.radiograph&&totals.radiograph+' '+(totals.radiograph===1?'hallazgo confirmado':'hallazgos confirmados'),totals.radiographPending&&totals.radiographPending+' '+(totals.radiographPending===1?'hallazgo por revisar':'hallazgos por revisar')].filter(Boolean).join(' · ')||'Agrega el original una sola vez desde Archivos clínicos.'},pending:{count:totals.pending,summary:totals.pending?totals.pending+' sugerencia'+(totals.pending===1?' pendiente':'s pendientes'):'Sin pendientes de IA',detail:totals.pendingTeeth?totals.pendingTeeth+' '+(totals.pendingTeeth===1?'pieza requiere':'piezas requieren')+' revisión profesional.':'Nada se confirma automáticamente.'}},layer=layers[filter]||layers.all;
   if(filter==='periodontal'){
    layer.count=counts.periodontal;
-   layer.summary=layer.count===1?'1 pieza con mediciones':layer.count+' piezas con mediciones';
+   layer.summary=layerUnit('periodontal',layer.count);
    layer.detail='Selecciona una pieza para consultar sus seis sitios.';
   }
   copy(ctx.mapState,!snapshot?'No disponible':layer.summary);ctx.mapState.dataset.state=!snapshot?'neutral':filter==='pending'&&layer.count?'pending':layer.count?'done':'neutral';
   copy(ctx.mapSummary,layer.summary);copy(ctx.mapDetail,snapshot?layer.detail:'El mapa se habilitará cuando termine de cargar el expediente dental.');
-  renderMapInspector(ctx,snapshot,totals);renderMapContext(ctx,filter,totals);renderRadiographShelf(ctx);syncFindingsAction(ctx);
+  renderMapInspector(ctx,snapshot,totals);renderMapContext(ctx,filter,totals);renderPeriodontalSummary(ctx,filter,snapshot);renderRadiographShelf(ctx);syncFindingsAction(ctx);
  }
+ function periodontalDate(value){const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));if(!match)return '';return new Date(Number(match[1]),Number(match[2])-1,Number(match[3])).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});}
+ function renderPeriodontalSummary(ctx,filter,snapshot){
+  const host=ctx.perioSummary;if(!host)return;host.hidden=filter!=='periodontal'||!snapshot;if(host.hidden)return;
+  const exam=snapshot.periodontal,fingerprint=JSON.stringify([exam,snapshot.periodontalConflict]);if(host.dataset.fingerprint===fingerprint)return;host.dataset.fingerprint=fingerprint;host.replaceChildren();
+  const copyBox=n('div','cw-perio-summary-copy');copyBox.append(n('span','cw-kicker','CONTROL PERIODONTAL'));
+  if(!exam){copyBox.append(n('strong','','Sin control periodontal registrado'),n('p','','Inicia un control para registrar sondaje, margen y sangrado por sitio.'));host.dataset.state='empty';host.append(copyBox);return;}
+  const date=periodontalDate(exam.date),closed=exam.status==='closed';host.dataset.state=closed?'closed':'draft';
+  copyBox.append(n('strong','',(closed?'Control cerrado':'Control en curso')+(date?' · '+date:'')));
+  const facts=n('p','cw-perio-summary-facts');[exam.clinician||'',exam.teeth===1?'1 pieza con registro':exam.teeth+' piezas con registro',exam.sites===1?'1 sitio con registro':exam.sites+' sitios con registro'].filter(Boolean).forEach(text=>facts.append(n('span','',text)));copyBox.append(facts);
+  if(snapshot.periodontalConflict)copyBox.append(n('p','cw-help','Otra persona modificó este control. Actualiza antes de seguir capturando.'));
+  host.append(copyBox);
+ }
+ function layerUnit(id,value){const units={all:['pieza relacionada','piezas relacionadas'],periodontal:['pieza con registro','piezas con registro'],manual:['pieza con valoración','piezas con valoración'],photo:['hallazgo fotográfico','hallazgos fotográficos'],radiograph:['estudio','estudios'],pending:['sugerencia por revisar','sugerencias por revisar']}[id]||['registro','registros'];return value+' '+(value===1?units[0]:units[1]);}
  function renderMapContext(ctx,filter,totals){
   if(ctx.mapContext)ctx.mapContext.hidden=filter==='periodontal';
   if(filter==='periodontal')return;
@@ -703,7 +715,7 @@
   const mapAside=n('aside','cw-map-aside cw-map-inspector');ctx.mapInspector=mapAside;ctx.mapSummary=n('strong','','Preparando el mapa');ctx.mapDetail=n('p','','Comprobando anotaciones clínicas y evidencia confirmada.');ctx.mapInspectorTitle=n('strong','cw-map-inspector-title','Selecciona una pieza');ctx.mapInspectorMeta=n('p','','El mapa conserva la selección mientras cambias de capa.');ctx.mapInspectorFacts=n('div','cw-map-inspector-facts');ctx.mapInspectorStatus=n('p','cw-help','Selecciona una pieza para registrar un hallazgo por cara.');ctx.mapInspectorRadiographs=n('section','cw-map-radiograph-context cw-map-inspector-radiograph');ctx.mapInspectorRadiographs.hidden=true;ctx.mapFindingEditorHost=n('section','cw-map-finding-editor');ctx.mapFindingEditorHost.setAttribute('aria-label','Registrar hallazgo dental');ctx.mapEdit=btn('Notas anteriores',()=>{if(valid(ctx)&&ctx.selectedTooth)window.SmylDentalProgress?.openTooth(ctx.tenant,ctx.patient,ctx.selectedTooth);});ctx.mapEdit.classList.add('cw-map-edit');ctx.mapFull=ctx.mapEdit;ctx.reviewText=n('p','cw-help');mapAside.append(n('span','cw-kicker','VISTA ACTUAL'),ctx.mapSummary,ctx.mapDetail,n('span','cw-kicker','PIEZA SELECCIONADA'),ctx.mapInspectorTitle,ctx.mapInspectorMeta,ctx.mapInspectorFacts,ctx.mapInspectorStatus,ctx.mapInspectorRadiographs,ctx.mapFindingEditorHost,ctx.mapEdit);ctx.mapFindingEditor=window.SmylDentalFindingEditor?.mount?.(ctx.mapFindingEditorHost,{onApply:candidate=>window.SmylDentalProgress?.addFinding?.(ctx.tenant,ctx.patient,candidate),onOpenSource:findingId=>window.SmylDentalProgress?.openFindingSource?.(ctx.tenant,ctx.patient,findingId)});mapLayout.append(mapStage,mapAside);clinicalMap.append(mapLayout);
   ctx.clinicalMap=clinicalMap;
   ctx.perioHost=n('div','cw-periodontal-host');mapAside.insertBefore(ctx.perioHost,ctx.mapFindingEditorHost);
-  ctx.perioLink=btn('Abrir periodontograma',()=>{if(valid(ctx))periodontalEditor(ctx)?.open('chart');});ctx.perioLink.hidden=true;ctx.evidencePart.body.append(ctx.perioLink);
+  ctx.perioSummary=n('section','cw-perio-summary');ctx.perioSummary.setAttribute('aria-label','Control periodontal');ctx.perioSummary.hidden=true;clinicalMap.append(ctx.perioSummary);
   ctx.mapContext=n('section','cw-map-context');ctx.mapContextClasses={copy:'cw-map-context-copy',metrics:'cw-map-context-metrics',chip:'cw-map-context-chip'};clinicalMap.append(ctx.mapContext);
   const mapLegend=n('div','cw-map-legend');ctx.mapLegend=mapLegend;[['manual','Clínica'],['periodontal','Con registro periodontal'],['photo','Fotografía confirmada'],['radiograph','Hallazgo radiográfico confirmado'],['pending','IA por revisar']].forEach(([tone,label])=>mapLegend.append(n('span','cw-map-key cw-map-key-'+tone,label)));clinicalMap.append(mapLegend);
   ctx.reviewHelp=n('p','cw-help','La IA sugiere; el dentista confirma. Revisa cada fuente y decide qué hallazgos pasan a la conclusión clínica.');ctx.reviewPart.body.append(ctx.reviewHelp);
@@ -773,7 +785,9 @@
   copy(ctx.photoHint,photoCount?photoCount+' fotografías clínicas originales disponibles.':'');
   renderEvidenceHistory(ctx,files,dental,entry);
   const rxUnresolved=Math.max(0,Number(dental?.rxUnresolved)||0),hasPhotoReview=!!dental?.hasReview||canonicalPhotoResolved>0,hasRadiographReview=(dental?.rxResolved||0)>0,hasRadiographActivity=(dental?.rxReviews||0)>0,hasManualReview=(dental?.teeth?.total||0)>0,hasProfessionalReview=hasPhotoReview||hasRadiographReview||hasManualReview,hasReviewActivity=hasProfessionalReview||hasRadiographActivity,photoProgressLoaded=!photoCount||!!photoStatus||dental?.photoLoaded===true,rxProgressLoaded=!(dental?.studies||0)||dental?.rxLoaded===true;
-  const findingsComplete=hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded;
+  // Fase 2: con una Atención abierta y evidencia ligada, el avance se mide sólo con esa evidencia; lo de otras fechas se informa pero no bloquea.
+  const encounterScope=window.SmylEvidenceCenterIntegration?.encounterScope?.(ctx.tenant,ctx.patient)||null,scopedReview=!!encounterScope&&encounterScope.reviewable>0;
+  const findingsComplete=scopedReview?hasProfessionalReview&&!encounterScope.pendingSuggestions&&!encounterScope.unreviewed&&!encounterScope.sameDayUnlinked&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded:hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded;
   let reviewLabel=photoCount?'Fotografías por revisar':'Odontograma pendiente',reviewCopy=photoCount?'Analiza las fotografías y confirma únicamente las observaciones que quieras incorporar al expediente.':'Abre el odontograma y registra únicamente hallazgos confirmados por el profesional.';
   if(!dental?.ready){reviewLabel='No disponible';reviewCopy='Espera a que cargue el mapa o revisa el aviso de conexión de este módulo.';}
   else if(dental.dirty){reviewLabel='Cambios sin guardar';reviewCopy='Guarda las observaciones del mapa antes de continuar.';}
@@ -786,6 +800,11 @@
   else if(dental.periodontalStatus&&!photoPending&&!rxPending){
    reviewLabel=dental.periodontalStatus==='closed'?'Periodoncia registrada':'Periodoncia en curso';
    reviewCopy=dental.periodontalStatus==='closed'?'Puedes consultar las mediciones y la nota del control periodontal.':'Continúa la exploración desde el odontograma.';
+  }
+  if(scopedReview&&dental?.ready&&!dental.dirty){
+   const left=encounterScope.unreviewed+encounterScope.sameDayUnlinked,other=encounterScope.otherPending;
+   reviewLabel=left?left+(left===1?' estudio por revisar':' estudios por revisar'):'Atención revisada';
+   reviewCopy=encounterScope.label+': '+encounterScope.reviewable+(encounterScope.reviewable===1?' estudio ligado':' estudios ligados')+(encounterScope.pendingSuggestions?' · '+encounterScope.pendingSuggestions+(encounterScope.pendingSuggestions===1?' sugerencia pendiente':' sugerencias pendientes'):'')+'.'+(encounterScope.sameDayUnlinked?' '+encounterScope.sameDayUnlinked+(encounterScope.sameDayUnlinked===1?' estudio de esta fecha está sin ligar ni revisar; también cuenta':' estudios de esta fecha están sin ligar ni revisar; también cuentan')+'.':'')+(other?' '+other+(other===1?' estudio de otras fechas sigue sin revisar; no bloquea':' estudios de otras fechas siguen sin revisar; no bloquean')+' esta evaluación.':'');
   }
   if(dental?.studies&&dental.rxLoaded)reviewCopy+=' Radiografías: '+dental.studies+' guardadas · '+dental.rxReviews+' revisadas · '+dental.rxConfirmed+' confirmadas · '+dental.rxPending+' pendientes.';
   else if(dental?.studies&&!dental.rxLoaded)reviewCopy+=' El avance de radiografías aún no pudo comprobarse.';

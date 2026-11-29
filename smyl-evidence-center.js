@@ -201,6 +201,18 @@
     return node;
   }
 
+  // Estado de carga de las fuentes: distingue «sin evidencia» de «no se pudo cargar».
+  function cleanSourceState(value) {
+    const failed = Array.isArray(value?.failed) ? value.failed.filter(label => typeof label === 'string' && label).slice(0, 6) : [];
+    return { loading: value?.loading === true, failed };
+  }
+
+  // Fecha civil de la clínica (no UTC): evita sugerir el día siguiente por la noche.
+  function clinicToday(timeZone) {
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: timeZone || 'America/Mexico_City' }); }
+    catch { const now = new Date(); return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); }
+  }
+
   function button(label, className, action) {
     const node = element('button', className, label);
     node.type = 'button';
@@ -342,11 +354,13 @@
       this.root = root;
       this.options = options || {};
       this.items = cleanItems(this.options.items);
+      this.sourceState = cleanSourceState(this.options.sourceState);
       this.clinicalCategories = Array.isArray(this.options.categories) ? this.options.categories : [];
       this.suggestedCategories = Array.isArray(this.options.suggestions) ? this.options.suggestions : [];
       this.filter = 'all';
       this.typeFilter = 'all';
       this.stateFilter = 'all';
+      this.scopeFilter = 'all';
       this.compare = { on: false, picked: [] };
       this.draft = { files: [] };
       this.returnFocus = null;
@@ -400,6 +414,7 @@
       return this.items.filter(item => {
         if (this.typeFilter !== 'all' && item.modality !== this.typeFilter) return false;
         if (this.stateFilter !== 'all' && item.status !== this.stateFilter) return false;
+        if (this.scopeFilter === 'encounter' && !this.inEncounter(item)) return false;
         if (this.filter === 'all') return true;
         if (this.filter === 'uncategorized') return !item.categoryIds.length;
         return item.categoryIds.includes(this.filter);
@@ -407,6 +422,10 @@
     }
 
     compareKey(item) { return `${item.id}\u001f${item.modality}`; }
+
+    // Atención abierta (Revisión profesional fase 2): la integración decide qué evidencia pertenece a la evaluación de hoy.
+    encounter() { try { return this.options.getEncounter?.() || null; } catch { return null; } }
+    inEncounter(item) { try { return !!this.encounter() && !!this.options.isInEncounter?.(item); } catch { return false; } }
 
     openCompare() {
       const chosen = this.compare.picked.map(key => this.items.find(item => this.compareKey(item) === key)).filter(Boolean);
@@ -473,6 +492,12 @@
         group('Filtrar por tipo de archivo', types, 'typeFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.modality === id).length),
         group('Filtrar por estado de revisión', states, 'stateFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.status === id).length)
       );
+      const encounter = this.encounter();
+      if (!encounter && this.scopeFilter !== 'all') this.scopeFilter = 'all';
+      if (encounter) {
+        this.facets.append(group('Filtrar por atención', [['all', 'Todo el historial'], ['encounter', encounter.label || 'Esta atención']], 'scopeFilter',
+          id => id === 'all' ? this.items.length : this.items.filter(item => this.inEncounter(item)).length));
+      }
       const photos = this.items.filter(item => item.modality === 'photograph');
       if (photos.length >= 2 && this.options.getThumbnail) {
         const toggle = button(this.compare.on ? 'Cancelar comparación' : 'Comparar fotos', 'sec-facet-compare', () => {
@@ -590,7 +615,27 @@
 
     renderList() {
       this.list.replaceChildren();
-      const visible = this.visibleItems();
+      const visible = this.visibleItems(), source = this.sourceState;
+      const retry = () => this.options.onRetry?.();
+      if (source.failed.length && this.items.length) {
+        const notice = element('section', 'sec-source-notice');
+        notice.setAttribute('role', 'status');
+        notice.append(element('p', '', `No se pudo cargar: ${source.failed.join(', ')}. Lo que ves puede estar incompleto; no se borró ningún archivo.`));
+        if (this.options.onRetry) notice.append(button('Reintentar', 'sec-secondary', retry));
+        this.list.append(notice);
+      }
+      if (!this.items.length && (source.failed.length || source.loading)) {
+        const empty = element('section', 'sec-empty');
+        empty.dataset.state = source.failed.length ? 'error' : 'loading';
+        if (source.failed.length) {
+          empty.append(icon('document'), element('h3', '', 'No pudimos cargar la evidencia'), element('p', '', `Falló: ${source.failed.join(', ')}. Revisa la conexión e inténtalo de nuevo; no se borró ningún archivo.`));
+          if (this.options.onRetry) empty.append(button('Reintentar', 'sec-primary sec-empty-primary', retry));
+        } else {
+          empty.append(icon('document'), element('h3', '', 'Cargando evidencia clínica'), element('p', '', 'Estamos consultando fotografías, radiografías y documentos del paciente.'));
+        }
+        this.list.append(empty);
+        return;
+      }
       if (!visible.length) {
         const empty = element('section', 'sec-empty');
         const selectedCategory = this.clinicalCategories.find(category => category.id === this.filter);
@@ -647,6 +692,12 @@
         const assigned = item.categoryIds.map(id => this.clinicalCategories.find(entry => entry.id === id)).filter(Boolean);
         if (assigned.length) assigned.forEach(entry => categoryRow.append(element('span', 'sec-study-category-chip', entry.name)));
         else categoryRow.append(element('span', 'sec-study-category-chip is-empty', 'Sin categoría'));
+        const linked = this.inEncounter(item);
+        if (linked) categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip', 'En esta atención'));
+        let pastEncounters = [];
+        try { pastEncounters = this.options.encounterHistory?.(item) || []; } catch { pastEncounters = []; }
+        pastEncounters.slice(0, 2).forEach(label => categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip is-past', label)));
+        if (pastEncounters.length > 2) categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip is-past', `+${pastEncounters.length - 2} atenciones`));
         copy.append(categoryRow);
         const reviewable = (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed';
         if (reviewable) {
@@ -691,6 +742,17 @@
           more.open = false;
           this.openAssignment(item);
         }));
+        const encounter = this.encounter();
+        if (encounter?.canChange && this.options.onEncounterToggle) {
+          moreMenu.append(button(linked ? 'Quitar de esta atención' : 'Ligar a esta atención', 'sec-study-menu-action', async event => {
+            const control = event?.currentTarget;
+            if (control) control.disabled = true;
+            more.open = false;
+            try { await this.options.onEncounterToggle(item, !linked); }
+            catch (error) { this.options.onEncounterError?.(error); }
+            finally { if (control) control.disabled = false; }
+          }));
+        }
         more.append(moreSummary, moreMenu);
         actions.append(primary, more);
         card.append(main, state, actions);
@@ -980,7 +1042,7 @@
       // 3 · Fecha, categoría y datos opcionales
       const details = element('section', 'sec-quick-details');
       const dateField = element('label', 'sec-field');
-      const dateInput = Object.assign(element('input'), { type: 'date', name: 'date', required: !isRadiograph, value: this.draft.date || (isRadiograph ? '' : new Date().toISOString().slice(0, 10)) });
+      const dateInput = Object.assign(element('input'), { type: 'date', name: 'date', required: !isRadiograph, value: this.draft.date || (isRadiograph ? '' : clinicToday(this.options.getTimeZone?.())) });
       dateInput.addEventListener('change', () => { this.draft.date = dateInput.value; });
       dateField.append(element('span', '', isRadiograph ? 'Fecha del estudio · opcional' : 'Fecha'), dateInput);
       details.append(dateField);
@@ -1122,9 +1184,15 @@
       }
     }
 
-    setItems(items) {
+    setItems(items, sourceState) {
       this.items = cleanItems(items);
+      if (sourceState !== undefined) this.sourceState = cleanSourceState(sourceState);
       this.render();
+    }
+
+    setSourceState(sourceState) {
+      this.sourceState = cleanSourceState(sourceState);
+      this.renderList();
     }
 
     setCategories(categories, suggestions) {

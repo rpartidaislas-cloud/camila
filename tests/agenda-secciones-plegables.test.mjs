@@ -25,7 +25,7 @@ test('las tarjetas publican su resumen: servicios, horario del equipo, mensajes 
   const schedule = read('smyl-schedule.js');
   assert.match(schedule, /card\.dataset\.summary=total\?\(total\+\(total===1\?' servicio':' servicios'\)\):'Sin servicios'/);
   assert.match(schedule, /' sin horario'/);
-  assert.match(read('smyl-reminders.js'), /card\.dataset\.summary = activeCount \+ ' de 4 activos'/);
+  assert.match(read('smyl-reminders.js'), /card\.dataset\.summary = activeCount \+ ' de 6 activos'/);
   assert.match(read('smyl-ai-scheduling.js'), /off: 'Apagada', suggest: 'Solo sugiere', request: 'Deja solicitudes', book: 'Agenda sola'/);
 });
 
@@ -40,7 +40,7 @@ test('Horario de tu equipo: una fila por profesional con una línea por sede, si
 test('web, móvil y PWA publican el acordeón', () => {
   const app = read('app.html'), worker = read('sw.js');
   assert.match(app, /<link rel="stylesheet" href="smyl-agenda-accordion\.css\?v=1">/);
-  assert.match(app, /<script defer src="smyl-reminders\.js\?v=9"><\/script>\s*<script defer src="smyl-agenda-accordion\.js\?v=1"><\/script>/);
+  assert.match(app, /<script defer src="smyl-reminders\.js\?v=11"><\/script>\s*<script defer src="smyl-agenda-accordion\.js\?v=1"><\/script>/);
   assert.ok(worker.includes("'/camila/smyl-agenda-accordion.js?v=1'") && worker.includes("'/camila/smyl-agenda-accordion.css?v=1'"));
   for (const f of ['smyl-agenda-accordion.js', 'smyl-agenda-accordion.css', 'smyl-schedule.js', 'smyl-reminders.js', 'smyl-ai-scheduling.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
 });

@@ -25,7 +25,7 @@ test('el fondo está optimizado y se publica en web y PWA', () => {
   assert.equal(readFileSync(darkAsset).compare(readFileSync(mobileDarkAsset)), 0);
 
   for (const file of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(file), /smyl-inbox\.css\?v=82/);
+    assert.match(read(file), /smyl-inbox\.css\?v=83/);
   }
 
   for (const file of ['sw.js', 'mobile/www/sw.js']) {
