@@ -37,11 +37,11 @@ test('la barra lateral se adapta al marcado real y respeta el colapsado', () => 
 test('se carga justo antes de la capa de marca, con Open Sans y precache; web, PWA y copia móvil sincronizadas', () => {
   const links = [...app.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]);
   // smyl-brand.css es la capa final (tokens y degradados del logo); datta-v4 va inmediatamente antes.
-  assert.equal(links.at(-1), 'smyl-brand.css?v=1');
+  assert.equal(links.at(-1), 'smyl-brand.css?v=2');
   assert.equal(links.at(-2), 'smyl-ui-datta-v4.css?v=2');
   assert.match(app, /family=Open\+Sans:wght@400;500;600;700/);
   assert.match(sw, /'\/camila\/smyl-ui-datta-v4\.css\?v=2'/);
-  assert.match(sw, /'\/camila\/smyl-brand\.css\?v=1'/);
+  assert.match(sw, /'\/camila\/smyl-brand\.css\?v=2'/);
   for (const f of ['smyl-ui-datta-v4.css', 'smyl-brand.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
 });
 
