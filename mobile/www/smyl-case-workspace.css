@@ -864,3 +864,6 @@
 .cw-visit-scope-select select{min-height:44px;padding:8px 10px;border:1px solid #cdd9d1;border-radius:10px;font:inherit;background:#fff;color:#12233f;max-width:100%}
 .cw-visit-scope-actions button{min-height:44px}
 @media(max-width:620px){.cw-visit-scope-actions{width:100%}.cw-visit-scope-actions>*{flex:1 1 100%}}
+
+.cw-impression-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:#f5faf6;border:1px solid #cdd9d1;color:#3d4a5c;font-size:14px}
+.cw-impression-note[hidden]{display:none}

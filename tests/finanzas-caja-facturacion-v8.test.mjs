@@ -297,7 +297,7 @@ test('ventanas de Caja: el corte en una tabla que cabe, «Entrada o salida» con
   assert.match(src, /<form><h2>Entrada o salida<\/h2><p>Dinero que entra o sale de la caja sin ser un cobro\. Caja de '\+esc\(actorName\(s\.opened_by\)\)\+'\.<\/p>/);
   assert.match(src, /form\.querySelector\('\[data-adjust-submit\]'\)\.textContent=form\.elements\.direction\.value==='in'\?'Registrar entrada':'Registrar salida';/);
   assert.match(src, /rpc\('smyl_post_cash_adjustment',\{p_id:crypto\.randomUUID\(\),p_idempotency_key:crypto\.randomUUID\(\),p_cash_session_id:s\.id,p_direction:f\.get\('direction'\),p_amount:Number\(f\.get\('amount'\)\),p_reason:f\.get\('reason'\)\}\)/);
-  assert.match(src, /<form><h2>Abrir mi caja<\/h2><p>Quedas como responsable de esta caja hasta hacer el corte\.<\/p>/);
+  assert.match(src, /<form class="finance-open-cash" novalidate><h2>Abrir mi caja<\/h2><p>Quedas como responsable de esta caja hasta hacer el corte\.<\/p>/);
   assert.doesNotMatch(src, /Movimiento de caja<\/h2>|Confirmar movimiento|Abrir sesión<\/button>/);
   // dialog() conectaba solo el PRIMER botón con data-close: en el corte y en el cobro ese era la «×», y «Cancelar» no hacía nada.
   assert.match(src, /d\.querySelectorAll\('\[data-close\]'\)\.forEach\(function\(c\)\{c\.onclick=function\(\)\{d\.close\(\);\};\}\);return d;\}/);

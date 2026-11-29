@@ -65,12 +65,13 @@
   const field=n('textarea','cw-impression-field');field.id='cw-impression-field';field.rows=6;field.maxLength=8000;field.setAttribute('aria-label','Impresión diagnóstica');field.placeholder='Hallazgos y valoración tras revisar al paciente.';
   field.addEventListener('input',()=>{const target=planField();if(!target||target.disabled)return;target.value=field.value;target.dispatchEvent(new Event('input',{bubbles:true}));});
   ctx.impressionDraft=btn('Preparar con hallazgos confirmados',()=>prepareImpression(ctx));
-  ctx.impressionDictate=btn('Dictar',()=>dictateImpression(ctx));
+  ctx.impressionVisit=btn('Preparar con lo de esta consulta',()=>prepareImpressionVisit(ctx));ctx.impressionVisit.hidden=true;
+  ctx.impressionDictate=btn('Dictar',()=>dictateImpression(ctx));ctx.impressionDictate.dataset.impressionAction='dictate';
   ctx.impressionSave=btn('Guardar impresión',()=>saveImpression(ctx));
   ctx.impressionStatus=n('span','cw-impression-status','');ctx.impressionStatus.setAttribute('role','status');
-  const actions=n('div','cw-impression-actions');actions.append(ctx.impressionDraft,ctx.impressionDictate,ctx.impressionSave,ctx.impressionStatus);
+  const actions=n('div','cw-impression-actions');actions.append(ctx.impressionVisit,ctx.impressionDraft,ctx.impressionDictate,ctx.impressionSave,ctx.impressionStatus);ctx.impressionVisitNote=n('p','cw-impression-note','');ctx.impressionVisitNote.setAttribute('role','status');ctx.impressionVisitNote.hidden=true;
   ctx.impressionPrivacy=n('p','cw-impression-privacy','Al dictar, el navegador procesa tu voz. SMYL no guarda el audio.');ctx.impressionPrivacy.hidden=true;
-  root.append(head,field,actions,ctx.impressionPrivacy);ctx.impressionRoot=root;ctx.impressionField=field;
+  root.append(head,field,actions,ctx.impressionVisitNote,ctx.impressionPrivacy);ctx.impressionRoot=root;ctx.impressionField=field;
   return root;
  }
  function renderImpression(ctx,snapshot,imp){
@@ -80,6 +81,8 @@
   if(document.activeElement!==field&&field.value!==imp.text)field.value=imp.text;
   const drafted=window.SmylDiagnosisImpression?.draft(snapshot)||'';ctx.impressionDrafted=drafted;
   ctx.impressionDraft.disabled=!imp.editable||!drafted;ctx.impressionDraft.title=drafted?'':'Todavía no hay hallazgos confirmados para armar el texto';
+  const visitScope=window.SmylEvidenceCenterIntegration?.encounterScope?.(ctx.tenant,ctx.patient)||null;ctx.impressionVisitOpenedAt=visitScope?.openedAt||'';
+  ctx.impressionVisit.hidden=!imp.editable||!ctx.impressionVisitOpenedAt||typeof window.SmylEncounters?.findingsSince!=='function';ctx.impressionVisit.disabled=!!ctx.impressionVisitBusy;
   ctx.impressionDictate.hidden=!imp.editable||!window.SmylDentalDictation?.supported?.();
   ctx.impressionSave.disabled=!imp.editable||!imp.dirty||imp.saving;copy(ctx.impressionSave,imp.saving?'Guardando…':'Guardar impresión');
   copy(ctx.impressionStatus,imp.saving?'Guardando…':imp.dirty?(imp.planApproved?'Sin guardar · al guardar, el plan aprobado vuelve a borrador':'Sin guardar'):imp.written?'Guardada con el plan':'Aún sin escribir');
@@ -90,6 +93,32 @@
   const current=field.value,next=I.merge(current,ctx.impressionDrafted);if(next===current)return;
   if(I.isWritten(current)&&!window.confirm('Ya escribiste una impresión. ¿Agregar al final los hallazgos confirmados? No se borra lo que escribiste.'))return;
   field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));mine.value=next;mine.focus({preventScroll:true});
+ }
+
+ // «Preparar con lo de esta consulta»: hallazgos registrados desde que se abrió la consulta (comparando versiones del odontograma).
+ // Es aproximado y de solo lectura; el texto es un borrador que se agrega al final y el profesional edita (mismo criterio que prepareImpression).
+ async function prepareImpressionVisit(ctx){
+  const field=planField(),mine=ctx.impressionField,I=window.SmylDiagnosisImpression,note=ctx.impressionVisitNote,openedAt=ctx.impressionVisitOpenedAt;
+  if(!field||field.disabled||!mine||!I||!note||!openedAt||ctx.impressionVisitBusy)return;
+  const say=(text)=>{note.textContent=text;note.hidden=!text;};
+  const opened=new Date(openedAt),since=Number.isFinite(opened.getTime())?opened.toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'';
+  ctx.impressionVisitBusy=true;ctx.impressionVisit.disabled=true;say('Buscando lo registrado en esta consulta…');
+  try{
+   // La consulta se abre con la primera nota, receta o consumo, y los hallazgos suelen marcarse antes: la ventana empieza al inicio del día de apertura.
+   const dayStart=Number.isFinite(opened.getTime())?new Date(opened.getFullYear(),opened.getMonth(),opened.getDate()).toISOString():openedAt;
+   const result=await window.SmylEncounters.findingsSince(ctx.patient,dayStart,null);
+   if(!valid(ctx))return;
+   const label=event=>window.SmylDentalModel?.findingLabel?.(event)||('Pieza '+event.tooth+' · '+(event.condition||''));
+   const drafted=I.draftVisit(result.events,{label,since});
+   if(!drafted){say('No se registraron hallazgos nuevos en el odontograma desde el inicio del día en que abriste esta consulta'+(since?' ('+since+')':'')+'. Puedes usar «Preparar con hallazgos confirmados» para armar el texto con todo el expediente.');return;}
+   const current=field.value,next=I.merge(current,drafted);
+   if(next===current){say('Esos hallazgos ya están en la impresión.');return;}
+   if(I.isWritten(current)&&!window.confirm('Ya escribiste una impresión. ¿Agregar al final lo registrado en esta consulta? No se borra lo que escribiste.'))return;
+   field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));mine.value=next;mine.focus({preventScroll:true});
+   say('Se agregó lo registrado desde el inicio del día en que abriste esta consulta'+(since?' ('+since+')':'')+'. Revisa y edita el texto: es un borrador.');
+  }catch(error){
+   say(/smyl_dental_findings_between|PGRST202|42883|schema cache|no disponibles/i.test(String(error&&error.message||''))?'Esta opción todavía no está disponible. Usa «Preparar con hallazgos confirmados».':'No pudimos consultar lo registrado en esta consulta. Intenta de nuevo o usa «Preparar con hallazgos confirmados».');
+  }finally{ctx.impressionVisitBusy=false;if(ctx.impressionVisit)ctx.impressionVisit.disabled=false;}
  }
  function focusImpression(ctx){
   showEvaluationTask(ctx,'findings',false);
