@@ -140,7 +140,7 @@
     try{
       await ensureAccess();if(!appointmentId||(!state.canRead&&!state.canConsume))return {state:'none',lines:[],cost:0,uncosted:0};
       var t=window.tenantId,lines=null,items=[];
-      try{var rows=await rpc('smyl_inventory_appointment_material_detail',{p_appointment_id:appointmentId})||[];lines=rows.map(function(r){return {item_id:r.item_id,quantity:r.quantity,unit_cost:r.unit_cost};});items=rows.map(function(r){return {id:r.item_id,name:r.item_name,unit:r.unit};});}
+      try{var rows=await rpc('smyl_inventory_appointment_material_detail',{p_appointment_id:appointmentId})||[];lines=rows.map(function(r){return {item_id:r.item_id,quantity:r.quantity,unit_cost:r.cost_hidden?0:r.unit_cost};});items=rows.map(function(r){return {id:r.item_id,name:r.item_name,unit:r.unit};});}
       catch(e){if(!missingRpc(e))throw e;}
       if(lines===null){
         var mv=await q(window.sb.from('smyl_inventory_movements').select('id').eq('tenant_id',t).eq('appointment_id',appointmentId).eq('movement_type','consumption'));
