@@ -1,3 +1,14 @@
+## 2026-11-29 — Claude Code — Flujo por visita: «Evaluación de la consulta del …» y botón «Evaluar» (solo interfaz)
+
+Continuación de «Consulta y Diagnóstico: se quitan los duplicados». Sin SQL ni cambios de servidor.
+- **Encabezado en el Diagnóstico** (`smyl-case-workspace.js?v=66`/`.css?v=46`): arriba del Diagnóstico dice qué visita se evalúa: «EVALUACIÓN DE ESTA VISITA · Consulta del 29 nov · N estudios ligados a esta consulta» (o «Aún no hay estudios ligados: se considera el archivo del paciente»), y sin consulta abierta «Sin consulta abierta · considera todo el archivo; la consulta se abre sola al registrar una nota, receta o consumo». Botón «Ir a la consulta de hoy».
+- **Selector «Ver otra consulta»**: lista las consultas anteriores con evidencia ligada (con su número de estudios). Al elegir una, la **tira de evidencia** muestra solo lo ligado a esa consulta, con el encabezado en modo «CONSULTA ANTERIOR · SOLO PARA CONSULTAR». **No cambia el avance**: el Diagnóstico sigue midiéndose con la consulta abierta (`encounterScope`), y el selector no escribe nada.
+- **Botón «Evaluar»** en «Consulta de hoy» (`smyl-patient-360.js?v=52`): pasa a Tratamiento y abre el Diagnóstico.
+- **Módulo nuevo** `smyl-visit-scope.js?v=1` (lógica pura + render sin innerHTML: `belongs`, `options`, `describe`, `render`). `smyl-evidence-center-integration.js?v=20` ahora guarda el estado de cada consulta del historial y expone `encounterOptions(tenant, patient)` y `stripItems(tenant, patient, {encounterId})`.
+- Caché `evaluacion-por-visita-v1`; `mobile/www` sincronizado. Verificado en Chromium: el render del módulo (hoy / consulta anterior / sin consulta / sin anteriores, 1100 y 390 px, selector y botón disparan sus callbacks) y el botón «Evaluar» sobre la página QA de Consulta (cambia a Tratamiento y llama `SmylCaseWorkspace.open('evaluation')`). `tests/smyl-visit-scope.test.mjs` (4). **No se montó el Diagnóstico real completo**: la conexión con la tira se verificó por pruebas de código; falta mirarla en la app.
+- **Límite conocido:** solo se pueden consultar consultas anteriores por su **evidencia ligada**; los hallazgos del odontograma y la impresión no están versionados por consulta (haría falta un cambio de datos). Pendiente: armar la impresión diagnóstica desde los hallazgos de la consulta abierta.
+- Se ajustó la prueba `smyl-evidence-list-strip-v1` (acepta el parámetro opcional de `stripItems`). `smyl-inbox-typography-browser` falla igual en `main`.
+
 ## 2026-11-29 — Claude Code — Consulta y Diagnóstico: se quitan los duplicados (solo interfaz)
 
 Pedido de Ricardo tras revisar que «Consulta» y «Diagnóstico» se pisan. **No se quitó Consulta** (es el registro firmado de cada visita y el tratamiento depende de ella); se quitaron los cuatro duplicados que había. Sin SQL ni cambios de servidor.

@@ -818,7 +818,7 @@
       (result?.history || []).forEach(link => {
         if (next && link.encounterId === next.id) return;
         const key = encounterLinkKey(link.type, link.id), list = history.get(key) || [];
-        if (!list.some(entry => entry.encounterId === link.encounterId)) list.push({ encounterId: link.encounterId, openedAt: link.openedAt });
+        if (!list.some(entry => entry.encounterId === link.encounterId)) list.push({ encounterId: link.encounterId, openedAt: link.openedAt, status: link.status || '' });
         history.set(key, list);
       });
     } catch {
@@ -867,6 +867,26 @@
       Promise.resolve(global.SmylEncounters?.setEvidence?.(plan.encounterId, type, id, true))
         .then(() => refreshEncounter(state))
         .catch(() => {});
+    });
+  }
+
+  // Pertenencia de un elemento a una consulta cualquiera (la abierta o una anterior): solo para ver, nunca para el avance (smyl-visit-scope.js).
+  function itemInEncounterId(state, item, encounterId) {
+    const V = global.SmylVisitScope;
+    if (!encounterId) return true;
+    if (!V) return state?.encounter && state.encounter.id === encounterId ? itemInEncounter(state, item) : false;
+    return V.belongs({
+      encounterId, openId: state?.encounter?.id || '', openLinks: state?.encounterLinks, history: state?.encounterHistory,
+      keys: encounterSources(item).map(([type, id]) => encounterLinkKey(type, id)),
+    });
+  }
+  function encounterOptions(state) {
+    const V = global.SmylVisitScope;
+    if (!current(state) || !V) return [];
+    return V.options({
+      open: state.encounter, history: state.encounterHistory,
+      label: openedAt => encounterLabel(openedAt).replace('Atención', 'Consulta'),
+      countOf: id => (state.stripSource || []).filter(item => itemInEncounterId(state, item, id)).length,
     });
   }
 
@@ -1117,11 +1137,18 @@
       return encounterScope(state);
     },
     /* Tira de evidencia del Diagnóstico: lista compacta y ya unificada, más reciente primero. */
-    stripItems(tenantValue, patientValue) {
+    encounterOptions(tenantValue, patientValue) {
+      const state = active;
+      if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '')) return [];
+      return encounterOptions(state);
+    },
+    stripItems(tenantValue, patientValue, options) {
       const state = active;
       if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '') || !Array.isArray(state.stripSource)) return null;
       const typeNames = { radiograph_2d: 'Radiografía', photograph: 'Fotografía', document: 'Documento' };
+      const onlyEncounter = options && options.encounterId ? String(options.encounterId) : '';
       return state.stripSource
+        .filter(item => !onlyEncounter || itemInEncounterId(state, item, onlyEncounter))
         .map(item => ({
           key: itemKey(item),
           modality: String(item.modality || ''),
