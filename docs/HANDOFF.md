@@ -1,3 +1,7 @@
+## 2026-11-29 — Claude Code — Cotización: simulación del paciente sin subir archivos
+
+En «Comparación de sonrisa» de la cotización aparece «Simulaciones de este paciente» (hasta 5 de `camila_casos` con `paciente_id` del paciente y simulación frontal). «Usar en la cotización» trae la foto original (`foto_frontal`) y la simulación (`simulacion_url`) y las pasa por el mismo `selectPhoto` de siempre (JPEG ≤1600 px, bucket privado `smyl-proposal-photos` al guardar), activa la comparación, vista frontal y la confirmación de «misma persona y vista» porque ambas salen del mismo caso. Solo imágenes `https` o data URL; si falla, se piden a mano. Solo lectura de `camila_casos` con RLS existente; sin SQL. Versiones `smyl-proposals.js?v=36`, `.css?v=24`, caché `cotizacion-simulacion-v1`. Playwright 1100/390 px con Supabase simulado; `tests/smyl-proposal-case-simulation.test.mjs`. **Pendiente de probar en la app real:** que las URLs de `simulacion_url` permitan `fetch` desde la app (CORS del almacenamiento).
+
 ## 2026-11-29 — Claude — Evidencia clínica, etapa 3: miniaturas, comparar fotos y cita relacionada
 
 - Solicitud de Ricardo: seguir con la etapa 3. Tras mapear el código (agente de solo lectura) se decidió **no migrar los almacenes**: hay 4 almacenes y 3 buckets con retención clínica, hashes sha256 verificados, auditoría e inmutabilidad; mover archivos o rutas los rompería. La unificación sigue siendo en el navegador (`smyl-evidence-center-integration.js`). Sin migraciones nuevas.
