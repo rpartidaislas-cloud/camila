@@ -1,3 +1,10 @@
+## 2026-11-29 — Claude — Matriz clínica de procedimientos (documento para el responsable clínico)
+
+- Nuevo documento `docs/MATRIZ_CLINICA_PROCEDIMIENTOS.html` (imprimible, horizontal; ábrelo en el navegador): niveles de requisito (siempre disponible / pertinente / guardar borrador / firmar / ayuda opcional), **lo que el sistema exige hoy para firmar** verificado en el código (`smyl_procedure_block_issue`, `smyl_note_procedure_guard`, `smyl_sign_clinical_note`, `smyl-procedure-safety.js`), matriz en blanco por procedimiento, 12 preguntas para el responsable clínico y 3 para el asesor sanitario.
+- **No contiene decisiones clínicas ni interpretación de normas.** Los textos de NOM-004-SSA3 y NOM-013-SSA2 no se pudieron consultar desde el entorno de desarrollo (`sidof.segob.gob.mx` y `dof.gob.mx` bloqueados); el documento no afirma cumplimiento de ningún numeral.
+- **Siguiente paso técnico (cuando se devuelva completa):** cargar la matriz como **configuración** (tabla de requisitos por clase de procedimiento, validada en el servidor y sin cambiar lo ya firmado) y mostrar en pantalla qué falta para firmar por procedimiento. Hoy rigen las reglas de la sección 3 del documento.
+- Observaciones que salieron al prepararla: el tipo por omisión solo distingue «cirugía» de «con anestesia» (limpieza, ortodoncia y blanqueamiento se proponen como «con anestesia»); hoy no se exige peso con anestesia, ni estudio previo, ni nada para guardar un borrador.
+
 ## 2026-12-10 — Claude — Límites de crecimiento del expediente dental (etapa A)
 
 - **Migración nueva, sin aplicar:** `20261210100000_smyl_dental_growth_limits.sql` reemplaza sólo `smyl_save_dental_record`: radiografías 20 → **60**, eventos de hallazgos 200 → **1000**, mensajes claros en español y validación de reemplazos en tiempo lineal (antes recorría la lista por cada evento). Todas las demás reglas iguales (originales inmutables, hallazgos sólo de alta, periodontograma cerrado, revisión, permisos, 500 KB).
