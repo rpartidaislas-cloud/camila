@@ -213,6 +213,50 @@
     if(meta.service_id&&!meta.treatment_id)row.append(n('small','proposal-item-fiscal','Servicio del catálogo'));
     row.append(b('Quitar concepto',function(){row.remove();changed();},'clinic-remove'));document.getElementById('proposal-items').append(row);
   }
+  // Simulaciones guardadas del paciente (camila_casos): se ofrecen aquí para no subir las dos fotos a mano.
+  function imageSource(value){
+    var v=String(value||'');
+    if(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v))return v;
+    if(/^[A-Za-z0-9+/=]{200,}$/.test(v))return 'data:image/jpeg;base64,'+v;
+    try{var u=new URL(v,window.location.origin);return u.protocol==='https:'?u.href:'';}catch(_){return '';}
+  }
+  async function fileFrom(value,name){
+    var src=imageSource(value);if(!src)throw new Error('no image');
+    var res=await fetch(src);if(!res.ok)throw new Error('image fetch');
+    var blob=await res.blob();return new File([blob],name,{type:/^image\/(jpeg|png|webp)$/.test(blob.type)?blob.type:'image/jpeg'});
+  }
+  async function useCase(entry){
+    var current=ctx;if(!current||current.busy)return;
+    feedback('Trayendo la simulación del paciente…');
+    try{
+      var full=await checked(sb.from('camila_casos').select('id,foto_frontal,simulacion_url').eq('id',entry.id).eq('tenant_id',current.tenant).eq('paciente_id',current.row.patient_id).single());
+      if(!full||!full.foto_frontal||!full.simulacion_url){feedback('Esa simulación no tiene la foto original o el resultado frontal. Sube las imágenes a mano.',true);return;}
+      var before=await fileFrom(full.foto_frontal,'original.jpg'),simulation=await fileFrom(full.simulacion_url,'simulacion.jpg');
+      if(ctx!==current)return;
+      await selectPhoto('before',before);await selectPhoto('simulation',simulation);
+      if(ctx!==current||!current.files.before||!current.files.simulation){feedback('No pudimos leer las imágenes. Sube las dos a mano.',true);return;}
+      document.getElementById('proposal-include-photos').checked=true;document.getElementById('proposal-view').value='frontal';document.getElementById('proposal-pair-check').checked=true;
+      var inputs=document.getElementById('proposal-photo-inputs');if(inputs)inputs.hidden=false;
+      var det=document.getElementById('proposal-photo-details');if(det)det.open=true;
+      changed();feedback('Simulación agregada a la cotización. Revisa la comparación y guarda.');
+    }catch(_){if(ctx===current)feedback('No pudimos traer la simulación. Sube las dos imágenes a mano.',true);}
+  }
+  async function loadCaseOptions(){
+    var current=ctx,host=document.getElementById('proposal-case-pick');if(!current||!host||!current.row.patient_id)return;
+    try{
+      var rows=await checked(sb.from('camila_casos').select('id,created_at,simulacion_url').eq('tenant_id',current.tenant).eq('paciente_id',current.row.patient_id).not('simulacion_url','is',null).order('created_at',{ascending:false}).limit(5));
+      if(ctx!==current||!rows||!rows.length)return;
+      host.replaceChildren();host.hidden=false;
+      var head=n('strong','','Simulaciones de este paciente');host.append(head,n('small','','Elige una para incluir la foto original y la simulación frontal, sin subir archivos.'));
+      var list=n('ul');rows.forEach(function(r){
+        var li=n('li'),when=r.created_at?new Date(r.created_at).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}):'Sin fecha';
+        var thumb=imageSource(r.simulacion_url);if(thumb&&thumb.indexOf('https:')===0){var img=n('img');img.src=thumb;img.alt='Simulación del '+when;img.loading='lazy';li.append(img);}
+        li.append(n('span','','Simulación del '+when),b('Usar en la cotización',function(){useCase(r);},'btn btn-secondary btn-sm'));list.append(li);
+      });
+      host.append(list);
+      var sum=document.querySelector('#proposal-photo-details > summary');if(sum&&sum.textContent.indexOf('simulación disponible')<0)sum.textContent+=' · simulación disponible';
+    }catch(_){}
+  }
   async function selectPhoto(kind,file){
     var current=ctx;if(!file||!current||current.busy)return;
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){feedback('Usa una foto JPG, PNG o WebP de hasta 8 MB.',true);return;}
@@ -696,7 +740,7 @@
     var discApply=b('Aplicar descuento',function(){applyDiscount(discInput.value);},'btn btn-secondary');discApply.id='proposal-discount-apply';
     discount.append(discLabel,n('div','proposal-discount-field'),discApply,n('small','','Se calcula sobre el precio de lista de cada concepto. También puedes cambiar el precio de uno en su fila.'));discount.querySelector('.proposal-discount-field').append(discInput,discPct);
     form.append(quotation,items,discount,extras);
-    var photo=n('details','clinic-secondary');photo.append(n('summary','','Comparación de sonrisa · opcional'));
+    var photo=n('details','clinic-secondary');photo.id='proposal-photo-details';photo.append(n('summary','','Comparación de sonrisa · opcional'));var casePick=n('div','proposal-case-pick');casePick.id='proposal-case-pick';casePick.hidden=true;photo.append(casePick);
     var include=n('label','clinic-confirm'),includeCheck=n('input');includeCheck.type='checkbox';includeCheck.id='proposal-include-photos';includeCheck.checked=!!doc.photos;include.append(includeCheck,document.createTextNode('Incluir foto original y simulación'));photo.append(include);
     var inputs=n('div');inputs.id='proposal-photo-inputs';
     inputs.append(notice('Carga las dos imágenes de este paciente. No se buscan casos por nombre ni se generan imágenes nuevas. Se guardarán de forma privada al guardar la propuesta.'));
@@ -759,7 +803,7 @@
       var scopeBranch=window.SmylBranchScope&&typeof SmylBranchScope.get==='function'?SmylBranchScope.get():null,mineBranch=scopeBranch&&scopeBranch!==SmylBranchScope.ALL&&branches.some(function(b){return b.id===scopeBranch;})?scopeBranch:'';
       // La cotización nace en el consultorio activo de la persona (los precios siguen a la sucursal); si no hay, la predeterminada.
       var initialBranch=row.branch_id||mineBranch||(branches.length>1?((branches.find(function(b){return b.is_default;})||{}).id||''):((branches[0]&&branches[0].id)||null));
-      ctx={branches:branches,branchPrices:branchPrices,branchId:initialBranch,row:row,tenant:tenant,plan:plan,access:access,historical:historical,files:{},photoPaths:row.document.photos,saved:JSON.stringify(row.document),dirty:!id,busy:false,events:[],eventsLoading:false,decision:null,decisionItems:[],decisionDraftOperation:null,decisionUnsupported:false,decisionFinal:false,stale:!historical&&(plan.status!=='reviewed'||row.plan_revision!==plan.revision)};if(!id&&ctx.branchId)repriceDocument(ctx.row.document,ctx.branchId);editor();
+      ctx={branches:branches,branchPrices:branchPrices,branchId:initialBranch,row:row,tenant:tenant,plan:plan,access:access,historical:historical,files:{},photoPaths:row.document.photos,saved:JSON.stringify(row.document),dirty:!id,busy:false,events:[],eventsLoading:false,decision:null,decisionItems:[],decisionDraftOperation:null,decisionUnsupported:false,decisionFinal:false,stale:!historical&&(plan.status!=='reviewed'||row.plan_revision!==plan.revision)};if(!id&&ctx.branchId)repriceDocument(ctx.row.document,ctx.branchId);editor();if(access.write&&!historical)loadCaseOptions();
     }catch(error){if(token===sequence)root.replaceChildren(notice(errorText(error),true),b(embed?'Volver al paciente':'Volver a Cotizaciones',backToList));}
   }
   function toQuoteSection(rows){
