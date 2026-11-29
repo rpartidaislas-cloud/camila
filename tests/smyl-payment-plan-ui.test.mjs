@@ -24,7 +24,7 @@ test('si la migración aún no se aplicó, la pantalla sigue funcionando sin el 
 });
 
 test('el módulo del plan carga antes que Cobros y caja y viaja en la PWA', () => {
-  assert.match(app, /smyl-payment-plan-model\.js\?v=1"><\/script>[\s\S]{0,200}<script defer src="smyl-finance\.js\?v=101"/);
+  assert.match(app, /smyl-payment-plan-model\.js\?v=1"><\/script>[\s\S]{0,200}<script defer src="smyl-finance\.js\?v=102"/);
   assert.match(sw, /smyl-payment-plan-model\.js\?v=1/);
   assert.match(sw, /plan-de-pagos-v1/);
 });
