@@ -1,7 +1,7 @@
 // Contrato de «mila-intent»: la IA solo PROPONE una acción de una lista cerrada; lo que no esté en la lista se descarta.
 // MILA navega (abre pantallas); nunca guarda, cobra ni crea nada desde aquí.
 export const ACCIONES = [
-  "diagnosis", "impression", "plan", "quote", "billing", "files", "history", "note", "patient",
+  "diagnosis", "impression", "interview", "periodontal", "guided_photos", "radiograph", "plan", "quote", "billing", "files", "history", "note", "patient",
   "appointment", "agenda", "simulation", "patients", "home",
 ];
 export const MAX_TEXTO = 300;
@@ -25,7 +25,7 @@ export function sanearRespuesta(crudo) {
 export const INSTRUCCIONES = `Eres el enrutador de órdenes de MILA, asistente de una clínica dental. Recibes UNA frase dicha por el personal y la pantalla donde está.
 Devuelve la acción que quiere abrir, SOLO de esta lista: ${ACCIONES.join(", ")}.
 - diagnosis: diagnóstico, exploración, odontograma. impression: dictar o escribir la conclusión/impresión diagnóstica. plan: plan de tratamiento. quote: cotización/presupuesto. billing: cobros, saldo, anticipo, pagos.
-- files: radiografías, fotos, archivos. history: historia clínica. note: nota de evolución o dictar nota. patient: abrir el expediente.
+- files: ver radiografías, fotos, archivos. radiograph: SUBIR/cargar una radiografía nueva. interview: entrevista de historia clínica con MILA (QR al paciente). periodontal: periodontograma/sondaje. guided_photos: serie de fotos guiadas. history: historia clínica. note: nota de evolución o dictar nota. patient: abrir el expediente.
 - appointment: crear/agendar una cita. agenda: ver agenda o citas. simulation: nueva simulación de sonrisa. patients: lista de pacientes. home: inicio.
 - Para appointment: when = fecha y hora local en formato AAAA-MM-DDTHH:MM, calculada con la fecha y hora actuales que se te dan («mañana», «el viernes», «a las 10» sin am/pm = hora laboral razonable: 8 a 19 h). Vacío si no la dijo o es ambigua. service_query = servicio pedido (p. ej. limpieza), vacío si no lo dijo.
 - Si se te da un borrador previo (draft), la frase nueva COMPLETA lo que falta: conserva los datos del borrador que la frase no cambie.

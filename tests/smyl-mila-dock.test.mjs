@@ -16,7 +16,7 @@ test('MILA entiende la orden y separa al paciente', () => {
   assert.equal(C.parse('ana').action, null);
   assert.deepEqual(C.parse('dictar nota de ana'), { action: 'note', query: 'ana' });
   assert.equal(C.parse('Cobros').action, 'billing');
-  assert.deepEqual(C.nextFor('diagnosis').map((a) => a.id), ['plan', 'files', 'note']);
+  assert.deepEqual(C.nextFor('diagnosis').map((a) => a.id), ['plan', 'radiograph', 'periodontal', 'note']);
 });
 
 test('cita por voz: elige con opciones reales y pregunta lo que falta', () => {
@@ -45,6 +45,16 @@ test('diagnóstico guiado: la conclusión se reconoce y el espacio de trabajo ex
   assert.equal(read('mobile/www/smyl-case-workspace.js'), ws);
 });
 
+test('MILA abre las herramientas que ya existían (entrevista, periodontograma, fotos guiadas, radiografías)', () => {
+  assert.deepEqual(C.parse('entrevista a Ana'), { action: 'interview', query: 'ana' });
+  assert.deepEqual(C.parse('abre el periodontograma de Luis'), { action: 'periodontal', query: 'luis' });
+  assert.equal(C.parse('fotos guiadas').action, 'guided_photos');
+  assert.equal(C.parse('subir radiografía de Rosa').action, 'radiograph');
+  assert.equal(C.parse('ver radiografías de Rosa').action, 'files');
+  const dock = read('smyl-mila-dock.js');
+  assert.match(dock, /SmylMilaInterview/); assert.match(dock, /openChairside\(tool/); assert.match(dock, /openRadiographIntake/);
+});
+
 test('palabra de activación: solo «Mila» al inicio de la frase', () => {
   assert.deepEqual(C.stripWake('Mila, abre diagnóstico'), { woke: true, rest: 'abre diagnóstico' });
   assert.deepEqual(C.stripWake('oye mila abreme la agenda'), { woke: true, rest: 'abreme la agenda' });
@@ -61,10 +71,20 @@ test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay ho
   assert.equal(C.matchPatients(L, 'zoila').length, 0);
 });
 
+test('MILA es solo para el celular y se maneja por voz, sin chat', () => {
+  const css = read('smyl-mila-dock.css'), dock = read('smyl-mila-dock.js');
+  assert.match(css, /@media \(min-width:721px\)\{\.mila-dock\{display:none\}\}/);
+  assert.match(dock, /function phone\(\)/);
+  assert.match(dock, /root\.hidden = !show/);
+  assert.match(dock, /recog\.interimResults = true/, 'muestra en vivo lo que va entendiendo');
+  assert.ok(!/mila-msg-user|Alt\+M/.test(dock + css), 'sin burbujas de chat ni atajo de teclado');
+  assert.ok(!/setWake|startWake/.test(dock), 'la escucha continua «Mila…» ya no existe');
+});
+
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=6', 'smyl-mila-dock.js?v=6', 'smyl-mila-dock.css?v=4']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=7', 'smyl-mila-dock.js?v=8', 'smyl-mila-dock.css?v=5']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');

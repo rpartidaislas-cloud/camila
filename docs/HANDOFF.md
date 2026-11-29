@@ -1,3 +1,42 @@
+## 2026-11-29 — Claude — Matriz clínica de procedimientos (documento para el responsable clínico)
+
+- Nuevo documento `docs/MATRIZ_CLINICA_PROCEDIMIENTOS.html` (imprimible, horizontal; ábrelo en el navegador): niveles de requisito (siempre disponible / pertinente / guardar borrador / firmar / ayuda opcional), **lo que el sistema exige hoy para firmar** verificado en el código (`smyl_procedure_block_issue`, `smyl_note_procedure_guard`, `smyl_sign_clinical_note`, `smyl-procedure-safety.js`), matriz en blanco por procedimiento, 12 preguntas para el responsable clínico y 3 para el asesor sanitario.
+- **No contiene decisiones clínicas ni interpretación de normas.** Los textos de NOM-004-SSA3 y NOM-013-SSA2 no se pudieron consultar desde el entorno de desarrollo (`sidof.segob.gob.mx` y `dof.gob.mx` bloqueados); el documento no afirma cumplimiento de ningún numeral.
+- **Siguiente paso técnico (cuando se devuelva completa):** cargar la matriz como **configuración** (tabla de requisitos por clase de procedimiento, validada en el servidor y sin cambiar lo ya firmado) y mostrar en pantalla qué falta para firmar por procedimiento. Hoy rigen las reglas de la sección 3 del documento.
+- Observaciones que salieron al prepararla: el tipo por omisión solo distingue «cirugía» de «con anestesia» (limpieza, ortodoncia y blanqueamiento se proponen como «con anestesia»); hoy no se exige peso con anestesia, ni estudio previo, ni nada para guardar un borrador.
+
+## 2026-12-10 — Claude — Límites de crecimiento del expediente dental (etapa A)
+
+- **Migración nueva, sin aplicar:** `20261210100000_smyl_dental_growth_limits.sql` reemplaza sólo `smyl_save_dental_record`: radiografías 20 → **60**, eventos de hallazgos 200 → **1000**, mensajes claros en español y validación de reemplazos en tiempo lineal (antes recorría la lista por cada evento). Todas las demás reglas iguales (originales inmutables, hallazgos sólo de alta, periodontograma cerrado, revisión, permisos, 500 KB).
+- **Cliente:** `smyl-dental-model.js` v5 expone `limits` y valida con ellos; `smyl-dental-record.js` v38 avisa al llegar al máximo (antes el botón de subir no hacía nada) y cuando quedan ≤5 espacios; integración v19 muestra el motivo «límite» en el archivo de evidencia.
+- **Orden:** aplicar la migración antes de publicar la interfaz.
+- Diseño de la etapa B (sacar radiografías y eventos del documento a tablas) en `docs/LIMITES_CRECIMIENTO_EXPEDIENTE.md`; no implementada.
+- Pruebas: `smyl-dental-growth-limits.test.mjs` (modelo + PostgreSQL real: 21 y 60 radiografías, 61 rechazada, originales inmutables, 1000 eventos encadenados, 1001 rechazado, id repetido, doble reemplazo, otra pieza, reemplazo inexistente, sólo de alta). `sw.js` `-limites-expediente-v1`; copias en `mobile/www/`.
+## 2026-11-29 — Claude Code — Lo aceptado pasa a la agenda: «Planear las citas del tratamiento»
+
+Desde «Iniciar tratamiento» (Cobros y caja) aparece un paso opcional **Planear las citas del tratamiento** (solo con permiso de agenda y si hay conceptos con servicio del catálogo). Abre un planificador con una cita por cada concepto aceptado y cargado.
+- **Módulo nuevo** `smyl-treatment-scheduler.js?v=1` + `.css?v=1` (independiente; no toca `smyl-schedule.js`): sucursal (la de la cotización por omisión), «empezar el», separación entre citas (mismo día si cabe, 3 días, semana, 2 semanas, mes; por omisión semana), y por concepto: dentista (solo quienes dan ese servicio en esa sucursal), fecha y hora editable. «Proponer horarios» pide a `smyl_schedule_free_slots` (horario del dentista, bloqueos, citas, sala) el **primer hueco libre** de cada concepto en orden; «Agendar N citas» crea cada una con `smyl_create_appointment` (`p_source:'accepted_proposal'`, nota «Parte del tratamiento: …»; el servidor vuelve a validar conflictos) y la liga a su concepto con `smyl_link_appointment_quote_item` para que Cobros no la cobre otra vez. **Nada se agenda sin que la persona confirme.**
+- Lo que falla (horario ocupado, fuera de horario) se queda en la lista con su motivo y se reintenta sin duplicar (mismo id de cita). Si la cita se crea pero no se pudo ligar, se avisa y se liga desde la ficha de la cita.
+- Conceptos sin servicio del catálogo o con servicio inactivo no se proponen; se listan para agendarlos desde la Agenda.
+- **Sin SQL ni cambios de servidor.** `smyl-finance.js?v=99` (paso + `treatmentConcepts`), caché `citas-del-tratamiento-v1`, `mobile/www` sincronizado.
+- Playwright 1100/390 px montando el módulo real con RPC simulados: propone 30 de nov y 7 de dic con separación de una semana, agenda, un horario ocupado queda pendiente con su motivo y el reintento lo agenda sin duplicar; solo se liga lo agendado. `tests/smyl-treatment-scheduler.test.mjs` (4); sin fallas nuevas frente a `main`. No probado en la app real.
+- **No incluye** (posibles siguientes): varias citas por concepto (hoy una; más se agendan desde la Agenda), proponer según la duración total del tratamiento, ni abrirlo también desde la cotización aceptada.
+
+## 2026-11-29 — Claude — Consulta · Fase E: política de confirmación de antecedentes por clínica (en el repo, sin aplicar)
+
+- **Problema:** «lo que propone una persona lo confirma otra» bloqueaba a quien trabaja solo, y la excepción de «dictado/IA» dependía de `origin`, un dato que declara el navegador (se podía etiquetar una propuesta como `ai` para saltarse la doble revisión).
+- **Migración `20261205190000_smyl_clinical_policy.sql`** (aditiva; se aplica a mano **después** de `20261205180000`):
+  - `smyl_clinical_policies` (una fila por clínica): `history_proposal_review` = **`self_confirm` (predeterminada)** o `double_review`. Sin fila se usa `self_confirm`.
+  - **`self_confirm`:** quien tiene `clinical.approve` + `clinical.write` puede confirmar su propia propuesta **solo con una acción explícita** (`p_acknowledge_self`); queda `self_confirmed = true`. **`double_review`:** nadie confirma lo propio; siempre otra persona.
+  - **No se amplía ningún permiso:** confirmar sigue exigiendo aprobación + escritura clínica + alcance sobre el paciente. Rechazar lo propio nunca pide confirmación.
+  - **El `origin` declarado (persona/dictado/IA) ya no decide nada**; se conserva para trazabilidad. Cambiar la etiqueta no evita la política (probado).
+  - `smyl_get_clinical_policy()` (clinical.read; devuelve `can_manage`) y `smyl_set_clinical_policy(...)` (**`settings.manage`**; auditada, con revisión, rechaza valores inválidos; repetir el mismo valor no suma revisión).
+  - `smyl_decide_history_proposal` pasa de 3 a 4 parámetros (`p_acknowledge_self` por omisión falso). Se **reemplaza** la de 3 para no dejar dos sobrecargas ambiguas; las llamadas con 3 argumentos siguen funcionando.
+- **Cambio de comportamiento a tener presente:** por omisión **ahora sí se puede confirmar lo propio** (con confirmación explícita). Antes, una propuesta hecha como «persona» exigía otra persona. Quien quiera la regla estricta la activa con «Exigir siempre a otra persona».
+- **Cliente** (`smyl-encounter-panel.js` v7 / CSS v5): en Historia clínica → «Cambios propuestos a los antecedentes» se muestra la **regla de la clínica** (y, con permiso de ajustes, el botón para cambiarla). Confirmar lo propio pide un aviso explícito; con doble revisión se muestra «Necesita a otra persona». El origen se rotula **«origen declarado»**. Sin la migración aplicada no se manda el parámetro nuevo (la función anterior no lo conoce).
+- Pruebas: `tests/smyl-clinical-policy-pglite.test.mjs` (6, PGlite: auto-confirmación explícita y registrada, lo de otra persona sin acción extra, sin aprobación/escritura nadie confirma, el origen declarado no salta la política, política cambiable solo con `settings.manage` y validada, sin sobrecargas) + una de cliente; Chromium con datos sintéticos (aviso, llamada con `p_acknowledge_self`, cambio de política y botón bloqueado). Sentinela en `scripts/migration-sentinels.mjs`; `sw.js` `-politica-clinica-v1`.
+- **Decisión de producto abierta:** si la regla predeterminada debe ser `self_confirm` (la elegida) o `double_review`.
+
 ## 2026-11-29 — Claude — Consulta · Fase C: el borrador de un procedimiento se puede guardar a medias y retomar (en el repo, sin aplicar)
 
 - **Problema:** para guardar un procedimiento había que dejar todo completo (la pantalla lo exigía y el servidor validaba el bloque desde el alta) y el bloque de un borrador era de solo lectura (fase 0). No se podía guardar a medias ni retomar.
@@ -41,6 +80,13 @@ Apagado por omisión; se enciende por clínica en Agenda → Mensajes automátic
 - **UI** `smyl-reminders.js?v=11`: sección, fila del resumen («de 6 activos»). Caché `recordatorio-parcialidades-v1`; `mobile/www` sincronizado.
 - **Pruebas:** `tests/smyl-plan-payment-reminders.test.mjs` (8, ejecuta el archivo único con LANA falsa) y `…-ui.test.mjs` (3); sin fallas nuevas frente a `main`.
 - **Orden de despliegue:** 1) SQL del plan de pagos y del seguimiento de cotizaciones si faltan, 2) este SQL, 3) desplegar `appointment-reminders`, 4) recargar la app y encender la sección. **No probado con LANA/Meta reales**; depende de que `plan_pagos_proximo_v1` esté aprobada (Utilidad).
+## 2026-11-29 — Claude — Revisión profesional · Fase 3: evidencia ligada visible en cada Atención
+
+- **Migración nueva, sin aplicar:** `20261206120000_smyl_encounter_evidence_summary.sql` (sólo lectura; requiere `20261206110000`). `smyl_encounter_evidence_summary(p_encounter_id)` devuelve tipo, nombre, fecha y disponibilidad de cada fuente ligada; mismo acceso que `smyl_encounter_overview`.
+- **Radiografía → cita** no lleva columna nueva: se deriva radiografía → vínculo → Atención → cita (los archivos de `smyl_radiograph_sources` son inmutables).
+- **Interfaz:** `smyl-encounter-panel.js` v6 agrega lo ligado al bloque Evidencia (no consulta si el bloque está restringido; una fuente ausente dice «no disponible»). `smyl-encounters.js` v3 trae los vínculos de todas las atenciones del paciente; integración v18 y centro v18/CSS v14 muestran «Atención del …» (con año si no es el actual) en cada estudio de atenciones anteriores.
+- Pruebas: PGlite (resumen con las tres fuentes, fuente ausente, sin permiso), contrato y bloques del panel; Chromium 1440/820/390/320 con una atención cerrada sintética. Suite completa sin fallas nuevas (la de tipografía del chat a 390 px falla intermitente también en `main`). `sw.js` `-atencion-resumen-v1`.
+- **Ojo (no es de esta sesión):** `main` ya tiene dos migraciones con la versión `20261206100000` (`smyl_plan_template_lifecycle` y `smyl_quote_auto_followup`); la prueba de versiones únicas falla en `main` por eso.
 
 ## 2026-11-29 — Claude — Consulta · Fase A: pestaña reordenada alrededor de «hoy» (solo cliente)
 
@@ -13518,6 +13564,20 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - `smyl-mila-dock.js` / `smyl-mila-core.js` v6: «abre diagnóstico» ahora responde con el estado («Contexto: por confirmar · Revisión profesional: odontograma pendiente · conclusión: sin escribir») y botones «Ir a …» y «Dictar conclusión». Nueva acción `impression` («dictar conclusión / impresión»); la escucha «Mila» se pausa 45 s mientras se dicta para no chocar con el reconocimiento del dictado.
 - `mila-intent-core.mjs`: `impression` entra en la lista cerrada. **`supabase functions deploy mila-intent`** (sin esto las reglas locales ya la entienden, solo la IA no la propondría).
 - Correcciones del orbe: si un cajón modal del expediente (Cobros) quedaba abierto al navegar, dejaba **toda la página inerte** y el orbe inutilizable; MILA ahora lo cierra antes de navegar, y solo sigue a un diálogo realmente visible. Sin migraciones.
+
+## 2026-11-29 · Claude · MILA: el orbe abre las herramientas de MILA que ya existían (**redesplegar `mila-intent`**)
+
+- `smyl-mila-core.js`/`smyl-mila-dock.js` v7 (sufijo SW `-herramientas-v1`, copias en `mobile/www/`). Acciones nuevas: «entrevista (de historia clínica)» → `SmylMilaInterview.open({mode:'history'})` (QR y consentimiento del paciente siguen igual); «periodontograma» y «fotos guiadas» → `SmylCaseWorkspace.openChairside`; «subir radiografía» → `SmylCaseWorkspace.openRadiographIntake` («ver radiografías» sigue siendo la pestaña de archivos). El orbe solo las abre: cada herramienta conserva sus permisos, consentimiento y revisión.
+- `mila-intent-core.mjs`: `interview`, `periodontal`, `guided_photos`, `radiograph` entran a la lista cerrada → **`supabase functions deploy mila-intent`** (las reglas locales ya las entienden sin eso).
+- Corrección: `smyl-mila-interview.js` repinta su diálogo con `innerHTML` y se llevaba al orbe dentro; el orbe ahora se recoloca solo mientras el diálogo siga abierto (y si el diálogo se quita del documento).
+
+## 2026-11-29 · Claude · MILA rediseñada: orbe solo para celular, tipo Siri (sin chat)
+
+- Pedido del usuario: nada de chat; un orbe solo para el celular. `smyl-mila-dock.js` v8 / `.css` v5 (sufijo SW `-orbe-celular-v1`, copias en `mobile/www/`).
+- **Solo ≤720 px** (en pantallas grandes el orbe no existe). Tocar el orbe abre una hoja inferior y **escucha de inmediato**; muestra en vivo lo que va entendiendo, ejecuta, responde **en voz alta** (activa por defecto; 🔊/🔇 la silencia) y **se cierra sola a los 8 s**. Si MILA necesita un dato (paciente, día, servicio, sucursal, profesional) lo pregunta y **vuelve a escuchar sola**. La cita y cualquier confirmación siguen siendo con un toque y la hoja no se cierra mientras espera. El orbe grande cambia según el estado: escuchando (ondas), pensando (giro), hablando (pulso). Botón ⌨ para escribir si no se puede hablar; si el dispositivo no tiene reconocimiento de voz, abre directo en modo escribir con atajos.
+- Se **quitó** el panel de chat con burbujas, el atajo Alt+M y la escucha continua «Mila…» (batería y privacidad; `stripWake` queda en el core sin uso). Las acciones, la IA (`mila-intent`), la cita con confirmación, el diagnóstico guiado y el rescate ante diálogos modales no cambian.
+- **Pendiente de verificar en dispositivo real:** el WebView de la app Capacitor/Android normalmente NO trae `SpeechRecognition`; ahí MILA cae al modo escribir. Para voz nativa haría falta un plugin de Capacitor (p. ej. speech-recognition) en `mobile/` — es infraestructura móvil, no se tocó.
+- Prueba: `tests/qa/mila-dock-smoke.cjs` reescrita (viewport celular, voz simulada), `tests/smyl-mila-dock.test.mjs`.
 ## 2026-11-22 — Claude Code — Publicado en producción: cumplimiento fase 2 y recetas
 - Aplicadas y registradas en `schema_migrations`: `20261126100000` a `20261126160000` (retención, firma v2, consentimiento informado, cédula de especialidad, antecedentes/signos vitales, contexto del aviso, perfiles públicos) y, con autorización del dueño, `20261125130000_smyl_prescriptions.sql` (módulo de recetas de la otra sesión, PR #262).
 - El candado de retención (`smyl_patient_last_clinical_activity`, plpgsql) incluye las recetas porque su tabla ya existe.
