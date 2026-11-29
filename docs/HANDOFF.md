@@ -1,3 +1,11 @@
+## 2026-12-10 — Claude — Límites de crecimiento del expediente dental (etapa A)
+
+- **Migración nueva, sin aplicar:** `20261210100000_smyl_dental_growth_limits.sql` reemplaza sólo `smyl_save_dental_record`: radiografías 20 → **60**, eventos de hallazgos 200 → **1000**, mensajes claros en español y validación de reemplazos en tiempo lineal (antes recorría la lista por cada evento). Todas las demás reglas iguales (originales inmutables, hallazgos sólo de alta, periodontograma cerrado, revisión, permisos, 500 KB).
+- **Cliente:** `smyl-dental-model.js` v5 expone `limits` y valida con ellos; `smyl-dental-record.js` v38 avisa al llegar al máximo (antes el botón de subir no hacía nada) y cuando quedan ≤5 espacios; integración v19 muestra el motivo «límite» en el archivo de evidencia.
+- **Orden:** aplicar la migración antes de publicar la interfaz.
+- Diseño de la etapa B (sacar radiografías y eventos del documento a tablas) en `docs/LIMITES_CRECIMIENTO_EXPEDIENTE.md`; no implementada.
+- Pruebas: `smyl-dental-growth-limits.test.mjs` (modelo + PostgreSQL real: 21 y 60 radiografías, 61 rechazada, originales inmutables, 1000 eventos encadenados, 1001 rechazado, id repetido, doble reemplazo, otra pieza, reemplazo inexistente, sólo de alta). `sw.js` `-limites-expediente-v1`; copias en `mobile/www/`.
+
 ## 2026-11-29 — Claude — Consulta · Fase C: el borrador de un procedimiento se puede guardar a medias y retomar (en el repo, sin aplicar)
 
 - **Problema:** para guardar un procedimiento había que dejar todo completo (la pantalla lo exigía y el servidor validaba el bloque desde el alta) y el bloque de un borrador era de solo lectura (fase 0). No se podía guardar a medias ni retomar.

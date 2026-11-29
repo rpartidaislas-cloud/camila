@@ -1082,7 +1082,7 @@
       if (!current(active) || !active.pendingRadiographIntake || event.detail?.tenant !== active.tenant || event.detail?.patient !== active.patient) return;
       active.pendingRadiographCategory = null;
       finishRadiographIntake(active);
-      announce(active, event.detail?.reason === 'duplicate' ? 'Esta radiografía ya estaba registrada; no se creó otra copia.' : 'La radiografía no se agregó. Revisa el archivo y vuelve a intentarlo.', 'attention');
+      announce(active, event.detail?.reason === 'duplicate' ? 'Esta radiografía ya estaba registrada; no se creó otra copia.' : event.detail?.reason === 'limit' ? 'El expediente llegó al máximo de radiografías; no se agregó la imagen. Avisa a soporte para ampliar el archivo.' : 'La radiografía no se agregó. Revisa el archivo y vuelve a intentarlo.', 'attention');
     });
     ['smyl:patient-file-created', 'smyl:clinical-photo-indexed', 'smyl:clinical-photo-analysis', 'smyl:clinical-photo-decision', 'smyl:clinical-photo-manual-finding'].forEach(name => addEventListener(name, () => {
       if (current(active)) refreshPhotos(active, true);

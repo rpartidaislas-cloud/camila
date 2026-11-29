@@ -4,6 +4,8 @@
   const upper=[18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28];
   const lower=[48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38];
   const teeth=[...upper,...lower].map(String), types=['panoramic','periapical','bitewing','other'];
+  // Mismos topes que smyl_save_dental_record (20261210100000). Las radiografías originales no se quitan del expediente.
+  const limits=Object.freeze({studies:60,events:1000});
   const surfaces=['whole','M','D','V','L','O','I'];
   const conditions=[
     {code:'caries',label:'Caries',tone:'condition'},
@@ -131,11 +133,11 @@
   }
   function validate(doc,tenant,patient){
     const text=(v,max)=>typeof v==='string'&&v.length<=max;
-    if(!uuid(tenant)||!uuid(patient)||!doc||doc.schema!==1||!doc.teeth||typeof doc.teeth!=='object'||Array.isArray(doc.teeth)||!Array.isArray(doc.studies)||doc.studies.length>20)return false;
+    if(!uuid(tenant)||!uuid(patient)||!doc||doc.schema!==1||!doc.teeth||typeof doc.teeth!=='object'||Array.isArray(doc.teeth)||!Array.isArray(doc.studies)||doc.studies.length>limits.studies)return false;
     if(doc.periodontogram!==undefined&&!validPeriodontalExam(doc.periodontogram))return false;
     for(const [tooth,n] of Object.entries(doc.teeth))if(!teeth.includes(tooth)||!n||!text(n.observation,2000)||!text(n.action,2000)||!['pending','following','done'].includes(n.status))return false;
     if(doc.findings!==undefined){
-      if(!exact(doc.findings,['schema','events'])||doc.findings.schema!==2||!Array.isArray(doc.findings.events)||doc.findings.events.length>200)return false;
+      if(!exact(doc.findings,['schema','events'])||doc.findings.schema!==2||!Array.isArray(doc.findings.events)||doc.findings.events.length>limits.events)return false;
       const findingIds=new Set(),findingById=new Map(),supersededIds=new Set();
       for(const event of doc.findings.events){
         if(!validFinding(event,findingIds))return false;
@@ -164,5 +166,5 @@
     if(!valid)throw new Error('El contenido no corresponde a una imagen JPG o PNG.');
     const sha256=await hash(data);return {path:`${tenant}/${patient}/${id}/${sha256}.${file.type.split('/')[1]}`,sha256,bytes:file.size,mime:file.type};
   }
-  return {upper,lower,teeth,types,surfaces,conditions,uuid,empty,periodontalSites,createPeriodontalExam,validPeriodontalExam,ensureFindings,surfaceAllowed,surfaceLabel,conditionLabel,conditionCodeFromText,createFinding,activeFindings,findingsForTooth,findingLabel,findingTone,validate,hash,asset};
+  return {limits,upper,lower,teeth,types,surfaces,conditions,uuid,empty,periodontalSites,createPeriodontalExam,validPeriodontalExam,ensureFindings,surfaceAllowed,surfaceLabel,conditionLabel,conditionCodeFromText,createFinding,activeFindings,findingsForTooth,findingLabel,findingTone,validate,hash,asset};
 });

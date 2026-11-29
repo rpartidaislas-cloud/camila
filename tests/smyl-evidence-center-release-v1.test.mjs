@@ -21,7 +21,7 @@ test('la aplicación carga el contrato antes del centro y la integración despu�
   const categories = app.indexOf('smyl-evidence-categories.js?v=1');
   const center = app.indexOf('smyl-evidence-center.js?v=18');
   const workspace = app.indexOf('smyl-case-workspace.js?v=64');
-  const integration = app.indexOf('smyl-evidence-center-integration.js?v=18');
+  const integration = app.indexOf('smyl-evidence-center-integration.js?v=19');
   assert.ok(model > -1 && model < evidenceWorkspace && evidenceWorkspace < center);
   assert.ok(model < categories && categories < center);
   assert.ok(center < workspace && workspace < integration);
@@ -37,7 +37,7 @@ test('el service worker precarga todos los recursos del centro clínico', () => 
   assert.match(serviceWorker, /smyl-evidence-workspace\.css\?v=1/);
   assert.match(serviceWorker, /smyl-evidence-center\.js\?v=18/);
   assert.match(serviceWorker, /smyl-evidence-center\.css\?v=14/);
-  assert.match(serviceWorker, /smyl-evidence-center-integration\.js\?v=18/);
+  assert.match(serviceWorker, /smyl-evidence-center-integration\.js\?v=19/);
   assert.match(serviceWorker, /smyl-case-workspace\.js\?v=64/);
   assert.match(serviceWorker, /smyl-evidence-center-integration\.css\?v=7/);
 });
