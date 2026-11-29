@@ -277,6 +277,7 @@
     document.getElementById('clinic-review-confirm').checked = false;
     if (current.aiDraft) clearAIDraft('La información cambió. Genera otro borrador si quieres volver a usar la IA.');
     planTotals();
+    paintMissingTeeth();
     renderSuggestions();
     status();
   }
@@ -307,9 +308,23 @@
     var mode = snap && snap.pricing_mode, scope = snap && snap.scope_type;
     return mode === 'per_tooth' || mode === 'per_surface' || scope === 'tooth' || scope === 'teeth' || scope === 'surface';
   }
+  // Aviso: servicios cuyo precio depende de las piezas y aún no tienen ninguna (p. ej. tras aplicar un plan tipo).
+  function paintMissingTeeth() {
+    var box = document.getElementById('clinic-missing-teeth'); if (!box) return;
+    var pending = Array.prototype.filter.call(document.querySelectorAll('.clinic-treatment'), function (row) {
+      var snap = row.dataset.serviceSnapshot ? JSON.parse(row.dataset.serviceSnapshot) : null;
+      return needsTeeth(snap) && !JSON.parse(row.dataset.teeth || '[]').length;
+    });
+    box.hidden = !pending.length;
+    var text = box.querySelector('[data-missing-text]'), go = box.querySelector('button');
+    if (!pending.length) { text.textContent = ''; return; }
+    text.textContent = pending.length === 1 ? 'Falta elegir las piezas de 1 servicio.' : 'Faltan piezas en ' + pending.length + ' servicios.';
+    go.onclick = function () { var row = pending[0]; row.scrollIntoView({ block: 'center', behavior: 'smooth' }); editTreatmentTargets(row); };
+  }
   function treatmentSummary(row) {
     var teeth = JSON.parse(row.dataset.teeth || '[]'), surfaces = JSON.parse(row.dataset.surfaces || '[]');
     var snap = row.dataset.serviceSnapshot ? JSON.parse(row.dataset.serviceSnapshot) : null;
+    setTimeout(paintMissingTeeth, 0);
     var summary = row.querySelector('.clinic-treatment-target-summary'), chip = row.querySelector('.clinic-teeth-chip');
     summary.textContent = teeth.length
       ? 'Piezas ' + teeth.join(' · ') + (surfaces.length ? ' · ' + surfaces.join('') : '')
@@ -777,6 +792,8 @@
     var plan = el('div', 'clinic-section-heading');
     plan.append(el('h3', '', 'Propuesta de tratamiento'), el('p', '', 'Agrega servicios del catálogo: traen su precio y fase. Marca las piezas con un toque.'));
     var suggestions = el('section', 'clinic-suggest'); suggestions.id = 'clinic-suggestions'; suggestions.hidden = true; suggestions.setAttribute('aria-label', 'Servicios sugeridos por los hallazgos');
+    var missing = el('div', 'clinic-notice clinic-missing-teeth'); missing.id = 'clinic-missing-teeth'; missing.hidden = true; missing.setAttribute('role', 'status');
+    missing.append(el('span', '', ''), button('Elegir piezas', function () {}, 'btn btn-secondary')); missing.firstChild.dataset.missingText = '';
     var list = el('div'); list.id = 'clinic-treatments';
     var add = button('+ Indicación sin cobro', function () { var row = addTreatment(); changed(); if (row) row.querySelector('[data-field="name"]').focus(); }); add.id = 'clinic-add';
     add.classList.add('clinic-add-free');
@@ -785,7 +802,7 @@
     var saveTpl = button('💾 Guardar como plan tipo', saveAsTemplate, 'btn btn-secondary clinic-save-template'); saveTpl.id = 'clinic-save-template'; saveTpl.disabled = !ctxCanWrite();
     var addRow = el('div', 'clinic-add-row'); addRow.append(addService, addTpl, add, saveTpl);
     var totals = el('section', 'clinic-plan-total'); totals.id = 'clinic-plan-total'; totals.hidden = true; totals.setAttribute('aria-live', 'polite');
-    form.append(plan, suggestions, list, addRow, totals);
+    form.append(plan, suggestions, missing, list, addRow, totals);
     // 2) Valoración plegada: una línea de resumen y se abre al tocarla (abierta si todavía falta la valoración).
     var assessmentBox = el('details', 'clinic-valoracion'); assessmentBox.id = 'clinic-valoracion';
     var assessmentSummary = el('summary'); assessmentSummary.append(el('b', '', 'Valoración y motivo'), el('span', 'clinic-valoracion-line', ''));

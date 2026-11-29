@@ -1,3 +1,7 @@
+## 2026-11-29 — Claude Code — Plan: aviso «Faltan piezas en N servicios»
+
+Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista indica cuántos servicios cobrados por pieza o superficie siguen sin piezas («Faltan piezas en 3 servicios» / «Falta elegir las piezas de 1 servicio») con un botón «Elegir piezas» que lleva al primero y abre el selector. Se actualiza solo y desaparece cuando todos tienen piezas. Reutiliza `needsTeeth`. Solo `smyl-clinic.js?v=38` / `smyl-clinic.css?v=21`, caché `piezas-pendientes-v1`; sin SQL. Verificado en Playwright (1100 y 390 px) con Supabase simulado; `tests/smyl-clinic-missing-teeth.test.mjs`.
+
 ## 2026-11-29 — Claude — Evidencia clínica, etapa 2: lista con filtros y tira en el Diagnóstico
 
 - Solicitud de Ricardo: seguir con la etapa 2 de la simplificación de evidencia (lista unificada con filtros y tira de evidencia dentro del Diagnóstico). Sin migraciones ni cambios de base de datos: solo lee lo que la integración ya junta.
