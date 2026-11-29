@@ -328,6 +328,7 @@
         if (st.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: st.execution.id, p_note_id: noteId, p_appointment_id: st.appointmentId, p_professional_id: professional, p_informed_consent_id: st.consentId, p_document: doc });
         else saved = await rpc('smyl_create_clinical_note', { p_id: noteId, p_patient_id: st.patient, p_appointment_id: st.appointmentId, p_professional_id: professional, p_note_type: 'procedure', p_document: doc });
         st.saved = true;
+        if (o.encounterId && window.SmylEncounters) { try { window.SmylEncounters.link(noteId, o.encounterId); } catch (_) { /* la atención nunca bloquea el guardado */ } }
         success(dialog, st, proc);
         window.dispatchEvent(new CustomEvent('smyl:clinical-note-created', { detail: { tenant: st.tenant, patient: st.patient, noteId: noteId, procedureExecutionId: st.execution && st.execution.id } }));
         window.dispatchEvent(new CustomEvent('smyl:procedure-execution-updated', { detail: { tenant: st.tenant, patient: st.patient, treatmentId: st.execution && st.execution.treatment_id } }));
