@@ -851,3 +851,16 @@
 @media (max-width:820px){.cw-evidence-strip-item,.cw-evidence-strip-add{min-height:48px}}
 .cw-evidence-strip-tile[data-loaded=true]{padding:0;overflow:hidden;background:#e9edf6}
 .cw-evidence-strip-tile[data-loaded=true] img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Diagnóstico: qué visita se está evaluando */
+.cw-visit-scope{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;margin:0 0 14px;padding:14px 16px;border:1px solid #cdd9d1;border-radius:14px;background:#f5faf6}
+.cw-visit-scope[data-mode="none"]{background:#f8f9fc;border-color:#dce2dd}
+.cw-visit-scope[data-mode="past"]{background:#fff6e8;border-color:#e0a55a}
+.cw-visit-scope-copy{display:grid;gap:2px;min-width:0;flex:1 1 280px}
+.cw-visit-scope-copy strong{font-size:17px}
+.cw-visit-scope-copy p{margin:0;color:#4a5568;font-size:14px}
+.cw-visit-scope-actions{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.cw-visit-scope-select{display:grid;gap:4px;font-size:13px;font-weight:600;color:#3d4a5c}
+.cw-visit-scope-select select{min-height:44px;padding:8px 10px;border:1px solid #cdd9d1;border-radius:10px;font:inherit;background:#fff;color:#12233f;max-width:100%}
+.cw-visit-scope-actions button{min-height:44px}
+@media(max-width:620px){.cw-visit-scope-actions{width:100%}.cw-visit-scope-actions>*{flex:1 1 100%}}

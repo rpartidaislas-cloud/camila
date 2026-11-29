@@ -16,7 +16,7 @@ const code = [
   line('esc'), line('money'), line('date'), line('name'), line('actorName'), line('plural'), line('dayOf'), line('whenLabel'), line('relDay'), line('signed'),
   line('refundOnSession'), pick(/function cashFlow\(s\)\{[\s\S]*?return out;\}/), line('cashExpected'), block('cashMoves'),
   line('atClock'), line('clock'), line('moveWhen'), line('openedLabel'), line('dayLabel'), line('shiftSpan'),
-  line('ledgerRow'), block('cashLedger'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), block('cutRow'), block('teamRow'), block('turnBlock'),
+  line('ledgerRow'), block('cashLedger'), pick(/var METHOD_NAMES=[^\n]*\n/), line('onlinePaymentIds'), line('closePeriodPayments'), block('closeMethodExpected'), block('turnMethods'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), block('cutParts'), block('cutBody'), block('cutRow'), block('teamRow'), block('turnBlock'),
   line('receiptConcept'), block('paymentFacts'), block('fiscalReceiptItem'), line('pacConnected'), line('st_armed'),
   pick(/var INVOICE_FILTERS=[^\n]*\n/), line('invoiceBucket'), line('invoiceIsReal'), 'var chatLinks={};', line('waLink'), line('rowMenu'), block('invoiceLine'), block('pendingLine'), block('fiscalStatusStrip'),
 ].join('\n');
@@ -92,7 +92,7 @@ test('los movimientos del turno suman lo mismo que el desglose y van del más re
 
 test('mi turno: quién, desde cuándo, los dos botones una sola vez, el desglose y cada movimiento', () => {
   const state = clinic(), f = build(state), html = f.turnBlock(state.sessions[0], true), plain = text(html);
-  assert.match(plain, /^Abierta Mi caja · Principal La abriste hoy a las 8:02 a\.m\. Entrada o salida Hacer corte Fondo inicial/);
+  assert.match(plain, /^Abierta Mi caja · Principal La abriste hoy a las 8:02 a\.m\. Entrada o salida Hacer corte Efectivo esperado en caja \$1,830\.70 Cobrado en este turno Efectivo \$1,300\.50 Tarjetas \$900\.00 Tarjetas, transferencias y cheques no entran al efectivo de la caja: se concilian al hacer el corte\. Fondo inicial/);
   assert.match(plain, /Efectivo que debe haber \$1,830\.70 Movimientos del turno 6 movimientos/);
   assert.equal((html.match(/>Entrada o salida</g) || []).length, 1); assert.equal((html.match(/>Hacer corte</g) || []).length, 1);
   assert.match(html, /<button type="button" class="btn btn-secondary" id="finance-adjust" data-adjust="s1">Entrada o salida<\/button><button type="button" class="btn btn-secondary" id="finance-close-cash" data-close-cash="s1">Hacer corte<\/button>/);
@@ -136,20 +136,22 @@ test('cortes anteriores: cuánto debía haber, cuánto se contó y la diferencia
   const state = clinic(), f = build(state), short = f.cutRow(state.sessions[2]), plain = text(short);
   assert.equal(text(f.cutTag(0)), 'Sin diferencia'); assert.equal(text(f.cutTag(-2000)), 'Faltaron $20.00'); assert.equal(text(f.cutTag(5050)), 'Sobraron $50.50');
   assert.match(f.cutTag(0), /data-tone="ok"/); assert.match(f.cutTag(-1), /data-tone="danger"/); assert.match(f.cutTag(1), /data-tone="warn"/);
-  assert.match(short, /^<details class="finance-fold" data-cut="k1"><summary><b>Ayer · Ana Torres<\/b><span class="finance-tag" data-tone="danger">Faltaron \$20\.00<\/span><small>Debía haber \$500\.00 · Se contó \$480\.00<\/small><\/summary>/);
+  assert.match(short, /^<details class="finance-cutline" data-cut="k1"><summary><span class="cut-cell cut-when" data-label="Fecha"><b>Ayer<\/b><small>8:00 a\.m\. a 6:00 p\.m\.<\/small><\/span><span class="cut-cell cut-who" data-label="Responsable"><b>Ana Torres<\/b><\/span>/);
+  assert.match(short, /<span class="cut-cell cut-num" data-label="Debía haber">\$500\.00<\/span><span class="cut-cell cut-num" data-label="Se contó">\$480\.00<\/span><span class="cut-cell cut-status" data-label="Resultado"><span class="finance-tag" data-tone="danger">Faltaron \$20\.00<\/span><\/span>/);
+  assert.match(short, /data-print-cut="k1">Imprimir o guardar en PDF<\/button>/);
   assert.match(plain, /Cierre de turno 8:00 a\.m\. a 6:00 p\.m\. Fondo inicial \$500\.00 Cobros en efectivo \$0\.00 Entradas \$0\.00 Salidas \$0\.00 Debía haber \$500\.00 Se contó \$480\.00 Diferencia −\$20\.00/);
   assert.match(plain, /Otras formas de pago\. Tarjetas: debía haber \$1,200\.00 y se reportó \$1,150\.00 \(faltaron \$50\.00\) Motivo\. Error de captura Notas\. Se dio cambio de más\. Se avisó\./);
   // Quien cerró, si no fue quien la abrió. Con notas libres, se muestran tal cual. Si los movimientos cargados no explican el total, no se inventa un desglose.
   const other = f.cutRow(state.sessions[3]), otherPlain = text(other);
-  assert.match(other, /<b>[^<]+ · Luis Pérez<\/b><span class="finance-tag" data-tone="ok">Sin diferencia<\/span>/);
+  assert.match(other, /<b>Luis Pérez<\/b><small>lo cerró Ana Torres<\/small>/); assert.match(other, /data-tone="ok">Sin diferencia<\/span>/);
   assert.match(otherPlain, /Turno 8:00 a\.m\. a 6:00 p\.m\. · lo cerró Ana Torres Fondo inicial \$300\.00 Debía haber \$2,450\.00 Se contó \$2,450\.00 Diferencia \$0\.00 Notas\. Todo en orden, sin novedades\./);
   assert.doesNotMatch(otherPlain, /Cobros en efectivo/);
   // El efectivo cuadró pero las tarjetas no: la fila lo avisa en lugar de decir «Sin diferencia».
   const cards = f.cutRow({ ...state.sessions[3], id: 'k3', close_notes: audit([2450, 2450]) });
   assert.match(cards, /<span class="finance-tag" data-tone="warn">Diferencia en tarjetas<\/span>/);
   // Sobrante con signo; con más de una sucursal, la fila dice cuál.
-  assert.match(text(f.cutRow({ ...state.sessions[3], id: 'k4', counted_cash: 2500.5, variance: 50.5, close_notes: '' })), /Sobraron \$50\.50 .* Diferencia \+\$50\.50$/);
-  state.branches.push({ id: 'b2', name: 'Norte' }); assert.match(f.cutRow(state.sessions[2]), /<small>Principal · Debía haber/);
+  assert.match(text(f.cutRow({ ...state.sessions[3], id: 'k4', counted_cash: 2500.5, variance: 50.5, close_notes: '' })), /Sobraron \$50\.50 .* Diferencia \+\$50\.50 Imprimir o guardar en PDF$/);
+  state.branches.push({ id: 'b2', name: 'Norte' }); assert.match(f.cutRow(state.sessions[2]), /data-label="Sucursal">Principal<\/span>/);
 });
 
 test('la caja de otra persona se ve con su desglose; solo quien supervisa puede hacerle el corte', () => {
@@ -261,8 +263,10 @@ test('Caja y Facturación: una tarjeta, sin encabezado repetido y cada cosa una 
   assert.match(src, /<section data-finance-panel="cash" id="finance-panel-cash" role="tabpanel" aria-labelledby="finance-tab-cash" hidden><article class="finance-card finance-list-card finance-cash-card"><div id="finance-cash"><\/div><\/article><\/section>/);
   assert.match(src, /<section data-finance-panel="fiscal" id="finance-panel-fiscal" role="tabpanel" aria-labelledby="finance-tab-fiscal" hidden><article class="finance-card finance-list-card finance-fiscal-card"><div id="finance-fiscal"><\/div><\/article><\/section>/);
   const cash = src.slice(src.indexOf('  function renderCash(){'), src.indexOf('  function fiscalReceiptItem('));
-  assert.match(cash, /<div class="finance-cash-grid"><div class="finance-cash-main">'\+main\+'<\/div><aside class="finance-cash-side" aria-label="Otras cajas y cortes anteriores">'\+team\+history\+'<\/aside><\/div>/);
-  for (const copy of ['No tienes caja abierta', 'Ábrela para recibir efectivo. Quedas como responsable hasta el corte.', 'Tu rol puede consultar la caja, pero no abrirla ni operarla.', '>Abrir mi caja</button>', '<h2>Cajas abiertas del equipo</h2>', '<h2>Cortes anteriores</h2>', 'data-more-cuts>Ver todos los cortes</button>', 'Los pagos con tarjeta o transferencia no entran a la caja: se revisan al hacer el corte.']) assert.ok(cash.includes(copy), copy);
+  assert.match(cash, /<div class="finance-cash-grid"'\+\(team\?'':' data-solo'\)\+'><div class="finance-cash-main">'\+main\+'<\/div>'\+\(team\?'<aside class="finance-cash-side" aria-label="Cajas abiertas del equipo">'\+team\+'<\/aside>':''\)\+'<\/div>'\+history\+'<p class="finance-list-foot">/);
+  for (const copy of ['<h2>Cajas abiertas del equipo</h2>', '<h2>Cortes anteriores</h2>', 'data-more-cuts>Ver todos los cortes</button>', 'Todo cobro se registra dentro de una caja abierta. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte.']) assert.ok(cash.includes(copy), copy);
+  for (const copy of ['Tu caja está cerrada', 'Ábrela para empezar a cobrar', 'Tu rol puede consultar la caja, pero no abrirla ni operarla.', '>Abrir caja</button>', '<h3>Cobrado hoy</h3>', '<h3>Última caja</h3>', 'Abrir caja para cobrar', "p_opening_cash"]) assert.ok(src.includes(copy), copy);
+  assert.match(cash, /closedPanel\(\)/);
   assert.doesNotMatch(src, /Mi caja abierta|CONTROL POR RESPONSABLE|Revisar corte|¿Cómo funciona la caja\?|finance-cash-help|finance-team-cash|class="finance-session"/);
   const fiscal = src.slice(src.indexOf('  function renderFiscal(){'), src.indexOf('  // ── Configuración de facturación'));
   assert.match(fiscal, /host\.innerHTML=fiscalStatusStrip\(\)\+'<div class="finance-list-tools"><div class="finance-chips" role="group" aria-label="Estado de las facturas">'\+INVOICE_FILTERS\.map\(/);
@@ -347,8 +351,8 @@ test('los estilos del paso 3: mismas filas y etiquetas, acomodo por espacio y ve
 
 test('versiones publicadas y copias de la app móvil al día', () => {
   const app = read('app.html'), sw = read('sw.js');
-  assert.match(app, /smyl-finance\.css\?v=6\d/); assert.match(app, /smyl-finance\.js\?v=9\d/);
-  assert.match(sw, /smyl-finance\.js\?v=9\d/); assert.match(sw, /smyl-finance\.css\?v=6\d/); assert.match(sw, /finanzas-caja-facturacion-v9/);
+  assert.match(app, /smyl-finance\.css\?v=6\d/); assert.match(app, /smyl-finance\.js\?v=(?:9\d|\d{3})/);
+  assert.match(sw, /smyl-finance\.js\?v=(?:9\d|\d{3})/); assert.match(sw, /smyl-finance\.css\?v=6\d/); assert.match(sw, /finanzas-caja-facturacion-v9/);
   for (const file of ['smyl-finance.js', 'smyl-finance.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), file);
 });
 

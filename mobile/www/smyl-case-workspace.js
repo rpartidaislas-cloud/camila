@@ -61,7 +61,7 @@
  function buildImpression(ctx){
   const root=n('section','cw-impression');root.setAttribute('aria-labelledby','cw-impression-title');
   const head=n('header','cw-impression-head'),titles=n('div',''),title=n('strong','','Tu conclusión clínica');title.id='cw-impression-title';
-  titles.append(n('span','cw-kicker','IMPRESIÓN DIAGNÓSTICA'),title,n('p','','Escríbela aquí o prepárala con lo que ya confirmaste. Es la misma «Valoración del profesional» del plan: no hay que escribirla dos veces.'));head.append(titles);
+  titles.append(n('span','cw-kicker','IMPRESIÓN DIAGNÓSTICA'),title,n('p','','Es la conclusión de este caso, no la nota de la visita: la nota de cada consulta se escribe y se firma en Consulta. Escríbela aquí o prepárala con lo que ya confirmaste. Es la misma «Valoración del profesional» del plan: no hay que escribirla dos veces.'));head.append(titles);
   const field=n('textarea','cw-impression-field');field.id='cw-impression-field';field.rows=6;field.maxLength=8000;field.setAttribute('aria-label','Impresión diagnóstica');field.placeholder='Hallazgos y valoración tras revisar al paciente.';
   field.addEventListener('input',()=>{const target=planField();if(!target||target.disabled)return;target.value=field.value;target.dispatchEvent(new Event('input',{bubbles:true}));});
   ctx.impressionDraft=btn('Preparar con hallazgos confirmados',()=>prepareImpression(ctx));
@@ -316,9 +316,22 @@
   strip.append(row);if(items.length>12)strip.append(n('p','cw-evidence-strip-more','Mostrando los 12 más recientes. El archivo completo está en la pestaña Consulta.'));
   return strip;
  }
+
+ // «Evaluación de la consulta del …»: dice qué visita se está evaluando y deja mirar la evidencia de otra consulta (smyl-visit-scope.js).
+ // El selector solo filtra la tira de evidencia para consultar; el avance del Diagnóstico sigue midiéndose con la consulta abierta.
+ function renderVisitScope(ctx){
+  const host=ctx.visitScope,V=window.SmylVisitScope;if(!host||!V)return;
+  const api=window.SmylEvidenceCenterIntegration,scope=api?.encounterScope?.(ctx.tenant,ctx.patient)||null,options=api?.encounterOptions?.(ctx.tenant,ctx.patient)||[];
+  if(ctx.visitView&&!options.some(o=>o.id===ctx.visitView))ctx.visitView='';
+  const fingerprint=JSON.stringify({scope:scope&&[scope.encounterId,scope.label,scope.linked],options:options.map(o=>[o.id,o.count,o.open]),view:ctx.visitView||''});
+  if(ctx.visitScopeFingerprint===fingerprint)return;ctx.visitScopeFingerprint=fingerprint;
+  V.render(host,{scope:scope&&{label:scope.label.replace('Atención','Consulta'),linked:scope.linked},options,view:ctx.visitView||'',
+   onView:id=>{ctx.visitView=id;ctx.visitScopeFingerprint='';ctx.evidenceFingerprint='';refresh();},
+   onToday:window.SmylPatient360?.open?()=>window.SmylPatient360.open('visits'):null});
+ }
  function renderEvidenceHistory(ctx,files,dental,entry){
   if(!ctx.evidenceTimeline)return;
-  const strip=window.SmylEvidenceCenterIntegration?.stripItems?.(ctx.tenant,ctx.patient)||null;
+  const strip=window.SmylEvidenceCenterIntegration?.stripItems?.(ctx.tenant,ctx.patient,{encounterId:ctx.visitView||''})||null;
   const views=entry?.row?.document?.views||[],studyItems=dental?.studyItems||[],photoState={loaded:dental?.photoLoaded,reviewed:dental?.hasReview,pending:dental?.pending||0,workflowPending:dental?.workflowPending||0,confirmed:dental?.confirmed||0,rejected:dental?.rejected||0},fingerprint=JSON.stringify({files,studyItems,photoState,views:views.length,caseId:entry?.row?.id||'',strip});
   if(ctx.evidenceFingerprint===fingerprint)return;ctx.evidenceFingerprint=fingerprint;ctx.evidenceTimeline.replaceChildren();
   const aiPending=(dental?.pending||0)+(dental?.workflowPending||0)+(dental?.rxPending||0),aiConfirmed=(dental?.confirmed||0)+(dental?.rxConfirmed||0),compatible=views.length+studyItems.length,assistant=n('aside','cw-evidence-assistant');assistant.dataset.state=aiPending?'pending':aiConfirmed?'done':'neutral';
@@ -698,7 +711,7 @@
   const chapters=window.SmylTreatments?.attach?.(ctx);if(chapters)progress.before(chapters);
   const findingsBox=window.SmylTreatments?.attachFindings?.(ctx);
   const routeBar=n('div','cw-route-bar');routeBar.setAttribute('aria-hidden','true');ctx.routeFill=n('span','');routeBar.append(ctx.routeFill);ctx.overview.before(routeBar);
-  const evaluationFlow=n('section','cw-evaluation-flow');ctx.evaluationFlow=evaluationFlow;ctx.evaluationMobileProgress=n('p','cw-evaluation-mobile-progress','Paso 1 de 2 · Contexto');ctx.evaluationTaskList=n('ol','cw-evaluation-tasks');ctx.evaluationTaskList.setAttribute('role','tablist');ctx.evaluationTaskList.setAttribute('aria-label','Tareas de la evaluación');ctx.evaluationPanels=n('div','cw-evaluation-panels');ctx.evaluationTasks={};evaluationFlow.append(ctx.evaluationMobileProgress,ctx.evaluationTaskList,ctx.evaluationPanels);evaluation.body.append(evaluationFlow);
+  const evaluationFlow=n('section','cw-evaluation-flow');ctx.evaluationFlow=evaluationFlow;ctx.evaluationMobileProgress=n('p','cw-evaluation-mobile-progress','Paso 1 de 2 · Contexto');ctx.evaluationTaskList=n('ol','cw-evaluation-tasks');ctx.evaluationTaskList.setAttribute('role','tablist');ctx.evaluationTaskList.setAttribute('aria-label','Tareas de la evaluación');ctx.evaluationPanels=n('div','cw-evaluation-panels');ctx.evaluationTasks={};evaluationFlow.append(ctx.evaluationMobileProgress,ctx.evaluationTaskList,ctx.evaluationPanels);ctx.visitScope=n('section','cw-visit-scope');ctx.visitScope.setAttribute('aria-label','Consulta que se está evaluando');evaluation.body.append(ctx.visitScope,evaluationFlow);
   ctx.contextPart=evaluationTask(ctx,'context','01','Contexto','Historia y alertas');
   ctx.reviewPart=evaluationTask(ctx,'findings','02','Revisión profesional','Hallazgos e impresión');ctx.reviewSection=ctx.reviewPart.root;if(findingsBox)ctx.reviewPart.body.prepend(findingsBox);
   ctx.contextCopy=n('p','cw-evaluation-intro','Confirma la seguridad clínica antes de revisar imágenes.');ctx.contextPart.body.append(ctx.contextCopy);mountContext(ctx,patient);
@@ -787,6 +800,7 @@
   const rxUnresolved=Math.max(0,Number(dental?.rxUnresolved)||0),hasPhotoReview=!!dental?.hasReview||canonicalPhotoResolved>0,hasRadiographReview=(dental?.rxResolved||0)>0,hasRadiographActivity=(dental?.rxReviews||0)>0,hasManualReview=(dental?.teeth?.total||0)>0,hasProfessionalReview=hasPhotoReview||hasRadiographReview||hasManualReview,hasReviewActivity=hasProfessionalReview||hasRadiographActivity,photoProgressLoaded=!photoCount||!!photoStatus||dental?.photoLoaded===true,rxProgressLoaded=!(dental?.studies||0)||dental?.rxLoaded===true;
   // Fase 2: con una Atención abierta y evidencia ligada, el avance se mide sólo con esa evidencia; lo de otras fechas se informa pero no bloquea.
   const encounterScope=window.SmylEvidenceCenterIntegration?.encounterScope?.(ctx.tenant,ctx.patient)||null,scopedReview=!!encounterScope&&encounterScope.reviewable>0;
+  renderVisitScope(ctx);
   const findingsComplete=scopedReview?hasProfessionalReview&&!encounterScope.pendingSuggestions&&!encounterScope.unreviewed&&!encounterScope.sameDayUnlinked&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded:hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded;
   let reviewLabel=photoCount?'Fotografías por revisar':'Odontograma pendiente',reviewCopy=photoCount?'Analiza las fotografías y confirma únicamente las observaciones que quieras incorporar al expediente.':'Abre el odontograma y registra únicamente hallazgos confirmados por el profesional.';
   if(!dental?.ready){reviewLabel='No disponible';reviewCopy='Espera a que cargue el mapa o revisa el aviso de conexión de este módulo.';}

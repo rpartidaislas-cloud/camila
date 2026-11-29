@@ -28,11 +28,11 @@ test('los filtros usan los mismos tres estados de revisión en todos lados', () 
 });
 
 test('el Diagnóstico muestra una tira con todo el archivo unificado y abre cada elemento', () => {
-  assert.match(integration, /stripItems\(tenantValue, patientValue\)/);
+  assert.match(integration, /stripItems\(tenantValue, patientValue(?:, options)?\)/);
   assert.match(integration, /openStripItem\(tenantValue, patientValue, key\)/);
   assert.match(integration, /state\.stripSource = items/);
   assert.match(workspace, /function renderEvidenceStrip\(ctx,items\)/);
-  assert.match(workspace, /SmylEvidenceCenterIntegration\?\.stripItems\?\.\(ctx\.tenant,ctx\.patient\)/);
+  assert.match(workspace, /SmylEvidenceCenterIntegration\?\.stripItems\?\.\(ctx\.tenant,ctx\.patient(?:,\{encounterId:ctx\.visitView\|\|''\})?\)/);
   assert.match(workspace, /SmylEvidenceCenterIntegration\?\.openStripItem\?\.\(ctx\.tenant,ctx\.patient,item\.key\)/);
   assert.match(workspace, /\+ Agregar/);
   assert.match(workspace, /strip\}\);/, 'la huella de render debe incluir la tira para refrescarla');
@@ -49,6 +49,6 @@ test('web y móvil publican los mismos archivos con versiones nuevas', () => {
   for (const f of ['smyl-evidence-center.js', 'smyl-evidence-center.css', 'smyl-evidence-center-integration.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js']) {
     assert.equal(read(f), read(`mobile/www/${f}`), `${f} debe ser idéntico en mobile/www`);
   }
-  assert.match(read('app.html'), /smyl-case-workspace\.js\?v=64/);
+  assert.match(read('app.html'), /smyl-case-workspace\.js\?v=66/);
   assert.match(read('sw.js'), /evidencia-lista-filtros-tira-diagnostico-v1/);
 });

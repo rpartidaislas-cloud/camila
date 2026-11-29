@@ -320,7 +320,7 @@ test('Finanzas abre en Por cobrar y conserva la cuenta detallada con sus filtros
 
 test('Cobros paso 2: la ayuda de caja cabe en una línea al pie y los botones usan el estilo de la app', () => {
   assert.doesNotMatch(js, /<h2>Reglas de caja<\/h2>|finance-cash-help|¿Cómo funciona la caja\?/);
-  assert.match(js, /<p class="finance-list-foot">Los pagos con tarjeta o transferencia no entran a la caja: se revisan al hacer el corte\.<\/p>/);
+  assert.match(js, /<p class="finance-list-foot">Todo cobro se registra dentro de una caja abierta\. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte\.<\/p>/);
   assert.match(js, /<button type="button" class="btn btn-secondary"'\+\(first\?' id="finance-adjust"':''\)\+' data-adjust="'\+s\.id\+'">Entrada o salida<\/button>/);
   assert.match(js, /class="btn btn-secondary" data-supervise-cash=/);
   assert.match(css, /#p-caja \.finance-segment\{display:inline-flex;padding:3px;/);
