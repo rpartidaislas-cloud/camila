@@ -19,20 +19,28 @@
     clinic: 'Nombre de la clínica',
     text: 'Texto fijo',
     proposal_title: 'Título de la cotización',
-    proposal_folio: 'Folio de la cotización'
+    proposal_folio: 'Folio de la cotización',
+    installment_amount: 'Monto de la parcialidad (lo que falta)',
+    installment_due: 'Fecha de vencimiento de la parcialidad'
   };
   // Qué datos admite cada mensaje: los de cotización solo en el seguimiento de cotizaciones, y los de la cita solo en los avisos de cita.
   var QUOTE_SOURCES = ['patient_first_name', 'patient_name', 'proposal_title', 'proposal_folio', 'clinic', 'text'];
+  var PLAN_PAY_SOURCES = ['patient_first_name', 'patient_name', 'installment_amount', 'installment_due', 'clinic', 'text'];
   function sourcesFor(section) {
-    return Object.keys(SOURCE_LABELS).filter(function (key) { return section === 'quote' ? QUOTE_SOURCES.indexOf(key) >= 0 : !/^proposal_/.test(key); });
+    return Object.keys(SOURCE_LABELS).filter(function (key) {
+      if (section === 'quote') return QUOTE_SOURCES.indexOf(key) >= 0;
+      if (section === 'plan_pay') return PLAN_PAY_SOURCES.indexOf(key) >= 0;
+      return !/^proposal_|^installment_/.test(key);
+    });
   }
   var SAMPLE = {
     patient_first_name: 'Ana', patient_name: 'Ana López', date: 'martes 21 de octubre', time: '10:30 am',
-    service: 'Valoración', professional: 'Dra. Torres', branch: 'Sucursal Centro', branch_phone: '55 1234 5678', branch_whatsapp: '33 1111 1111', contact_phone: '33 1111 1111', clinic: 'tu clínica', proposal_title: 'Plan de ortodoncia', proposal_folio: 'COT-A1B2C3'
+    service: 'Valoración', professional: 'Dra. Torres', branch: 'Sucursal Centro', branch_phone: '55 1234 5678', branch_whatsapp: '33 1111 1111', contact_phone: '33 1111 1111', clinic: 'tu clínica', proposal_title: 'Plan de ortodoncia', proposal_folio: 'COT-A1B2C3', installment_amount: '$3,000.00', installment_due: '25 de octubre'
   };
   var DEFAULT_ORDER = ['patient_first_name', 'date', 'time', 'clinic', 'branch_phone', 'professional', 'service', 'branch'];
   var FEEDBACK_ORDER = ['patient_first_name', 'clinic', 'branch', 'service', 'professional', 'date', 'time', 'branch_phone'];
   var NO_SHOW_ORDER = ['patient_first_name', 'date', 'clinic', 'time', 'service', 'branch', 'professional', 'branch_phone'];
+  var PLAN_PAY_ORDER = ['patient_first_name', 'installment_amount', 'clinic', 'installment_due'];
   var QUOTE_ORDER = ['patient_first_name', 'proposal_title', 'clinic', 'proposal_folio'];
   var CONFIRMATION_ORDER = ['patient_first_name', 'clinic', 'date', 'time', 'contact_phone', 'service', 'branch', 'professional'];
   var state = { data: null, loading: false, error: '', loadedAt: 0, lastDispatch: 0, dispatching: false };
@@ -117,19 +125,20 @@
       flowRow('Recordatorios', settings.reminder_48h_enabled ? '48 h y 24 h antes de la cita' : '24 h antes de la cita', reminderOn, settings.template_name, ''),
       flowRow('Seguimiento si no vino', '2 h después de marcar «No vino»', Boolean(settings.no_show_enabled), settings.no_show_template_name, 'no_show_'),
       flowRow('Pregunta del motivo', '3 días después, si no reagendó', Boolean(settings.feedback_enabled), settings.feedback_template_name, 'feedback_'),
-      flowRow('Seguimiento de cotizaciones', 'A los 3, 7 y 15 días si no responden', Boolean(settings.quote_enabled), settings.quote_template_name, 'quote_')
+      flowRow('Seguimiento de cotizaciones', 'A los 3, 7 y 15 días si no responden', Boolean(settings.quote_enabled), settings.quote_template_name, 'quote_'),
+      flowRow('Pagos del plan de pagos', Number(settings.plan_pay_days_before) === 0 ? 'El día que vence cada parcialidad' : (settings.plan_pay_days_before || 2) + ' días antes de cada parcialidad', Boolean(settings.plan_pay_enabled), settings.plan_pay_template_name, 'plan_pay_')
     ];
-    var activeCount = [confirmOn, reminderOn, Boolean(settings.no_show_enabled), Boolean(settings.feedback_enabled), Boolean(settings.quote_enabled)].filter(Boolean).length;
+    var activeCount = [confirmOn, reminderOn, Boolean(settings.no_show_enabled), Boolean(settings.feedback_enabled), Boolean(settings.quote_enabled), Boolean(settings.plan_pay_enabled)].filter(Boolean).length;
     var whatsappInfo = settings.whatsapp_mode === 'per_branch' ? 'Cada sucursal usa su propio WhatsApp' : 'WhatsApp de la clínica' + (settings.whatsapp_phone ? ' (' + esc(settings.whatsapp_phone) + ')' : '');
-    card.dataset.summary = activeCount + ' de 5 activos'; card.dataset.summaryTone = activeCount === 0 ? 'warn' : activeCount === 5 ? 'ok' : '';
+    card.dataset.summary = activeCount + ' de 6 activos'; card.dataset.summaryTone = activeCount === 0 ? 'warn' : activeCount === 6 ? 'ok' : '';
     body.innerHTML = '<ul class="schedule-flow">' + rows.join('') + '</ul>' +
-      '<p class="schedule-reminders-muted">' + activeCount + ' de 5 activos · ' + whatsappInfo + ' · Salen entre las ' +
+      '<p class="schedule-reminders-muted">' + activeCount + ' de 6 activos · ' + whatsappInfo + ' · Salen entre las ' +
       esc(String(settings.send_window_start || '09:00').slice(0, 5)) + ' y las ' + esc(String(settings.send_window_end || '20:00').slice(0, 5)) +
       ' (hora de la sucursal)' + (settings.require_consent ? ' · Solo con consentimiento registrado' : '') + ' · Números de los últimos 7 días.</p>';
     if (data.can_configure) {
       var configure = document.createElement('button'); configure.type = 'button'; configure.className = 'btn btn-secondary'; configure.textContent = 'Configurar';
       configure.onclick = openSettings; actions.append(configure);
-      if (enabled || confirmOn || settings.no_show_enabled || settings.feedback_enabled || settings.quote_enabled) {
+      if (enabled || confirmOn || settings.no_show_enabled || settings.feedback_enabled || settings.quote_enabled || settings.plan_pay_enabled) {
         var now = document.createElement('button'); now.type = 'button'; now.className = 'btn btn-secondary'; now.textContent = 'Revisar pendientes';
         now.onclick = async function () {
           now.disabled = true; now.textContent = 'Revisando…';
@@ -184,6 +193,14 @@
       '</select></label><div data-template-variables></div><div class="schedule-reminders-preview" data-template-preview hidden><span>Vista previa</span><p></p></div></fieldset>';
   }
 
+  // Cuántos días antes de que venza cada parcialidad sale el recordatorio.
+  function planPayDaysField(settings) {
+    var current = Number(settings.plan_pay_days_before == null ? 2 : settings.plan_pay_days_before);
+    return '<label>Avisar<select name="plan_pay_days">' + [[0, 'El mismo día que vence'], [1, '1 día antes'], [2, '2 días antes'], [3, '3 días antes'], [5, '5 días antes'], [7, '7 días antes']].map(function (option) {
+      return '<option value="' + option[0] + '"' + (current === option[0] ? ' selected' : '') + '>' + option[1] + '</option>';
+    }).join('') + '</select></label>';
+  }
+
   function wireSection(form, key, saved, order) {
     var scope = form.querySelector('[data-section="' + key + '"]');
     var select = form.elements[key + '_template'];
@@ -223,6 +240,7 @@
       templateSection('no_show', 'Seguimiento de inasistencias («No vino»)', 'Unas 2 horas después de marcar una cita como «No vino», el paciente recibe un mensaje para reagendar. Solo aplica a inasistencias marcadas desde que lo enciendes. Usa la plantilla con el botón «Quiero reagendar»: si lo toca, la Agenda te lo avisa para que le ofrezcas horarios. Nunca agenda solo.', settings.no_show_enabled, settings.no_show_template_id, settings.no_show_variables, NO_SHOW_ORDER, list) +
       templateSection('feedback', '¿Por qué no reagendó? (retroalimentación)', 'Si pasan 3 días desde el seguimiento de «No vino» y el paciente no reagendó, recibe una pregunta con tres botones (el horario no me va · por el costo · otro motivo). Se guarda solo el motivo elegido, en su cita. Aplica a seguimientos enviados desde que lo enciendes.', settings.feedback_enabled, settings.feedback_template_id, settings.feedback_variables, FEEDBACK_ORDER, list) +
       templateSection('quote', 'Seguimiento de cotizaciones', 'Si presentaste una cotización y el paciente no responde, recibe un mensaje a los 3, 7 y 15 días (con al menos 3 días entre uno y otro). No se manda si ya se decidió, el paciente aceptó o pidió agendar desde el enlace, la cotización venció, o si tu equipo ya dio ese seguimiento. Cada mensaje enviado queda anotado en la cotización. Solo aplica a cotizaciones presentadas desde que lo enciendes. Meta cobra los mensajes de plantilla.', settings.quote_enabled, settings.quote_template_id, settings.quote_variables, QUOTE_ORDER, list) +
+      templateSection('plan_pay', 'Recordatorio de cada pago del plan', 'Si el paciente tiene un plan de pagos, recibe un recordatorio con el monto que falta y la fecha antes de que venza cada parcialidad, siempre que siga sin pagarse. No cobra ni crea cargos: solo avisa. Solo aplica a parcialidades que vencen desde que lo enciendes. Meta cobra los mensajes de plantilla.', settings.plan_pay_enabled, settings.plan_pay_template_id, settings.plan_pay_variables, PLAN_PAY_ORDER, list, '', planPayDaysField(settings)) +
       (list.length ? '' : '<p class="schedule-reminders-muted">No hay plantillas aprobadas todavía. Solicita en tu panel de mensajería una de categoría Utilidad; en Mensajería → Plantillas de WhatsApp tienes propuestas listas para copiar, empezando por «cita_confirmada_v1» y «recordatorio_cita_24h_v1». <button type="button" class="schedule-reminders-link" data-open-templates>Ver plantillas propuestas</button></p>') +
       '<fieldset class="schedule-reminders-section" data-section="preferences"><legend>Cuándo y desde qué número</legend>' +
         '<div class="schedule-reminders-row"><label>Enviar desde<input type="time" name="window_start" value="' + hm(settings.send_window_start, '09:00') + '" required></label><label>Hasta<input type="time" name="window_end" value="' + hm(settings.send_window_end, '20:00') + '" required></label></div>' +
@@ -238,6 +256,7 @@
     var reminder = wireSection(form, 'reminder', Array.isArray(settings.variables) ? settings.variables : [], DEFAULT_ORDER);
     var feedback = wireSection(form, 'feedback', Array.isArray(settings.feedback_variables) ? settings.feedback_variables : [], FEEDBACK_ORDER);
     var quote = wireSection(form, 'quote', Array.isArray(settings.quote_variables) ? settings.quote_variables : [], QUOTE_ORDER);
+    var planPay = wireSection(form, 'plan_pay', Array.isArray(settings.plan_pay_variables) ? settings.plan_pay_variables : [], PLAN_PAY_ORDER);
     var noShow = wireSection(form, 'no_show', Array.isArray(settings.no_show_variables) ? settings.no_show_variables : [], NO_SHOW_ORDER);
 
     // Números por sucursal: se editan aquí mismo cuando la clínica elige «un número por sucursal».
@@ -282,8 +301,9 @@
         results.push(await invoke({ action: 'save_settings', kind: 'no_show', enabled: form.elements.no_show_enabled.checked, template_id: noShow.select.value || null, variables: readVariables(noShow.scope) }));
         results.push(await invoke({ action: 'save_settings', kind: 'feedback', enabled: form.elements.feedback_enabled.checked, template_id: feedback.select.value || null, variables: readVariables(feedback.scope) }));
         results.push(await invoke({ action: 'save_settings', kind: 'quote', enabled: form.elements.quote_enabled.checked, template_id: quote.select.value || null, variables: readVariables(quote.scope) }));
+        results.push(await invoke({ action: 'save_settings', kind: 'plan_pay', enabled: form.elements.plan_pay_enabled.checked, days_before: Number(form.elements.plan_pay_days.value), template_id: planPay.select.value || null, variables: readVariables(planPay.scope) }));
         d.close();
-        var on = [form.elements.confirmation_enabled.checked ? 'confirmaciones' : '', form.elements.reminder_enabled.checked ? 'recordatorios' : '', form.elements.no_show_enabled.checked ? 'seguimiento de inasistencias' : '', form.elements.feedback_enabled.checked ? 'pregunta del motivo' : '', form.elements.quote_enabled.checked ? 'seguimiento de cotizaciones' : ''].filter(Boolean);
+        var on = [form.elements.confirmation_enabled.checked ? 'confirmaciones' : '', form.elements.reminder_enabled.checked ? 'recordatorios' : '', form.elements.no_show_enabled.checked ? 'seguimiento de inasistencias' : '', form.elements.feedback_enabled.checked ? 'pregunta del motivo' : '', form.elements.quote_enabled.checked ? 'seguimiento de cotizaciones' : '', form.elements.plan_pay_enabled.checked ? 'recordatorio de pagos del plan' : ''].filter(Boolean);
         window.alert(on.length ? 'Guardado. Activos: ' + on.join(' y ') + '.' : 'Guardado. Los mensajes automáticos están desactivados; los que estaban en cola se cancelaron, también en WhatsApp.');
         loadSettings(true);
         if (window.SmylSchedule) window.SmylSchedule.reload();
