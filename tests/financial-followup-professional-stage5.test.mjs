@@ -81,7 +81,7 @@ test('el cobro cotidiano parte del paciente y decide la operación sin mezclar m
 });
 
 test('web, móvil y PWA publican la etapa cinco sincronizada', () => {
-  assert.match(app, /smyl-finance\.css\?v=6\d/);
+  assert.match(app, /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/);
   assert.match(app, /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   assert.match(worker, /collection-visual-v1/);
   assert.match(worker, /smyl-v267-guided-collection-sentry-v1/);
