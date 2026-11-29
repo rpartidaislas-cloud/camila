@@ -26,7 +26,7 @@ test('mapea archivos heredados a modalidades canónicas sin llamarlos interpreta
   const integration = api();
   assert.equal(integration.legacyFileItem({ id: 'a', category: 'clinical_photo', name: 'Frontal.jpg' }).modality, 'photograph');
   assert.equal(integration.legacyFileItem({ id: 'b', category: 'laboratory', name: 'Lab.pdf' }).subtype, 'laboratory_report');
-  assert.equal(integration.legacyFileItem({ id: 'c', category: 'consent', name: 'Firma.pdf' }).status, 'draft');
+  assert.equal(integration.legacyFileItem({ id: 'c', category: 'consent', name: 'Firma.pdf' }).status, 'filed');
 });
 
 test('mapea radiografías existentes sin inventar firma profesional', () => {
@@ -155,7 +155,7 @@ test('la integración conserva una única fuente de verdad y no guarda por su cu
   assert.match(source, /SmylPatientEvidenceFiles\?\.all/);
   assert.match(source, /SmylPatient360\?\.files/);
   assert.match(source, /SmylDentalProgress\?\.status/);
-  assert.match(source, /SmylPatientFiles\?\.add/);
+  assert.match(source, /SmylPatientFiles\?\.saveFile/);
   assert.match(source, /SmylDentalProgress\?\.openStudy/);
   assert.match(source, /todavía no se ha guardado/);
   assert.match(source, /No se guardó ningún dato/);
@@ -203,8 +203,6 @@ test('bloquea antes del formulario las modalidades que aún no tienen editor rea
     assert.equal(capability.enabled, false);
     assert.match(capability.reason, /no se guardar[aá] ningún dato/i);
   }
-  assert.match(source, /sec-category\[data-available="false"\]/);
-  assert.match(styles, /\.sec-category\[data-available=(?:"false"|false)\]/);
 });
 
 test('sólo oculta el listado legado después de montar el centro', () => {

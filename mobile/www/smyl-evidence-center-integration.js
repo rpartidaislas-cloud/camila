@@ -151,7 +151,7 @@
       title: String(file?.name || file?.label || 'Archivo clínico'),
       date: String(file?.capturedAt || file?.createdAt || '').slice(0, 10),
       region: '',
-      status: 'draft',
+      status: 'filed',
       findings: 0,
       source: 'patient_file',
       patientFileId: id,
@@ -176,7 +176,8 @@
       title: String(study?.label || 'Radiografía dental'),
       date: String(study?.date || '').slice(0, 10),
       region: '',
-      status: study?.workflow === 'completed' && pendingSuggestions === 0 ? 'signed' : pendingSuggestions > 0 ? 'review' : 'draft',
+      // Mismo criterio que el Diagnóstico: con marcas manuales o con la revisión asistida cerrada, la radiografía está revisada.
+      status: pendingSuggestions > 0 ? 'review' : study?.reviewed ? 'signed' : 'draft',
       findings: pendingSuggestions + Math.max(0, Number(study?.confirmed) || 0),
       pendingSuggestions,
       reviewedSuggestions,
@@ -215,7 +216,8 @@
   function photoStudyItem(study) {
     const pending = Math.max(0, Number(study?.pending) || 0);
     const reviewed = Math.max(0, Number(study?.confirmed) || 0) + Math.max(0, Number(study?.rejected) || 0);
-    const status = study?.status === 'signed' ? 'signed' : pending > 0 ? 'review' : 'draft';
+    // Revisada = todas las sugerencias decididas o un cierre profesional registrado (sin hallazgos, no evaluable o solo manual).
+    const status = study?.status === 'signed' || study?.disposition?.state || study?.reviewState === 'reviewed' ? (pending > 0 ? 'review' : 'signed') : pending > 0 ? 'review' : 'draft';
     const id = String(study?.id || '');
     const patientFileId = String(study?.original?.patientFileId || study?.asset?.patient_file_id || '');
     return {
@@ -377,6 +379,15 @@
       try {
         state.categorySnapshot = await global.SmylEvidenceCategories.load(state.tenant, state.patient);
         if (!current(state)) return;
+        // Primera vez en la clínica: las categorías sugeridas quedan listas para clasificar al subir (se pueden ocultar).
+        if (state.categorySnapshot.available && !state.categorySnapshot.categories.length && !state.categorySeeded) {
+          state.categorySeeded = true;
+          try {
+            for (const suggestion of global.SmylEvidenceCategories.suggestions || []) await global.SmylEvidenceCategories.activate(suggestion.key);
+            state.categorySnapshot = await global.SmylEvidenceCategories.load(state.tenant, state.patient);
+          } catch (_) { /* sin permiso para crear categorías: se queda sin ellas, como antes */ }
+          if (!current(state)) return;
+        }
         state.center?.setCategories(state.categorySnapshot.categories, state.categorySnapshot.suggestions);
         state.fingerprint = '';
         refresh(state);
@@ -489,6 +500,15 @@
       intake.banner.scrollIntoView({ block: 'start', behavior: 'smooth' });
       intake.save?.focus({ preventScroll: true });
     });
+    // La persona ya eligió el archivo y pidió guardarlo: no hace falta otro clic. Si el editor no puede guardar ahora, queda el botón.
+    if (intake.save && !intake.save.disabled && !intake.autoSaved) {
+      intake.autoSaved = true;
+      if (title) title.textContent = 'Guardando radiografía…';
+      if (detail) detail.textContent = 'Se guarda sola. Si no termina, pulsa Guardar radiografía.';
+      requestAnimationFrame(() => {
+        if (current(state) && state.pendingRadiographIntake === intake && intake.save?.isConnected && !intake.save.disabled) intake.save.click();
+      });
+    }
   }
 
   function finishRadiographIntake(state, options) {
@@ -529,14 +549,6 @@
     };
   }
 
-  function showCapabilityNotice(state, message) {
-    announce(state, message, 'attention');
-    const body = state.center?.dialog?.querySelector('.sec-dialog-body');
-    if (!body) return;
-    body.querySelector('.seci-capability-notice')?.remove();
-    body.prepend(el('p', 'seci-capability-notice', message));
-  }
-
   function guardUnavailableCreation(state) {
     const center = state.center;
     if (!center?.dialog) return;
@@ -549,52 +561,29 @@
       }
       return originalOpenAdd(modality);
     };
-    const originalRenderCategoryStep = center.renderCategoryStep.bind(center);
-    center.renderCategoryStep = body => {
-      originalRenderCategoryStep(body);
-      const categories = global.SmylEvidenceCenter?.categories || [];
-      [...body.querySelectorAll('.sec-category')].forEach((card, index) => {
-        const category = categories.find(item => item.id === card.dataset.modality) || categories[index];
-        if (!category) return;
-        const capability = creationCapability(category.id);
-        card.dataset.modality = category.id;
-        card.dataset.available = String(capability.enabled);
-        if (!capability.enabled) {
-          card.setAttribute('aria-disabled', 'true');
-          card.title = capability.reason;
-        }
-      });
-    };
-    center.dialog.addEventListener('click', event => {
-      const card = event.target.closest?.('.sec-category[data-available="false"]');
-      if (!card) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      showCapabilityNotice(state, creationCapability(card.dataset.modality).reason);
-    }, true);
   }
 
-  function prefillPatientFile(state, payload) {
-    const dialog = document.querySelector('.p360-dialog[open]');
-    if (!dialog) return;
-    const captured = dialog.querySelector('input[name="captured"]');
-    const notes = dialog.querySelector('textarea[name="notes"]');
-    if (captured && payload.date) captured.value = payload.date;
-    if (notes) notes.value = [payload.title, payload.region && `Región: ${payload.region}`].filter(Boolean).join('\n').slice(0, 1000);
-    setFiles(dialog.querySelector('input[name="file"]'), payload.file);
-    dialog.querySelector('input[name="file"]')?.focus({ preventScroll: true });
+  // Guarda el original directo en el archivo privado del paciente (sin abrir un segundo cuadro) y lo clasifica.
+  async function savePatientFileDirect(state, payload, category) {
+    if (!global.SmylPatientFiles?.saveFile) throw new Error('Tu rol no permite agregar archivos a este expediente.');
+    const notes = [payload.title, payload.region && `Región: ${payload.region}`].filter(Boolean).join('\n').slice(0, 1000);
+    return global.SmylPatientFiles.saveFile(state.tenant, state.patient, payload.file, {
+      id: crypto.randomUUID(),
+      category,
+      notes,
+      capturedAt: payload.date || null,
+      isCurrent: () => current(state)
+    });
   }
 
-  function routePatientFile(state, payload, category, options) {
-    const customSaved = options?.onSaved;
-    const prepared = { ...(options || {}), onSaved: async row => {
-      if (customSaved) await customSaved(row);
-      else if (payload.categoryIds?.length) await assignMany(state, 'patient_file', row?.id, payload.categoryIds);
-      if (payload.categoryIds?.length) await refreshCategories(state);
-    }};
-    if (!global.SmylPatientFiles?.add?.(category, prepared)) throw new Error('Tu rol no permite agregar archivos a este expediente.');
-    requestAnimationFrame(() => prefillPatientFile(state, payload));
-    announce(state, 'Revisa el archivo y confirma la carga en la ficha privada. Todavía no se ha guardado.', 'attention');
+  async function routePatientFile(state, payload, category) {
+    const row = await savePatientFileDirect(state, payload, category);
+    if (payload.categoryIds?.length) {
+      await assignMany(state, 'patient_file', row?.id, payload.categoryIds);
+      await refreshCategories(state);
+    }
+    announce(state, `«${payload.file?.name || 'Archivo'}» guardado en el archivo clínico.`, 'neutral');
+    return row;
   }
 
   function canonicalPhotoRegion(payload) {
@@ -610,7 +599,7 @@
     return undefined;
   }
 
-  function routeClinicalPhoto(state, payload) {
+  async function routeClinicalPhoto(state, payload) {
     if (!global.SmylClinicalPhotoService?.indexPatientFile) {
       throw new Error('La clasificación profesional de fotografías todavía no terminó de cargar. Intenta de nuevo.');
     }
@@ -625,24 +614,22 @@
         tooth: payload.tooth || ''
       }
     };
-    return routePatientFile(state, payload, 'clinical_photo', {
-      workflow: 'clinical_photo',
-      lockCategory: true,
-      accept: 'image/jpeg,image/png,image/webp',
-      title: 'Agregar fotografía clínica',
-      description: 'Guarda el original una sola vez y clasifícalo para su valoración profesional. La IA no confirmará observaciones automáticamente.',
-      submitLabel: 'Guardar original',
-      successMessage: 'Fotografía original guardada y preparada para valoración.',
-      onSaved: async row => {
-        const study = await global.SmylClinicalPhotoService.indexPatientFile({
-          tenant: state.tenant,
-          patient: state.patient,
-          row,
-          payload: indexingPayload
-        });
-        if (payload.categoryIds?.length) await assignMany(state, 'clinical_photo_study', study?.id, payload.categoryIds);
+    const row = await savePatientFileDirect(state, payload, 'clinical_photo');
+    const index = () => global.SmylClinicalPhotoService.indexPatientFile({ tenant: state.tenant, patient: state.patient, row, payload: indexingPayload });
+    let study;
+    try {
+      study = await index();
+    } catch (_) {
+      try { study = await index(); } catch (error) {
+        throw new Error(`«${payload.file?.name || 'La fotografía'}» se guardó, pero no se pudo preparar para valoración. Ábrela en Archivos clínicos para reintentar.`);
       }
-    });
+    }
+    if (payload.categoryIds?.length) {
+      await assignMany(state, 'clinical_photo_study', study?.id, payload.categoryIds);
+      await refreshCategories(state);
+    }
+    announce(state, `«${payload.file?.name || 'Fotografía'}» guardada y lista para valoración.`, 'neutral');
+    return study;
   }
 
   function prefillRadiograph(state, payload, editor) {
@@ -875,6 +862,11 @@
           await global.SmylEvidenceCategories.activate(category.key);
           await refreshCategories(state);
           announce(state, `${category.name} ya está disponible en la clínica.`, 'neutral');
+        },
+        onArchiveCategory: async category => {
+          await global.SmylEvidenceCategories.archive(category.id);
+          await refreshCategories(state);
+          announce(state, `${category.name} ya no aparece en la clínica. Los archivos conservan su historial.`, 'neutral');
         },
         onCreateCategory: async name => {
           const category = await global.SmylEvidenceCategories.create(name);

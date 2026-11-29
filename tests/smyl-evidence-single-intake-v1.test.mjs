@@ -13,8 +13,8 @@ const workspaceCss = read('smyl-case-workspace.css');
 const fixture = read('tests/fixtures/smyl-evidence-single-intake-preview.html');
 
 test('el archivo vacío ofrece una sola entrada y distingue filtros sin resultados', () => {
-  assert.match(center, /archiveEmpty\s+\? 'Aún no hay archivos clínicos'/);
-  assert.match(center, /archiveEmpty\s+\? 'Agrega el primer archivo clínico/);
+  assert.match(center, /archiveEmpty\s+\? 'Aún no hay evidencia clínica'/);
+  assert.match(center, /archiveEmpty\s+\? 'Agrega radiografías, fotografías o documentos/);
   assert.match(center, /'Ver todo el archivo'/);
   assert.match(centerCss, /\.sec-root\[data-empty=true\] \.sec-head \.sec-add/);
 });
@@ -73,9 +73,9 @@ test('web y PWA publican las versiones del flujo único', () => {
   const sw = read('sw.js');
   for (const tag of [
     'smyl-dental-record.js?v=36',
-    'smyl-evidence-center.js?v=12',
-    'smyl-evidence-center.css?v=8',
-    'smyl-evidence-center-integration.js?v=12',
+    'smyl-evidence-center.js?v=13',
+    'smyl-evidence-center.css?v=9',
+    'smyl-evidence-center-integration.js?v=13',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
     assert.match(app, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));
