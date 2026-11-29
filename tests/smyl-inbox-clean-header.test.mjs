@@ -62,8 +62,20 @@ test('el responsable y el relevo privado comparten un solo acceso en el encabeza
 test('web y móvil entregan el mismo chat', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
-  assert.match(read('../app.html'), /smyl-inbox\.js\?v=101/);
-  assert.match(app, /smyl-inbox\.css\?v=82/);
+  assert.match(read('../app.html'), /smyl-inbox\.js\?v=102/);
+  assert.match(app, /smyl-inbox\.css\?v=83/);
+});
+
+test('el filtro de canales muestra marcas legibles sin colisiones entre degradados', () => {
+  assert.match(js, /var CHANNEL_ICON_PATHS = \{/);
+  for (const channel of ['whatsapp', 'instagram', 'messenger']) {
+    assert.match(js, new RegExp(`${channel}: 'icons/brands/${channel}\\.svg'`));
+  }
+  assert.match(js, /\['', 'whatsapp', 'instagram', 'messenger'\]\.map\(channelFilterButton\)/);
+  assert.match(js, /smyl-inbox-channel-name/);
+  assert.match(js, /var label = channel \? channelLabel\(channel\) : 'Todos'/);
+  assert.match(css, /smyl-inbox-channel-chips\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /smyl-inbox-channel-chip\[aria-pressed="true"\]/);
 });
 
 test('Mensajería no repite el título global ni muestra la campana superior', () => {

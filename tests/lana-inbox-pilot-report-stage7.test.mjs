@@ -26,8 +26,8 @@ test('el documento declara límites y excluye contenido clínico y conversacione
 });
 
 test('web, móvil y PWA publican el mismo informe', () => {
-  assert.match(app, /smyl-inbox\.js\?v=101/);
-  assert.match(app, /smyl-inbox\.css\?v=82/);
+  assert.match(app, /smyl-inbox\.js\?v=102/);
+  assert.match(app, /smyl-inbox\.css\?v=83/);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.equal(inbox, read('../mobile/www/smyl-inbox.js'));
   assert.equal(css, read('../mobile/www/smyl-inbox.css'));

@@ -370,6 +370,25 @@
     messenger: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="smyl-ms-gradient" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0059ff"/><stop offset="1" stop-color="#A033FF"/></linearGradient></defs><circle cx="12" cy="12" r="12" fill="url(#smyl-ms-gradient)"/><path fill="#fff" d="M12 5.2c-3.9 0-6.8 2.86-6.8 6.73 0 2 .8 3.7 2.12 4.9v2.17l1.98-1.1c.8.23 1.6.34 2.7.34 3.9 0 6.8-2.86 6.8-6.7S15.9 5.2 12 5.2Z"/><path fill="#7B3CFF" d="m7.6 13.6 2.7-2.9 1.5 1.5 2.6-1.5-2.7 2.9-1.5-1.5-2.6 1.5Z"/></svg>'
   };
 
+  // External SVGs keep each brand gradient isolated. Repeating the inline
+  // Instagram/Messenger gradients in this popover made some browsers resolve
+  // the wrong definition and left one of the channel marks blank.
+  var CHANNEL_ICON_PATHS = {
+    whatsapp: 'icons/brands/whatsapp.svg',
+    instagram: 'icons/brands/instagram.svg',
+    messenger: 'icons/brands/messenger.svg'
+  };
+
+  function channelFilterButton(channel) {
+    var value = channel || '';
+    var label = channel ? channelLabel(channel) : 'Todos';
+    var icon = channel
+      ? '<img src="' + CHANNEL_ICON_PATHS[channel] + '" alt="" aria-hidden="true">'
+      : '<span class="smyl-inbox-channel-all" aria-hidden="true"><i></i><i></i><i></i></span>';
+    return '<button type="button" class="smyl-inbox-channel-chip" data-channel-value="' + value + '" aria-pressed="false" aria-label="' + label + '" title="' + label + '">' +
+      icon + '<span class="smyl-inbox-channel-name">' + label + '</span><span class="smyl-inbox-channel-check" aria-hidden="true">✓</span></button>';
+  }
+
   // Insignia con la marca del canal; se coloca en la esquina del avatar.
   function channelBadge(channel) {
     var badge = node('span', 'smyl-inbox-channel-badge'); badge.dataset.channel = channel;
@@ -465,8 +484,8 @@
             '<div class="smyl-inbox-filter-pair" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="attention">Por atender</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="mine">Mías</button></div>' +
           '</div>' +
           '<div class="smyl-inbox-branch-strip" data-inbox-branch-strip hidden></div>' +
-          '<section class="smyl-inbox-filter-panel" id="smyl-inbox-filter-panel" data-inbox-filter-panel aria-label="Filtros de conversaciones" hidden><fieldset><legend>Estado</legend><div class="smyl-inbox-secondary-filters"><button type="button" data-inbox-filter="unassigned">Sin asignar</button><button type="button" data-inbox-filter="paused">En atención</button><button type="button" data-inbox-filter="pinned">Fijadas</button></div></fieldset><div class="smyl-inbox-channel-filter"><span class="smyl-inbox-channel-label" id="smyl-inbox-channel-label">Canal</span><div class="smyl-inbox-channel-chips" data-inbox-channel role="group" aria-labelledby="smyl-inbox-channel-label">' +
-          ['whatsapp', 'messenger', 'instagram'].map(function (c) { return '<button type="button" class="smyl-inbox-channel-chip" data-channel-value="' + c + '" aria-pressed="false" aria-label="' + channelLabel(c) + '" title="' + channelLabel(c) + '">' + CHANNEL_MARKS[c] + '</button>'; }).join('') + '</div></div></section>' +
+          '<section class="smyl-inbox-filter-panel" id="smyl-inbox-filter-panel" data-inbox-filter-panel aria-label="Filtros de conversaciones" hidden><fieldset><legend>Estado</legend><div class="smyl-inbox-secondary-filters"><button type="button" data-inbox-filter="unassigned">Sin asignar</button><button type="button" data-inbox-filter="paused">En atención</button><button type="button" data-inbox-filter="pinned">Fijadas</button></div></fieldset><div class="smyl-inbox-channel-filter"><div class="smyl-inbox-channel-heading"><span class="smyl-inbox-channel-label" id="smyl-inbox-channel-label">Canal</span><small>Mostrar conversaciones de</small></div><div class="smyl-inbox-channel-chips" data-inbox-channel role="group" aria-labelledby="smyl-inbox-channel-label">' +
+          ['', 'whatsapp', 'instagram', 'messenger'].map(channelFilterButton).join('') + '</div></div></section>' +
           '<div class="smyl-inbox-queue-summary" data-inbox-queue-summary role="status" aria-live="polite"></div><div class="smyl-inbox-queue-summary" data-inbox-handoff-status role="status" aria-live="polite" hidden></div>' +
           '<div class="smyl-inbox-list" data-inbox-list></div>' +
           '<div class="smyl-inbox-bulkbar" data-inbox-bulkbar hidden></div>' +
