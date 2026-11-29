@@ -43,15 +43,25 @@ test('cerrar con cambios sin guardar pide confirmación, también al pulsar fuer
   assert.match(fn, /dialog\.removeEventListener\('cancel', onCancel\)/);
 });
 
-test('en celular la ventana ocupa toda la pantalla con botones fijos y objetivos táctiles de 44 px', () => {
+test('la ventana es amplia en computadora; en celular ocupa toda la pantalla con botones fijos y objetivos táctiles de 44 px', () => {
+  assert.match(css, /\.clinic-admin-dialog\.is-role\{width:min\(1080px,calc\(100vw - 48px\)\)/);
   assert.match(css, /\.clinic-admin-dialog\.is-role\{width:100%;max-width:none;height:100dvh/);
-  assert.match(css, /\.ca-role-form \.clinic-admin-actions\{position:sticky;bottom:0/);
+  assert.match(css, /\.ca-role-scroll\{flex:1 1 auto;min-height:0;overflow-y:auto/);
+  assert.match(css, /\.ca-role-form \.clinic-admin-actions\{flex:0 0 auto/);
   assert.match(css, /\.ca-level span,\.ca-role-scope select,\.ca-template\{min-height:44px\}/);
 });
 
 test('el módulo carga antes del panel y se precarga; web y móvil son idénticos', () => {
-  assert.ok(app.indexOf('smyl-role-access.js?v=1') > -1 && app.indexOf('smyl-role-access.js?v=1') < app.indexOf('smyl-clinic-admin.js?v=34'));
-  assert.match(sw, /\/camila\/smyl-role-access\.js\?v=1/);
+  assert.ok(app.indexOf('smyl-role-access.js?v=2') > -1 && app.indexOf('smyl-role-access.js?v=2') < app.indexOf('smyl-clinic-admin.js?v=35'));
+  assert.match(sw, /\/camila\/smyl-role-access\.js\?v=2/);
   assert.match(sw, /roles-niveles-plantillas-v1/);
   for (const f of ['smyl-role-access.js', 'smyl-clinic-admin.js', 'smyl-clinic-admin.css', 'app.html', 'sw.js']) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
+});
+
+test('el editor dice quién tiene el rol y la ficha explica por qué un titular no se puede reducir', () => {
+  assert.match(admin, /ca-role-holders/);
+  assert.match(admin, /Lo tienen /);
+  assert.match(admin, /recargar la página para ver su menú actualizado/);
+  assert.match(admin, /Esta persona es titular de la cuenta \(Propietario\): conserva todo el acceso/);
+  assert.match(read('smyl-role-access.js'), /hint: 'Fichas y datos de contacto'/);
 });
