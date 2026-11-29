@@ -310,6 +310,7 @@
   const row=n('ul','cw-evidence-strip-list');
   items.slice(0,12).forEach(item=>{const li=n('li',''),open=btn('',()=>{if(!window.SmylEvidenceCenterIntegration?.openStripItem?.(ctx.tenant,ctx.patient,item.key))showEvaluationTask(ctx,'findings');});open.classList.add('cw-evidence-strip-item');open.dataset.kind=item.modality;open.dataset.status=item.status;
    const tile=n('span','cw-evidence-strip-tile',item.modality==='radiograph_2d'?'RX':item.modality==='photograph'?'F':'DOC');tile.setAttribute('aria-hidden','true');
+   if(item.hasThumb)window.SmylEvidenceCenterIntegration?.thumbnail?.(ctx.tenant,ctx.patient,item.key)?.then(url=>{if(!url||!tile.isConnected)return;const img=n('img','');img.alt='';img.onload=()=>{tile.replaceChildren(img);tile.dataset.loaded='true';};img.src=url;}).catch(()=>{});
    const when=Date.parse(item.date),meta=n('span','cw-evidence-strip-meta');meta.append(n('strong','',item.title||item.label),n('small','',[item.label,Number.isFinite(when)?new Date(when).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · ')));
    const state=n('span','cw-evidence-strip-state',states[item.status]||'Sin revisar');state.dataset.state=item.status;open.setAttribute('aria-label',(item.title||item.label)+', '+(states[item.status]||'Sin revisar'));open.append(tile,meta,state);li.append(open);row.append(li);});
   strip.append(row);if(items.length>12)strip.append(n('p','cw-evidence-strip-more','Mostrando los 12 más recientes. El archivo completo está en la pestaña Consulta.'));

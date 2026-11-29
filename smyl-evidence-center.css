@@ -353,3 +353,25 @@
 .sec-facet-clear{min-height:34px;padding:4px 10px;border:0;background:transparent;color:#2d3a9e;font:inherit;font-size:13px;font-weight:750;text-decoration:underline;cursor:pointer}
 .sec-root[data-empty=true] .sec-facets{display:none}
 @media (max-width:820px){.sec-facet-chip,.sec-facet-clear{min-height:44px}}
+
+/* Miniatura real del original dentro de la tarjeta (sustituye al ícono cuando carga). */
+.sec-study-main>.sec-icon[data-loaded=true]{width:44px;height:44px;padding:0;overflow:hidden;border-radius:10px;background:#e9edf6}
+.sec-study-main>.sec-icon[data-loaded=true] img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* ── Comparar fotografías (antes / después) ───────────────────────────────────────────────────── */
+.sec-facet-compare{min-height:34px;padding:4px 12px;border:1px solid #c9d3f5;border-radius:999px;background:#eef1ff;color:#2d3a9e;font:inherit;font-size:13px;font-weight:750;cursor:pointer}
+.sec-facet-compare[aria-pressed=true]{background:#3347c8;border-color:#3347c8;color:#fff}
+.sec-compare-go{min-height:34px;padding:4px 14px;font-size:13px}
+.sec-compare-go:disabled{opacity:.5;cursor:not-allowed}
+.sec-study:has(.sec-compare-pick){grid-template-columns:auto minmax(0,1fr) auto auto}
+.sec-compare-pick{width:22px;height:22px;accent-color:#3347c8;cursor:pointer}
+.sec-study[data-picked=true]{border-color:#3347c8;box-shadow:0 0 0 3px rgba(73,128,231,.16)}
+.sec-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sec-compare-figure{margin:0;display:grid;gap:8px;min-width:0}
+.sec-compare-frame{display:grid;place-items:center;min-height:240px;max-height:min(62dvh,520px);overflow:hidden;border:1px solid #d8dee7;border-radius:14px;background:#0b1d31}
+.sec-compare-frame img{display:block;max-width:100%;max-height:min(62dvh,520px);object-fit:contain}
+.sec-compare-wait{color:#b8c6e6;font-size:13px}
+.sec-compare-figure figcaption{display:grid;gap:2px}
+.sec-compare-figure figcaption strong{color:var(--sec-ink);font-size:14px}
+.sec-compare-figure figcaption small{color:var(--sec-muted);font-size:12px}
+@media (max-width:640px){.sec-compare-grid{grid-template-columns:1fr}}

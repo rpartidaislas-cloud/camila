@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude — Evidencia clínica, etapa 3: miniaturas, comparar fotos y cita relacionada
+
+- Solicitud de Ricardo: seguir con la etapa 3. Tras mapear el código (agente de solo lectura) se decidió **no migrar los almacenes**: hay 4 almacenes y 3 buckets con retención clínica, hashes sha256 verificados, auditoría e inmutabilidad; mover archivos o rutas los rompería. La unificación sigue siendo en el navegador (`smyl-evidence-center-integration.js`). Sin migraciones nuevas.
+- **Miniaturas reales** (`smyl-patient-360.js` v46): `SmylPatient360.thumbnail(tenant, patient, id)` devuelve una URL firmada de 5 min (caché de 4 min por archivo) solo para imágenes JPG/PNG/WebP de ese expediente. La usan las tarjetas de «Archivos clínicos» y la tira del Diagnóstico (el ícono se sustituye al cargar). Las radiografías guardadas solo en el odontograma conservan su ícono (viven en otro bucket). No se usa `loading=lazy`: en paneles ocultos nunca cargaría.
+- **Comparar fotos** (`smyl-evidence-center.js` v15 / `.css` v11): botón «Comparar fotos» (con 2 o más fotos); eliges dos y se abre un visor «Antes / Después» ordenado por fecha, con los originales. No guarda nada.
+- **Cita relacionada**: en «Más datos» de Agregar evidencia (fotos y documentos) se puede ligar a una cita de los últimos 90 días o próximas. La columna `appointment_id` ya existía en archivos y fotos, y el servidor ya valida que la cita sea del paciente; el estudio de foto la hereda del archivo. Las radiografías no se ligan (no tienen columna). `SmylPatient360.appointmentOptions` y `saveFile` aceptan `appointmentId`.
+- `smyl-case-workspace.js` v61 / `.css` v44, `app.html`, `sw.js` (`evidencia-miniaturas-comparar-cita-v1`) y copias idénticas en `mobile/www/`.
+- Pruebas: nueva `smyl-evidence-stage3-v1.test.mjs` (mutaciones comprobadas) y pines actualizados. Suite completa: sin fallos nuevos frente a la base. Probado en Chromium con maqueta: miniaturas en tira y tarjetas, selección de dos fotos y visor.
+- No incluido: mostrar la cita en la tarjeta/filtrar por cita, ver evidencia dentro de la cita, miniaturas de radiografías del odontograma, y una vista/RPC de solo lectura `smyl_patient_evidence_unified` (propuesta del mapa) para unificar sin mover datos.
+
 ## 2026-11-29 — Claude — Evidencia clínica, etapa 2: lista con filtros y tira en el Diagnóstico
 
 - Solicitud de Ricardo: seguir con la etapa 2 de la simplificación de evidencia (lista unificada con filtros y tira de evidencia dentro del Diagnóstico). Sin migraciones ni cambios de base de datos: solo lee lo que la integración ya junta.
