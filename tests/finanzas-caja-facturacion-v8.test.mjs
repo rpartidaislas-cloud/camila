@@ -16,7 +16,7 @@ const code = [
   line('esc'), line('money'), line('date'), line('name'), line('actorName'), line('plural'), line('dayOf'), line('whenLabel'), line('relDay'), line('signed'),
   line('refundOnSession'), pick(/function cashFlow\(s\)\{[\s\S]*?return out;\}/), line('cashExpected'), block('cashMoves'),
   line('atClock'), line('clock'), line('moveWhen'), line('openedLabel'), line('dayLabel'), line('shiftSpan'),
-  line('ledgerRow'), block('cashLedger'), pick(/var METHOD_NAMES=[^\n]*\n/), line('onlinePaymentIds'), line('closePeriodPayments'), block('closeMethodExpected'), block('turnMethods'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), block('cutParts'), block('cutBody'), block('cutRow'), block('teamRow'), block('turnBlock'),
+  line('ledgerRow'), block('cashLedger'), pick(/var METHOD_NAMES=[^\n]*\n/), line('onlinePaymentIds'), line('closePeriodPayments'), block('closeMethodExpected'), block('turnMethods'), line('ledgerTotal'), block('moveLine'), block('cutNotes'), block('cutDetails'), line('cutTag'), line('foldRow'), line('parseMoneyText'), block('cutDifference'), line('cutReviewOf'), line('cutNeedsReview'), line('canReviewCut'), block('cutReviewParts'), block('cutParts'), block('cutBody'), block('cutRow'), block('teamRow'), block('turnBlock'),
   line('receiptConcept'), block('paymentFacts'), block('fiscalReceiptItem'), line('pacConnected'), line('st_armed'),
   pick(/var INVOICE_FILTERS=[^\n]*\n/), line('invoiceBucket'), line('invoiceIsReal'), 'var chatLinks={};', line('waLink'), line('rowMenu'), block('invoiceLine'), block('pendingLine'), block('fiscalStatusStrip'),
 ].join('\n');
@@ -161,7 +161,7 @@ test('la caja de otra persona se ve con su desglose; solo quien supervisa puede 
   assert.match(row, /<button type="button" class="btn btn-secondary" data-supervise-cash="s2">Hacer corte<\/button>/);
   state.canSuperviseCash = false; assert.doesNotMatch(f.teamRow(state.sessions[1]), /data-supervise-cash/);
   // Cada quien ve sus cortes; quien supervisa ve los de todos. La pestaña suma todas mis cajas abiertas.
-  assert.match(src, /cuts=state\.sessions\.filter\(function\(s\)\{return s\.status==='closed'&&\(state\.canSuperviseCash\|\|s\.opened_by===state\.actor\|\|s\.closed_by===state\.actor\);\}\)/);
+  assert.match(src, /allCuts=state\.sessions\.filter\(function\(s\)\{return s\.status==='closed'&&\(state\.canSuperviseCash\|\|s\.opened_by===state\.actor\|\|s\.closed_by===state\.actor\);\}\)/);
   assert.match(src, /cashCents:mine\.reduce\(function\(sum,x\)\{return sum\+cashFlow\(x\)\.expected;\},0\)/);
   assert.match(src, /f\.sessions>1\?f\.sessions\+' cajas abiertas'/);
 });
@@ -351,8 +351,8 @@ test('los estilos del paso 3: mismas filas y etiquetas, acomodo por espacio y ve
 
 test('versiones publicadas y copias de la app móvil al día', () => {
   const app = read('app.html'), sw = read('sw.js');
-  assert.match(app, /smyl-finance\.css\?v=6\d/); assert.match(app, /smyl-finance\.js\?v=(?:9\d|\d{3})/);
-  assert.match(sw, /smyl-finance\.js\?v=(?:9\d|\d{3})/); assert.match(sw, /smyl-finance\.css\?v=6\d/); assert.match(sw, /finanzas-caja-facturacion-v9/);
+  assert.match(app, /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/); assert.match(app, /smyl-finance\.js\?v=(?:9\d|\d{3})/);
+  assert.match(sw, /smyl-finance\.js\?v=(?:9\d|\d{3})/); assert.match(sw, /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/); assert.match(sw, /finanzas-caja-facturacion-v9/);
   for (const file of ['smyl-finance.js', 'smyl-finance.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), file);
 });
 

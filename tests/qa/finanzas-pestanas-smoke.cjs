@@ -148,7 +148,7 @@ server.listen(0, '127.0.0.1', async () => {
   const cash = await page.$eval('#finance-cash', e => ({ dl: [...e.querySelectorAll('.finance-turn .finance-breakdown>div')].map(d => d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent), buttons: [...e.querySelectorAll('button')].map(b => b.textContent.trim()) }));
   console.log('caja:', JSON.stringify(cash));
   check(cash.dl.join('|') === 'Fondo inicial=$500.00|Cobros en efectivo · 2=+ $1,300.00|Entradas=$0.00|Salidas · 1=− $120.00|Efectivo que debe haber=$1,680.00', 'Caja separa lo cobrado ($1,300.00, en 2 cobros) de las salidas (− $120.00) y cuadra en $1,680.00');
-  const cashButtons = await page.$$eval('#p-caja button', els => els.filter(e => e.offsetParent !== null).map(e => e.textContent.trim()).filter(x => /corte|Entrada|salida/i.test(x)));
+  const cashButtons = await page.$$eval('#p-caja button', els => els.filter(e => e.offsetParent !== null && !e.closest('.finance-operations-menu')).map(e => e.textContent.trim()).filter(x => /corte|Entrada|salida/i.test(x)));
   check(cashButtons.join('|') === 'Entrada o salida|Hacer corte', 'en Caja los botones aparecen una sola vez: ' + cashButtons.join(', '));
   await go(page, 'fiscal');
   const fiscalButtons = await page.$$eval('#p-caja button', els => els.filter(e => e.offsetParent !== null).map(e => e.textContent.trim()).filter(x => /configuraci/i.test(x)));
@@ -160,7 +160,7 @@ server.listen(0, '127.0.0.1', async () => {
   check(/^Citas atendidas sin cobrar\s*2$/.test(visits.title) && visits.buttons.join('|') === 'Fue sin costo|Registrar cargo', 'las citas sin cobrar usan «Registrar cargo» y «Fue sin costo»');
   await page.click('#p-caja .finance-operations-menu>summary'); await page.waitForTimeout(150);
   const menu = await page.$$eval('#p-caja .finance-operations-menu button strong', els => els.map(e => e.textContent.trim()));
-  check(menu.join('|') === 'Registrar cargo|Recibir anticipo|Importar cotización|Política de inasistencia', 'el menú Más ofrece: ' + menu.join(', '));
+  check(menu.join('|') === 'Registrar cargo|Recibir anticipo|Importar cotización|Política de inasistencia|Diferencias de caja', 'el menú Más ofrece: ' + menu.join(', '));
   const titles = {};
   await page.click('#finance-new-charge'); await page.waitForTimeout(400);
   titles.cargo = await page.$eval('#finance-dialog h2', e => e.textContent.trim());
@@ -263,7 +263,7 @@ server.listen(0, '127.0.0.1', async () => {
     // El menú Más se despliega bajo su botón y sus cuatro opciones quedan a la vista (en celular no las tapa la barra de navegación).
     await go(page, 'accounts'); await page.evaluate(() => window.scrollTo(0, 0)); await page.click('#p-caja .finance-operations-menu>summary'); await page.waitForTimeout(250);
     const reach = await page.$$eval('#p-caja .finance-operations-menu button', els => els.map(el => { const r = el.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: el.querySelector('strong').textContent, ok: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && !!top && el.contains(top) }; }));
-    check(reach.length === 4 && reach.every(x => x.ok), `${label}: las cuatro opciones del menú Más se pueden tocar ` + (reach.every(x => x.ok) ? '' : JSON.stringify(reach)));
+    check(reach.length === 5 && reach.every(x => x.ok), `${label}: las cinco opciones del menú Más se pueden tocar ` + (reach.every(x => x.ok) ? '' : JSON.stringify(reach)));
     await page.click('#p-caja .finance-operations-menu>summary'); await page.waitForTimeout(120);
     if (size.width <= 820) check(order[0].t === 'Cobrar' && order[0].w > order[1].w * 1.8, `${label}: Cobrar ocupa el ancho y Más queda a su derecha ` + JSON.stringify(order));
     check(s.errs.length === 0, `sin errores de página en ${label}: ` + JSON.stringify(s.errs));
