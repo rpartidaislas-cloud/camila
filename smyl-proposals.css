@@ -502,3 +502,11 @@
 .proposal-discount-note{color:#1c6a4c;font-weight:650}.proposal-discount-note:empty{display:none}
 .proposal-extras{margin:0 0 14px}.proposal-extras-note{margin:0 0 10px;color:#6b7893;font-size:13px;line-height:1.5}
 @media(max-width:600px){.proposal-discount{grid-template-columns:minmax(0,1fr) auto}.proposal-discount label{grid-column:1/-1}.proposal-discount .btn{grid-column:2}}
+
+.proposal-case-pick{display:grid;gap:8px;padding:14px;border:1px solid #cdd9d1;border-radius:14px;background:#f5faf6;margin-bottom:14px}
+.proposal-case-pick[hidden]{display:none}
+.proposal-case-pick ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.proposal-case-pick li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.proposal-case-pick li span{flex:1;min-width:140px;font-weight:600}
+.proposal-case-pick img{width:56px;height:56px;border-radius:10px;object-fit:cover;border:1px solid #dce2dd}
+.proposal-case-pick .btn{min-height:44px}
