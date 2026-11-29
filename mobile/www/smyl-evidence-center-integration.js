@@ -572,6 +572,7 @@
       category,
       notes,
       capturedAt: payload.date || null,
+      appointmentId: payload.appointmentId || null,
       isCurrent: () => current(state)
     });
   }
@@ -856,6 +857,8 @@
             : { enabled: false, label: 'Editor especializado' };
         },
         onOpen: item => openItem(state, item),
+        getAppointments: () => global.SmylPatient360?.appointmentOptions?.(state.tenant, state.patient) || [],
+        getThumbnail: item => global.SmylEvidenceCenterIntegration?.thumbnail?.(state.tenant, state.patient, itemKey(item)) || Promise.resolve(null),
         onCreate: payload => routeDraft(state, payload),
         categories: state.categorySnapshot.categories,
         suggestions: state.categorySnapshot.suggestions,
@@ -970,9 +973,19 @@
           title: String(item.title || item.name || ''),
           date: String(item.date || ''),
           status: String(item.status || 'draft'),
-          pending: Math.max(0, Number(item.pendingSuggestions) || 0)
+          pending: Math.max(0, Number(item.pendingSuggestions) || 0),
+          hasThumb: item.modality !== 'document' && !!item.patientFileId
         }))
         .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+    },
+    /* Miniatura (URL firmada de corta vida) del original de un elemento, o null si no es una imagen. */
+    thumbnail(tenantValue, patientValue, key) {
+      const state = active;
+      if (!current(state) || state.tenant !== String(tenantValue || '') || state.patient !== String(patientValue || '') || !Array.isArray(state.stripSource)) return Promise.resolve(null);
+      const item = state.stripSource.find(entry => itemKey(entry) === key);
+      const fileId = String(item?.patientFileId || '');
+      if (!fileId || !global.SmylPatient360?.thumbnail) return Promise.resolve(null);
+      return global.SmylPatient360.thumbnail(state.tenant, state.patient, fileId).catch(() => null);
     },
     openStripItem(tenantValue, patientValue, key) {
       const state = active;

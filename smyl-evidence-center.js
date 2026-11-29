@@ -347,6 +347,7 @@
       this.filter = 'all';
       this.typeFilter = 'all';
       this.stateFilter = 'all';
+      this.compare = { on: false, picked: [] };
       this.draft = { files: [] };
       this.returnFocus = null;
       this.renderShell();
@@ -405,6 +406,49 @@
       });
     }
 
+    compareKey(item) { return `${item.id}\u001f${item.modality}`; }
+
+    openCompare() {
+      const chosen = this.compare.picked.map(key => this.items.find(item => this.compareKey(item) === key)).filter(Boolean);
+      if (chosen.length !== 2) return;
+      chosen.sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
+      const dialog = this.compareDialog || (this.compareDialog = Object.assign(element('dialog', 'sec-dialog sec-compare-dialog'), {}));
+      if (!dialog.isConnected) {
+        dialog.setAttribute('aria-labelledby', 'sec-compare-title');
+        dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
+        document.body.append(dialog);
+      }
+      dialog.replaceChildren();
+      const head = element('header', 'sec-dialog-head');
+      const title = element('div');
+      title.append(element('span', 'sec-kicker', 'EVIDENCIA CLÍNICA'), element('h2', '', 'Comparar fotografías'));
+      title.querySelector('h2').id = 'sec-compare-title';
+      head.append(title, button('Cerrar', 'sec-close', () => dialog.close()));
+      const body = element('div', 'sec-dialog-body');
+      const grid = element('div', 'sec-compare-grid');
+      chosen.forEach((item, index) => {
+        const figure = element('figure', 'sec-compare-figure');
+        const frame = element('div', 'sec-compare-frame');
+        frame.append(element('span', 'sec-compare-wait', 'Cargando…'));
+        Promise.resolve(this.options.getThumbnail(item)).then(url => {
+          if (!url || !frame.isConnected) { frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')); return; }
+          const image = element('img');
+          image.alt = item.title || 'Fotografía clínica';
+          image.addEventListener('load', () => frame.replaceChildren(image), { once: true });
+          image.addEventListener('error', () => frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')), { once: true });
+          image.src = url;
+        }).catch(() => frame.replaceChildren(element('span', 'sec-compare-wait', 'No se pudo cargar la imagen.')));
+        const when = item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha';
+        const caption = element('figcaption');
+        caption.append(element('span', 'sec-kicker', index === 0 ? 'ANTES' : 'DESPUÉS'), element('strong', '', item.title || 'Fotografía clínica'), element('small', '', when));
+        figure.append(frame, caption);
+        grid.append(figure);
+      });
+      body.append(grid, element('p', 'sec-file-help', 'Son los originales, sin modificar. La comparación no guarda nada ni cambia el expediente.'));
+      dialog.append(head, body);
+      if (!dialog.open) dialog.showModal();
+    }
+
     renderFacets() {
       this.facets.replaceChildren();
       if (!this.items.length) { this.facets.hidden = true; return; }
@@ -429,6 +473,22 @@
         group('Filtrar por tipo de archivo', types, 'typeFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.modality === id).length),
         group('Filtrar por estado de revisión', states, 'stateFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.status === id).length)
       );
+      const photos = this.items.filter(item => item.modality === 'photograph');
+      if (photos.length >= 2 && this.options.getThumbnail) {
+        const toggle = button(this.compare.on ? 'Cancelar comparación' : 'Comparar fotos', 'sec-facet-compare', () => {
+          this.compare = { on: !this.compare.on, picked: [] };
+          if (this.compare.on) this.typeFilter = 'photograph';
+          this.renderFacets();
+          this.renderList();
+        });
+        toggle.setAttribute('aria-pressed', String(this.compare.on));
+        this.facets.append(toggle);
+        if (this.compare.on) {
+          const go = button(`Ver comparación (${this.compare.picked.length} de 2)`, 'sec-primary sec-compare-go', () => this.openCompare());
+          go.disabled = this.compare.picked.length !== 2;
+          this.facets.append(go);
+        }
+      }
       if (this.typeFilter !== 'all' || this.stateFilter !== 'all') {
         this.facets.append(button('Limpiar filtros', 'sec-facet-clear', () => { this.typeFilter = 'all'; this.stateFilter = 'all'; this.renderFacets(); this.renderList(); }));
       }
@@ -568,7 +628,17 @@
         const card = element('article', 'sec-study');
         card.dataset.status = item.status;
         const main = element('div', 'sec-study-main');
-        main.append(icon(category.icon));
+        const tile = icon(category.icon);
+        if (item.modality !== 'document' && this.options.getThumbnail) {
+          Promise.resolve(this.options.getThumbnail(item)).then(url => {
+            if (!url || !tile.isConnected) return;
+            const image = element('img');
+            image.alt = '';
+            image.addEventListener('load', () => { tile.replaceChildren(image); tile.dataset.loaded = 'true'; }, { once: true });
+            image.src = url;
+          }).catch(() => {});
+        }
+        main.append(tile);
         const copy = element('div');
         copy.append(element('span', 'sec-study-category', category.label), element('strong', '', item.title || typeLabel(category, item.subtype)));
         const metadata = [item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha', item.region || 'Sin región vinculada'].join(' · ');
@@ -590,6 +660,19 @@
           copy.append(progress);
         }
         main.append(copy);
+        if (this.compare.on && item.modality === 'photograph') {
+          const key = this.compareKey(item);
+          const pick = Object.assign(element('input', 'sec-compare-pick'), { type: 'checkbox', checked: this.compare.picked.includes(key) });
+          pick.setAttribute('aria-label', `Elegir ${item.title || 'fotografía'} para comparar`);
+          pick.addEventListener('change', () => {
+            const rest = this.compare.picked.filter(value => value !== key);
+            this.compare.picked = pick.checked ? [...rest, key].slice(-2) : rest;
+            this.renderFacets();
+            this.renderList();
+          });
+          card.dataset.picked = String(pick.checked);
+          card.prepend(pick);
+        }
         const state = element('span', 'sec-status', statusLabel(item.status));
         state.dataset.tone = item.status;
         const actions = element('div', 'sec-study-actions');
@@ -949,6 +1032,18 @@
         syncTooth();
         moreFields.append(regionField, toothField);
       }
+      const appointments = isRadiograph ? [] : (this.options.getAppointments?.() || []);
+      if (appointments.length) {
+        const appointmentField = element('label', 'sec-field sec-field-wide');
+        const appointmentSelect = element('select');
+        appointmentSelect.name = 'appointmentId';
+        appointmentSelect.append(Object.assign(element('option', '', 'Sin cita relacionada'), { value: '' }));
+        appointments.forEach(item => appointmentSelect.append(Object.assign(element('option', '', item.label), { value: item.id })));
+        appointmentSelect.value = appointments.some(item => item.id === this.draft.appointmentId) ? this.draft.appointmentId : '';
+        appointmentSelect.addEventListener('change', () => { this.draft.appointmentId = appointmentSelect.value; });
+        appointmentField.append(element('span', '', 'Cita relacionada'), appointmentSelect);
+        moreFields.append(appointmentField);
+      }
       more.append(moreFields);
       details.append(more);
 
@@ -998,6 +1093,7 @@
           regionPreset: preset,
           tooth: preset === 'tooth' ? tooth : '',
           categoryIds,
+          appointmentId: isRadiograph ? '' : String(data.get('appointmentId') || ''),
           file: entry.file,
           status: 'draft'
         };

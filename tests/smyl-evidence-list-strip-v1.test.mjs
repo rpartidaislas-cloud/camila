@@ -49,6 +49,6 @@ test('web y móvil publican los mismos archivos con versiones nuevas', () => {
   for (const f of ['smyl-evidence-center.js', 'smyl-evidence-center.css', 'smyl-evidence-center-integration.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js']) {
     assert.equal(read(f), read(`mobile/www/${f}`), `${f} debe ser idéntico en mobile/www`);
   }
-  assert.match(read('app.html'), /smyl-case-workspace\.js\?v=60/);
+  assert.match(read('app.html'), /smyl-case-workspace\.js\?v=61/);
   assert.match(read('sw.js'), /evidencia-lista-filtros-tira-diagnostico-v1/);
 });
