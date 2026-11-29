@@ -100,7 +100,13 @@
     return { missing: null, service: service, branch: branch, professional: pro };
   }
 
+  // Palabra de activación: «Mila, abre diagnóstico» → {woke:true, rest:'abre diagnóstico'}; «Mila» sola → rest vacío.
+  function stripWake(text) {
+    var m = /^\s*(?:oye\s+|hey\s+|ok\s+)?mila\b[\s,.:;¡!¿?-]*/i.exec(String(text || ''));
+    return m ? { woke: true, rest: String(text).slice(m[0].length).trim() } : { woke: false, rest: String(text || '').trim() };
+  }
+
   function actionById(id) { return ACTIONS.filter(function (a) { return a.id === id; })[0] || null; }
 
-  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById, nextFor: nextFor, pickAppointment: pickAppointment };
+  return { ACTIONS: ACTIONS, norm: norm, parse: parse, detect: detect, matchPatients: matchPatients, fullName: fullName, actionById: actionById, nextFor: nextFor, pickAppointment: pickAppointment, stripWake: stripWake };
 });

@@ -8,6 +8,13 @@ const server = http.createServer((req, res) => { let p = decodeURIComponent(req.
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const b = await chromium.launch(); const p = await (await b.newContext({ serviceWorkers: 'block', viewport: { width: 1400, height: 900 } })).newPage();
   const source = fs.readFileSync(path.join(root, 'tests/qa/fake-supabase-agenda.js'), 'utf8');
+  await p.addInitScript(() => {
+    window.__spoken = [];
+    window.SpeechRecognition = class { start() { window.__wakeRec = this; } stop() { if (this.onend) this.onend(); } };
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(t) { this.text = t; } }, configurable: true });
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 10); }, cancel() {} }, configurable: true });
+  });
+  p.on('dialog', (d) => d.accept());
   await p.route('**/*', (r) => { const u = r.request().url(); if (u.includes('@supabase/supabase-js') || u.includes('/vendor/supabase-js-')) return r.fulfill({ status: 200, contentType: 'text/javascript', body: source }); return u.startsWith('http://127.0.0.1') ? r.continue() : r.abort(); });
   await p.goto(`http://127.0.0.1:${server.address().port}/app.html`, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3500);
   const out = {};
@@ -38,6 +45,15 @@ const server = http.createServer((req, res) => { let p = decodeURIComponent(req.
   });
   await send('agenda una cita de limpieza mañana a las 10'); out.confirm = await p.evaluate(() => (document.querySelector('.mila-confirm p') || {}).textContent);
   await p.click('.mila-chip-ok'); await p.waitForTimeout(800); out.created = await last(); out.acts = await p.evaluate(() => window.__act.join(','));
+  // Voz de salida y escucha «Mila».
+  await p.evaluate(() => window.SmylMilaDock.open());
+  await p.click('.mila-voice'); await p.click('.mila-wake');
+  out.wakeOn = await p.evaluate(() => document.getElementById('smyl-mila-dock').classList.contains('is-wake'));
+  await p.evaluate(() => { const hit = (t) => window.__wakeRec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] }); hit('ruido de fondo sin la palabra'); });
+  await p.waitForTimeout(300); const before = await p.evaluate(() => document.querySelector('.pantalla.activa').id);
+  await p.evaluate(() => window.__wakeRec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'Mila, abre la agenda' }], { isFinal: true })] }));
+  await p.waitForTimeout(1500);
+  out.ignored = before !== 'p-agenda'; out.woke = await p.evaluate(() => document.querySelector('.pantalla.activa').id); out.spoken = await p.evaluate(() => window.__spoken.slice(-1)[0]);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   console.log(JSON.stringify(out, null, 1)); await b.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });
