@@ -1,7 +1,7 @@
 /* SMYL · Etapa 5: caja, pagos, recibos internos y preparación fiscal. */
 (function(){
   'use strict';
-  var state={creditApps:[],noShowFee:0,settingsReady:false,visitAppointments:[],visitCharges:[],noCharge:[],noChargeReady:false,loaded:false,loading:false,tenant:null,actor:null,tab:'accounts',accountFilter:'open',payPeriod:'today',payMethod:'',payFrom:'',payTo:'',fiscalFilter:'drafts',canRead:false,canManage:false,canCash:false,canSuperviseCash:false,canInvoice:false,patients:[],team:[],branches:[],services:[],appointments:[],proposals:[],proposalBatches:[],proposalDecisions:[],proposalDecisionItems:[],charges:[],payments:[],allocations:[],refunds:[],refundAllocations:[],receipts:[],sessions:[],adjustments:[],fiscal:[],drafts:[],issuer:null,pac:null,cancellations:[],fiscalReadiness:null,rolePermissions:[],memberRoles:[],truncated:[],shown:{accounts:50,payments:50,moves:12,cuts:5,invoices:50}};
+  var state={cashReviews:[],cashThreshold:100,cashReviewReady:false,cutFilter:'all',creditApps:[],noShowFee:0,settingsReady:false,visitAppointments:[],visitCharges:[],noCharge:[],noChargeReady:false,loaded:false,loading:false,tenant:null,actor:null,tab:'accounts',accountFilter:'open',payPeriod:'today',payMethod:'',payFrom:'',payTo:'',fiscalFilter:'drafts',canRead:false,canManage:false,canCash:false,canSuperviseCash:false,canInvoice:false,patients:[],team:[],branches:[],services:[],appointments:[],proposals:[],proposalBatches:[],proposalDecisions:[],proposalDecisionItems:[],charges:[],payments:[],allocations:[],refunds:[],refundAllocations:[],receipts:[],sessions:[],adjustments:[],fiscal:[],drafts:[],issuer:null,pac:null,cancellations:[],fiscalReadiness:null,rolePermissions:[],memberRoles:[],truncated:[],shown:{accounts:50,payments:50,moves:12,cuts:5,invoices:50}};
   // Las cuatro pestañas de Cobros y caja. Los ids no cambian: Configuración abre «receipts» y «cash» por su id.
   var TABS=[['accounts','Por cobrar'],['cash','Caja'],['receipts','Pagos y recibos'],['fiscal','Facturación']],PAGE_ROWS=50;
   function moreRows(total,shown,key){return total>shown?'<div class="finance-more-rows"><span>Mostrando '+shown+' de '+total+'</span><button type="button" class="btn btn-secondary" data-more-rows="'+key+'">Mostrar '+Math.min(PAGE_ROWS,total-shown)+' más</button></div>':'';}
@@ -410,6 +410,8 @@
     put('accounts',money(f.dueCents/100),due.filter(Boolean).join(' · '),f.overdueCents>0?'danger':f.visits?'warning':'');
     var pf=periodFacts();put('receipts',money(pf.totalCents/100),pf.label+' · '+(pf.payments?plural(pf.payments,'pago','pagos'):'sin pagos'),'');
     put('cash',f.session?money(f.cashCents/100):'Cerrada',f.session?(f.sessionOld?'Abierta hace más de 18 h':f.sessions>1?f.sessions+' cajas abiertas':'Abierta desde '+sinceLabel(f.session.opened_at)):(state.canCash?'Ábrela para empezar a cobrar':'Sin caja abierta'),f.session?(f.sessionOld?'warning':'ok'):'');
+    var pendingReview=state.canSuperviseCash&&state.cashReviewReady?state.sessions.filter(function(x){return x.status==='closed'&&cutNeedsReview(x);}).length:0;
+    if(pendingReview){var cashNote=page.querySelector('[data-finance-tab="cash"] .finance-tab-note');if(cashNote)cashNote.innerHTML+=' · <b>'+plural(pendingReview,'corte por revisar','cortes por revisar')+'</b>';var cashTab=page.querySelector('[data-finance-tab="cash"]');if(cashTab&&!cashTab.dataset.tone)cashTab.dataset.tone='warning';}
     put('fiscal',f.drafts?'<b>'+f.drafts+'</b> <small>'+(f.drafts===1?'borrador':'borradores')+'</small>':f.issued?'<b>'+f.issued+'</b> <small>'+(f.issued===1?'emitida':'emitidas')+'</small>':'Sin facturas',f.fiscalLive?(f.fiscalArmed?'En producción':'Producción pendiente'):f.fiscalReady?'En pruebas':'Falta configurar',f.fiscalLive?(f.fiscalArmed?'ok':'warning'):f.fiscalReady?'':'warning');
   }
   // Resumen ligero de la cuenta de UN paciente (para la tarjeta «Cuenta» del chat): consultas acotadas al paciente, no la carga completa de Cobros.
@@ -629,6 +631,28 @@
   function cutTag(c){return c===0?'<span class="finance-tag" data-tone="ok">Sin diferencia</span>':c<0?'<span class="finance-tag" data-tone="danger">Faltaron '+money(-c/100)+'</span>':'<span class="finance-tag" data-tone="warn">Sobraron '+money(c/100)+'</span>';}
   // Fila plegable de la columna lateral (la caja de alguien del equipo o un corte anterior): el resumen a la vista y su desglose al abrirla.
   function foldRow(attrs,title,sub,right,body){return '<details class="finance-fold"'+attrs+'><summary><b>'+title+'</b>'+right+'<small>'+sub+'</small></summary><div class="finance-fold-body">'+body+'</div></details>';}
+  // ── Diferencias grandes: «Por revisar» hasta que un supervisor las revise ──
+  function parseMoneyText(t){var n=Number(String(t==null?'':t).replace(/[^0-9.]/g,''));return isFinite(n)?n:0;}
+  // La misma cuenta que hace el servidor: suma de las diferencias de cada forma de pago (en valor absoluto); los cortes anteriores, la del efectivo.
+  function cutDifference(s){
+    var r=s&&s.close_reconciliation;
+    if(r&&Array.isArray(r.methods)&&r.methods.length)return r.methods.reduce(function(t,m){return t+Math.abs(Number(m.variance)||0);},0);
+    var d=cutDetails(s);if(d.methods.length)return d.methods.reduce(function(t,m){return t+Math.abs(parseMoneyText(m.variance));},0);
+    return Math.abs(cents(s&&s.variance))/100;
+  }
+  function cutReviewOf(s){return (state.cashReviews||[]).find(function(x){return x.session_id===s.id;})||null;}
+  function cutNeedsReview(s){return Boolean(state.cashReviewReady&&!cutReviewOf(s)&&Math.round(cutDifference(s)*100)>Math.round(Number(state.cashThreshold)*100));}
+  function canReviewCut(s){return Boolean(state.canSuperviseCash&&(state.actor===state.tenant||(s.opened_by!==state.actor&&s.closed_by!==state.actor)));}
+  function cutReviewParts(s){
+    if(!state.cashReviewReady)return {badge:'',block:''};
+    var review=cutReviewOf(s),needs=cutNeedsReview(s),diff=cutDifference(s);
+    if(review)return {badge:'<small class="cut-reviewed">Revisado por '+esc(actorName(review.reviewed_by))+'</small>',block:'<p class="finance-review-note" data-review="done"><b>Revisado</b> por '+esc(actorName(review.reviewed_by))+' · '+esc(date(review.reviewed_at,true))+(review.note?'. '+esc(review.note):'.')+'</p>'};
+    if(!needs)return {badge:'',block:''};
+    var why='La diferencia ('+money(diff)+') supera el umbral de '+money(state.cashThreshold)+'. ';
+    return {badge:'<span class="finance-tag" data-tone="danger" data-review="pending">Por revisar</span>',
+      block:'<div class="finance-review-note" data-review="pending"><p><b>Por revisar.</b> '+why+(canReviewCut(s)?'Antes de marcarla como revisada, escribe cómo se explicó.':(state.canSuperviseCash?'Debe revisarla otra persona: no puedes revisar un corte de tu propia caja.':'La revisa un supervisor de caja.'))+'</p>'
+        +(canReviewCut(s)?'<button type="button" class="btn btn-primary" data-review-cut="'+s.id+'">Marcar como revisado</button>':'')+'</div>'};
+  }
   // Lo que se sabe de un corte, una sola vez: lo usan la fila del historial y el PDF.
   function cutParts(s){
     var flow=cashFlow(s),expected=cents(s.expected_cash),counted=cents(s.counted_cash),variance=cents(s.variance),notes=cutDetails(s),branch=by(state.branches,s.branch_id),
@@ -652,12 +676,30 @@
   // Historial de cortes: una tabla (fecha, responsable, sucursal, debía haber, se contó, diferencia) y, al abrir una fila, su desglose y el PDF.
   function cutCols(multi){return '<div class="finance-cuts-cols'+(multi?' has-branch':'')+'" aria-hidden="true"><span>Fecha</span><span>Responsable</span>'+(multi?'<span>Sucursal</span>':'')+'<span>Debía haber</span><span>Se contó</span><span>Resultado</span><span></span></div>';}
   function cutRow(s){
-    var c=cutParts(s),multi=state.branches.length>1,when=dayLabel(s.closed_at);
+    var c=cutParts(s),rv=cutReviewParts(s),multi=state.branches.length>1,when=dayLabel(s.closed_at);
     return '<details class="finance-cutline'+(multi?' has-branch':'')+'" data-cut="'+s.id+'"><summary><span class="cut-cell cut-when" data-label="Fecha"><b>'+esc(when)+'</b><small>'+esc(shiftSpan(s))+'</small></span>'
       +'<span class="cut-cell cut-who" data-label="Responsable"><b>'+esc(actorName(s.opened_by))+'</b>'+(c.closer?'<small>lo cerró '+esc(c.closer)+'</small>':'')+'</span>'
       +(multi?'<span class="cut-cell cut-branch" data-label="Sucursal">'+esc(c.branch?c.branch.name:'—')+'</span>':'')
-      +'<span class="cut-cell cut-num" data-label="Debía haber">'+money(c.expected/100)+'</span><span class="cut-cell cut-num" data-label="Se contó">'+money(c.counted/100)+'</span><span class="cut-cell cut-status" data-label="Resultado">'+c.tag+'</span></summary>'
-      +'<div class="finance-fold-body">'+cutBody(s,c)+'<div class="finance-fold-actions"><button type="button" class="btn btn-secondary" data-print-cut="'+s.id+'">Imprimir o guardar en PDF</button></div></div></details>';
+      +'<span class="cut-cell cut-num" data-label="Debía haber">'+money(c.expected/100)+'</span><span class="cut-cell cut-num" data-label="Se contó">'+money(c.counted/100)+'</span><span class="cut-cell cut-status" data-label="Resultado">'+c.tag+rv.badge+'</span></summary>'
+      +'<div class="finance-fold-body">'+cutBody(s,c)+rv.block+'<div class="finance-fold-actions"><button type="button" class="btn btn-secondary" data-print-cut="'+s.id+'">Imprimir o guardar en PDF</button></div></div></details>';
+  }
+  // Revisión de un corte con diferencia grande: la nota es obligatoria cuando supera el umbral (el servidor también lo exige).
+  function openCutReview(s){
+    if(!s||!canReviewCut(s))return notify('Solo otra persona con permiso de supervisar caja puede revisar este corte.','error');
+    var diff=cutDifference(s),needsNote=cutNeedsReview(s),
+      d=dialog('<form novalidate><h2>Marcar corte como revisado</h2><p>'+esc(dayLabel(s.closed_at))+' · caja de '+esc(actorName(s.opened_by))+'. Diferencia: <strong>'+money(diff)+'</strong> (umbral '+money(state.cashThreshold)+').</p><div class="finance-form-grid"><label class="wide">¿Cómo se explicó la diferencia?<textarea name="note" rows="3" maxlength="500" '+(needsNote?'required ':'')+'placeholder="Ej. Se contó dos veces el mismo billete y se corrigió con la responsable"></textarea><small>Queda guardado con tu nombre y la fecha. No cambia el corte ni la caja.</small></label></div><p class="finance-form-error" role="alert" data-form-error hidden></p><div class="finance-actions"><button type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Marcar como revisado</button></div></form>'),
+      f=d.querySelector('form'),err=f.querySelector('[data-form-error]');
+    f.onsubmit=async function(e){e.preventDefault();var note=String(f.elements.note.value||'').trim();
+      if(needsNote&&note.length<3){err.textContent='Escribe cómo se explicó la diferencia antes de continuar.';err.hidden=false;return;}
+      try{await rpc('smyl_review_cash_cut',{p_session_id:s.id,p_note:note});close();await reload('Corte marcado como revisado.');}catch(x){err.textContent=message(x);err.hidden=false;}};
+  }
+  // Monto desde el que un corte queda «Por revisar». 0 = cualquier diferencia.
+  function openCashThreshold(){
+    var d=dialog('<form novalidate><h2>Diferencias de caja</h2><p>Si la diferencia de un corte (sumando todas las formas de pago) es <strong>mayor</strong> a este monto, queda marcado «Por revisar» hasta que otra persona con permiso de supervisar caja lo revise y escriba cómo se explicó.</p><div class="finance-form-grid"><label class="wide">Monto (MXN)<input name="amount" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+Number(state.cashThreshold).toFixed(2)+'" required></label><p class="wide finance-help">Con 0, todo corte con diferencia queda por revisar. Quien abrió o cerró la caja no puede revisar su propio corte (el titular de la clínica sí).</p></div><p class="finance-form-error" role="alert" data-form-error hidden></p><div class="finance-actions"><button type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div></form>'),
+      f=d.querySelector('form'),err=f.querySelector('[data-form-error]');
+    f.onsubmit=async function(e){e.preventDefault();var n=Number(f.elements.amount.value);
+      if(!Number.isFinite(n)||n<0||n>1000000){err.textContent='Escribe un monto entre 0 y 1,000,000.';err.hidden=false;return;}
+      try{await rpc('smyl_set_cash_variance_threshold',{p_amount:n});close();await reload('Umbral de diferencias guardado.');}catch(x){err.textContent=message(x);err.hidden=false;}};
   }
   // PDF del corte: se arma con lo que ya está en pantalla (sin nombres de pacientes) y se imprime; en el navegador se elige «Guardar como PDF».
   function printCut(s){
@@ -672,6 +714,7 @@
       +(methods?'<section class="finance-print-lines"><h2>Conciliación por forma de pago</h2>'+methods+'</section>':'')
       +(c.notes.online&&c.notes.online.count?'<p class="finance-print-note"><b>Cobros en línea (Openpay):</b> '+plural(c.notes.online.count,'cobro','cobros')+' por '+money(c.notes.online.total)+', verificados automáticamente.</p>':'')
       +(c.notes.reason?'<p class="finance-print-note"><b>Motivo de la diferencia:</b> '+esc(c.notes.reason)+'</p>':'')+((c.notes.notes||c.notes.raw)?'<p class="finance-print-note"><b>Notas:</b> '+esc(c.notes.notes||c.notes.raw)+'</p>':'')
+      +(function(){var r=cutReviewOf(s);if(r)return '<p class="finance-print-note"><b>Revisado por:</b> '+esc(actorName(r.reviewed_by))+' el '+date(r.reviewed_at,true)+(r.note?'. '+esc(r.note):'')+'</p>';return cutNeedsReview(s)?'<p class="finance-print-note"><b>Pendiente de revisión:</b> la diferencia ('+money(cutDifference(s))+') supera el umbral de '+money(state.cashThreshold)+'.</p>':'';})()
       +'<div class="finance-print-sign"><div><span></span>Responsable de la caja</div><div><span></span>Revisó (administración)</div></div>'
       +'<footer>Documento interno de control de caja generado desde SMYL el '+date(new Date().toISOString(),true)+'. No incluye datos de pacientes ni sustituye un comprobante fiscal.</footer>';
     document.body.classList.add('finance-cut-printing');window.print();setTimeout(function(){document.body.classList.remove('finance-cut-printing');},500);
@@ -724,10 +767,11 @@
     var host=document.getElementById('finance-cash');if(!host||state.tab!=='cash')return;
     var open=state.sessions.filter(function(s){return s.status==='open';}),mine=open.filter(function(s){return s.opened_by===state.actor;}),others=open.filter(function(s){return s.opened_by!==state.actor;}),
       // Cada quien ve sus cortes; quien supervisa la caja ve los de todo el equipo.
-      cuts=state.sessions.filter(function(s){return s.status==='closed'&&(state.canSuperviseCash||s.opened_by===state.actor||s.closed_by===state.actor);}).sort(function(a,b){return (Date.parse(b.closed_at)||0)-(Date.parse(a.closed_at)||0);}),shownCuts=cuts.slice(0,state.shown.cuts);
+      allCuts=state.sessions.filter(function(s){return s.status==='closed'&&(state.canSuperviseCash||s.opened_by===state.actor||s.closed_by===state.actor);}).sort(function(a,b){return (Date.parse(b.closed_at)||0)-(Date.parse(a.closed_at)||0);}),pendingCuts=allCuts.filter(cutNeedsReview),cuts=state.cutFilter==='pending'&&pendingCuts.length?pendingCuts:allCuts,shownCuts=cuts.slice(0,state.shown.cuts);
     var main=mine.length?mine.map(function(s,i){return turnBlock(s,i===0);}).join(''):closedPanel();
     var team=others.length?'<section class="finance-cash-team"><div class="finance-group"><h2>Cajas abiertas del equipo</h2><p>'+plural(others.length,'abierta','abiertas')+'</p></div>'+others.map(teamRow).join('')+'</section>':'';
     var multi=state.branches.length>1,history='<section class="finance-cash-cuts"><div class="finance-group"><h2>Cortes anteriores</h2>'+(cuts.length?'<p>'+(cuts.length>shownCuts.length?'Últimos '+shownCuts.length:plural(cuts.length,'corte','cortes'))+'</p>':'')+'</div>'
+      +(pendingCuts.length?'<div class="finance-review-strip" role="status"><p><b>'+plural(pendingCuts.length,'corte por revisar','cortes por revisar')+'</b> · la diferencia supera '+money(state.cashThreshold)+'.</p><div class="finance-chips" role="group" aria-label="Filtrar cortes"><button type="button" data-cut-filter="all" aria-pressed="'+(state.cutFilter!=='pending')+'">Todos</button><button type="button" data-cut-filter="pending" aria-pressed="'+(state.cutFilter==='pending')+'">Por revisar</button></div></div>':'')
       +(cuts.length?cutCols(multi)+shownCuts.map(cutRow).join('')+(cuts.length>shownCuts.length?'<div class="finance-more-rows"><button type="button" class="finance-link-action" data-more-cuts>Ver todos los cortes</button></div>':''):'<p class="finance-fold-empty">Aquí aparecerá cada corte: cuánto debía haber, cuánto se contó y la diferencia.</p>')+'</section>';
     host.innerHTML='<div class="finance-cash-grid"'+(team?'':' data-solo')+'><div class="finance-cash-main">'+main+'</div>'+(team?'<aside class="finance-cash-side" aria-label="Cajas abiertas del equipo">'+team+'</aside>':'')+'</div>'+history+'<p class="finance-list-foot">Todo cobro se registra dentro de una caja abierta. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte.</p>';
     var b=host.querySelector('#finance-open-cash');if(b)b.onclick=openCash;
@@ -735,6 +779,8 @@
     host.querySelectorAll('[data-close-cash]').forEach(function(button){button.onclick=function(){openCloseCash(by(state.sessions,button.dataset.closeCash));};});
     host.querySelectorAll('[data-supervise-cash]').forEach(function(button){button.onclick=function(){openCloseCash(by(state.sessions,button.dataset.superviseCash));};});
     host.querySelectorAll('[data-open-receipt]').forEach(function(button){button.onclick=function(){openReceiptDetails(by(state.receipts,button.dataset.openReceipt));};});
+    host.querySelectorAll('[data-cut-filter]').forEach(function(button){button.onclick=function(){state.cutFilter=button.dataset.cutFilter;state.shown.cuts=5;renderCash();};});
+    host.querySelectorAll('[data-review-cut]').forEach(function(button){button.onclick=function(e){e.preventDefault();openCutReview(by(state.sessions,button.dataset.reviewCut));};});
     host.querySelectorAll('[data-print-cut]').forEach(function(button){button.onclick=function(e){e.preventDefault();printCut(by(state.sessions,button.dataset.printCut));};});
     var moves=host.querySelector('[data-more-moves]');if(moves)moves.onclick=function(){state.shown.moves=Infinity;renderCash();};
     var more=host.querySelector('[data-more-cuts]');if(more)more.onclick=function(){state.shown.cuts=Infinity;renderCash();};
@@ -1218,7 +1264,19 @@
   function pickBranch(){return myBranchId()||(state.branches.find(function(b){return b.is_default;})||state.branches[0]||{}).id||'';}
   function priceFor(service,branchId){if(!service)return null;var own=branchId&&(state.branchPrices||[]).find(function(x){return x.service_id===service.id&&x.branch_id===branchId;});return own?Number(own.price):(service.reference_price==null?null:Number(service.reference_price));}
   async function loadBranchPrices(){try{state.branchPrices=(await q(window.sb.from('smyl_service_branch_prices').select('service_id,branch_id,price').eq('tenant_id',state.tenant)))||[];}catch(e){state.branchPrices=[];}}
-  async function loadVisits(){await loadBranchPrices();var since=new Date(Date.now()-14*864e5).toISOString();
+  // Umbral de diferencias y revisiones de corte (migración 20261211100000). Sin ella nada de esto aparece y la caja sigue como antes.
+  async function loadCashReview(){
+    state.cashReviewReady=false;state.cashThreshold=100;state.cashReviews=[];
+    try{
+      var st=await q(window.sb.from('smyl_finance_settings').select('cash_variance_threshold').eq('tenant_id',state.tenant).maybeSingle());
+      if(st&&st.cash_variance_threshold!=null)state.cashThreshold=Number(st.cash_variance_threshold)||0;
+      state.cashReviews=(await q(window.sb.from('smyl_cash_reviews').select('session_id,reviewed_by,reviewed_at,note').eq('tenant_id',state.tenant)))||[];
+      state.cashReviewReady=true;
+    }catch(e){state.cashReviewReady=false;state.cashReviews=[];}
+    if(typeof renderFinanceActions==='function')renderFinanceActions();
+    if(state.loaded&&state.tab==='cash'&&typeof renderCash==='function')renderCash();
+  }
+  async function loadVisits(){await loadCashReview();await loadBranchPrices();var since=new Date(Date.now()-14*864e5).toISOString();
     try{var ap=await q(window.sb.from('smyl_appointments').select('id,patient_id,service_id,branch_id,starts_at,status,notes').eq('tenant_id',state.tenant).in('status',['arrived','in_progress','completed','no_show']).gte('starts_at',since).order('starts_at',{ascending:true}).limit(200));state.visitAppointments=ap||[];var ids=state.visitAppointments.map(function(a){return a.id;});state.visitCharges=ids.length?((await q(window.sb.from('smyl_finance_charges').select('appointment_id,status').eq('tenant_id',state.tenant).in('appointment_id',ids)))||[]):[];}catch(e){state.visitAppointments=[];state.visitCharges=[];}
     try{var st=await q(window.sb.from('smyl_finance_settings').select('no_show_fee').eq('tenant_id',state.tenant).maybeSingle());state.noShowFee=Number(st&&st.no_show_fee)||0;state.settingsReady=true;}catch(e){state.noShowFee=0;state.settingsReady=false;}
     try{state.noCharge=(await q(window.sb.from('smyl_appointment_no_charge').select('appointment_id,reason,decided_at').eq('tenant_id',state.tenant).gte('decided_at',since)))||[];state.noChargeReady=true;}catch(e){state.noCharge=[];state.noChargeReady=false;}
@@ -1843,7 +1901,7 @@
   // Abrir la caja, hacer el corte o terminar la configuración fiscal viven dentro de su pestaña, una sola vez.
   function renderFinanceActions(){
     var actions=document.querySelector('#p-caja .finance-head-actions');if(!actions)return;
-    actions.innerHTML=state.canManage?'<details class="finance-more-actions finance-operations-menu"><summary>Más</summary><div><button type="button" id="finance-new-charge"><strong>Registrar cargo</strong><small>Anotar lo que un paciente debe por un servicio.</small></button><button type="button" id="finance-new-advance"><strong>Recibir anticipo</strong><small>El pago queda como saldo a favor del paciente.</small></button><button type="button" id="finance-from-proposal"><strong>Importar cotización</strong><small>Convertir una cotización aceptada en cargos.</small></button><button type="button" id="finance-no-show-fee"><strong>Política de inasistencia</strong><small>Cargo sugerido cuando un paciente no asiste.</small></button></div></details><button type="button" class="btn btn-primary" id="finance-guided-collection">Cobrar</button>':'';
+    actions.innerHTML=state.canManage?'<details class="finance-more-actions finance-operations-menu"><summary>Más</summary><div><button type="button" id="finance-new-charge"><strong>Registrar cargo</strong><small>Anotar lo que un paciente debe por un servicio.</small></button><button type="button" id="finance-new-advance"><strong>Recibir anticipo</strong><small>El pago queda como saldo a favor del paciente.</small></button><button type="button" id="finance-from-proposal"><strong>Importar cotización</strong><small>Convertir una cotización aceptada en cargos.</small></button><button type="button" id="finance-no-show-fee"><strong>Política de inasistencia</strong><small>Cargo sugerido cuando un paciente no asiste.</small></button>'+(state.cashReviewReady?'<button type="button" id="finance-cash-threshold"><strong>Diferencias de caja</strong><small>Monto desde el que un corte queda por revisar.</small></button>':'')+'</div></details><button type="button" class="btn btn-primary" id="finance-guided-collection">Cobrar</button>':'';
     var menu=actions.querySelector('.finance-operations-menu');
     function bind(id,run){var b=actions.querySelector(id);if(b)b.onclick=function(){if(menu)menu.open=false;run();};}
     bind('#finance-guided-collection',function(){if(state.canCash&&!myOpenSession())openCash({thenCollect:true});else openGuidedCollection();});
@@ -1852,6 +1910,7 @@
     bind('#finance-from-proposal',function(){openProposalCharge();});
     bind('#finance-new-advance',function(){openPayment(null,{mode:'advance'});});
     bind('#finance-no-show-fee',function(){openNoShowFee();});
+    bind('#finance-cash-threshold',function(){openCashThreshold();});
   }
   // La página se arma una sola vez, ya en su forma final (antes se armaba y otra rutina la reacomodaba).
   function build(){var page=el('section','pantalla finance-page');page.id='p-caja';

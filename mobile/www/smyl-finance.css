@@ -1497,3 +1497,16 @@ dialog[data-smyl-dialog-system="true"] .finance-allocation-input:has(input[value
   .finance-print-sign{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:64px;font-size:12px;text-align:center;color:#536a95}
   .finance-print-sign span{display:block;height:1px;margin-bottom:6px;background:#12183c}
 }
+
+/* Diferencias grandes: franja «por revisar», nota de revisión y filtro */
+#p-caja .finance-review-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0;padding:10px 16px;border-bottom:1px solid #f1d0cb;background:#fff6f4}
+#p-caja .finance-review-strip p{margin:0;color:#7a2a20;font-size:13.5px}
+#p-caja .finance-review-strip .finance-chips{display:flex;gap:6px}
+#p-caja .finance-review-strip .finance-chips button{min-height:36px;padding:0 12px;border:1px solid #e3b9b2;border-radius:999px;background:#fff;color:#7a2a20;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#p-caja .finance-review-strip .finance-chips button[aria-pressed="true"]{background:#7a2a20;border-color:#7a2a20;color:#fff}
+#p-caja .finance-review-note{margin:10px 16px 0;padding:12px 14px;border-radius:12px;border:1px solid #e8edf2;background:#fff;font-size:13px;line-height:1.55;color:#3a4a62;overflow-wrap:anywhere}
+#p-caja .finance-review-note[data-review="pending"]{border-color:#f1d0cb;background:#fff6f4;display:grid;gap:10px;justify-items:start}
+#p-caja .finance-review-note p{margin:0}
+#p-caja .finance-review-note .btn{min-height:40px;padding:0 16px}
+#p-caja .cut-reviewed{display:block;margin-top:2px;color:#0d6b4a;font-size:12px;font-weight:600}
+#p-caja .cut-status .finance-tag+.finance-tag{margin-left:6px}

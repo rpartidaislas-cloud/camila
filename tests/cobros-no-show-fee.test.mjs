@@ -61,7 +61,7 @@ test('la migración y las versiones quedan publicadas y sincronizadas con la app
   assert.match(read('.github/workflows/smyl-pendientes-cargo-migracion.yml'), /20261108160000_smyl_no_show_fee\.sql/);
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
-    assert.match(read(file), /smyl-finance\.css\?v=6\d/);
+    assert.match(read(file), /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/);
     assert.match(read(file), /smyl-schedule\.js\?v=71/);
   }
   for (const file of ['smyl-finance.js', 'smyl-finance.css', 'smyl-schedule.js', 'app.html', 'sw.js']) {

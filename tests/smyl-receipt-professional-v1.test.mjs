@@ -64,7 +64,7 @@ test('web y PWA entregan la misma versión del recibo', () => {
     assert.equal(read('mobile/www/' + file), read(file), file);
   }
   assert.match(read('app.html'), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
-  assert.match(read('app.html'), /smyl-finance\.css\?v=6\d/);
+  assert.match(read('app.html'), /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/);
   assert.match(read('sw.js'), /\/camila\/smyl-finance\.js\?v=(?:9\d|\d{3})/);
-  assert.match(read('sw.js'), /\/camila\/smyl-finance\.css\?v=6\d/);
+  assert.match(read('sw.js'), /\/camila\/smyl-finance\.css\?v=(?:6\d|[7-9]\d)/);
 });
