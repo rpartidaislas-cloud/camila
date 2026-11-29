@@ -29,3 +29,15 @@
 .mila-send{background:#2870f5;color:#fff;font-weight:600}
 @media (max-width:720px){.mila-dock{right:12px;bottom:76px}.mila-panel{height:min(70vh,520px)}}
 @media (prefers-color-scheme:dark){.mila-panel{background:#101a2b;color:#e8eefb;border-color:#26364f}.mila-log{background:#0b1322}.mila-msg-mila{background:#16233a;border-color:#26364f}.mila-chip{background:#16233a;color:#bcd2ff;border-color:#2c3f60}.mila-form{background:#101a2b;border-color:#26364f}.mila-input{background:#0b1322;color:inherit;border-color:#2c3f60}.mila-mic{background:#16233a}}
+.mila-confirm{background:#fff;border:1px solid #9cc0ff;border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.mila-confirm p{margin:0 0 4px;width:100%;line-height:1.4}
+.mila-chip-ok{background:#2870f5;color:#fff;border-color:#2870f5}
+.mila-chip-ok:hover{background:#1c5fd8}
+.mila-chip:disabled{opacity:.5;cursor:default}
+@media (prefers-color-scheme:dark){.mila-confirm{background:#16233a;border-color:#2c4a86}}
+.mila-tool{background:none;border:0;color:#fff;font-size:16px;line-height:1;cursor:pointer;opacity:.55;padding:4px}
+.mila-tool[aria-pressed=true]{opacity:1;background:rgba(255,255,255,.22);border-radius:8px}
+.mila-tool[hidden]{display:none}
+.mila-dock.is-wake .mila-orb{box-shadow:0 0 0 4px rgba(76,201,140,.55),0 8px 24px rgba(40,112,245,.45)}
+.mila-dock.is-wake .mila-orb::after{content:"";position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:50%;background:#34d399;border:2px solid #fff}
+.mila-orb{position:relative}

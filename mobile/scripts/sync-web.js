@@ -125,6 +125,7 @@ copyFile(path.join(ROOT, 'smyl-clinic-setup.js'), path.join(WWW, 'smyl-clinic-se
 copyFile(path.join(ROOT, 'smyl-clinic-setup.css'), path.join(WWW, 'smyl-clinic-setup.css'));
 copyFile(path.join(ROOT, 'smyl-inventory-routing.js'), path.join(WWW, 'smyl-inventory-routing.js'));
 copyFile(path.join(ROOT, 'smyl-inventory-procurement.js'), path.join(WWW, 'smyl-inventory-procurement.js'));
+copyFile(path.join(ROOT, 'smyl-inventory-ux.js'), path.join(WWW, 'smyl-inventory-ux.js'));
 copyFile(path.join(ROOT, 'smyl-inventory.js'), path.join(WWW, 'smyl-inventory.js'));
 copyFile(path.join(ROOT, 'smyl-inventory.css'), path.join(WWW, 'smyl-inventory.css'));
 copyFile(path.join(ROOT, 'smyl-consumption.js'), path.join(WWW, 'smyl-consumption.js'));
