@@ -13192,3 +13192,11 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 
 - `smyl-mila-core.js` v2 / `smyl-mila-dock.js` v2 (sufijo SW `-mila-dock-v2`, copias en `mobile/www/`). Tras abrir una pantalla, MILA ofrece botones con lo que suele seguir (diagnóstico → plan, archivos, nota; plan → cotización; cotización → cobros), nunca lo hace sola. Recuerda 10 min al último paciente y lo pone primero cuando pregunta «¿de qué paciente?». Nueva acción «dictar nota / nota de evolución» (abre `SmylPatient360.newNote()`, que sigue exigiendo revisión y permiso de escritura).
 - Sigue sin tocar base ni Edge Functions. Pendiente (necesita desplegar): entender frases libres con IA y unir con `mila-actions` (cita/cotización con confirmación).
+
+## 2026-11-29 · Claude · MILA global fase 2b: frases libres con IA (**requiere desplegar `mila-intent`**)
+
+- **Edge Function nueva: `supabase functions deploy mila-intent`** (usa `OPENAI_API_KEY`, ya existente; modelo opcional `OPENAI_MILA_INTENT_MODEL`, por defecto `OPENAI_MILA_NOTE_MODEL`/`gpt-5-mini`). Recibe `{text, screen, has_patient}` y devuelve `{action, patient_query, reply}`. Solo manda a la IA la frase dicha y el nombre de la pantalla (ningún dato del paciente, no toca la base). La acción sale de una lista cerrada (`_shared/mila-intent-core.mjs`); lo demás se descarta como `none`. Sin consumo de créditos por ahora.
+- `smyl-mila-dock.js` v3: si las reglas locales no entienden la frase, llama a `mila-intent`; valida la acción de nuevo y navega con los permisos de siempre. Si la función no está desplegada o falla, MILA cae al mensaje de ayuda (nada se rompe).
+- Correcciones del orbe: z-index por encima de los paneles de pantalla completa; se oculta con la pantalla de acceso; Enter se atiende en el propio campo; **cuando un cajón modal (p. ej. Cobros) está abierto, MILA se mueve dentro de él** porque un `<dialog>` modal deja inerte todo lo demás.
+- Pruebas: `tests/mila-intent-core.test.mjs`, `tests/smyl-mila-dock.test.mjs`, humo `tests/qa/mila-dock-smoke.cjs` (con la función simulada). Sin migraciones.
+- Pendiente: unir con `mila-actions` para preparar cita/cotización con confirmación (hoy «nueva cita» solo abre el formulario de la agenda).

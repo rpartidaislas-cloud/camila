@@ -30,9 +30,10 @@ test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay ho
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=2', 'smyl-mila-dock.js?v=2', 'smyl-mila-dock.css?v=1']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=3', 'smyl-mila-dock.js?v=3', 'smyl-mila-dock.css?v=2']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');
-  assert.ok(!/\.rpc\(|\.from\(|functions\.invoke|fetch\(/.test(dock), 'la fase 1 no consulta ni escribe en la base');
+  assert.ok(!/\.rpc\(|\.from\(|fetch\(/.test(dock), 'MILA no consulta ni escribe en la base');
+  assert.deepEqual([...dock.matchAll(/functions\.invoke\('([a-z-]+)'/g)].map((m) => m[1]), ['mila-intent'], 'solo llama a mila-intent');
 });

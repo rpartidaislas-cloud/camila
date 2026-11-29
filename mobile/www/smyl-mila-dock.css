@@ -1,5 +1,6 @@
-/* Orbe y panel de MILA (global). Debajo de la pantalla de acceso (z-index 9999). */
-.mila-dock{position:fixed;right:20px;bottom:20px;z-index:9000;font-family:inherit}
+/* Orbe y panel de MILA (global). Por encima de los paneles de pantalla completa (p. ej. Cobros); se oculta mientras está la pantalla de acceso. */
+.mila-dock[hidden]{display:none}
+.mila-dock{position:fixed;right:20px;bottom:20px;z-index:99990;font-family:inherit}
 .mila-orb{width:56px;height:56px;border-radius:50%;border:0;padding:0;cursor:pointer;background:radial-gradient(circle at 30% 25%,#7fb8ff,#2870f5 55%,#16409c);box-shadow:0 8px 24px rgba(40,112,245,.45);display:grid;place-items:center;transition:transform .15s}
 .mila-orb:hover{transform:scale(1.06)}
 .mila-orb:focus-visible,.mila-chip:focus-visible,.mila-mic:focus-visible,.mila-send:focus-visible{outline:3px solid #9cc0ff;outline-offset:2px}

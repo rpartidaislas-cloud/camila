@@ -20,6 +20,8 @@ const server = http.createServer((req, res) => { let p = decodeURIComponent(req.
   const name = await p.evaluate(() => { const x = window.todosLosPacientes[0]; return x ? x.nombre : ''; });
   await send('diagnóstico de ' + name); out.diag = await last(); out.screen = await p.evaluate(() => document.querySelector('.pantalla.activa').id);
   await send('abre el plan'); out.ctx = await last();
+  await p.evaluate(() => { window.__ai = []; window.sb.functions.invoke = async (n, o) => { window.__ai.push([n, o.body]); return { data: o.body.text.includes('debe') ? { action: 'billing', patient_query: '', reply: '' } : { action: 'none', patient_query: '', reply: '¿Qué quieres abrir?' }, error: null }; }; });
+  await send('a ver cuánto me debe este'); out.ai = await last(); out.aiCalls = await p.evaluate(() => JSON.stringify(window.__ai));
   await send('algo raro'); out.unknown = await last();
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   console.log(JSON.stringify(out, null, 1)); await b.close(); server.close();

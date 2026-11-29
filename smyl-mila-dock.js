@@ -136,17 +136,39 @@
     choices(found.slice(0, 6).map(function (p) { return { label: patientLabel(p), p: p }; }), function (it) { execute(actionId, it.p); });
   }
 
+  // Frase libre que las reglas locales no entendieron: la función mila-intent PROPONE una acción de una lista cerrada.
+  // Solo viaja lo que dijiste y la pantalla; la respuesta se valida aquí otra vez y abrir sigue exigiendo los permisos de siempre.
+  async function askAI(text) {
+    var thinking = say('Déjame pensarlo…');
+    try {
+      var res = await window.sb.functions.invoke('mila-intent', { body: { text: text, screen: activeScreen(), has_patient: !!currentPatient() } });
+      var d = res && res.data;
+      if (res && res.error) throw res.error;
+      thinking.remove();
+      if (d && Core.actionById(d.action)) return route(d.action, String(d.patient_query || ''));
+      say((d && d.reply) || 'No estoy segura de qué abrir. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «dictar nota», «agenda» o «nueva cita».');
+    } catch (_) {
+      thinking.textContent = 'No pude interpretar eso ahora. Prueba con: «abre diagnóstico», «cotización de Ana», «agenda» o «nueva cita», o usa los botones.';
+    }
+  }
+
   function handle(text) {
     text = String(text || '').trim(); if (!text) return;
     say(text, 'user');
     var r = Core.parse(text), actionId = r.action;
     // Respuesta a «¿de qué paciente?»: si no trae una acción nueva, el texto es el nombre.
-    if (pending && !actionId) return resolvePatient(pending.action, r.query || text);
-    if (pending && actionId && !Core.actionById(actionId).needsPatient) pending = null;
-    if (!actionId) {
-      say('Todavía no sé hacer eso. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «dictar nota», «agenda» o «nueva cita».');
-      return;
+    if (pending && !actionId) {
+      // Un nombre corto es la respuesta; una frase larga se la damos a la IA por si cambió de tema.
+      if (text.split(/\s+/).length <= 4) return resolvePatient(pending.action, r.query || text);
+      return askAI(text);
     }
+    if (pending && actionId && !Core.actionById(actionId).needsPatient) pending = null;
+    if (!actionId) return askAI(text);
+    route(actionId, r.query);
+  }
+
+  function route(actionId, query) {
+    var r = { query: query };
     var a = Core.actionById(actionId);
     if (!a.needsPatient) return execute(actionId);
     var cur = currentPatient();
@@ -195,7 +217,11 @@
     root.querySelector('#mila-orb').onclick = function () { toggle(); };
     root.querySelector('.mila-close').onclick = function () { toggle(false); };
     mic.onclick = startVoice;
-    root.querySelector('.mila-form').onsubmit = function (e) { e.preventDefault(); var v = input.value; input.value = ''; handle(v); };
+    function submit() { var v = input.value; input.value = ''; handle(v); }
+    root.querySelector('.mila-form').onsubmit = function (e) { e.preventDefault(); };
+    root.querySelector('.mila-send').onclick = function (e) { e.preventDefault(); submit(); };
+    // Enter se atiende aquí y no se deja subir: algunas pantallas del expediente capturan Enter y bloquearían el envío.
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); submit(); } });
     document.addEventListener('keydown', function (e) {
       if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); }
       else if (e.key === 'Escape' && !panel.hidden) toggle(false);
@@ -203,8 +229,22 @@
   }
 
   function start() {
-    // La pantalla de acceso (z-index 9999) queda por encima del orbe, así que no se ve antes de iniciar sesión.
     build();
+    // Un diálogo modal (p. ej. el cajón de Cobros) deja inerte todo lo demás: mientras esté abierto, MILA se mueve dentro de él para seguir usable.
+    var follow = function () {
+      var modal = null;
+      document.querySelectorAll('dialog[open]').forEach(function (d) { try { if (d.matches(':modal')) modal = d; } catch (_) {} });
+      var target = modal || document.body;
+      if (root.parentNode !== target) { var had = !panel.hidden; target.appendChild(root); if (had) input.focus({ preventScroll: true }); }
+    };
+    new MutationObserver(follow).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['open'] });
+    // Antes de iniciar sesión (pantalla de acceso visible) el orbe no se muestra.
+    var gate = document.getElementById('auth-gate-overlay');
+    if (gate) {
+      var sync = function () { root.hidden = getComputedStyle(gate).display !== "none"; };
+      new MutationObserver(sync).observe(gate, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+      sync();
+    }
   }
   window.SmylMilaDock = Object.freeze({ open: function () { toggle(true); }, ask: function (t) { toggle(true); handle(t); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
