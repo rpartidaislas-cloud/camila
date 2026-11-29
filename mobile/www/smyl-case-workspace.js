@@ -785,7 +785,9 @@
   copy(ctx.photoHint,photoCount?photoCount+' fotografías clínicas originales disponibles.':'');
   renderEvidenceHistory(ctx,files,dental,entry);
   const rxUnresolved=Math.max(0,Number(dental?.rxUnresolved)||0),hasPhotoReview=!!dental?.hasReview||canonicalPhotoResolved>0,hasRadiographReview=(dental?.rxResolved||0)>0,hasRadiographActivity=(dental?.rxReviews||0)>0,hasManualReview=(dental?.teeth?.total||0)>0,hasProfessionalReview=hasPhotoReview||hasRadiographReview||hasManualReview,hasReviewActivity=hasProfessionalReview||hasRadiographActivity,photoProgressLoaded=!photoCount||!!photoStatus||dental?.photoLoaded===true,rxProgressLoaded=!(dental?.studies||0)||dental?.rxLoaded===true;
-  const findingsComplete=hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded;
+  // Fase 2: con una Atención abierta y evidencia ligada, el avance se mide sólo con esa evidencia; lo de otras fechas se informa pero no bloquea.
+  const encounterScope=window.SmylEvidenceCenterIntegration?.encounterScope?.(ctx.tenant,ctx.patient)||null,scopedReview=!!encounterScope&&encounterScope.reviewable>0;
+  const findingsComplete=scopedReview?hasProfessionalReview&&!encounterScope.pendingSuggestions&&!encounterScope.unreviewed&&!encounterScope.sameDayUnlinked&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded:hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved&&!dental?.dirty&&photoProgressLoaded&&rxProgressLoaded;
   let reviewLabel=photoCount?'Fotografías por revisar':'Odontograma pendiente',reviewCopy=photoCount?'Analiza las fotografías y confirma únicamente las observaciones que quieras incorporar al expediente.':'Abre el odontograma y registra únicamente hallazgos confirmados por el profesional.';
   if(!dental?.ready){reviewLabel='No disponible';reviewCopy='Espera a que cargue el mapa o revisa el aviso de conexión de este módulo.';}
   else if(dental.dirty){reviewLabel='Cambios sin guardar';reviewCopy='Guarda las observaciones del mapa antes de continuar.';}
@@ -798,6 +800,11 @@
   else if(dental.periodontalStatus&&!photoPending&&!rxPending){
    reviewLabel=dental.periodontalStatus==='closed'?'Periodoncia registrada':'Periodoncia en curso';
    reviewCopy=dental.periodontalStatus==='closed'?'Puedes consultar las mediciones y la nota del control periodontal.':'Continúa la exploración desde el odontograma.';
+  }
+  if(scopedReview&&dental?.ready&&!dental.dirty){
+   const left=encounterScope.unreviewed+encounterScope.sameDayUnlinked,other=encounterScope.otherPending;
+   reviewLabel=left?left+(left===1?' estudio por revisar':' estudios por revisar'):'Atención revisada';
+   reviewCopy=encounterScope.label+': '+encounterScope.reviewable+(encounterScope.reviewable===1?' estudio ligado':' estudios ligados')+(encounterScope.pendingSuggestions?' · '+encounterScope.pendingSuggestions+(encounterScope.pendingSuggestions===1?' sugerencia pendiente':' sugerencias pendientes'):'')+'.'+(encounterScope.sameDayUnlinked?' '+encounterScope.sameDayUnlinked+(encounterScope.sameDayUnlinked===1?' estudio de esta fecha está sin ligar ni revisar; también cuenta':' estudios de esta fecha están sin ligar ni revisar; también cuentan')+'.':'')+(other?' '+other+(other===1?' estudio de otras fechas sigue sin revisar; no bloquea':' estudios de otras fechas siguen sin revisar; no bloquean')+' esta evaluación.':'');
   }
   if(dental?.studies&&dental.rxLoaded)reviewCopy+=' Radiografías: '+dental.studies+' guardadas · '+dental.rxReviews+' revisadas · '+dental.rxConfirmed+' confirmadas · '+dental.rxPending+' pendientes.';
   else if(dental?.studies&&!dental.rxLoaded)reviewCopy+=' El avance de radiografías aún no pudo comprobarse.';
