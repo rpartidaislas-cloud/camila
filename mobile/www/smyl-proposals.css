@@ -510,3 +510,10 @@
 .proposal-case-pick li span{flex:1;min-width:140px;font-weight:600}
 .proposal-case-pick img{width:56px;height:56px;border-radius:10px;object-fit:cover;border:1px solid #dce2dd}
 .proposal-case-pick .btn{min-height:44px}
+
+/* Precio de lista y descuento guardados en la cotización */
+.proposal-quote .proposal-list-price{display:block;color:#7a8394;font-size:.85em;font-weight:400;text-decoration:line-through}
+.proposal-quote .proposal-sale-price{display:block}
+.proposal-savings{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:6px 14px;margin:10px 0 0;color:#4a5568;font-size:14px}
+.proposal-savings s{color:#7a8394}.proposal-savings strong{color:#1f7a3d}
+@media print{.proposal-quote .proposal-list-price,.proposal-savings s{color:#555}}

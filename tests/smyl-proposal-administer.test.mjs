@@ -27,8 +27,8 @@ test('el descuento general parte del precio de lista, no se acumula y se restaur
 
 test('web y móvil publican la cotización con sus versiones nuevas', () => {
   for (const f of ['smyl-proposals.js', 'smyl-proposals.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
-  assert.match(read('app.html'), /smyl-proposals\.js\?v=36/);
-  assert.match(read('app.html'), /smyl-proposals\.css\?v=24/);
-  assert.match(read('sw.js'), /smyl-proposals\.js\?v=36/);
+  assert.match(read('app.html'), /smyl-proposals\.js\?v=37/);
+  assert.match(read('app.html'), /smyl-proposals\.css\?v=25/);
+  assert.match(read('sw.js'), /smyl-proposals\.js\?v=37/);
   assert.match(read('smyl-proposals.css'), /\.proposal-discount\{/);
 });
