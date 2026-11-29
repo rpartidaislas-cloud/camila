@@ -38,7 +38,7 @@ test('consumo clínico revisa lote vigente y paciente antes del RPC', () => {
   assert.match(script, /Selecciona un lote vigente para este consumo/);
   assert.match(script, /Este insumo requiere vincular al paciente/);
   const validations = script.indexOf("item.requires_patient_trace&&!patient");
-  const rpc = script.indexOf("rpc('smyl_post_inventory_movement'");
+  const rpc = script.indexOf("postMovement(scope,{p_movement_type:type");
   assert.ok(validations > -1 && rpc > validations);
 });
 
@@ -55,8 +55,8 @@ test('web, móvil y PWA distribuyen la etapa seis sincronizada', () => {
   assert.equal(script, mobileScript);
   assert.equal(styles, mobileStyles);
   assert.match(app, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
-  assert.match(app, /smyl-inventory\.css\?v=16/);
+  assert.match(app, /smyl-inventory\.css\?v=17/);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.match(worker, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
-  assert.match(worker, /smyl-inventory\.css\?v=16/);
+  assert.match(worker, /smyl-inventory\.css\?v=17/);
 });

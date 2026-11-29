@@ -59,7 +59,7 @@ test('browser can manage catalog but cannot write ledger or purchases directly',
 });
 
 test('inventory interface covers stock, movements, purchasing and configuration', () => {
-  assert.match(app, /smyl-inventory\.css\?v=16/);
+  assert.match(app, /smyl-inventory\.css\?v=17/);
   assert.match(app, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
   assert.match(script, /data-inventory-tab="stock" aria-selected="true">Productos/);
   assert.match(script, /Libro de movimientos/);
@@ -78,7 +78,7 @@ test('web, mobile and offline inventory assets stay in lockstep', () => {
   assert.equal(styles, read('../mobile/www/smyl-inventory.css'));
 assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.match(worker, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
-  assert.match(worker, /smyl-inventory\.css\?v=16/);
+  assert.match(worker, /smyl-inventory\.css\?v=17/);
 });
 
 test('clinical consumption can start from a patient appointment with context prefilled', () => {
@@ -89,7 +89,7 @@ test('clinical consumption can start from a patient appointment with context pre
   assert.match(script, /openKitConsumption\(context\|\|\{\}\)/);
   assert.match(script, /smyl_service_materials/);
   assert.match(script, /p_lines:payload/);
-  assert.match(script, /materiales confirmados; inventario y trazabilidad actualizados/);
+  assert.match(script, /' materiales confirmados'\)\+'; inventario y trazabilidad actualizados/);
 });
 
 test('treatment kits can be configured without bypassing inventory permissions', () => {

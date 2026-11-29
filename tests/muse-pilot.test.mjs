@@ -44,7 +44,7 @@ test('database enforces clinic, user, branch, assignment, revocation and single 
   // Execute the production chat policy, not a mock of role/branch decisions.
   const chat=await read('../supabase/migrations/20261118150000_smyl_chat_access_and_private_handoff.sql');
   await db.exec(chat.slice(chat.indexOf('create or replace function public.smyl_chat_mode('),chat.indexOf('create or replace function public.smyl_chat_assistants(')));
-  await db.exec(await read('../supabase/migrations/20261127150000_smyl_muse_pilot.sql'));
+  await db.exec(await read('../supabase/migrations/20261127151000_smyl_muse_pilot.sql'));
   const [tenant,other,user,otherUser,branch,foreignBranch,conv,foreignConv,connection,draft]=Array.from({length:10},randomUUID);
   const q=(s,a=[])=>db.query(s,a);const value=async(s,a=[]) => (await q(s,a)).rows[0]?.v;
   await q('insert into auth.users(id) select unnest($1::uuid[])',[[tenant,other,user,otherUser]]);
