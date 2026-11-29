@@ -1,3 +1,14 @@
+## 2026-11-29 — Claude — Consulta · Fase 3: panel «Atenciones» con bloques por permiso (en el repo, sin aplicar)
+
+- **Migración `20261205130000_smyl_encounter_overview.sql`** (solo lectura; se aplica a mano **después** de `20261205120000`):
+  - `smyl_encounter_overview(atención)`: entrar exige acceso clínico al paciente y alcance de agenda de la sucursal (la regla de la RLS de la atención); si no, error. Cada bloque se decide con su permiso: clínico/evidencia/recetas (`clinical.read`), inventario (`inventory.read`), cobros (`finance.read` + alcance financiero del paciente y sucursal). **Un bloque sin acceso devuelve `restricted: true`**, nunca ceros.
+  - Recetas, inventario y cobros se asocian **hoy por la cita** de la atención (`linked_by: 'appointment'`); sin cita dice `linked_by: 'none'` y no inventa vínculos. No copia diagnóstico ni indicaciones de la receta ni costos de inventario. La fase 4 agrega `encounter_id` a esas tablas.
+  - `smyl_patient_encounters(paciente)`: atenciones (con número de notas) y, aparte, las notas **sin atención** (hasta 50) para no presentarlas como atención.
+- **Cliente:** `smyl-encounter-panel.js`/`.css` v1 — tarjeta «Atenciones del paciente» arriba de las notas en Consulta (Ficha 360 v45): lista, «Abrir atención de hoy», «Cerrar atención», «Ver» (bloques en carga diferida) y «Sin atención asociada (N)» plegado. Texto del servidor con `textContent`. Si la migración no está aplicada o no hay permiso, el panel se oculta y la ficha queda como antes. «Registrar procedimiento» pasa la atención abierta (`encounterId`) y la nota se liga a ella. `sw.js` `-atenciones-panel-v1`, copias en `mobile/www/`.
+- Pruebas: `smyl-encounter-overview-pglite.test.mjs` (3: bloques por permiso con rol clínico sin finanzas/inventario y lector de inventario sin acceso clínico; sin cita no inventa vínculos y lo histórico sale aparte; migración de solo lectura) y `smyl-encounter-panel.test.mjs` (4). Humo con Chromium a 390 px: renderiza, expande, marca 2 bloques restringidos y se oculta sin migración.
+- **Pendiente de decisión del propietario:** qué ven los roles con alcance `branches` de atenciones de otras sucursales (hoy: solo las de su alcance de agenda).
+- **Límites:** el panel muestra y abre/cierra atenciones; no hay todavía edición de bloques desde ahí. La atención de Consultorio (admisión) y la de Ficha 360 comparten la clave de sesión solo si abren la misma cita.
+
 ## 2026-11-29 — Claude — Consulta · Fase 2: ancla de atención (en el repo, sin aplicar)
 
 - **Qué es:** `smyl_encounters`, el «hoy, en este consultorio, con este paciente». Antes ese contexto vivía solo en el navegador (`endVisit()` no escribía nada). **No copia datos de la cita, no cambia su estado, no crea citas/avisos/pendientes de cobro**: una atención sin cita es válida.

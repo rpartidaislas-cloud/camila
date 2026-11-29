@@ -46,7 +46,7 @@ test('la atención se abre al empezar la visita, se cierra al terminarla y se pu
     assert.match(read(file), /smyl-consultorio\.js\?v=16/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounters.js') < read('app.html').indexOf('smyl-consultorio.js'));
-  assert.match(read('sw.js'), /-atencion-v1'/);
+  assert.match(read('sw.js'), /-atencion-v1(?:-|')/);
   for (const file of ['smyl-encounters.js', 'smyl-consultorio.js', 'smyl-procedure-safety.js', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
   }
