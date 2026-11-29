@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude — Roles: verificación de que se aplican a los profesionales y ventana «Editar rol» más grande
+
+- Pedido de Ricardo: comprobar que el rol asignado a un profesional realmente funciona (no podía anularle funciones al Dr. Hernán Partida Islas) y que la ventana se vea más grande y mejor.
+- **Verificación en servidor** (`tests/roles-effective-access-pglite.test.mjs`, PGlite con la definición vigente de `smyl_has_permission`): el profesional tiene solo las funciones de su rol; quitarle una función al rol se la quita en la siguiente consulta; un rol desactivado, sin rol o un integrante inactivo no concede nada; la cuenta titular conserva todo. Cada integrante tiene **un solo rol** (`smyl_set_member_role` reemplaza), así que no hay suma de roles.
+- **Causa probable de «no me deja anularle funciones»:** una persona registrada como titular (`camila_usuarios.rol = 'dueño'`) tiene el rol Propietario, que está protegido (`smyl_set_member_role` y `smyl_save_role` lo rechazan) y en su ficha el selector de rol queda bloqueado, sin explicación. Ahora la ficha lo explica («titular de la cuenta (Propietario): conserva todo el acceso…»). Para confirmar el caso de Hernán hay que consultar su fila (SQL en el chat).
+- **Riesgo anotado (sin cambiar):** `app.html` arranca con `miRolEquipo = 'dueño'` y lo conserva si la consulta de `camila_usuarios` falla o la fila no tiene `rol`; en ese caso la interfaz de esa sesión muestra todo (el servidor sigue aplicando el rol). Conviene volverlo «cerrado por defecto» en una tarea aparte.
+- Un profesional con la sesión abierta ve el menú actualizado hasta recargar la página (los permisos se leen al cargar); el servidor ya aplica el cambio al instante. El editor lo dice.
+- **Ventana:** ancho hasta 1080 px, altura hasta 92 % de la pantalla con encabezado y botones fijos y zona central desplazable, tipografía de 14–16 px, selector de niveles segmentado, pista de una línea por área, «Lo tienen N personas: …» en roles existentes. En celular sigue a pantalla completa.
+- `smyl-clinic-admin.js` v35 / `.css` v26, `smyl-role-access.js` v2, `sw.js` (`roles-ventana-amplia-v1`) y copias en `mobile/www/`. Suite completa: sin fallos nuevos frente a `main`.
+
 ## 2026-11-29 — Claude — «Editar rol» más simple: áreas con nivel, plantillas y resumen
 
 - Solicitud de Ricardo: mejorar técnica y visualmente la ventana «Editar rol» (UX más simple), en dos pasos y con plantillas. Sin migración ni cambios en la base: solo cambia cómo se eligen las mismas claves de permiso (`smyl_save_role_access` igual).

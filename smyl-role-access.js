@@ -19,36 +19,36 @@
 
   // Áreas y niveles, de menor a mayor. `scope` = dominio de alcance de datos (patients, schedule, clinical, finance).
   var AREAS = [
-    { key: 'patients', group: 'care', label: 'Pacientes', scope: 'patients', levels: [
+    { key: 'patients', hint: 'Fichas y datos de contacto', group: 'care', label: 'Pacientes', scope: 'patients', levels: [
       { id: 'view', label: 'Ver', perms: ['patients.read'] },
       { id: 'edit', label: 'Ver y editar', perms: ['patients.read', 'patients.manage'] }] },
-    { key: 'clinical', group: 'care', label: 'Expediente clínico', scope: 'clinical', levels: [
+    { key: 'clinical', hint: 'Historia, evolución y atención', group: 'care', label: 'Expediente clínico', scope: 'clinical', levels: [
       { id: 'view', label: 'Ver', perms: ['clinical.read'] },
       { id: 'write', label: 'Registrar atención', perms: ['clinical.read', 'clinical.write'] }] },
-    { key: 'schedule', group: 'care', label: 'Agenda', scope: 'schedule', levels: [
+    { key: 'schedule', hint: 'Citas y disponibilidad', group: 'care', label: 'Agenda', scope: 'schedule', levels: [
       { id: 'view', label: 'Ver', perms: ['schedule.read'] },
       { id: 'edit', label: 'Ver y editar', perms: ['schedule.read', 'schedule.manage'] }] },
-    { key: 'proposals', group: 'care', label: 'Cotizaciones', scope: null, levels: [
+    { key: 'proposals', hint: 'Presupuestos y planes de tratamiento', group: 'care', label: 'Cotizaciones', scope: null, levels: [
       { id: 'view', label: 'Ver', perms: ['proposal.read'] },
       { id: 'write', label: 'Preparar', perms: ['proposal.read', 'proposal.write'] }] },
-    { key: 'finance', group: 'care', label: 'Cobros y caja', scope: 'finance', levels: [
+    { key: 'finance', hint: 'Cargos, pagos y caja', group: 'care', label: 'Cobros y caja', scope: 'finance', levels: [
       { id: 'view', label: 'Ver', perms: ['finance.read'] },
       { id: 'collect', label: 'Cobrar', perms: ['finance.read', 'finance.manage', 'finance.cash'] },
       { id: 'refund', label: 'Cobrar y reembolsar', perms: ['finance.read', 'finance.manage', 'finance.cash', 'finance.refund'] }] },
-    { key: 'inventory', group: 'care', label: 'Inventario', scope: null, levels: [
+    { key: 'inventory', hint: 'Existencias y material', group: 'care', label: 'Inventario', scope: null, levels: [
       { id: 'view', label: 'Ver', perms: ['inventory.read'] },
       { id: 'consume', label: 'Registrar consumo', perms: ['inventory.read', 'inventory.consume'] },
       { id: 'admin', label: 'Administrar', perms: ['inventory.read', 'inventory.manage', 'inventory.adjust', 'inventory.purchase'] }] },
-    { key: 'catalog', group: 'admin', label: 'Servicios y precios', scope: null, levels: [
+    { key: 'catalog', hint: 'Servicios del consultorio', group: 'admin', label: 'Servicios y precios', scope: null, levels: [
       { id: 'manage', label: 'Gestionar servicios', perms: ['catalog.manage'] },
       { id: 'prices', label: 'Y cambiar precios', perms: ['catalog.manage', 'catalog.prices'] }] },
-    { key: 'clinic', group: 'admin', label: 'Clínica', scope: null, levels: [
+    { key: 'clinic', hint: 'Datos de la clínica y sedes', group: 'admin', label: 'Clínica', scope: null, levels: [
       { id: 'view', label: 'Ver', perms: ['clinic.read'] },
       { id: 'manage', label: 'Configurar', perms: ['clinic.read', 'clinic.manage'] }] },
-    { key: 'team', group: 'admin', label: 'Equipo', scope: null, levels: [
+    { key: 'team', hint: 'Integrantes y roles', group: 'admin', label: 'Equipo', scope: null, levels: [
       { id: 'view', label: 'Ver', perms: ['team.read'] },
       { id: 'manage', label: 'Gestionar', perms: ['team.read', 'team.manage'] }] },
-    { key: 'cloud', group: 'admin', label: 'Nube', scope: null, levels: [
+    { key: 'cloud', hint: 'Archivos de la clínica', group: 'admin', label: 'Nube', scope: null, levels: [
       { id: 'view', label: 'Ver', perms: ['cloud.read'] },
       { id: 'upload', label: 'Subir', perms: ['cloud.read', 'cloud.upload'] },
       { id: 'manage', label: 'Organizar y borrar', perms: ['cloud.read', 'cloud.upload', 'cloud.manage'] }] }

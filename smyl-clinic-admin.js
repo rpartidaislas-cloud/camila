@@ -1485,7 +1485,9 @@
       roleSelect.value = currentRole ? currentRole.id : '';
       roleSelect.disabled = !state.canAssignRoles || user.rol === 'dueño' || !user.activo;
       roleSelect.addEventListener('change', function () { setMemberRole(user.id, roleSelect.value); });
-      roleField.append(roleSelect); access.append(roleField);
+      roleField.append(roleSelect);
+      if (user.rol === 'dueño') roleField.append(el('small', 'clinic-admin-hint', 'Esta persona es titular de la cuenta (Propietario): conserva todo el acceso y su rol no se puede cambiar desde aquí.'));
+      access.append(roleField);
       var branchField = el('label', 'clinic-admin-sheet-field'); branchField.append(el('span', '', 'Sede principal'));
       var branchSelect = el('select'); branchSelect.setAttribute('aria-label', 'Sede principal de ' + person.name);
       var currentBranch = branchForMember(user.id);
@@ -1677,11 +1679,11 @@
       var radios = [{ id: '', label: 'Sin acceso' }].concat(area.levels).map(function (level) {
         return '<label class="ca-level"><input type="radio" name="level_' + area.key + '" value="' + level.id + '"><span>' + esc(level.label) + '</span></label>';
       }).join('');
-      return '<div class="ca-role-row" data-area="' + area.key + '"><strong class="ca-role-area">' + esc(area.label) + '</strong><div class="ca-role-levels" role="radiogroup" aria-label="Nivel de acceso a ' + esc(area.label) + '">' + radios + '</div>' + (area.scope ? scopeSelect(area.scope, RA.SCOPE_ORDER) : '') + '</div>';
+      return '<div class="ca-role-row" data-area="' + area.key + '"><div class="ca-role-name"><span class="ca-role-area">' + esc(area.label) + '</span><small>' + esc(area.hint || '') + '</small></div><div class="ca-role-levels" role="radiogroup" aria-label="Nivel de acceso a ' + esc(area.label) + '">' + radios + '</div>' + (area.scope ? scopeSelect(area.scope, RA.SCOPE_ORDER) : '') + '</div>';
     }
     var sections = RA.GROUPS.map(function (group) {
       return '<section class="ca-role-section"><h3>' + esc(group.label) + '</h3>' + RA.AREAS.filter(function (area) { return area.group === group.key; }).map(rowHtml).join('') +
-        (group.key === 'care' ? '<div class="ca-role-row" data-area="chat"><strong class="ca-role-area">Chat de quien coordina</strong><div class="ca-role-levels ca-role-note">El perfil para atender o coordinar el chat se elige en la ficha de cada integrante de Equipo.</div>' + scopeSelect('messages', ['branches', 'clinic']) + '</div>' : '') + '</section>';
+        (group.key === 'care' ? '<div class="ca-role-row" data-area="chat"><div class="ca-role-name"><span class="ca-role-area">Chat de quien coordina</span><small>Mensajes de pacientes</small></div><div class="ca-role-levels ca-role-note">El perfil para atender o coordinar el chat se elige en la ficha de cada integrante de Equipo.</div>' + scopeSelect('messages', ['branches', 'clinic']) + '</div>' : '') + '</section>';
     }).join('');
     var specials = RA.SPECIALS.map(function (item) {
       return '<label class="clinic-admin-permission-pill"><input type="checkbox" name="special" value="' + item.key + '"><span>' + esc(item.label) + '</span></label>';
@@ -1689,12 +1691,15 @@
     var templates = '<section class="ca-role-templates"><h3>' + (role ? 'Partir de una plantilla' : '¿Quién va a usar este rol?') + '</h3><p>' + (role ? 'Reemplaza los accesos de abajo; podrás ajustarlos antes de guardar.' : 'Elige una plantilla como punto de partida. Podrás ajustar todo antes de guardar.') + '</p><div class="ca-role-template-list">' + RA.TEMPLATES.map(function (tpl) {
       return '<button type="button" class="ca-template" data-template="' + tpl.key + '"><b class="ca-template-title">' + esc(tpl.label) + '</b><small>' + esc(tpl.description) + '</small></button>';
     }).join('') + '</div></section>';
+    var holders = role ? state.memberRoles.filter(function (m) { return m.role_id === role.id; }).map(function (m) { var u = state.users.find(function (x) { return x.id === m.user_id; }); return u ? (u.nombre || u.email || 'Integrante') : null; }).filter(Boolean) : [];
+    var holdersHtml = role ? '<p class="ca-role-holders">' + (holders.length ? '<b>Lo tienen ' + holders.length + (holders.length === 1 ? ' persona' : ' personas') + ':</b> ' + esc(holders.slice(0, 4).join(', ')) + (holders.length > 4 ? ' y ' + (holders.length - 4) + ' más' : '') + '. Los cambios se aplican en cuanto guardas; quien tenga la sesión abierta debe recargar la página para ver su menú actualizado.' : 'Nadie tiene este rol todavía.') + '</p>' : '';
     dialog.innerHTML = '<form id="clinic-admin-role-form" class="ca-role-form"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">ACCESO CONFIGURABLE</span><h2>' + (role ? 'Editar rol' : 'Crear nuevo rol') + '</h2></div>' + (role ? '<label class="clinic-admin-active-switch"><input type="checkbox" name="active"' + (role.active ? ' checked' : '') + '><span>Rol activo</span></label>' : '') + '</div>' +
-      '<div class="clinic-admin-form-grid"><div class="clinic-admin-field"><label for="ca-role-name">Nombre del rol</label><input id="ca-role-name" name="name" maxlength="80" required value="' + esc(role ? role.name : '') + '" placeholder="Ej. Coordinación clínica"></div><div class="clinic-admin-field"><label for="ca-role-description">Descripción</label><input id="ca-role-description" name="description" maxlength="240" value="' + esc(role ? role.description : '') + '" placeholder="Responsabilidades principales"></div></div>' +
+      '<div class="ca-role-scroll"><div class="clinic-admin-form-grid"><div class="clinic-admin-field"><label for="ca-role-name">Nombre del rol</label><input id="ca-role-name" name="name" maxlength="80" required value="' + esc(role ? role.name : '') + '" placeholder="Ej. Coordinación clínica"></div><div class="clinic-admin-field"><label for="ca-role-description">Descripción</label><input id="ca-role-description" name="description" maxlength="240" value="' + esc(role ? role.description : '') + '" placeholder="Responsabilidades principales"></div></div>' +
+      holdersHtml +
       (role ? '<details class="ca-role-template-fold"><summary>Partir de una plantilla</summary>' + templates.replace('<h3>Partir de una plantilla</h3>', '') + '</details>' : templates) +
       '<div class="ca-role-summary" aria-live="polite"></div>' + sections +
       '<details class="ca-role-special"><summary>Permisos especiales <span class="ca-role-special-count"></span></summary><p>Funciones delicadas o específicas. Actívalas solo si este rol las necesita.</p><div class="clinic-admin-permission-pills">' + specials + '</div></details>' +
-      '<div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary">Guardar rol</button></div></form>';
+      '</div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary">Guardar rol</button></div></form>';
     var form = dialog.querySelector('form');
 
     function applyToControls() {
