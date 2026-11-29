@@ -82,12 +82,15 @@
     if (bad) return { error: bad };
     if (!v.siteConfirmed) return { error: 'Confirma el sitio con el paciente antes de guardar.' };
     if (!v.allergiesReviewed) return { error: 'Confirma que revisaste las alergias del paciente.' };
-    if (type === 'surgery' && !v.consentVerified) return { error: 'Vincula un consentimiento informado vigente antes de registrar una cirugía.' };
+    if (type === 'surgery' && !(v.consentVerified && v.consentId)) return { error: 'Vincula un consentimiento informado vigente antes de registrar una cirugía.' };
     var bp = bpFrom(v.systolic, v.diastolic);
     if (bp === false) return { error: 'Revisa la presión arterial: la sistólica debe ser mayor que la diastólica.' };
     if (!bp && needsBp(type, o.asa)) return { error: type === 'surgery' ? 'En una cirugía se registra la presión arterial de hoy.' : 'Registra la presión arterial de hoy (el paciente es ASA ' + o.asa + ').' };
-    var out = { v: 2, type: type, site: { tooth: String(v.tooth).trim().slice(0, 60), confirmed: true }, checks: { allergies_reviewed: true, consent_verified: !!v.consentVerified } };
+    var tooth = String(v.tooth).trim().slice(0, 60);
+    // v3: `confirmed_tooth` es la pieza que el paciente confirmó; el servidor rechaza el bloque si `tooth` cambió después.
+    var out = { v: 3, type: type, site: { tooth: tooth, confirmed: true, confirmed_tooth: tooth }, checks: { allergies_reviewed: true, consent_verified: !!v.consentVerified } };
     if (v.siteAt) out.site.at = v.siteAt;
+    if (v.consentId) out.informed_consent_id = String(v.consentId);
     if (bp) { out.bp = { systolic: bp.systolic, diastolic: bp.diastolic }; var al = bpAlert(bp); if (al) out.bp.alert = al.kind; }
     var a = type === 'none' ? null : agent(v.agent);
     if (type === 'anesthesia' && !a) return { error: 'Elige el anestésico que se usó.' };
@@ -247,9 +250,10 @@
     }
 
     dialog.querySelectorAll('[data-ps-type]').forEach(function (b) { b.onclick = function () { st.type = b.dataset.psType; if (st.type === 'none') st.agent = 'none'; paint(); }; });
-    q('tooth').oninput = function () { st.tooth = this.value; };
+    function resetSite() { var c = q('site'); if (c && c.checked) { c.checked = false; } st.siteAt = null; }
+    q('tooth').oninput = function () { st.tooth = this.value; resetSite(); };
     dialog.querySelector('[data-ps-areas-toggle]').onclick = function () { var box = dialog.querySelector('[data-ps-areas]'); box.hidden = !box.hidden; };
-    dialog.querySelectorAll('[data-ps-area]').forEach(function (b) { b.onclick = function () { q('tooth').value = b.dataset.psArea; st.tooth = b.dataset.psArea; }; });
+    dialog.querySelectorAll('[data-ps-area]').forEach(function (b) { b.onclick = function () { q('tooth').value = b.dataset.psArea; st.tooth = b.dataset.psArea; resetSite(); }; });
     q('site').onchange = function () { st.siteAt = this.checked ? new Date().toISOString() : null; };
     dialog.querySelectorAll('[data-an]').forEach(function (b) { b.onclick = function () { st.agent = b.dataset.an; st.anesthesiaAt = new Date().toISOString(); paint(); }; });
     dialog.querySelectorAll('[data-ps-step]').forEach(function (b) { b.onclick = function () { st.carts = Math.max(1, Math.min(MAX_CARTRIDGES, st.carts + Number(b.dataset.psStep))); st.anesthesiaAt = new Date().toISOString(); paint(); }; });
@@ -288,7 +292,8 @@
       Promise.resolve(window.sb.from('smyl_patient_vital_signs').select('measured_at,systolic,diastolic,weight_kg').eq('tenant_id', st.tenant).eq('patient_id', st.patient).order('measured_at', { ascending: false }).limit(10)).then(function (res) {
         var rows = res && Array.isArray(res.data) ? res.data : [];
         if (!dialog.isConnected || !rows.length) return;
-        var withW = rows.filter(function (r) { return r.weight_kg != null; })[0];
+        // El peso solo vale si es reciente: la dosis máxima depende de él (más de 180 días → se pide de nuevo).
+        var withW = rows.filter(function (r) { return r.weight_kg != null && r.measured_at && (Date.now() - new Date(r.measured_at).getTime()) <= 180 * 86400000; })[0];
         if (withW) { st.weightFromRecord = Number(withW.weight_kg); }
         var withBp = rows.filter(function (r) { return r.systolic != null && r.diastolic != null; })[0], hint = dialog.querySelector('[data-ps-bp-hint]');
         if (withBp && !q('sys').value && !q('dia').value && new Date().toDateString() === new Date(withBp.measured_at).toDateString()) { q('sys').value = withBp.systolic; q('dia').value = withBp.diastolic; paint(); hint.textContent += ' Tomada hoy en Signos vitales.'; }
@@ -301,7 +306,7 @@
       if (st.busy) return;
       showError('');
       var built = build({
-        type: st.type, tooth: st.tooth, siteConfirmed: q('site').checked, siteAt: st.siteAt, allergiesReviewed: q('allergy').checked, consentVerified: !!st.consentId,
+        type: st.type, tooth: st.tooth, siteConfirmed: q('site').checked, siteAt: st.siteAt, allergiesReviewed: q('allergy').checked, consentVerified: !!st.consentId, consentId: st.consentId,
         systolic: q('sys').value, diastolic: q('dia').value, agent: st.agent, cartridges: st.carts, anesthesiaAt: st.anesthesiaAt,
         weightKg: st.weightFromRecord != null ? st.weightFromRecord : num(q('weight').value)
       }, { asa: st.asa });
@@ -323,6 +328,7 @@
         if (st.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: st.execution.id, p_note_id: noteId, p_appointment_id: st.appointmentId, p_professional_id: professional, p_informed_consent_id: st.consentId, p_document: doc });
         else saved = await rpc('smyl_create_clinical_note', { p_id: noteId, p_patient_id: st.patient, p_appointment_id: st.appointmentId, p_professional_id: professional, p_note_type: 'procedure', p_document: doc });
         st.saved = true;
+        if (o.encounterId && window.SmylEncounters) { try { window.SmylEncounters.link(noteId, o.encounterId); } catch (_) { /* la atención nunca bloquea el guardado */ } }
         success(dialog, st, proc);
         window.dispatchEvent(new CustomEvent('smyl:clinical-note-created', { detail: { tenant: st.tenant, patient: st.patient, noteId: noteId, procedureExecutionId: st.execution && st.execution.id } }));
         window.dispatchEvent(new CustomEvent('smyl:procedure-execution-updated', { detail: { tenant: st.tenant, patient: st.patient, treatmentId: st.execution && st.execution.treatment_id } }));
