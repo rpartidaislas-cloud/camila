@@ -137,7 +137,7 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=7/);
+    assert.match(read(file), /smyl-procedure-safety\.js\?v=8/);
     assert.match(read(file), /smyl-patient-360\.js\?v=47/);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
@@ -172,5 +172,7 @@ test('el diálogo del procedimiento se centra y en celular es una hoja inferior 
   const css = read('smyl-patient-360.css');
   assert.match(css, /\.ps-dialog\{position:fixed;inset:0;margin:auto;max-width:none;/);
   assert.match(css, /@media\(max-width:600px\)\{\.ps-dialog\{width:100%;max-width:none;/);
-  assert.match(css, /\.ps-tooth\{[^}]*min-height:44px/);
+  assert.match(css, /\.ps-tooth\{[^}]*min-height:76px/);
+  assert.match(css, /\.ps-quad:nth-child\(odd\)\{border-right:2px solid/); // la cruz que separa los cuadrantes
+  assert.match(read('smyl-procedure-safety.js'), /Derecha del paciente/);
 });

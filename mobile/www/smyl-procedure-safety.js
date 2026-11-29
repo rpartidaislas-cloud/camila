@@ -169,7 +169,7 @@
       + '<div class="ps-type p360-proc-pick" role="group" aria-label="Tipo de procedimiento">' + TYPES.map(function (t) { return '<button type="button" data-ps-type="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>'
       + '<section class="ps-sec"><h3><span>1</span> Sitio</h3>'
       + '<div class="ps-chart" data-ps-chart role="group" aria-label="Odontograma: toca las piezas">' + chartHtml(false) + '</div>'
-      + '<p class="ps-hint ps-legend" data-ps-legend hidden><i class="ps-dot" aria-hidden="true"></i> Pieza con hallazgo en el odontograma del paciente</p>'
+      + '<div class="ps-legend" aria-hidden="true"><span class="ps-legend-sel">Seleccionada</span><span class="ps-legend-finding" data-ps-legend hidden>Con hallazgo en el odontograma</span></div><p class="ps-hint">Numeración FDI. Toca una o varias piezas.</p>'
       + '<button type="button" class="ps-link" data-ps-deciduous aria-pressed="false">Mostrar dientes temporales</button>'
       + '<label class="ps-field">Pieza o zona<input data-ps="tooth" maxlength="60" autocomplete="off" placeholder="Toca las piezas arriba o escribe, ej. 36, o 16, 17" value="' + esc(st.tooth) + '"></label>'
       + '<div class="ps-areas" data-ps-areas hidden>' + AREAS.map(function (a) { return '<button type="button" data-ps-area="' + esc(a) + '">' + esc(a) + '</button>'; }).join('') + '</div>'
@@ -237,11 +237,25 @@
     load();
   }
 
+  /* Siluetas por tipo de diente (mismo dibujo del selector de radiografías). Las inferiores se voltean con CSS. */
+  var GLYPH = {
+    incisor: ['M16 2C12 2 10 9 10 18L9 29C5 33 4 41 6 49C8 55 12 57 16 57C20 57 24 55 26 49C28 41 27 33 23 29L22 18C22 9 20 2 16 2Z', 'M10 39C13 42 19 42 22 39'],
+    canine: ['M16 1C12 1 11 9 11 20L10 31C7 35 6 42 8 48L16 57L24 48C26 42 25 35 22 31L21 20C21 9 20 1 16 1Z', 'M11 39L16 47L21 39'],
+    premolar: ['M8 3C7 12 9 23 11 30C6 34 5 42 7 49C9 55 13 57 16 54C19 57 23 55 25 49C27 42 26 34 21 30C23 23 25 12 24 4C21 0 18 13 16 25C14 13 11 0 8 3Z', 'M11 36C14 33 18 33 21 36M16 34V51'],
+    molar: ['M6 4C5 13 8 24 10 31C5 34 4 42 6 50C8 56 12 57 16 54C20 57 24 56 26 50C28 42 27 34 22 31C24 23 27 13 26 4C23 0 20 14 18 26C17 15 15 2 13 2C11 2 9 15 8 26C7 18 7 7 6 4Z', 'M10 36C13 33 19 33 22 36M16 34V52']
+  };
+  function toothKind(n) { var d = Number(n) % 10; return d <= 2 ? 'incisor' : d === 3 ? 'canine' : d <= 5 ? 'premolar' : 'molar'; }
+  function glyphSvg(n) {
+    var g = GLYPH[toothKind(n)];
+    return '<svg class="ps-glyph" viewBox="0 0 32 60" aria-hidden="true" focusable="false"><path class="ps-glyph-shape" d="' + g[0] + '"/><path class="ps-glyph-detail" d="' + g[1] + '"/></svg>';
+  }
   function chartHtml(deciduous) {
-    return QUADRANTS[deciduous ? 'deciduous' : 'permanent'].map(function (q) {
-      return '<div class="ps-quad" data-q="' + q.key + '"><span class="ps-quad-label">' + q.label + '</span><div class="ps-teeth">'
-        + q.teeth.map(function (n) { return '<button type="button" class="ps-tooth" data-ps-tooth="' + n + '" aria-pressed="false" aria-label="Pieza ' + n + '">' + n + '</button>'; }).join('') + '</div></div>';
-    }).join('');
+    return '<div class="ps-chart-sides" aria-hidden="true"><span>Derecha del paciente</span><span>Izquierda del paciente</span></div><div class="ps-chart-grid">'
+      + QUADRANTS[deciduous ? 'deciduous' : 'permanent'].map(function (q) {
+        var lower = q.key === 'q3' || q.key === 'q4' || q.key === 'q7' || q.key === 'q8';
+        return '<div class="ps-quad' + (lower ? ' is-lower' : '') + '" data-q="' + q.key + '" role="group" aria-label="Cuadrante ' + q.key.slice(1) + ', ' + q.label.toLowerCase() + '"><span class="ps-quad-label">' + q.label + '</span><div class="ps-teeth">'
+          + q.teeth.map(function (n) { return '<button type="button" class="ps-tooth" data-kind="' + toothKind(n) + '" data-ps-tooth="' + n + '" aria-pressed="false" aria-label="Pieza ' + n + '">' + glyphSvg(n) + '<span class="ps-num">' + n + '</span></button>'; }).join('') + '</div></div>';
+      }).join('') + '</div>';
   }
 
   function open(opts) {
