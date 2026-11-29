@@ -137,7 +137,7 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=6/);
+    assert.match(read(file), /smyl-procedure-safety\.js\?v=7/);
     assert.match(read(file), /smyl-patient-360\.js\?v=47/);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
@@ -146,4 +146,31 @@ test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['smyl-procedure-safety.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-clinical-tools.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
   }
+});
+
+test('el odontograma de selección lee, escribe y ordena piezas FDI, y una zona no marca ninguna', () => {
+  assert.deepEqual(P.parseTeeth('16, 17 y 26'), ['16', '17', '26']);
+  assert.deepEqual(P.parseTeeth('Arcada superior'), []);
+  assert.deepEqual(P.parseTeeth('99'), [], 'una pieza inexistente no se marca');
+  assert.deepEqual(P.parseTeeth('36, 36'), ['36'], 'sin repetidas');
+  assert.equal(P.formatTeeth(['26', '11', '16']), '11, 16, 26');
+  assert.equal(P.toggleTooth('16, 17', '17'), '16');
+  assert.equal(P.toggleTooth('16', '36'), '16, 36');
+  assert.equal(P.toggleTooth('Arcada superior', '11'), '11', 'elegir una pieza reemplaza una zona escrita');
+  assert.equal(P.toggleTooth('', '55'), '55', 'temporales también');
+  // Todo lo que el odontograma escribe pasa la validación de sitio
+  for (const t of ['11', '16, 17', '55, 65', '11, 21, 31, 41']) assert.equal(P.siteError(t), '');
+  // 4 cuadrantes de 8 permanentes y de 5 temporales, sin piezas repetidas
+  const count = (k) => P.QUADRANTS[k].reduce((n, q) => n + q.teeth.length, 0);
+  assert.equal(count('permanent'), 32); assert.equal(count('deciduous'), 20);
+  const all = [...P.QUADRANTS.permanent, ...P.QUADRANTS.deciduous].flatMap((q) => q.teeth);
+  assert.equal(new Set(all).size, 52);
+  assert.ok(all.every((n) => P.siteError(n) === ''));
+});
+
+test('el diálogo del procedimiento se centra y en celular es una hoja inferior a todo el ancho', () => {
+  const css = read('smyl-patient-360.css');
+  assert.match(css, /\.ps-dialog\{position:fixed;inset:0;margin:auto;max-width:none;/);
+  assert.match(css, /@media\(max-width:600px\)\{\.ps-dialog\{width:100%;max-width:none;/);
+  assert.match(css, /\.ps-tooth\{[^}]*min-height:44px/);
 });
