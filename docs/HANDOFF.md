@@ -5,6 +5,16 @@
 - **Orden:** aplicar la migración antes de publicar la interfaz.
 - Diseño de la etapa B (sacar radiografías y eventos del documento a tablas) en `docs/LIMITES_CRECIMIENTO_EXPEDIENTE.md`; no implementada.
 - Pruebas: `smyl-dental-growth-limits.test.mjs` (modelo + PostgreSQL real: 21 y 60 radiografías, 61 rechazada, originales inmutables, 1000 eventos encadenados, 1001 rechazado, id repetido, doble reemplazo, otra pieza, reemplazo inexistente, sólo de alta). `sw.js` `-limites-expediente-v1`; copias en `mobile/www/`.
+## 2026-11-29 — Claude Code — Lo aceptado pasa a la agenda: «Planear las citas del tratamiento»
+
+Desde «Iniciar tratamiento» (Cobros y caja) aparece un paso opcional **Planear las citas del tratamiento** (solo con permiso de agenda y si hay conceptos con servicio del catálogo). Abre un planificador con una cita por cada concepto aceptado y cargado.
+- **Módulo nuevo** `smyl-treatment-scheduler.js?v=1` + `.css?v=1` (independiente; no toca `smyl-schedule.js`): sucursal (la de la cotización por omisión), «empezar el», separación entre citas (mismo día si cabe, 3 días, semana, 2 semanas, mes; por omisión semana), y por concepto: dentista (solo quienes dan ese servicio en esa sucursal), fecha y hora editable. «Proponer horarios» pide a `smyl_schedule_free_slots` (horario del dentista, bloqueos, citas, sala) el **primer hueco libre** de cada concepto en orden; «Agendar N citas» crea cada una con `smyl_create_appointment` (`p_source:'accepted_proposal'`, nota «Parte del tratamiento: …»; el servidor vuelve a validar conflictos) y la liga a su concepto con `smyl_link_appointment_quote_item` para que Cobros no la cobre otra vez. **Nada se agenda sin que la persona confirme.**
+- Lo que falla (horario ocupado, fuera de horario) se queda en la lista con su motivo y se reintenta sin duplicar (mismo id de cita). Si la cita se crea pero no se pudo ligar, se avisa y se liga desde la ficha de la cita.
+- Conceptos sin servicio del catálogo o con servicio inactivo no se proponen; se listan para agendarlos desde la Agenda.
+- **Sin SQL ni cambios de servidor.** `smyl-finance.js?v=99` (paso + `treatmentConcepts`), caché `citas-del-tratamiento-v1`, `mobile/www` sincronizado.
+- Playwright 1100/390 px montando el módulo real con RPC simulados: propone 30 de nov y 7 de dic con separación de una semana, agenda, un horario ocupado queda pendiente con su motivo y el reintento lo agenda sin duplicar; solo se liga lo agendado. `tests/smyl-treatment-scheduler.test.mjs` (4); sin fallas nuevas frente a `main`. No probado en la app real.
+- **No incluye** (posibles siguientes): varias citas por concepto (hoy una; más se agendan desde la Agenda), proponer según la duración total del tratamiento, ni abrirlo también desde la cotización aceptada.
+
 ## 2026-11-29 — Claude — Consulta · Fase E: política de confirmación de antecedentes por clínica (en el repo, sin aplicar)
 
 - **Problema:** «lo que propone una persona lo confirma otra» bloqueaba a quien trabaja solo, y la excepción de «dictado/IA» dependía de `origin`, un dato que declara el navegador (se podía etiquetar una propuesta como `ai` para saltarse la doble revisión).
