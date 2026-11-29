@@ -43,5 +43,23 @@
     return row;
   }
   function link(noteId, encounterId, sb) { return noteId && encounterId ? call(sb, 'smyl_link_note_to_encounter', { p_note_id: noteId, p_encounter_id: encounterId }) : Promise.resolve(null); }
-  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey };
+  /* Revisión profesional fase 2: la Atención abierta del paciente y la evidencia ligada (fuente + id). Lanza si falla
+     (sin migración o sin permiso), para que quien llama distinga «no disponible» de «sin atención». */
+  async function openWithEvidence(tenant, patient, sb) {
+    var c = client(sb); if (!c || typeof c.from !== 'function' || !tenant || !patient) throw new Error('Atenciones no disponibles.');
+    var open = await c.from('smyl_encounters').select('id,status,opened_at').eq('tenant_id', tenant).eq('patient_id', patient).eq('status', 'open').order('opened_at', { ascending: false }).limit(1);
+    if (!open || open.error) throw (open && open.error) || new Error('Atenciones no disponibles.');
+    var row = Array.isArray(open.data) ? open.data[0] : null;
+    if (!row || !row.id) return { encounter: null, links: [] };
+    var links = await c.from('smyl_encounter_evidence_links').select('source_type,source_id').eq('tenant_id', tenant).eq('encounter_id', row.id).is('revoked_at', null);
+    if (!links || links.error) throw (links && links.error) || new Error('Atenciones no disponibles.');
+    return { encounter: { id: String(row.id), openedAt: row.opened_at || '' }, links: (links.data || []).map(function (l) { return { type: l.source_type, id: String(l.source_id) }; }) };
+  }
+  async function setEvidence(encounterId, sourceType, sourceId, active, sb) {
+    var c = client(sb); if (!c || typeof c.rpc !== 'function') throw new Error('Atenciones no disponibles.');
+    var r = await c.rpc('smyl_set_encounter_evidence', { p_encounter_id: encounterId, p_source_type: sourceType, p_source_id: sourceId, p_active: active !== false });
+    if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'No se pudo actualizar la atención.');
+    return r.data || null;
+  }
+  return { open: open, find: find, close: close, link: link, keyFor: keyFor, forgetKey: forgetKey, openWithEvidence: openWithEvidence, setEvidence: setEvidence };
 });

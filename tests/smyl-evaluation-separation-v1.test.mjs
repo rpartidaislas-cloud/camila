@@ -80,8 +80,12 @@ test('una radiografía incierta o no utilizable no puede cerrar la evaluación',
   assert.match(dental, /assistedReviewed=!!review&&pending===0&&workflow==='completed'&&report\?\.quality!=='unusable'/,
     'sólo un resultado completado y utilizable debe contar como revisión asistida resuelta');
   assert.match(dental, /rxResolved=studyItems\.filter\(study=>study\.reviewed\)\.length,rxUnresolved=Math\.max\(0,studyItems\.length-rxResolved\)/);
-  assert.match(workspace, /findingsComplete=hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved/,
+  // Sin Atención (o sin evidencia ligada) cualquier estudio sin resolver bloquea. Con Atención (Revisión profesional fase 2)
+  // bloquea lo ligado y lo de esa fecha aunque no esté ligado; lo de otras fechas se informa.
+  assert.match(workspace, /:hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved/,
     'cualquier estudio radiográfico sin resolver debe bloquear el diagnóstico');
+  assert.match(workspace, /!encounterScope\.unreviewed&&!encounterScope\.sameDayUnlinked/,
+    'con atención, lo ligado y lo de la misma fecha siguen bloqueando');
   assert.match(workspace, /hasRadiographReview=\(dental\?\.rxResolved\|\|0\)>0/,
     'la mera existencia de una fila de revisión no debe equivaler a una revisión concluida');
   assert.match(workspace, /resultados sin confirmar o las imágenes no utilizables no cierran la evaluación/);

@@ -360,6 +360,7 @@
       this.filter = 'all';
       this.typeFilter = 'all';
       this.stateFilter = 'all';
+      this.scopeFilter = 'all';
       this.compare = { on: false, picked: [] };
       this.draft = { files: [] };
       this.returnFocus = null;
@@ -413,6 +414,7 @@
       return this.items.filter(item => {
         if (this.typeFilter !== 'all' && item.modality !== this.typeFilter) return false;
         if (this.stateFilter !== 'all' && item.status !== this.stateFilter) return false;
+        if (this.scopeFilter === 'encounter' && !this.inEncounter(item)) return false;
         if (this.filter === 'all') return true;
         if (this.filter === 'uncategorized') return !item.categoryIds.length;
         return item.categoryIds.includes(this.filter);
@@ -420,6 +422,10 @@
     }
 
     compareKey(item) { return `${item.id}\u001f${item.modality}`; }
+
+    // Atención abierta (Revisión profesional fase 2): la integración decide qué evidencia pertenece a la evaluación de hoy.
+    encounter() { try { return this.options.getEncounter?.() || null; } catch { return null; } }
+    inEncounter(item) { try { return !!this.encounter() && !!this.options.isInEncounter?.(item); } catch { return false; } }
 
     openCompare() {
       const chosen = this.compare.picked.map(key => this.items.find(item => this.compareKey(item) === key)).filter(Boolean);
@@ -486,6 +492,12 @@
         group('Filtrar por tipo de archivo', types, 'typeFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.modality === id).length),
         group('Filtrar por estado de revisión', states, 'stateFilter', id => id === 'all' ? this.items.length : this.items.filter(item => item.status === id).length)
       );
+      const encounter = this.encounter();
+      if (!encounter && this.scopeFilter !== 'all') this.scopeFilter = 'all';
+      if (encounter) {
+        this.facets.append(group('Filtrar por atención', [['all', 'Todo el historial'], ['encounter', encounter.label || 'Esta atención']], 'scopeFilter',
+          id => id === 'all' ? this.items.length : this.items.filter(item => this.inEncounter(item)).length));
+      }
       const photos = this.items.filter(item => item.modality === 'photograph');
       if (photos.length >= 2 && this.options.getThumbnail) {
         const toggle = button(this.compare.on ? 'Cancelar comparación' : 'Comparar fotos', 'sec-facet-compare', () => {
@@ -680,6 +692,8 @@
         const assigned = item.categoryIds.map(id => this.clinicalCategories.find(entry => entry.id === id)).filter(Boolean);
         if (assigned.length) assigned.forEach(entry => categoryRow.append(element('span', 'sec-study-category-chip', entry.name)));
         else categoryRow.append(element('span', 'sec-study-category-chip is-empty', 'Sin categoría'));
+        const linked = this.inEncounter(item);
+        if (linked) categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip', 'En esta atención'));
         copy.append(categoryRow);
         const reviewable = (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed';
         if (reviewable) {
@@ -724,6 +738,17 @@
           more.open = false;
           this.openAssignment(item);
         }));
+        const encounter = this.encounter();
+        if (encounter?.canChange && this.options.onEncounterToggle) {
+          moreMenu.append(button(linked ? 'Quitar de esta atención' : 'Ligar a esta atención', 'sec-study-menu-action', async event => {
+            const control = event?.currentTarget;
+            if (control) control.disabled = true;
+            more.open = false;
+            try { await this.options.onEncounterToggle(item, !linked); }
+            catch (error) { this.options.onEncounterError?.(error); }
+            finally { if (control) control.disabled = false; }
+          }));
+        }
         more.append(moreSummary, moreMenu);
         actions.append(primary, more);
         card.append(main, state, actions);
