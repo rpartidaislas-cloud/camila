@@ -269,19 +269,12 @@
       if (!state.access || state.accessTenant !== state.tenant) await loadAccess();
       v.patient = res[0]; v.history = res[1]; v.files = res[2]; v.consent = res[3]; v.next = res[4]; v.loading = false;
       remember(id, Q.listName(v.patient) === 'Por registrar' ? (v.patient.telefono || 'Por registrar') : Q.displayName(v.patient));
-      openEncounter(v);
     } catch (e) { if (state.visit !== v) return; v.loading = false; v.error = errorText(e); }
     renderVisit();
   }
-  /* La atención se abre (o se recupera) sin bloquear la visita: si falla o no hay permiso, la visita sigue igual. */
-  function openEncounter(v) {
-    var E = window.SmylEncounters; if (!E || v.encounter !== undefined) return;
-    v.encounter = null;
-    E.open({ patientId: v.id, appointmentId: v.appointmentId, source: 'consulta' }).then(function (enc) { if (state.visit === v) v.encounter = enc || null; });
-  }
   function openVisit(id, appointmentId) { showView('visit'); loadVisit(id,appointmentId || null); }
   function closeVisit() { state.visit = null; state.interview = null; stopConsent(); showView('home'); renderResume(); }
-  function endVisit() { var enc = state.visit && state.visit.encounter; if (enc && window.SmylEncounters) window.SmylEncounters.close(enc); forget(); state.visit = null; state.interview = null; stopConsent(); state.flash = 'Visita terminada.'; showView('home'); renderResume(); renderFlash(); renderPill('consultorio'); }
+  function endVisit() { forget(); state.visit = null; state.interview = null; stopConsent(); state.flash = 'Visita terminada.'; showView('home'); renderResume(); renderFlash(); renderPill('consultorio'); }
   function renderFlash() { var f = $('[data-co-flash]'); if (!f) return; f.textContent = state.flash || ''; f.hidden = !state.flash; state.flash = ''; }
   function visitAction(id, step, button) {
     var v = state.visit, patient = v && v.patient; if (!patient) return;

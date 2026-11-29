@@ -38,12 +38,13 @@ test('la atención nunca rompe la pantalla: sin RPC, con error o sin permiso dev
 
 test('la atención se abre al empezar la visita, se cierra al terminarla y se publica en web, móvil y PWA', () => {
   const js = read('smyl-consultorio.js');
-  assert.match(js, /openEncounter\(v\);/);
-  assert.match(js, /function endVisit\(\) \{ var enc = state\.visit && state\.visit\.encounter; if \(enc && window\.SmylEncounters\) window\.SmylEncounters\.close\(enc\);/);
+  // Fase B: abrir la visita en Consultorio (admisión) ya NO crea ni cierra consultas; la consulta nace con el primer registro clínico en el servidor.
+  assert.doesNotMatch(js, /openEncounter\(|SmylEncounters\.open\(|SmylEncounters\.close\(/);
+  assert.match(js, /function endVisit\(\) \{ forget\(\);/);
   assert.match(read('smyl-procedure-safety.js'), /window\.SmylEncounters\.link\(noteId, o\.encounterId\)/);
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-encounters\.js\?v=1/);
-    assert.match(read(file), /smyl-consultorio\.js\?v=16/);
+    assert.match(read(file), /smyl-consultorio\.js\?v=17/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounters.js') < read('app.html').indexOf('smyl-consultorio.js'));
   assert.match(read('sw.js'), /-atencion-v1(?:-|')/);

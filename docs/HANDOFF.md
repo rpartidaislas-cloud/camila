@@ -1,3 +1,16 @@
+## 2026-11-29 — Claude — Consulta · Fase B: la consulta nace con el primer registro (en el repo, sin aplicar)
+
+- **Qué resuelve:** dejar de crear consultas por abrir una pantalla (las «0 notas» de Consultorio) sin esconder nada. **Migración `20261205170000_smyl_consulta_auto.sql`** (se aplica a mano **después** de `20261205160000`):
+  - `smyl_ensure_encounter(...)` (interna): asegura la consulta de un registro clínico **en la misma transacción** y de forma idempotente. Con cita válida: la consulta abierta de la cita (o la crea con su sucursal). Sin cita: la abierta de esa persona con ese paciente en las últimas **18 h** (o la crea); al crear una nueva **cierra** (no borra) las abiertas anteriores sin cita de la misma persona y paciente. Sucursal: cita → registro → única sucursal de la persona → única de la clínica; **si no hay una sola, no crea consulta y el registro se guarda igual**. Exige escritura clínica y alcance sobre el paciente. Cualquier error interno se avisa y **nunca bloquea el registro**.
+  - Disparan la creación: **notas, recetas, consumos y mermas de inventario con paciente** (una recepción sin paciente no) y **estudios de evidencia** (nueva columna `encounter_id` en `smyl_clinical_evidence_studies`). Un consumo de alguien sin escritura clínica sigue ligándose a la consulta abierta de su cita (fase 4) pero no crea consultas.
+  - `smyl_encounter_has_content` + `has_content` en `smyl_patient_encounters`: marca si hay notas, realizaciones, recetas, consumos, estudios o propuestas, **sin depender de quién mira** (una consulta con solo receta no sale «vacía» para quien no ve recetas).
+  - La lectura de la consulta incluye los estudios capturados en ella (`context_type: 'encounter'`).
+- **Cliente:** Consultorio (`smyl-consultorio.js` v17) **ya no abre ni cierra consultas**. El historial (`smyl-encounter-panel.js` v6) **oculta las vacías** (cerradas y sin contenido) en «Consultas sin registros (N)», plegado y con fechas; nada se borra. La consulta de hoy dice «Sin consulta abierta · se abre sola al guardar la primera nota o procedimiento».
+- **Para quien la aplique:** las consultas vacías que ya existen (las de Consultorio) quedan **ocultas pero conservadas**; las abiertas vacías se siguen viendo en «hoy» hasta cerrarlas.
+- **No hecho:** el bloque «hoy» no abre consulta al captar un estudio desde pantallas que no pasan por el servidor de la forma esperada (probado solo con inserciones directas); el caso «abrí a mano una consulta sin cita y luego registro un procedimiento con cita» deja la nota en la consulta de la cita, no en la manual.
+- Pruebas: `tests/smyl-consulta-auto-pglite.test.mjs` (6, PGlite: nota con y sin cita, reutilización, cierre de la vieja sin borrarla, receta/consumo/estudio, recepción sin consulta, sin permiso, varias sucursales, atomicidad —un registro que falla no deja consulta—, bandera de contenido sin permisos); pruebas de cliente ajustadas; humo en Chromium del historial. Sentinela en `scripts/migration-sentinels.mjs`; `sw.js` `-consulta-auto-v1`.
+- Orden de aplicación en SMYL (ya aplicadas 100000–160000): **`20261205170000`**.
+
 ## 2026-11-29 — Claude — Consulta · Fase A: pestaña reordenada alrededor de «hoy» (solo cliente)
 
 - **Pedido de Ricardo:** priorizar la simplicidad sin perder lo técnico. Esta fase **no toca el servidor ni migraciones**.
