@@ -43,7 +43,7 @@ test('la atención se abre al empezar la visita, se cierra al terminarla y se pu
   assert.match(js, /function endVisit\(\) \{ forget\(\);/);
   assert.match(read('smyl-procedure-safety.js'), /window\.SmylEncounters\.link\(noteId, o\.encounterId\)/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounters\.js\?v=3/);
+    assert.match(read(file), /smyl-encounters\.js\?v=4/);
     assert.match(read(file), /smyl-consultorio\.js\?v=17/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounters.js') < read('app.html').indexOf('smyl-consultorio.js'));
