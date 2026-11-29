@@ -24,7 +24,7 @@
   }
 
   var state = {
-    conversations: [], total: 0, offset: 0, limit: 30, hasMore: false, pipelineToday: false,
+    conversations: [], total: 0, offset: 0, limit: 30, hasMore: false, pipelineToday: false, pipelineHideEmpty: false,
     filter: 'all', channel: '', search: '', selectedId: null, filterPanelOpen: false, branches: [], branchFilter: '', branchMenu: null,
     messages: {}, pages: {}, pending: {}, loadingList: false, loadingThread: false,
     listError: '', threadError: '', syncedAt: null, actor: null, stages: [], stageCatalogStatus: 'idle',
@@ -473,7 +473,7 @@
         '<div class="smyl-inbox-view-toggle" role="tablist" aria-label="Vista de Mensajes"><button type="button" role="tab" data-inbox-view="list" aria-selected="true" aria-controls="smyl-inbox-workspace" tabindex="0">Conversaciones</button><button type="button" role="tab" data-inbox-view="pipeline" aria-selected="false" aria-controls="smyl-inbox-pipeline" tabindex="-1">Pipeline</button></div>' +
       '</header>' +
       '<section class="smyl-inbox-pipeline" id="smyl-inbox-pipeline" data-inbox-pipeline aria-label="Pipeline de pacientes por etapa" hidden>' +
-        '<div class="smyl-inbox-pipeline-bar"><div class="smyl-inbox-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" placeholder="Buscar paciente" aria-label="Buscar en el pipeline" data-pipeline-search></div><div class="smyl-inbox-pipeline-filters" role="tablist" aria-label="Filtrar pipeline"><button type="button" role="tab" aria-selected="true" tabindex="0" data-inbox-filter="all" class="active">Todas</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="unread">Sin leer</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="attention">Por atender</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="mine">Mías</button></div><button type="button" class="smyl-inbox-pipeline-today" data-pipeline-today aria-pressed="false">' + composeIcon('calendar') + 'Citas de hoy</button><button type="button" class="smyl-inbox-pipeline-more" data-pipeline-more hidden>Cargar más</button></div>' +
+        '<div class="smyl-inbox-pipeline-bar"><div class="smyl-inbox-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" placeholder="Buscar paciente" aria-label="Buscar en el pipeline" data-pipeline-search></div><div class="smyl-inbox-pipeline-filters" role="tablist" aria-label="Filtrar pipeline"><button type="button" role="tab" aria-selected="true" tabindex="0" data-inbox-filter="all" class="active">Todas</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="unread">Sin leer</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="attention">Por atender</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-inbox-filter="mine">Mías</button></div><span class="smyl-inbox-pipeline-loaded" data-pipeline-loaded aria-live="polite"></span><button type="button" class="smyl-inbox-pipeline-empty-toggle" data-pipeline-empty-toggle aria-pressed="false">Ocultar vacías</button><button type="button" class="smyl-inbox-pipeline-today" data-pipeline-today aria-pressed="false">' + composeIcon('calendar') + 'Citas de hoy</button><button type="button" class="smyl-inbox-pipeline-more" data-pipeline-more hidden>Cargar más pacientes</button></div>' +
         '<p class="smyl-inbox-pipeline-status" data-pipeline-status role="status" aria-live="polite"></p><div class="smyl-inbox-pipeline-board" data-pipeline-board></div>' +
       '</section>' +
       '<div class="smyl-inbox-workspace" id="smyl-inbox-workspace">' +
@@ -500,6 +500,7 @@
               '<div class="smyl-inbox-thread-contact"><button type="button" class="smyl-inbox-back" data-inbox-back aria-label="Volver a la bandeja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button><button type="button" class="smyl-inbox-patient-summary" data-inbox-context aria-label="Abrir paciente y atención" title="Ver la ficha del paciente" aria-expanded="false" aria-controls="smyl-inbox-context-panel"><div class="smyl-inbox-avatar" data-thread-avatar></div><div class="smyl-inbox-thread-person"><strong data-thread-name></strong><span data-thread-meta></span></div><span class="smyl-inbox-med-flag" data-thread-medical hidden></span></button>' +
                 '<button type="button" class="smyl-inbox-owner-control" data-thread-owner aria-haspopup="dialog" aria-controls="smyl-chat-owner">' + composeIcon('person') + '<span class="smyl-inbox-owner-copy"><small>Atiende el chat</small><strong data-thread-owner-name>Sin asignar</strong></span></button></div>' +
               '<div class="smyl-inbox-thread-actions">' +
+                '<button type="button" class="smyl-inbox-pipeline-chat-size" data-pipeline-chat-size aria-label="Ampliar conversación" title="Ampliar conversación"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 20h5v-5M4 4l6 6M20 20l-6-6"></path></svg></button>' +
                 '<div class="smyl-inbox-thread-branchwrap" data-thread-branch-wrap hidden><button type="button" class="smyl-inbox-iconchip is-labeled" data-thread-branch-chip aria-haspopup="menu" aria-expanded="false"></button></div>' +
                 '<button type="button" class="smyl-inbox-mode-button" data-thread-mode role="switch" aria-checked="true"><span class="smyl-inbox-mode-mark" aria-hidden="true">' + composeIcon('bot') + '<svg class="smyl-inbox-mode-status is-paused" viewBox="0 0 12 12"><path d="M4 3v6M8 3v6"></path></svg><svg class="smyl-inbox-mode-status is-active" viewBox="0 0 12 12"><path d="m4 2 5 4-5 4Z"></path></svg></span><span class="smyl-inbox-switch" aria-hidden="true"><i></i></span><span data-thread-state>IA activa</span></button>' +
                 '<nav class="smyl-inbox-carebar" data-thread-carebar aria-label="Siguiente acción del paciente"></nav>' +
@@ -597,14 +598,14 @@
 
   function stageName(stageId) {
     var stage = CLINIC_PIPELINE_STAGES.find(function (item) { return item.id === stageId; }) || state.stages.find(function (item) { return item.id === stageId; });
-    return stage ? stage.name : 'Sin etapa';
+    return stage ? stage.name : 'Entrada';
   }
 
   function stageSelectFor(item, inList) {
     var select = document.createElement('select');
     select.setAttribute('aria-label', 'Cambiar etapa de ' + item.contact_name);
     if (inList) select.dataset.listStage = item.id;
-    select.append(new Option('Sin etapa', ''));
+    select.append(new Option('Entrada', ''));
     pipelineStages().filter(function (stage) { return !stage.archived || stage.id === item.stage_id; }).forEach(function (stage) {
       var option = new Option(stage.name + (stage.archived ? ' · Archivada' : ''), stage.id);
       option.disabled = Boolean(stage.archived); select.append(option);
@@ -1069,7 +1070,7 @@
       if (sharesAppointmentStatus) button.setAttribute('aria-description', appointmentLine.textContent);
       else if (appointmentLine) copy.append(appointmentLine);
       else if (item.appointment) button.title = appointmentStatusLabel(item.appointment.status);
-      if (!canPickStage && currentStage !== 'Sin etapa' && (item.pipeline?.source !== 'agenda' || !appointmentLine)) {
+      if (!canPickStage && currentStage !== 'Entrada' && (item.pipeline?.source !== 'agenda' || !appointmentLine)) {
         copy.append(node('span', 'smyl-inbox-row-stage-line', currentStage));
       }
       button.append(avatar, copy);
@@ -1161,13 +1162,25 @@
     }
     var columns = [];
     var unstaged = visible.filter(function (item) { return !item.stage_id || !known.has(item.stage_id); });
-    columns.push({ id: '', name: 'Sin etapa', color: '#94A3B8', items: unstaged });
+    columns.push({ id: '', name: 'Entrada', color: '#64748B', items: unstaged });
     stages.forEach(function (stage, index) {
       var items = visible.filter(function (item) { return item.stage_id === stage.id; });
       if (stage.archived && !items.length) return;
       columns.push({ id: stage.id, name: stage.name + (stage.archived ? ' · Archivada' : ''), archived: stage.archived, color: stage.color || PIPELINE_COLORS[index % PIPELINE_COLORS.length], items: items });
     });
     return columns;
+  }
+
+  function pipelineNextAction(item) {
+    var status = String(item.appointment?.status || '').toLowerCase();
+    if (item.needs_human) return { label:'Responder ahora', tone:'urgent' };
+    if (['arrived','checked_in'].includes(status)) return { label:'Paciente en clínica', tone:'clinic' };
+    if (status === 'in_progress') return { label:'Atención en curso', tone:'clinic' };
+    if (['confirmed','scheduled','pending'].includes(status)) return { label:'Próxima cita', tone:'appointment' };
+    if (['attended','completed'].includes(status)) return { label:'Preparar seguimiento', tone:'followup' };
+    if (item.unread_count) return { label:'Revisar mensaje nuevo', tone:'message' };
+    if (item.paused) return { label:'Equipo atendiendo', tone:'team' };
+    return { label:'Supervisión automática', tone:'ai' };
   }
 
   function pipelineCard(item, color) {
@@ -1182,19 +1195,23 @@
     var top = node('span', 'smyl-inbox-pipeline-card-top');
     var avatar = node('span', 'smyl-inbox-avatar', initials(item.contact_name)); avatar.dataset.channel = item.channel; avatar.append(channelBadge(item.channel));
     top.append(avatar, node('strong', '', item.contact_name), node('time', '', timeLabel(item.last_message_at)));
+    var nextAction = pipelineNextAction(item);
+    var action = node('span', 'smyl-inbox-pipeline-next is-' + nextAction.tone, nextAction.label);
     var meta = node('span', 'smyl-inbox-pipeline-card-meta');
+    meta.append(node('span', 'smyl-inbox-pipeline-channel', channelLabel(item.channel)));
     if (item.needs_human) meta.append(node('span', 'smyl-inbox-pipeline-badge is-attention', 'Por atender'));
     else if (item.paused) meta.append(node('span', 'smyl-inbox-pipeline-badge is-team', 'Con el equipo'));
     else meta.append(node('span', 'smyl-inbox-pipeline-badge is-ai', 'IA activa'));
     if (item.assignment) meta.append(node('span', 'smyl-inbox-pipeline-assignee', item.assignment.name));
     if (item.unread_count) meta.append(node('span', 'smyl-inbox-pipeline-unread', String(Math.min(99, item.unread_count))));
-    open.append(top, node('span', 'smyl-inbox-pipeline-preview', item.last_message || 'Conversación sin vista previa'), meta);
+    open.append(top, action);
     var appointmentLine = appointmentCardLine(item.appointment, item.stage_id);
     if (appointmentLine) open.append(appointmentLine);
     else if (item.appointment) {
       open.title = appointmentStatusLabel(item.appointment.status);
       open.setAttribute('aria-description', open.title);
     }
+    open.append(node('span', 'smyl-inbox-pipeline-preview', item.last_message || 'Conversación sin vista previa'), meta);
     open.onclick = function () { openConversation(item.id); };
     card.append(open);
     if (movable) {
@@ -1231,7 +1248,7 @@
     var more = section.querySelector('[data-pipeline-more]');
     more.hidden = !state.hasMore && !state.listError;
     more.disabled = state.loadingList;
-    more.textContent = state.listError ? 'Reintentar' : state.loadingList ? 'Cargando…' : 'Cargar más';
+    more.textContent = state.listError ? 'Reintentar' : state.loadingList ? 'Cargando…' : 'Cargar más pacientes';
     if (state.pipelineToday && !today.hidden && state.hasMore && !state.loadingList && !state.listError) {
       setTimeout(function () {
         if (state.view === 'pipeline' && state.pipelineToday && state.hasMore && !state.loadingList && !state.listError && document.visibilityState === 'visible' && section.closest('.pantalla.activa')) loadList(false);
@@ -1250,14 +1267,31 @@
       error.append(node('strong', '', 'No pudimos abrir el pipeline'), node('p', '', state.listError));
       board.append(error); return;
     }
-    pipelineColumns().forEach(function (column) {
-      var columnNode = node('section', 'smyl-inbox-pipeline-column'); columnNode.style.setProperty('--stage-color', column.color);
+    var allColumns = pipelineColumns();
+    var visibleCount = allColumns.reduce(function (total, column) { return total + column.items.length; }, 0);
+    var loaded = section.querySelector('[data-pipeline-loaded]');
+    if (loaded) loaded.textContent = state.hasMore ? visibleCount + ' visibles · ' + state.conversations.length + ' de ' + state.total + ' cargadas' : visibleCount + (visibleCount === 1 ? ' conversación' : ' conversaciones');
+    var emptyToggle = section.querySelector('[data-pipeline-empty-toggle]');
+    if (emptyToggle) {
+      emptyToggle.setAttribute('aria-pressed', String(state.pipelineHideEmpty));
+      emptyToggle.textContent = state.pipelineHideEmpty ? 'Mostrar vacías' : 'Ocultar vacías';
+      emptyToggle.hidden = allColumns.filter(function (column) { return !column.items.length; }).length === 0;
+    }
+    var shownColumns = state.pipelineHideEmpty ? allColumns.filter(function (column) { return column.items.length; }) : allColumns;
+    if (!shownColumns.length) shownColumns = allColumns.slice(0, 1);
+    shownColumns.forEach(function (column) {
+      var columnNode = node('section', 'smyl-inbox-pipeline-column' + (column.items.length ? '' : ' is-empty')); columnNode.style.setProperty('--stage-color', column.color);
       columnNode.dataset.pipelineStage = column.id;
       columnNode.setAttribute('aria-label', column.name + ': ' + column.items.length + ' conversaciones');
-      var head = node('header'); head.append(node('i'), node('strong', '', column.name), node('span', '', String(column.items.length)));
+      var count = node('span', '', String(column.items.length)); count.title = column.items.length + ' conversaciones cargadas';
+      var head = node('header'); head.append(node('i'), node('strong', '', column.name), count);
       var cards = node('div', 'smyl-inbox-pipeline-cards');
-      if (!column.items.length) cards.append(node('p', 'smyl-inbox-pipeline-empty',
-        state.pipelineToday ? (state.hasMore ? 'Sin citas cargadas' : 'Sin citas de hoy') : 'Sin conversaciones'));
+      if (!column.items.length) {
+        var empty = node('div', 'smyl-inbox-pipeline-empty');
+        empty.append(node('strong', '', state.pipelineToday ? (state.hasMore ? 'Aún no hay citas cargadas' : 'Sin citas de hoy') : 'Sin pacientes en esta etapa'),
+          node('span', '', state.pipelineToday ? 'Prueba otra fecha o carga más pacientes.' : 'Las conversaciones aparecerán aquí al avanzar.'));
+        cards.append(empty);
+      }
       column.items.forEach(function (item) { cards.append(pipelineCard(item, column.color)); });
       columnNode.addEventListener('dragover', function (event) {
         if (!state.pipelineDragId || column.archived) return;
@@ -1328,6 +1362,17 @@
     }
   }
 
+  function renderPipelineChatSize(page) {
+    page = page || document.getElementById('p-inbox');
+    if (!page) return;
+    var button = page.querySelector('[data-pipeline-chat-size]');
+    if (!button) return;
+    var wide = page.classList.contains('pipeline-chat-wide');
+    button.setAttribute('aria-pressed', String(wide));
+    button.setAttribute('aria-label', wide ? 'Reducir conversación' : 'Ampliar conversación');
+    button.title = button.getAttribute('aria-label');
+  }
+
   function setPipelineChat(id, loading) {
     var board = document.querySelector('[data-pipeline-board]');
     if (id && !state.pipelineChatId) state.pipelineReturnScroll = board.scrollLeft;
@@ -1336,6 +1381,7 @@
     var page = document.getElementById('p-inbox');
     page.classList.toggle('pipeline-chat-open', Boolean(id));
     page.classList.toggle('pipeline-chat-opening', state.pipelineOpening);
+    renderPipelineChatSize(page);
     page.querySelector('[data-pipeline-opening]').hidden = !state.pipelineOpening;
     page.querySelector('[data-inbox-thread-empty]').inert = state.pipelineOpening;
     page.querySelector('[data-inbox-thread]').inert = state.pipelineOpening;
@@ -3154,7 +3200,7 @@
     organization.append(node('h3', '', 'Organización'));
     var stageLabel = node('label', '', 'Etapa de atención');
     var stageSelect = document.createElement('select'); stageSelect.setAttribute('aria-label', 'Cambiar etapa de atención');
-    var noStage = document.createElement('option'); noStage.value = ''; noStage.textContent = 'Sin etapa'; stageSelect.append(noStage);
+    var noStage = document.createElement('option'); noStage.value = ''; noStage.textContent = 'Entrada'; stageSelect.append(noStage);
     pipelineStages().filter(function (stage) { return !stage.archived || stage.id === conversation.stage_id; }).forEach(function (stage) {
       var option = document.createElement('option'); option.value = stage.id; option.textContent = stage.name + (stage.archived ? ' · Archivada' : ''); stageSelect.append(option);
     });
@@ -5798,8 +5844,24 @@
       state.pipelineToday = !state.pipelineToday;
       renderPipeline();
     });
+    page.querySelector('[data-pipeline-empty-toggle]').addEventListener('click', function () {
+      state.pipelineHideEmpty = !state.pipelineHideEmpty;
+      try { window.sessionStorage.setItem('smyl_inbox_pipeline_hide_empty', state.pipelineHideEmpty ? '1' : '0'); } catch (_) {}
+      renderPipeline();
+    });
+    page.querySelector('[data-pipeline-chat-size]').addEventListener('click', function () {
+      page.classList.toggle('pipeline-chat-wide');
+      try { window.sessionStorage.setItem('smyl_inbox_pipeline_chat_wide', page.classList.contains('pipeline-chat-wide') ? '1' : '0'); } catch (_) {}
+      renderPipelineChatSize(page);
+    });
     page.querySelector('[data-pipeline-more]').addEventListener('click', function () { loadList(!state.hasMore); });
-    var savedView = null; try { savedView = window.sessionStorage.getItem('smyl_inbox_view'); } catch (_) {}
+    var savedView = null;
+    try {
+      savedView = window.sessionStorage.getItem('smyl_inbox_view');
+      state.pipelineHideEmpty = window.sessionStorage.getItem('smyl_inbox_pipeline_hide_empty') === '1';
+      page.classList.toggle('pipeline-chat-wide', window.sessionStorage.getItem('smyl_inbox_pipeline_chat_wide') === '1');
+    } catch (_) {}
+    renderPipelineChatSize(page);
     setInboxView(savedView);
     page.querySelector('[data-inbox-channel]').addEventListener('click', function (event) { var chip = event.target.closest('[data-channel-value]'); if (!chip) return; state.channel = state.channel === chip.dataset.channelValue ? '' : chip.dataset.channelValue; renderFilterControls(); loadList(true); });
     page.querySelector('[data-inbox-more]').addEventListener('click', function () { loadList(false); });

@@ -26,7 +26,7 @@ test('Mensajes ofrece la vista Pipeline junto a Conversaciones y la recuerda', (
 
 test('el tablero integra las etapas clínicas con las de LANA y protege los movimientos concurrentes', () => {
   assert.match(js, /function pipelineColumns/);
-  assert.match(js, /'Sin etapa'/);
+  assert.match(js, /'Entrada'/);
   const move = js.slice(js.indexOf('async function saveConversationStage'), js.indexOf('function setInboxView'));
   assert.match(move, /action: 'stage'/);
   assert.match(move, /target_stage_id: stageId \|\| null/);
@@ -103,7 +103,7 @@ for (const mobile of [false,true]) {
     if (mobile) await page.locator('[data-inbox-back]').click();
     await page.locator('[data-inbox-view=pipeline]').click();
     const columns = page.locator('[data-pipeline-stage]');
-    assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Sin etapa','Cita confirmada','Llegó','Atendido']);
+    assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Entrada','Cita confirmada','Llegó','Atendido']);
     const card = stage => page.locator('[data-pipeline-stage="'+stage+'"] article[data-conversation-id="c-preview"]');
     const status = page.locator('[data-pipeline-status]');
     await card('smyl:confirmed').locator('select').waitFor();
@@ -147,6 +147,17 @@ test('el tablero es horizontal en escritorio y desliza por columna en celular', 
   assert.match(css, /\.smyl-inbox-page\.view-pipeline:not\(\.pipeline-chat-open\) \.smyl-inbox-workspace>:not\(dialog\)\{display:none\}/);
   assert.match(css, /scroll-snap-type:x mandatory/);
   assert.match(css, /\.smyl-inbox-pipeline-move\{display:grid/);
+});
+
+test('el pipeline prioriza la siguiente acción y aprovecha mejor el espacio operativo', () => {
+  assert.match(js, /function pipelineNextAction\(item\)/);
+  for (const label of ['Responder ahora', 'Paciente en clínica', 'Próxima cita', 'Preparar seguimiento']) assert.ok(js.includes(label), label);
+  assert.match(js, /data-pipeline-loaded aria-live="polite"/);
+  assert.match(js, /data-pipeline-empty-toggle aria-pressed="false"/);
+  assert.match(js, /smyl_inbox_pipeline_hide_empty/);
+  assert.match(js, /data-pipeline-chat-size aria-label="Ampliar conversación"/);
+  assert.match(css, /smyl-inbox-pipeline-column\.is-empty\{flex:0 0 210px/);
+  assert.match(css, /pipeline-chat-open\.pipeline-chat-wide/);
 });
 
 test('sincroniza 205 tarjetas una vez por canal y recupera solo el lote de etapas fallido', async t => {
@@ -222,10 +233,10 @@ test('web, móvil y PWA publican el pipeline', () => {
   for (const shell of [app, read('../mobile/www/app.html')]) {
     assert.match(shell, /serviceWorker\.register\('sw\.js\?v=chat-control-icons-v1',\s*\{\s*updateViaCache:\s*'none'\s*}/);
   }
-  assert.match(app, /smyl-inbox\.js\?v=102/);
-  assert.match(app, /smyl-inbox\.css\?v=83/);
-  assert.match(worker, /smyl-inbox\.js\?v=102/);
-  assert.match(worker, /smyl-inbox\.css\?v=83/);
+  assert.match(app, /smyl-inbox\.js\?v=103/);
+  assert.match(app, /smyl-inbox\.css\?v=84/);
+  assert.match(worker, /smyl-inbox\.js\?v=103/);
+  assert.match(worker, /smyl-inbox\.css\?v=84/);
 });
 
 test('sin canales conectados el Inbox muestra una sola explicación en lugar de lista, hilo y compositor vacíos', () => {

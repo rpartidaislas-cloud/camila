@@ -1,0 +1,28 @@
+/* SMYL · Citas del tratamiento */
+.treatment-scheduler-dialog{width:min(760px,calc(100% - 24px));max-height:92dvh;padding:0;border:1px solid #d5ded7;border-radius:18px;background:#fff;color:#12233f;overflow:auto}
+.treatment-scheduler-dialog::backdrop{background:rgba(18,35,63,.45)}
+.treatment-scheduler{display:grid;gap:14px;padding:24px 22px}
+.treatment-scheduler header span{color:#3b4581;font-size:12px;font-weight:800;letter-spacing:.11em}
+.treatment-scheduler h2{margin:4px 0 6px;font-size:24px}
+.treatment-scheduler header p{margin:0;color:#4a5568}
+.treatment-scheduler-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.treatment-scheduler label{display:grid;gap:4px;font-size:13px;font-weight:600;color:#3d4a5c}
+.treatment-scheduler select,.treatment-scheduler input[type=date],.treatment-scheduler input[type=datetime-local]{min-height:44px;padding:8px 10px;border:1px solid #cdd9d1;border-radius:10px;font:inherit;background:#fff;color:#12233f}
+.treatment-scheduler .btn{min-height:44px}
+.treatment-scheduler-rows{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.treatment-scheduler-rows>li{display:grid;gap:10px;padding:12px 14px;border:1px solid #dce2dd;border-radius:14px;background:#f8f9fc}
+.treatment-scheduler-rows>li[data-state="ready"]{background:#f5faf6;border-color:#bfdcc8}
+.treatment-scheduler-rows>li[data-state="error"]{background:#fff8f8;border-color:#e6b5b5}
+.treatment-scheduler-rows>li[data-state="done"]{background:#eaf6ee;border-color:#bfdcc8}
+.treatment-scheduler-pick{display:flex!important;grid-template-columns:none;align-items:center;gap:10px;font-size:15px!important;color:#12233f!important}
+.treatment-scheduler-pick input{width:22px;height:22px}
+.treatment-scheduler-pick small,.treatment-scheduler-rows small{display:block;color:#5a6475;font-weight:400}
+.treatment-scheduler-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.treatment-scheduler-when{margin:0;color:#1f7a3d;font-size:14px;font-weight:600}
+.treatment-scheduler-error{margin:0;color:#b42318;font-size:14px;font-weight:600}
+.treatment-scheduler-note,.treatment-scheduler-status{margin:0;color:#5a6475;font-size:14px}
+.treatment-scheduler-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.treatment-scheduler-actions button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #cdd9d1;background:#fff;font:inherit;cursor:pointer}
+.treatment-scheduler-actions .btn-primary{background:#2d3a9e;color:#fff;border-color:#2d3a9e}
+.treatment-scheduler-actions button[disabled]{opacity:.55;cursor:not-allowed}
+@media(max-width:620px){.treatment-scheduler{padding:18px 14px}.treatment-scheduler-fields{grid-template-columns:1fr}.treatment-scheduler-actions{justify-content:stretch}.treatment-scheduler-actions button{flex:1 1 100%}}
