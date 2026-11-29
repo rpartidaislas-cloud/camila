@@ -12,7 +12,7 @@ test('la migración agrega inventory.costs, lo siembra y lo ofrece en Editar rol
   assert.match(migration, /permission_key in \('inventory\.manage','finance\.manage'\)/);
   assert.match(migration, /code in \('propietario','administrador','inventario','finanzas'\)/);
   assert.match(admin, /'inventory\.costs': 'Ver costos'/);
-  assert.match(admin, /'inventory\.purchase', 'inventory\.costs'\] \}/);
+  assert.match(read('smyl-role-access.js'), /key: 'inventory\.costs', label: 'Ver costos'/);
 });
 
 test('las lecturas de inventario se limitan por sucursal con políticas restrictivas y en las funciones definer', () => {

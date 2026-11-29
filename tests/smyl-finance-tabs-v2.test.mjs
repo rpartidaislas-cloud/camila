@@ -152,7 +152,7 @@ test('Cobros: «Reembolsar y cancelar cargos» es una función de rol aplicada e
   assert.match(fin, /finance-row-menu/);
   assert.match(fin, /function openRefund\(payment\)\{\s*if\(!state\.canRefund\)/);
   assert.match(admin, /'finance\.refund': 'Reembolsar y cancelar cargos'/);
-  assert.match(admin, /'finance\.manage', 'finance\.cash', 'finance\.cash\.supervise', 'finance\.refund'/);
+  assert.match(read('smyl-role-access.js'), /label: 'Cobrar y reembolsar', perms: \['finance\.read', 'finance\.manage', 'finance\.cash', 'finance\.refund'\]/);
   assert.match(sql, /smyl_finance_refund_guard/);
   assert.match(sql, /smyl_finance_void_guard/);
   assert.match(sql, /where rp\.permission_key = 'finance\.manage'/);
@@ -288,7 +288,7 @@ test('Inventario: «Registrar consumo», «Ajustar inventario» y «Comprar y re
   assert.match(admin, /'inventory\.consume': 'Registrar consumo'/);
   assert.match(admin, /'inventory\.adjust': 'Ajustar inventario'/);
   assert.match(admin, /'inventory\.purchase': 'Comprar y recibir'/);
-  assert.match(admin, /'inventory\.read', 'inventory\.manage', 'inventory\.consume', 'inventory\.adjust', 'inventory\.purchase'/);
+  assert.match(fs.readFileSync(new URL('../smyl-role-access.js', import.meta.url), 'utf8'), /label: 'Administrar', perms: \['inventory\.read', 'inventory\.manage', 'inventory\.adjust', 'inventory\.purchase'\]/);
   assert.match(sql, /smyl_inventory_movement_guard/);
   assert.match(sql, /smyl_purchase_order_guard/);
   assert.match(sql, /p_movement_type='consumption' and public\.smyl_has_permission\(v_tenant,'inventory\.consume'\)/);
