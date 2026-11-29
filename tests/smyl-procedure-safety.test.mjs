@@ -137,8 +137,8 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=8/);
-    assert.match(read(file), /smyl-patient-360\.js\?v=49/);
+    assert.match(read(file), /smyl-procedure-safety\.js\?v=9/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=50/);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
   assert.ok(read('app.html').indexOf('smyl-procedure-safety.js') < read('app.html').indexOf('smyl-patient-360.js'));
@@ -175,4 +175,53 @@ test('el diálogo del procedimiento se centra y en celular es una hoja inferior 
   assert.match(css, /\.ps-tooth\{[^}]*min-height:76px/);
   assert.match(css, /\.ps-quad:nth-child\(odd\)\{border-right:2px solid/); // la cruz que separa los cuadrantes
   assert.match(read('smyl-procedure-safety.js'), /Derecha del paciente/);
+});
+
+test('se puede guardar a medias: buildDraft lista lo que falta y solo rechaza lo mal escrito', () => {
+  const half = P.buildDraft({ type: 'anesthesia', tooth: '36' }, {});
+  assert.equal(half.value.v, 4); assert.equal(half.value.stage, 'draft');
+  assert.deepEqual(half.missing, ['confirmar el sitio con el paciente', 'revisar las alergias', 'el anestésico']);
+  assert.equal(half.value.site.confirmed, false);
+  assert.equal(half.value.anesthesia, undefined, 'sin anestésico no se inventa una anestesia');
+  // Completo → el mismo contrato de siempre, marcado completo
+  const done = P.buildDraft({ type: 'none', tooth: '36', siteConfirmed: true, allergiesReviewed: true }, {});
+  assert.deepEqual(done.missing, []); assert.equal(done.value.stage, 'complete'); assert.equal(done.value.site.confirmed_tooth, '36');
+  // Cirugía: presión y consentimiento; con anestesia: anestésico y cartuchos
+  assert.deepEqual(P.buildDraft({ type: 'surgery', tooth: '36', siteConfirmed: true, allergiesReviewed: true }, {}).missing, ['la presión arterial', 'el consentimiento informado']);
+  assert.deepEqual(P.buildDraft({ type: 'anesthesia', tooth: '36', siteConfirmed: true, allergiesReviewed: true, agent: 'articaine', cartridges: 2, weightKg: 70 }, {}).missing, []);
+  // Con anestesia y ASA II o más la presión también hace falta (la misma regla de siempre); sin anestesia no
+  const anest = { type: 'anesthesia', tooth: '36', siteConfirmed: true, allergiesReviewed: true, agent: 'articaine', cartridges: 2, weightKg: 70 };
+  assert.deepEqual(P.buildDraft(anest, { asa: 'II' }).missing, ['la presión arterial']);
+  assert.deepEqual(P.buildDraft({ type: 'none', tooth: '36', siteConfirmed: true, allergiesReviewed: true }, { asa: 'II' }).missing, []);
+  // Sin pieza se guarda (falta la pieza); mal escrita no
+  assert.ok(P.buildDraft({ type: 'none' }, {}).missing.includes('la pieza o zona'));
+  assert.match(P.buildDraft({ type: 'none', tooth: '99' }, {}).error, /piezas válidas/);
+  assert.match(P.buildDraft({ type: 'none', tooth: '36', systolic: '120' }, {}).error, /presión arterial/);
+  assert.match(P.buildDraft({ type: 'none', tooth: '36', systolic: '80', diastolic: '120' }, {}).error, /presión arterial/);
+});
+
+test('missing() no inventa faltantes en bloques anteriores ni en los completos', () => {
+  assert.deepEqual(P.missing({ v: 3, type: 'none' }), [], 'los bloques v2/v3 ya se validaron completos al guardarse');
+  assert.deepEqual(P.missing({ v: 4, stage: 'complete', type: 'surgery' }), []);
+  assert.deepEqual(P.missing(null), ['el procedimiento']);
+  assert.ok(P.missing({ v: 4, stage: 'draft', type: 'none', site: { tooth: '36', confirmed: true, confirmed_tooth: '46' }, checks: { allergies_reviewed: true } }).includes('confirmar el sitio con el paciente'), 'la pieza cambió después de confirmar');
+});
+
+test('un borrador no se redacta como si estuviera verificado', () => {
+  const half = P.buildDraft({ type: 'anesthesia', tooth: '36' }, {}).value;
+  assert.match(P.line(half), /\(sin confirmar\)/);
+  assert.match(P.line(half), /anestesia por registrar/);
+  assert.match(P.objectiveText(half), /Alergias por revisar/);
+  assert.doesNotMatch(P.objectiveText(half), /Alergias revisadas/);
+});
+
+test('el diálogo guarda con «Guardar», retoma notas existentes por la RPC y la ficha ofrece «Retomar»', () => {
+  const js = read('smyl-procedure-safety.js'), p360 = read('smyl-patient-360.js');
+  assert.match(js, /smyl_update_procedure_note/);
+  assert.match(js, /data-ps-save>Guardar<\/button>/);
+  assert.match(js, /p_expected_revision: st\.note\.revision/);
+  assert.match(p360, /data-resume-procedure/);
+  assert.match(p360, /Falta para firmar: /);
+  assert.match(p360, /!missingOf\(row\)\.length\?'<button data-sign-note/, 'no se ofrece firmar un procedimiento incompleto');
+  assert.equal(read('mobile/www/smyl-procedure-safety.js'), js);
 });

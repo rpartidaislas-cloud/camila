@@ -129,14 +129,56 @@
     return { value: out };
   }
 
+  /* Qué falta para poder firmar (en lenguaje clínico). Un bloque anterior (v<4) o ya completo no falta nada. */
+  function missing(block, opts) {
+    var b = block, o = opts || {}, out = [];
+    if (!b || typeof b !== 'object') return ['el procedimiento'];
+    if (b.stage === 'complete' || Number(b.v) < 4) return [];
+    var site = b.site || {}, tooth = String(site.tooth || '').trim();
+    if (!tooth) out.push('la pieza o zona');
+    if (!(site.confirmed === true && String(site.confirmed_tooth || '').trim().toLowerCase() === tooth.toLowerCase() && tooth)) out.push('confirmar el sitio con el paciente');
+    if (!(b.checks && b.checks.allergies_reviewed === true)) out.push('revisar las alergias');
+    if (!b.bp && needsBp(b.type, o.asa)) out.push('la presión arterial');
+    if (b.type === 'surgery' && !b.informed_consent_id) out.push('el consentimiento informado');
+    if (b.type === 'anesthesia' && !(b.anesthesia && b.anesthesia.agent)) out.push('el anestésico');
+    else if (b.type === 'anesthesia' && !(Number(b.anesthesia.cartridges) >= 1)) out.push('los cartuchos');
+    return out;
+  }
+  /* Como build(), pero permite guardar a medias (borrador v4). Solo se rechaza lo que está mal escrito; lo que falta se lista en `missing`.
+     El estado final (`stage`) lo vuelve a decidir el servidor. */
+  function buildDraft(values, opts) {
+    var v = values || {}, o = opts || {}, type = ['none', 'anesthesia', 'surgery'].indexOf(v.type) >= 0 ? v.type : 'anesthesia';
+    var tooth = String(v.tooth || '').trim().slice(0, 60);
+    if (tooth) { var bad = siteError(tooth); if (bad) return { error: bad }; }
+    var bp = bpFrom(v.systolic, v.diastolic);
+    if (bp === false) return { error: 'Revisa la presión arterial: escribe las dos cifras y la sistólica debe ser mayor que la diastólica.' };
+    var out = { v: 4, stage: 'draft', type: type, checks: { allergies_reviewed: !!v.allergiesReviewed, consent_verified: !!(v.consentVerified && v.consentId) } };
+    if (tooth) { out.site = v.siteConfirmed ? { tooth: tooth, confirmed: true, confirmed_tooth: tooth } : { tooth: tooth, confirmed: false }; if (v.siteConfirmed && v.siteAt) out.site.at = v.siteAt; }
+    if (v.consentId) out.informed_consent_id = String(v.consentId);
+    if (bp) { out.bp = { systolic: bp.systolic, diastolic: bp.diastolic }; var al = bpAlert(bp); if (al) out.bp.alert = al.kind; }
+    var a = type === 'none' ? null : agent(v.agent);
+    if (a && num(v.cartridges) >= 1) {
+      var d = dose(a.id, v.cartridges, v.weightKg);
+      if (d.cartridges) {
+        out.anesthesia = { agent: a.id, agent_label: a.label, cartridges: d.cartridges, mg: d.mg, max_mg: d.maxMg, weight_kg: num(v.weightKg) };
+        if (d.level === 'over') out.anesthesia.over_max = true;
+        if (v.anesthesiaAt) out.anesthesia.at = v.anesthesiaAt;
+      }
+    }
+    var miss = missing(out, o);
+    if (!miss.length) out.stage = 'complete';
+    return { value: out, missing: miss };
+  }
+
   function line(procedure) {
     if (!procedure || typeof procedure !== 'object') return '';
     var parts = [];
-    if (procedure.site && procedure.site.tooth) parts.push('Sitio ' + procedure.site.tooth + ' confirmado');
+    if (procedure.site && procedure.site.tooth) parts.push('Sitio ' + procedure.site.tooth + (procedure.site.confirmed === true ? ' confirmado' : ' (sin confirmar)'));
     if (procedure.bp) parts.push('PA ' + procedure.bp.systolic + '/' + procedure.bp.diastolic + (procedure.bp.alert === 'high' ? ' (alta)' : procedure.bp.alert === 'low' ? ' (baja)' : ''));
     var an = procedure.anesthesia;
     if (an) parts.push((an.agent_label || an.agent) + ' · ' + an.cartridges + (an.cartridges === 1 ? ' cartucho' : ' cartuchos') + ' (' + an.mg + ' mg)' + (an.over_max ? ' · sobre el máximo' : ''));
-    else parts.push('sin anestesia');
+    else if (procedure.type === 'none') parts.push('sin anestesia');
+    else parts.push('anestesia por registrar');
     return parts.join(' · ');
   }
   // Texto objetivo de la nota, ya redactado.
@@ -144,7 +186,8 @@
     var l = line(procedure);
     if (!l) return '';
     var head = procedure.type === 'surgery' ? 'Procedimiento quirúrgico. ' : 'Procedimiento. ';
-    return head + l + '. Alergias revisadas' + (procedure.checks && procedure.checks.consent_verified ? '; consentimiento informado firmado' : '') + '.';
+    var reviewed = !procedure.checks || procedure.checks.allergies_reviewed !== false;
+    return head + l + '. ' + (reviewed ? 'Alergias revisadas' : 'Alergias por revisar') + (procedure.checks && procedure.checks.consent_verified ? '; consentimiento informado firmado' : '') + '.';
   }
 
   /* ------------------------------------------------------------- interfaz */
@@ -163,7 +206,7 @@
 
   function dialogHtml(st) {
     return '<form class="ps-form" novalidate>'
-      + '<header class="ps-head"><div><span class="ps-kicker">PROCEDIMIENTO</span><h2 id="ps-title">' + esc(st.patientName || 'Paciente') + '</h2></div><button type="button" class="ps-x" data-ps-close aria-label="Cerrar">×</button></header>'
+      + '<header class="ps-head"><div><span class="ps-kicker">' + (st.note ? 'RETOMAR PROCEDIMIENTO' : 'PROCEDIMIENTO') + '</span><h2 id="ps-title">' + esc(st.patientName || 'Paciente') + '</h2></div><button type="button" class="ps-x" data-ps-close aria-label="Cerrar">×</button></header>'
       + '<div class="ps-body">'
       + (st.execution ? '<section class="ps-accepted"><span>CONCEPTO ACEPTADO</span><strong>' + esc(acceptedLabel(st.execution)) + '</strong><small>' + esc(acceptedTarget(st.execution) || 'Sin pieza específica') + '</small></section>' : '')
       + '<div class="ps-type p360-proc-pick" role="group" aria-label="Tipo de procedimiento">' + TYPES.map(function (t) { return '<button type="button" data-ps-type="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>'
@@ -191,8 +234,9 @@
       + '<label class="ps-field">Se usará en la nota<textarea data-ps="did" maxlength="2000" rows="3" placeholder="Ej. Se realizó la apertura cameral. Indicaciones entregadas por WhatsApp."></textarea></label>'
       + '<p class="ps-hint">Para firmar la nota hace falta esta descripción; puedes completarla después.</p></section>'
       + '</div>'
+      + '<p class="ps-missing" data-ps-missing role="status"></p>'
       + '<p class="ps-error" data-ps-error role="alert" hidden></p>'
-      + '<footer class="ps-foot"><button type="button" class="btn btn-secondary" data-ps-close>Cancelar</button><button type="submit" class="btn btn-primary" data-ps-save>Guardar como borrador de nota</button></footer>'
+      + '<footer class="ps-foot"><button type="button" class="btn btn-secondary" data-ps-close>Cancelar</button><button type="submit" class="btn btn-primary" data-ps-save>Guardar</button></footer>'
       + '</form>';
   }
 
@@ -263,6 +307,13 @@
     if (!o.tenant || !o.patient) return false;
     if (active) { try { active.dialog.close(); } catch (_) { /* ya cerrado */ } }
     var st = { tenant: o.tenant, patient: o.patient, patientName: o.patientName || '', appointmentId: o.appointmentId || null, execution: o.execution || null, type: o.execution ? typeFor(o.execution) : 'anesthesia', tooth: o.plannedTooth || (o.execution ? acceptedTarget(o.execution).split(' · ')[0] : ''), agent: 'none', carts: 1, weightFromRecord: null, asa: null, siteAt: null, anesthesiaAt: null, busy: false, saved: false, consentId: null };
+    if (o.note && o.note.id && o.note.document && o.note.document.procedure && typeof o.note.document.procedure === 'object') {
+      var pb = o.note.document.procedure, pst = pb.site || {};
+      st.note = { id: o.note.id, revision: o.note.revision, document: o.note.document };
+      st.type = ['none', 'anesthesia', 'surgery'].indexOf(pb.type) >= 0 ? pb.type : st.type;
+      st.tooth = String(pst.tooth || ''); st.siteAt = pst.at || null; st.consentId = pb.informed_consent_id || null;
+      if (pb.anesthesia) { st.agent = pb.anesthesia.agent || 'none'; st.carts = Math.max(1, Math.min(MAX_CARTRIDGES, Number(pb.anesthesia.cartridges) || 1)); st.anesthesiaAt = pb.anesthesia.at || null; }
+    }
     var dialog = document.createElement('dialog');
     dialog.className = 'ps-dialog';
     dialog.setAttribute('aria-labelledby', 'ps-title');
@@ -270,6 +321,29 @@
     st.dialog = dialog; active = st;
     document.body.append(dialog);
     var form = dialog.querySelector('form'), q = function (n) { return dialog.querySelector('[data-ps="' + n + '"]'); };
+    if (st.note) {
+      var prev = st.note.document.procedure, prevSite = prev.site || {};
+      // La confirmación del sitio solo se conserva si la pieza sigue siendo la confirmada.
+      q('site').checked = prevSite.confirmed === true && String(prevSite.confirmed_tooth || '').trim().toLowerCase() === String(prevSite.tooth || '').trim().toLowerCase();
+      q('allergy').checked = !!(prev.checks && prev.checks.allergies_reviewed === true);
+      if (prev.bp) { q('sys').value = prev.bp.systolic; q('dia').value = prev.bp.diastolic; }
+      if (prev.anesthesia && prev.anesthesia.weight_kg != null) q('weight').value = prev.anesthesia.weight_kg;
+      q('did').value = String(st.note.document.plan || '');
+    }
+    function currentValues() {
+      return { type: st.type, tooth: st.tooth, siteConfirmed: q('site').checked, siteAt: st.siteAt, allergiesReviewed: q('allergy').checked, consentVerified: !!st.consentId, consentId: st.consentId,
+        systolic: q('sys').value, diastolic: q('dia').value, agent: st.agent, cartridges: st.carts, anesthesiaAt: st.anesthesiaAt,
+        weightKg: st.weightFromRecord != null ? st.weightFromRecord : num(q('weight').value) };
+    }
+    /* Dice, mientras se escribe, qué falta para poder firmar. Guardar siempre es posible si lo escrito es coherente. */
+    function paintMissing() {
+      var el = dialog.querySelector('[data-ps-missing]'); if (!el) return;
+      var r = buildDraft(currentValues(), { asa: st.asa });
+      if (r.error) { el.textContent = ''; el.dataset.state = ''; return; }
+      el.dataset.state = r.missing.length ? 'todo' : 'ready';
+      el.textContent = r.missing.length ? 'Puedes guardar y retomar después. Para firmar falta: ' + r.missing.join(', ') + '.' : 'Listo para firmar.';
+    }
+    dialog.addEventListener('input', paintMissing); dialog.addEventListener('click', function () { setTimeout(paintMissing, 0); }); dialog.addEventListener('change', paintMissing);
 
     function close() { try { dialog.close(); } catch (_) { /* ya cerrado */ } }
     dialog.addEventListener('close', function () { dialog.remove(); if (active === st) active = null; }, { once: true });
@@ -361,6 +435,7 @@
       rpc('smyl_list_informed_consents', { p_patient_id: st.patient }).then(function (rows) {
         rows = Array.isArray(rows) ? rows.filter(function (row) { return !row.revoked_at; }) : [];
         rows.forEach(function (row) { var option = document.createElement('option'); option.value = row.id; option.textContent = row.procedure_title + ' · ' + new Date(row.signed_at).toLocaleDateString('es-MX'); consent.append(option); });
+        if (st.consentId) { if (rows.some(function (row) { return row.id === st.consentId; })) consent.value = st.consentId; else { st.consentId = null; consentHelp.textContent = 'El consentimiento que estaba vinculado ya no está vigente: elige otro.'; paintMissing(); return; } }
         consentHelp.textContent = rows.length ? rows.length + (rows.length === 1 ? ' documento vigente disponible.' : ' documentos vigentes disponibles.') : 'No hay documentos vigentes. Crea el consentimiento desde Historia clínica.';
       }).catch(function () { consentHelp.textContent = 'No se pudieron consultar los consentimientos; no se marcará como verificado.'; });
     }
@@ -388,11 +463,7 @@
       e.preventDefault();
       if (st.busy) return;
       showError('');
-      var built = build({
-        type: st.type, tooth: st.tooth, siteConfirmed: q('site').checked, siteAt: st.siteAt, allergiesReviewed: q('allergy').checked, consentVerified: !!st.consentId, consentId: st.consentId,
-        systolic: q('sys').value, diastolic: q('dia').value, agent: st.agent, cartridges: st.carts, anesthesiaAt: st.anesthesiaAt,
-        weightKg: st.weightFromRecord != null ? st.weightFromRecord : num(q('weight').value)
-      }, { asa: st.asa });
+      var built = buildDraft(currentValues(), { asa: st.asa });
       if (built.error) { showError(built.error); return; }
       var proc = built.value; proc.saved_at = new Date().toISOString();
       st.busy = true;
@@ -407,33 +478,37 @@
           }
         } catch (_) { professional = null; }
         var doc = { subjective: '', objective: objectiveText(proc), assessment: '', diagnosis: '', diagnosis_code: '', prognosis: '', plan: String(q('did').value || '').trim(), procedure: proc };
-        var noteId = uuid(), saved;
-        if (st.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: st.execution.id, p_note_id: noteId, p_appointment_id: st.appointmentId, p_professional_id: professional, p_informed_consent_id: st.consentId, p_document: doc });
+        var noteId = st.note ? st.note.id : uuid(), saved;
+        if (st.note) saved = await rpc('smyl_update_procedure_note', { p_note_id: st.note.id, p_expected_revision: st.note.revision, p_document: Object.assign({}, st.note.document, { objective: objectiveText(proc), plan: doc.plan, procedure: proc }) });
+        else if (st.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: st.execution.id, p_note_id: noteId, p_appointment_id: st.appointmentId, p_professional_id: professional, p_informed_consent_id: st.consentId, p_document: doc });
         else saved = await rpc('smyl_create_clinical_note', { p_id: noteId, p_patient_id: st.patient, p_appointment_id: st.appointmentId, p_professional_id: professional, p_note_type: 'procedure', p_document: doc });
         st.saved = true;
         if (o.encounterId && window.SmylEncounters) { try { window.SmylEncounters.link(noteId, o.encounterId); } catch (_) { /* la atención nunca bloquea el guardado */ } }
-        success(dialog, st, proc);
+        success(dialog, st, proc, built.missing);
         window.dispatchEvent(new CustomEvent('smyl:clinical-note-created', { detail: { tenant: st.tenant, patient: st.patient, noteId: noteId, procedureExecutionId: st.execution && st.execution.id } }));
         window.dispatchEvent(new CustomEvent('smyl:procedure-execution-updated', { detail: { tenant: st.tenant, patient: st.patient, treatmentId: st.execution && st.execution.treatment_id } }));
         if (typeof o.onSaved === 'function') { try { o.onSaved(proc, saved); } catch (_) { /* no afecta al guardado */ } }
       } catch (error) {
-        st.busy = false; save.disabled = false; save.textContent = 'Guardar como borrador de nota';
+        st.busy = false; save.disabled = false; save.textContent = 'Guardar';
         showError((error && error.message) || 'No se pudo guardar el procedimiento. Inténtalo de nuevo.');
       }
     };
     dialog.addEventListener('cancel', function () { /* Esc cierra */ });
+    paintMissing();
     dialog.showModal();
     q('tooth').focus();
     return true;
   }
 
-  function success(dialog, st, proc) {
-    var f = dialog.querySelector('form');
-    f.innerHTML = '<header class="ps-head"><div><span class="ps-kicker">LISTO</span><h2 id="ps-title">Procedimiento registrado</h2></div><button type="button" class="ps-x" data-ps-close aria-label="Cerrar">×</button></header>'
-      + '<div class="ps-body"><p class="ps-done">' + esc(line(proc)) + '</p><p class="ps-hint">Quedó como <strong>borrador clínico enlazado</strong>. El procedimiento seguirá “en curso” hasta que el profesional revise y firme la nota.</p></div>'
-      + '<footer class="ps-foot"><button type="button" class="btn btn-secondary" data-ps-close>Cerrar</button><button type="button" class="btn btn-primary" data-ps-go>Ir a firmar la nota</button></footer>';
+  function success(dialog, st, proc, missingList) {
+    var f = dialog.querySelector('form'), todo = Array.isArray(missingList) && missingList.length;
+    f.innerHTML = '<header class="ps-head"><div><span class="ps-kicker">' + (todo ? 'BORRADOR GUARDADO' : 'LISTO') + '</span><h2 id="ps-title">' + (todo ? 'Procedimiento guardado a medias' : 'Procedimiento registrado') + '</h2></div><button type="button" class="ps-x" data-ps-close aria-label="Cerrar">×</button></header>'
+      + '<div class="ps-body"><p class="ps-done">' + esc(line(proc)) + '</p>'
+      + (todo ? '<p class="ps-hint">Para poder firmar falta: <strong>' + esc(missingList.join(', ')) + '</strong>. Lo encuentras en «Por terminar», en la pestaña Consulta, para retomarlo cuando quieras.</p>'
+              : '<p class="ps-hint">Quedó como <strong>borrador clínico enlazado</strong>. El procedimiento seguirá “en curso” hasta que el profesional revise y firme la nota.</p>') + '</div>'
+      + '<footer class="ps-foot"><button type="button" class="btn btn-secondary" data-ps-close>Cerrar</button>' + (todo ? '' : '<button type="button" class="btn btn-primary" data-ps-go>Ir a firmar la nota</button>') + '</footer>';
     f.querySelectorAll('[data-ps-close]').forEach(function (b) { b.onclick = function () { dialog.close(); }; });
-    f.querySelector('[data-ps-go]').onclick = async function () {
+    var go = f.querySelector('[data-ps-go]'); if (go) go.onclick = async function () {
       dialog.close();
       try {
         var current = window.pacienteActual && window.pacienteActual.id === st.patient;
@@ -507,7 +582,7 @@
 
   return {
     ANESTHETICS: ANESTHETICS, MAX_CARTRIDGES: MAX_CARTRIDGES, TYPES: TYPES, AREAS: AREAS,
-    dose: dose, build: build, line: line, objectiveText: objectiveText, bpFrom: bpFrom, bpAlert: bpAlert, siteError: siteError, parseTeeth: parseTeeth, formatTeeth: formatTeeth, toggleTooth: toggleTooth, QUADRANTS: QUADRANTS, needsBp: needsBp,
+    dose: dose, build: build, line: line, objectiveText: objectiveText, bpFrom: bpFrom, bpAlert: bpAlert, siteError: siteError, missing: missing, buildDraft: buildDraft, parseTeeth: parseTeeth, formatTeeth: formatTeeth, toggleTooth: toggleTooth, QUADRANTS: QUADRANTS, needsBp: needsBp,
     open: open, openNext: openNext, renderAccepted: renderAccepted, executions: executions,
     acceptedLabel: acceptedLabel, acceptedTarget: acceptedTarget, statusText: statusText
   };

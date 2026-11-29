@@ -53,6 +53,8 @@ export const SENTINELAS = {
   '20261205160000': { sentinel: `select (${proc('smyl_appointment_clinical_overview')} and ${proc('smyl_consulta_migration_report')}) as ok` },
   '20261205170000': { sentinel: `select (${proc('smyl_ensure_encounter')} and ${proc('smyl_encounter_has_content')}) as ok` },
   '20261206100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='revision') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='archived_at') and ${proc('smyl_plan_template_archive')}) as ok` },
+  '20261205180000': { sentinel: `select (${proc('smyl_procedure_block_draft_issue')} and ${proc('smyl_update_procedure_note')}) as ok` },
+  '20261205190000': { sentinel: `select (to_regclass('public.smyl_clinical_policies') is not null and ${proc('smyl_get_clinical_policy')} and ${proc('smyl_set_clinical_policy')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_history_proposals' and column_name = 'self_confirmed')) as ok` },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
 };

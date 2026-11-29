@@ -87,7 +87,7 @@
   const event=M.createFinding(candidate),currentEvents=activeFindings(ctx,event.tooth);
   if(!M.teeth.includes(event.tooth)||!M.surfaceAllowed?.(event.tooth,event.surface)||!event.condition)throw new Error('Completa pieza, cara y condición antes de agregar.');
   if(currentEvents.some(item=>item.surface===event.surface&&item.condition.toLocaleLowerCase('es-MX')===event.condition.toLocaleLowerCase('es-MX')&&item.state===event.state))throw new Error('Este hallazgo ya está en el borrador de la pieza.');
-  const findings=M.ensureFindings(ctx.doc);if(findings.events.length>=200)throw new Error('Este expediente alcanzó el límite de hallazgos. Guarda y revisa el historial antes de continuar.');
+  const findings=M.ensureFindings(ctx.doc);if(findings.events.length>=M.limits.events)throw new Error('Este expediente llegó al máximo de '+M.limits.events+' registros de hallazgos. No se agregó nada; avisa a soporte para ampliar el historial.');
   findings.events.push(event);if(!M.validate(ctx.doc,ctx.tenant,ctx.patient)){findings.events.pop();throw new Error('El hallazgo no es válido para esta pieza.');}
   dirty(ctx);renderTeeth(ctx);dispatchEvent(new CustomEvent('smyl:dental-context-updated',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'draft',tooth:event.tooth,findingId:event.id}}));return event;
  }
@@ -463,7 +463,14 @@
   const archivedItems=(ctx.doc.studies||[]).filter(study=>archived(ctx,study.id));if(archivedItems.length){const history=n('details','dr-archived-studies'),summary=n('summary','','Evidencia archivada ('+archivedItems.length+')'),list=n('div','dr-archived-list');archivedItems.forEach(study=>{const row=n('article','dr-archived-study'),data=ctx.archivedStudies.get(study.id);row.append(n('div','',null),button('Restaurar',()=>restoreStudy(ctx,study.id)));row.firstChild.append(n('strong','',study.label||types[study.type]),n('span','',(types[study.type]||'Radiografía')+' · '+({duplicate:'Duplicado',wrong_patient:'Paciente incorrecto',poor_quality:'Calidad insuficiente',upload_error:'Carga equivocada',other:'Otro motivo'}[data?.reason]||'Retirada')));list.append(row);});history.append(summary,list);ctx.studies.append(history);}
  }
  async function addFile(ctx,file){
-  if(!file||!ctx.canWrite||ctx.busy||!ctx.ready||ctx.doc.studies.length>=20)return;
+  if(!file||!ctx.canWrite||ctx.busy||!ctx.ready)return;
+  if(ctx.doc.studies.length>=M.limits.studies){
+   // Antes se ignoraba en silencio. Las originales no se quitan del expediente (archivadas incluidas).
+   message(ctx,'Este expediente llegó al máximo de '+M.limits.studies+' radiografías (las archivadas también cuentan). No se agregó la imagen; avisa a soporte para ampliar el archivo.');
+   if(ctx.file)ctx.file.value='';
+   dispatchEvent(new CustomEvent('smyl:dental-study-preparation-failed',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'limit'}}));
+   return;
+  }
   let duplicateId='';ctx.busy=true;ctx.form.disabled=true;message(ctx,'Preparando imagen sin modificar el original…');
   try{
    await guard(ctx,'write');
@@ -474,7 +481,7 @@
    // Decode locally to reject malformed images; never transcode original bytes.
    const url=URL.createObjectURL(file);try{await new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>{img.src='';reject(new Error('Imagen no legible'));},15000);img.onload=()=>{clearTimeout(timer);img.naturalWidth*img.naturalHeight<=80000000?resolve():reject(new Error('Imagen demasiado grande'));};img.onerror=()=>{clearTimeout(timer);reject(new Error('Imagen no legible'));};img.src=url;});}finally{URL.revokeObjectURL(url);}
    if(!current(ctx))return;
-   ctx.doc.studies.push({id,type:ctx.type.value,label:ctx.label.value.trim(),date:ctx.date.value,asset,notes:'',marks:[]});ctx.files.set(id,file);dirty(ctx);renderStudies(ctx);dispatchEvent(new CustomEvent('smyl:dental-study-prepared',{detail:{tenant:ctx.tenant,patient:ctx.patient,studyId:id}}));
+   ctx.doc.studies.push({id,type:ctx.type.value,label:ctx.label.value.trim(),date:ctx.date.value,asset,notes:'',marks:[]});ctx.files.set(id,file);dirty(ctx);renderStudies(ctx);{const left=M.limits.studies-ctx.doc.studies.length;if(left<=5)message(ctx,left?'Radiografía lista para guardar. Quedan '+left+(left===1?' espacio':' espacios')+' para radiografías en este expediente.':'Radiografía lista para guardar. Era el último espacio para radiografías en este expediente.');}dispatchEvent(new CustomEvent('smyl:dental-study-prepared',{detail:{tenant:ctx.tenant,patient:ctx.patient,studyId:id}}));
   }catch(e){message(ctx,errorText(e));dispatchEvent(new CustomEvent('smyl:dental-study-preparation-failed',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'invalid'}}));}finally{ctx.busy=false;if(current(ctx)){ctx.file.value='';applyAccess(ctx);if(duplicateId)focusStudy(ctx,duplicateId);}}
  }
  async function save(ctx){
