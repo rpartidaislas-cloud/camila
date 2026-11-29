@@ -62,8 +62,8 @@
 /* En tratamiento puede estar disponible para documentar controles aunque la
    etapa administrativa anterior todavía no haya terminado. No se pinta como
    completada: sólo señala que existe una acción clínica válida. */
-.cw-enhanced .cw-route-v1 .cw-step[data-route=available]{border-color:#91c8c1;background:#f4fbf9}
-.cw-enhanced .cw-route-v1 .cw-step[data-route=available] .cw-step-num{border-color:#278f84;background:#fff;color:#176e68}
-.cw-enhanced .cw-route-v1 .cw-step[data-route=available] .cw-step-status{color:#176e68;font-weight:700}
+.cw-enhanced .cw-route-v1 .cw-step[data-route=available]{border-color:#c9d3f5;background:#f8f9ff}
+.cw-enhanced .cw-route-v1 .cw-step[data-route=available] .cw-step-num{border-color:#2d3a9e;background:#fff;color:#2d3a9e}
+.cw-enhanced .cw-route-v1 .cw-step[data-route=available] .cw-step-status{color:#2d3a9e;font-weight:700}
 .ortho-field[hidden]{display:none!important}
 .ortho-dialog [hidden]{display:none!important}

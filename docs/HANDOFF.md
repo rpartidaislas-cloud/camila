@@ -13278,3 +13278,27 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - **Edge Function modificada: hay que desplegar `smyl-pay`** (`supabase functions deploy smyl-pay` desde el repo; usa `_shared/smyl-pay-core.mjs`). `smyl-pay` `create` acepta `amount` opcional (pesos): `planDeCobro(abiertos,{chargeIds,monto})` reparte ese monto sobre los cargos en el mismo orden, sin pasar de lo que cada uno debe; rechaza `amount_exceeds_balance`, `invalid_amount` y el mínimo/máximo de siempre. Sin `amount` todo funciona exactamente como antes. El enlace guarda las asignaciones parciales, así que el callback/recibo no cambian.
 - `smyl-finance.js` v95: en «Iniciar tratamiento» el botón «Mandar enlace de pago · $X» vuelve a aparecer también con anticipo y cobra SOLO el anticipo; el diálogo dice «Anticipo a cobrar». Si el servidor aún no está desplegado (ignoraría `amount` y generaría el enlace por el saldo completo) el cliente lo detecta (el monto devuelto no coincide), CANCELA ese enlace y avisa «El servicio de pago en línea todavía no admite cobrar solo el anticipo», sin ofrecerlo al paciente.
 - Sufijo SW `-anticipo-en-linea-v1`, copia en `mobile/www/`. Pruebas: `tests/smyl-pay-core.test.mjs` (monto parcial), `tests/down-payment.test.mjs`. Sin migraciones. Sin probar de punta a punta contra LANA/OpenPay (no hay sandbox aquí).
+
+## 2026-11-28 · Claude · Etapa «Disponible» del recorrido en índigo (corrección)
+
+- Detectado en la prueba con Ricardo: «Plan de tratamiento» (etapa disponible) seguía verde azulado aunque `smyl-case-workspace.css` ya la pintaba índigo, porque `smyl-orthodontics.css` (se carga después, misma especificidad) tenía su propia regla teal para `[data-route=available]`. `smyl-orthodontics.css` v3 usa ahora el índigo de la plataforma (#2d3a9e / #c9d3f5 / #f8f9ff). Sufijo SW `-etapa-disponible-indigo-v1`, copias en `mobile/www/`. Comprobado en navegador (estilo calculado).
+
+## 2026-11-28 · Claude · MILA global, fase 1: orbe siempre disponible que abre pantallas por texto o voz
+
+- Nuevo: `smyl-mila-core.js` (lógica pura: entiende la orden, separa al paciente, busca sin acentos), `smyl-mila-dock.js/.css` (orbe flotante + panel; atajo Alt+M). Cargados en `app.html` y precargados en `sw.js` (sufijo `-mila-dock-v1`), copias en `mobile/www/`.
+- Qué hace: «abre diagnóstico / plan / cotización / cobros / archivos / historia / expediente», «agenda», «nueva cita», «nueva simulación», «pacientes», «inicio». Si estás en el expediente de alguien usa a ese paciente; si no, pregunta «¿de qué paciente?» con opciones; con homónimos pide elegir. Navega con las mismas APIs que los botones (`verPaciente`, `SmylPatient360.open`, `SmylCaseWorkspace.open/openQuote`), así que los permisos de cada pantalla siguen mandando.
+- Solo navega: NO consulta ni escribe en la base, NO toca Edge Functions ni prompts. La voz usa el reconocimiento del navegador (pulsar el micrófono; se oculta si no existe). Las herramientas de `mila-actions` (cita/cotización con confirmación) no se tocaron.
+- Pruebas: `tests/smyl-mila-dock.test.mjs`, humo `tests/qa/mila-dock-smoke.cjs`. Siguiente (fase 2): unificar el cerebro con `mila-actions`/dictado en un solo punto de entrada (requeriría desplegar funciones).
+
+## 2026-11-28 · Claude · MILA global, fase 2 (sin backend): sigue la conversación y ofrece el siguiente paso
+
+- `smyl-mila-core.js` v2 / `smyl-mila-dock.js` v2 (sufijo SW `-mila-dock-v2`, copias en `mobile/www/`). Tras abrir una pantalla, MILA ofrece botones con lo que suele seguir (diagnóstico → plan, archivos, nota; plan → cotización; cotización → cobros), nunca lo hace sola. Recuerda 10 min al último paciente y lo pone primero cuando pregunta «¿de qué paciente?». Nueva acción «dictar nota / nota de evolución» (abre `SmylPatient360.newNote()`, que sigue exigiendo revisión y permiso de escritura).
+- Sigue sin tocar base ni Edge Functions. Pendiente (necesita desplegar): entender frases libres con IA y unir con `mila-actions` (cita/cotización con confirmación).
+
+## 2026-11-29 · Claude · MILA global fase 2b: frases libres con IA (**requiere desplegar `mila-intent`**)
+
+- **Edge Function nueva: `supabase functions deploy mila-intent`** (usa `OPENAI_API_KEY`, ya existente; modelo opcional `OPENAI_MILA_INTENT_MODEL`, por defecto `OPENAI_MILA_NOTE_MODEL`/`gpt-5-mini`). Recibe `{text, screen, has_patient}` y devuelve `{action, patient_query, reply}`. Solo manda a la IA la frase dicha y el nombre de la pantalla (ningún dato del paciente, no toca la base). La acción sale de una lista cerrada (`_shared/mila-intent-core.mjs`); lo demás se descarta como `none`. Sin consumo de créditos por ahora.
+- `smyl-mila-dock.js` v3: si las reglas locales no entienden la frase, llama a `mila-intent`; valida la acción de nuevo y navega con los permisos de siempre. Si la función no está desplegada o falla, MILA cae al mensaje de ayuda (nada se rompe).
+- Correcciones del orbe: z-index por encima de los paneles de pantalla completa; se oculta con la pantalla de acceso; Enter se atiende en el propio campo; **cuando un cajón modal (p. ej. Cobros) está abierto, MILA se mueve dentro de él** porque un `<dialog>` modal deja inerte todo lo demás.
+- Pruebas: `tests/mila-intent-core.test.mjs`, `tests/smyl-mila-dock.test.mjs`, humo `tests/qa/mila-dock-smoke.cjs` (con la función simulada). Sin migraciones.
+- Pendiente: unir con `mila-actions` para preparar cita/cotización con confirmación (hoy «nueva cita» solo abre el formulario de la agenda).
