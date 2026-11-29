@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude — Consulta · Fase 4: relaciones de la atención (en el repo, sin aplicar)
+
+- **Migración `20261205140000_smyl_consulta_relations.sql`** (aditiva; se aplica a mano **después** de `20261205130000`):
+  - `encounter_id` nullable en `smyl_prescriptions` y `smyl_inventory_movements`. Un registro nuevo con cita se liga solo a la atención **abierta** de esa cita (del mismo paciente); con `encounter_id` explícito se valida; una vez puesto no cambia. La receta se puede ligar una vez con `smyl_link_prescription_to_encounter` (el guard de contenido de la receta sigue igual); el inventario es inmutable, así que solo se liga al insertarse. Lo anterior queda sin cambios.
+  - `smyl_note_context_refs` (solo anexar): al firmar una nota se anota desde el servidor la revisión de **historia** y de **antecedentes** vigente. La nota firmada y su hash no se tocan. **No hay revisión de odontograma** porque hoy no existe una que citar.
+  - `smyl_encounter_overview` ahora lee recetas e inventario por `encounter_id` (con la cita como respaldo para lo histórico, indicando `via`), muestra las revisiones de contexto de cada nota y la evidencia ligada a notas **y** a realizaciones.
+- **Evidencia:** `smyl_link_procedure_evidence_v1` ya existía sin llamador. El panel (`smyl-encounter-panel.js` v2) agrega «Ligar estudio a …» por realización (con permiso de escritura): lista los estudios no finales del paciente y llama a esa RPC. Es un vínculo, no se duplica el archivo.
+- **No incluido, a propósito:** **consentimiento v2** (alcance estructurado). Toca registros legales firmados y depende de la lectura legal y de decisiones del propietario (informe 2.4 y 10); un consentimiento antiguo sigue valiendo como hoy. Tampoco: cargos con `encounter_id` (los cobros siguen por cita), ni revisión de odontograma.
+- Pruebas: `tests/smyl-consulta-relations-pglite.test.mjs` (3, PGlite: herencia por cita, ligadura única de receta, rechazo de atención de otro paciente, respaldo histórico por cita sin duplicar, contexto al firmar con revisión vigente al firmar y no editable, evidencia en la atención) y ajustes en `smyl-encounter-panel.test.mjs`. Humo en Chromium del flujo «Ligar estudio». Sentinela en `scripts/migration-sentinels.mjs`. `sw.js` `-relaciones-v1`.
+
 ## 2026-11-29 — Claude — Consulta · Fase 3: panel «Atenciones» con bloques por permiso (en el repo, sin aplicar)
 
 - **Migración `20261205130000_smyl_encounter_overview.sql`** (solo lectura; se aplica a mano **después** de `20261205120000`):

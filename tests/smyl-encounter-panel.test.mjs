@@ -18,12 +18,12 @@ test('un bloque sin acceso dice «Sin acceso», nunca cero ni vacío', () => {
 
 test('el resumen cuenta notas firmadas, realizaciones, folios y cargos', () => {
   const b = P.blocks({
-    clinical: { restricted: false, notes: [{ note_type: 'procedure', status: 'signed' }, { note_type: 'progress', status: 'draft' }], performances: [{ kind: 'performed', sites: ['11', '12'] }, { kind: 'legacy_execution', sites: [] }] },
-    evidence: { restricted: false, links: [{}, {}] }, prescriptions: { restricted: false, linked_by: 'appointment', items: [{ folio: 7, status: 'issued' }, { folio: 8, status: 'voided' }] },
+    clinical: { restricted: false, notes: [{ note_type: 'procedure', status: 'signed', history_revision: 6, background_revision: 3 }, { note_type: 'progress', status: 'draft' }], performances: [{ kind: 'performed', sites: ['11', '12'] }, { kind: 'legacy_execution', sites: [] }] },
+    evidence: { restricted: false, links: [{ name: 'Radiografía 36', context_type: 'procedure_execution' }, { name: 'Foto', context_type: 'clinical_note' }] }, prescriptions: { restricted: false, linked_by: 'appointment', items: [{ folio: 7, status: 'issued' }, { folio: 8, status: 'voided' }] },
     inventory: { restricted: false, linked_by: 'appointment', items: [{ movement_type: 'consumption' }] }, finance: { restricted: false, linked_by: 'appointment', charges: 2, total: 1200 } });
   const by = Object.fromEntries(b.map((x) => [x.key, x.lines.join(' | ')]));
-  assert.match(by.clinical, /2 notas \(1 firmada\)/); assert.match(by.clinical, /Realizado: 11, 12/); assert.match(by.clinical, /procedimiento \(histórico\)/);
-  assert.match(by.evidence, /2 estudios/);
+  assert.match(by.clinical, /2 notas \(1 firmada\)/); assert.match(by.clinical, /con historia v6 y antecedentes v3/); assert.match(by.clinical, /Realizado: 11, 12/); assert.match(by.clinical, /procedimiento \(histórico\)/);
+  assert.match(by.evidence, /Radiografía 36 · del procedimiento \| Foto · de la nota/);
   assert.match(by.prescriptions, /Folio 7 \| Folio 8 \(anulada\)/);
   assert.match(by.inventory, /1 movimiento: Consumo/);
   assert.match(by.finance, /2 cargos/); assert.match(by.finance, /1,?200/);
@@ -41,9 +41,10 @@ test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y
   assert.match(read('smyl-patient-360.js'), /window\.SmylEncounterPanel\.mount\(eh,\{tenant:s\.tenant,patient:s\.patient,canWrite:s\.canWrite\}\)/);
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=1/); assert.match(read(file), /smyl-encounter-panel\.css\?v=1/); assert.match(read(file), /smyl-patient-360\.js\?v=45/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=2/); assert.match(read(file), /smyl-encounter-panel\.css\?v=2/); assert.match(read(file), /smyl-patient-360\.js\?v=45/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
-  assert.match(read('sw.js'), /-atenciones-panel-v1'/);
+  assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);
+  assert.match(js, /smyl_link_procedure_evidence_v1/);
   for (const file of ['smyl-encounter-panel.js', 'smyl-encounter-panel.css', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
 });
