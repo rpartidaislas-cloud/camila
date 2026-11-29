@@ -262,7 +262,7 @@ test('Inventario v2: «Reponer» por fila y «Crear pedidos sugeridos» sin dupl
   const js = fs.readFileSync(new URL('../smyl-inventory.js', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../smyl-inventory.css', import.meta.url), 'utf8');
   assert.match(js, /function incomingQuantity\(x\)/);
-  assert.match(js, /reorderTarget\(x\)-Number\(x\.on_hand\|\|0\)-incomingQuantity\(x\)/);
+  assert.match(js, /reorderTarget\(x\)-usableQty\(x\)-incomingQuantity\(x\)/);
   assert.match(js, /function usualSupplier\(itemId\)/);
   assert.match(js, /function openSuggestedOrders\(\)/);
   assert.match(js, /data-reponer=/);
