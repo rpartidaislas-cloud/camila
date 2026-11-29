@@ -793,27 +793,43 @@
     if (!state?.encounter || !(state.encounterLinks instanceof Set)) return false;
     return encounterSources(item).some(([type, id]) => state.encounterLinks.has(encounterLinkKey(type, id)));
   }
+  // Fase 3: otras atenciones (abiertas o cerradas) a las que pertenece un elemento, más reciente primero.
+  function itemEncounterHistory(state, item) {
+    if (!(state?.encounterHistory instanceof Map)) return [];
+    const seen = new Map();
+    encounterSources(item).forEach(([type, id]) => (state.encounterHistory.get(encounterLinkKey(type, id)) || []).forEach(entry => seen.set(entry.encounterId, entry)));
+    return [...seen.values()].sort((a, b) => String(b.openedAt).localeCompare(String(a.openedAt))).map(entry => encounterLabel(entry.openedAt));
+  }
   function encounterLabel(openedAt) {
     const date = new Date(openedAt || '');
-    return Number.isFinite(date.getTime()) ? `Atención del ${date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : 'Esta atención';
+    if (!Number.isFinite(date.getTime())) return 'Esta atención';
+    const options = { day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) };
+    return `Atención del ${date.toLocaleDateString('es-MX', options)}`;
   }
 
   async function refreshEncounter(state) {
     if (!current(state) || state.encounterLoading || typeof global.SmylEncounters?.openWithEvidence !== 'function') return;
     state.encounterLoading = true;
-    let next = null, links = new Set();
+    let next = null, links = new Set(), history = new Map();
     try {
       const result = await global.SmylEncounters.openWithEvidence(state.tenant, state.patient);
       next = result?.encounter || null;
       (result?.links || []).forEach(link => links.add(encounterLinkKey(link.type, link.id)));
+      (result?.history || []).forEach(link => {
+        if (next && link.encounterId === next.id) return;
+        const key = encounterLinkKey(link.type, link.id), list = history.get(key) || [];
+        if (!list.some(entry => entry.encounterId === link.encounterId)) list.push({ encounterId: link.encounterId, openedAt: link.openedAt });
+        history.set(key, list);
+      });
     } catch {
-      next = null; links = new Set();
+      next = null; links = new Set(); history = new Map();
     } finally {
       state.encounterLoading = false;
     }
     if (!current(state)) return;
     state.encounter = next;
     state.encounterLinks = links;
+    state.encounterHistory = history;
     refresh(state);
   }
 
@@ -885,7 +901,7 @@
     if (!current(state)) return dispose(state);
     const items = applyCategoryAssignments(state, collectEvidence(state.tenant, state.patient, state.photoStudies));
     const sources = sourceState(state);
-    const encounterKey = state.encounter ? [state.encounter.id, [...(state.encounterLinks || [])].sort()] : null;
+    const encounterKey = [state.encounter ? [state.encounter.id, [...(state.encounterLinks || [])].sort()] : null, [...(state.encounterHistory || new Map()).entries()].map(([key, list]) => [key, list.map(entry => entry.encounterId)]).sort()];
     const fingerprint = JSON.stringify([items, sources, encounterKey]);
     if (fingerprint === state.fingerprint) return;
     state.fingerprint = fingerprint;
@@ -1012,6 +1028,7 @@
         onCategoryError: error => announce(state, error?.message || 'No se pudo actualizar la categoría.', 'error'),
         getEncounter: () => state.encounter ? { id: state.encounter.id, label: encounterLabel(state.encounter.openedAt), canChange: true } : null,
         isInEncounter: item => itemInEncounter(state, state.itemsByKey?.get(itemKey(item)) || item),
+        encounterHistory: item => itemEncounterHistory(state, state.itemsByKey?.get(itemKey(item)) || item),
         onEncounterToggle: (item, link) => toggleEncounterEvidence(state, item, link),
         onEncounterError: error => announce(state, error?.message || 'No se pudo actualizar la atención.', 'error')
       });

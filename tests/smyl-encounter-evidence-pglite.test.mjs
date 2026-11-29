@@ -36,17 +36,19 @@ create table audit(x jsonb);
 create function smyl_audit_row() returns trigger language plpgsql as $$ begin insert into audit values (to_jsonb(new)); return new; end $$;
 create table camila_tenants(id uuid primary key);
 create table camila_pacientes(id uuid, tenant_id uuid, primary key(tenant_id,id));
-create table smyl_encounters(id uuid, tenant_id uuid, patient_id uuid, branch_id uuid, lead_professional_id uuid, status text, unique(tenant_id,id));
-create table smyl_patient_files(id uuid, tenant_id uuid, patient_id uuid);
-create table smyl_clinical_evidence_studies(id uuid, tenant_id uuid, patient_id uuid);
+create table smyl_encounters(id uuid, tenant_id uuid, patient_id uuid, branch_id uuid, lead_professional_id uuid, status text, appointment_id uuid, unique(tenant_id,id));
+create table smyl_patient_files(id uuid, tenant_id uuid, patient_id uuid, category text default 'laboratory', display_name text default 'Biometría.pdf', captured_at timestamptz default '2026-11-20T18:00:00Z');
+create table smyl_clinical_evidence_studies(id uuid, tenant_id uuid, patient_id uuid, modality text default 'photograph', display_name text default 'Sonrisa frontal', acquired_at timestamptz default '2026-11-29T17:00:00Z');
 create table smyl_dental_records(patient_id uuid, tenant_id uuid, document jsonb);
 insert into camila_tenants values ('${T}'); insert into camila_pacientes values ('${P}','${T}'),('${P2}','${T}');
-insert into smyl_encounters values ('${E}','${T}','${P}','${B}',null,'open'),('${EC}','${T}','${P}','${B}',null,'closed');
+insert into smyl_encounters values ('${E}','${T}','${P}','${B}',null,'open',null),('${EC}','${T}','${P}','${B}',null,'closed',null);
 insert into smyl_patient_files values ('f0000000-0000-0000-0000-000000000001','${T}','${P}'),('f0000000-0000-0000-0000-000000000002','${T}','${P2}');
 insert into smyl_clinical_evidence_studies values ('d0000000-0000-0000-0000-000000000001','${T}','${P}');
-insert into smyl_dental_records values ('${P}','${T}','{"studies":[{"id":"rx-1"}]}');`);
+insert into smyl_dental_records values ('${P}','${T}','{"studies":[{"id":"rx-1","label":"Panorámica","date":"2026-11-29"}]}');`);
   const sql = read('supabase/migrations/20261206110000_smyl_encounter_evidence.sql');
   await db.exec(sql); await db.exec(sql);
+  const summary = read('supabase/migrations/20261206120000_smyl_encounter_evidence_summary.sql');
+  await db.exec(summary); await db.exec(summary);
 }
 const set = (enc, type, id, active = true) => db.query(`select smyl_set_encounter_evidence('${enc}','${type}','${id}',${active}) r`).then(r => r.rows[0].r);
 const active = async () => (await db.query(`select count(*)::int n from smyl_encounter_evidence_links where revoked_at is null`)).rows[0].n;
@@ -78,6 +80,22 @@ test('quitar revoca (sin borrar) y queda auditado', { skip }, async () => {
   await assert.rejects(db.exec('delete from smyl_encounter_evidence_links'), /no se borran/);
   await assert.rejects(db.exec(`update smyl_encounter_evidence_links set source_id='zz'`), /sólo puede quitarse una vez/);
   assert.ok((await db.query('select count(*)::int n from audit')).rows[0].n > 0);
+});
+
+test('el resumen de la atención trae nombre, tipo y fecha de cada fuente (fase 3)', { skip }, async () => {
+  const result = (await db.query(`select smyl_encounter_evidence_summary('${E}') r`)).rows[0].r;
+  const byType = Object.fromEntries(result.items.map(item => [item.source_type, item]));
+  assert.equal(result.items.length, 3);
+  assert.deepEqual([byType.patient_file.kind, byType.patient_file.label, byType.patient_file.date], ['document', 'Biometría.pdf', '2026-11-20']);
+  assert.deepEqual([byType.clinical_photo_study.kind, byType.clinical_photo_study.label], ['photograph', 'Sonrisa frontal']);
+  assert.deepEqual([byType.dental_record.kind, byType.dental_record.label, byType.dental_record.date], ['radiograph', 'Panorámica', '2026-11-29']);
+  assert.ok(result.items.every(item => item.available));
+  await db.exec(`update smyl_dental_records set document='{"studies":[]}'`);
+  const gone = (await db.query(`select smyl_encounter_evidence_summary('${E}') r`)).rows[0].r.items.find(item => item.source_type === 'dental_record');
+  assert.equal(gone.available, false, 'una fuente que ya no existe se muestra como no disponible, no se oculta');
+  await db.exec(`delete from perms where k='clinical.read'`);
+  await assert.rejects(db.query(`select smyl_encounter_evidence_summary('${E}')`), /No tienes acceso/);
+  await db.exec(`insert into perms values ('clinical.read')`);
 });
 
 test('sin clinical.write no se liga ni se quita', { skip }, async () => {

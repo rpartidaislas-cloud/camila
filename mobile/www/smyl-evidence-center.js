@@ -694,6 +694,10 @@
         else categoryRow.append(element('span', 'sec-study-category-chip is-empty', 'Sin categoría'));
         const linked = this.inEncounter(item);
         if (linked) categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip', 'En esta atención'));
+        let pastEncounters = [];
+        try { pastEncounters = this.options.encounterHistory?.(item) || []; } catch { pastEncounters = []; }
+        pastEncounters.slice(0, 2).forEach(label => categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip is-past', label)));
+        if (pastEncounters.length > 2) categoryRow.append(element('span', 'sec-study-category-chip sec-study-encounter-chip is-past', `+${pastEncounters.length - 2} atenciones`));
         copy.append(categoryRow);
         const reviewable = (item.modality === 'radiograph_2d' || item.modality === 'photograph') && item.status !== 'filed';
         if (reviewable) {

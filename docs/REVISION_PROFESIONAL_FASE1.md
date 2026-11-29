@@ -80,3 +80,22 @@ de esa Atención); lectura por RLS (clinical.read).
 
 Mostrar la evidencia ligada en el resumen de la Atención (`smyl_encounter_overview`,
 bloque Evidencia) y columna de cita/atención en `smyl_radiograph_sources`.
+
+---
+
+# Fase 3 · La evidencia ligada se ve en cada Atención (2026-11-29)
+
+Migración aditiva de sólo lectura `20261206120000_smyl_encounter_evidence_summary.sql`
+(requiere `20261206110000`). Función `smyl_encounter_evidence_summary(atención)`: tipo,
+nombre y fecha de cada fuente ligada, con el mismo control de acceso que
+`smyl_encounter_overview`. Una fuente que ya no existe se muestra como «no disponible».
+
+**Radiografía → cita:** se resuelve con lo existente (radiografía → vínculo → Atención →
+cita). No se agregan columnas a `smyl_radiograph_sources` (archivos inmutables) ni se
+duplican datos.
+
+| Función | Antes | Después |
+|---|---|---|
+| Bloque «Evidencia» de una Atención | Sólo estudios ligados a notas o procedimientos | Además, lo ligado desde Imágenes y estudios: «Radiografía · Panorámica · 29 nov 2026». Si el bloque está restringido, no se consulta |
+| Archivo de evidencia | Sólo «En esta atención» para la abierta | Etiqueta de cada Atención anterior a la que pertenece el estudio («Atención del 2 mar 2025»; máximo 2 y «+N») |
+| Sin la migración | — | El panel y el archivo quedan como en la Fase 2 |
