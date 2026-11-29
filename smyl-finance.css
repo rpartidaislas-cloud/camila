@@ -1413,3 +1413,22 @@ dialog[data-smyl-dialog-system="true"] .finance-allocation-input:has(input[value
 .billing-manifest .finance-actions{justify-content:flex-end;margin:4px 0 0;position:sticky;bottom:0;padding:12px 0 2px;background:#fff;border-top:1px solid #eef1f5}
 .billing-manifest .finance-actions .btn{min-height:40px}
 @media(max-width:620px){.billing-manifest{padding:18px}.billing-manifest .finance-actions>*{flex:1 1 calc(50% - 6px);min-height:44px}.billing-manifest-frame iframe{height:min(480px,56dvh)}}
+/* Plan de pagos (mensualidades) */
+.finance-plans{display:grid;gap:12px;margin-bottom:16px}
+.finance-plan{display:grid;gap:10px;padding:14px 16px;border:1px solid #dce2dd;border-radius:14px;background:#fff}
+.finance-plan[data-plan-state="overdue"]{border-color:#e6b5b5;background:#fff8f8}
+.finance-plan[data-plan-state="paid"]{background:#f5faf6}
+.finance-plan[data-plan-state="none"]{grid-template-columns:1fr auto;align-items:center;background:#f8f9fc}
+.finance-plan-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.finance-plan strong{display:block}.finance-plan small{color:#5a6475}
+.finance-plan-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.finance-plan-list li{display:grid;grid-template-columns:minmax(90px,1.2fr) minmax(60px,.8fr) auto minmax(0,1.4fr);gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:#f5f6f8;font-size:14px}
+.finance-plan-list li em{font-style:normal;color:#5a6475;text-align:right;font-size:13px}
+.finance-plan-list li[data-state="paid"]{background:#eaf6ee}.finance-plan-list li[data-state="paid"] em{color:#1f7a3d}
+.finance-plan-list li[data-state="overdue"]{background:#fdeeee}.finance-plan-list li[data-state="overdue"] em{color:#b42318;font-weight:700}
+.finance-plan-list li[data-state="partial"]{background:#fff6e8}.finance-plan-list li[data-state="partial"] em{color:#8a5a0a}
+.finance-plan-note{margin:0;padding:8px 10px;border-radius:10px;background:#fff6e8;color:#8a5a0a;font-size:13px}
+.finance-plan-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.finance-plan-preview{margin-top:12px}
+.finance-plan-form .finance-plan-list li{grid-template-columns:minmax(90px,1.2fr) minmax(60px,.8fr) auto}
+@media(max-width:620px){.finance-plan[data-plan-state="none"]{grid-template-columns:1fr}.finance-plan-list li{grid-template-columns:1fr auto;grid-template-areas:"a c" "b d"}.finance-plan-list li span:nth-child(1){grid-area:a}.finance-plan-list li span:nth-child(2){grid-area:b}.finance-plan-list li strong{grid-area:c;text-align:right}.finance-plan-list li em{grid-area:d}.finance-plan-form .finance-plan-list li{grid-template-columns:1fr auto;grid-template-areas:"a c" "b b"}}
