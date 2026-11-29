@@ -11,6 +11,8 @@
   var ORIGIN = { professional: 'propuesta de una persona', dictation: 'sale de un dictado', ai: 'sugerida por IA' };
   var open = {}; // `${tenant}:${patient}` → id de la consulta abierta (para ligar el procedimiento que se registre)
 
+  var EVIDENCE_KIND = { radiograph: 'Radiografía', photograph: 'Fotografía', document: 'Documento' };
+  function day(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); if (!m) return ''; try { return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function money(v) { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(Number(v) || 0); }
   function when(v) { try { return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(v)); } catch (e) { return ''; } }
@@ -30,8 +32,13 @@
       return lines;
     });
     block('evidence', 'Evidencia', ev, function (d) {
-      var links = d.links || [];
-      return links.length ? links.map(function (l) { return (l.name || 'Estudio') + (l.context_type === 'procedure_execution' ? ' · del procedimiento' : ' · de la nota'); }) : ['Sin estudios ligados'];
+      var links = d.links || [], lines = links.map(function (l) { return (l.name || 'Estudio') + (l.context_type === 'procedure_execution' ? ' · del procedimiento' : ' · de la nota'); });
+      /* Fase 3: lo ligado a la atención desde Imágenes y estudios (vínculo, no copia). Una fuente que ya no existe se dice, no se oculta. */
+      (o.encounter_evidence && o.encounter_evidence.items || []).forEach(function (x) {
+        if (!x.available) { lines.push('Evidencia ligada no disponible (archivada o reemplazada)'); return; }
+        lines.push([EVIDENCE_KIND[x.kind] || 'Archivo', x.label || '', x.date ? day(x.date) : ''].filter(Boolean).join(' · '));
+      });
+      return lines.length ? lines : ['Sin estudios ligados'];
     });
     block('prescriptions', 'Recetas', rx, function (d) {
       if (d.linked_by === 'none') return ['Sin cita: no hay receta que asociar'];
@@ -203,7 +210,10 @@
         async function loadBody() {
           body.replaceChildren(el('p', 'p360-readonly', 'Cargando…'));
           try {
-            var ov = await (e.virtual ? rpc(sb, 'smyl_appointment_clinical_overview', { p_patient_id: ctx.patient, p_appointment_id: e.appointment_id }) : rpc(sb, 'smyl_encounter_overview', { p_encounter_id: e.id })); body.replaceChildren(); body.dataset.loaded = '1';
+            var ov = await (e.virtual ? rpc(sb, 'smyl_appointment_clinical_overview', { p_patient_id: ctx.patient, p_appointment_id: e.appointment_id }) : rpc(sb, 'smyl_encounter_overview', { p_encounter_id: e.id }));
+            // Fase 3: evidencia ligada desde Imágenes y estudios. Sin la migración o sin bloque de evidencia, el panel sigue igual.
+            if (!e.virtual && ov && !(ov.evidence && ov.evidence.restricted)) { try { var linked = await rpc(sb, 'smyl_encounter_evidence_summary', { p_encounter_id: e.id }); if (linked) ov = Object.assign({}, ov, { encounter_evidence: linked }); } catch (err) { /* opcional */ } }
+            body.replaceChildren(); body.dataset.loaded = '1';
             blocks(ov).forEach(function (b) {
               var s = el('section', 'p360-enc-block'); if (b.restricted) s.dataset.restricted = 'true'; s.append(el('h3', '', b.title)); b.lines.forEach(function (l) { s.append(el('p', '', l)); });
               if (b.key === 'clinical' && ctx.canWrite) ((ov.clinical && ov.clinical.performances) || []).forEach(function (p) { s.append(linkStudy(p)); });

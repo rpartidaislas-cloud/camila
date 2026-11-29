@@ -73,9 +73,9 @@ test('web y PWA publican las versiones del flujo único', () => {
   const sw = read('sw.js');
   for (const tag of [
     'smyl-dental-record.js?v=37',
-    'smyl-evidence-center.js?v=17',
-    'smyl-evidence-center.css?v=13',
-    'smyl-evidence-center-integration.js?v=17',
+    'smyl-evidence-center.js?v=18',
+    'smyl-evidence-center.css?v=14',
+    'smyl-evidence-center-integration.js?v=18',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
     assert.match(app, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));

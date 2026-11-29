@@ -47,13 +47,21 @@
      (sin migración o sin permiso), para que quien llama distinga «no disponible» de «sin atención». */
   async function openWithEvidence(tenant, patient, sb) {
     var c = client(sb); if (!c || typeof c.from !== 'function' || !tenant || !patient) throw new Error('Atenciones no disponibles.');
-    var open = await c.from('smyl_encounters').select('id,status,opened_at').eq('tenant_id', tenant).eq('patient_id', patient).eq('status', 'open').order('opened_at', { ascending: false }).limit(1);
-    if (!open || open.error) throw (open && open.error) || new Error('Atenciones no disponibles.');
-    var row = Array.isArray(open.data) ? open.data[0] : null;
-    if (!row || !row.id) return { encounter: null, links: [] };
-    var links = await c.from('smyl_encounter_evidence_links').select('source_type,source_id').eq('tenant_id', tenant).eq('encounter_id', row.id).is('revoked_at', null);
+    var encs = await c.from('smyl_encounters').select('id,status,opened_at').eq('tenant_id', tenant).eq('patient_id', patient).order('opened_at', { ascending: false }).limit(100);
+    if (!encs || encs.error) throw (encs && encs.error) || new Error('Atenciones no disponibles.');
+    var rows = Array.isArray(encs.data) ? encs.data.filter(function (r) { return r && r.id; }) : [];
+    var row = rows.filter(function (r) { return r.status === 'open'; })[0] || null;
+    if (!rows.length) return { encounter: null, links: [], history: [] };
+    /* Fase 3: los vínculos de todas las atenciones del paciente, para mostrar a cuál pertenece cada estudio. */
+    var links = await c.from('smyl_encounter_evidence_links').select('encounter_id,source_type,source_id').eq('tenant_id', tenant).eq('patient_id', patient).is('revoked_at', null);
     if (!links || links.error) throw (links && links.error) || new Error('Atenciones no disponibles.');
-    return { encounter: { id: String(row.id), openedAt: row.opened_at || '' }, links: (links.data || []).map(function (l) { return { type: l.source_type, id: String(l.source_id) }; }) };
+    var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
+    var all = (links.data || []).filter(function (l) { return byId[l.encounter_id]; }).map(function (l) { var e = byId[l.encounter_id]; return { encounterId: String(l.encounter_id), openedAt: e.opened_at || '', status: e.status, type: l.source_type, id: String(l.source_id) }; });
+    return {
+      encounter: row ? { id: String(row.id), openedAt: row.opened_at || '' } : null,
+      links: row ? all.filter(function (l) { return l.encounterId === String(row.id); }).map(function (l) { return { type: l.type, id: l.id }; }) : [],
+      history: all
+    };
   }
   async function setEvidence(encounterId, sourceType, sourceId, active, sb) {
     var c = client(sb); if (!c || typeof c.rpc !== 'function') throw new Error('Atenciones no disponibles.');

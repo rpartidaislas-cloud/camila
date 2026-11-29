@@ -1,3 +1,11 @@
+## 2026-11-29 — Claude — Revisión profesional · Fase 3: evidencia ligada visible en cada Atención
+
+- **Migración nueva, sin aplicar:** `20261206120000_smyl_encounter_evidence_summary.sql` (sólo lectura; requiere `20261206110000`). `smyl_encounter_evidence_summary(p_encounter_id)` devuelve tipo, nombre, fecha y disponibilidad de cada fuente ligada; mismo acceso que `smyl_encounter_overview`.
+- **Radiografía → cita** no lleva columna nueva: se deriva radiografía → vínculo → Atención → cita (los archivos de `smyl_radiograph_sources` son inmutables).
+- **Interfaz:** `smyl-encounter-panel.js` v6 agrega lo ligado al bloque Evidencia (no consulta si el bloque está restringido; una fuente ausente dice «no disponible»). `smyl-encounters.js` v3 trae los vínculos de todas las atenciones del paciente; integración v18 y centro v18/CSS v14 muestran «Atención del …» (con año si no es el actual) en cada estudio de atenciones anteriores.
+- Pruebas: PGlite (resumen con las tres fuentes, fuente ausente, sin permiso), contrato y bloques del panel; Chromium 1440/820/390/320 con una atención cerrada sintética. Suite completa sin fallas nuevas (la de tipografía del chat a 390 px falla intermitente también en `main`). `sw.js` `-atencion-resumen-v1`.
+- **Ojo (no es de esta sesión):** `main` ya tiene dos migraciones con la versión `20261206100000` (`smyl_plan_template_lifecycle` y `smyl_quote_auto_followup`); la prueba de versiones únicas falla en `main` por eso.
+
 ## 2026-11-29 — Claude — Consulta · Fase A: pestaña reordenada alrededor de «hoy» (solo cliente)
 
 - **Pedido de Ricardo:** priorizar la simplicidad sin perder lo técnico. Esta fase **no toca el servidor ni migraciones**.
