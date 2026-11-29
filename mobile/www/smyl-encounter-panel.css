@@ -33,3 +33,4 @@
 .p360-enc-history>summary strong{font-size:16px}.p360-enc-history>summary::after{content:"▾";margin-left:auto;color:#667588}.p360-enc-history[open]>summary::after{content:"▴"}
 .p360-enc-history>div{margin-top:12px}
 .p360-today-state .p360-readonly:empty,.p360-enc-history .p360-readonly:empty{display:none}
+.p360-enc-rule{margin:8px 0;padding:8px 12px;border-radius:10px;background:#f1f4fb;font-size:13px;line-height:1.45}.p360-enc-prop small{color:#667588;font-size:12px}

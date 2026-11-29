@@ -8,7 +8,8 @@
   var NOTE = { initial: 'Nota inicial', progress: 'Evolución', procedure: 'Procedimiento', postoperative: 'Postoperatorio', emergency: 'Urgencia', consultation: 'Interconsulta' };
   var MOVEMENT = { consumption: 'Consumo', waste: 'Merma', transfer: 'Traspaso', receipt: 'Entrada', adjustment_in: 'Ajuste (+)', adjustment_out: 'Ajuste (−)', reversal: 'Reverso' };
   var KIND = { allergy_records: 'Alergia', condition_records: 'Condición', medication_records: 'Medicamento', family_notes: 'Antecedentes familiares', soft_tissue: 'Tejidos blandos', tmj: 'ATM', other: 'Otros' };
-  var ORIGIN = { professional: 'propuesta de una persona', dictation: 'sale de un dictado', ai: 'sugerida por IA' };
+  var ORIGIN = { professional: 'persona', dictation: 'dictado', ai: 'IA' };
+  var POLICY = { self_confirm: 'Quien propone un cambio puede confirmarlo él mismo, con una confirmación explícita que queda registrada.', double_review: 'Siempre otra persona con permiso de aprobación debe confirmar.' };
   var open = {}; // `${tenant}:${patient}` → id de la consulta abierta (para ligar el procedimiento que se registre)
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -66,7 +67,9 @@
     var p = (async function () {
       var data = await rpc(sb, 'smyl_patient_encounters', { p_patient_id: ctx.patient, p_limit: 20 }), props = [];
       try { var pr = await sb.from('smyl_history_proposals').select('id,field,op,payload,origin,proposed_by,proposed_at').eq('tenant_id', ctx.tenant).eq('patient_id', ctx.patient).eq('status', 'proposed').order('proposed_at', { ascending: false }).limit(20); props = (pr && pr.data) || []; } catch (e) { props = []; }
-      return { data: data, props: props };
+      var policy = null;
+      try { policy = await rpc(sb, 'smyl_get_clinical_policy', {}); } catch (e) { policy = null; } // sin migración: se usa la regla anterior del servidor
+      return { data: data, props: props, policy: policy };
     })();
     cache[k] = { at: Date.now(), p: p };
     p.catch(function () { delete cache[k]; });
@@ -90,7 +93,7 @@
       var loaded;
       try { loaded = await loadData(sb, ctx); }
       catch (e) { hideHost(host); return; } // sin migración o sin permiso: la ficha sigue como estaba
-      var data = loaded && loaded.data, props = (loaded && loaded.props) || [];
+      var data = loaded && loaded.data, props = (loaded && loaded.props) || [], policy = (loaded && loaded.policy) || null;
       if (host._encSeq !== seq || !data) return;
       showHost(host); host.replaceChildren();
       note = el('p', 'p360-readonly'); note.setAttribute('role', 'status');
@@ -127,13 +130,34 @@
       /* Antecedentes propuestos (vive en Historia clínica). */
       function paintProposals() {
         var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', 'Cambios propuestos a los antecedentes');
-        section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación.'));
+        section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación. El origen que se muestra es el declarado al proponer; no cambia quién puede confirmar.'));
+        if (policy && policy.history_proposal_review) {
+          var rule = el('p', 'p360-enc-rule'); rule.append(el('strong', '', 'Regla de la clínica: '), document.createTextNode(POLICY[policy.history_proposal_review] || ''));
+          if (policy.can_manage) {
+            var other = policy.history_proposal_review === 'self_confirm' ? 'double_review' : 'self_confirm', sw = el('button', 'p360-enc-linkbtn', other === 'double_review' ? 'Exigir siempre a otra persona' : 'Permitir confirmar lo propio'); sw.type = 'button';
+            sw.onclick = async function () { sw.disabled = true; try { await rpc(sb, 'smyl_set_clinical_policy', { p_history_proposal_review: other }); await again(); } catch (err) { sw.disabled = false; note.textContent = (err && err.message) || 'No se pudo cambiar la regla.'; } };
+            rule.append(' ', sw);
+          }
+          section.append(rule);
+        }
         props.forEach(function (p) {
-          var line = el('div', 'p360-enc-prop'), mine = ctx.actor && p.proposed_by === ctx.actor;
-          line.append(el('span', '', proposalText(p) + ' — ' + (ORIGIN[p.origin] || '') + (mine ? ' (tuya)' : '')));
+          var line = el('div', 'p360-enc-prop'), mine = !!(ctx.actor && p.proposed_by === ctx.actor);
+          line.append(el('span', '', proposalText(p) + ' — origen declarado: ' + (ORIGIN[p.origin] || '—') + (mine ? ' (tuya)' : '')));
           var acts = el('span', 'p360-enc-actions');
           function act(label, fn) { var b = el('button', '', label); b.type = 'button'; b.onclick = async function () { b.disabled = true; try { await fn(); await again(); } catch (err) { b.disabled = false; note.textContent = (err && err.message) || 'No se pudo completar la acción.'; } }; acts.append(b); }
-          if (ctx.canApprove) { act('Confirmar', function () { return rpc(sb, 'smyl_decide_history_proposal', { p_id: p.id, p_decision: 'confirm', p_note: '' }); }); act('Rechazar', function () { return rpc(sb, 'smyl_decide_history_proposal', { p_id: p.id, p_decision: 'reject', p_note: '' }); }); }
+          if (ctx.canApprove) {
+            var blocked = mine && policy && policy.history_proposal_review === 'double_review';
+            if (blocked) acts.append(el('small', '', 'Necesita a otra persona'));
+            else act('Confirmar', function () {
+              var args = { p_id: p.id, p_decision: 'confirm', p_note: '' };
+              if (mine && policy) {
+                if (!globalThis.confirm('Vas a confirmar un cambio que tú mismo propusiste. Quedará registrado como auto-confirmado. ¿Continuar?')) return Promise.resolve();
+                args.p_acknowledge_self = true;
+              }
+              return rpc(sb, 'smyl_decide_history_proposal', args);
+            });
+            act('Rechazar', function () { return rpc(sb, 'smyl_decide_history_proposal', { p_id: p.id, p_decision: 'reject', p_note: '' }); });
+          }
           if (mine) act('Retirar', function () { return rpc(sb, 'smyl_withdraw_history_proposal', { p_id: p.id }); });
           line.append(acts); section.append(line);
         });

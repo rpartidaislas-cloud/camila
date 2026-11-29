@@ -1,3 +1,18 @@
+## 2026-11-29 — Claude — Consulta · Fase E: política de confirmación de antecedentes por clínica (en el repo, sin aplicar)
+
+- **Problema:** «lo que propone una persona lo confirma otra» bloqueaba a quien trabaja solo, y la excepción de «dictado/IA» dependía de `origin`, un dato que declara el navegador (se podía etiquetar una propuesta como `ai` para saltarse la doble revisión).
+- **Migración `20261205190000_smyl_clinical_policy.sql`** (aditiva; se aplica a mano **después** de `20261205180000`):
+  - `smyl_clinical_policies` (una fila por clínica): `history_proposal_review` = **`self_confirm` (predeterminada)** o `double_review`. Sin fila se usa `self_confirm`.
+  - **`self_confirm`:** quien tiene `clinical.approve` + `clinical.write` puede confirmar su propia propuesta **solo con una acción explícita** (`p_acknowledge_self`); queda `self_confirmed = true`. **`double_review`:** nadie confirma lo propio; siempre otra persona.
+  - **No se amplía ningún permiso:** confirmar sigue exigiendo aprobación + escritura clínica + alcance sobre el paciente. Rechazar lo propio nunca pide confirmación.
+  - **El `origin` declarado (persona/dictado/IA) ya no decide nada**; se conserva para trazabilidad. Cambiar la etiqueta no evita la política (probado).
+  - `smyl_get_clinical_policy()` (clinical.read; devuelve `can_manage`) y `smyl_set_clinical_policy(...)` (**`settings.manage`**; auditada, con revisión, rechaza valores inválidos; repetir el mismo valor no suma revisión).
+  - `smyl_decide_history_proposal` pasa de 3 a 4 parámetros (`p_acknowledge_self` por omisión falso). Se **reemplaza** la de 3 para no dejar dos sobrecargas ambiguas; las llamadas con 3 argumentos siguen funcionando.
+- **Cambio de comportamiento a tener presente:** por omisión **ahora sí se puede confirmar lo propio** (con confirmación explícita). Antes, una propuesta hecha como «persona» exigía otra persona. Quien quiera la regla estricta la activa con «Exigir siempre a otra persona».
+- **Cliente** (`smyl-encounter-panel.js` v7 / CSS v5): en Historia clínica → «Cambios propuestos a los antecedentes» se muestra la **regla de la clínica** (y, con permiso de ajustes, el botón para cambiarla). Confirmar lo propio pide un aviso explícito; con doble revisión se muestra «Necesita a otra persona». El origen se rotula **«origen declarado»**. Sin la migración aplicada no se manda el parámetro nuevo (la función anterior no lo conoce).
+- Pruebas: `tests/smyl-clinical-policy-pglite.test.mjs` (6, PGlite: auto-confirmación explícita y registrada, lo de otra persona sin acción extra, sin aprobación/escritura nadie confirma, el origen declarado no salta la política, política cambiable solo con `settings.manage` y validada, sin sobrecargas) + una de cliente; Chromium con datos sintéticos (aviso, llamada con `p_acknowledge_self`, cambio de política y botón bloqueado). Sentinela en `scripts/migration-sentinels.mjs`; `sw.js` `-politica-clinica-v1`.
+- **Decisión de producto abierta:** si la regla predeterminada debe ser `self_confirm` (la elegida) o `double_review`.
+
 ## 2026-11-29 — Claude — Consulta · Fase C: el borrador de un procedimiento se puede guardar a medias y retomar (en el repo, sin aplicar)
 
 - **Problema:** para guardar un procedimiento había que dejar todo completo (la pantalla lo exigía y el servidor validaba el bloque desde el alta) y el bloque de un borrador era de solo lectura (fase 0). No se podía guardar a medias ni retomar.
