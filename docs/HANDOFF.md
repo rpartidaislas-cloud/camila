@@ -1,3 +1,14 @@
+## 2026-11-29 — Claude Code — Cotizaciones: seguimiento automático por WhatsApp (3, 7 y 15 días)
+
+Apagado por omisión; se enciende por clínica en Agenda → Mensajes automáticos (nueva sección «Seguimiento de cotizaciones»: plantilla aprobada por Meta + datos). Reusa la tubería de los avisos de cita: LANA programa la plantilla; ventana de envío, consentimiento y número de WhatsApp son los mismos de «Cuándo y desde qué número».
+- **SQL** `20261206100000_smyl_quote_auto_followup.sql` (aditiva, idempotente, validada en un Postgres 16 real con tablas mínimas: 15 escenarios): columnas `quote_*` en `smyl_reminder_settings`, tabla `smyl_quote_followup_messages` (sin acceso de clientes, clave única por cotización/versión/escalón), `smyl_quote_followup_waiting()` y `smyl_claim_quote_followups()` (solo service_role).
+- **Reglas:** versión aprobada vigente cuya última presentación no tiene decisión, ni aceptación/interés desde el enlace, ni vigencia vencida; k = seguimientos ya dados (manuales o automáticos); el siguiente toca a los 3/7/15 días y ≥3 días tras el último; solo presentadas desde que se enciende (`quote_since`) y en los últimos 45 días; nunca duplica (unique) ni sale si el equipo ya dio ese seguimiento. Al enviarse LANA, se inserta un seguimiento canal WhatsApp en `smyl_proposal_followups` (el tablero cuenta el escalón).
+- **Edge Function** `appointment-reminders`: `dispatchQuoteFollowups` (paso 2b, en try/catch para no afectar los avisos de cita), `kind:'quote'` en `save_settings`, conteos `quote_*` en `overview`, cron incluye `quote_enabled`, fuentes `proposal_title`/`proposal_folio` (solo cotizaciones). Bundle regenerado: `docs/bundles/appointment-reminders.single-file.ts`.
+- **UI** `smyl-reminders.js?v=10`: sección, fila del resumen («de 5 activos»), datos por sección. Caché `cotizacion-whatsapp-auto-v1`.
+- **Pruebas:** `tests/smyl-quote-auto-followup.test.mjs` (8, ejecuta el archivo único con LANA falsa), `…-ui.test.mjs` (3).
+- **Orden de despliegue:** 1) correr el SQL, 2) desplegar `appointment-reminders`, 3) recargar la app. Con la función antes que el SQL, el aviso de citas sigue igual pero la pantalla de ajustes no muestra los campos nuevos.
+- **No probado de punta a punta con LANA/Meta reales:** el envío real depende de que la plantilla «Seguimiento a tu cotización» (`cotizacion_seguimiento_v1`) esté aprobada; Meta puede reclasificarla como Marketing (la pantalla solo lista Utilidad).
+
 ## 2026-11-29 — Claude — Procedimiento: diálogo centrado y odontograma para elegir piezas
 
 - Pedido de Ricardo (probando en producción): centrar el diálogo «Procedimiento», optimizarlo y agregar un odontograma.
