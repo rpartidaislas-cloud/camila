@@ -604,3 +604,6 @@ details.clinic-ai[open]{padding-bottom:16px}details.clinic-ai>p{font-size:13px;c
 .clinic-template-tag{margin-left:8px;padding:2px 8px;border-radius:999px;background:#e3f6ec;color:#1c6a4c;font-size:11.5px;font-weight:700;vertical-align:middle}
 .clinic-save-template{margin-left:auto}
 @media(max-width:600px){.clinic-save-template{margin-left:0}}
+.clinic-missing-teeth{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;border-color:#e0a55a;background:#fff6e8;color:#8a5a0a;font-weight:600}
+.clinic-missing-teeth[hidden]{display:none}
+.clinic-missing-teeth .btn{min-height:44px}

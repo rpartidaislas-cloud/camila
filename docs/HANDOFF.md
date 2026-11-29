@@ -7,6 +7,9 @@
 - `smyl-case-workspace.js` v61 / `.css` v44, `app.html`, `sw.js` (`evidencia-miniaturas-comparar-cita-v1`) y copias idénticas en `mobile/www/`.
 - Pruebas: nueva `smyl-evidence-stage3-v1.test.mjs` (mutaciones comprobadas) y pines actualizados. Suite completa: sin fallos nuevos frente a la base. Probado en Chromium con maqueta: miniaturas en tira y tarjetas, selección de dos fotos y visor.
 - No incluido: mostrar la cita en la tarjeta/filtrar por cita, ver evidencia dentro de la cita, miniaturas de radiografías del odontograma, y una vista/RPC de solo lectura `smyl_patient_evidence_unified` (propuesta del mapa) para unificar sin mover datos.
+## 2026-11-29 — Claude Code — Plan: aviso «Faltan piezas en N servicios»
+
+Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista indica cuántos servicios cobrados por pieza o superficie siguen sin piezas («Faltan piezas en 3 servicios» / «Falta elegir las piezas de 1 servicio») con un botón «Elegir piezas» que lleva al primero y abre el selector. Se actualiza solo y desaparece cuando todos tienen piezas. Reutiliza `needsTeeth`. Solo `smyl-clinic.js?v=38` / `smyl-clinic.css?v=21`, caché `piezas-pendientes-v1`; sin SQL. Verificado en Playwright (1100 y 390 px) con Supabase simulado; `tests/smyl-clinic-missing-teeth.test.mjs`.
 
 ## 2026-11-29 — Claude — Evidencia clínica, etapa 2: lista con filtros y tira en el Diagnóstico
 

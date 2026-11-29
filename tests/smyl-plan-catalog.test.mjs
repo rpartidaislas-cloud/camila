@@ -62,6 +62,6 @@ test('la pantalla se llama Servicios y planes, tiene dos pestañas y conecta con
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
   const app = read('app.html');
-  assert.match(app, /smyl-plan-templates\.js\?v=3[\s\S]{0,80}smyl-plan-catalog\.js\?v=1[\s\S]{0,200}smyl-clinic\.js\?v=37/, 'orden de carga');
+  assert.match(app, /smyl-plan-templates\.js\?v=3[\s\S]{0,80}smyl-plan-catalog\.js\?v=1[\s\S]{0,200}smyl-clinic\.js\?v=38/, 'orden de carga');
   assert.match(read('sw.js'), /smyl-plan-catalog\.js\?v=1/);
 });
