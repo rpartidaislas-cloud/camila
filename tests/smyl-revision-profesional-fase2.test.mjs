@@ -86,3 +86,23 @@ test('avance por atención: cuenta lo ligado y lo de esa fecha; lo histórico s�
   assert.equal(done.unreviewed + done.sameDayUnlinked + done.pendingSuggestions, 0);
   assert.equal(scope({ ...state, encounter: null }), null, 'sin atención: comportamiento anterior');
 });
+
+test('fase 3: resumen de la atención en el panel y etiquetas de atenciones anteriores', async () => {
+  const panel = read('smyl-encounter-panel.js');
+  const summary = read('supabase/migrations/20261206120000_smyl_encounter_evidence_summary.sql');
+  assert.match(summary, /create or replace function public\.smyl_encounter_evidence_summary\(p_encounter_id uuid\)/);
+  assert.match(summary, /smyl_can_access_schedule_row/);
+  assert.doesNotMatch(summary, /\b(insert|update|delete)\b\s+(into\s+)?public\./i, 'sólo lectura');
+  assert.match(panel, /smyl_encounter_evidence_summary/);
+  assert.match(panel, /!\(ov\.evidence && ov\.evidence\.restricted\)/, 'no consulta cuando el bloque está restringido');
+  assert.match(panel, /archivada o reemplazada/);
+  assert.match(encounters, /eq\('patient_id', patient\)\.is\('revoked_at', null\)/);
+  assert.match(integration, /encounterHistory: item => itemEncounterHistory/);
+  assert.match(center, /sec-study-encounter-chip is-past/);
+  const Panel = (await import('../smyl-encounter-panel.js')).default || globalThis.SmylEncounterPanel;
+  const block = Panel.blocks({ evidence: { links: [] }, encounter_evidence: { items: [{ available: true, kind: 'radiograph', label: 'Panorámica', date: '2026-11-29' }, { available: false }] } }).find(b => b.key === 'evidence');
+  assert.equal(block.lines[0].startsWith('Radiografía · Panorámica · '), true);
+  assert.equal(block.lines[1], 'Evidencia ligada no disponible (archivada o reemplazada)');
+  const restricted = Panel.blocks({ evidence: { restricted: true }, encounter_evidence: { items: [{ available: true, kind: 'radiograph' }] } }).find(b => b.key === 'evidence');
+  assert.deepEqual(restricted.lines, ['Sin acceso a este bloque']);
+});
