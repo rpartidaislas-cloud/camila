@@ -1,3 +1,16 @@
+## 2026-11-29 — Claude — Consulta · Fase 1: libro de realizaciones (en el repo, sin aplicar)
+
+- **Regla común de «realizado»:** un procedimiento está realizado cuando hay una realización firmada, no cuando una cita queda `completed` (hecho de agenda).
+- **Migración `20261205110000_smyl_procedure_performances.sql`** (aditiva; se aplica a mano **después** de `20261205100000`):
+  - Tabla `smyl_procedure_performances`, **solo anexar** (trigger rechaza UPDATE/DELETE), RLS de lectura con `clinical.read` + alcance clínico del paciente, sin permisos de escritura para `authenticated`.
+  - Trigger `smyl_project_procedure_performance` en `smyl_procedure_executions`: cuando una ejecución pasa a `completed` (al firmar su nota) crea la realización `performed` con piezas separadas, hash de la nota, consentimiento, profesional y sucursal. Es proyección del servidor, no dato del navegador.
+  - **Respaldo histórico:** las ejecuciones ya `completed` se copian como `legacy_execution`. **Las citas `completed` NO se convierten en realizaciones.**
+  - `smyl_treatment_progress` v3: `done` sale del libro (`basis: 'performances'`); una cita completada sin realización marca el concepto `closed_without_record` y suma en `totals.closed_without_record`. Conserva el filtro financiero de la fase 0.
+- **Interfaz** (`smyl-treatments.js` v8, `sw.js` `-realizaciones-v1`): con `basis: 'performances'` dice «realizado (nota firmada)» y muestra «Cita cerrada sin registro clínico»; con la base vieja mantiene la etiqueta honesta «cita completada» (así funciona antes de aplicar la migración).
+- **No incluido a propósito:** cantidades parciales, varias notas por ejecución, cierre parcial con motivo y reversos. Exigen relajar `CHECK`/`UNIQUE` de `smyl_procedure_executions` y probarlo en una copia de producción; hoy una ejecución completa = una realización total.
+- Pruebas: `tests/smyl-procedure-performances-pglite.test.mjs` (PGlite, 3 pruebas: proyección + respaldo + solo anexar; avance desde el libro con cita sin nota; migración aditiva), una prueba nueva en `treatment-progress.test.mjs`; sentinela en `scripts/migration-sentinels.mjs`.
+- **Efecto visible al aplicar:** el avance de tratamientos que se marcaba por citas completadas **baja** hasta que se firmen notas; esas citas salen como «cita cerrada sin registro clínico». Avisar al equipo antes de aplicar.
+
 ## 2026-11-28 — Claude — Consulta · Fase 0: la escritura clínica se valida en el servidor
 
 - Contexto: revisión crítica de «Consulta» (informe en el chat de Ricardo). Fase 0 = cerrar los huecos donde el servidor aceptaba lo que solo el navegador validaba. **No agrega pantallas ni entidades nuevas.**

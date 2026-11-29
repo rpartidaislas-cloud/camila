@@ -31,6 +31,14 @@ test('la etapa En tratamiento muestra el avance y el cierre avisa lo pendiente s
 test('web, PWA y móvil publican la misma versión', () => {
   for (const f of ['smyl-treatments.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'app.html', 'sw.js'])
     assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-treatments\.js\?v=7/);
+  assert.match(read('app.html'), /smyl-treatments\.js\?v=8/);
   assert.match(read('sw.js'), /avance-tratamiento-v1/);
+});
+
+test('la franja distingue el avance por nota firmada del avance por citas y avisa de la cita sin registro', () => {
+  const ui = read('smyl-treatments.js');
+  assert.match(ui, /data\.basis === 'performances'/);
+  assert.match(ui, /conceptos realizados \(nota firmada\)/);
+  assert.match(ui, /Cita cerrada sin registro clínico/);
+  assert.match(ui, /Una cita cerrada sin esa nota no cuenta como realizada/);
 });

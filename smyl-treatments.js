@@ -132,10 +132,10 @@
     host.replaceChildren();
     if (p.unavailable || !data) { host.hidden = true; return; }
     host.hidden = false;
-    var totals = data.totals || {}, concepts = data.concepts || [], units = Number(totals.units) || 0, done = Number(totals.done) || 0;
+    var byRecord = data.basis === 'performances', totals = data.totals || {}, concepts = data.concepts || [], units = Number(totals.units) || 0, done = Number(totals.done) || 0;
     var head = el('div', 'cw-progress-head'), title = el('div');
     title.append(el('span', 'cw-kicker', 'AVANCE DEL TRATAMIENTO'),
-      el('strong', '', units ? qtyText(done) + ' de ' + qtyText(units) + ' conceptos con cita completada' : 'Todavía no hay conceptos cargados'));
+      el('strong', '', units ? qtyText(done) + ' de ' + qtyText(units) + (byRecord ? ' conceptos realizados (nota firmada)' : ' conceptos con cita completada') : 'Todavía no hay conceptos cargados'));
     head.append(title); host.append(head);
     if (!units) {
       host.append(el('p', 'cw-help', 'Cuando el presupuesto se acepte y se inicie el tratamiento, aquí verás qué citas se completaron y cuánto se ha cobrado.'));
@@ -146,7 +146,7 @@
     fill.style.width = pct + '%'; bar.append(fill); host.append(bar);
     if (totals.charged != null) {
       var facts = el('dl', 'cw-progress-facts');
-      [['Cobrado', pMoney(totals.paid) + ' de ' + pMoney(totals.charged)], ['Por cobrar', pMoney(totals.due)], ['Valor de citas completadas', pMoney(totals.realized_value)]].forEach(function (f) {
+      [['Cobrado', pMoney(totals.paid) + ' de ' + pMoney(totals.charged)], ['Por cobrar', pMoney(totals.due)], [byRecord ? 'Valor realizado' : 'Valor de citas completadas', pMoney(totals.realized_value)]].forEach(function (f) {
         var d = el('div'); d.append(el('dt', '', f[0]), el('dd', '', f[1])); facts.append(d);
       });
       host.append(facts);
@@ -156,12 +156,12 @@
       var li = el('li'), q = Number(c.quantity) || 0, d = Number(c.done) || 0, s = Number(c.scheduled) || 0;
       var state = d >= q && q > 0 ? 'done' : (d > 0 || s > 0) ? 'doing' : 'todo';
       li.dataset.state = state;
-      var text = el('span'); text.append(el('strong', '', c.label || 'Concepto'), el('small', '', 'Citas completadas ' + qtyText(d) + ' de ' + qtyText(q) + (s ? ' · ' + s + (s === 1 ? ' cita programada' : ' citas programadas') : '')));
-      li.append(text, el('em', '', state === 'done' ? 'Cita completada' : state === 'doing' ? 'En curso' : 'Pendiente'));
+      var text = el('span'); text.append(el('strong', '', c.label || 'Concepto'), el('small', '', (byRecord ? 'Realizado ' : 'Citas completadas ') + qtyText(d) + ' de ' + qtyText(q) + (s ? ' · ' + s + (s === 1 ? ' cita programada' : ' citas programadas') : '') + (c.closed_without_record ? ' · Cita cerrada sin registro clínico' : '')));
+      li.append(text, el('em', '', state === 'done' ? (byRecord ? 'Realizado' : 'Cita completada') : state === 'doing' ? 'En curso' : 'Pendiente'));
       list.append(li);
     });
     host.append(list);
-    host.append(el('p', 'cw-help', 'Este avance cuenta citas completadas ligadas al concepto; no es un registro clínico. El procedimiento realizado se documenta en la nota firmada de la Consulta.'));
+    host.append(el('p', 'cw-help', (byRecord ? 'Un concepto avanza cuando se firma la nota de su procedimiento. Una cita cerrada sin esa nota no cuenta como realizada.' : 'Este avance cuenta citas completadas ligadas al concepto; no es un registro clínico. El procedimiento realizado se documenta en la nota firmada de la Consulta.')));
   }
   async function loadProgress(ctx, treatmentId) {
     var p = ctx.treatmentProgress; if (!p || p.busy) return p && p.data;
