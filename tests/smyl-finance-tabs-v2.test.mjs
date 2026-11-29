@@ -102,7 +102,7 @@ test('la cuenta del paciente separa el texto, muestra estado y último pago, y o
   assert.match(css, /\.finance-account \[hidden\]\{display:none!important\}/);
 });
 
-test('Servicios y tarifas: encabezado mínimo, filas limpias con interruptor y ventana con lo esencial primero', () => {
+test('Servicios y planes: encabezado mínimo, filas limpias con interruptor y ventana con lo esencial primero', () => {
   const cat = fs.readFileSync(new URL('../smyl-service-catalog.js', import.meta.url), 'utf8');
   const catCss = fs.readFileSync(new URL('../smyl-service-catalog-stage1.css', import.meta.url), 'utf8');
   assert.doesNotMatch(cat, /GESTIÓN DEL NEGOCIO|fuente única|professionalCopy|catalog-guidance|SAT \x27\+esc\(sat\)/);
@@ -115,13 +115,13 @@ test('Servicios y tarifas: encabezado mínimo, filas limpias con interruptor y v
   assert.match(cat, /catalog-form-error/);
   assert.doesNotMatch(cat, /Validar con contador\/PAC|VERSIÓN /);
   assert.match(catCss, /\.catalog-switch\[aria-checked=true\]/);
-  const block = catCss.slice(catCss.indexOf('/* Servicios y tarifas v2'));
+  const block = catCss.slice(catCss.indexOf('/* Servicios y planes v2'));
   const tiny = [...block.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].filter((m) => Number(m[1]) < 12);
   assert.equal(tiny.length, 0);
   for (const f of ['smyl-service-catalog.js', 'smyl-service-catalog-stage1.css', 'app.html', 'sw.js']) assert.equal(fs.readFileSync(new URL('../mobile/www/' + f, import.meta.url), 'utf8'), fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), f);
 });
 
-test('Servicios y tarifas: «Cambiar precios» es una función de rol aplicada en pantalla y en la base', () => {
+test('Servicios y planes: «Cambiar precios» es una función de rol aplicada en pantalla y en la base', () => {
   const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   const js = read('smyl-service-catalog.js');
   const admin = read('smyl-clinic-admin.js');
@@ -163,7 +163,7 @@ test('Cobros: «Reembolsar y cancelar cargos» es una función de rol aplicada e
   for (const f of ['smyl-finance.js', 'smyl-clinic-admin.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
 });
 
-test('Servicios y tarifas: la tarjeta no muestra ni edita el precio; se cambia en «Editar»', () => {
+test('Servicios y planes: la tarjeta no muestra ni edita el precio; se cambia en «Editar»', () => {
   const js = fs.readFileSync(new URL('../smyl-service-catalog.js', import.meta.url), 'utf8');
   assert.doesNotMatch(js, /var priceCell=|catalog-service-price|catalog-price-input/);
   assert.match(js, /name="reference_price"/);
@@ -262,7 +262,7 @@ test('Inventario v2: «Reponer» por fila y «Crear pedidos sugeridos» sin dupl
   const js = fs.readFileSync(new URL('../smyl-inventory.js', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../smyl-inventory.css', import.meta.url), 'utf8');
   assert.match(js, /function incomingQuantity\(x\)/);
-  assert.match(js, /reorderTarget\(x\)-Number\(x\.on_hand\|\|0\)-incomingQuantity\(x\)/);
+  assert.match(js, /reorderTarget\(x\)-usableQty\(x\)-incomingQuantity\(x\)/);
   assert.match(js, /function usualSupplier\(itemId\)/);
   assert.match(js, /function openSuggestedOrders\(\)/);
   assert.match(js, /data-reponer=/);

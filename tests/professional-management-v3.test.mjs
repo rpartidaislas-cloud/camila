@@ -13,7 +13,7 @@ test('la navegación principal refleja el trabajo completo de una clínica denta
   assert.match(navigation,/detailsGroup\('Mensajería', MESSAGING/);
   assert.doesNotMatch(navigation,/\['Tratamientos', 'propuestas'/);
   assert.doesNotMatch(navigation,/\['Alertas', 'notificaciones'/);
-  assert.match(navigation,/Servicios y tarifas/);
+  assert.match(navigation,/Servicios y planes/);
   assert.match(navigation,/Inventario/);
   assert.match(navigation,/Reportes/);
   assert.match(navigation,/openPanelAdmin/);

@@ -41,8 +41,8 @@ test('el contacto vive solo en Datos del paciente (con Agregar si falta) y la fi
 
 test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=42/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=24/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=49/);
+    assert.match(read(file), /smyl-patient-360\.css\?v=28/);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
     assert.match(read(file), /smyl-professional-v3\.css\?v=15/);
   }
@@ -53,8 +53,8 @@ test('web, móvil y PWA publican Datos del paciente', () => {
 
 test('organización v2: pestañas clínicas en orden de consulta y lo administrativo fuera de ellas', () => {
   const tabs = [...p360.matchAll(/data-p360-tab="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[2]);
-  assert.deepEqual(tabs, ['Resumen', 'Historia clínica', 'Consulta', 'Tratamiento', 'Diseño de sonrisa', 'Imágenes y estudios']);
-  assert.match(p360, /visits:\['notes','appointments'\]/, 'evoluciones y citas dejan de estar escondidas');
+  assert.deepEqual(tabs, ['Resumen', 'Historia clínica', 'Consulta', 'Tratamiento']);
+  assert.match(p360, /visits:\['notes','appointments','files'\]/, 'evoluciones, citas e imágenes y estudios viven en Consulta');
   assert.match(p360, /<dialog class="p360-drawer"/, 'datos del paciente en panel lateral');
   assert.match(p360, /function renderFlags\(s\)/);
   assert.match(p360, /if\(s\.canFinanceRead\)\{var a=s\.account/, 'saldo y datos fiscales solo con finance.read');

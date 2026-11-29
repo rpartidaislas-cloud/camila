@@ -81,16 +81,15 @@ test('CBCT queda identificado como especializado y conserva DICOM', () => {
   assert.equal(cbct.advanced, true);
   assert.match(cbct.fileAccept, /\.dcm/);
   assert.match(cbct.fileAccept, /application\/dicom/);
-  assert.match(source, /requieren un visor especializado/);
-  assert.match(source, /no lo convertirá en una imagen plana/);
 });
 
-test('agregar evidencia resuelve la tarea en dos pasos y sólo crea un borrador', () => {
-  assert.match(source, /PASO \$\{this\.step \+ 1\} DE 2/);
-  assert.match(source, /this\.step = Math\.min\(1, this\.step \+ 1\)/);
+test('agregar evidencia se resuelve en una sola pantalla con un solo botón de guardar', () => {
+  assert.doesNotMatch(source, /PASO \$\{this\.step/);
+  assert.match(source, /sec-seg-option/);
+  assert.match(source, /sec-quick-save/);
+  assert.match(source, /submitQuick/);
+  assert.match(source, /Guardar \$\{count\} archivos/);
   assert.match(source, /status: 'draft'/);
-  assert.match(source, /Se preparará un borrador/);
-  assert.match(source, /Nada pasa al odontograma sin confirmación profesional/);
   assert.doesNotMatch(source, /status:\s*['"](?:confirmed|signed)['"]/);
 });
 
@@ -101,8 +100,8 @@ test('el flujo conserva contexto mínimo sin inventar una interpretación', () =
   assert.match(source, /REGION_OPTIONS/);
   assert.match(source, /Tomar foto/);
   assert.match(source, /Elegir archivo/);
-  assert.match(source, /sec-file-preview/);
-  assert.match(source, /El original se conserva sin modificaciones/);
+  assert.match(source, /sec-quick-thumb/);
+  assert.match(source, /ARCHIVOS ORIGINALES/);
   assert.match(source, /Sin región vinculada/);
   assert.doesNotMatch(source, /Pieza, superficie o región/);
   assert.doesNotMatch(source, /diagnóstico automático|confirmar automáticamente/i);
@@ -112,7 +111,7 @@ test('la navegación expone semántica y foco accesibles', () => {
   assert.match(source, /setAttribute\('role', 'group'\)/);
   assert.match(source, /setAttribute\('aria-pressed'/);
   assert.match(source, /setAttribute\('aria-labelledby', 'sec-dialog-title'\)/);
-  assert.match(source, /setAttribute\('aria-label', `Paso \$\{this\.step \+ 1\} de 2`\)/);
+  assert.match(source, /setAttribute\('aria-live', 'polite'\)/);
   assert.match(source, /this\.returnFocus\?\.focus\?\.\(\)/);
   assert.match(styles, /@media\s*\(max-width:\s*820px\)/);
   assert.match(styles, /min-height:\s*44px/);
@@ -156,13 +155,9 @@ test('el selector radiográfico explica cada opción y usa controles no ambiguos
   assert.match(source, /Bitewing · Coronas posteriores y cresta ósea/);
   assert.match(source, /Vista general de ambas arcadas/);
   assert.match(source, /Tipo de radiografía/);
-  assert.match(source, /Cambiar modalidad/);
-  assert.match(source, /option\.disabled = !availability\.enabled/);
-  assert.doesNotMatch(source, /option\.setAttribute\('aria-pressed'/);
-  assert.match(source, /sec-type-arrow/);
-  assert.match(styles, /Selector clínico v2/);
-  assert.match(styles, /\.sec-type-visual\[data-visual\^=xray\]/);
-  assert.match(styles, /\.sec-unavailable-copy/);
+  assert.match(source, /Elegir archivo/);
+  assert.match(source, /Cambiar archivo/);
+  assert.match(styles, /\.sec-seg-option\[aria-pressed=true\]/);
 });
 
 test('el estado vacío prioriza las tres tareas frecuentes', () => {

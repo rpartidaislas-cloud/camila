@@ -4,7 +4,7 @@
   var GROUPS=[
     {label:'Trabajo diario',items:[['Inicio','dashboard','Resumen y prioridades de hoy'],['Pacientes','pacientes','Directorio y expedientes'],['Agenda','agenda','Citas, llegadas y solicitudes'],['Mensajes','inbox','WhatsApp, Messenger e Instagram']]},
     {label:'Clínica',items:[['Nueva simulación','__simulation','Registrar fotografías y propuesta'],['Simulaciones anteriores','historial','Casos y resultados guardados']]},
-    {label:'Mi clínica',items:[['Cobros y caja','caja','Pagos y recibos, saldos y cortes','Finanzas'],['Inventario','inventario','Existencias, lotes y compras'],['Servicios y tarifas','precios','Catálogo clínico, precios y claves fiscales'],['Reportes','reportes','Indicadores agregados de operación']]},
+    {label:'Mi clínica',items:[['Cobros y caja','caja','Pagos y recibos, saldos y cortes','Finanzas'],['Inventario','inventario','Existencias, lotes y compras'],['Servicios y planes','precios','Catálogo clínico, precios y claves fiscales'],['Reportes','reportes','Indicadores agregados de operación']]},
     {label:'Configuración',items:[['Configuración de la clínica','clinica','Sucursales, equipo y permisos'],['Directorio profesional','directorio','Perfil, CV, enlace y QR'],['Canales y asistente','conexiones','Meta, contexto y laboratorio'],['Preparación operativa','lanzamiento','Controles antes del piloto'],['Marca y simulación','sim-config','Identidad y presentación'],['Mi cuenta','mi-cuenta','Plan y acceso']]}
   ];
   var dialog,input,lastFocus;

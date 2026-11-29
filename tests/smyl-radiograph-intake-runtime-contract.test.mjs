@@ -31,14 +31,14 @@ test('el cargador consulta las secciones en el mismo panel donde se montó el ed
 });
 
 test('un reintento sustituye el aviso anterior en vez de apilar errores iguales', () => {
-  const submitStart = evidence.indexOf('async submitDraft(');
+  const submitStart = evidence.indexOf('async submitQuick(');
   const submitEnd = evidence.indexOf('\n    setItems(', submitStart);
-  assert.ok(submitStart >= 0 && submitEnd > submitStart, 'debe existir submitDraft');
+  assert.ok(submitStart >= 0 && submitEnd > submitStart, 'debe existir submitQuick');
   const submit = evidence.slice(submitStart, submitEnd);
 
-  assert.match(evidence, /this\.submitDraft\(error\)/,
+  assert.match(evidence, /this\.submitQuick\(form, error\)/,
     'el envío debe reutilizar la alerta accesible del formulario');
-  assert.match(submit, /target\.textContent\s*=\s*message/,
+  assert.match(submit, /error\.textContent\s*=\s*[`']/,
     'cada reintento debe reemplazar el texto de la única alerta');
   assert.doesNotMatch(submit, /element\(['"]p['"],\s*['"]sec-error['"]|prepend\(message\)/,
     'el envío no debe crear ni apilar alertas nuevas');

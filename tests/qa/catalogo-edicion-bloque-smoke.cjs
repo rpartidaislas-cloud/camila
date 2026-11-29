@@ -1,4 +1,4 @@
-// Humo de navegador: edición en bloque de Servicios y tarifas con una base de datos simulada.
+// Humo de navegador: edición en bloque de Servicios y planes con una base de datos simulada.
 //   NODE_PATH=$(npm root -g) node tests/qa/catalogo-edicion-bloque-smoke.cjs      (requiere Playwright y Chromium)
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');

@@ -12,14 +12,15 @@ const evidenceCenter = read('smyl-evidence-center.js');
 const evidenceIntegration = read('smyl-evidence-center-integration.js');
 const fixture = read('tests/fixtures/smyl-clinical-flow-preview.html');
 
-test('Evaluación presenta tres tareas clínicas con responsabilidades distintas', () => {
+test('Evaluación presenta dos pasos: contexto y revisión (que termina con la impresión diagnóstica)', () => {
   assert.match(workspace, /evaluationTask\(ctx,'context','01','Contexto'/);
   assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisi[oó]n profesional'/);
-  assert.match(workspace, /evaluationTask\(ctx,'closure','03','Conclusi[oó]n'/);
+  assert.doesNotMatch(workspace, /evaluationTask\(ctx,'closure'/, 'la conclusión ya no es un paso aparte');
+  assert.match(workspace, /function buildImpression\(ctx\)/);
   assert.doesNotMatch(workspace, /evaluationTask\(ctx,'evidence'/, 'Archivos no debe ser un cuarto paso clínico');
 
   const taskCalls = workspace.match(/evaluationTask\(ctx,'(?:context|findings|closure)'/g) || [];
-  assert.equal(taskCalls.length, 3);
+  assert.equal(taskCalls.length, 2);
   assert.match(workspace, /panel\.dataset\.task=id/, 'cada panel debe declarar su tarea clínica canónica');
 });
 
@@ -27,22 +28,23 @@ test('el lenguaje distingue originales, revisión y hallazgos confirmados', () =
   assert.match(workspace + evidenceCenter, /Archivos cl[ií]nicos/);
   assert.match(workspace, /Hallazgos radiogr[aá]ficos/);
   assert.match(workspace, /Revisi[oó]n profesional/);
-  assert.match(workspace, /Conclusi[oó]n/);
+  assert.match(workspace, /Impresi[oó]n diagn[oó]stica/);
 });
 
-test('la vista de control refleja las tres tareas y conserva cada herramienta en su responsabilidad', () => {
-  assert.equal((fixture.match(/data-task-target=/g) || []).length, 3);
+test('la vista de control refleja los dos pasos y conserva cada herramienta en su responsabilidad', () => {
+  assert.equal((fixture.match(/data-task-target=/g) || []).length, 2);
   assert.doesNotMatch(fixture, /data-task-(?:target|panel)="evidence"|preview-panel-evidence/);
-  assert.match(fixture, /Paso 1 de 3 · Contexto/);
+  assert.match(fixture, /Paso 1 de 2 · Contexto/);
 
   const review = fixture.indexOf('id="preview-panel-findings"');
   const files = fixture.indexOf('class="cw-clinical-files-source"');
   const editor = fixture.indexOf('class="cw-advanced-editor"');
-  const conclusion = fixture.indexOf('id="preview-panel-closure"');
   const odontogram = fixture.indexOf('class="cw-clinical-map"');
-  assert.ok(review >= 0 && files > review && editor > files && conclusion > editor,
+  const impression = fixture.indexOf('class="cw-impression"');
+  assert.ok(review >= 0 && files > review && editor > files,
     'Archivos clínicos y el editor deben permanecer dentro de Revisión profesional');
-  assert.ok(odontogram > conclusion, 'el odontograma longitudinal debe formar parte de Conclusión');
+  assert.ok(odontogram > editor && impression > odontogram, 'el odontograma y, debajo, la impresión diagnóstica forman parte de la Revisión profesional');
+  assert.doesNotMatch(fixture, /preview-panel-closure|Conclusión/, 'ya no hay un paso de conclusión aparte');
 });
 
 test('retirar una radiografía no es una acción destructiva primaria de la tarjeta', () => {
@@ -78,8 +80,12 @@ test('una radiografía incierta o no utilizable no puede cerrar la evaluación',
   assert.match(dental, /assistedReviewed=!!review&&pending===0&&workflow==='completed'&&report\?\.quality!=='unusable'/,
     'sólo un resultado completado y utilizable debe contar como revisión asistida resuelta');
   assert.match(dental, /rxResolved=studyItems\.filter\(study=>study\.reviewed\)\.length,rxUnresolved=Math\.max\(0,studyItems\.length-rxResolved\)/);
-  assert.match(workspace, /findingsComplete=hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved/,
-    'cualquier estudio radiográfico sin resolver debe bloquear Conclusión');
+  // Sin Atención (o sin evidencia ligada) cualquier estudio sin resolver bloquea. Con Atención (Revisión profesional fase 2)
+  // bloquea lo ligado y lo de esa fecha aunque no esté ligado; lo de otras fechas se informa.
+  assert.match(workspace, /:hasProfessionalReview&&!photoPending&&!rxPending&&!rxUnresolved/,
+    'cualquier estudio radiográfico sin resolver debe bloquear el diagnóstico');
+  assert.match(workspace, /!encounterScope\.unreviewed&&!encounterScope\.sameDayUnlinked/,
+    'con atención, lo ligado y lo de la misma fecha siguen bloqueando');
   assert.match(workspace, /hasRadiographReview=\(dental\?\.rxResolved\|\|0\)>0/,
     'la mera existencia de una fila de revisión no debe equivaler a una revisión concluida');
   assert.match(workspace, /resultados sin confirmar o las imágenes no utilizables no cierran la evaluación/);

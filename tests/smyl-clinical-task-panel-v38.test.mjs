@@ -33,7 +33,7 @@ test('el workspace expone una apertura estable para cargar radiografías desde A
   assert.match(workspace, /function openRadiographIntake\(/);
   assert.match(workspace, /function openRadiographEvidence\(ctx\)/);
   assert.match(workspace, /SmylEvidenceCenterIntegration\?\.openAdd\?\.\('radiograph_2d'\)/);
-  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Comprobar y decidir'\)/);
+  assert.match(workspace, /evaluationTask\(ctx,'findings','02','Revisión profesional','Hallazgos e impresión'\)/);
   assert.match(workspace, /SmylCaseWorkspace=\{[^}]*openRadiographIntake/s);
 });
 
