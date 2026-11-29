@@ -1,3 +1,13 @@
+## 2026-11-29 — Claude Code — Recordatorio por WhatsApp de cada parcialidad del plan de pagos
+
+Apagado por omisión; se enciende por clínica en Agenda → Mensajes automáticos → «Recordatorio de cada pago del plan» (plantilla aprobada por Meta, datos y «avisar N días antes»: mismo día, 1, 2, 3, 5 o 7; por omisión 2). Usa la plantilla del catálogo `plan_pagos_proximo_v1` («Hola {{1}}, tu próximo pago de {{2}} del plan de tratamiento en {{3}} vence el {{4}}…»). Reusa la tubería de los avisos de cita (LANA, ventana de envío, consentimiento, número de WhatsApp). **Solo avisa: no cobra ni crea cargos.**
+- **SQL** `20261208100000_smyl_plan_payment_reminders.sql` (aditiva e idempotente; requiere las migraciones del plan de pagos `20261207100000` y del seguimiento de cotizaciones `20261206100000`; validada en un Postgres 16 real con 15 escenarios): columnas `plan_pay_*` en `smyl_reminder_settings`, tabla `smyl_plan_payment_reminders` (sin acceso de clientes; clave única plan/parcialidad/fecha; se borra con el plan), `smyl_plan_batch_paid_cents`, `smyl_plan_installment_state` y `smyl_claim_plan_payment_reminders` (solo service_role).
+- **Reglas:** parcialidad n ≥ 1 sin pagar (lo pagado en los cargos del lote — pagos asignados menos devoluciones, sin cargos anulados — no cubre su acumulado), que vence entre hoy y «días antes» y desde que se encendió (`plan_pay_since`); nunca el anticipo ni lo ya vencido; un pendiente se cancela si se pagó, si el plan cambió o venció la fecha. El monto del mensaje es lo que **falta** de esa parcialidad al enviar (pago parcial → solo el resto). Un solo mensaje por parcialidad y fecha.
+- **Edge Function** `appointment-reminders`: `dispatchPlanPaymentReminders` (paso 2c, aislado en try/catch), `kind:'plan_pay'` en `save_settings` (valida plantilla, variables y días), conteos `plan_pay_*`, cron, fuentes `installment_amount` / `installment_due` (solo en esta sección). Bundle regenerado.
+- **UI** `smyl-reminders.js?v=11`: sección, fila del resumen («de 6 activos»). Caché `recordatorio-parcialidades-v1`; `mobile/www` sincronizado.
+- **Pruebas:** `tests/smyl-plan-payment-reminders.test.mjs` (8, ejecuta el archivo único con LANA falsa) y `…-ui.test.mjs` (3); sin fallas nuevas frente a `main`.
+- **Orden de despliegue:** 1) SQL del plan de pagos y del seguimiento de cotizaciones si faltan, 2) este SQL, 3) desplegar `appointment-reminders`, 4) recargar la app y encender la sección. **No probado con LANA/Meta reales**; depende de que `plan_pagos_proximo_v1` esté aprobada (Utilidad).
+
 ## 2026-11-29 — Claude — Consulta · Fase A: pestaña reordenada alrededor de «hoy» (solo cliente)
 
 - **Pedido de Ricardo:** priorizar la simplicidad sin perder lo técnico. Esta fase **no toca el servidor ni migraciones**.
