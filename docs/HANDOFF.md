@@ -13652,3 +13652,8 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - **Seguro de desplegar antes de migrar:** si la migración no está aplicada, `loadCashReview` falla en silencio y nada de esto aparece (probado con un humo «sin migración»). La diferencia se calcula igual en pantalla y en servidor; el umbral aplica también a cortes anteriores.
 - `smyl-finance.js` v102, `smyl-finance.css` v70 (+ copias y pines). Pruebas: `tests/caja-revision-diferencias.test.mjs`, humo `tests/qa/caja-revision-smoke.cjs` (17 comprobaciones), `finanzas-caja-facturacion-v8` adaptado.
 - **Para activar:** aplicar el SQL antes de publicar la web.
+
+## 2026-11-29 — Claude Code — Abrir caja: cajas de texto alineadas y sucursal fija según el selector de arriba
+- «Abrir mi caja»: Sucursal y Fondo inicial ahora comparten línea y altura (48 px); la pista del fondo pasa a una línea debajo de las dos (antes empujaba una de ellas).
+- **Sucursal:** con un consultorio elegido arriba, la caja se abre ahí y el campo es de solo lectura (con la explicación); viendo «Todos los consultorios» aparece la lista con «Elige la sucursal» y no deja abrir sin elegir (ya no se preelige una por adivinanza); con una sola sucursal, es esa. El fondo sugerido sigue a la sucursal. Es una regla de pantalla: **el servidor (`smyl_open_cash_session`) no comprueba el alcance de sucursales de quien abre**; endurecerlo sería una migración aparte.
+- `smyl-finance.js` v103, `smyl-finance.css` v71. Pruebas: `tests/caja-abrir-sucursal.test.mjs` y humo `tests/qa/caja-sucursal-smoke.cjs` (21 comprobaciones, incluida la alineación medida).

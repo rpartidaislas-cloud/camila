@@ -1510,3 +1510,9 @@ dialog[data-smyl-dialog-system="true"] .finance-allocation-input:has(input[value
 #p-caja .finance-review-note .btn{min-height:40px;padding:0 16px}
 #p-caja .cut-reviewed{display:block;margin-top:2px;color:#0d6b4a;font-size:12px;font-weight:600}
 #p-caja .cut-status .finance-tag+.finance-tag{margin-left:6px}
+
+/* Abrir caja: sucursal y fondo alineados (misma altura y misma línea) */
+.finance-open-cash .finance-form-grid{align-items:start}
+.finance-open-cash .finance-form-grid>label{align-content:start}
+.finance-open-cash input:not([type=hidden]),.finance-open-cash select{height:48px;box-sizing:border-box;width:100%}
+.finance-open-cash input[readonly]{background:#f4f7fb;color:#42536b;cursor:default}
