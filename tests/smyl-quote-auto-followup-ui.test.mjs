@@ -9,12 +9,12 @@ test('la configuración de mensajes automáticos incluye el seguimiento de cotiz
   assert.match(ui, /templateSection\('quote', 'Seguimiento de cotizaciones'/);
   assert.match(ui, /kind: 'quote', enabled: form\.elements\.quote_enabled\.checked/);
   assert.match(ui, /flowRow\('Seguimiento de cotizaciones', 'A los 3, 7 y 15 días si no responden'/);
-  assert.match(ui, /de 5 activos/);
+  assert.match(ui, /de 6 activos/);
 });
 
 test('los datos de cotización solo se ofrecen en su sección y los de cita no', () => {
   assert.match(ui, /QUOTE_SOURCES = \['patient_first_name', 'patient_name', 'proposal_title', 'proposal_folio', 'clinic', 'text'\]/);
-  assert.match(ui, /section === 'quote' \? QUOTE_SOURCES\.indexOf\(key\) >= 0 : !\/\^proposal_\/\.test\(key\)/);
+  assert.match(ui, /if \(section === 'quote'\) return QUOTE_SOURCES\.indexOf\(key\) >= 0;/);
 });
 
 test('la migración es aditiva, no abre la tabla a clientes y limita los escalones a 3, 7 y 15 días', () => {

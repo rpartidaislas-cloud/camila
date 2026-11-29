@@ -18,8 +18,8 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: rpxshsiwoxdbuevjjpfw
-      MIGRATION_VERSION: "20261206100000"
-      MIGRATION_FILE: supabase/migrations/20261206100000_smyl_plan_template_lifecycle.sql
+      MIGRATION_VERSION: "20261206100500"
+      MIGRATION_FILE: supabase/migrations/20261206100500_smyl_plan_template_lifecycle.sql
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
