@@ -1,3 +1,12 @@
+## 2026-11-29 — Claude Code — Cotización: descuento guardado (precio de lista por concepto)
+
+Antes solo se guardaba el precio final por concepto. Ahora cada concepto con descuento guarda también `list_unit_cents` (precio de lista por unidad, entero y siempre mayor que `unit_cents`), y el documento del paciente lo muestra.
+- **SQL** `20261209100000_smyl_proposal_list_price.sql` (aditiva e idempotente): reemplaza el cuerpo de `smyl_save_proposal_v2` (lo usan v3 y v4) para aceptar la llave opcional y la valida (`Invalid list price` si no es entero, o ≤ precio final, o el final es nulo). Copia exacta del cuerpo vigente (`20261201600000_smyl_down_payment.sql`) más ese bloque; sintaxis plpgsql validada con pglast y la condición probada en un Postgres 16 real. **Cotizaciones sin descuento no cambian.**
+- **Editor** `smyl-proposals.js?v=37`: «Aplicar descuento» guarda el precio de lista en la fila (0 % lo quita); al guardar se envía `list_unit_cents` solo si el precio final sigue por debajo. **Orden de despliegue: correr el SQL antes de usar descuentos**; si no, guardar una cotización con descuento la rechaza el servidor.
+- **Modelo/documento** `smyl-proposal-model.js?v=10`, `smyl-proposal-print.js?v=10` (vista previa del dentista, PDF y página del paciente `propuesta.html`): precio de lista tachado junto al precio final por concepto, y arriba del total «Precio de lista · Descuento (N %) −$X». `normalize` descarta un precio de lista inválido; `discount(doc)` resume lista/final/ahorro.
+- **No cambia:** los cargos de Cobros siguen saliendo del precio final (sin `discount_amount`); el portal «Mi SMYL» (`my-smyl-document.js`) sigue mostrando solo precios finales. Se puede hacer después.
+- Verificado en Playwright (1100/390 px, `smyl-proposals.js` real): 10 % guarda `list_unit_cents` en cada concepto, 0 % lo quita, la vista previa muestra tachado + «Descuento (10 %) −$2,050.00» y total $18,450. `tests/smyl-proposal-list-price.test.mjs` (4); sin fallas nuevas frente a `main`. No probado en la app real.
+
 ## 2026-11-29 — Claude — Consulta · Fase B: la consulta nace con el primer registro (en el repo, sin aplicar)
 
 - **Qué resuelve:** dejar de crear consultas por abrir una pantalla (las «0 notas» de Consultorio) sin esconder nada. **Migración `20261205170000_smyl_consulta_auto.sql`** (se aplica a mano **después** de `20261205160000`):

@@ -13,7 +13,12 @@
   function phaseKey(v){return PHASES.some(function(x){return x[0]===v;})?v:'treat';}
   function phaseLabel(v){var f=PHASES.filter(function(x){return x[0]===phaseKey(v);})[0];return f?f[1]:'Tratamiento';}
   function metadata(item,index){item=item||{};return {phase:phaseKey(item.phase),id:String(item.id||'quote-'+(index+1)),treatment_id:planItemId(item),service_id:item.service_id||null,service_revision:item.service_revision||null,service_snapshot:item.service_snapshot||null,teeth:Array.isArray(item.teeth)?item.teeth:[],surfaces:Array.isArray(item.surfaces)?item.surfaces:[]};}
-  function normalize(doc){doc=doc||{};return {schema:2,title:String(doc.title||''),introduction:String(doc.introduction||''),terms:String(doc.terms||''),valid_until:String(doc.valid_until||''),items:(Array.isArray(doc.items)?doc.items:[]).map(function(item,index){return Object.assign(metadata(item,index),{label:String(item.label||''),area:String(item.area||''),quantity:Number(item.quantity||1),unit_cents:item.unit_cents==null?null:Number(item.unit_cents),currency:'MXN'});}),photos:doc.photos||null,down_payment_pct:downPct(doc.down_payment_pct)};}
+  // Precio de lista por unidad: solo vale si es un entero mayor al precio final (un concepto con descuento); si no, no viaja.
+  function listField(item){var unit=item&&item.unit_cents==null?null:Number(item&&item.unit_cents),list=item&&item.list_unit_cents;return Number.isSafeInteger(list)&&Number.isSafeInteger(unit)&&list>unit&&list<=999999999?{list_unit_cents:list}:{};}
+  function listCents(item){return item&&Number.isSafeInteger(item.list_unit_cents)&&Number.isSafeInteger(item.unit_cents)&&item.list_unit_cents>item.unit_cents?item.list_unit_cents:null;}
+  // Resumen del descuento del documento: lista, total final y ahorro (solo conceptos con precio de lista guardado).
+  function discount(doc){var list=0,final=0,saved=0;((doc&&doc.items)||[]).forEach(function(i){var l=listCents(i),q=Number.isInteger(i.quantity)?i.quantity:0,u=Number.isSafeInteger(i.unit_cents)?i.unit_cents:0;list+=(l===null?u:l)*q;final+=u*q;if(l!==null)saved+=(l-u)*q;});return {listCents:list,finalCents:final,savedCents:saved,pct:list>0?Math.round(saved/list*100):0};}
+  function normalize(doc){doc=doc||{};return {schema:2,title:String(doc.title||''),introduction:String(doc.introduction||''),terms:String(doc.terms||''),valid_until:String(doc.valid_until||''),items:(Array.isArray(doc.items)?doc.items:[]).map(function(item,index){return Object.assign(metadata(item,index),{label:String(item.label||''),area:String(item.area||''),quantity:Number(item.quantity||1),unit_cents:item.unit_cents==null?null:Number(item.unit_cents),currency:'MXN'},listField(item));}),photos:doc.photos||null,down_payment_pct:downPct(doc.down_payment_pct)};}
   // Anticipo al aceptar: porcentaje entero 0-100; sin valor = la cotización no lo pide.
   function downPct(v){if(v==null||v==='')return undefined;var n=Number(v);return Number.isInteger(n)&&n>=0&&n<=100?n:undefined;}
   function downPayment(doc,totalCents){var pct=downPct(doc&&doc.down_payment_pct);return pct?Math.round(totalCents*pct/100):0;}
@@ -64,5 +69,5 @@
     return {key:'ready',label:'Lista para presentar',detail:valid?'Vigente hasta '+dmy(valid)+'.':'Registra cómo y cuándo se presenta.',priority:2,action:true};
   }
   function safeImage(src){return typeof src==='string'&&(/^(blob:|data:image\/(png|jpeg|webp);base64,)/.test(src)||/^https:\/\//.test(src));}
-  return {views:views,cents:cents,money:money,total:total,lineCents:lineCents,valid:valid,fromPlan:fromPlan,safeImage:safeImage,normalize:normalize,metadata:metadata,planItemId:planItemId,decisionSummary:decisionSummary,stage:stage,phases:PHASES,phaseKey:phaseKey,phaseLabel:phaseLabel,groups:groups,downPct:downPct,downPayment:downPayment};
+  return {listCents:listCents,discount:discount,views:views,cents:cents,money:money,total:total,lineCents:lineCents,valid:valid,fromPlan:fromPlan,safeImage:safeImage,normalize:normalize,metadata:metadata,planItemId:planItemId,decisionSummary:decisionSummary,stage:stage,phases:PHASES,phaseKey:phaseKey,phaseLabel:phaseLabel,groups:groups,downPct:downPct,downPayment:downPayment};
 });
