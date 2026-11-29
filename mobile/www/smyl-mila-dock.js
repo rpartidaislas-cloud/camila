@@ -6,7 +6,7 @@
   'use strict';
   var Core = window.SmylMilaCore;
   if (!Core || window.SmylMilaDock) return;
-  var booking = null, last = null, pending = null, root, panel, log, input, mic, recog = null, listening = false;
+  var booking = null, last = null, pending = null, root, panel, log, input, mic, caption, recog = null, listening = false, heard = false, confirming = false, idleTimer = 0;
 
   function patients() { try { return Array.isArray(window.todosLosPacientes) ? window.todosLosPacientes : []; } catch (_) { return []; } }
   // La lista de pacientes se carga al visitar Pacientes; si MILA la necesita antes, la pide.
@@ -33,28 +33,40 @@
     try { if (value === undefined) return localStorage.getItem('smyl_mila_' + key) === '1'; localStorage.setItem('smyl_mila_' + key, value ? '1' : '0'); } catch (_) {}
     return value === undefined ? false : value;
   }
-  var rescue = null, follow = function () {}, pauseUntil = 0, voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
+  var rescue = null, follow = function () {}, voiceOut = false, speaking = false;
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
 
+  function setState(st) { if (!root) return; root.classList.remove('st-idle', 'st-listening', 'st-thinking', 'st-speaking'); root.classList.add('st-' + st); }
+  function willSpeak(text) { return voiceOut && TTS && !!text && !/…$/.test(text); }
   function speak(text) {
-    if (!voiceOut || !TTS || !text || /…$/.test(text)) return;
+    if (!willSpeak(text)) return;
     try {
       window.speechSynthesis.cancel();
       var u = new window.SpeechSynthesisUtterance(String(text).slice(0, 400)); u.lang = 'es-MX';
-      // Mientras habla, la escucha se pausa para no oírse a sí misma.
-      u.onstart = function () { speaking = true; if (wakeRecog) { try { wakeRecog.stop(); } catch (_) {} } };
-      u.onend = u.onerror = function () { speaking = false; if (wake) setTimeout(startWake, 300); };
+      u.onstart = function () { speaking = true; setState('speaking'); };
+      u.onend = u.onerror = function () { speaking = false; afterSay(); };
       window.speechSynthesis.speak(u);
-    } catch (_) {}
+    } catch (_) { afterSay(); }
   }
+  // Terminada una respuesta: si MILA espera algo (paciente, día, servicio…) vuelve a escuchar sola; si no, la hoja se cierra tras unos segundos.
+  function expecting() { return !!(pending || (booking && booking.waiting && !confirming)); }
+  function afterSay() {
+    if (!panel || panel.hidden) return;
+    clearTimeout(idleTimer); setState('idle');
+    if (confirming) return;
+    if (expecting()) { if (SR) setTimeout(function () { if (!panel.hidden && expecting() && !listening) startVoice(); }, 300); return; }
+    idleTimer = setTimeout(function () { toggle(false); }, 8000);
+  }
+  function setCaption(text) { if (caption) caption.textContent = text || ''; }
   function say(text, who) {
-    var row = document.createElement('div'); row.className = 'mila-msg mila-msg-' + (who || 'mila'); row.textContent = text;
+    if (who === 'user') { setCaption(text); return document.createElement('div'); }
+    var row = document.createElement('div'); row.className = 'mila-msg mila-msg-mila'; row.textContent = text;
     log.appendChild(row); log.scrollTop = log.scrollHeight;
-    if (who !== 'user') speak(text);
+    speak(text); if (!willSpeak(text) && !/…$/.test(text)) afterSay();
     return row;
   }
-  function setMsg(row, text) { row.textContent = text; speak(text); }
+  function setMsg(row, text) { row.textContent = text; speak(text); if (!willSpeak(text)) afterSay(); }
   function choices(items, onPick) {
     var box = document.createElement('div'); box.className = 'mila-choices';
     items.forEach(function (it) {
@@ -106,9 +118,6 @@
       if (!s.open('treatment')) return 'Tu rol no tiene acceso al diagnóstico de este paciente.';
       var ok = await wait(function () { return window.SmylCaseWorkspace && window.SmylCaseWorkspace.dictateImpression && window.SmylCaseWorkspace.dictateImpression(p.id); }, 8000);
       if (!ok) return 'Aún no puedo dictar la conclusión aquí: el campo no está disponible (revisa que el plan esté editable) o tu navegador no tiene dictado por voz.';
-      // El dictado usa su propio reconocimiento: la escucha de «Mila» se pausa para no chocar.
-      pauseUntil = Date.now() + 45000; if (wakeRecog) { var r = wakeRecog; wakeRecog = null; try { r.stop(); } catch (_) {} }
-      setTimeout(startWake, 46000);
       return 'Te escucho: dicta la conclusión de ' + Core.fullName(p) + '. Queda como borrador en el campo; revísala y toca «Guardar impresión».';
     },
     // Herramientas de MILA que ya existían: el orbe solo las abre; cada una conserva su consentimiento, permisos y revisión.
@@ -200,7 +209,6 @@
       var nx = Core.nextFor(actionId);
       if (nx.length) choices(nx.map(function (n) { return { label: n.label, id: n.id }; }), function (it) { execute(it.id, p); });
     }
-    if (window.matchMedia && window.matchMedia('(max-width:720px)').matches) toggle(false);
   }
 
   async function askWho(actionId) {
@@ -298,23 +306,23 @@
   }
   function showConfirmation(prep) {
     var card = document.createElement('div'); card.className = 'mila-confirm';
-    var t = document.createElement('p'); t.textContent = prep.summary + ' ¿La confirmo?'; card.appendChild(t); speak(t.textContent);
+    var t = document.createElement('p'); t.textContent = prep.summary + ' ¿La confirmo?'; card.appendChild(t); speak(t.textContent); confirming = true; clearTimeout(idleTimer);
     var ok = document.createElement('button'), no = document.createElement('button');
     ok.type = no.type = 'button'; ok.className = 'mila-chip mila-chip-ok'; no.className = 'mila-chip'; ok.textContent = 'Confirmar cita'; no.textContent = 'Cancelar';
     ok.onclick = async function () {
-      ok.disabled = no.disabled = true;
+      ok.disabled = no.disabled = true; confirming = false;
       try { await api('confirm_action', { confirmation_id: prep.confirmation_id }); card.remove(); say('Listo, la cita quedó creada.'); choices([{ label: 'Ver agenda' }], function () { handle('agenda'); }); }
       catch (e) { ok.disabled = no.disabled = false; say(e.message || 'No se pudo crear la cita.'); }
       booking = null;
     };
-    no.onclick = async function () { ok.disabled = no.disabled = true; try { await api('cancel_action', { confirmation_id: prep.confirmation_id }); } catch (_) {} card.remove(); say('Cancelada, no se creó nada.'); booking = null; };
+    no.onclick = async function () { ok.disabled = no.disabled = true; confirming = false; try { await api('cancel_action', { confirmation_id: prep.confirmation_id }); } catch (_) {} card.remove(); say('Cancelada, no se creó nada.'); booking = null; };
     card.appendChild(ok); card.appendChild(no); log.appendChild(card); log.scrollTop = log.scrollHeight;
     booking.waiting = true;
   }
 
   function handle(text) {
     text = String(text || '').trim(); if (!text) return;
-    follow();
+    follow(); clearTimeout(idleTimer); log.textContent = ''; setState('thinking');
     say(text, 'user');
     var r = Core.parse(text), actionId = r.action;
     // Cita en curso: «cancelar» la deja; cualquier otra frase completa lo que falta (la IA la mezcla con el borrador).
@@ -346,95 +354,88 @@
   }
 
   function startVoice() {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return;
-    if (listening && recog) { recog.stop(); return; }
-    recog = new SR(); recog.lang = 'es-MX'; recog.interimResults = false; recog.maxAlternatives = 1;
-    recog.onstart = function () { listening = true; mic.classList.add('is-listening'); mic.setAttribute('aria-pressed', 'true'); };
-    recog.onend = function () { listening = false; mic.classList.remove('is-listening'); mic.setAttribute('aria-pressed', 'false'); };
-    recog.onerror = function () { say('No alcancé a escucharte. Inténtalo de nuevo o escríbeme.'); };
-    recog.onresult = function (ev) { var t = ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript; if (t) handle(t); };
-    try { recog.start(); } catch (_) {}
-  }
-
-  // Manos libres: escucha en segundo plano SOLO mientras lo actives (indicador visible en el orbe). Solo actúa si la frase empieza con «Mila»;
-  // lo demás se descarta sin guardarse. Confirmar citas, cobros o notas sigue siendo con un toque.
-  function startWake() {
-    if (!wake || !SR || speaking || wakeRecog || Date.now() < pauseUntil) return;
-    var r = new SR(); r.lang = 'es-MX'; r.continuous = true; r.interimResults = false;
-    r.onresult = function (ev) {
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        if (!ev.results[i].isFinal) continue;
-        var t = ev.results[i][0].transcript, w = Core.stripWake(t);
-        if (w.woke) { awaitingCommand = 0; toggle(true); if (w.rest) handle(w.rest); else { awaitingCommand = Date.now(); say('Dime.'); } }
-        else if (awaitingCommand && Date.now() - awaitingCommand < 8000) { awaitingCommand = 0; handle(w.rest); }
-      }
+    if (listening && recog) { try { recog.stop(); } catch (_) {} return; }
+    try { if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
+    clearTimeout(idleTimer); heard = false;
+    recog = new SR(); recog.lang = 'es-MX'; recog.interimResults = true; recog.maxAlternatives = 1;
+    recog.onstart = function () { listening = true; setState('listening'); setCaption('Te escucho…'); };
+    recog.onend = function () {
+      listening = false;
+      if (!heard && !panel.hidden) { setState('idle'); setCaption('No te escuché. Toca el orbe para intentar de nuevo.'); idleTimer = setTimeout(function () { toggle(false); }, 6000); }
     };
-    r.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setWake(false); say('No tengo permiso para usar el micrófono. Actívalo en el navegador y vuelve a intentarlo.'); } };
-    r.onend = function () { wakeRecog = null; if (wake && !speaking && Date.now() >= pauseUntil) setTimeout(startWake, 400); };
-    wakeRecog = r; try { r.start(); } catch (_) { wakeRecog = null; }
+    recog.onerror = function () { /* onend resuelve el mensaje */ };
+    recog.onresult = function (ev) {
+      var r = ev.results[ev.results.length - 1], t = r && r[0] && r[0].transcript;
+      if (!t) return;
+      if (!r.isFinal) { setCaption(t); return; }   // lo que va entendiendo, en vivo
+      heard = true; handle(t);
+    };
+    try { recog.start(); } catch (_) { listening = false; }
   }
-  function setWake(on) {
-    wake = !!on; pref('wake', wake);
-    root.classList.toggle('is-wake', wake);
-    var b = root.querySelector('.mila-wake'); if (b) b.setAttribute('aria-pressed', String(wake));
-    if (wake) startWake(); else if (wakeRecog) { var r = wakeRecog; wakeRecog = null; try { r.stop(); } catch (_) {} }
-  }
+  function stopListening() { if (recog) { var r = recog; recog = null; try { r.onend = null; r.stop(); } catch (_) {} } listening = false; }
+
   function setVoice(on) {
     voiceOut = !!on; pref('voice', voiceOut);
     var b = root.querySelector('.mila-voice'); if (b) b.setAttribute('aria-pressed', String(voiceOut));
     if (!voiceOut && TTS) { try { window.speechSynthesis.cancel(); } catch (_) {} }
   }
 
-  function toggle(force) {
+  function toggle(force, quiet) {
     follow();
     var open = typeof force === 'boolean' ? force : panel.hidden;
     panel.hidden = !open; root.classList.toggle('is-open', open);
     document.getElementById('mila-orb').setAttribute('aria-expanded', String(open));
+    clearTimeout(idleTimer);
     if (open) {
-      if (!log.children.length) greet();
-      setTimeout(function () { input.focus(); }, 30);
+      log.textContent = ''; setCaption(''); setState('idle');
+      root.querySelector('.mila-form').hidden = !!SR;
+      if (quiet) return;
+      if (SR) startVoice();
+      else { setCaption('Escribe lo que necesitas'); showTips(); setTimeout(function () { input.focus(); }, 30); }
+    } else {
+      stopListening(); confirming = false; booking = null; pending = null;
+      try { if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
     }
   }
-  function greet() {
+  // Sin reconocimiento de voz en este dispositivo: se ofrece escribir, con atajos.
+  function showTips() {
     var cur = currentPatient();
-    say(cur ? 'Hola, estás en el expediente de ' + Core.fullName(cur) + '. ¿Qué abro?' : 'Hola, soy MILA. Dime qué necesitas abrir, por ejemplo «diagnóstico de Ana».');
-    var tips = cur ? ['Diagnóstico', 'Plan de tratamiento', 'Cotización', 'Cobros', 'Nota de evolución'] : ['Agenda', 'Nueva cita', 'Pacientes'];
+    var tips = cur ? ['Diagnóstico', 'Plan de tratamiento', 'Cotización', 'Cobros'] : ['Agenda', 'Nueva cita', 'Pacientes'];
     choices(tips.map(function (t) { return { label: t }; }), function (it) { handle(it.label); });
   }
 
+  function phone() { return !!(window.matchMedia && window.matchMedia('(max-width:720px)').matches); }
+
   function build() {
-    root = document.createElement('div'); root.id = 'smyl-mila-dock'; root.className = 'mila-dock';
-    root.innerHTML = '<button type="button" id="mila-orb" class="mila-orb" aria-label="Hablar con MILA" aria-expanded="false" title="MILA (Alt+M)"><span class="mila-orb-core"></span></button>' +
-      '<section class="mila-panel" hidden role="dialog" aria-label="MILA"><header class="mila-head"><strong>MILA</strong><span>Asistente de la clínica</span><button type="button" class="mila-tool mila-voice" aria-label="Que MILA responda en voz alta" aria-pressed="false" title="Respuestas en voz alta">🔊</button><button type="button" class="mila-tool mila-wake" aria-label="Escuchar «Mila» sin tocar" aria-pressed="false" title="Escuchar «Mila» sin tocar">👂</button><button type="button" class="mila-close" aria-label="Cerrar">×</button></header>' +
+    root = document.createElement('div'); root.id = 'smyl-mila-dock'; root.className = 'mila-dock st-idle';
+    root.innerHTML = '<button type="button" id="mila-orb" class="mila-orb" aria-label="Hablar con MILA" aria-expanded="false"><span class="mila-orb-core"></span></button>' +
+      '<section class="mila-sheet mila-panel" hidden role="dialog" aria-label="MILA">' +
+      '<div class="mila-tools"><button type="button" class="mila-tool mila-type" aria-label="Escribir en lugar de hablar" title="Escribir">⌨</button><button type="button" class="mila-tool mila-voice" aria-label="Respuestas en voz alta" aria-pressed="true" title="Respuestas en voz alta">🔊</button><button type="button" class="mila-tool mila-close" aria-label="Cerrar">×</button></div>' +
+      '<p class="mila-caption" aria-live="polite"></p>' +
       '<div class="mila-log" aria-live="polite"></div>' +
-      '<form class="mila-form"><input type="text" class="mila-input" placeholder="Escribe o habla: «abre diagnóstico»" autocomplete="off" aria-label="Pídele algo a MILA"><button type="button" class="mila-mic" aria-label="Hablar" aria-pressed="false">🎙</button><button type="submit" class="mila-send">Enviar</button></form></section>';
+      '<button type="button" class="mila-big-orb" aria-label="Toca para hablar"><span></span></button>' +
+      '<form class="mila-form" hidden><input type="text" class="mila-input" placeholder="Escribe: «abre diagnóstico»" autocomplete="off" aria-label="Pídele algo a MILA"><button type="submit" class="mila-send">Enviar</button></form></section>';
     document.body.appendChild(root);
-    panel = root.querySelector('.mila-panel'); log = root.querySelector('.mila-log'); input = root.querySelector('.mila-input'); mic = root.querySelector('.mila-mic');
-    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) mic.hidden = true;
+    panel = root.querySelector('.mila-panel'); log = root.querySelector('.mila-log'); input = root.querySelector('.mila-input'); caption = root.querySelector('.mila-caption');
+    mic = root.querySelector('.mila-big-orb');
     root.querySelector('#mila-orb').onclick = function () { toggle(); };
     root.querySelector('.mila-close').onclick = function () { toggle(false); };
-    var vb = root.querySelector('.mila-voice'), wb = root.querySelector('.mila-wake');
+    mic.onclick = function () { if (SR) startVoice(); };
+    var vb = root.querySelector('.mila-voice'), tb = root.querySelector('.mila-type'), form = root.querySelector('.mila-form');
     if (!TTS) vb.hidden = true;
-    if (!SR) wb.hidden = true;
-    vb.onclick = function () { setVoice(!voiceOut); };
-    wb.onclick = function () {
-      if (wake) return setWake(false);
-      // El reconocimiento de voz lo hace el servicio del navegador: se avisa antes de encender la escucha continua.
-      if (window.confirm('Con esto MILA escucha en segundo plano mientras esté activo, y tu navegador envía el audio a su servicio de reconocimiento de voz. Solo actúa si dices «Mila…». ¿Activar?')) setWake(true);
-    };
-    if (pref('voice')) setVoice(true);
-    if (pref('wake') && SR) { setWake(true); }
-    mic.onclick = startVoice;
+    if (!SR) tb.hidden = true;
+    vb.onclick = function () { setVoice(!voiceOut); vb.textContent = voiceOut ? '🔊' : '🔇'; };
+    tb.onclick = function () { stopListening(); clearTimeout(idleTimer); form.hidden = !form.hidden; if (!form.hidden) input.focus(); };
+    // Respuestas en voz alta: activas por defecto en el celular; se recuerda si las silencias.
+    var saved = true; try { saved = localStorage.getItem('smyl_mila_voice') !== '0'; } catch (_) {}
+    setVoice(saved); vb.textContent = saved ? '🔊' : '🔇';
     function submit() { var v = input.value; input.value = ''; handle(v); }
-    root.querySelector('.mila-form').onsubmit = function (e) { e.preventDefault(); };
-    root.querySelector('.mila-send').onclick = function (e) { e.preventDefault(); submit(); };
+    form.onsubmit = function (e) { e.preventDefault(); submit(); };
     // Enter se atiende aquí y no se deja subir: algunas pantallas del expediente capturan Enter y bloquearían el envío.
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); submit(); } });
-    document.addEventListener('keydown', function (e) {
-      if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); }
-      else if (e.key === 'Escape' && !panel.hidden) toggle(false);
-    });
+    panel.addEventListener('pointerdown', function () { clearTimeout(idleTimer); if (!expecting() && !confirming && !listening) idleTimer = setTimeout(function () { toggle(false); }, 12000); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
   }
 
   function start() {
@@ -464,13 +465,17 @@
     };
     new MutationObserver(follow).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['open'] });
     // Antes de iniciar sesión (pantalla de acceso visible) el orbe no se muestra.
+    // MILA es solo para el celular: en pantallas grandes no se muestra.
     var gate = document.getElementById('auth-gate-overlay');
-    if (gate) {
-      var sync = function () { root.hidden = getComputedStyle(gate).display !== "none"; };
-      new MutationObserver(sync).observe(gate, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
-      sync();
-    }
+    var sync = function () {
+      var show = phone() && !(gate && getComputedStyle(gate).display !== 'none');
+      root.hidden = !show;
+      if (!show && !panel.hidden) toggle(false);
+    };
+    if (gate) new MutationObserver(sync).observe(gate, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    if (window.matchMedia) { var mq = window.matchMedia('(max-width:720px)'); if (mq.addEventListener) mq.addEventListener('change', sync); else if (mq.addListener) mq.addListener(sync); }
+    sync();
   }
-  window.SmylMilaDock = Object.freeze({ open: function () { toggle(true); }, ask: function (t) { toggle(true); handle(t); } });
+  window.SmylMilaDock = Object.freeze({ open: function () { toggle(true); }, ask: function (t) { toggle(true, true); handle(t); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

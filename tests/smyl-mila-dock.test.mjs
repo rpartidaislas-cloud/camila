@@ -71,10 +71,20 @@ test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay ho
   assert.equal(C.matchPatients(L, 'zoila').length, 0);
 });
 
+test('MILA es solo para el celular y se maneja por voz, sin chat', () => {
+  const css = read('smyl-mila-dock.css'), dock = read('smyl-mila-dock.js');
+  assert.match(css, /@media \(min-width:721px\)\{\.mila-dock\{display:none\}\}/);
+  assert.match(dock, /function phone\(\)/);
+  assert.match(dock, /root\.hidden = !show/);
+  assert.match(dock, /recog\.interimResults = true/, 'muestra en vivo lo que va entendiendo');
+  assert.ok(!/mila-msg-user|Alt\+M/.test(dock + css), 'sin burbujas de chat ni atajo de teclado');
+  assert.ok(!/setWake|startWake/.test(dock), 'la escucha continua «Mila…» ya no existe');
+});
+
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=7', 'smyl-mila-dock.js?v=7', 'smyl-mila-dock.css?v=4']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=7', 'smyl-mila-dock.js?v=8', 'smyl-mila-dock.css?v=5']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');
