@@ -35,6 +35,14 @@ test('cita por voz: elige con opciones reales y pregunta lo que falta', () => {
   assert.equal(C.pickAppointment({ ...opt, branches: [{ id: 'b1', name: 'A' }, { id: 'b2', name: 'B' }] }, { serviceId: 's1' }).missing, 'branch');
 });
 
+test('palabra de activación: solo «Mila» al inicio de la frase', () => {
+  assert.deepEqual(C.stripWake('Mila, abre diagnóstico'), { woke: true, rest: 'abre diagnóstico' });
+  assert.deepEqual(C.stripWake('oye mila abreme la agenda'), { woke: true, rest: 'abreme la agenda' });
+  assert.deepEqual(C.stripWake('Mila'), { woke: true, rest: '' });
+  assert.equal(C.stripWake('milagros lopez').woke, false);
+  assert.equal(C.stripWake('abre el plan de Mila').woke, false);
+});
+
 test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay homónimos', () => {
   const L = [{ nombre: 'Ana', apellido: 'López' }, { nombre: 'Ana', apellido: 'Lara' }, { nombre: 'Luis', apellido: 'Ortega' }];
   assert.equal(C.matchPatients(L, 'ana').length, 2);
@@ -46,7 +54,7 @@ test('buscar paciente: todas las palabras, sin acentos, y pregunta cuando hay ho
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=4', 'smyl-mila-dock.js?v=4', 'smyl-mila-dock.css?v=3']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=5', 'smyl-mila-dock.js?v=5', 'smyl-mila-dock.css?v=4']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');

@@ -28,10 +28,33 @@
     });
   }
 
+  // Preferencias por persona en este navegador (nunca bloquean nada si el almacenamiento no está disponible).
+  function pref(key, value) {
+    try { if (value === undefined) return localStorage.getItem('smyl_mila_' + key) === '1'; localStorage.setItem('smyl_mila_' + key, value ? '1' : '0'); } catch (_) {}
+    return value === undefined ? false : value;
+  }
+  var voiceOut = false, wake = false, wakeRecog = null, awaitingCommand = 0, speaking = false;
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+
+  function speak(text) {
+    if (!voiceOut || !TTS || !text || /…$/.test(text)) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new window.SpeechSynthesisUtterance(String(text).slice(0, 400)); u.lang = 'es-MX';
+      // Mientras habla, la escucha se pausa para no oírse a sí misma.
+      u.onstart = function () { speaking = true; if (wakeRecog) { try { wakeRecog.stop(); } catch (_) {} } };
+      u.onend = u.onerror = function () { speaking = false; if (wake) setTimeout(startWake, 300); };
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
   function say(text, who) {
     var row = document.createElement('div'); row.className = 'mila-msg mila-msg-' + (who || 'mila'); row.textContent = text;
-    log.appendChild(row); log.scrollTop = log.scrollHeight; return row;
+    log.appendChild(row); log.scrollTop = log.scrollHeight;
+    if (who !== 'user') speak(text);
+    return row;
   }
+  function setMsg(row, text) { row.textContent = text; speak(text); }
   function choices(items, onPick) {
     var box = document.createElement('div'); box.className = 'mila-choices';
     items.forEach(function (it) {
@@ -106,8 +129,8 @@
     var a = Core.actionById(actionId), thinking = say('Un momento…');
     try {
       var msg = a.needsPatient ? await RUN[actionId](p) : await GO[actionId]();
-      thinking.textContent = msg;
-    } catch (e) { thinking.textContent = 'No pude completarlo. Inténtalo desde el menú.'; }
+      setMsg(thinking, msg);
+    } catch (e) { setMsg(thinking, 'No pude completarlo. Inténtalo desde el menú.'); }
     pending = null;
     if (a.needsPatient && p) {
       last = { p: p, at: Date.now() };
@@ -152,7 +175,7 @@
       if (d && Core.actionById(d.action)) { booking = null; return route(d.action, String(d.patient_query || '')); }
       say((d && d.reply) || 'No estoy segura de qué abrir. Prueba con: «abre diagnóstico», «cotización de Ana», «saldo de Luis», «dictar nota», «agenda» o «nueva cita».');
     } catch (_) {
-      thinking.textContent = 'No pude interpretar eso ahora. Prueba con: «abre diagnóstico», «cotización de Ana», «agenda» o «nueva cita», o usa los botones.';
+      setMsg(thinking, 'No pude interpretar eso ahora. Prueba con: «abre diagnóstico», «cotización de Ana», «agenda» o «nueva cita», o usa los botones.');
     }
   }
 
@@ -212,7 +235,7 @@
   }
   function showConfirmation(prep) {
     var card = document.createElement('div'); card.className = 'mila-confirm';
-    var t = document.createElement('p'); t.textContent = prep.summary + ' ¿La confirmo?'; card.appendChild(t);
+    var t = document.createElement('p'); t.textContent = prep.summary + ' ¿La confirmo?'; card.appendChild(t); speak(t.textContent);
     var ok = document.createElement('button'), no = document.createElement('button');
     ok.type = no.type = 'button'; ok.className = 'mila-chip mila-chip-ok'; no.className = 'mila-chip'; ok.textContent = 'Confirmar cita'; no.textContent = 'Cancelar';
     ok.onclick = async function () {
@@ -270,6 +293,35 @@
     try { recog.start(); } catch (_) {}
   }
 
+  // Manos libres: escucha en segundo plano SOLO mientras lo actives (indicador visible en el orbe). Solo actúa si la frase empieza con «Mila»;
+  // lo demás se descarta sin guardarse. Confirmar citas, cobros o notas sigue siendo con un toque.
+  function startWake() {
+    if (!wake || !SR || speaking || wakeRecog) return;
+    var r = new SR(); r.lang = 'es-MX'; r.continuous = true; r.interimResults = false;
+    r.onresult = function (ev) {
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        if (!ev.results[i].isFinal) continue;
+        var t = ev.results[i][0].transcript, w = Core.stripWake(t);
+        if (w.woke) { awaitingCommand = 0; toggle(true); if (w.rest) handle(w.rest); else { awaitingCommand = Date.now(); say('Dime.'); } }
+        else if (awaitingCommand && Date.now() - awaitingCommand < 8000) { awaitingCommand = 0; handle(w.rest); }
+      }
+    };
+    r.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setWake(false); say('No tengo permiso para usar el micrófono. Actívalo en el navegador y vuelve a intentarlo.'); } };
+    r.onend = function () { wakeRecog = null; if (wake && !speaking) setTimeout(startWake, 400); };
+    wakeRecog = r; try { r.start(); } catch (_) { wakeRecog = null; }
+  }
+  function setWake(on) {
+    wake = !!on; pref('wake', wake);
+    root.classList.toggle('is-wake', wake);
+    var b = root.querySelector('.mila-wake'); if (b) b.setAttribute('aria-pressed', String(wake));
+    if (wake) startWake(); else if (wakeRecog) { var r = wakeRecog; wakeRecog = null; try { r.stop(); } catch (_) {} }
+  }
+  function setVoice(on) {
+    voiceOut = !!on; pref('voice', voiceOut);
+    var b = root.querySelector('.mila-voice'); if (b) b.setAttribute('aria-pressed', String(voiceOut));
+    if (!voiceOut && TTS) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+  }
+
   function toggle(force) {
     var open = typeof force === 'boolean' ? force : panel.hidden;
     panel.hidden = !open; root.classList.toggle('is-open', open);
@@ -289,7 +341,7 @@
   function build() {
     root = document.createElement('div'); root.id = 'smyl-mila-dock'; root.className = 'mila-dock';
     root.innerHTML = '<button type="button" id="mila-orb" class="mila-orb" aria-label="Hablar con MILA" aria-expanded="false" title="MILA (Alt+M)"><span class="mila-orb-core"></span></button>' +
-      '<section class="mila-panel" hidden role="dialog" aria-label="MILA"><header class="mila-head"><strong>MILA</strong><span>Asistente de la clínica</span><button type="button" class="mila-close" aria-label="Cerrar">×</button></header>' +
+      '<section class="mila-panel" hidden role="dialog" aria-label="MILA"><header class="mila-head"><strong>MILA</strong><span>Asistente de la clínica</span><button type="button" class="mila-tool mila-voice" aria-label="Que MILA responda en voz alta" aria-pressed="false" title="Respuestas en voz alta">🔊</button><button type="button" class="mila-tool mila-wake" aria-label="Escuchar «Mila» sin tocar" aria-pressed="false" title="Escuchar «Mila» sin tocar">👂</button><button type="button" class="mila-close" aria-label="Cerrar">×</button></header>' +
       '<div class="mila-log" aria-live="polite"></div>' +
       '<form class="mila-form"><input type="text" class="mila-input" placeholder="Escribe o habla: «abre diagnóstico»" autocomplete="off" aria-label="Pídele algo a MILA"><button type="button" class="mila-mic" aria-label="Hablar" aria-pressed="false">🎙</button><button type="submit" class="mila-send">Enviar</button></form></section>';
     document.body.appendChild(root);
@@ -297,6 +349,17 @@
     if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) mic.hidden = true;
     root.querySelector('#mila-orb').onclick = function () { toggle(); };
     root.querySelector('.mila-close').onclick = function () { toggle(false); };
+    var vb = root.querySelector('.mila-voice'), wb = root.querySelector('.mila-wake');
+    if (!TTS) vb.hidden = true;
+    if (!SR) wb.hidden = true;
+    vb.onclick = function () { setVoice(!voiceOut); };
+    wb.onclick = function () {
+      if (wake) return setWake(false);
+      // El reconocimiento de voz lo hace el servicio del navegador: se avisa antes de encender la escucha continua.
+      if (window.confirm('Con esto MILA escucha en segundo plano mientras esté activo, y tu navegador envía el audio a su servicio de reconocimiento de voz. Solo actúa si dices «Mila…». ¿Activar?')) setWake(true);
+    };
+    if (pref('voice')) setVoice(true);
+    if (pref('wake') && SR) { setWake(true); }
     mic.onclick = startVoice;
     function submit() { var v = input.value; input.value = ''; handle(v); }
     root.querySelector('.mila-form').onsubmit = function (e) { e.preventDefault(); };
