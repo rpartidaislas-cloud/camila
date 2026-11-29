@@ -153,7 +153,7 @@
    hasReview:!!review,pending:items.filter(i=>i.state==='pending').length,confirmed:items.filter(i=>i.state==='confirmed').length,
    rejected:items.filter(i=>i.state==='rejected').length,workflowTotal:stages.length,
    workflowCompleted:stages.filter(s=>s.state==='completed').length,
-   workflowPending:stages.filter(s=>s.state!=='completed').length,studies:studies.length,archivedStudies:ctx.archivedStudies?.size||0,rxLoaded:ctx.rxLoaded===true,
+   workflowPending:stages.filter(s=>s.state!=='completed').length,studies:studies.length,archivedStudies:ctx.archivedStudies?.size||0,rxLoaded:ctx.rxLoaded===true,loadState:ctx.loadState||'',
    rxReviews:rxRows.length,rxPending:rxItems.filter(i=>i.state==='pending').length,rxResolved,rxUnresolved,rxReviewComplete:studyItems.length===0||rxUnresolved===0,canReviewStudies:ctx.canWrite&&ctx.canApprove,canManageStudies:ctx.canWrite&&ctx.archiveAvailable!==false,
    studyItems,
    rxConfirmed:rxItems.filter(i=>i.state==='confirmed').length,rxRejected:rxItems.filter(i=>i.state==='rejected').length,
@@ -180,7 +180,8 @@
      pending:photos.filter(i=>i.state==='pending').length+radiographs.filter(i=>i.state==='pending').length
     };
    }
-   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,teeth};
+   const perioExam=ctx.savedDoc.periodontogram||null,perioVisit=perioExam?(ctx.periodontalContext?.getState?.().history||[]).find(visit=>visit.id===perioExam.id):null,periodontal=perioExam?{date:perioExam.date,status:perioExam.status,teeth:Object.keys(perioExam.teeth||{}).length,sites:Object.values(perioExam.teeth||{}).reduce((sum,sites)=>sum+Object.keys(sites||{}).length,0),clinician:perioVisit?.clinician||''}:null;
+   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
     },findingsForTooth(tenant,patient,tooth){
      const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.teeth.includes(id))return null;
      return {tooth:id,ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,findings:findingSnapshot(ctx,id),evidenceSources:(ctx.evidenceSources||[]).filter(source=>source.tooth===id).map(source=>structuredClone(source)),legacy:structuredClone(ctx.doc.teeth[id]||null)};

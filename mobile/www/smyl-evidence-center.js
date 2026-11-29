@@ -201,6 +201,18 @@
     return node;
   }
 
+  // Estado de carga de las fuentes: distingue «sin evidencia» de «no se pudo cargar».
+  function cleanSourceState(value) {
+    const failed = Array.isArray(value?.failed) ? value.failed.filter(label => typeof label === 'string' && label).slice(0, 6) : [];
+    return { loading: value?.loading === true, failed };
+  }
+
+  // Fecha civil de la clínica (no UTC): evita sugerir el día siguiente por la noche.
+  function clinicToday(timeZone) {
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: timeZone || 'America/Mexico_City' }); }
+    catch { const now = new Date(); return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); }
+  }
+
   function button(label, className, action) {
     const node = element('button', className, label);
     node.type = 'button';
@@ -342,6 +354,7 @@
       this.root = root;
       this.options = options || {};
       this.items = cleanItems(this.options.items);
+      this.sourceState = cleanSourceState(this.options.sourceState);
       this.clinicalCategories = Array.isArray(this.options.categories) ? this.options.categories : [];
       this.suggestedCategories = Array.isArray(this.options.suggestions) ? this.options.suggestions : [];
       this.filter = 'all';
@@ -590,7 +603,27 @@
 
     renderList() {
       this.list.replaceChildren();
-      const visible = this.visibleItems();
+      const visible = this.visibleItems(), source = this.sourceState;
+      const retry = () => this.options.onRetry?.();
+      if (source.failed.length && this.items.length) {
+        const notice = element('section', 'sec-source-notice');
+        notice.setAttribute('role', 'status');
+        notice.append(element('p', '', `No se pudo cargar: ${source.failed.join(', ')}. Lo que ves puede estar incompleto; no se borró ningún archivo.`));
+        if (this.options.onRetry) notice.append(button('Reintentar', 'sec-secondary', retry));
+        this.list.append(notice);
+      }
+      if (!this.items.length && (source.failed.length || source.loading)) {
+        const empty = element('section', 'sec-empty');
+        empty.dataset.state = source.failed.length ? 'error' : 'loading';
+        if (source.failed.length) {
+          empty.append(icon('document'), element('h3', '', 'No pudimos cargar la evidencia'), element('p', '', `Falló: ${source.failed.join(', ')}. Revisa la conexión e inténtalo de nuevo; no se borró ningún archivo.`));
+          if (this.options.onRetry) empty.append(button('Reintentar', 'sec-primary sec-empty-primary', retry));
+        } else {
+          empty.append(icon('document'), element('h3', '', 'Cargando evidencia clínica'), element('p', '', 'Estamos consultando fotografías, radiografías y documentos del paciente.'));
+        }
+        this.list.append(empty);
+        return;
+      }
       if (!visible.length) {
         const empty = element('section', 'sec-empty');
         const selectedCategory = this.clinicalCategories.find(category => category.id === this.filter);
@@ -980,7 +1013,7 @@
       // 3 · Fecha, categoría y datos opcionales
       const details = element('section', 'sec-quick-details');
       const dateField = element('label', 'sec-field');
-      const dateInput = Object.assign(element('input'), { type: 'date', name: 'date', required: !isRadiograph, value: this.draft.date || (isRadiograph ? '' : new Date().toISOString().slice(0, 10)) });
+      const dateInput = Object.assign(element('input'), { type: 'date', name: 'date', required: !isRadiograph, value: this.draft.date || (isRadiograph ? '' : clinicToday(this.options.getTimeZone?.())) });
       dateInput.addEventListener('change', () => { this.draft.date = dateInput.value; });
       dateField.append(element('span', '', isRadiograph ? 'Fecha del estudio · opcional' : 'Fecha'), dateInput);
       details.append(dateField);
@@ -1122,9 +1155,15 @@
       }
     }
 
-    setItems(items) {
+    setItems(items, sourceState) {
       this.items = cleanItems(items);
+      if (sourceState !== undefined) this.sourceState = cleanSourceState(sourceState);
       this.render();
+    }
+
+    setSourceState(sourceState) {
+      this.sourceState = cleanSourceState(sourceState);
+      this.renderList();
     }
 
     setCategories(categories, suggestions) {
