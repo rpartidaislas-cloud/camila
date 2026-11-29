@@ -6,6 +6,7 @@ import test from 'node:test';
 const T = createRequire(import.meta.url)('../smyl-plan-templates.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const sql = read('supabase/migrations/20261204100000_smyl_plan_templates.sql');
+const lifecycle = read('supabase/migrations/20261206100000_smyl_plan_template_lifecycle.sql');
 const svc = (id, o = {}) => ({ id, name: id, active: true, pricing_mode: 'fixed', reference_price: 1000, ...o });
 
 test('un plan de la clínica apunta a servicios concretos y calcula su total con el catálogo vigente', () => {
@@ -26,6 +27,13 @@ test('guardar como plan tipo conserva solo los servicios del catálogo, en orden
   assert.deepEqual(steps, [{ service_id: 's1', teeth: ['16'] }, { service_id: 's2', teeth: [] }]);
 });
 
+test('una plantilla expone revisión, archivo reversible y fecha de actualización', () => {
+  const tpl = T.fromRow({ id: 'r1', name: 'Mío', description: '', can_edit: true, mine: true, revision: 4, archived_at: '2026-12-01T10:00:00Z', updated_at: '2026-11-30T10:00:00Z', steps: [] });
+  assert.equal(tpl.revision, 4);
+  assert.equal(tpl.archived, true);
+  assert.equal(tpl.updatedAt, '2026-11-30T10:00:00Z');
+});
+
 test('la tabla de planes no se abre a clientes y los permisos los decide la base de datos', () => {
   assert.match(sql, /alter table public\.smyl_plan_templates enable row level security;/);
   assert.match(sql, /revoke all on public\.smyl_plan_templates from public, anon, authenticated;/);
@@ -42,17 +50,27 @@ test('la tabla de planes no se abre a clientes y los permisos los decide la base
   assert.match(sql, /Ese plan no existe en tu clínica/, 'no se puede pisar el plan de otra clínica con un id ajeno');
   assert.match(sql, /grant execute on function public\.smyl_plan_template_save\(uuid, text, text, jsonb\) to authenticated;/);
   assert.match(sql, /create unique index if not exists smyl_plan_templates_name_idx/);
+  assert.match(lifecycle, /add column if not exists revision integer not null default 1/);
+  assert.match(lifecycle, /add column if not exists archived_at timestamptz/);
+  assert.match(lifecycle, /p_expected_revision integer default null/);
+  assert.match(lifecycle, /v_row\.revision <> p_expected_revision/);
+  assert.match(lifecycle, /create or replace function public\.smyl_plan_template_archive/);
+  assert.match(lifecycle, /perform public\.smyl_plan_template_archive\(p_id, true\)/, 'los clientes anteriores también archivan en lugar de borrar');
+  assert.doesNotMatch(lifecycle, /delete from public\.smyl_plan_templates/);
 });
 
-test('la pantalla se llama Servicios y planes, tiene dos pestañas y conecta con el plan del paciente', () => {
+test('la pantalla se llama Servicios y plantillas, separa la biblioteca y conecta con el plan del paciente', () => {
   const catalog = read('smyl-service-catalog.js');
-  assert.match(catalog, /<h1>Servicios y planes<\/h1>/);
+  assert.match(catalog, /<h1>Servicios y plantillas<\/h1>/);
   assert.match(catalog, /data-catalog-tab="services"[\s\S]*data-catalog-tab="plans"/);
   assert.match(catalog, /window\.SmylPlanCatalog\.mount\(/);
   assert.doesNotMatch(read('smyl-navigation.js'), /'Servicios y tarifas'/);
-  assert.match(read('smyl-navigation.js'), /\['Servicios y planes', 'precios', 'pricing'\]/);
+  assert.match(read('smyl-navigation.js'), /\['Servicios y plantillas', 'precios', 'pricing'\]/);
   const ui = read('smyl-plan-catalog.js');
-  for (const rpc of ['smyl_plan_templates_list', 'smyl_plan_template_save', 'smyl_plan_template_delete']) assert.match(ui, new RegExp(rpc));
+  for (const rpc of ['smyl_plan_templates_list', 'smyl_plan_template_save', 'smyl_plan_template_archive']) assert.match(ui, new RegExp(rpc));
+  assert.match(ui, /Personalizar/);
+  assert.match(ui, /Editar/);
+  assert.match(ui, /p_expected_revision/);
   assert.doesNotMatch(ui, /innerHTML/, 'sin innerHTML: nombres y descripciones se pintan como texto');
   const clinic = read('smyl-clinic.js');
   assert.match(clinic, /function saveAsTemplate\(\)/);
@@ -62,6 +80,6 @@ test('la pantalla se llama Servicios y planes, tiene dos pestañas y conecta con
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
   const app = read('app.html');
-  assert.match(app, /smyl-plan-templates\.js\?v=3[\s\S]{0,80}smyl-plan-catalog\.js\?v=1[\s\S]{0,200}smyl-clinic\.js\?v=38/, 'orden de carga');
-  assert.match(read('sw.js'), /smyl-plan-catalog\.js\?v=1/);
+  assert.match(app, /smyl-plan-templates\.js\?v=4[\s\S]{0,80}smyl-plan-catalog\.js\?v=2[\s\S]{0,200}smyl-clinic\.js\?v=38/, 'orden de carga');
+  assert.match(read('sw.js'), /smyl-plan-catalog\.js\?v=2/);
 });

@@ -13468,7 +13468,6 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - `smyl-mila-dock.js` / `smyl-mila-core.js` v6: «abre diagnóstico» ahora responde con el estado («Contexto: por confirmar · Revisión profesional: odontograma pendiente · conclusión: sin escribir») y botones «Ir a …» y «Dictar conclusión». Nueva acción `impression` («dictar conclusión / impresión»); la escucha «Mila» se pausa 45 s mientras se dicta para no chocar con el reconocimiento del dictado.
 - `mila-intent-core.mjs`: `impression` entra en la lista cerrada. **`supabase functions deploy mila-intent`** (sin esto las reglas locales ya la entienden, solo la IA no la propondría).
 - Correcciones del orbe: si un cajón modal del expediente (Cobros) quedaba abierto al navegar, dejaba **toda la página inerte** y el orbe inutilizable; MILA ahora lo cierra antes de navegar, y solo sigue a un diálogo realmente visible. Sin migraciones.
-
 ## 2026-11-22 — Claude Code — Publicado en producción: cumplimiento fase 2 y recetas
 - Aplicadas y registradas en `schema_migrations`: `20261126100000` a `20261126160000` (retención, firma v2, consentimiento informado, cédula de especialidad, antecedentes/signos vitales, contexto del aviso, perfiles públicos) y, con autorización del dueño, `20261125130000_smyl_prescriptions.sql` (módulo de recetas de la otra sesión, PR #262).
 - El candado de retención (`smyl_patient_last_clinical_activity`, plpgsql) incluye las recetas porque su tabla ya existe.
@@ -13480,3 +13479,11 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - v3: sección 7.1.10, cómo plantear el acceso a Facebook sin ser invasivos (nunca se piden contraseñas ni códigos; guion; tres formas de acompañar; qué no se pide). Verificar con LANA los permisos exactos de su app y la ruta para revocarlos.
 - v2: sección 7.1 con la guía detallada de la conexión con Meta (coexistencia y número exclusivo con el texto que muestra la app, Messenger/Instagram, verificaciones, límites y costos, fallas típicas, seguridad). Lo marcado «verificar» depende de LANA y de la documentación vigente de Meta; el cobro de las plantillas sigue por decidir.
 - Pendiente: un lugar para el pipeline de dentistas prospecto dentro de SMYL (hoy el «Pipeline» es de los pacientes de cada clínica) y validar con LANA los requisitos vigentes de Meta para coexistencia y número exclusivo.
+
+# Plantillas de tratamiento v2 (2026-11-29)
+
+- `Servicios y planes` pasa a `Servicios y plantillas`; la segunda pestaña se llama `Plantillas de tratamiento` para distinguirla del plan individual del paciente y de los planes comerciales de SMYL.
+- Las plantillas propias muestran edición explícita. Los modelos protegidos de la biblioteca SMYL se `Personalizan`: se crea una copia de la clínica y el original nunca se altera.
+- El editor separa información, secuencia y resumen; calcula precio y duración vigentes, advierte servicios sin precio, conserva piezas predeterminadas y confirma antes de descartar cambios.
+- `20261206100000_smyl_plan_template_lifecycle.sql` agrega `revision` y `archived_at`, bloqueo optimista y retiro reversible. Incluso el RPC anterior `smyl_plan_template_delete` archiva para proteger clientes con caché antigua.
+- Las plantillas archivadas no aparecen en el selector del expediente. Los planes y cotizaciones ya creados conservan sus snapshots y no cambian al editar una plantilla.
