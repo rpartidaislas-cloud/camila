@@ -25,6 +25,13 @@ Deno.serve(async (req: Request) => {
   if (!text) return json(400, { error: "Escribe o dicta lo que necesitas." });
   const screen = limpiarTexto(body.screen).slice(0, 40);
   const hasPatient = body.has_patient === true;
+  // Fecha y zona del navegador para entender «mañana a las 10»; borrador previo de la cita (sin datos clínicos).
+  const now = limpiarTexto(body.now).slice(0, 40);
+  const tz = limpiarTexto(body.tz).slice(0, 60);
+  const draft = body.draft && typeof body.draft === "object" ? body.draft as Record<string, unknown> : null;
+  const draftText = draft
+    ? `\nBorrador previo: paciente="${limpiarTexto(draft.patient_query).slice(0, 80)}", cuando="${limpiarTexto(draft.when).slice(0, 20)}", servicio="${limpiarTexto(draft.service_query).slice(0, 60)}".`
+    : "";
 
   try {
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -34,7 +41,7 @@ Deno.serve(async (req: Request) => {
         model: MODEL,
         messages: [
           { role: "system", content: INSTRUCCIONES },
-          { role: "user", content: `Pantalla: ${screen || "desconocida"}. Paciente abierto: ${hasPatient ? "sí" : "no"}.\nFrase: ${text}` },
+          { role: "user", content: `Pantalla: ${screen || "desconocida"}. Paciente abierto: ${hasPatient ? "sí" : "no"}. Ahora: ${now || "desconocido"} (${tz || "zona desconocida"}).${draftText}\nFrase: ${text}` },
         ],
         response_format: { type: "json_schema", json_schema: ESQUEMA },
       }),

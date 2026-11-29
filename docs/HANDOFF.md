@@ -13314,3 +13314,9 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Correcciones del orbe: z-index por encima de los paneles de pantalla completa; se oculta con la pantalla de acceso; Enter se atiende en el propio campo; **cuando un cajón modal (p. ej. Cobros) está abierto, MILA se mueve dentro de él** porque un `<dialog>` modal deja inerte todo lo demás.
 - Pruebas: `tests/mila-intent-core.test.mjs`, `tests/smyl-mila-dock.test.mjs`, humo `tests/qa/mila-dock-smoke.cjs` (con la función simulada). Sin migraciones.
 - Pendiente: unir con `mila-actions` para preparar cita/cotización con confirmación (hoy «nueva cita» solo abre el formulario de la agenda).
+
+## 2026-11-29 · Claude · MILA: cita por voz (**redesplegar `mila-intent`**; `mila-actions` sin cambios)
+
+- `mila-intent` ahora también devuelve `when` (AAAA-MM-DDTHH:MM local, validado) y `service_query` para `appointment`, y acepta `now`, `tz` y un `draft` (lo ya dicho) para completar lo que falta. **Hay que volver a desplegar:** `supabase functions deploy mila-intent`.
+- `smyl-mila-dock.js` v4 / `smyl-mila-core.js` v4: «agenda una cita de limpieza para Ana mañana a las 10» → busca paciente (pregunta si hay varios), pregunta lo que falte (día/hora, servicio, sucursal, profesional) con opciones reales de la clínica (`buscar_opciones_clinica`), prepara la cita (`preparar_cita`) y muestra el resumen con «Confirmar cita» / «Cancelar». Solo al confirmar se llama `confirm_action` (RPC `mila_confirm_action`, con permiso `schedule.manage` y auditoría que ya existían). «Cancelar» a media conversación deja el borrador. «Nueva cita» a secas sigue abriendo el formulario de la agenda.
+- La hora se interpreta en la zona del navegador (no la de la sucursal). Sin migraciones. Pruebas: `smyl-mila-dock` (pickAppointment), `mila-intent-core`, humo `tests/qa/mila-dock-smoke.cjs` con ambas funciones simuladas; sin probar contra OpenAI ni contra `mila_confirm_action` reales.
