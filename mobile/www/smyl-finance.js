@@ -629,21 +629,52 @@
   function cutTag(c){return c===0?'<span class="finance-tag" data-tone="ok">Sin diferencia</span>':c<0?'<span class="finance-tag" data-tone="danger">Faltaron '+money(-c/100)+'</span>':'<span class="finance-tag" data-tone="warn">Sobraron '+money(c/100)+'</span>';}
   // Fila plegable de la columna lateral (la caja de alguien del equipo o un corte anterior): el resumen a la vista y su desglose al abrirla.
   function foldRow(attrs,title,sub,right,body){return '<details class="finance-fold"'+attrs+'><summary><b>'+title+'</b>'+right+'<small>'+sub+'</small></summary><div class="finance-fold-body">'+body+'</div></details>';}
-  function cutRow(s){
+  // Lo que se sabe de un corte, una sola vez: lo usan la fila del historial y el PDF.
+  function cutParts(s){
     var flow=cashFlow(s),expected=cents(s.expected_cash),counted=cents(s.counted_cash),variance=cents(s.variance),notes=cutDetails(s),branch=by(state.branches,s.branch_id),
       others=notes.methods.filter(function(m){return m.label!=='Efectivo'&&(m.expected!=='$0.00'||m.declared!=='$0.00');}),
       // El servidor guarda la diferencia del efectivo. Si el efectivo cuadró pero otra forma de pago no, la fila también lo avisa.
       uneven=others.filter(function(m){return !/^[-−]?\$0\.00$/.test(m.variance);}),
       tag=variance===0&&uneven.length?'<span class="finance-tag" data-tone="warn">Diferencia en '+esc(uneven.map(function(m){return m.label.toLowerCase();}).join(' y '))+'</span>':cutTag(variance),
-      closer=s.closed_by&&s.closed_by!==s.opened_by?' · lo cerró '+esc(actorName(s.closed_by)):'';
-    // El desglose se muestra solo si los movimientos cargados explican el total que guardó el servidor (los movimientos más antiguos no siempre se descargan).
-    var body='<dl class="finance-breakdown">'+ledgerRow(notes.kind||'Turno',0,esc(shiftSpan(s))+closer)+(flow.expected===expected?cashLedger(flow):ledgerRow('Fondo inicial',0,money(flow.opening/100)))
-      +ledgerTotal('Debía haber',expected)+ledgerRow('Se contó',0,money(counted/100))+ledgerRow('Diferencia',0,variance?(variance>0?'+':'−')+money(Math.abs(variance)/100):money(0),variance<0?'neg':'')+'</dl>'
-      +(others.length?'<p class="finance-fold-note"><b>Otras formas de pago.</b> '+others.map(function(m){return esc(m.label)+': debía haber '+esc(m.expected)+' y se reportó '+esc(m.declared)+(uneven.indexOf(m)>=0?' ('+(/^[-−]/.test(m.variance)?'faltaron ':'sobraron ')+esc(m.variance.replace(/^[-−]/,''))+')':'');}).join(' · ')+'</p>':'')
+      closer=s.closed_by&&s.closed_by!==s.opened_by?actorName(s.closed_by):'';
+    return {flow:flow,expected:expected,counted:counted,variance:variance,notes:notes,branch:branch,others:others,uneven:uneven,tag:tag,closer:closer,explained:flow.expected===expected};
+  }
+  // El desglose se muestra solo si los movimientos cargados explican el total que guardó el servidor (los movimientos más antiguos no siempre se descargan).
+  function cutBody(s,c){
+    var notes=c.notes,flow=c.flow;
+    return '<dl class="finance-breakdown">'+ledgerRow(notes.kind||'Turno',0,esc(shiftSpan(s))+(c.closer?' · lo cerró '+esc(c.closer):''))+(c.explained?cashLedger(flow):ledgerRow('Fondo inicial',0,money(flow.opening/100)))
+      +ledgerTotal('Debía haber',c.expected)+ledgerRow('Se contó',0,money(c.counted/100))+ledgerRow('Diferencia',0,c.variance?(c.variance>0?'+':'−')+money(Math.abs(c.variance)/100):money(0),c.variance<0?'neg':'')+'</dl>'
+      +(c.others.length?'<p class="finance-fold-note"><b>Otras formas de pago.</b> '+c.others.map(function(m){return esc(m.label)+': debía haber '+esc(m.expected)+' y se reportó '+esc(m.declared)+(c.uneven.indexOf(m)>=0?' ('+(/^[-−]/.test(m.variance)?'faltaron ':'sobraron ')+esc(m.variance.replace(/^[-−]/,''))+')':'');}).join(' · ')+'</p>':'')
       +(notes.online&&notes.online.count?'<p class="finance-fold-note"><b>Cobros en línea (Openpay).</b> '+plural(notes.online.count,'cobro','cobros')+' por '+money(notes.online.total)+', verificados automáticamente'+(notes.online.truncated?' (lista parcial)':'')+'.</p>':'')
       +(notes.reason?'<p class="finance-fold-note"><b>Motivo.</b> '+esc(notes.reason)+'</p>':'')
       +(notes.notes||notes.raw?'<p class="finance-fold-note"><b>Notas.</b> '+esc(notes.notes||notes.raw)+'</p>':'');
-    return foldRow(' data-cut="'+s.id+'"',esc(dayLabel(s.closed_at))+' · '+esc(actorName(s.opened_by)),(state.branches.length>1&&branch?esc(branch.name)+' · ':'')+'Debía haber '+money(expected/100)+' · Se contó '+money(counted/100),tag,body);
+  }
+  // Historial de cortes: una tabla (fecha, responsable, sucursal, debía haber, se contó, diferencia) y, al abrir una fila, su desglose y el PDF.
+  function cutCols(multi){return '<div class="finance-cuts-cols'+(multi?' has-branch':'')+'" aria-hidden="true"><span>Fecha</span><span>Responsable</span>'+(multi?'<span>Sucursal</span>':'')+'<span>Debía haber</span><span>Se contó</span><span>Resultado</span><span></span></div>';}
+  function cutRow(s){
+    var c=cutParts(s),multi=state.branches.length>1,when=dayLabel(s.closed_at);
+    return '<details class="finance-cutline'+(multi?' has-branch':'')+'" data-cut="'+s.id+'"><summary><span class="cut-cell cut-when" data-label="Fecha"><b>'+esc(when)+'</b><small>'+esc(shiftSpan(s))+'</small></span>'
+      +'<span class="cut-cell cut-who" data-label="Responsable"><b>'+esc(actorName(s.opened_by))+'</b>'+(c.closer?'<small>lo cerró '+esc(c.closer)+'</small>':'')+'</span>'
+      +(multi?'<span class="cut-cell cut-branch" data-label="Sucursal">'+esc(c.branch?c.branch.name:'—')+'</span>':'')
+      +'<span class="cut-cell cut-num" data-label="Debía haber">'+money(c.expected/100)+'</span><span class="cut-cell cut-num" data-label="Se contó">'+money(c.counted/100)+'</span><span class="cut-cell cut-status" data-label="Resultado">'+c.tag+'</span></summary>'
+      +'<div class="finance-fold-body">'+cutBody(s,c)+'<div class="finance-fold-actions"><button type="button" class="btn btn-secondary" data-print-cut="'+s.id+'">Imprimir o guardar en PDF</button></div></div></details>';
+  }
+  // PDF del corte: se arma con lo que ya está en pantalla (sin nombres de pacientes) y se imprime; en el navegador se elige «Guardar como PDF».
+  function printCut(s){
+    var c=cutParts(s),host=document.getElementById('finance-print');if(!host||!s)return;
+    var branch=c.branch&&c.branch.name||'Clínica',flow=c.flow,v=c.variance,row=function(k,val,cls){return '<div class="finance-print-line'+(cls?' '+cls:'')+'"><span>'+k+'</span><strong>'+val+'</strong></div>';};
+    var sign=function(n){return n?(n>0?'+ ':'− ')+money(Math.abs(n)/100):money(0);};
+    var cash=c.explained?row('Fondo inicial',money(flow.opening/100))+row('Cobros en efectivo'+(flow.payments?' · '+flow.payments:''),money(flow.collected/100))+(flow.refunded?row('Reembolsos en efectivo',sign(-flow.refunded)):'')+row('Entradas'+(flow.ins?' · '+flow.ins:''),money(flow.added/100))+row('Salidas'+(flow.outs?' · '+flow.outs:''),money(flow.removed/100)):row('Fondo inicial',money(flow.opening/100));
+    var methods=c.notes.methods.length?'<table class="finance-print-table"><thead><tr><th>Forma de pago</th><th>Debía haber</th><th>Se reportó</th><th>Diferencia</th></tr></thead><tbody>'+c.notes.methods.map(function(m){return '<tr><td>'+esc(m.label)+'</td><td>'+esc(m.expected)+'</td><td>'+esc(m.declared)+'</td><td>'+esc(m.variance)+'</td></tr>';}).join('')+'</tbody></table>':'';
+    host.innerHTML='<header><span>CORTE DE CAJA</span><h1>'+esc(branch)+'</h1><p>'+esc(c.notes.kind||'Corte')+' · cerrado '+date(s.closed_at,true)+'</p></header>'
+      +'<dl><dt>Responsable de la caja</dt><dd>'+esc(actorName(s.opened_by))+'</dd>'+(c.closer?'<dt>Cerró el corte</dt><dd>'+esc(c.closer)+'</dd>':'')+'<dt>Abierta</dt><dd>'+date(s.opened_at,true)+'</dd><dt>Cerrada</dt><dd>'+date(s.closed_at,true)+'</dd></dl>'
+      +'<section class="finance-print-lines"><h2>Efectivo</h2>'+cash+row('Debía haber',money(c.expected/100),'total')+row('Se contó',money(c.counted/100))+row('Diferencia',v?(v>0?'+ ':'− ')+money(Math.abs(v)/100):'Sin diferencia')+'</section>'
+      +(methods?'<section class="finance-print-lines"><h2>Conciliación por forma de pago</h2>'+methods+'</section>':'')
+      +(c.notes.online&&c.notes.online.count?'<p class="finance-print-note"><b>Cobros en línea (Openpay):</b> '+plural(c.notes.online.count,'cobro','cobros')+' por '+money(c.notes.online.total)+', verificados automáticamente.</p>':'')
+      +(c.notes.reason?'<p class="finance-print-note"><b>Motivo de la diferencia:</b> '+esc(c.notes.reason)+'</p>':'')+((c.notes.notes||c.notes.raw)?'<p class="finance-print-note"><b>Notas:</b> '+esc(c.notes.notes||c.notes.raw)+'</p>':'')
+      +'<div class="finance-print-sign"><div><span></span>Responsable de la caja</div><div><span></span>Revisó (administración)</div></div>'
+      +'<footer>Documento interno de control de caja generado desde SMYL el '+date(new Date().toISOString(),true)+'. No incluye datos de pacientes ni sustituye un comprobante fiscal.</footer>';
+    document.body.classList.add('finance-cut-printing');window.print();setTimeout(function(){document.body.classList.remove('finance-cut-printing');},500);
   }
   function teamRow(s){
     var flow=cashFlow(s),branch=by(state.branches,s.branch_id);
@@ -696,14 +727,15 @@
       cuts=state.sessions.filter(function(s){return s.status==='closed'&&(state.canSuperviseCash||s.opened_by===state.actor||s.closed_by===state.actor);}).sort(function(a,b){return (Date.parse(b.closed_at)||0)-(Date.parse(a.closed_at)||0);}),shownCuts=cuts.slice(0,state.shown.cuts);
     var main=mine.length?mine.map(function(s,i){return turnBlock(s,i===0);}).join(''):closedPanel();
     var team=others.length?'<section class="finance-cash-team"><div class="finance-group"><h2>Cajas abiertas del equipo</h2><p>'+plural(others.length,'abierta','abiertas')+'</p></div>'+others.map(teamRow).join('')+'</section>':'';
-    var history='<section class="finance-cash-cuts"><div class="finance-group"><h2>Cortes anteriores</h2>'+(cuts.length?'<p>'+(cuts.length>shownCuts.length?'Últimos '+shownCuts.length:plural(cuts.length,'corte','cortes'))+'</p>':'')+'</div>'
-      +(cuts.length?shownCuts.map(cutRow).join('')+(cuts.length>shownCuts.length?'<div class="finance-more-rows"><button type="button" class="finance-link-action" data-more-cuts>Ver todos los cortes</button></div>':''):'<p class="finance-fold-empty">Aquí aparecerá cada corte: cuánto debía haber, cuánto se contó y la diferencia.</p>')+'</section>';
-    host.innerHTML='<div class="finance-cash-grid"><div class="finance-cash-main">'+main+'</div><aside class="finance-cash-side" aria-label="Otras cajas y cortes anteriores">'+team+history+'</aside></div><p class="finance-list-foot">Todo cobro se registra dentro de una caja abierta. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte.</p>';
+    var multi=state.branches.length>1,history='<section class="finance-cash-cuts"><div class="finance-group"><h2>Cortes anteriores</h2>'+(cuts.length?'<p>'+(cuts.length>shownCuts.length?'Últimos '+shownCuts.length:plural(cuts.length,'corte','cortes'))+'</p>':'')+'</div>'
+      +(cuts.length?cutCols(multi)+shownCuts.map(cutRow).join('')+(cuts.length>shownCuts.length?'<div class="finance-more-rows"><button type="button" class="finance-link-action" data-more-cuts>Ver todos los cortes</button></div>':''):'<p class="finance-fold-empty">Aquí aparecerá cada corte: cuánto debía haber, cuánto se contó y la diferencia.</p>')+'</section>';
+    host.innerHTML='<div class="finance-cash-grid"'+(team?'':' data-solo')+'><div class="finance-cash-main">'+main+'</div>'+(team?'<aside class="finance-cash-side" aria-label="Cajas abiertas del equipo">'+team+'</aside>':'')+'</div>'+history+'<p class="finance-list-foot">Todo cobro se registra dentro de una caja abierta. El efectivo cuenta para el efectivo esperado; tarjetas y transferencias se concilian al hacer el corte.</p>';
     var b=host.querySelector('#finance-open-cash');if(b)b.onclick=openCash;
     host.querySelectorAll('[data-adjust]').forEach(function(button){button.onclick=function(){openAdjustment(by(state.sessions,button.dataset.adjust));};});
     host.querySelectorAll('[data-close-cash]').forEach(function(button){button.onclick=function(){openCloseCash(by(state.sessions,button.dataset.closeCash));};});
     host.querySelectorAll('[data-supervise-cash]').forEach(function(button){button.onclick=function(){openCloseCash(by(state.sessions,button.dataset.superviseCash));};});
     host.querySelectorAll('[data-open-receipt]').forEach(function(button){button.onclick=function(){openReceiptDetails(by(state.receipts,button.dataset.openReceipt));};});
+    host.querySelectorAll('[data-print-cut]').forEach(function(button){button.onclick=function(e){e.preventDefault();printCut(by(state.sessions,button.dataset.printCut));};});
     var moves=host.querySelector('[data-more-moves]');if(moves)moves.onclick=function(){state.shown.moves=Infinity;renderCash();};
     var more=host.querySelector('[data-more-cuts]');if(more)more.onclick=function(){state.shown.cuts=Infinity;renderCash();};
   }
