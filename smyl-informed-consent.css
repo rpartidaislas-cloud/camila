@@ -42,3 +42,16 @@
 /* Grupos de campos compartidos por antecedentes clínicos. */
 .rx-item{border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:10px;padding:10px 12px;margin:0 0 8px}.rx-item legend{font-size:12px;font-weight:700;padding:0 4px}.rx-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rx-wide{grid-column:1/-1}.bg-vitals-h{padding:12px 22px 0;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--texto2,#475569)}
 @media(max-width:560px){.rx-grid{grid-template-columns:1fr}.bg-vitals-h{padding:10px 16px 0}}
+
+/* Comprobación previa, borrador y avisos */
+.ic-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.ic-retry{display:inline;padding:0 2px;font-weight:800;text-decoration:underline}
+.ic-draft-offer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;margin:0 0 14px;padding:12px 14px;border:1px solid #bcd3e6;border-radius:13px;background:#eef6fc}
+.ic-draft-offer strong{display:block;color:#173a5a;font-size:13px}.ic-draft-offer p{margin:2px 0 0;color:#52697f;font-size:12px}
+.ic-draft-offer .btn{min-height:36px;padding:7px 12px;font-size:12px;font-weight:750;border-radius:10px}
+.ic-blocked{max-width:560px;margin:28px auto;padding:30px 26px;text-align:center;border:1px solid #ecd9a8;border-radius:18px;background:#fffaf0}
+.ic-blocked-mark{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 12px;border-radius:16px;background:#fcebc3;color:#8a5a00;font-size:24px;font-weight:900}
+.ic-blocked h3{margin:0 0 8px;color:#3d2c05;font-size:20px;letter-spacing:-.02em}.ic-blocked p{margin:0 auto 12px;max-width:440px;color:#6b5a2c;font-size:13px;line-height:1.5}
+.ic-blocked strong{display:block;color:#4d3908;font-size:12px}.ic-blocked ul{display:inline-block;margin:8px 0 12px;padding:0 0 0 18px;text-align:left;color:#4d3908;font-size:13px}
+.ic-blocked-help{font-size:12px!important}.ic-blocked-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+@media(max-width:620px){.ic-draft-offer{grid-template-columns:1fr 1fr}.ic-draft-offer>div{grid-column:1/-1}.ic-blocked{margin:16px 10px;padding:24px 16px}}

@@ -2,8 +2,7 @@
  *
  * Los colores salen del logo: cian #2cc7ec → azul #3a9dfa → índigo #6366ff → violeta #7750ff (el mismo degradado
  * del botón «Entrar a SMYL»). Esta capa se carga al final de app.html y define los tokens de marca, el degradado de
- * los botones principales, los lavados suaves del fondo y el menú lateral. El resto de colores del sistema ya pasó de
- * verde azulado a azul/índigo en cada hoja; aquí solo viven las decisiones de marca. */
+ * los botones principales y los lavados suaves del fondo. El menú lateral conserva el degradado azul original de la marca. */
 :root {
   --smyl-brand-cyan: #2cc7ec;
   --smyl-brand-blue: #3a9dfa;
@@ -51,6 +50,9 @@ body.smyl-ui-governed.smyl-management-v3 .layout {
     radial-gradient(60rem 36rem at 6% -6%, rgba(44, 199, 236, .10), transparent 62%),
     radial-gradient(52rem 34rem at 100% 104%, rgba(119, 80, 255, .09), transparent 60%),
     var(--smyl-ui-canvas);
+}
+body.smyl-ui-governed.smyl-management-v3:has(#p-dashboard.activa) .layout {
+  background: var(--smyl-ui-canvas);
 }
 
 /* Botones principales: el degradado del logo. */
@@ -137,12 +139,12 @@ body.smyl-ui-governed .btn-primary:disabled { filter: none; box-shadow: none; }
 
   /* Usuario, selector de consultorio y pie */
   body.smyl-ui-governed.smyl-management-v3 .sb-avatar { background: var(--smyl-brand-gradient); color: #fff; }
-  .sb-branch-field { border-color: rgba(190, 205, 255, .20); background: rgba(255, 255, 255, .05); color: #eef2ff; }
-  .sb-branch-field:hover { background: rgba(255, 255, 255, .10); border-color: rgba(190, 205, 255, .34); }
-  .sb-branch-field:focus-within { border-color: #8fb4ff; box-shadow: 0 0 0 2px rgba(120, 160, 255, .30); }
-  .sb-branch label { color: rgba(205, 216, 255, .55); }
-  .sb-branch-icon { color: rgba(196, 210, 255, .8); }
-  .sb-branch-chev { color: rgba(196, 210, 255, .65); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field { border-color: rgba(190, 205, 255, .20); background: rgba(255, 255, 255, .05); color: #eef2ff; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:hover { background: rgba(255, 255, 255, .10); border-color: rgba(190, 205, 255, .34); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:focus-within { border-color: #8fb4ff; box-shadow: 0 0 0 2px rgba(120, 160, 255, .30); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch label { color: rgba(205, 216, 255, .55); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-icon { color: rgba(196, 210, 255, .8); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-chev { color: rgba(196, 210, 255, .65); }
   body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle {
     border-color: rgba(190, 205, 255, .35);
     background: #232c96;

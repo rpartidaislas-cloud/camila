@@ -22,11 +22,12 @@ test('role assignment accepts delegated administrators but not stronger roles', 
   assert.match(migration, /v_legacy_role = 'dueño' or v_role_code = 'propietario'/);
 });
 
-test('the role editor uses grouped toggle pills and supports new roles', () => {
-  assert.match(script, /var PERMISSION_GROUPS =/);
+test('the role editor uses area levels, special permission pills and supports new roles', () => {
+  assert.match(script, /SmylRoleAccess/);
+  assert.match(script, /ca-role-levels/);
   assert.match(script, /clinic-admin-permission-pill/);
   assert.match(script, /id="clinic-admin-add-role"/);
   assert.match(script, /rpc\('smyl_save_role_access'/);
   assert.match(styles, /input:checked\+span/);
-  assert.match(styles, /clinic-admin-permission-group/);
+  assert.match(styles, /\.ca-level\.is-on span/);
 });

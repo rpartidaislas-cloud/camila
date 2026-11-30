@@ -29,14 +29,9 @@
   }
   function route(name) { if(typeof window.ir==='function')window.ir(name); }
 
-  function greeting() {
-    var hour=new Date().getHours();
-    return hour<12?'Buenos días':hour<19?'Buenas tardes':'Buenas noches';
-  }
-
   function refreshHeading(root) {
     root.querySelector('[data-home-date]').textContent=capitalize(fmtDate(new Date()));
-    root.querySelector('[data-home-greeting]').textContent=greeting();
+    root.querySelector('[data-home-month-title]').textContent=capitalize(new Intl.DateTimeFormat('es-MX',{month:'long'}).format(new Date()))+' · Toda la clínica';
   }
 
   function build() {
@@ -47,38 +42,44 @@
     section.innerHTML=`
       <header class="daily-home-bar">
         <div class="daily-home-bar-copy">
-          <h1 data-home-greeting></h1>
-          <p><span data-home-date></span> · <small data-home-updated>Actualizando…</small></p>
+          <h1 data-home-date></h1>
+          <p><small data-home-updated>Actualizando agenda…</small></p>
         </div>
       </header>
       <div class="daily-home-workbench">
-        <section class="daily-home-card daily-home-now-card" aria-labelledby="daily-home-now-title">
-          <header>
-            <div><h2 id="daily-home-now-title">Mi jornada</h2><span class="daily-home-day-count" data-home-day-count></span></div>
-            <div class="daily-home-card-actions">
-              <button type="button" class="daily-home-chip is-toggle" data-home-mine aria-pressed="false" hidden>Solo mis citas</button>
-              <button type="button" data-home-open-agenda>Ver agenda</button>
-            </div>
-          </header>
-          <div class="daily-home-chips" data-home-metrics hidden></div>
-          <div data-home-next></div>
-        </section>
-        <section class="daily-home-card daily-home-priorities" aria-labelledby="daily-home-priorities-title">
-          <header>
-            <h2 id="daily-home-priorities-title" data-home-priority-title>Requiere atención</h2>
-            <span data-home-priority-count hidden></span>
-          </header>
-          <div data-home-priorities></div>
-        </section>
-        <section class="daily-home-card daily-home-chats" aria-labelledby="daily-home-chats-title">
-          <header>
-            <div><h2 id="daily-home-chats-title">Mensajes recientes</h2><span data-home-inbox-line hidden></span></div>
-            <button type="button" data-home-open-inbox>Ver bandeja</button>
-          </header>
-          <div class="daily-home-chat-strip" data-home-chats></div>
-        </section>
+        <div class="daily-home-columns">
+          <div class="daily-home-primary-column">
+            <section class="daily-home-card daily-home-now-card" aria-labelledby="daily-home-now-title">
+              <header>
+                <div><h2 id="daily-home-now-title">Agenda de hoy</h2><span class="daily-home-day-count" data-home-day-count></span></div>
+                <div class="daily-home-card-actions">
+                  <button type="button" class="daily-home-chip is-toggle" data-home-mine aria-pressed="false" hidden>Solo mis citas</button>
+                  <button type="button" data-home-open-agenda>Abrir agenda</button>
+                </div>
+              </header>
+              <div class="daily-home-chips" data-home-metrics hidden></div>
+              <div data-home-next></div>
+            </section>
+            <section class="daily-home-card daily-home-chats" aria-labelledby="daily-home-chats-title">
+              <header>
+                <div><h2 id="daily-home-chats-title">Conversaciones</h2><span data-home-inbox-line hidden></span></div>
+                <button type="button" data-home-open-inbox>Abrir bandeja</button>
+              </header>
+              <div class="daily-home-chat-strip" data-home-chats></div>
+            </section>
+          </div>
+          <div class="daily-home-secondary-column">
+            <section class="daily-home-card daily-home-priorities" aria-labelledby="daily-home-priorities-title">
+              <header>
+                <h2 id="daily-home-priorities-title" data-home-priority-title>Por resolver</h2>
+                <span data-home-priority-count hidden></span>
+              </header>
+              <div data-home-priorities></div>
+            </section>
+          </div>
+        </div>
         <section class="daily-home-month" aria-labelledby="daily-home-month-title">
-          <header><h2 id="daily-home-month-title">Resumen mensual de la clínica</h2><button type="button" data-home-open-reports>Ver reportes <span aria-hidden="true">→</span></button></header>
+          <header><h2 id="daily-home-month-title" data-home-month-title>Mes · Toda la clínica</h2><button type="button" data-home-open-reports>Ver informe <span aria-hidden="true">→</span></button></header>
           <div class="daily-home-metrics daily-home-metrics-month" data-home-month></div>
         </section>
       </div>`;
@@ -101,10 +102,12 @@
     var root=document.getElementById('smyl-daily-home'); if(!root)return;
     var pick=function(sel){return root.querySelector(sel);};
     var read=can('schedule.read'), messages=can('messages.read');
-    var now=pick('.daily-home-now-card'), chats=pick('.daily-home-chats'), agenda=pick('[data-home-open-agenda]'), bench=pick('.daily-home-workbench'), inboxLine=pick('[data-home-inbox-line]');
+    var now=pick('.daily-home-now-card'), chats=pick('.daily-home-chats'), agenda=pick('[data-home-open-agenda]'), bench=pick('.daily-home-workbench'), primary=pick('.daily-home-primary-column'), columns=pick('.daily-home-columns'), inboxLine=pick('[data-home-inbox-line]');
     if(now)now.hidden=!read; if(agenda)agenda.hidden=!read;
     if(chats)chats.hidden=!messages; if(inboxLine&&!messages)inboxLine.hidden=true;
     if(bench)bench.classList.toggle('is-solo',!read);
+    if(primary)primary.hidden=!(read||messages);
+    if(columns)columns.classList.toggle('is-solo',!(read||messages));
     root.dataset.scope=mineOnly()?'mine':'all';
   }
 
@@ -206,8 +209,8 @@
     if(signature===renderedPriorities)return;
     renderedPriorities=signature;
     var count=document.querySelector('[data-home-priority-count]');
-    var areas=new Set(tasks.map(function(task){return task.source;})).size;
-    if(count){count.hidden=!areas; count.textContent=areas?areas+(areas===1?' área':' áreas'):'';}
+    var total=tasks.length;
+    if(count){count.hidden=!total; count.textContent=total+(total===1?' asunto':' asuntos');}
     if(!tasks.length){host.innerHTML='<div class="daily-home-empty"><span aria-hidden="true">✓</span><div><strong>Todo al día</strong></div></div>';return;}
     var shown=tasks.slice(0,5);
     host.innerHTML='<div class="daily-home-priority-list">'+shown.map(function(task,index){return '<article data-urgent="'+(task.urgent?'1':'0')+'"><i></i><div><span>'+esc(task.label)+'</span><strong>'+esc(task.name)+'</strong><small>'+esc(task.detail)+'</small></div><button type="button" data-index="'+index+'">'+esc(task.action)+'</button></article>';}).join('')+(tasks.length>shown.length?'<button type="button" class="daily-home-more" data-home-more-alerts>Ver todas las acciones <span aria-hidden="true">→</span></button>':'')+'</div>';
@@ -254,7 +257,8 @@
     meta.append(el('span','daily-home-chat-channel',inbox&&inbox.channelLabel?inbox.channelLabel(item.channel):'Canal'));
     if(urgent)meta.append(el('span','daily-home-chat-flag','Necesita asesor'));
     else if(unread)meta.append(el('span','daily-home-chat-flag is-unread',unread+(unread===1?' sin leer':' sin leer')));
-    var copy=el('span','daily-home-chat-copy'); copy.append(top,meta);
+    var preview=el('span','daily-home-chat-preview',item.last_message?String(item.last_message).replace(/\s+/g,' ').trim():'Conversación sin vista previa');
+    var copy=el('span','daily-home-chat-copy'); copy.append(top,preview,meta);
     card.append(avatar,copy);
     card.onclick=function(){if(inbox&&inbox.open)inbox.open(item.id);else route('inbox');};
     return card;
@@ -296,11 +300,8 @@
 
   function trend(current,previous,unit) {
     if(previous==null||current==null)return '';
-    if(unit==='pts'){var diff=Math.round((current-previous)*10)/10;if(!diff)return '<span class="trend">= igual que el mes anterior</span>';return '<span class="trend '+(diff>0?'up':'down')+'">'+(diff>0?'▲ ':'▼ ')+Math.abs(diff)+' pts vs. mes anterior</span>';}
-    if(!previous)return '';
-    var pct=Math.round((current-previous)*100/previous);
-    if(!pct)return '<span class="trend">= igual que el mes anterior</span>';
-    return '<span class="trend '+(pct>0?'up':'down')+'">'+(pct>0?'▲ ':'▼ ')+Math.abs(pct)+'% vs. mes anterior</span>';
+    var value=unit==='money'?money(previous):unit==='pts'?previous+'%':String(previous);
+    return '<span class="trend">Mes anterior a esta fecha: '+esc(value)+'</span>';
   }
 
   function monthTile(label,value,detail,routeName) {
@@ -314,7 +315,7 @@
     flag('month','1');
     var tiles=[];
     if(data.finance){
-      tiles.push(monthTile('Cobrado este mes',money(data.collected),trend(data.collected,data.prevCollected)||'Ingresos confirmados','caja'));
+      tiles.push(monthTile('Cobrado este mes',money(data.collected),trend(data.collected,data.prevCollected,'money')||'Ingresos confirmados','caja'));
       tiles.push(monthTile('Por cobrar',data.outstanding==null?'Sin dato':money(data.outstanding),'Saldo de pacientes','caja'));
     }
     tiles.push(monthTile('Pacientes nuevos',data.newPatients==null?'Sin dato':String(data.newPatients),trend(data.newPatients,data.prevNewPatients)||'Registrados este mes','pacientes'));
@@ -372,7 +373,7 @@
       next.innerHTML='<div class="daily-home-error" role="status"><strong>No se pudo cargar la jornada.</strong><button type="button">Reintentar</button></div>';
       next.querySelector('button').onclick=function(){load(true);};
     }
-    if(updated)updated.textContent='Actualización pendiente';
+    if(updated)updated.textContent='Agenda sin actualizar';
     applyAccess(); renderMetrics(); renderPriorities(); if(can('messages.read'))loadChats(false); loadMonth(false);
   }
 
@@ -380,7 +381,7 @@
     if(state.error){renderError();return;}
     var tasks=resolvePriorityTasks();
     applyAccess(); renderMetrics(tasks); renderPriorities(tasks); renderNext(); if(can('messages.read'))loadChats(false); loadMonth(false);
-    var updated=document.querySelector('[data-home-updated]'); if(updated)updated.textContent='Actualizado '+new Intl.DateTimeFormat('es-MX',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+    var updated=document.querySelector('[data-home-updated]'); if(updated)updated.textContent='Agenda actualizada a las '+new Intl.DateTimeFormat('es-MX',{hour:'2-digit',minute:'2-digit'}).format(new Date());
   }
 
   // Solo los nombres que hacen falta hoy (por lotes): no depende de cuántos pacientes tenga la clínica.

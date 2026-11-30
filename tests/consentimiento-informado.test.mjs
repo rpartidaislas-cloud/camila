@@ -58,8 +58,8 @@ test('la versión web y la PWA comparten exactamente el mismo flujo profesional'
   for (const file of ['app.html', 'sw.js', 'smyl-informed-consent.js', 'smyl-informed-consent.css', 'firma-consentimiento.html', 'smyl-consent-signature.js', 'smyl-consent-signature.css']) {
     assert.equal(read(file), read(`mobile/www/${file}`), file);
   }
-  assert.match(read('app.html'), /smyl-informed-consent\.css\?v=3/);
-  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=3/);
+  assert.match(read('app.html'), /smyl-informed-consent\.css\?v=4/);
+  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=4/);
   assert.match(read('sw.js'), /firma-consentimiento\.html/);
   assert.match(read('sw.js'), /smyl-consent-signature\.js\?v=1/);
 });
@@ -76,7 +76,7 @@ test('la base guarda texto exacto, huella, firma y profesional con cédula; no s
   assert.match(sql, /p_idempotency_key uuid/);
   assert.doesNotMatch(sql, /pg_trigger_depth\(\) = 1/);
   assert.match(read('smyl-patient-360.js'), /window\.SmylInformedConsent\.mount\(\{host:s\.historyHost/);
-  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=3/);
+  assert.match(read('app.html'), /smyl-informed-consent\.js\?v=4/);
 });
 
 test('la página pública conserva el token fuera de la ruta y exige revisar antes de enviar', () => {

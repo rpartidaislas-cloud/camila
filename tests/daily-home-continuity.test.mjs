@@ -22,8 +22,8 @@ function functionSource(source, name) {
   throw new Error(`la función ${name} quedó incompleta`);
 }
 
-test('Inicio prioriza la jornada, atención y mensajes sin duplicar el menú', () => {
-  for (const label of ['Todo al día','Mi jornada','en clínica','por llegar','terminada','Mensajes recientes','Requiere atención','Resumen mensual de la clínica']) assert.match(script, new RegExp(label));
+test('Inicio prioriza la agenda, los asuntos y las conversaciones sin duplicar el menú', () => {
+  for (const label of ['Todo al día','Agenda de hoy','en clínica','por llegar','terminada','Conversaciones','Por resolver','Mes · Toda la clínica']) assert.match(script, new RegExp(label));
   for (const route of ["route('agenda')","route('inbox')","route('reportes')"]) assert.match(script, new RegExp(route.replace(/[()]/g,'\\$&')));
   assert.doesNotMatch(script, /data-home-task=|data-home-new-appointment|daily-home-shortcuts|window\.abrirModalPaciente|SmylCareTasks\.open\('appointment'\)/);
   assert.doesNotMatch(script, /insert\(|update\(|delete\(/);
@@ -68,6 +68,11 @@ test('el resumen mensual conserva los ceros reales y distingue los datos ausente
   assert.match(host.innerHTML, /Cobrado este mes<\/span><strong>\$0<\/strong>/);
   assert.match(host.innerHTML, /Por cobrar<\/span><strong>Sin dato<\/strong>/);
   assert.match(host.innerHTML, /Pacientes nuevos<\/span><strong>Sin dato<\/strong>/);
+  state.month = {finance:true, collected:10838, prevCollected:500, outstanding:10, newPatients:16, prevNewPatients:1, attendance:null};
+  render();
+  assert.match(host.innerHTML, /Mes anterior a esta fecha: \$500/);
+  assert.match(host.innerHTML, /Mes anterior a esta fecha: 1/);
+  assert.doesNotMatch(host.innerHTML, /2068%|1500%/, 'la comparación no amplifica cambios con bases pequeñas');
   const count = new Function('window', 'async ' + functionSource(script,'countRows') + '; return countRows;')({});
   assert.equal(await count({count:null}), null);
   assert.equal(await count({count:0}), 0);
@@ -75,24 +80,26 @@ test('el resumen mensual conserva los ceros reales y distingue los datos ausente
 
 test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
   assert.match(app, /smyl-daily-home\.css\?v=17/);
-  assert.match(app, /smyl-daily-home\.js\?v=21/);
-  assert.match(app, /smyl-dashboard-v2\.css\?v=2/);
+  assert.match(app, /smyl-daily-home\.js\?v=22/);
+  assert.match(app, /smyl-dashboard-v2\.css\?v=3/);
   const template = app.indexOf('smyl-ui-template-v3.css?v=');
-  assert.ok(template >= 0 && app.indexOf('smyl-dashboard-v2.css?v=2') > template, 'la capa del dashboard debe gobernar después de la plantilla global');
+  assert.ok(template >= 0 && app.indexOf('smyl-dashboard-v2.css?v=3') > template, 'la capa del dashboard debe gobernar después de la plantilla global');
   assert.match(app, /smyl-clinic-setup\.js\?v=10/);
   assert.match(app, /smyl-lana-attention\.js\?v=6/);
   assert.match(worker, /meta-cards-v13/);
   assert.match(worker, /patient-simulations-v70/);
-  assert.match(worker, /smyl-daily-home\.js\?v=21/);
+  assert.match(worker, /smyl-daily-home\.js\?v=22/);
   assert.match(worker, /smyl-daily-home\.css\?v=17/);
   assert.match(worker, /inicio-sin-nueva-cita-v1/);
-  assert.match(worker, /smyl-dashboard-v2\.css\?v=2/);
+  assert.match(worker, /smyl-dashboard-v2\.css\?v=3/);
   assert.match(worker, /dashboard-operativo-v3/);
   assert.match(styles, /daily-home-metrics/);
   assert.match(styles, /--smyl-primary/);
   assert.match(dashboardStyles, /daily-home-workbench/);
-  assert.ok(dashboardStyles.includes('grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr)'));
-  assert.ok(dashboardStyles.includes('@container clinic-home (min-width: 800px)'));
+  assert.match(dashboardStyles, /grid-template-columns:\s*minmax\(0, 1\.15fr\) minmax\(300px, \.85fr\)/);
+  assert.match(dashboardStyles, /@container clinic-home \(max-width: 760px\)/);
+  assert.match(dashboardStyles, /grid-template-columns: repeat\(var\(--cols, 4\)/, 'la carga mensual muestra cuatro esqueletos sin celda huérfana');
+  assert.match(dashboardStyles, /@media \(pointer: coarse\)[\s\S]*?\.daily-home-card-actions \.daily-home-chip\.is-toggle,[\s\S]*?min-height: 44px/, 'el filtro de mis citas mantiene un objetivo táctil de 44 px');
   assert.match(read('./fixtures/smyl-daily-home-stage4-preview.html'), /smyl-dashboard-v2\.css/);
   assert.equal(script, read('../mobile/www/smyl-daily-home.js'));
   assert.equal(styles, read('../mobile/www/smyl-daily-home.css'));
@@ -100,7 +107,7 @@ test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
 });
 
 test('Inicio conserva a la vista las conversaciones recientes de Meta y prioriza atención', () => {
-  assert.match(script, /Mensajes recientes/);
+  assert.match(script, /Conversaciones/);
   assert.match(script, /fetchRecent\(12\)/);
   assert.match(script, /needs_human/);
   assert.match(script, /unread_count/);
@@ -136,7 +143,7 @@ test('Inicio comparte pendientes con el Centro de alertas y calcula los indicado
   assert.match(styles, /\.daily-home-timeline button\[data-status="no_show"\] em/);
 });
 
-test('atención cuenta las áreas distintas y conserva las acciones de cada aviso', () => {
+test('atención cuenta los asuntos disponibles y conserva las acciones de cada aviso', () => {
   const host = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
   const count = { textContent: '', hidden: true };
   const state = {error:''};
@@ -167,10 +174,10 @@ test('atención cuenta las áreas distintas y conserva las acciones de cada avis
     action: 'Revisar', route: 'agenda', urgent: true,
   };
   renderPriorities([task, {...task, name:'6 avisos sin enviar'}]);
-  assert.equal(count.textContent, '1 área');
+  assert.equal(count.textContent, '2 asuntos');
   assert.match(host.innerHTML, /6 avisos sin enviar/);
   renderPriorities([task, {...task, source:'Seguridad', name:'25 señales'}]);
-  assert.equal(count.textContent, '2 áreas');
+  assert.equal(count.textContent, '2 asuntos');
   renderPriorities([]);
   assert.equal(count.hidden, true);
   assert.match(host.innerHTML, /Todo al día/);
@@ -182,7 +189,7 @@ test('atención cuenta las áreas distintas y conserva las acciones de cada avis
   shared = [task];
   renderPriorities([task]);
   assert.match(host.innerHTML, /Cita por confirmar/);
-  assert.equal(count.textContent, '1 área');
+  assert.equal(count.textContent, '1 asunto');
 });
 
 test('el Inicio y el panel reservan su espacio para no «saltar» mientras cargan', () => {
@@ -190,7 +197,7 @@ test('el Inicio y el panel reservan su espacio para no «saltar» mientras carga
   assert.match(app, /smyl_sidebar_collapsed[^<]*smyl-sidebar-collapsed/);
   assert.match(script, /if\(!state\.loaded\)renderLoading\(\);/);
   assert.match(script, /flag\('month'\)==='1'/);
-  assert.match(styles, /\.daily-home-chat-skeleton\{height:104px/);
+  assert.match(dashboardStyles, /\.daily-home-chat-skeleton \{ height: 62px/);
   assert.match(read('../smyl-clinic-setup.js'), /host\.append\(section\)/, 'la configuración pendiente va al final de Inicio');
 });
 
@@ -202,7 +209,7 @@ test('la bandeja de Mensajes se precarga y no abre una conversación en segundo 
   assert.match(inbox, /else \{ sync\(\); loadOperations\(false\); autoOpenFirst\(\); \}/);
 });
 
-test('Inicio paso 1: barra compacta, chips en la jornada, una columna y «Configura tu clínica» solo si hace falta', () => {
+test('Inicio editorial: barra sobria, cronología en una columna y configuración solo cuando hace falta', () => {
   const setup = read('../smyl-clinic-setup.js');
   assert.match(script, /class="daily-home-bar"/);
   assert.doesNotMatch(script, /daily-home-hero|daily-home-kpi-section|function metric\(/, 'sin banner ni tarjetas de conteo repetidas');
@@ -210,6 +217,9 @@ test('Inicio paso 1: barra compacta, chips en la jornada, una columna y «Config
   assert.match(script, /class="daily-home-fold"/, 'las citas terminadas se pliegan en una línea');
   assert.match(script, /daily-home-stat/);
   assert.match(styles, /\.daily-home-next-list\.daily-home-timeline\{display:block\}/, 'la jornada es una sola columna en todos los anchos');
+  assert.match(script, /daily-home-primary-column/);
+  assert.match(script, /daily-home-secondary-column/);
+  assert.match(dashboardStyles, /\.daily-home-card,[\s\S]*?border-top: 1px solid var\(--home-line\)/);
   assert.match(setup, /info\.done >= info\.total \|\| hiddenToday\(\)/, 'la tarjeta se oculta al completar los pasos obligatorios o cuando se ocultó hoy');
   assert.match(setup, /Ocultar por hoy/);
   assert.match(setup, /smyl_clinic_setup_hidden_/);
