@@ -727,3 +727,14 @@
 .clinic-admin-form-grid[hidden],.clinic-admin-invite-note[hidden]{display:none}
 /* El resumen de preparación y las cifras son de Sucursales y horarios: en Equipo deben ocultarse de verdad (display anulaba [hidden]) */
 #clinic-admin-readiness[hidden],#clinic-admin-metrics[hidden]{display:none!important}
+
+/* Editor de roles: ancho real (la hoja de diálogos del sistema fija 520 px con !important), aviso de propietario y vista previa del menú. */
+dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"],dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"][data-smyl-dialog-size]{width:min(1080px,calc(100vw - 48px))!important;max-width:none!important}
+@media (max-width:640px){dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"],dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"][data-smyl-dialog-size]{width:100vw!important}}
+.ca-role-owner-note{margin:-6px 0 0;padding:11px 14px;border:1px solid #f3d38a;border-radius:12px;background:#fff8e6;color:#6b4700;font-size:14px;line-height:1.5}
+.ca-role-preview{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px 16px;border:1px solid #cfe9db;border-radius:14px;background:#f3fbf7;font-size:14px}
+.ca-role-preview[hidden]{display:none}
+.ca-role-preview-title{color:#0e5a37;font-weight:750}
+.ca-role-preview-list{display:flex;flex-wrap:wrap;gap:6px}
+.ca-chip-ok{background:#dff5e8;color:#0e5a37}
+.ca-role-preview-off{flex:1 1 100%;color:#5f6b86;font-size:13px;line-height:1.5}

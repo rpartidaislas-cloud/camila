@@ -1742,13 +1742,16 @@
     var templates = '<section class="ca-role-templates"><h3>' + (role ? 'Partir de una plantilla' : '¿Quién va a usar este rol?') + '</h3><p>' + (role ? 'Reemplaza los accesos de abajo; podrás ajustarlos antes de guardar.' : 'Elige una plantilla como punto de partida. Podrás ajustar todo antes de guardar.') + '</p><div class="ca-role-template-list">' + RA.TEMPLATES.map(function (tpl) {
       return '<button type="button" class="ca-template" data-template="' + tpl.key + '"><b class="ca-template-title">' + esc(tpl.label) + '</b><small>' + esc(tpl.description) + '</small></button>';
     }).join('') + '</div></section>';
-    var holders = role ? state.memberRoles.filter(function (m) { return m.role_id === role.id; }).map(function (m) { var u = state.users.find(function (x) { return x.id === m.user_id; }); return u ? (u.nombre || u.email || 'Integrante') : null; }).filter(Boolean) : [];
-    var holdersHtml = role ? '<p class="ca-role-holders">' + (holders.length ? '<b>Lo tienen ' + holders.length + (holders.length === 1 ? ' persona' : ' personas') + ':</b> ' + esc(holders.slice(0, 4).join(', ')) + (holders.length > 4 ? ' y ' + (holders.length - 4) + ' más' : '') + '. Los cambios se aplican en cuanto guardas; quien tenga la sesión abierta debe recargar la página para ver su menú actualizado.' : 'Nadie tiene este rol todavía.') + '</p>' : '';
+    var holderUsers = role ? state.memberRoles.filter(function (m) { return m.role_id === role.id; }).map(function (m) { return state.users.find(function (x) { return x.id === m.user_id; }); }).filter(Boolean) : [];
+    var holders = holderUsers.map(function (u) { return u.nombre || u.email || 'Integrante'; });
+    var ownerHolders = holderUsers.filter(function (u) { return u.rol === 'dueño'; }).map(function (u) { return u.nombre || u.email || 'La persona titular'; });
+    var holdersHtml = role ? '<p class="ca-role-holders">' + (holders.length ? '<b>Lo tienen ' + holders.length + (holders.length === 1 ? ' persona' : ' personas') + ':</b> ' + esc(holders.slice(0, 4).join(', ')) + (holders.length > 4 ? ' y ' + (holders.length - 4) + ' más' : '') + '. Los cambios se aplican al guardar; el menú de cada persona se actualiza solo en unos minutos (o al volver a abrir la pestaña).' : 'Nadie tiene este rol todavía.') + '</p>' +
+      (ownerHolders.length ? '<p class="ca-role-owner-note" role="note"><b>' + esc(ownerHolders.join(', ')) + (ownerHolders.length === 1 ? ' es titular' : ' son titulares') + ' de la cuenta (Propietario).</b> Conserva acceso completo aunque tenga este rol, así que no verá ninguna restricción. Para probar el rol, asígnalo a otra persona del equipo.</p>' : '') : '';
     dialog.innerHTML = '<form id="clinic-admin-role-form" class="ca-role-form"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">ACCESO CONFIGURABLE</span><h2>' + (role ? 'Editar rol' : 'Crear nuevo rol') + '</h2></div>' + (role ? '<label class="clinic-admin-active-switch"><input type="checkbox" name="active"' + (role.active ? ' checked' : '') + '><span>Rol activo</span></label>' : '') + '</div>' +
       '<div class="ca-role-scroll"><div class="clinic-admin-form-grid"><div class="clinic-admin-field"><label for="ca-role-name">Nombre del rol</label><input id="ca-role-name" name="name" maxlength="80" required value="' + esc(role ? role.name : '') + '" placeholder="Ej. Coordinación clínica"></div><div class="clinic-admin-field"><label for="ca-role-description">Descripción</label><input id="ca-role-description" name="description" maxlength="240" value="' + esc(role ? role.description : '') + '" placeholder="Responsabilidades principales"></div></div>' +
       holdersHtml +
       (role ? '<details class="ca-role-template-fold"><summary>Partir de una plantilla</summary>' + templates.replace('<h3>Partir de una plantilla</h3>', '') + '</details>' : templates) +
-      '<div class="ca-role-summary" aria-live="polite"></div>' + sections +
+      '<div class="ca-role-summary" aria-live="polite"></div><section class="ca-role-preview" aria-live="polite" aria-label="Qué verá en el menú"></section>' + sections +
       '<details class="ca-role-special"><summary>Permisos especiales <span class="ca-role-special-count"></span></summary><p>Funciones delicadas o específicas. Actívalas solo si este rol las necesita.</p><div class="clinic-admin-permission-pills">' + specials + '</div></details>' +
       '</div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary">Guardar rol</button></div></form>';
     var form = dialog.querySelector('form');
@@ -1768,8 +1771,22 @@
       var info = RA.summary(currentSelection()), host = form.querySelector('.ca-role-summary');
       host.innerHTML = info.empty ? '<span class="ca-role-summary-empty">Este rol todavía no tiene accesos. Elige una plantilla o un nivel en cada área.</span>' :
         '<b class="ca-role-summary-title">Resumen</b>' + info.chips.map(function (chip) { return '<span class="ca-chip"><b>' + esc(chip.area) + '</b> ' + esc(chip.level) + '</span>'; }).join('') + (info.specials ? '<span class="ca-chip ca-chip-special">' + info.specials + (info.specials === 1 ? ' permiso especial' : ' permisos especiales') + '</span>' : '');
+      renderPreview();
       var count = form.querySelector('.ca-role-special-count');
       if (count) count.textContent = info.specials ? '· ' + info.specials + (info.specials === 1 ? ' activo' : ' activos') : '';
+    }
+    // Qué módulos verá quien tenga este rol (mismas reglas que usa el menú real).
+    function renderPreview() {
+      var host = form.querySelector('.ca-role-preview'), Nav = window.SmylAccessNav;
+      if (!host || !Nav || !Nav.preview) { if (host) host.hidden = true; return; }
+      var view = Nav.preview(RA.permissionsFor(currentSelection()));
+      host.replaceChildren();
+      var title = document.createElement('b'); title.className = 'ca-role-preview-title'; title.textContent = 'En el menú verá'; host.append(title);
+      var shown = document.createElement('span'); shown.className = 'ca-role-preview-list';
+      var always = document.createElement('span'); always.className = 'ca-chip ca-chip-ok'; always.textContent = 'Inicio'; shown.append(always);
+      view.shown.forEach(function (m) { var chip = document.createElement('span'); chip.className = 'ca-chip ca-chip-ok'; chip.textContent = m.label; shown.append(chip); });
+      host.append(shown);
+      if (view.hidden.length) { var off = document.createElement('span'); off.className = 'ca-role-preview-off'; off.textContent = 'No verá: ' + view.hidden.map(function (m) { return m.label; }).join(' · '); host.append(off); }
     }
     function snapshot() {
       var data = new FormData(form), scopes = {};
@@ -1839,7 +1856,7 @@
           p_scopes: scopes
         }));
       }, role ? 'Rol actualizado.' : 'Rol creado. Ya puedes asignarlo al equipo.');
-      if (ok) { initial = snapshot(); dialog.close(); }
+      if (ok) { initial = snapshot(); window.dispatchEvent(new Event('smyl:roles-changed')); dialog.close(); }
     });
     dialog.showModal(); dialog.querySelector('input[name="name"]').focus();
   }
@@ -1980,7 +1997,8 @@
   }
 
   async function setMemberRole(userId, roleId) {
-    await mutate(function () { return query(window.sb.rpc('smyl_set_member_role', { p_user_id: userId, p_role_id: roleId })); }, 'Rol actualizado.');
+    var changed = await mutate(function () { return query(window.sb.rpc('smyl_set_member_role', { p_user_id: userId, p_role_id: roleId })); }, 'Rol actualizado.');
+    if (changed) window.dispatchEvent(new Event('smyl:roles-changed'));
   }
 
   async function setMemberBranch(userId, branchId) {
