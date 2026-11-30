@@ -374,3 +374,6 @@
   .settings-hub-panel[data-section="canales"] .settings-hub-row-action::after { display:block; font-size:18px; margin:0; }
   .settings-hub-panel[data-section="canales"] .settings-hub-row:has(.settings-hub-chip) .settings-hub-row-meta { grid-column:2/-1; flex-direction:row; justify-content:space-between; align-items:center; }
 }
+
+/* «Puesta en marcha» solo tiene texto e insignia: sin icono, el texto caía en la columna de 34px y se cortaba en «Pu…» */
+.settings-hub-nav-item.settings-hub-setup{grid-template-columns:minmax(0,1fr) auto}

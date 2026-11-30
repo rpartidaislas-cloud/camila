@@ -21,8 +21,8 @@ test('invite-staff valida y guarda el WhatsApp solo para profesionales', () => {
   assert.match(invite, /contact_phone: contactPhone, contact_phone_public: contactPhonePublic/);
 });
 
-test('«Agregar profesional» pide el WhatsApp y lo envía en la invitación', () => {
-  assert.match(admin, /<h2>Agregar profesional<\/h2>/);
+test('«Invitar persona» pide el WhatsApp de quien atiende pacientes y lo envía en la invitación', () => {
+  assert.match(admin, /<h2>Invitar persona<\/h2>/);
   assert.match(admin, /id="ca-prof-contact" name="contact_phone"/);
   assert.match(admin, /contact_phone: String\(input\.contact_phone \|\| ''\)\.trim\(\), contact_phone_public: !!input\.contact_phone_public/);
   assert.doesNotMatch(admin, /ca-prof-whatsapp-later/);
