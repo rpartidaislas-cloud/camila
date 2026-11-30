@@ -148,6 +148,14 @@ server.listen(0, '127.0.0.1', async () => {
     check(sedes.menuPrincipal && sedes.menuOtraSede, 'Archivar debe permanecer visible y explicar por qué la principal está protegida');
     await page.click('.clinic-admin-branch-row:has([data-branch-id="b3"]) .clinic-admin-branch-menu summary');
     await page.click('.clinic-admin-branch-row:has([data-branch-id="b3"]) [data-ca-deactivate-branch]');
+    // La confirmación es un diálogo de SMYL (no el del navegador): cancelar deja todo igual, confirmar archiva.
+    await page.waitForSelector('#clinic-admin-confirm[open]');
+    check(/Archivar sucursal/.test(await page.innerText('#clinic-admin-confirm h2')), 'la confirmación debe decir qué se va a hacer');
+    await page.click('#clinic-admin-confirm .btn-secondary'); await page.waitForTimeout(300);
+    check(await page.evaluate(() => window.__db.smyl_branches.find(b => b.id === 'b3').active) === true, 'cancelar no debe archivar la sede');
+    await page.click('.clinic-admin-branch-row:has([data-branch-id="b3"]) .clinic-admin-branch-menu summary');
+    await page.click('.clinic-admin-branch-row:has([data-branch-id="b3"]) [data-ca-deactivate-branch]');
+    await page.waitForSelector('#clinic-admin-confirm[open]'); await page.click('#clinic-admin-confirm .btn-danger');
     await page.waitForTimeout(1100);
     const archivada = await page.evaluate(() => ({ activa: window.__db.smyl_branches.find(b => b.id === 'b3').active, filtro: document.querySelector('[data-ca-branch-filter="archived"]').innerText.replace(/\s+/g, ' ').trim() }));
     check(archivada.activa === false && /Archivadas 1/.test(archivada.filtro), 'archivar debe retirar la sede de operación sin borrarla');
@@ -177,15 +185,21 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('2) interfaz:', JSON.stringify(ui));
     check(!ui.volver, 'ya no debe existir «← Sucursales» en Equipo');
     check(ui.preparacion && ui.cifras, 'el resumen de preparación no debe verse en Equipo');
-    check(ui.filtros.length === 4, 'deben ser 4 filtros simples');
+    check(await page.evaluate(() => ['clinic-admin-readiness', 'clinic-admin-metrics'].every(id => getComputedStyle(document.getElementById(id)).display === 'none')), 'el resumen y las cifras deben estar realmente ocultos (no solo con el atributo hidden)');
+    check(ui.filtros.length === 5, 'deben ser 5 filtros simples: ' + JSON.stringify(ui.filtros));
+    check(/Atienden pacientes · \d+/.test(ui.filtros.join('|')), 'las cifras de los filtros dicen cuántos atienden pacientes');
 
     await page.fill('#clinic-admin-people-search', 'ivan'); await page.waitForTimeout(200);
     r = await rows(page); check(r.length === 1 && /Iván/.test(r[0].name), 'la búsqueda sin acentos debe encontrar a Iván: ' + JSON.stringify(r.map(x => x.name)));
     await page.fill('#clinic-admin-people-search', 'zzz'); await page.waitForTimeout(200);
     check(await page.$('.clinic-admin-empty') !== null, 'sin resultados debe decirlo');
     await page.fill('#clinic-admin-people-search', ''); await page.waitForTimeout(200);
+    await page.click('.clinic-admin-filter[data-filter="noaccess"]'); await page.waitForTimeout(200);
+    r = await rows(page); check(r.length === 2, 'Sin acceso debe mostrar 2 perfiles: ' + r.length);
     await page.click('.clinic-admin-filter[data-filter="pending"]'); await page.waitForTimeout(200);
-    r = await rows(page); check(r.length === 3, 'Pendientes debe mostrar 3 (2 sin acceso + 1 invitación): ' + r.length);
+    r = await rows(page); check(r.length === 1, 'Invitaciones debe mostrar 1: ' + r.length);
+    await page.click('.clinic-admin-filter[data-filter="doctors"]'); await page.waitForTimeout(200);
+    r = await rows(page); check(r.length >= 3 && r.every(x => !/Invitación/.test(x.status || '')), 'Atienden pacientes muestra solo a quienes atienden: ' + r.length);
     await page.click('.clinic-admin-filter[data-filter="all"]'); await page.waitForTimeout(200);
     const faltas = await page.evaluate(() => [...document.querySelectorAll('[data-ca-team-panel="people"] .clinic-admin-person-row')].map(r => r.innerText.replace(/\s+/g, ' ')).filter(t => /Falta /.test(t)).map(t => t.slice(0, 40)));
     console.log('2b) doctores a los que les falta algo:', JSON.stringify(faltas));
@@ -274,14 +288,14 @@ server.listen(0, '127.0.0.1', async () => {
     await page.selectOption('.clinic-admin-sheet-add select', 'b3'); await page.click('.clinic-admin-sheet-add button'); await page.waitForTimeout(1200);
     let asignada = await page.evaluate(() => window.__db.smyl_professional_branches.filter(x => x.professional_id === 'pr3').map(x => x.branch_id).sort());
     check(JSON.stringify(asignada) === '["b1","b2","b3"]', 'debe asignar Plaza Sol: ' + JSON.stringify(asignada));
-    await page.click('.clinic-admin-sheet-branch .clinic-admin-link-danger[aria-label*="Plaza Sol"]'); await page.waitForTimeout(1200);
+    await page.click('.clinic-admin-sheet-branch .clinic-admin-link-danger[aria-label*="Plaza Sol"]');
+    await page.waitForSelector('#clinic-admin-confirm[open]'); await page.click('#clinic-admin-confirm .btn-danger'); await page.waitForTimeout(1200);
     asignada = await page.evaluate(() => window.__db.smyl_professional_branches.filter(x => x.professional_id === 'pr3').map(x => x.branch_id).sort());
     check(JSON.stringify(asignada) === '["b1","b2"]', 'debe quitar Plaza Sol: ' + JSON.stringify(asignada));
     await page.click('.clinic-admin-sheet-close'); await page.waitForTimeout(300);
     check(!(await page.evaluate(() => document.getElementById('clinic-admin-person').open)), 'la ficha debe cerrarse');
 
     // Traslado
-    await page.click('[data-ca-team-view="professionals"]'); await page.waitForTimeout(250);
     const viaje = await page.evaluate(() => ({ visible: !document.getElementById('clinic-admin-travel-card').hidden, valor: document.getElementById('clinic-admin-travel-minutes').value, texto: document.getElementById('clinic-admin-travel').innerText }));
     console.log('5) traslado:', JSON.stringify({ visible: viaje.visible, valor: viaje.valor }));
     check(viaje.visible && viaje.valor === '45', 'el margen por omisión debe ser 45');
@@ -343,7 +357,7 @@ server.listen(0, '127.0.0.1', async () => {
       await enlace.evaluate(node => node.click()); await page.waitForTimeout(1200);
       const despues = await page.evaluate(() => ({ h1: (document.querySelector('.settings-hub-detail-copy h1') || {}).textContent, equipo: !document.querySelector('[data-ca-panel="equipo"]').hidden }));
       console.log('7) encabezado dentro de Configuración:', antes, '→', JSON.stringify(despues));
-      check(despues.equipo && despues.h1 === 'Integrantes', 'el encabezado debe cambiar a «Integrantes» al pasar a Equipo: ' + JSON.stringify(despues));
+      check(despues.equipo && despues.h1 === 'Personas', 'el encabezado debe cambiar a «Personas» al pasar a Equipo: ' + JSON.stringify(despues));
     } else console.log('7) sin enlace a Equipo en este estado (se omite)');
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
@@ -372,7 +386,7 @@ server.listen(0, '127.0.0.1', async () => {
       texto: document.getElementById('clinic-admin-person').innerText,
       editar: !!document.querySelector('.clinic-admin-sheet-edit'), quitar: !!document.querySelector('.clinic-admin-link-danger'), asignar: !!document.querySelector('.clinic-admin-sheet-add'),
       zona: !!document.querySelector('.is-danger'),
-      invitar: !document.getElementById('clinic-admin-add-member').hidden, agregar: !document.getElementById('clinic-admin-add-professional').hidden
+      invitar: !document.getElementById('clinic-admin-add-member').hidden, agregar: false
     }));
     console.log('9) solo consulta:', JSON.stringify({ editar: c.editar, quitar: c.quitar, asignar: c.asignar, zona: c.zona, invitar: c.invitar, agregar: c.agregar }));
     check(/Iván/.test(c.texto) && /Cirugía oral/.test(c.texto) && /Lomas Verdes/.test(c.texto), 'la consulta sí ve los datos y las sedes');
@@ -415,11 +429,12 @@ server.listen(0, '127.0.0.1', async () => {
   {
     const { ctx, page, errs } = await open(b, 'admin');
     await team(page);
-    await page.click('[data-ca-team-view="professionals"]'); await page.waitForTimeout(250);
-    await page.click('#clinic-admin-add-professional'); await page.waitForTimeout(300);
+    await page.click('#clinic-admin-add-member'); await page.waitForTimeout(300);
+    check(!(await page.isVisible('#ca-prof-contact')), 'sin marcar «Atiende pacientes» no se piden datos profesionales');
+    await page.check('#ca-prof-doctor'); await page.waitForTimeout(150);
     const inicial = await page.evaluate(() => ({ titulo: document.querySelector('#clinic-admin-create-professional h2').textContent, campo: !document.getElementById('ca-prof-whatsapp').hidden }));
     console.log('11) alta:', JSON.stringify(inicial));
-    check(inicial.titulo === 'Invitar profesional', 'el diálogo debe llamarse «Invitar profesional»');
+    check(inicial.titulo === 'Invitar persona', 'el diálogo único debe llamarse «Invitar persona»');
     check(inicial.campo, 'el WhatsApp del profesional se pide desde el alta');
     // Correo nuevo: el WhatsApp viaja en la invitación (invite-staff lo guarda y se copia al aceptar).
     let enviado = null;
@@ -431,7 +446,8 @@ server.listen(0, '127.0.0.1', async () => {
     await page.click('#clinic-admin-create-professional [data-ca-submit]'); await page.waitForTimeout(1200);
     console.log('11a) invitación:', JSON.stringify(enviado && { n: enviado.contact_phone, p: enviado.contact_phone_public }));
     check(enviado && enviado.contact_phone === '33 4444 1111' && enviado.contact_phone_public === true, 'la invitación debe enviar el WhatsApp del profesional');
-    await page.click('#clinic-admin-add-professional'); await page.waitForTimeout(300);
+    await page.click('#clinic-admin-add-member'); await page.waitForTimeout(300);
+    await page.check('#ca-prof-doctor'); await page.waitForTimeout(100);
     await page.fill('#ca-prof-email', 'circulo@clinica.mx'); await page.dispatchEvent('#ca-prof-email', 'input'); await page.waitForTimeout(150);
     check(await page.isVisible('#ca-prof-contact'), 'con cuenta existente debe pedir el WhatsApp del profesional');
     await page.fill('#ca-prof-contact', '33 5555 0000'); await page.check('#ca-prof-whatsapp input[name="contact_phone_public"]');
@@ -440,6 +456,25 @@ server.listen(0, '127.0.0.1', async () => {
     const pr1 = await page.evaluate(() => window.__db.smyl_professionals.find(p => p.id === 'pr1'));
     console.log('11b) alta guardada:', JSON.stringify({ n: pr1.contact_phone, p: pr1.contact_phone_public }));
     check(pr1.contact_phone === '33 5555 0000' && pr1.contact_phone_public === true, 'el alta debe guardar el WhatsApp en smyl_professionals.contact_phone');
+    // Persona que no atiende pacientes: mismo botón, solo nombre y correo, y viaja como integrante administrativo.
+    let staff = null;
+    await page.unroute('**/functions/v1/invite-staff');
+    await page.route('**/functions/v1/invite-staff', r => { staff = JSON.parse(r.request().postData() || '{}'); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await page.click('#clinic-admin-add-member'); await page.waitForTimeout(300);
+    check(!(await page.isVisible('#ca-prof-branch')) && !(await page.isVisible('#ca-prof-specialty')), 'sin «Atiende pacientes» solo se piden nombre y correo');
+    await page.fill('#ca-prof-name', 'Recepción Nueva'); await page.fill('#ca-prof-email', 'recepcion.nueva@clinica.mx'); await page.dispatchEvent('#ca-prof-email', 'input');
+    await page.click('#clinic-admin-create-professional [data-ca-submit]'); await page.waitForTimeout(900);
+    check(staff && staff.member_kind === 'staff' && staff.email === 'recepcion.nueva@clinica.mx', 'sin marcar la casilla se invita como integrante: ' + JSON.stringify(staff));
+    await page.click('#clinic-admin-add-member'); await page.waitForTimeout(300);
+    await page.fill('#ca-prof-email', 'circulo@clinica.mx'); await page.dispatchEvent('#ca-prof-email', 'input'); await page.waitForTimeout(150);
+    check(await page.evaluate(() => document.querySelector('#clinic-admin-create-professional [data-ca-submit]').disabled), 'un correo que ya es de la clínica no se vuelve a invitar sin marcar «Atiende pacientes»');
+    await page.click('#clinic-admin-create-professional [data-ca-close]'); await page.waitForTimeout(200);
+    // Teclado: las flechas cambian de pestaña en Personas / Roles y permisos.
+    await page.focus('[data-ca-team-view="people"]'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
+    check(await page.evaluate(() => document.querySelector('[data-ca-team-view="roles"]').getAttribute('aria-selected') === 'true' && document.activeElement.dataset.caTeamView === 'roles'), 'la flecha derecha debe pasar a «Roles y permisos»');
+    await page.keyboard.press('Home'); await page.waitForTimeout(200);
+    check(await page.evaluate(() => document.querySelector('[data-ca-team-view="people"]').getAttribute('aria-selected') === 'true'), 'Inicio debe volver a «Personas»');
+    check(await page.evaluate(() => !document.querySelector('[data-ca-team-view="professionals"]')), 'ya no existe una pestaña «Profesionales»');
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
   }

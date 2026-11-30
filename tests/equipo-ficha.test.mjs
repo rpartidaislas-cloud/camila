@@ -47,7 +47,7 @@ test('la regla de traslado se guarda con la función de la base y se valida ante
 });
 
 test('el encabezado de Configuración sigue al área en que estás y Equipo no muestra el resumen de Sucursales', () => {
-  assert.match(js, /var HUB_ITEMS = \{ operacion: \['clinica', 'Sucursales y espacios'\], equipo: \['equipo', 'Integrantes'\] \}/);
+  assert.match(js, /var HUB_ITEMS = \{ operacion: \['clinica', 'Sucursales y espacios'\], equipo: \['equipo', 'Personas'\] \}/);
   assert.match(js, /\['clinic-admin-readiness', 'clinic-admin-metrics'\]\.forEach\(function \(id\) \{ var node = document\.getElementById\(id\); if \(node\) node\.hidden = state\.tab === 'equipo'/);
   assert.match(js, /goTab\(button\.dataset\.caTabTarget\)/);
   assert.match(js, /addEventListener\('click', function \(\) \{ goTab\('equipo'\); \}\)/);
