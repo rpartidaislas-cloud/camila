@@ -1,3 +1,12 @@
+## 2026-11-30 — Claude — Flujo de trabajo con agentes: Opus orquesta, Sonnet escribe, Haiku lee
+
+- **Pedido de Ricardo:** trabajar con Opus como orquestador, Sonnet para el código y Haiku para leer el proyecto.
+- **Nuevo `CLAUDE.md`** (el repositorio solo tenía `AGENTS.md`, que es para Codex): reparto de agentes, cuándo delegar y cuándo no, cuatro reglas que no se negocian (verificar lo que reporta el explorador; toda migración o cambio de permisos pasa por el revisor; el probador compara contra `origin/main`; quien orquesta lee el diff final) y las reglas del proyecto (rama sin PR salvo petición, migraciones a mano con sentinel, copias en `mobile/www/` y versiones `?v=`/`CACHE_VERSION`, datos clínicos, pruebas PGlite, honestidad sobre las NOM, entrada de HANDOFF).
+- **Nuevos agentes en `.claude/agents/`** (con su `model:` en el encabezado): `explorer` (**haiku**, solo `Glob/Grep/Read`), `implementer` (**sonnet**, escribe), `tester` (**sonnet**, solo lectura + `Bash`, compara contra `main`), `reviewer` (**opus**, solo lectura + `Bash`, criterio de sistema clínico).
+- **Límite importante:** el modelo de la conversación principal lo elige la persona al iniciar la sesión (`/model`); un agente no puede cambiar el modelo de la sesión que lo lanza. Para que Opus oriente, hay que **iniciar la sesión en Opus**. Los agentes ya traen su modelo.
+- **Sin verificar en producción:** que los agentes se carguen con el modelo indicado en una sesión nueva (se valida con una prueba de formato, no lanzando los agentes).
+- Pruebas: `tests/claude-agents.test.mjs` (4: los cuatro agentes con su modelo, permisos de herramientas por rol, `CLAUDE.md` documenta reparto y reglas, y las reglas de los agentes coinciden con las del proyecto).
+
 ## 2026-11-29 — Claude — Roles: verificación de que se aplican a los profesionales y ventana «Editar rol» más grande
 
 - Pedido de Ricardo: comprobar que el rol asignado a un profesional realmente funciona (no podía anularle funciones al Dr. Hernán Partida Islas) y que la ventana se vea más grande y mejor.
