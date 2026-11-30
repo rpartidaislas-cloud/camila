@@ -44,7 +44,7 @@ test('web, móvil y PWA publican Datos del paciente', () => {
     assert.match(read(file), /smyl-patient-360\.js\?v=52/);
     assert.match(read(file), /smyl-patient-360\.css\?v=30/);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
-    assert.match(read(file), /smyl-professional-v3\.css\?v=15/);
+    assert.match(read(file), /smyl-professional-v3\.css\?v=16/);
   }
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'smyl-professional-v3.css', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
