@@ -6,7 +6,7 @@ const CHAT_WRITING_TOOLS_CACHE = COMPOSER_TOOLBOX_CACHE + '-inbox-writing-tools-
 const ANATOMICAL_ODONTOGRAM_CACHE = CHAT_WRITING_TOOLS_CACHE + '-chat-media-v1-inbox-header-v1-thread-ux-v5-chat-compact-v2-evidence-single-entry-fix-v1-radiograph-anatomic-odontogram-v20-radiograph-mobile-workspace-v22-radiograph-visual-architecture-v23-radiograph-fit-action-v24-evidence-library-v25-radiograph-crop-view-v26-radiograph-unified-review-v27-patient-reload-continuity-v1-clinical-file-layout-v28-radiograph-crop-editor-v29';
 const STATIC_CACHE = ANATOMICAL_ODONTOGRAM_CACHE + '-canales-cuentas-v1' + '-chat-control-icons-v1-inventory-policy-v1-collection-visual-v1-static-evidence-center-ux-v6-clinical-categories-v1-evidence-single-intake-v1-payments-ledger-ux-v1-evidence-workspace-v1-finance-workspace-v4-fiscal-receipts-v1-mila-interview-qr-v1-mila-voice-interview-v1-mila-dialog-v3-mila-live-orb-v1-mila-live-v2-summary-fix-v1-mila-orb-v3-mila-previsit-v1-orb-round-v1-online-pay-v1-oculto-v1-previsit-agenda-v1-mila-turnos-v1-mi-cuenta-personal-v1-mi-consultorio-v1-equipo-ficha-v1-branch-scope-v1-receipt-professional-v1-propuesta-compartida-v1-propuesta-aviso-v1-correcciones-revision-v1-quick-replies-v1-inbox-composer-rewrite-v1-lana-meta-attribution-v1-inicio-sin-nueva-cita-v1-branches-team-v2-branch-actions-v1-clinical-files-inset-v1-clinical-tools-v1-simulador-arreglos-v1-receta-base-v1-diseno-sonrisa-v1-receta-v1-ia-interruptor-v1-asistente-layout-v1-asistente-niveles-v1-agenda-ia-solicitud-v1-asistente-autollenado-v1-agenda-sin-nueva-cita-duplicada-v1-inbox-ocultar-mensaje-v1-agenda-error-envio-visible-v1-receta-profesional-v2-consentimiento-profesional-v2-ortodoncia-longitudinal-v2-compliance-nudge-v1-compliance-simple-v2-privacy-labels-v1-menu-sin-simulaciones-v1-inventario-productos-v1-configuracion-limpia-v1-daily-review-cofepris-v1-daily-sanitation-log-v1-cobro-verificado-corte-v2-plan-tratamiento-v2-v1-plan-sugerencias-v1-plan-etapas-v1-servicios-y-planes-v1-cotizacion-administrar-v1-piezas-pendientes-v1-cotizacion-simulacion-v1-cotizacion-whatsapp-auto-v1-plan-de-pagos-v1-recordatorio-parcialidades-v1-cotizacion-descuento-guardado-v1-citas-del-tratamiento-v1-consulta-sin-duplicados-v1-evaluacion-por-visita-v1-hallazgos-de-la-consulta-v1';
 const DYNAMIC_CACHE = ANATOMICAL_ODONTOGRAM_CACHE + '-collection-visual-v1-dynamic-evidence-center-ux-v6-clinical-categories-v1-evidence-single-intake-v1-payments-ledger-ux-v1-evidence-workspace-v1-finance-workspace-v4-fiscal-receipts-v1-lana-meta-attribution-v1';
-const ACTIVE_STATIC_CACHE = STATIC_CACHE + '-consent-signature-v3-cobros-servicio-recibos-v1-plan-templates-v2';
+const ACTIVE_STATIC_CACHE = STATIC_CACHE + '-consent-signature-v3-cobros-servicio-recibos-v1-plan-templates-v2-dashboard-editorial-v1';
 
 // Archivos que se cachean al instalar
 const STATIC_FILES = [
@@ -165,7 +165,7 @@ const STATIC_FILES = [
   '/camila/smyl-design-system-v2.css?v=2',
   '/camila/smyl-ui-template-v3.css?v=11',
   '/camila/smyl-ui-datta-v4.css?v=2',
-  '/camila/smyl-brand.css?v=1',
+  '/camila/smyl-brand.css?v=2',
   '/camila/smyl-public-profile.css?v=1',
   '/camila/dentista.html',
   '/camila/resena.html',
@@ -248,7 +248,7 @@ const STATIC_FILES = [
   '/camila/smyl-lana-attention.css?v=1',
   '/camila/smyl-ia-interruptor.js?v=2',
   '/camila/smyl-ia-interruptor.css?v=1',
-  '/camila/smyl-daily-home.js?v=21',
+  '/camila/smyl-daily-home.js?v=22',
   '/camila/smyl-daily-home.css?v=17',
   '/camila/smyl-clinical-tools.js?v=2',
   '/camila/smyl-clinical-tools.css?v=1',
@@ -259,7 +259,7 @@ const STATIC_FILES = [
   '/camila/smyl-encounters.js?v=4',
   '/camila/smyl-privacy-notice.js?v=3',
   '/camila/smyl-history-interview.js?v=1',
-  '/camila/smyl-dashboard-v2.css?v=2',
+  '/camila/smyl-dashboard-v2.css?v=3',
   '/camila/smyl-clinic-setup.js?v=10',
   '/camila/smyl-clinic-setup.css?v=6',
   '/camila/smyl-settings-hub.js?v=23',
