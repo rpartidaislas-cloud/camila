@@ -12,13 +12,15 @@ const mobileScript = read('../mobile/www/smyl-clinic-admin.js');
 const mobileStyles = read('../mobile/www/smyl-clinic-admin.css');
 
 test('Mi clínica is loaded as a first-class panel module', () => {
-  assert.match(app, /smyl-clinic-admin\.css\?v=26/);
-  assert.match(app, /smyl-clinic-admin\.js\?v=35/);
+  assert.match(app, /smyl-clinic-admin\.css\?v=27/);
+  assert.match(app, /smyl-clinic-admin\.js\?v=36/);
   assert.match(script, /window\.TITULOS\.clinica = 'Mi clínica'/);
   assert.match(script, /navButton\('Mi clínica', 'clinica'\)/);
   assert.match(script, /Sucursales y horarios/);
   assert.match(script, /Roles y permisos/);
-  assert.match(script, /data-ca-team-view="professionals"/);
+  assert.match(script, /data-ca-team-view="people"/);
+  // «Profesionales» ya no es una pestaña: es el filtro «Atienden pacientes» de Personas.
+  assert.doesNotMatch(script, /data-ca-team-panel="professionals"/);
 });
 
 test('clinic admin reads only SMYL-owned operational tables', () => {
@@ -48,7 +50,7 @@ test('the module has responsive layouts and explicit staff read-only states', ()
   assert.match(styles, /@media\(max-width:440px\)/);
   assert.match(script, /branchButton\.hidden = !state\.canClinic/);
   assert.match(script, /roleSelect\.disabled = !state\.canAssignRoles/);
-  assert.match(script, /professionalButton\.hidden = !state\.canTeam/);
+  assert.match(script, /memberButton\.hidden = !state\.canAssignRoles/);
 });
 
 test('web, mobile and offline cache include the same clinic module', () => {
@@ -56,8 +58,8 @@ test('web, mobile and offline cache include the same clinic module', () => {
   assert.equal(script, mobileScript);
   assert.equal(styles, mobileStyles);
 assert.match(worker, /professional-invitations/);
-  assert.match(worker, /smyl-clinic-admin\.js\?v=35/);
-  assert.match(worker, /smyl-clinic-admin\.css\?v=26/);
+  assert.match(worker, /smyl-clinic-admin\.js\?v=36/);
+  assert.match(worker, /smyl-clinic-admin\.css\?v=27/);
 });
 
 test('el perfil del profesional permite asignar los servicios activos de la clínica que realiza (escritura directa bajo RLS, solo con schedule.manage)', () => {

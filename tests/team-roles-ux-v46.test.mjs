@@ -29,7 +29,9 @@ test('integrantes y profesionales comparten una ficha sin compartir el espacio d
   assert.match(script, /<h2>Equipo de la clínica<\/h2>/);
   assert.match(script, /professionalProfileForMember\(user\.id\)/);
   assert.match(script, /person\.doctor \? 'Atiende pacientes' : 'Integrante'/);
-  assert.match(script, /data-ca-team-panel="professionals"/);
+  assert.match(script, /data-ca-team-panel="people"/);
+  assert.doesNotMatch(script, /data-ca-team-panel="professionals"/);
+  assert.match(script, /\['doctors', 'Atienden pacientes'\]/);
   assert.match(script, /data-ca-team-panel="roles"/);
   assert.match(script, /state\.professionals\.filter\(function \(row\) \{ return !row\.user_id; \}\)/);
 });
