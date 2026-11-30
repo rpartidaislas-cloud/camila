@@ -2,8 +2,7 @@
  *
  * Los colores salen del logo: cian #2cc7ec → azul #3a9dfa → índigo #6366ff → violeta #7750ff (el mismo degradado
  * del botón «Entrar a SMYL»). Esta capa se carga al final de app.html y define los tokens de marca, el degradado de
- * los botones principales y los lavados suaves del fondo. El menú lateral usa tinta azul plana para mantener una
- * navegación serena frente al contenido clínico. */
+ * los botones principales y los lavados suaves del fondo. El menú lateral conserva el degradado azul original de la marca. */
 :root {
   --smyl-brand-cyan: #2cc7ec;
   --smyl-brand-blue: #3a9dfa;
@@ -78,83 +77,90 @@ body.smyl-ui-governed .btn-primary:disabled { filter: none; box-shadow: none; }
 /* ── Menú lateral ─────────────────────────────────────────────────────────────────────────────── */
 @media (min-width: 761px) {
   body.smyl-ui-governed.smyl-management-v3 .sidebar {
-    border-color: #283d53;
-    background: #14283d;
-    box-shadow: none;
+    border-color: rgba(150, 170, 255, .20);
+    background:
+      radial-gradient(18rem 14rem at 0% 0%, rgba(44, 199, 236, .26), transparent 70%),
+      radial-gradient(20rem 18rem at 100% 100%, rgba(119, 80, 255, .38), transparent 68%),
+      linear-gradient(168deg, #1a2a8c 0%, #1b2477 46%, #231b72 100%);
+    box-shadow:
+      0 2rem 4rem -2rem rgba(30, 28, 110, .65),
+      inset 0 1px rgba(255, 255, 255, .06);
   }
   body.smyl-ui-governed.smyl-management-v3 .sidebar::before {
-    background: none;
+    background:
+      radial-gradient(circle at 42% -5%, rgba(120, 190, 255, .16), transparent 12rem),
+      linear-gradient(120deg, rgba(255, 255, 255, .035), transparent 48%);
   }
 
   /* Cabecera: logo en blanco y nombre de la clínica. */
-  body.smyl-ui-governed.smyl-management-v3 .sb-logo .sb-clinic-name { color: #b6c5d5; }
+  body.smyl-ui-governed.smyl-management-v3 .sb-logo .sb-clinic-name { color: rgba(214, 224, 255, .72); }
   body.smyl-ui-governed.smyl-management-v3 .sb-logo::before {
-    border-color: #6777d9;
-    background: #4053bd;
+    border-color: rgba(190, 205, 255, .35);
+    background: var(--smyl-brand-gradient);
     color: #fff;
-    box-shadow: none;
+    box-shadow: 0 .5rem 1.1rem -.5rem rgba(44, 199, 236, .7), inset 0 1px rgba(255, 255, 255, .25);
   }
 
   /* «Nueva cita» */
   body.smyl-ui-governed.smyl-management-v3 .sb-quick .smyl-sidebar-quick {
-    border-color: #6b83a0;
-    background: #2c4966;
+    border-color: rgba(255, 255, 255, .22);
+    background: linear-gradient(90deg, rgba(44, 199, 236, .30), rgba(119, 80, 255, .38));
     color: #fff;
-    box-shadow: none;
+    box-shadow: inset 0 1px rgba(255, 255, 255, .12);
   }
   body.smyl-ui-governed.smyl-management-v3 .sb-quick .smyl-sidebar-quick:hover {
-    background: #385a78;
+    background: linear-gradient(90deg, rgba(44, 199, 236, .42), rgba(119, 80, 255, .52));
     color: #fff;
   }
-  body.smyl-ui-governed.smyl-management-v3 .smyl-sidebar-quick-key { border-color: #7890a9; color: #e5edf6; }
+  body.smyl-ui-governed.smyl-management-v3 .smyl-sidebar-quick-key { border-color: rgba(255, 255, 255, .28); color: rgba(235, 240, 255, .85); }
 
   /* Secciones y opciones */
-  body.smyl-ui-governed.smyl-management-v3 .pro-nav-section { color: #a6b8ca; }
+  body.smyl-ui-governed.smyl-management-v3 .pro-nav-section { color: rgba(205, 216, 255, .55); }
   body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item,
-  body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .pro-nav-group > summary { color: #dce6f0; }
+  body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .pro-nav-group > summary { color: rgba(232, 238, 255, .86); }
   body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:hover,
-  body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .pro-nav-group > summary:hover { background: rgba(255, 255, 255, .065); }
-  body.smyl-ui-governed.smyl-management-v3 :is(.sidebar .pro-nav-item .pro-nav-icon, .pro-nav-group-icon) { color: #a8bed2; }
+  body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .pro-nav-group > summary:hover { background: rgba(255, 255, 255, .08); }
+  body.smyl-ui-governed.smyl-management-v3 :is(.sidebar .pro-nav-item .pro-nav-icon, .pro-nav-group-icon) { color: rgba(196, 210, 255, .72); }
   body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:hover .pro-nav-icon,
   body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .pro-nav-group > summary:hover .pro-nav-group-icon { color: #fff; }
 
   body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:is(.activo, [aria-current='page']) {
-    background: #29435c;
+    background: linear-gradient(90deg, rgba(58, 157, 250, .30), rgba(119, 80, 255, .22));
     color: #fff;
   }
   body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:is(.activo, [aria-current='page'])::before {
-    background: #a4b9ff;
-    box-shadow: none;
+    background: linear-gradient(180deg, #2cc7ec, #7750ff);
+    box-shadow: 0 0 .9rem rgba(44, 199, 236, .65);
   }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:is(.activo, [aria-current='page']) .pro-nav-icon { color: #d3ddff; }
-  body.smyl-ui-governed.smyl-management-v3 .pro-nav-chevron { color: #9bb2c8; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item:is(.activo, [aria-current='page']) .pro-nav-icon { color: #bfe9ff; }
+  body.smyl-ui-governed.smyl-management-v3 .pro-nav-chevron { color: rgba(196, 210, 255, .6); }
   body.smyl-ui-governed.smyl-management-v3 .pro-nav-group-count,
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item .pro-nav-count { background: #3b5573; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-item .pro-nav-count { background: linear-gradient(135deg, #3a9dfa, #7750ff); }
 
   /* Usuario, selector de consultorio y pie */
-  body.smyl-ui-governed.smyl-management-v3 .sb-avatar { background: #4053bd; color: #fff; }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field { border-color: #4b637a; background: #1b3349; color: #eef3f8; }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:hover { background: #243e56; border-color: #7189a0; }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:focus-within { border-color: #b1c2ff; box-shadow: 0 0 0 2px rgba(177, 194, 255, .25); }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch label { color: #a6b8ca; }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-icon { color: #b8c9d9; }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-chev { color: #a8bed2; }
+  body.smyl-ui-governed.smyl-management-v3 .sb-avatar { background: var(--smyl-brand-gradient); color: #fff; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field { border-color: rgba(190, 205, 255, .20); background: rgba(255, 255, 255, .05); color: #eef2ff; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:hover { background: rgba(255, 255, 255, .10); border-color: rgba(190, 205, 255, .34); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-field:focus-within { border-color: #8fb4ff; box-shadow: 0 0 0 2px rgba(120, 160, 255, .30); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch label { color: rgba(205, 216, 255, .55); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-icon { color: rgba(196, 210, 255, .8); }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-branch-chev { color: rgba(196, 210, 255, .65); }
   body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle {
-    border-color: #55708a;
-    background: #213a52;
-    color: #eef3f8;
-    box-shadow: none;
+    border-color: rgba(190, 205, 255, .35);
+    background: #232c96;
+    color: #e6ecff;
+    box-shadow: 0 .65rem 1.35rem -.65rem rgba(20, 20, 90, .9);
   }
-  body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle:hover { background: #31516d; }
+  body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle:hover { background: #3347c8; }
 }
 
 /* Menú propio de los selectores, variante oscura. */
 .smyl-select-menu.is-dark {
-  border-color: #4b637a;
-  background: #1b3349;
-  box-shadow: 0 14px 28px -14px rgba(9, 26, 42, .5);
+  border-color: rgba(190, 205, 255, .26);
+  background: #1c2478;
+  box-shadow: 0 20px 44px -14px rgba(10, 10, 70, .7);
 }
 .smyl-select-menu.is-dark .smyl-select-menu-option.is-active { background: rgba(255, 255, 255, .10); }
-.smyl-select-menu.is-dark .smyl-select-menu-check { color: #b1c2ff; }
+.smyl-select-menu.is-dark .smyl-select-menu-check { color: #8fe0ff; }
 .smyl-select-menu .smyl-select-menu-option.is-active { background: var(--smyl-brand-tint); }
 .smyl-select-menu .smyl-select-menu-check { color: var(--smyl-brand-indigo); }

@@ -13700,3 +13700,9 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - El menú lateral usa azul marino plano y controles sobrios; la capa final del dashboard elimina tarjetas, degradados y porcentajes estridentes. La interfaz mantiene estados vacíos, carga, permisos por rol y acciones existentes. El resumen de conversaciones muestra una vista previa legible.
 - Archivos: `smyl-daily-home.js`, `smyl-dashboard-v2.css`, `smyl-brand.css`, `app.html`, `sw.js`, sus copias `mobile/www/` y pruebas correspondientes. Versiones: Inicio JS v22, dashboard CSS v3, marca CSS v2; caché PWA `dashboard-editorial-v1`.
 - Verificación: 54 pruebas de Inicio, alertas, menú, configuración, UI y PWA pasan; `node --check` de Inicio y service worker, `git diff --check` y copias web/móvil idénticas. La revisión visual automatizada local estuvo restringida por el navegador del entorno, por lo que falta comprobar el aspecto con datos reales antes de publicar.
+
+## 2026-11-29 — Codex — Restituir el azul original del menú lateral
+
+- Por petición del usuario, el menú recupera el degradado azul/índigo/violeta anterior al Inicio editorial, junto con los colores de Nueva cita, estado activo, selector de consultorio, avatar y control de colapsado. Se conserva el ancho compacto de 216/64 px y el tablero nuevo.
+- smyl-brand.css y copia mobile/www/; pin de marca v3 en ambos pp.html; caché estática PWA -sidebar-blue-v1 en ambos sw.js. Sin cambios de backend ni navegación.
+- Verificación: 32 pruebas dirigidas de Inicio, sidebar y política visual pasaron; copias web/PWA sincronizadas y git diff --check sin errores.
