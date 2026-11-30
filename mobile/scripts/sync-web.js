@@ -36,6 +36,7 @@ copyFile(path.join(ROOT, 'smyl-ui-template-v3.css'), path.join(WWW, 'smyl-ui-tem
 copyFile(path.join(ROOT, 'smyl-navigation.js'), path.join(WWW, 'smyl-navigation.js'));
 copyFile(path.join(ROOT, 'smyl-photo-url-refresh.js'), path.join(WWW, 'smyl-photo-url-refresh.js'));
 copyFile(path.join(ROOT, 'smyl-auth-guard.js'), path.join(WWW, 'smyl-auth-guard.js'));
+copyFile(path.join(ROOT, 'smyl-account-identity.js'), path.join(WWW, 'smyl-account-identity.js'));
 copyFile(path.join(ROOT, 'smyl-informed-consent.js'), path.join(WWW, 'smyl-informed-consent.js'));
 copyFile(path.join(ROOT, 'smyl-informed-consent.css'), path.join(WWW, 'smyl-informed-consent.css'));
 copyFile(path.join(ROOT, 'firma-consentimiento.html'), path.join(WWW, 'firma-consentimiento.html'));

@@ -315,7 +315,9 @@ test('Finanzas abre en Por cobrar y conserva la cuenta detallada con sus filtros
   assert.match(css, /#p-caja button\.finance-line-who:hover \.finance-line-name\{color:var\(--smyl-accent,#142bc3\);text-decoration:underline/);
   const app = read('app.html'), shell = read('smyl-professional-v3.css');
   assert.match(app, /new MutationObserver\(function\(\)\{place\(\);\}\)/, 'el pie de derechos siempre queda al final del contenido');
-  assert.match(shell, /\.contenido>#app-copyright\{position:static[^}]*height:0/);
+  // El pie de derechos vive en el margen inferior reservado del contenido (siempre abajo, sin tapar pantallas).
+  assert.match(shell, /\.main>\.contenido\{flex:1 0 auto;width:100%;position:relative;padding-bottom:76px\}/);
+  assert.match(shell, /\.contenido>#app-copyright\{position:absolute;[^}]*bottom:16px/);
 });
 
 test('Cobros paso 2: la ayuda de caja cabe en una línea al pie y los botones usan el estilo de la app', () => {

@@ -17,6 +17,12 @@
 - **Pendiente (Fases 2–5):** políticas restrictivas y validación del actor en RPC de escritura (cargos, lista de espera, agenda, reportes), funciones edge con llave de servicio (`meta-send`, `mila-actions`, `smyl-proposal-share`, `appointment-negotiations`, `lana-inbox` candidatos), pantallas (Inicio, Reportes, Pacientes, Lista de espera, Nube) con la sucursal activa y altas con sucursal, rol por sucursal, sucursal activa validada en servidor, datos existentes y «ver como». La interfaz de roles aún ofrece «Toda la clínica»: se verá como «Sucursales asignadas» si la persona no es global (copia a ajustar en Fase 3).
 - Pruebas: `tests/branch-scope-core-pglite.test.mjs` (PostgreSQL real con políticas y funciones reales; mutación comprobada: sin la degradación de `clinic` fallan 5 de 7 casos).
 
+## 2026-11-30 — Claude — Pie de derechos siempre abajo y cuenta con identidad
+
+- **Pie «© … Propiedad Intelectual · Mensajería con LANA»** (`smyl-professional-v3.css` v16): `.main` es columna y `.contenido` crece hasta el fondo; el pie va en el margen inferior reservado (76 px), así queda al fondo de la ventana con poco contenido y al final con mucho, en todos los módulos. Mensajería (escritorio/tableta): una línea bajo el chat (altura del chat −30 px). Celular: visible al final de cada pantalla, sobre la barra inferior; en el chat de Mensajería no (compite con teclado y barra).
+- **Tarjeta de cuenta** (`smyl-account-identity.js` v1, nuevo): nombre registrado como integrante (`smyl_professionals.display_name`, si no el personal), rol («Propietario» y/o `smyl_roles.name`), iniciales; el menú ⋯ agrega ficha (nombre, rol · especialidad, correo, clínica), estado de verificación en dos pasos (`SmylAuthGuard.secondFactorStatus`, auth-guard v3) y «Mi perfil profesional». En el panel móvil, línea de rol bajo el nombre y el chip dice «Plan …» (antes «Profesional» parecía rol). Sólo lectura, sin almacenamiento local.
+- Pruebas: `smyl-account-identity.test.mjs`; Chromium 1440/820/390 (pie y menú). `sw.js` `-pie-y-cuenta-v1`; copias en `mobile/www/` y `sync-web.js`.
+
 ## 2026-11-29 — Claude — Roles: verificación de que se aplican a los profesionales y ventana «Editar rol» más grande
 
 - Pedido de Ricardo: comprobar que el rol asignado a un profesional realmente funciona (no podía anularle funciones al Dr. Hernán Partida Islas) y que la ventana se vea más grande y mejor.
