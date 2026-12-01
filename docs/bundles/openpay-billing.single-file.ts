@@ -120,6 +120,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');
@@ -365,25 +384,23 @@ function createBilling(deps: any) {
   }
 
   async function applyAccess(tenantId: any, row: any, resetUsage: any) {
-    const stamp = now();
     const patch = {};
     if (row.plan_key && PLAN_KEYS.indexOf(row.plan_key) >= 0 && row.status !== 'cancelled') {
       patch.plan = row.plan_key;
       patch.limite_diagnosticos = LIMITE_DIAGNOSTICOS[row.plan_key];
     }
     const hasta = row.next_charge_date ? vencimientoConGracia(row.next_charge_date + 'T23:59:59Z', DIAS_GRACIA) : null;
+    // El cobro NUNCA escribe `activo`: ese interruptor es solo de la suspensión administrativa (la decide el dueño de la
+    // plataforma). Una clínica sin pago queda «vencida» por `vence_en` y conserva el acceso a sus datos para consultar,
+    // exportar y renovar; un pago tampoco puede deshacer una suspensión administrativa.
     if (row.status === 'active') {
-      patch.activo = true;
       if (hasta) patch.vence_en = hasta;
       if (resetUsage) patch.diagnosticos_usados = 0;
     } else if (row.status === 'past_due') {
-      // Cobro fallido: sigue activo durante la gracia; si venció, se apaga.
-      const limite = hasta ? new Date(hasta).getTime() : 0;
-      patch.activo = limite > stamp.getTime();
+      // Cobro fallido: el acceso de pago dura hasta el próximo cobro + gracia; pasada la gracia la clínica queda vencida.
+      if (hasta) patch.vence_en = hasta;
     } else if (row.status === 'cancelled') {
-      // Cancelada: conserva el acceso hasta el final del periodo ya pagado.
-      const fin = row.period_end_date ? new Date(row.period_end_date + 'T23:59:59Z').getTime() : 0;
-      patch.activo = fin > stamp.getTime();
+      // Cancelada: conserva el acceso de pago hasta el final del periodo ya pagado.
       if (row.period_end_date) patch.vence_en = new Date(row.period_end_date + 'T23:59:59Z').toISOString();
     }
     if (Object.keys(patch).length) await store.applyToTenant(tenantId, patch);
