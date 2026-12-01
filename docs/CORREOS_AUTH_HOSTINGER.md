@@ -22,6 +22,12 @@ Después: **Authentication → Rate Limits** → sube «Emails sent per hour» (
 En hPanel → Correos → el dominio → **DNS / Registros de correo**: deben existir **SPF**, **DKIM** y **DMARC** de Hostinger. Si el DNS del dominio vive en otro proveedor
 (Cloudflare, etc.), copia esos registros ahí. Prueba enviando un correo de recuperación a un Gmail y revisando «Mostrar original» → SPF/DKIM/DMARC en `PASS`.
 
+### Nota sobre el MX (recibir respuestas)
+`smyldesign.ai` recibe su correo en **Google** (MX `smtp.google.com`, DNS en Cloudflare) y `contacto@smyldesign.ai` existe también en Google.
+Por eso **no se agregan los MX de Hostinger**: romperían el correo que hoy llega a Google. El buzón de Hostinger se usa **solo para enviar** por SMTP;
+las respuestas a los correos de SMYL llegan al `contacto@` de Google. En Hostinger el aviso «Recibe emails en tu buzón» seguirá en ámbar: es esperado.
+Si el dominio también envía correo desde Google, el SPF (un solo TXT) debe incluir a ambos: `include:_spf.google.com` y el de Hostinger.
+
 ## 3. Plantillas en español (marca SMYL)
 Supabase → **Authentication → Emails → Templates**. En cada plantilla pega el HTML de `docs/correos-auth/` y el asunto:
 
