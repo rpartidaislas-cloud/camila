@@ -5,12 +5,11 @@ const studio = fs.readFileSync('smyl-studio.js', 'utf8');
 const css = fs.readFileSync('smyl-studio.css', 'utf8');
 const html = fs.readFileSync('simulacion-rapida.html', 'utf8');
 
-// The two distinct patient objectives must have a visual definition. The
-// previous veneers-only card duplicated the combined path and was removed.
-for (const objective of ['alignment', 'combined']) {
+// Three distinct objectives, each with its own contract (2026-12-01 plan):
+// veneers changes form and tone without moving teeth; it is no longer folded into combined.
+for (const objective of ['alignment', 'veneers', 'combined']) {
   assert.match(studio, new RegExp(`${objective}:\\[`));
 }
-assert.doesNotMatch(studio, /options:\{[\s\S]{0,80}veneers:\[/);
 assert.match(studio, /if\(!copy\)return/);
 assert.match(studio, /window\.abrirConfiguracionRapida\(\)/);
 
@@ -67,6 +66,6 @@ assert.match(css, /\.flow-result-variant/);
 assert.match(css, /One visual policy/);
 
 assert.match(html, /smyl-studio\.css\?v=32/);
-assert.match(html, /smyl-studio\.js\?v=33/);
+assert.match(html, /smyl-studio\.js\?v=34/);
 
 console.log('SMYL simulator: progressive guidance and patient-friendly choices are verified');

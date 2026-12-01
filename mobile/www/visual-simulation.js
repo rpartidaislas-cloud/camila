@@ -184,7 +184,7 @@
         const viewport=document.createElement('div');viewport.style.overflow='hidden';
         img.src = url; img.alt = caption; label.textContent = caption; viewport.append(img);figure.append(viewport,label); comparison.append(figure);
       }
-      dialog.querySelector('.sv-check span').textContent = consent ? 'Tengo autorización para enviar este recorte a OpenAI mediante SMYL. Entiendo que generar consume cupo y puede tener coste.' : 'Revisé la comparación y acepto usarla únicamente como aproximación visual, no como predicción clínica.';
+      dialog.querySelector('.sv-check span').textContent = consent ? 'El paciente autorizó que su fotografía se procese con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.' : 'Revisé la comparación y acepto usarla únicamente como aproximación visual, no como predicción clínica.';
       if(!consent&&root.SmylSmileModes?.alignment(options)){
         dialog.querySelector('.sv-check span').textContent='Comparé centrales, laterales y caninos: no observo dientes sustituidos, ensanchados ni bordes reconstruidos. Acepto solo una aproximación visual, no una predicción clínica.';
         const warning=document.createElement('p');warning.className='sv-footnote';warning.textContent='Alineación no es cambio de forma. Si un diente perdió su desgaste, cúspide, proporción o textura individual, descarta la propuesta aunque se vea más recto. Esta revisión es manual; el sistema no certifica conservación anatómica.';comparison.after(warning);
@@ -196,7 +196,7 @@
       }
       if(consent&&options.masterGuide){
         dialog.querySelector('.sv-description').textContent+=' Se enviarán la fotografía a editar y la referencia mostrada. La foto a editar define el encuadre y la perspectiva; la referencia no garantiza exactitud anatómica.';
-        dialog.querySelector('.sv-check span').textContent='Tengo autorización para enviar ambas fotografías a OpenAI mediante SMYL. Entiendo que generar consume cupo y puede tener coste.';
+        dialog.querySelector('.sv-check span').textContent='El paciente autorizó que sus fotografías se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.';
       }
       const yes = dialog.querySelector('[data-action=accept]'), no = dialog.querySelector('[data-action=cancel]'), check = dialog.querySelector('input');
       let direct=false;
@@ -217,7 +217,7 @@
         button.onclick=async()=>{button.disabled=true;yes.disabled=true;check.checked=false;try{const url=await adjust();if(url){after=url;if(!direct)comparison.querySelectorAll('img')[1].src=url;}}catch(error){dialog.querySelector('.sv-description').textContent=error.message;}finally{button.disabled=false;}};
       }
       yes.textContent = consent ? 'Generar con IA' : 'Usar esta aproximación'; no.textContent = consent ? 'Volver sin generar' : 'Descartar propuesta';
-      dialog.querySelector('.sv-footnote').textContent = 'La IA puede modificar detalles. No garantiza exactitud anatómica ni resultado de tratamiento. Sustrato, oclusión y función requieren valoración clínica; los cambios profesionales se realizan en el editor.';
+      dialog.querySelector('.sv-footnote').textContent = 'Ilustración estética de una posible apariencia: no diagnostica, no detecta enfermedades, no indica tratamientos ni predice resultados. La valoración corresponde a tu dentista. La IA puede modificar detalles.';
       check.addEventListener('change',()=>{yes.disabled=!check.checked;});
       let contextWatch,closed=false;
       function close(value) { if(closed)return;closed=true;clearInterval(contextWatch);dialog.close(); dialog.remove(); previous?.focus(); resolve(value); }
@@ -227,7 +227,7 @@
       if(isCurrent)contextWatch=setInterval(()=>{if(!isCurrent())close(false);},200);
     });
   }
-  async function request({endpoint, headers, input, options, requestId}) {
+  async function request({endpoint, headers, input, options, requestId, aiConsent, patientId}) {
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),155000);
     try {
@@ -237,7 +237,10 @@
         imageBase64:input.b64,mimeType:input.mimeType||'image/png',prompt:prompt(options)+(root.SmylDentalReview?.instruction(options.dentalReview,options)||''),
         guideImageBase64:guide?.b64||'',guideMimeType:guide?.mimeType||'image/png',
         guideLibraryVersion:guide?(options.referenceRole==='original-anatomy'?'same-patient-original-v1':'same-patient-master-v2'):'',
-        contractVersion:CONTRACT,imageProvider:'openai',responseMode:'binary'
+        contractVersion:CONTRACT,imageProvider:'openai',responseMode:'binary',
+        // Autorización de IA confirmada en pantalla (fecha ISO) y, si el simulador se abrió desde el consultorio, el paciente:
+        // el servidor revisa además la autorización registrada en su perfil de privacidad.
+        aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null
       })});
       if(!response.ok){let detail;try{detail=await response.json();}catch{}const error=new Error(detail?.error||'El servicio no pudo generar la propuesta.');error.status=response.status;throw error;}
       let url, meta;
@@ -274,8 +277,10 @@
         if(context.batch) {
           if(!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. Vuelve a revisar la selección.');
         } else if(!await review({before:input.dataUrl,consent:true,construction:options.construction,options}))throw new Error('Generación cancelada. No se solicitó una imagen.');
+        // Toda generación pasa por una casilla de autorización (la individual de arriba o la del lote): se registra cuándo.
+        const aiConsent=(context.batch&&context.batch.consentAt)||new Date().toISOString();
         context.onStatus?.('generating');
-        candidate=await request({...context,input,options});
+        candidate=await request({...context,input,options,aiConsent,patientId:typeof context.patientId==='function'?context.patientId():context.patientId});
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;

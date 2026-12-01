@@ -43,7 +43,7 @@
     const refs=S.photos.filter(p=>p.referenceOnly),referenceList=element('details','smyl-batch-references');
     if(refs.length){referenceList.append(element('summary','',refs.length+' '+(refs.length===1?'foto solo de referencia':'fotos solo de referencia')));refs.forEach(photo=>{const item=element('figure');const img=element('img');img.src=source(photo);img.alt='';item.append(img,element('figcaption','',label(photo.view)));referenceList.append(item);});}
     const consent=element('label','smyl-batch-consent'),check=element('input');check.type='checkbox';check.id='smyl-batch-consent';
-    consent.append(check,element('span','','Tengo autorización para enviar estas fotos y sus recortes dentales a OpenAI mediante SMYL. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
+    consent.append(check,element('span','','El paciente autorizó que estas fotos y sus recortes dentales se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
     const status=element('p','smyl-batch-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const actions=element('div','smyl-batch-actions');
     dialog.append(heading,description,list);if(refs.length)dialog.append(referenceList);dialog.append(consent,status,actions);document.body.append(dialog);
@@ -70,6 +70,8 @@
         dialog.oncancel=e=>{e.preventDefault();resolve(false);};paint();dialog.showModal();cancel.focus();
       });
       if(!authorized||!current())return;
+      // Momento en que se aceptó la casilla del lote: viaja como aiConsent en cada generación del lote.
+      const consentAt=new Date().toISOString();
       cancelWait=()=>{};
       if(rows.every(r=>r.status==='ready')){await viewResults();return;}
       processing=true;heading.textContent='Preparando tus simulaciones';consent.hidden=true;referenceList.hidden=true;
@@ -88,7 +90,7 @@
           row.candidate=await generateSimulation('',row.photo,{
             requestId:cached?S.pendingGeneratedByView[row.photo.view].generation?.requestId||crearIdSolicitudIA():crearIdSolicitudIA(),
             reason:'fotos_seleccionadas',revalidateCached:cached,requireVisibleChange:true,
-            batch:{isCurrent:current,key:row.key},onGenerated:registrarDiagnosticoUsado
+            batch:{isCurrent:current,key:row.key,consentAt},onGenerated:registrarDiagnosticoUsado
           });
           if(!current())throw new Error('La sesión o las fotografías cambiaron.');
           row.status='review';

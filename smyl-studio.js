@@ -174,7 +174,7 @@
   function chooseShadeTone(code){
     chooseShadeToneForGuide(typeof guiaDeCodigoTono==='function'?guiaDeCodigoTono(code):currentShadeGuide(),code);
   }
-  function guidedObjectiveLabel(mode){return {veneers:'Alinear y mejorar',alignment:'Alinear',combined:'Alinear y mejorar'}[mode]||'Alinear y mejorar';}
+  function guidedObjectiveLabel(mode){return {veneers:'Carillas',alignment:'Alinear',combined:'Alinear y mejorar'}[mode]||'Alinear y mejorar';}
   function guidedArchLabel(arch){return {upper:'Arriba',lower:'Abajo',both:'Ambos'}[arch]||'Arriba';}
   function guidedMeta(stage){
     return [
@@ -232,6 +232,7 @@
     var groups=[
       {id:'quick-objective-options',label:'Elige el cambio',key:'quickObjective',options:{
         alignment:['Alinear','Conserva tu tono'],
+        veneers:['Carillas','Forma y tono, sin mover dientes'],
         combined:['Alinear y mejorar','Forma y tono en una propuesta']
       }},
       {id:'quick-arch-options',label:'¿Dónde aplicamos el cambio?',key:'quickArch',options:{
@@ -339,7 +340,7 @@
     var photo=analysisPhoto(),entry=byId('flow-analysis-entry');if(!entry)return;
     entry.hidden=!photo||!professionalAnalysis();
     var guideCount=photo?.analysisGuides?.items?.length||0;
-    byId('flow-analysis-status').textContent=(photo?label(photo.view)+' · ':'')+(guideCount?guideCount+' guías en avance local (24 h) · aún sin enviar al expediente':'Guías opcionales sobre la foto original de esta vista');
+    byId('flow-analysis-status').textContent=(photo?label(photo.view)+' · ':'')+(guideCount?guideCount+' guías en avance local (24 h) · aún sin guardar en su perfil':'Guías opcionales sobre la foto original de esta vista');
     byId('flow-analysis-open').textContent=guideCount?'Revisar guías':'Mostrar guías';
     byId('flow-analysis-open').disabled=busy||generating;
   }
@@ -440,7 +441,7 @@
     document.body.classList.add('smyl-organized');
     ensureShadeState();
     var initialDesign=SmylSmileModes.normalize(S.smileDesign);
-    if(initialDesign.mode==='veneers')S.smileDesign=SmylSmileModes.normalize(Object.assign({},initialDesign,{mode:'combined'}));
+    // Cada objetivo tiene su propio contrato: «Carillas» ya no se convierte en «Alinear y mejorar» (no mueve dientes que no se pidió mover).
     if(!S.vitaTone&&S.vitaMode!=='current')S.vitaTone='A2';
     var intro=byId('s-intro'),hero=element('section','flow-home');
     hero.innerHTML='<img class="flow-home-logo" src="icons/smyl_logo.png" alt="SMYL"><div class="flow-eyebrow">ESTUDIO DE SONRISA</div><h1>Una fotografía.<br>Una nueva posibilidad.</h1><p>Elige el cambio que buscas y compara la propuesta. Puedes comenzar con cualquier vista.</p>';
@@ -555,13 +556,13 @@
     ['btn-editor-diseno','btn-revision-clinica','diag-request-box'].forEach(function(id){if(byId(id))toolBody.append(byId(id));});byId('s-res').querySelector('.res-body').prepend(tools);
     var alignment=byId('ba-align-btn');
     if(alignment){alignment.removeAttribute('style');alignment.className='flow-secondary';alignment.textContent='Ajustar encuadre';toolBody.append(alignment);}
-    var resultIntro=element('section','flow-result-intro');resultIntro.innerHTML='<div class="flow-result-kicker">TU PROPUESTA VISUAL</div><div class="flow-result-heading"><div><h1>Compara el cambio a tu ritmo</h1><p>Desliza horizontalmente sobre la imagen. Para seguir bajando, desliza en vertical.</p></div><div class="flow-result-actions"><button type="button" class="flow-secondary" id="flow-result-adjust">Ajustar diseño</button><button type="button" class="flow-primary" id="flow-result-save">Guardar en expediente</button></div></div><div id="flow-result-status" class="flow-result-status" role="status" aria-live="polite"></div><div class="flow-result-summary" aria-label="Resumen de la propuesta"><span id="flow-result-objective"></span><span id="flow-result-arch"></span><span id="flow-result-tone"></span></div><div class="flow-result-modes" role="tablist" aria-label="Modo de comparación"><button type="button" role="tab" data-result-mode="compare" aria-selected="true">Comparación</button><button type="button" role="tab" data-result-mode="original" aria-selected="false">Original</button><button type="button" role="tab" data-result-mode="proposal" aria-selected="false">Propuesta</button></div><p class="flow-result-save-note"><strong>Guardar</strong> conserva esta propuesta y sus fotografías en la ficha del paciente. Después podrás compartirla.</p>';
+    var resultIntro=element('section','flow-result-intro');resultIntro.innerHTML='<div class="flow-result-kicker">TU PROPUESTA VISUAL</div><div class="flow-result-heading"><div><h1>Compara el cambio a tu ritmo</h1><p>Desliza horizontalmente sobre la imagen. Para seguir bajando, desliza en vertical.</p></div><div class="flow-result-actions"><button type="button" class="flow-secondary" id="flow-result-adjust">Ajustar diseño</button><button type="button" class="flow-primary" id="flow-result-save">Guardar en su perfil</button></div></div><div id="flow-result-status" class="flow-result-status" role="status" aria-live="polite"></div><div class="flow-result-summary" aria-label="Resumen de la propuesta"><span id="flow-result-objective"></span><span id="flow-result-arch"></span><span id="flow-result-tone"></span></div><div class="flow-result-modes" role="tablist" aria-label="Modo de comparación"><button type="button" role="tab" data-result-mode="compare" aria-selected="true">Comparación</button><button type="button" role="tab" data-result-mode="original" aria-selected="false">Original</button><button type="button" role="tab" data-result-mode="proposal" aria-selected="false">Propuesta</button></div><p class="flow-result-save-note"><strong>Guardar</strong> conserva esta propuesta y sus fotografías en la ficha del paciente. Después podrás compartirla.</p>';
     var baWrap=byId('ba-wrap');baWrap.before(resultIntro);byId('flow-result-adjust').onclick=openPhotos;
     function setResultMode(mode){var position=mode==='original'?100:mode==='proposal'?0:50,over=byId('ba-over'),line=byId('ba-line');if(over)over.style.clipPath='inset(0 0 0 '+position+'%)';if(line)line.style.left=position+'%';document.querySelectorAll('[data-result-mode]').forEach(function(control){control.setAttribute('aria-selected',String(control.dataset.resultMode===mode));});}
     resultIntro.querySelectorAll('[data-result-mode]').forEach(function(control){control.onclick=function(){setResultMode(control.dataset.resultMode);};});
     var viewsHead=element('div','flow-result-section-head');viewsHead.id='flow-result-views-head';viewsHead.innerHTML='<div><span>VISTAS DEL RESULTADO</span><strong>Revisa otra fotografía sin perder tu comparación</strong><small>Selecciona una vista para cambiar la comparación. Puedes añadir fotografías desde Ajustar diseño.</small></div>';byId('res-photos').before(viewsHead);
     var toneTool=button('Cambiar tono VITA',openToneSelection,'flow-secondary');toneTool.id='flow-result-tone-tool';toolBody.append(toneTool);
-    var mobileDock=element('nav','flow-result-dock');mobileDock.setAttribute('aria-label','Acciones del resultado');var dockAdjust=button('Ajustar diseño',openPhotos,'flow-secondary'),dockPrimary=button('Guardar en expediente',runResultPrimary,'flow-primary');dockPrimary.id='flow-result-dock-primary';mobileDock.append(dockAdjust,dockPrimary);byId('res-photos').after(mobileDock);
+    var mobileDock=element('nav','flow-result-dock');mobileDock.setAttribute('aria-label','Acciones del resultado');var dockAdjust=button('Ajustar diseño',openPhotos,'flow-secondary'),dockPrimary=button('Guardar en su perfil',runResultPrimary,'flow-primary');dockPrimary.id='flow-result-dock-primary';mobileDock.append(dockAdjust,dockPrimary);byId('res-photos').after(mobileDock);
     var resultPrimary=byId('flow-result-save'),resultStatus=byId('flow-result-status'),resultActionBusy=false;
     resultPrimary.onclick=runResultPrimary;
     function setResultStatus(message,state){resultStatus.textContent=message||'';resultStatus.dataset.state=state||'';}
@@ -570,24 +571,24 @@
     function professionalEntry(){var b=byId('pc-save-entry');return b&&!b.closest('[hidden]')&&!document.documentElement.hasAttribute('data-consultorio-case')?b:null;}
     var observedEntry=null;
     function watchProfessionalEntry(){var b=byId('pc-save-entry');if(!b||observedEntry===b)return;observedEntry=b;var refresh=function(){updateResultPrimary(!!S._casoGuardado);};new MutationObserver(refresh).observe(b,{childList:true,characterData:true,subtree:true});var box=b.closest('section');if(box)new MutationObserver(refresh).observe(box,{attributes:true,attributeFilter:['hidden']});document.documentElement.classList.add('smyl-result-primary-saves');}
-    function updateResultPrimary(saved){var pro=professionalEntry(),proLabel=pro&&pro.textContent.trim();var actionLabel=proLabel?(proLabel==='Guardar en un paciente'?'Guardar en paciente':proLabel):saved?'Compartir resultado':'Guardar en expediente';resultPrimary.textContent=actionLabel;dockPrimary.textContent=actionLabel;resultPrimary.disabled=resultActionBusy;dockPrimary.disabled=resultActionBusy;resultPrimary.setAttribute('aria-busy',String(resultActionBusy));dockPrimary.setAttribute('aria-busy',String(resultActionBusy));}
+    function updateResultPrimary(saved){var pro=professionalEntry(),proLabel=pro&&pro.textContent.trim();var actionLabel=proLabel?(proLabel==='Guardar en un paciente'?'Guardar en paciente':proLabel):saved?'Compartir resultado':'Guardar en su perfil';resultPrimary.textContent=actionLabel;dockPrimary.textContent=actionLabel;resultPrimary.disabled=resultActionBusy;dockPrimary.disabled=resultActionBusy;resultPrimary.setAttribute('aria-busy',String(resultActionBusy));dockPrimary.setAttribute('aria-busy',String(resultActionBusy));}
     function focusPatientName(){var target=byId('case-actions-box')||byId('fn');if(target)target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(function(){byId('fn')?.focus();},250);}
     async function runResultPrimary(){
       if(resultActionBusy)return;
       if(document.documentElement.hasAttribute('data-consultorio-case')){
         resultActionBusy=true;
         updateResultPrimary(false);
-        setResultStatus('Guardando en el expediente del paciente…','working');
+        setResultStatus('Guardando en el perfil del paciente…','working');
         try{
           var confirmed=await window.guardarCaso();
-          setResultStatus(confirmed?'Simulación guardada en el expediente.':'No se pudo confirmar el guardado. Vuelve a intentarlo.',confirmed?'success':'attention');
+          setResultStatus(confirmed?'Simulación guardada en su perfil (aparte del expediente clínico).':'No se pudo confirmar el guardado. Vuelve a intentarlo.',confirmed?'success':'attention');
         }finally{resultActionBusy=false;updateResultPrimary(false);}
         return;
       }
       var pro=professionalEntry();if(pro){setResultStatus('','');pro.click();return;}
       if(S._casoGuardado){resultActionBusy=true;updateResultPrimary(true);setResultStatus('Abriendo opciones para compartir…','working');try{var shared=await window.compartirResultadoGuardado();setResultStatus(shared?'Resultado listo para compartir.':'No se compartió el resultado.','');}finally{resultActionBusy=false;updateResultPrimary(true);}return;}
       var name=byId('fn');if(!name||!name.value.trim()){setResultStatus('Completa el nombre del paciente para guardar el resultado.','attention');focusPatientName();return;}
-      resultActionBusy=true;updateResultPrimary(false);setResultStatus('Guardando propuesta y fotografías en el expediente…','working');
+      resultActionBusy=true;updateResultPrimary(false);setResultStatus('Guardando propuesta y fotografías en su perfil…','working');
       try{var saved=await window.guardarCaso();if(saved){updateResultPrimary(true);setResultStatus('Resultado guardado. Ya puedes compartirlo.','success');}else setResultStatus('No se pudo guardar. Revisa tu conexión e intenta de nuevo.','attention');}
       catch(error){S._guardandoCaso=false;window.restaurarBotonGuardado?.(byId('btn-guardar'));console.error('[SMYL] Error al guardar desde el resultado:',error);setResultStatus('No se pudo guardar. Tu simulación sigue disponible.','attention');}
       finally{resultActionBusy=false;updateResultPrimary(!!S._casoGuardado);}
