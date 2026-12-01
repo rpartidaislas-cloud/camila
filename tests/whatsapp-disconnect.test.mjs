@@ -37,8 +37,8 @@ test('Messenger e Instagram no mandan la confirmación de WhatsApp', () => {
 });
 
 test('las versiones nuevas viajan en la app y en la PWA', () => {
-  assert.match(app, /smyl-connections\.js\?v=34&media=1/);
+  assert.match(app, /smyl-connections\.js\?v=35&media=1/);
   assert.match(app, /smyl-connections\.css\?v=24/);
-  assert.match(sw, /smyl-connections\.js\?v=34&media=1/);
+  assert.match(sw, /smyl-connections\.js\?v=35&media=1/);
   assert.match(sw, /whatsapp-desconectar-v1/);
 });

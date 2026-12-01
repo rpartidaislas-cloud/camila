@@ -443,3 +443,82 @@ button.connections-tool-card:hover{border-color:#7692c5;background:#f3f5f8}
 .connections-training .assistant-autofill-badge::before{content:"✓ "}
 .connections-training .assistant-autofill-badge.is-suggested{color:#745f39}
 .connections-training .assistant-autofill-badge.is-suggested::before{content:"✎ "}
+
+/* Canales v6 · ajustes sobrios: sin etiquetas en mayúsculas, sin tarjetas dentro de tarjetas y sin pasos cuando el canal ya está listo.
+   Una superficie por sección; la cuenta, su historial y quién la usa se leen como una lista de datos. */
+.connections-shell{--ch-ink:#14213d;--ch-muted:#5b6878;--ch-line:#dfe5ec;--ch-soft:#f5f7fa;--ch-accent:#2b3bb0;--ch-ok:#16794f;--ch-danger:#a63a2b}
+.connections-shell .connections-status-card .connections-status-label{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ch-muted)}
+.connections-shell .connections-status-card{border-left:1px solid var(--ch-line);border-radius:12px;box-shadow:none}
+.connections-pane-head>span,.connections-channel-scope>div>span,.connections-channel-tools>header>div>span,.connections-overview-pane .connections-card-head>div>span{display:none}
+.connections-pane-head{border-color:var(--ch-line)}
+.connections-workspace .connections-tabs{box-shadow:none;border-color:var(--ch-line)}
+.connections-workspace .connections-tabs button[aria-selected=true]{background:var(--ch-soft);color:var(--ch-ink);box-shadow:inset 3px 0 0 var(--ch-accent)}
+.connections-workspace .connections-tabs button[aria-selected=true]>span{border-color:var(--ch-line);background:#fff;color:var(--ch-accent)}
+.connections-workspace .connections-tabs button:hover:not([aria-selected=true]){background:#f8f9fb}
+/* Encabezado del canal: el estado es texto con un punto, no una píldora. */
+.connections-channel-head{padding-bottom:20px;border-bottom:1px solid var(--ch-line)}
+.connections-channel-head h2{font-size:22px;font-weight:600;letter-spacing:-.3px}
+.connections-channel-brand,.connections-channel-brand--meta{box-shadow:0 0 0 1px var(--ch-line)}
+.connections-channel-head>.connections-platform-label,.connections-channel-head>.connections-platform-label[data-state]{gap:8px;min-height:0;padding:0;border:0;background:transparent;color:var(--ch-muted);font-size:13px;font-weight:600;letter-spacing:0}
+.connections-channel-head>.connections-platform-label::before{content:"";width:8px;height:8px;border-radius:50%;background:#b8c0ca}
+.connections-channel-head>.connections-platform-label[data-state=connected]{color:var(--ch-ok)}
+.connections-channel-head>.connections-platform-label[data-state=connected]::before{background:var(--ch-ok)}
+.connections-channel-pane[data-channel-state=connected] .connections-steps{display:none}
+.connections-steps{margin-top:18px}
+.connections-steps li{border-color:var(--ch-line);font-weight:500}
+/* Cuenta: una sola superficie con la fila de la cuenta y, debajo, los datos. */
+.connections-channel-pane .connections-channel-control{margin-top:20px;border-color:var(--ch-line);border-radius:12px;box-shadow:none}
+.connections-channel-pane[data-channel-state=connected] .connections-channel-account{padding:20px 22px 18px;gap:14px}
+.connections-channel-pane[data-channel-state=connected] .connections-channel-account>header h3{font-size:15px;font-weight:600;color:var(--ch-muted)}
+.connections-channel-pane[data-channel-state=connected] .connections-channel-account>header p{display:none}
+.connections-channel-account .connections-channel-list>div[data-state=connected]{padding:0;border:0;background:transparent}
+.connections-channel-account .connections-channel-list>div[data-state=connected] strong{color:var(--ch-ink);font-size:17px;font-weight:600}
+.connections-channel-account .connections-channel-list>div[data-state=connected] small{color:var(--ch-muted);font-size:13px;font-weight:400}
+.connections-channel-list .btn-secondary.connections-channel-disconnect,.connections-channel-account .connections-channel-list .btn.connections-channel-disconnect{min-width:0;border-color:var(--ch-line);background:#fff;color:var(--ch-danger);font-weight:600}
+.connections-channel-list .btn-secondary.connections-channel-disconnect:hover{border-color:#e3b5ad;background:#fdf4f2}
+.connections-channel-pane .connections-channel-scope{display:block;padding:0 22px;border-top:1px solid var(--ch-line);background:transparent}
+.connections-channel-pane .connections-channel-scope>div,.connections-channel-pane .connections-channel-scope dl>div{display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;align-items:baseline;padding:14px 0;border:0}
+.connections-channel-pane .connections-channel-scope dl{display:block;margin:0;border-top:1px solid var(--ch-line)}
+.connections-channel-pane .connections-channel-scope dl>div[hidden]{display:none}
+.connections-channel-pane .connections-channel-scope h3,.connections-channel-pane .connections-channel-scope dt{margin:0;color:var(--ch-muted);font-size:13px;font-weight:500;letter-spacing:0}
+.connections-channel-pane .connections-channel-scope p,.connections-channel-pane .connections-channel-scope dd{margin:0;color:var(--ch-ink);font-size:13px;font-weight:500;line-height:1.5}
+/* Herramientas: lista de ajustes con chevrón; el título en tinta, la descripción en gris. */
+.connections-channel-pane .connections-channel-tools{margin-top:28px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+.connections-channel-pane .connections-channel-tools>header{padding:0 0 10px;border:0}
+.connections-channel-pane .connections-channel-tools>header h3{color:var(--ch-ink);font-size:15px;font-weight:600;letter-spacing:0}
+.connections-channel-pane .connections-channel-tools>div{overflow:hidden;border:1px solid var(--ch-line);border-radius:12px;background:#fff}
+.connections-channel-pane .connections-channel-tools .connections-tool-card{grid-template-columns:36px minmax(0,1fr) 16px;gap:14px;min-height:64px;padding:12px 18px;border-color:var(--ch-line)}
+.connections-channel-pane .connections-channel-tools .connections-tool-icon{width:36px;height:36px;border:0;border-radius:9px;background:var(--ch-soft);color:var(--ch-ink)}
+.connections-channel-pane .connections-channel-tools .connections-tool-icon svg{width:18px;height:18px}
+.connections-channel-pane .connections-channel-tools .connections-tool-copy h3{margin:0;color:var(--ch-ink);font-size:14px;font-weight:600}
+.connections-channel-pane .connections-channel-tools .connections-tool-copy p{margin:2px 0 0;color:var(--ch-muted);font-size:13px;font-weight:400}
+.connections-channel-pane .connections-channel-tools button.connections-tool-card:not(:disabled) [data-tool-state]{display:none}
+.connections-channel-pane .connections-channel-tools .connections-tool-card em{position:relative;width:16px;height:16px;overflow:hidden;color:transparent;font-size:0}
+.connections-channel-pane .connections-channel-tools .connections-tool-card em::after{content:"";position:absolute;top:4px;left:3px;width:7px;height:7px;border-top:1.75px solid #8a96a5;border-right:1.75px solid #8a96a5;transform:rotate(45deg)}
+.connections-channel-pane .connections-channel-tools button.connections-tool-card:hover{background:var(--ch-soft)}
+.connections-channel-pane .connections-channel-tools button.connections-tool-card:hover em::after{border-color:var(--ch-ink)}
+/* Estado general: sin etiquetas en mayúsculas y con la lista de canales a la vista. */
+.connections-overview-pane .connections-card,.connections-glance,.connections-how{border-color:var(--ch-line);border-radius:12px;box-shadow:none;background:#fff}
+.connections-glance h3{margin-bottom:12px;color:var(--ch-ink);font-size:15px;font-weight:600;letter-spacing:0;text-transform:none}
+.connections-overview-pane .connections-badge{display:inline-flex;align-items:center;gap:8px;min-height:0;padding:0;border:0;background:transparent;color:var(--ch-muted);font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
+.connections-overview-pane .connections-badge::before{content:"";width:8px;height:8px;border-radius:50%;background:#b8c0ca}
+.connections-overview-pane .connections-badge[data-state=connected]{color:var(--ch-ok)}
+.connections-overview-pane .connections-badge[data-state=connected]::before{background:var(--ch-ok)}
+.connections-overview-pane .connections-badge[data-state=attention]{color:var(--ch-danger)}
+.connections-overview-pane .connections-badge[data-state=attention]::before{background:var(--ch-danger)}
+/* Diálogo de desconexión: el título basta, sin la etiqueta encima. */
+.connections-disconnect-dialog[data-disconnect-dialog] .connections-status-label{display:none}
+.connections-disconnect-dialog[data-disconnect-dialog] .connections-disconnect-summary{margin:18px 0 12px}
+.connections-disconnect-dialog[data-disconnect-dialog] .connections-unlink-ack{margin:0 0 20px}
+.connections-disconnect-dialog[data-disconnect-dialog] .connections-danger-button:disabled{border-color:#d5dbe2;background:#eef1f4;color:#7b8794;opacity:1;cursor:not-allowed}
+@media(max-width:560px){
+  .connections-channel-pane .connections-channel-scope{padding:0 16px}
+  .connections-channel-pane .connections-channel-scope>div,.connections-channel-pane .connections-channel-scope dl>div{grid-template-columns:1fr;gap:2px}
+  .connections-channel-pane[data-channel-state=connected] .connections-channel-account{padding:16px}
+  .connections-channel-pane .connections-channel-tools .connections-tool-card{grid-template-columns:36px minmax(0,1fr) 16px;padding:12px 14px}
+  .connections-channel-pane .connections-channel-tools .connections-tool-card em{grid-column:auto;margin:0}
+  .connections-channel-head{flex-direction:column;align-items:flex-start;gap:12px}
+  .connections-channel-head h2{font-size:20px}
+  .connections-channel-account .connections-channel-list .btn.connections-channel-disconnect{justify-content:center}
+  .connections-workspace .connections-tabs button:has(.connections-tab-dot){padding-right:28px}
+}

@@ -1,3 +1,11 @@
+## 2026-12-01 — Claude — WhatsApp no se desconecta (causa: función sin publicar) y Canales más sobrios
+
+- **Causa de «sigue sin dejarme desconectar»:** en LANA el WhatsApp del tenant sigue `connected:true` en modo coexistencia y los registros de `camila-api` de las últimas 24 h no tienen ninguna petición `DELETE /channels/whatsapp` (solo las de Messenger del 30-nov). La pantalla sí envía `{action:'disconnect', channel:'whatsapp', confirm_whatsapp:true}` (verificado en navegador con datos simulados). Conclusión: **`lana-channels` de SMYL (proyecto `rpxshsiwoxdbuevjjpfw`) no se ha vuelto a publicar** y sigue respondiendo con la versión anterior a #412. Se publica con `npx supabase functions deploy lana-channels --project-ref rpxshsiwoxdbuevjjpfw --use-api` desde el repositorio `camila` (o pegando `docs/bundles/lana-channels.single-file.ts` en el panel). Este agente no tiene permiso sobre ese proyecto para comprobarlo ni publicarlo.
+- **Rediseño de los tres canales (`smyl-navigation.css` v16, bloque «Canales v6»; `smyl-navigation.js` v38; `smyl-connections.js` v35):** sin etiquetas en mayúsculas (ALCANCE, HERRAMIENTAS, ESTADO, CONEXIÓN, DESCONECTAR CANAL); el estado del canal es texto con punto, no píldora; los pasos 1-2-3 se ocultan cuando el canal ya está conectado; la cuenta se lee como una sola superficie (nombre de la cuenta, cómo está conectada y debajo «Quién la usa» e «Historial»; el «Modo» ya no se repite); «Configurar» es una lista de ajustes con chevrón (título en tinta, descripción en gris, sin «Disponible» ni flechas); la pestaña elegida del menú izquierdo es un tono suave con barra índigo en lugar del bloque negro; «Desconectar» en rojo discreto.
+- **Diálogo de desconexión:** la casilla de confirmación va al final, junto a los botones, y el botón apagado se ve gris (antes se veía rosa deslavado y parecía roto).
+- **Textos del servidor** (nombre de la cuenta) con `textContent`. Caché `-canales-sobrios-v1`; `mobile/www` sincronizado; prueba de versión actualizada.
+- **Sin probar:** la pantalla en la cuenta real; la desconexión de punta a punta (depende de publicar `lana-channels`).
+
 ## 2026-11-30 — Claude — Flujo de trabajo con agentes: Opus orquesta, Sonnet escribe, Haiku lee
 
 - **Pedido de Ricardo:** trabajar con Opus como orquestador, Sonnet para el código y Haiku para leer el proyecto.
