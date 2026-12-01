@@ -735,7 +735,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="visual-simulation.css?v=6">
 <script src="smile-modes.js?v=13"></script>
 <script src="visual-composition.js?v=6"></script>
-<script src="visual-simulation.js?v=33"></script>
+<script src="visual-simulation.js?v=34"></script>
 <script src="photo-reference.js?v=1"></script>
 <script src="case-views.js?v=3"></script>
 <link rel="stylesheet" href="smyl-studio.css?v=32">
@@ -747,15 +747,15 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="smyl-analysis-guides.css?v=2">
 <script defer src="smyl-analysis-model.js?v=1"></script>
 <script defer src="smyl-analysis-guides.js?v=1"></script>
-<script defer src="smyl-photo-batch.js?v=3"></script>
-<script defer src="smyl-studio.js?v=33"></script>
+<script defer src="smyl-photo-batch.js?v=4"></script>
+<script defer src="smyl-studio.js?v=34"></script>
 <link rel="stylesheet" href="smyl-result-viewer.css?v=1">
 <script defer src="smyl-result-viewer.js?v=2"></script>
 <link rel="stylesheet" href="smyl-patient-cases.css?v=4">
 <script defer src="smyl-case-model.js?v=3"></script>
 <script defer src="smyl-secure-files.js?v=2"></script>
 <script defer src="smyl-case-client.js?v=3"></script>
-<script defer src="smyl-patient-cases.js?v=14"></script>
+<script defer src="smyl-patient-cases.js?v=15"></script>
 <link rel="stylesheet" href="my-smyl.css?v=1">
 <link rel="stylesheet" href="my-smyl-review.css?v=1">
 <link rel="stylesheet" href="my-smyl-studio.css?v=1">
@@ -1002,6 +1002,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <span class="quick-choice-title">Objetivo de la simulación</span>
       <div class="quick-choice-grid" id="quick-objective-options">
         <button type="button" class="quick-choice" data-quick-objective="alignment" onclick="seleccionarObjetivoRapido('alignment',this)">Alinear<small>Sin carillas · tono original</small></button>
+        <button type="button" class="quick-choice" data-quick-objective="veneers" onclick="seleccionarObjetivoRapido('veneers',this)">Carillas<small>Forma y tono, sin mover dientes</small></button>
         <button type="button" class="quick-choice selected" data-quick-objective="combined" onclick="seleccionarObjetivoRapido('combined',this)">Alinear + carillas<small>Una simulación</small></button>
       </div>
       <span class="quick-choice-title">¿Qué dientes?</span>
@@ -1477,7 +1478,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
         </div>
         <div>
-          <div class="cta-title" id="cta-guardar-title" style="margin-bottom:0">Guardar en expediente</div>
+          <div class="cta-title" id="cta-guardar-title" style="margin-bottom:0">Guardar en su perfil</div>
           <div style="font-size:11px;color:rgba(255,255,255,.4)" id="cta-guardar-sub">Se guardará en tu panel de pacientes</div>
         </div>
       </div>
@@ -3240,7 +3241,9 @@ function continuarProgreso() {
   S.simulationQualityByView = snap.simulationQualityByView || {};
   S.baVistaActual = snap.baVistaActual || 'frontal';
   S.independentIntraoral = !!snap.independentIntraoral && S.photos.length === 1 && S.photos[0].view === 'intraoral';
-  S.smileDesign = window.SmylSmileModes?.normalize(snap.smileDesign)||{};
+  // Un avance sin objetivo guardado vuelve al predeterminado de la pantalla (Alinear + carillas), no a «Carillas»:
+  // normalize() usa «veneers» cuando falta el modo y el estudio ya no lo reescribe.
+  S.smileDesign = snap.smileDesign ? (window.SmylSmileModes?.normalize(snap.smileDesign)||{}) : {mode:'combined',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
   S.veneerBaseByView = snap.veneerBaseByView || {};
   S.localToneByView = snap.localToneByView || {};
   window.SmylLocalTone?.restore(S).then(function(){actualizarBotonVitaResultado();renderControlCalidadSimulacion();});
@@ -7338,6 +7341,7 @@ async function generarAproximacionVisualIA(foto, options) {
     onGenerated:options.onGenerated,
     onStatus:function(status){var b=document.getElementById('btn-regenerar');if(b?.disabled)b.textContent={consent:'Esperando autorización…',generating:'Generando imagen…',review:'Revisa la propuesta…'}[status]||'Preparando…';},
     authorize:async function(){await asegurarAutorizacionIA();},
+    patientId:function(){return simulacionDeConsultorio&&CFG.consultorioPatientId?String(CFG.consultorioPatientId):null;},
     prepare:function(){return prepararRecorteDental(inputSource,view);},
     save:function(candidate){
       if(!S.pendingGeneratedByView)S.pendingGeneratedByView={};
@@ -8137,11 +8141,11 @@ function generarUuid() {
 // El bucket "camila-fotos" es privado y la carpeta va prefijada con el
 // tenant_id (auth.uid() del dentista) porque la política RLS de Storage
 // exige que coincidan -- sin el prefijo, el POST de subida es rechazado.
-async function subirResultadoAStorage(dataUrlOFoto, casoId) {
+async function subirResultadoAStorage(dataUrlOFoto, casoId, prefijo) {
   if (/^https?:\/\//.test(dataUrlOFoto)) return dataUrlOFoto;
   const blob = await (await fetch(dataUrlOFoto)).blob();
   const ext = (blob.type.split('/')[1] || 'png').replace(/[^a-z0-9]/g, '') || 'png';
-  const path = (CFG.tenantId || 'sin-tenant') + '/' + casoId + '/simulacion_' + Date.now() + '.' + ext;
+  const path = (CFG.tenantId || 'sin-tenant') + '/' + casoId + '/' + (prefijo === 'original' ? 'original_' : 'simulacion_') + Date.now() + '.' + ext;
   const resp = await fetch(CFG.supaUrl + '/storage/v1/object/' + FOTOS_BUCKET + '/' + path, {
     method: 'POST',
     headers: { 'apikey': CFG.supaKey, 'Authorization': 'Bearer ' + (CFG.userToken || CFG.supaKey), 'Content-Type': blob.type },
@@ -8180,7 +8184,25 @@ async function abrirRevisionClinica() {
     // esa fila en vez de crear una duplicada.
     if (!S.casoId) S.casoId = generarUuid();
     var casoId = S.casoId;
-    var imagenUrl = await subirResultadoAStorage(url, casoId);
+    // La revisión clínica trabaja sobre la FOTO ORIGINAL (imagen_url) y muestra la simulación aparte (simulacion_url).
+    // Antes se guardaba la imagen ya simulada como original y el dentista volvía a poner carillas sobre carillas.
+    // Solo la foto de ESTA vista: emparejar una original frontal con una simulación lateral confundiría la revisión.
+    var fotoOriginal = (S.photos || []).find(function (p) { return p.view === view; });
+    if (!fotoOriginal || !fotoOriginal.b64) throw new Error('No encontramos la foto original de esta vista. Vuelve a tomarla antes de abrir la revisión clínica.');
+    var originalDato = /^(data:|https?:\/\/)/.test(fotoOriginal.b64) ? fotoOriginal.b64 : 'data:image/jpeg;base64,' + fotoOriginal.b64;
+    var imagenUrl = await subirResultadoAStorage(originalDato, casoId, 'original');
+    var simulacionUrl = await subirResultadoAStorage(url, casoId, 'simulacion');
+    // La simulación va a la columna de SU vista (la misma que usa guardarCaso): abrir la revisión desde una lateral
+    // no reemplaza la frontal ya guardada en el perfil.
+    var columnaSimulacion = {frontal:'simulacion_url',right:'simulacion_url_der',left:'simulacion_url_izq',extraoral:'simulacion_url_extraoral',intraoral:'simulacion_url_intraoral',tresCuartos:'simulacion_url_tres_cuartos'}[view];
+    var filaCaso = {
+      id: casoId,
+      tenant_id: CFG.tenantId || 'local',
+      imagen_url: imagenUrl,
+      diagnostico_claude: S.diagnosticoFacial || null,
+      prompt_gemini_usado: S.promptGeminiUsado || null,
+    };
+    if (columnaSimulacion) filaCaso[columnaSimulacion] = simulacionUrl;
 
     var resp = await fetch(CFG.supaUrl + '/rest/v1/camila_casos?on_conflict=id', {
       method: 'POST',
@@ -8190,13 +8212,7 @@ async function abrirRevisionClinica() {
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates,return=minimal',
       },
-      body: JSON.stringify({
-        id: casoId,
-        tenant_id: CFG.tenantId || 'local',
-        imagen_url: imagenUrl,
-        diagnostico_claude: S.diagnosticoFacial || null,
-        prompt_gemini_usado: S.promptGeminiUsado || null,
-      }),
+      body: JSON.stringify(filaCaso),
     });
     if (!resp.ok) throw new Error((await resp.text().catch(function(){return resp.status;})));
 
@@ -12684,7 +12700,7 @@ async function guardarCaso() {
   if (!nombre) {
     document.getElementById('fn').focus();
     document.getElementById('fn').style.borderColor = '#EF4444';
-    if (typeof mostrarAvisoAplicacion === 'function') mostrarAvisoAplicacion('Falta el nombre del paciente', 'Agrégalo para guardar el resultado en el expediente.');
+    if (typeof mostrarAvisoAplicacion === 'function') mostrarAvisoAplicacion('Falta el nombre del paciente', 'Agrégalo para guardar el resultado en su perfil.');
     return false;
   }
 
@@ -12950,7 +12966,7 @@ function compartirConPaciente() {
 async function compartirResultadoGuardado() {
   var caso = S._casoGuardado;
   if (!caso) {
-    mostrarAvisoAplicacion('Primero guarda el resultado', 'Así evitamos compartir una versión que todavía no está vinculada al expediente.');
+    mostrarAvisoAplicacion('Primero guarda el resultado', 'Así evitamos compartir una versión que todavía no está guardada en su perfil.');
     return false;
   }
   var shareData = {

@@ -7,11 +7,11 @@ const studio = fs.readFileSync('smyl-studio.js', 'utf8');
 const css = fs.readFileSync('smyl-studio.css', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
 
-test('the quick objective step keeps only distinct alignment choices', () => {
-  assert.doesNotMatch(html, /data-quick-objective="veneers"/);
+test('the quick objective step offers three distinct contracts and never rewrites veneers into combined', () => {
+  assert.match(html, /data-quick-objective="veneers"/);
   assert.match(html, /data-quick-objective="alignment"/);
   assert.match(html, /data-quick-objective="combined"/);
-  assert.match(studio, /initialDesign\.mode==='veneers'.*mode:'combined'/);
+  assert.doesNotMatch(studio, /initialDesign\.mode==='veneers'.*mode:'combined'/);
 });
 
 test('photo preparation exposes two primary controls and moves edits into one menu', () => {
@@ -27,7 +27,7 @@ test('photo preparation exposes two primary controls and moves edits into one me
 
 test('result action saves first and shares only after confirmation', () => {
   assert.doesNotMatch(studio, /Guardar o compartir/);
-  assert.match(studio, /Guardar en expediente/);
+  assert.match(studio, /Guardar en su perfil/);
   assert.match(studio, /Compartir resultado/);
   assert.match(studio, /await window\.guardarCaso\(\)/);
   assert.match(studio, /await window\.compartirResultadoGuardado\(\)/);
@@ -52,13 +52,13 @@ test('comparison preserves vertical page scrolling on mobile', () => {
 
 test('studio assets are cache-busted together', () => {
   assert.match(html, /smyl-studio\.css\?v=32/);
-  assert.match(html, /smyl-studio\.js\?v=33/);
+  assert.match(html, /smyl-studio\.js\?v=34/);
   assert.match(sw, /simulator-ux-v6/);
   assert.match(sw, /shade-compare-v9/);
   assert.match(sw, /bleach-bl-v10/);
   assert.match(sw, /result-views-v11/);
   assert.match(sw, /smyl-studio\.css\?v=32/);
-  assert.match(sw, /smyl-studio\.js\?v=33/);
+  assert.match(sw, /smyl-studio\.js\?v=34/);
 });
 
 test('mobile tone selection compares VITA and exactly four BL shades in stacked rows', () => {

@@ -114,6 +114,8 @@ Los criterios dependen del objetivo (alinear *debe* mover posiciones; aclarar *n
 - Pregunta al asesor: ¿el envío a proveedores de IA es «remisión» a encargados o «transferencia»? ¿Qué cláusulas contractuales se requieren?
 
 **D. Expediente clínico** — NOM-004-SSA3-2012 (expediente) y NOM-024-SSA3-2012 (sistemas de información de salud).
+
+> **Decisión del dueño (2026-12-01):** las simulaciones **no forman parte del expediente clínico**. Se guardan **aparte, en el perfil del paciente, como referencia** (tabla `smyl_patient_case_archive`, separada de notas, estudios y consentimientos clínicos). La pantalla dice «Guardar en su perfil». Aun así se conserva el historial (sin sobrescribir), la bitácora y el acceso por permisos; si un dentista decide usar una simulación como parte de la atención, lo anota él en el expediente.
 - Si la simulación se guarda en el expediente del paciente, forma parte de él:
   1. **No se sobrescribe ni se borra** (hoy `revision-clinica` sobrescribe `simulacion_url`): historial con versiones (0.7).
   2. Bitácora de quién generó, vio, aprobó y compartió.
@@ -199,6 +201,9 @@ Cláusulas mínimas (contrato clínica ↔ SMYL y términos SMYL ↔ proveedores
 Pendientes de SMYL: publicar la lista de subencargados, incluir estas cláusulas en los términos para clínicas, y revisar que el proveedor de imagen por defecto use un plan sin entrenamiento.
 
 Fuentes de apoyo (confirmar en texto oficial): LFPDPPP 2025 (https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf); remisión vs. transferencia (https://idconline.mx/corporativo/2026/11/03/transferencia-vs-remision-datos-a-proveedores-sin-permiso, https://www.taxtodaymexico.com/remision-y-transferencia-de-datos-personales-son-lo-mismo/); LFPC art. 32 (https://mley.mx/LFPC/articulo/32/).
+
+### 0.13 Avance
+- **Fase 1 (2026-12-01, hecha en código):** revisión clínica con foto original; consentimiento de IA enviado al servidor y verificación de la autorización del paciente cuando el simulador se abre desde el consultorio (revocada = siempre se rechaza; faltante = se rechaza solo con `SMYL_REQUIRE_SIM_AI_CONSENT=true`); «Carillas» vuelve como objetivo propio; se quitó el `stylePrompt` muerto y las órdenes DSD pasan a contexto en el contrato v4; textos «Guardar en su perfil» y declaración de uso previsto. **Falta de la fase 1:** firma del paciente como evidencia para simulaciones sin paciente ligado (requiere la tabla de la fase 2).
 
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
