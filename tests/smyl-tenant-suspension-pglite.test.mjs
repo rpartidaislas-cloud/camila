@@ -1,5 +1,5 @@
 // Suspensión administrativa (camila_tenants.activo = false) = bloqueo total en el SERVIDOR para titular y personal;
-// falta de pago = vence_en (el cobro ya no escribe activo). Migración 20261215100000.
+// falta de pago = vence_en (el cobro ya no escribe activo). Migración 20261217100000.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 let pglite;
 try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [path.resolve(process.env.SMYL_PGLITE_DIR)] : []), path.resolve('.')] }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
-const migration = read('supabase/migrations/20261215100000_smyl_tenant_suspension_block.sql');
+const migration = read('supabase/migrations/20261217100000_smyl_tenant_suspension_block.sql');
 
 test('contrato de código: el cobro no escribe activo y las Edge Functions rechazan la clínica suspendida', () => {
   const core = read('supabase/functions/_shared/openpay-billing-core.mjs');
@@ -68,7 +68,7 @@ test('PostgreSQL: clínica suspendida = sin acceso para titular y personal; la c
   await exec(migration);
   await exec(migration); // idempotente
   const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20261215100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20261217100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
   assert.equal((await q("select count(*)::int n from pg_policies where tablename='camila_tenants' and cmd='SELECT'")).rows[0].n, 1, 'una sola política de lectura en camila_tenants');
   for (const fn of ['smyl_save_proposal(uuid,uuid,uuid,integer,integer,jsonb,boolean)', 'smyl_save_clinical_plan(uuid,uuid,integer,jsonb,boolean)'])
     assert.equal((await q(`select has_function_privilege('authenticated','public.${fn}','execute') ok`)).rows[0].ok, false, 'v1 heredada sin ejecución para el navegador');

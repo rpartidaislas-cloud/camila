@@ -128,7 +128,7 @@ async function interview(browser) {
       S.smileDesign = {mode: 'veneers', arch: 'upper'};
       window.failUpload = true;
     });
-    assert.equal(await page.locator('#btn-revision-clinica').textContent(), 'Revisar en el expediente');
+    assert.equal(await page.locator('#btn-revision-clinica').textContent(), 'Revisar en su perfil');
     await page.evaluate(() => abrirRevisionClinica());
     assert.ok(page.url().startsWith(base));
     assert.deepEqual(await page.evaluate(() => testLog.cases), []);

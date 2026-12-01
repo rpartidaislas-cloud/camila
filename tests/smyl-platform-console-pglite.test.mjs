@@ -1,4 +1,4 @@
-// Consola de la plataforma (migración 20261216100000): solo el rol de servicio; sin datos clínicos ni configuración; bitácora de solo agregado.
+// Consola de la plataforma (migración 20261217110000): solo el rol de servicio; sin datos clínicos ni configuración; bitácora de solo agregado.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 let pglite;
 try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [path.resolve(process.env.SMYL_PGLITE_DIR)] : []), path.resolve('.')] }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
-const migration = read('supabase/migrations/20261216100000_smyl_platform_console.sql');
+const migration = read('supabase/migrations/20261217110000_smyl_platform_console.sql');
 
 test('contrato de código: la migración no toca datos clínicos ni devuelve configuración', () => {
   const code = migration.replace(/--.*$/gm, '');
@@ -43,7 +43,7 @@ test('PostgreSQL: consola de plataforma solo con rol de servicio, conteos sin co
   // Supabase concede todo a service_role por privilegios por defecto; así la inmutabilidad la prueba el trigger y no la falta de permiso.
   await exec('grant all on all tables in schema public, auth to service_role; alter role service_role bypassrls');
   const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20261216100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20261217110000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const A = uuid(), B = uuid(), staffA = uuid(), staffB = uuid();
   await q('insert into auth.users(id,last_sign_in_at) values($1,$5),($2,$6),($3,$7),($4,null)', [A, B, staffA, staffB, '2026-12-01T10:00:00Z', '2026-11-01T10:00:00Z', '2026-12-05T10:00:00Z']);

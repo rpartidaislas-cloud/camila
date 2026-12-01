@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · firma de autorización y calificación del simulador (datos sintéticos)</title>
+<link rel="stylesheet" href="../../visual-simulation.css">
+<style>body{margin:0;padding:16px;background:#0f1324;color:#eef2f7;font:14px Inter,system-ui,sans-serif}.box{max-width:560px;margin:0 auto 24px}.status{font-size:13px;color:#aab3c5}</style>
+</head>
+<body>
+<div class="box" id="firma"><h2>Firma sin paciente ligado</h2></div>
+<div class="box"><h2>«¿Cómo salió?»</h2><div id="rate"></div></div>
+<script src="../../smyl-sim-consent.js"></script>
+<script>
+  // Sin red: la función de registro es de mentira y solo devuelve un identificador sintético.
+  SmylSimConsent.configure({ scope: function () { return 'qa'; }, rpc: function (name, args) {
+    document.getElementById('estado').textContent = name + ' · nombre=' + args.p_signer_name + ' · firma=' + args.p_signature_png.length + ' caracteres';
+    return Promise.resolve({ data: '00000000-0000-4000-8000-000000000001', error: null });
+  } });
+  var section = SmylSimConsent.buildSection();
+  var boton = document.createElement('button'); boton.type = 'button'; boton.textContent = 'Autorizar y generar'; boton.disabled = true;
+  var estado = document.createElement('p'); estado.id = 'estado'; estado.className = 'status'; estado.setAttribute('role', 'status');
+  section.onChange(function () { boton.disabled = !section.valid(); });
+  boton.onclick = function () { SmylSimConsent.record(section).then(function (r) { estado.textContent += ' · listo (id ' + r.id.slice(0, 8) + ')'; }).catch(function (e) { section.error(e.message); }); };
+  var host = document.getElementById('firma'); host.append(section.el, boton, estado);
+  // Calificación (misma estructura que visual-simulation.js).
+  var rate = document.createElement('div'); rate.className = 'sv-rate';
+  rate.innerHTML = '<span>¿Cómo salió?</span><button type="button" aria-label="Salió bien">👍</button><button type="button" aria-label="Salió mal">👎</button><select aria-label="Qué pasó"><option>¿Qué pasó?</option><option>No quitó el aparato</option><option>Cambió la encía</option><option>Cambió la cara</option><option>Tono incorrecto</option><option>Dientes alterados</option><option>Casi no cambió</option><option>Otro</option></select>';
+  document.getElementById('rate').append(rate);
+</script>
+</body>
+</html>

@@ -49,7 +49,7 @@ Cuerpo: `{ "action": "...", ... }`.
 ```json
 { "action": "clinic.suspend", "tenant_id": "uuid", "motivo": "Impago de 90 días" }
 ```
-Respuesta: `{ "ok": true, "changed": true, "activo": false }`. Si la clínica ya estaba en ese estado: `changed: false` y no se escribe bitácora. `motivo` de 3 a 500 caracteres. Suspender (`activo = false`) bloquea **por completo** a titular y personal en el servidor (migración 20261215100000); reactivar lo restaura sin tocar a las personas. Clínica inexistente → 404 `not_found`.
+Respuesta: `{ "ok": true, "changed": true, "activo": false }`. Si la clínica ya estaba en ese estado: `changed: false` y no se escribe bitácora. `motivo` de 3 a 500 caracteres. Suspender (`activo = false`) bloquea **por completo** a titular y personal en el servidor (migración 20261217100000); reactivar lo restaura sin tocar a las personas. Clínica inexistente → 404 `not_found`.
 
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.

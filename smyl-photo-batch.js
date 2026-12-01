@@ -43,7 +43,7 @@
     const refs=S.photos.filter(p=>p.referenceOnly),referenceList=element('details','smyl-batch-references');
     if(refs.length){referenceList.append(element('summary','',refs.length+' '+(refs.length===1?'foto solo de referencia':'fotos solo de referencia')));refs.forEach(photo=>{const item=element('figure');const img=element('img');img.src=source(photo);img.alt='';item.append(img,element('figcaption','',label(photo.view)));referenceList.append(item);});}
     const consent=element('label','smyl-batch-consent'),check=element('input');check.type='checkbox';check.id='smyl-batch-consent';
-    consent.append(check,element('span','','Tengo autorización para enviar estas fotos y sus recortes dentales a OpenAI mediante SMYL. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
+    consent.append(check,element('span','','El paciente autorizó que estas fotos y sus recortes dentales se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
     const status=element('p','smyl-batch-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const actions=element('div','smyl-batch-actions');
     dialog.append(heading,description,list);if(refs.length)dialog.append(referenceList);dialog.append(consent,status,actions);document.body.append(dialog);
@@ -61,15 +61,36 @@
       const newCount=rows.filter(r=>r.status==='new').length,waiting=rows.filter(r=>r.status==='review').length;
       description.textContent=newCount?'Se generarán '+newCount+' '+(newCount===1?'foto':'fotos')+', una por una. Después revisarás los resultados. Las que ya están listas se conservan.':waiting?'Tus imágenes ya están generadas. Revísalas sin volver a llamar a la IA.':'Todas las fotos seleccionadas ya tienen su simulación.';
       consent.hidden=!newCount;
+      // Sin paciente ligado y sin firma vigente: en lugar de la casilla, el paciente (o su tutor) firma en pantalla (texto de autorización versionado en smyl-sim-consent.js).
+      const signed=root.SmylSimConsent,linked=simulacionDeConsultorio&&CFG.consultorioPatientId;
+      let sign=newCount&&!linked&&signed&&signed.enabled()&&!signed.current()&&!opts.retry?signed.buildSection():null;
+      if(sign){consent.hidden=true;consent.after(sign.el);}
       // «Reintentar» viene de este mismo diálogo, ya autorizado: no se vuelve a pedir la casilla.
       const authorized=opts.retry&&newCount?(paint(),dialog.showModal(),true):await new Promise(resolve=>{
         cancelWait=resolve;
         const cancel=button('Volver a las fotos',()=>resolve(false));
-        const start=button(newCount?'Generar '+newCount+' '+(newCount===1?'foto':'fotos'):waiting?'Revisar generadas':'Ver simulaciones',()=>{if(!newCount||check.checked)resolve(true);},'flow-primary');start.id='smyl-batch-start';start.disabled=!!newCount;
-        check.onchange=()=>{start.disabled=!check.checked;};actions.append(cancel,start);
+        const start=button(newCount?'Generar '+newCount+' '+(newCount===1?'foto':'fotos'):waiting?'Revisar generadas':'Ver simulaciones',async()=>{
+          if(!newCount){resolve(true);return;}
+          if(sign){
+            if(!sign.valid()||start.dataset.saving)return;
+            start.dataset.saving='1';start.disabled=true;sign.busy(true);sign.error('');
+            try{await signed.record(sign);resolve(true);}
+            catch(error){
+              delete start.dataset.saving;
+              // Falta la actualización de la base de datos: vuelve la casilla de siempre y se avisa una sola vez.
+              if(error.fallback){sign.el.remove();sign=null;consent.hidden=false;check.checked=false;start.disabled=true;status.textContent=error.notice||'';return;}
+              sign.error(error.message);status.textContent=error.message;sign.busy(false);start.disabled=!sign.valid();
+            }
+            return;
+          }
+          if(check.checked)resolve(true);
+        },'flow-primary');start.id='smyl-batch-start';start.disabled=!!newCount;
+        check.onchange=()=>{start.disabled=!check.checked;};if(sign)sign.onChange(()=>{if(sign)start.disabled=!sign.valid()||!!start.dataset.saving;});actions.append(cancel,start);
         dialog.oncancel=e=>{e.preventDefault();resolve(false);};paint();dialog.showModal();cancel.focus();
       });
       if(!authorized||!current())return;
+      // Momento en que se aceptó la casilla del lote: viaja como aiConsent en cada generación del lote.
+      const consentAt=new Date().toISOString();
       cancelWait=()=>{};
       if(rows.every(r=>r.status==='ready')){await viewResults();return;}
       processing=true;heading.textContent='Preparando tus simulaciones';consent.hidden=true;referenceList.hidden=true;
@@ -88,7 +109,7 @@
           row.candidate=await generateSimulation('',row.photo,{
             requestId:cached?S.pendingGeneratedByView[row.photo.view].generation?.requestId||crearIdSolicitudIA():crearIdSolicitudIA(),
             reason:'fotos_seleccionadas',revalidateCached:cached,requireVisibleChange:true,
-            batch:{isCurrent:current,key:row.key},onGenerated:registrarDiagnosticoUsado
+            batch:{isCurrent:current,key:row.key,consentAt},onGenerated:registrarDiagnosticoUsado
           });
           if(!current())throw new Error('La sesión o las fotografías cambiaron.');
           row.status='review';
