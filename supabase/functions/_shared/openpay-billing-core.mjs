@@ -90,25 +90,23 @@ export function createBilling(deps) {
   }
 
   async function applyAccess(tenantId, row, resetUsage) {
-    const stamp = now();
     const patch = {};
     if (row.plan_key && PLAN_KEYS.indexOf(row.plan_key) >= 0 && row.status !== 'cancelled') {
       patch.plan = row.plan_key;
       patch.limite_diagnosticos = LIMITE_DIAGNOSTICOS[row.plan_key];
     }
     const hasta = row.next_charge_date ? vencimientoConGracia(row.next_charge_date + 'T23:59:59Z', DIAS_GRACIA) : null;
+    // El cobro NUNCA escribe `activo`: ese interruptor es solo de la suspensión administrativa (la decide el dueño de la
+    // plataforma). Una clínica sin pago queda «vencida» por `vence_en` y conserva el acceso a sus datos para consultar,
+    // exportar y renovar; un pago tampoco puede deshacer una suspensión administrativa.
     if (row.status === 'active') {
-      patch.activo = true;
       if (hasta) patch.vence_en = hasta;
       if (resetUsage) patch.diagnosticos_usados = 0;
     } else if (row.status === 'past_due') {
-      // Cobro fallido: sigue activo durante la gracia; si venció, se apaga.
-      const limite = hasta ? new Date(hasta).getTime() : 0;
-      patch.activo = limite > stamp.getTime();
+      // Cobro fallido: el acceso de pago dura hasta el próximo cobro + gracia; pasada la gracia la clínica queda vencida.
+      if (hasta) patch.vence_en = hasta;
     } else if (row.status === 'cancelled') {
-      // Cancelada: conserva el acceso hasta el final del periodo ya pagado.
-      const fin = row.period_end_date ? new Date(row.period_end_date + 'T23:59:59Z').getTime() : 0;
-      patch.activo = fin > stamp.getTime();
+      // Cancelada: conserva el acceso de pago hasta el final del periodo ya pagado.
       if (row.period_end_date) patch.vence_en = new Date(row.period_end_date + 'T23:59:59Z').toISOString();
     }
     if (Object.keys(patch).length) await store.applyToTenant(tenantId, patch);
