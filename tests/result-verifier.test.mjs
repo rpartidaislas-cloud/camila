@@ -29,7 +29,7 @@ test('constantes: umbrales exportados y valores acordados', () => {
   assert.equal(V.NO_CHANGE_MIN, 0.6);
   assert.equal(V.POSITIONS_MIN, 0.6);
   assert.deepEqual(V.VERIFIER_VERDICTS, ['aceptable', 'requiere_revision', 'rechazado', 'no_verificado']);
-  assert.deepEqual(V.VERIFIER_OBJECTIVES, ['alignment', 'veneers', 'combined']);
+  assert.deepEqual(V.VERIFIER_OBJECTIVES, ['alignment', 'veneers', 'combined', 'whitening']);
   assert.equal(V.RESULT_VERIFIER_DEFAULT_MODEL, 'claude-opus-5-5');
   assert.equal(V.RESULT_VERIFIER_MAX_BASE64, 6900000);
 });
@@ -128,7 +128,7 @@ test('normalización: forma inválida devuelve null', () => {
 // ── Veredicto: rechazado ───────────────────────────────────────────────────────────────────────────────
 test('rechazado: cara/labios, número de dientes, fusionados/extra y encía con confianza ≥ 0.6, para cada objetivo', () => {
   for (const objective of V.VERIFIER_OBJECTIVES) {
-    const posiciones = objective === 'veneers' ? item('not_observed', 0.9) : item('detected', 0.9);
+    const posiciones = objective === 'veneers' || objective === 'whitening' ? item('not_observed', 0.9) : item('detected', 0.9);
     const casos = [
       [{ face_or_lips_changed: item('detected', 0.6) }, 'face_or_lips_changed'],
       [{ tooth_count_changed: item('detected', 0.6, { before_count: 10, after_count: 8 }) }, 'tooth_count_changed'],
@@ -194,7 +194,7 @@ test('revisión: quedó aparato solo si se pidió quitarlo (≥ 0.5)', () => {
 
 test('revisión: «casi no cambió» (visible_change not_observed ≥ 0.6) en todos los objetivos', () => {
   for (const objective of V.VERIFIER_OBJECTIVES) {
-    const pos = objective === 'veneers' ? item('not_observed', 0.9) : item('detected', 0.9);
+    const pos = objective === 'veneers' || objective === 'whitening' ? item('not_observed', 0.9) : item('detected', 0.9);
     const r = decide({ visible_change: item('not_observed', 0.6), tooth_positions_changed: pos }, { objective });
     assert.deepEqual(r.reasons, ['no_visible_change'], objective);
     assert.equal(r.verdict, 'requiere_revision');
@@ -227,13 +227,13 @@ test('revisión: «uncertain» en un elemento crítico; no aplica a señales no 
 
 test('aceptable: nada de lo anterior; reasons vacío', () => {
   for (const objective of V.VERIFIER_OBJECTIVES) {
-    const pos = objective === 'veneers' ? item('not_observed', 0.9) : item('detected', 0.9);
+    const pos = objective === 'veneers' || objective === 'whitening' ? item('not_observed', 0.9) : item('detected', 0.9);
     assert.deepEqual(decide({ tooth_positions_changed: pos }, { objective, removeAppliance: true }), { verdict: 'aceptable', reasons: [] }, objective);
   }
 });
 
 test('ningún objetivo permite tocar la encía; un objetivo desconocido se trata como «combined»', () => {
-  assert.deepEqual(V.GUM_EDIT_ALLOWED, { alignment: false, veneers: false, combined: false });
+  assert.deepEqual(V.GUM_EDIT_ALLOWED, { alignment: false, veneers: false, combined: false, whitening: false });
   const checks = V.normalizarVerificacion(limpio({ gum_or_tissue_changed: item('detected', 0.9) }));
   assert.equal(V.decidirVeredicto(checks, { objective: 'otro' }).verdict, 'rechazado');
   assert.equal(V.decidirVeredicto(checks, null).verdict, 'rechazado');
@@ -313,4 +313,18 @@ test('identity_changed: «detected» es lo malo (igual que las demás señales);
   assert.ok(!JSON.stringify(V.RESULT_VERIFIER_SCHEMA).includes('identity_preserved'));
   assert.ok('identity_changed' in V.RESULT_VERIFIER_SCHEMA.properties);
   assert.equal(decide({ identity_changed: item('not_observed', 0.99) }).verdict, 'aceptable');
+});
+
+test('whitening («solo aclarar el color»): dientes movidos → requiere revisión; encía rechazada; sin cambio visible → revisión; moverlos no es lo esperado', () => {
+  let r = decide({ tooth_positions_changed: item('detected', 0.6) }, { objective: 'whitening' });
+  assert.deepEqual([r.verdict, r.reasons], ['requiere_revision', ['positions_moved_on_veneers']]);
+  assert.equal(decide({ tooth_positions_changed: item('detected', 0.59) }, { objective: 'whitening' }).verdict, 'aceptable');
+  assert.equal(decide({ tooth_positions_changed: item('not_observed', 0.95) }, { objective: 'whitening' }).verdict, 'aceptable');
+  r = decide({ tooth_positions_changed: item('not_observed', 0.9), gum_or_tissue_changed: item('detected', 0.6) }, { objective: 'whitening' });
+  assert.deepEqual([r.verdict, r.reasons], ['rechazado', ['gum_changed']]);
+  r = decide({ tooth_positions_changed: item('not_observed', 0.9), visible_change: item('not_observed', 0.7) }, { objective: 'whitening' });
+  assert.deepEqual([r.verdict, r.reasons], ['requiere_revision', ['no_visible_change']]);
+  // la solicitud (validación del campo objective) acepta whitening y sigue rechazando valores desconocidos
+  assert.deepEqual(V.entradaVerificacion({ objective: 'whitening', removeAppliance: false }), { ok: true, objective: 'whitening', removeAppliance: false, generationRequestId: null });
+  assert.equal(V.entradaVerificacion({ objective: 'color' }).ok, false);
 });

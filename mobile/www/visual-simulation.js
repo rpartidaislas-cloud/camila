@@ -65,6 +65,12 @@
     return system === 'VITA Classical' ? 'VITA ' + code + ' (VITA Classical)' : system + ' ' + code;
   };
   function prompt(options) {
+    // «Aclarar»: solo color del esmalte. No usa la rama de carillas ni la oblicua (que mueve o rehace dientes).
+    // «Aclarar» nunca se convierte en el prompt de carillas: si llegara materialOnly con whitening, se ignora (la imagen de origen ya es la foto original).
+    if(options.mode==='whitening'&&root.SmylSmileModes){
+      const whiteShade=shadeCodeOf(options),whiteSystem=shadeSystemOf(options,whiteShade);
+      return root.SmylSmileModes.prompt(options,'TARGET SHADE — REQUIRED: approximate '+whiteSystem+' '+whiteShade+' as natural enamel color under the ORIGINAL light: '+shadeDescriptions[whiteShade]+'. Apply it consistently to every selected tooth. Keep subtle cervical warmth and incisal translucency so the teeth look natural, not a flat white filter. Preserve one photographic white balance across the whole image. This is a digital visual reference, not a calibrated shade measurement or a promise of a result.');
+    }
     if(['left','right','tresCuartos','intraoralLeft','intraoralRight'].includes(options.targetView)&&!options.materialOnly){
       const arch=options.arch==='lower'?'lower':options.arch==='both'?'upper and lower':'upper';
       const align=options.mode==='alignment'||options.mode==='combined';
@@ -165,22 +171,27 @@
       const material = document.createElement('p'); material.className = 'sv-material';
       material.textContent = 'Apariencia cerámica: ' + constructionLabel(construction) + ' · simulación visual';
       if(root.SmylSmileModes){material.textContent=root.SmylSmileModes.label(options)+(root.SmylSmileModes.alignment(options)?' · conservar color y forma individual':' · '+constructionLabel(construction));
-        dialog.querySelector('.sv-description').textContent=consent?'Revisa la foto y la arcada seleccionada. Se enviarán las fotografías mostradas al autorizar. '+(options.stage==='finishing'?'Etapa 2: carillas sobre la alineación aceptada; esta es otra generación.':''):'Revisa que solo cambie lo solicitado. Comprueba tejido, dientes no seleccionados, número de piezas y encuadre. La alineación es hipotética; no valida movimientos, raíces ni mordida. Descarta si aparecen cambios no autorizados.';
+        dialog.querySelector('.sv-description').textContent=consent?'Revisa la foto y los dientes elegidos. Se enviarán las fotografías mostradas al autorizar. '+(options.stage==='finishing'?'Etapa 2: carillas sobre la alineación aceptada; esta es otra generación.':''):'Revisa que solo cambie lo solicitado. Comprueba tejido, dientes no seleccionados, número de piezas y encuadre. La alineación es hipotética; no valida movimientos, raíces ni mordida. Descarta si aparecen cambios no autorizados.';
       }
       dialog.querySelector('.sv-description').after(material);
       if(root.SmylSmileModes&&!root.SmylSmileModes.alignment(options)){
         dialog.querySelector('h2').textContent=consent?'Visualiza tus carillas terminadas':'Tu propuesta de carillas terminadas';
-        dialog.querySelector('.sv-description').textContent=consent?'Se armonizarán la posición aparente, los contornos y el acabado cerámico de los dientes seleccionados. Es una sonrisa idealizada: no significa que pueda lograrse solo con carillas. Revisa foto y arcada antes de autorizar.'+(options.stage==='finishing'?' Esta segunda etapa consume otro cupo.':''):'Compara centrales, laterales y caninos: posición aparente, forma, bordes y cerámica pueden cambiar intencionalmente. Revisa tamaño relativo, continuidad entre dientes y conservación de rostro, encía y piezas no seleccionadas. Sin bordes dobles. Es una propuesta idealizada, no un resultado garantizado ni necesariamente realizable solo con carillas.';
+        dialog.querySelector('.sv-description').textContent=consent?'Se armonizarán la posición aparente, los contornos y el acabado cerámico de los dientes seleccionados. Es una sonrisa idealizada: no significa que pueda lograrse solo con carillas. Revisa la foto y los dientes elegidos antes de autorizar.'+(options.stage==='finishing'?' Esta segunda etapa consume otro cupo.':''):'Compara centrales, laterales y caninos: posición aparente, forma, bordes y cerámica pueden cambiar intencionalmente. Revisa tamaño relativo, continuidad entre dientes y conservación de rostro, encía y piezas no seleccionadas. Sin bordes dobles. Es una propuesta idealizada, no un resultado garantizado ni necesariamente realizable solo con carillas.';
+      }
+      if(root.SmylSmileModes?.whitening(options)){
+        material.textContent=root.SmylSmileModes.label(options)+' · solo cambia el color';
+        dialog.querySelector('h2').textContent=consent?'Así se verían más blancos':'Tu propuesta de color';
+        dialog.querySelector('.sv-description').textContent=consent?'Solo se aclara el color de los dientes elegidos. No cambia su forma ni su posición. Revisa la foto antes de autorizar.':'Comprueba que solo cambió el color: la forma, la posición, la encía, los labios y el número de dientes deben verse igual que en tu foto. Si algo más cambió, descarta la propuesta.';
       }
       if(options.refineTargets?.length){material.textContent='Corrección localizada · laterales superiores';dialog.querySelector('.sv-description').textContent=consent?'Se enviará el resultado actual para corregir los laterales seleccionados. Esta edición consume cupo.':'Compara los laterales seleccionados y comprueba que las demás piezas se conservaron. Descartar mantiene tu resultado anterior.';}
-      if(options.materialOnly){
+      if(options.materialOnly&&!(root.SmylSmileModes?.whitening(options))){
         dialog.querySelector('h2').textContent=consent?'Cambiar únicamente el tono VITA':'Comprueba el cambio de material';
         material.textContent='Diseño bloqueado · '+(options.baseShade?options.baseShade+' → ':'')+(options.current?'tono natural':shadeLabelOf(options,shadeCodeOf(options)));
         dialog.querySelector('.sv-description').textContent=consent?'Se enviará el diseño de carillas ya aprobado. Solo deben cambiar el tono y la óptica cerámica; forma, posición, encía y fotografía permanecerán bloqueadas. Esta generación consume cupo.':'Compara ambas imágenes: deben conservar exactamente las mismas formas, posiciones, contactos, encía y encuadre. Acepta únicamente si el cambio se limita al material cerámico y el tono es coherente entre dientes.';
       }
       const comparison = dialog.querySelector('.sv-comparison');
-      const sources = consent ? [['Fotografía que se enviará',before]] : [[options.refineTargets?.length?'Antes · resultado conservado':'Antes · fotografía original',before],['Después · propuesta IA',after]];
-      if(consent&&options.masterGuide?.dataUrl)sources.push([options.referenceRole==='original-anatomy'?'Intraoral original · apoyo anatómico':'Diseño aceptado · referencia',options.masterGuide.dataUrl]);
+      const sources = consent ? [['Fotografía que se enviará',before]] : [[options.refineTargets?.length?'Hoy · resultado conservado':'Hoy · tu fotografía',before],['Propuesta',after]];
+      if(consent&&options.masterGuide?.dataUrl)sources.push([options.referenceRole==='original-anatomy'?'Foto de cerca original · apoyo':'Diseño aceptado · referencia',options.masterGuide.dataUrl]);
       if (consent) comparison.classList.add('sv-single');
       for (const [caption,url] of sources) {
         const figure = document.createElement('figure'), img = document.createElement('img'), label = document.createElement('figcaption');
@@ -194,7 +205,7 @@
       }
       if(root.SmylSmileModes?.alignment(options)&&options.alignmentStyle==='idealized'){
         material.textContent=root.SmylSmileModes.label(options)+' · interpretación visual, no anatomía exacta';
-        dialog.querySelector('.sv-description').textContent=consent?'Alineación estética idealizada: interpreta ejes, posiciones y contactos procurando conservar cada diente. Solo usa referencias visibles; no determina Clase I, mordida ni función. Revisa foto y arcada antes de autorizar.':'Compara línea media visible, ejes, identidad dental, tamaño, textura, encía y detalles ajenos a la alineación. La propuesta interpreta posiciones y contactos; no diagnostica oclusión, sustrato ni función.';
+        dialog.querySelector('.sv-description').textContent=consent?'Alineación estética idealizada: interpreta ejes, posiciones y contactos procurando conservar cada diente. Solo usa referencias visibles; no determina Clase I, mordida ni función. Revisa la foto y los dientes elegidos antes de autorizar.':'Compara línea media visible, ejes, identidad dental, tamaño, textura, encía y detalles ajenos a la alineación. La propuesta interpreta posiciones y contactos; no diagnostica oclusión, sustrato ni función.';
         if(!consent)dialog.querySelector('.sv-check span').textContent='Revisé la fidelidad a la foto y acepto una alineación estética idealizada, con interpretación de posiciones y contactos, únicamente como ilustración visual y no como resultado de tratamiento.';
       }
       if(consent&&options.masterGuide){
@@ -619,7 +630,10 @@
     }
     decision=rules.decide(found.analysis,objective,answers);
     const removeAppliance=decision.applianceOption?(typeof answers.removeAppliance==='boolean'?answers.removeAppliance:decision.applianceOption.defaultOn):null;
-    return {requestId:found.requestId,facts:decision.promptFacts,removeAppliance,adultConfirmed:answers.adultConfirmed===true,blockOverridden,options};
+    // Solo CÓDIGOS (nunca texto del modelo): la pantalla de resultado los traduce a frases fijas en «Lo que tomamos en cuenta».
+    const noticeCodes=decision.notices.map(n=>n.code);
+    if(decision.applianceOption&&typeof removeAppliance==='boolean')noticeCodes.push(rules.applianceNoteCode(decision.applianceOption.type,removeAppliance));
+    return {requestId:found.requestId,facts:decision.promptFacts,removeAppliance,adultConfirmed:answers.adultConfirmed===true,blockOverridden,options,noticeCodes};
   }
   async function run(context) {
     if(active)throw new Error('Ya hay una simulación en curso.');
@@ -648,7 +662,7 @@
         const signed=!linkedPatient&&signedConsent&&signedConsent.enabled()?signedConsent.current():null;
         // Fase 3: antes de gastar una imagen se analiza la foto (no consume cupo) y se aplican las reglas fijas. Solo en la primera generación
         // de una foto: el cambio solo de tono, la corrección local y la etapa de carillas parten de una imagen ya aprobada.
-        let caseResult={requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options};
+        let caseResult={requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options,noticeCodes:[]};
         if(root.SmylCaseRules&&!options.materialOnly&&!options.refineTargets?.length&&options.stage!=='finishing'){
           context.onStatus?.('analyzing');
           caseResult=await caseStep(context,{input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null});
@@ -659,6 +673,7 @@
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;
+        candidate.meta.caseNoticeCodes=Array.isArray(caseResult.noticeCodes)?caseResult.noticeCodes.slice(0,12):[];
         // Fase 4: ANTES de guardar la propuesta se marca «pending» (y se anota lo que el verificador necesitará): si la pestaña muere durante la
         // verificación, al reabrir se verifica en ese momento; nunca vuelve como aceptable sin revisar.
         if(root.SmylResultRules){

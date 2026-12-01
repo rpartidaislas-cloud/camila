@@ -5,28 +5,30 @@ const studio = fs.readFileSync('smyl-studio.js', 'utf8');
 const css = fs.readFileSync('smyl-studio.css', 'utf8');
 const html = fs.readFileSync('simulacion-rapida.html', 'utf8');
 
-// Three distinct objectives, each with its own contract (2026-12-01 plan):
-// veneers changes form and tone without moving teeth; it is no longer folded into combined.
-for (const objective of ['alignment', 'veneers', 'combined']) {
+// Fase 5: tres tarjetas (Aclarar · Alineados · Diseñar) conservan los cuatro modos del motor:
+// «También alinear mis dientes» cambia «Diseñar mi sonrisa» a combined.
+for (const objective of ['whitening', 'alignment', 'veneers']) {
   assert.match(studio, new RegExp(`${objective}:\\[`));
 }
-assert.match(studio, /if\(!copy\)return/);
+assert.match(studio, /flow-also-align/);
+assert.match(studio, /seleccionarObjetivoRapido\(this\.checked\?'combined':'veneers'/);
+assert.match(studio, /if\(!copy\)\{b\.hidden=true;return;\}/);
 assert.match(studio, /window\.abrirConfiguracionRapida\(\)/);
 
-// The tone step has two simple comparison rows. No tab, quick preset or
-// expandable scale can hide one guide from the other.
-assert.doesNotMatch(studio, /patientToneChoices\.forEach/);
+// Los tonos simples salen de UNA constante; el carrusel profesional (VITA Classical, VITA Bleached 0M1–0M3 e Ivoclar BL BL1–BL4)
+// queda detrás de «Más tonos» y ya no es un paso obligatorio.
+assert.doesNotMatch(studio, /patientToneChoices/);
+assert.match(studio, /var SIMPLE_TONES=\[/);
+assert.match(studio, /Más tonos/);
 assert.match(studio, /flow-shade-comparison/);
 assert.match(studio, /flow-shade-row/);
-assert.match(studio, /Guía VITA/);
-assert.match(studio, /Bleaches/);
-assert.match(studio, /flow-vita-classical-track/);
-assert.match(studio, /flow-vita-bleached-track/);
-assert.match(studio, /Continuar con este tono/);
+assert.match(studio, /VITA Bleached \(0M1–0M3\)/);
+assert.match(studio, /Ivoclar BL \(BL1–BL4\)/);
+assert.doesNotMatch(studio, /Bleaches/);
 assert.match(studio, /data-shade-step/);
-assert.match(studio, /Cambiar tono VITA/);
+assert.match(studio, /Cambiar color/);
 assert.match(studio, /openToneSelection/);
-assert.match(studio, /S\.vitaTone='A2'/);
+assert.match(studio, /S\.vitaTone=simpleToneDefaultCode\(\)/);
 const vitaBlock = html.match(/var VITA_CLASSICAL = \[([\s\S]*?)\n\];/);
 assert.ok(vitaBlock, 'VITA Classical source should remain available');
 assert.deepEqual(
@@ -34,25 +36,21 @@ assert.deepEqual(
   ['B1','A1','B2','D2','A2','C1','C2','D4','A3','D3','B3','A3.5','B4','C3','A4','C4']
 );
 assert.match(css, /\.flow-vita-shell/);
-assert.match(css, /\.flow-tone-continue/);
 assert.match(css, /one continuous navy studio/);
 assert.match(css, /no white UI surfaces and one canonical photo entry step/);
 assert.match(studio, /photoWorkspace\.hidden=!primary/);
 assert.match(studio, /classList\.toggle\('photo-first',!primary\)/);
 
-// The configuration behaves as a progressive conversation: photo, objective,
-// arch, tone and review. Only the current panel is visible, and every summary
-// choice can be edited without restarting the case.
+// Tres pasos: Foto · ¿Qué quieres ver? · Resultado. Sin pasos separados de Cambio/Zona/Claridad ni «Revisión».
 assert.match(studio, /guidedStage=0/);
 assert.match(studio, /function renderProgressive\(\)/);
-for (const stage of ['photo', 'objective', 'arch', 'review']) {
+for (const stage of ['photo', 'want']) {
   assert.match(studio, new RegExp(`flow-stage-${stage}`));
 }
+for (const gone of ['flow-stage-objective', 'flow-stage-arch', 'flow-stage-review', 'data-edit-stage']) assert.doesNotMatch(studio, new RegExp(gone));
 assert.match(studio, /flow-progress-track/);
-assert.match(studio, /data-edit-stage/);
-assert.match(studio, /A2 es un punto de partida natural/);
 assert.match(css, /\.flow-progress-track/);
-assert.match(css, /\.flow-review-list/);
+assert.match(css, /\.flow-simple-tone/);
 assert.match(studio, /flow-photo-coach/);
 assert.match(studio, /icons\/ui\/smyl-face-capture-guide-v2\.webp/);
 assert.doesNotMatch(studio, /flow-coach-frame/);
@@ -65,7 +63,7 @@ assert.match(css, /\.flow-result-intro/);
 assert.match(css, /\.flow-result-variant/);
 assert.match(css, /One visual policy/);
 
-assert.match(html, /smyl-studio\.css\?v=32/);
-assert.match(html, /smyl-studio\.js\?v=34/);
+assert.match(html, /smyl-studio\.css\?v=33/);
+assert.match(html, /smyl-studio\.js\?v=36/);
 
 console.log('SMYL simulator: progressive guidance and patient-friendly choices are verified');

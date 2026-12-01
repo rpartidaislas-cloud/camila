@@ -1,6 +1,6 @@
 /* Simulador · reglas FIJAS para decidir qué hacer con lo que el análisis previo vio en la foto («decidir»).
    Módulo puro: sin DOM, sin red, sin guardar nada. Recibe el análisis (analyze_smile_case_v1, ya validado por el servidor) y el objetivo
-   ('veneers' | 'alignment' | 'combined' | 'color') y devuelve qué bloquear, qué avisar, qué preguntar y qué frases FIJAS agregar al prompt.
+   ('veneers' | 'alignment' | 'combined' | 'whitening' | 'color') y devuelve qué bloquear, qué avisar, qué preguntar y qué frases FIJAS agregar al prompt.
    Los mensajes son prudentes: no diagnostican ni prometen resultado. Las frases del prompt están escritas aquí, en inglés;
    NUNCA se copia texto del análisis ni del modelo al prompt. */
 (function (root, factory) {
@@ -12,7 +12,9 @@
   const CONFIDENCE_BLOCK = 0.6;
   // Un elemento «detected» con confianza menor que esto se trata como «uncertain» (no se afirma lo que ni el modelo sostiene).
   const CONFIDENCE_DETECTED = 0.5;
-  const OBJECTIVES = ['veneers', 'alignment', 'combined', 'color'];
+  const OBJECTIVES = ['veneers', 'alignment', 'combined', 'whitening', 'color'];
+  // Objetivos que solo cambian el color: la opción «sin brackets» se muestra pero viene desactivada.
+  const COLOR_ONLY = ['color', 'whitening'];
 
   const BLOCK_MESSAGES = {
     no_teeth_visible: 'No se ven bien los dientes. Toma otra foto con una sonrisa amplia.',
@@ -57,6 +59,26 @@
     return 'REMOVE ORTHODONTIC APPLIANCE: the ' + noun + ' visible on the teeth ' + verb + ' not patient anatomy. Remove only that appliance ' +
       (APPLIANCE_PARTS[noun] || APPLIANCE_PARTS.appliance) + ' completely and reconstruct the natural facial enamel underneath before applying the requested change. ' +
       'This overrides any instruction to preserve unclear detail. Do not alter lips, face, gums or teeth count.';
+  }
+
+  // Frases de la pantalla de resultado («Lo que tomamos en cuenta»). Se buscan por CÓDIGO; nunca se muestra texto del modelo.
+  const RESULT_NOTES = {
+    space: 'Pedimos conservar el espacio entre tus dientes.',
+    dark_tooth: 'Un diente se ve más oscuro. Tu dentista revisará la causa.',
+    restorations: 'Puede haber coronas o arreglos: el color final puede variar.',
+    gums: 'Pedimos no cambiar tus encías. Tu dentista las revisará.',
+    few_teeth: 'Se ven pocos dientes de arriba: con una sonrisa más amplia se ve mejor.',
+    appliance_removed_brackets: 'Pedimos quitar los brackets en la imagen.',
+    appliance_removed_aligners: 'Pedimos quitar los alineadores en la imagen.',
+    appliance_removed_retainer: 'Pedimos quitar el retenedor en la imagen.',
+    appliance_removed_other: 'Pedimos quitar el aparato de tus dientes en la imagen.',
+    appliance_kept: 'Pedimos dejar tu aparato como se ve en la foto.'
+  };
+  function resultNote(code) { return Object.prototype.hasOwnProperty.call(RESULT_NOTES, code) ? RESULT_NOTES[code] : null; }
+  // Código de la nota según el aparato detectado y si se quitó en la imagen.
+  function applianceNoteCode(type, removed) {
+    if (!removed) return 'appliance_kept';
+    return type === 'brackets_metal' || type === 'brackets_ceramic' ? 'appliance_removed_brackets' : type === 'aligners' ? 'appliance_removed_aligners' : type === 'retainer' ? 'appliance_removed_retainer' : 'appliance_removed_other';
   }
 
   const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -106,7 +128,7 @@
     }
     if (applianceState === 'detected') {
       const type = Object.prototype.hasOwnProperty.call(APPLIANCE_NOUN, appliance.type) ? appliance.type : 'unknown';
-      const defaultOn = goal !== 'color';
+      const defaultOn = COLOR_ONLY.indexOf(goal) < 0;
       result.applianceOption = { type: type, defaultOn: defaultOn };
       const remove = typeof given.removeAppliance === 'boolean' ? given.removeAppliance : defaultOn;
       result.promptFacts.push(remove ? removeApplianceFact(APPLIANCE_NOUN[type]) : FACT_KEEP_APPLIANCE);
@@ -133,5 +155,5 @@
     return !!decision && !decision.block && (decision.notices.length > 0 || decision.askAdult || decision.askAppliance || !!decision.applianceOption || decision.suggestions.length > 0);
   }
 
-  return { decide: decide, needsDialog: needsDialog, MESSAGES: MESSAGES, BLOCK_MESSAGES: BLOCK_MESSAGES, CONFIDENCE_BLOCK: CONFIDENCE_BLOCK, CONFIDENCE_DETECTED: CONFIDENCE_DETECTED, OBJECTIVES: OBJECTIVES };
+  return { decide: decide, needsDialog: needsDialog, resultNote: resultNote, applianceNoteCode: applianceNoteCode, RESULT_NOTES: RESULT_NOTES, MESSAGES: MESSAGES, BLOCK_MESSAGES: BLOCK_MESSAGES, CONFIDENCE_BLOCK: CONFIDENCE_BLOCK, CONFIDENCE_DETECTED: CONFIDENCE_DETECTED, OBJECTIVES: OBJECTIVES };
 });
