@@ -242,7 +242,14 @@
     }
   }
 
+  /** 'active' | 'inactive' | 'unknown': estado de la verificación en dos pasos, sólo lectura (menú de la cuenta). */
+  async function secondFactorStatus(sb) {
+    if (!sb || !sb.auth || !sb.auth.mfa) return 'unknown';
+    try { return (await verifiedTotp(sb)).length ? 'active' : 'inactive'; } catch (e) { return 'unknown'; }
+  }
+
   global.SmylAuthGuard = Object.freeze({
+    secondFactorStatus: secondFactorStatus,
     MIN_PASSWORD: MIN_PASSWORD,
     IDLE_MINUTES: IDLE_MS / 60000,
     passwordProblem: passwordProblem,

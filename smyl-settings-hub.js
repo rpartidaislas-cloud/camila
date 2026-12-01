@@ -19,11 +19,11 @@
       { title: 'Directorio profesional', desc: 'Perfil público para recibir solicitudes de cita.', group: 'Presencia', icon: 'profile', action: 'Editar perfil', route: 'directorio' }
     ] },
     { id: 'equipo', title: 'Equipo', blurb: 'Personas, invitaciones y permisos.', icon: 'team', items: [
-      { title: 'Integrantes', desc: 'Invita personas y administra su acceso a la clínica.', group: 'Personas', icon: 'team', action: 'Administrar', route: 'clinica', embed: true, target: '[data-ca-team-view="people"]' },
+      { title: 'Personas', desc: 'Quién trabaja en la clínica, su rol y quién atiende pacientes.', group: 'Personas', icon: 'team', action: 'Administrar', route: 'clinica', embed: true, target: '[data-ca-team-view="people"]' },
       { title: 'Roles y permisos', desc: 'Define qué puede consultar y hacer cada rol.', group: 'Acceso', icon: 'security', action: 'Configurar', route: 'clinica', embed: true, target: '[data-ca-team-view="roles"]' }
     ] },
     { id: 'agenda', title: 'Agenda', blurb: 'Quién atiende, calendarios y avisos al paciente.', icon: 'calendar', items: [
-      { title: 'Profesionales', desc: 'Define quién atiende, sus sedes y preparación para recibir citas.', group: 'Disponibilidad', icon: 'team', action: 'Administrar', route: 'clinica', embed: true, target: '[data-ca-team-view="professionals"]' },
+      { title: 'Profesionales', desc: 'Quienes atienden pacientes, sus sedes y si ya pueden recibir citas.', group: 'Disponibilidad', icon: 'team', action: 'Administrar', route: 'clinica', embed: true, target: '.clinic-admin-filter[data-filter="doctors"]' },
       { title: 'Google Calendar', desc: 'Sincroniza el calendario profesional y revisa cambios.', group: 'Calendarios', icon: 'sync', action: 'Administrar', route: 'agenda', target: '#schedule-google-calendar' },
       { title: 'Avisos de cita', desc: 'Plantilla que se ofrece al confirmar, reprogramar o cancelar.', group: 'Avisos al paciente', icon: 'calendar', action: 'Configurar', route: 'avisos-cita' },
       { title: 'Recordatorios de cita', desc: 'Aviso automático antes de cada cita.', group: 'Avisos al paciente', icon: 'bell', action: 'Configurar', route: 'agenda', embed: true, element: '#schedule-reminders-card', check: 'reminders' }

@@ -41,7 +41,7 @@
     users: [], roles: [], permissions: [], roleScopes: [], memberRoles: [], memberBranches: [],
     professionals: [], professionalBranches: [], invitations: [], canClinic: false, canTeam: false,
     canAssignRoles: false, canScheduleRead: false, canScheduleManage: false, hoursDraft: null,
-    people: [], personFilter: 'all', personQuery: '', professionalQuery: '', person: null, editing: false,
+    people: [], personFilter: 'all', personQuery: '', person: null, editing: false,
     proHours: [], profiles: [], conflicts: [], services: [], professionalServices: [], phoneSupported: true, contactSupported: false, institutionSupported: false, travelSupported: false, travelMargin: 45
   };
 
@@ -56,6 +56,31 @@
     if (cls) node.className = cls;
     if (text != null) node.textContent = text;
     return node;
+  }
+
+  // Confirmación propia de SMYL: reemplaza window.confirm, que en la app móvil se ve fuera de estilo.
+  function askConfirm(message, options) {
+    options = options || {};
+    var dialog = document.getElementById('clinic-admin-confirm');
+    if (!dialog || typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(message));
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(value) { if (done) return; done = true; if (dialog.open) dialog.close(); resolve(value); }
+      dialog.replaceChildren();
+      var body = el('div', 'clinic-admin-confirm-body');
+      var title = el('h2', '', options.title || 'Confirma esta acción'); title.id = 'clinic-admin-confirm-title';
+      var text = el('p', '', message);
+      var actions = el('div', 'clinic-admin-actions');
+      var cancel = el('button', 'btn btn-secondary', options.cancelLabel || 'Cancelar'); cancel.type = 'button';
+      var accept = el('button', 'btn ' + (options.danger === false ? 'btn-primary' : 'btn-danger'), options.confirmLabel || 'Continuar'); accept.type = 'button';
+      cancel.addEventListener('click', function () { finish(false); });
+      accept.addEventListener('click', function () { finish(true); });
+      actions.append(cancel, accept); body.append(title, text, actions); dialog.append(body);
+      dialog.setAttribute('aria-labelledby', 'clinic-admin-confirm-title');
+      dialog.addEventListener('cancel', function onCancel(event) { event.preventDefault(); finish(false); }, { once: true });
+      dialog.addEventListener('close', function () { finish(false); }, { once: true });
+      dialog.showModal(); cancel.focus();
+    });
   }
 
   function updateSectionCount(id, count, singular, plural) {
@@ -149,6 +174,12 @@
     close.type = 'button';
     close.addEventListener('click', function () { host.replaceChildren(); });
     actions.append(close); notice.append(actions); host.append(notice);
+  }
+
+  function avatarTone(name) {
+    var hash = 0, text = String(name || '');
+    for (var index = 0; index < text.length; index++) hash = (hash * 31 + text.charCodeAt(index)) % 997;
+    return String(hash % 6);
   }
 
   function initials(name) {
@@ -251,17 +282,25 @@
     var branchCount = state.branches.filter(function (row) { return row.active; }).length;
     var roomCount = state.rooms.filter(function (row) { return row.active; }).length;
     var memberCount = state.users.filter(function (row) { return row.activo; }).length;
+    var doctorCount = state.professionals.filter(function (row) { return row.active; }).length;
     var coverage = new Set(state.hours.filter(function (row) { return row.active; }).map(function (row) {
       return row.branch_id + ':' + row.weekday;
     })).size;
     host.innerHTML = [
       [branchCount, branchCount === 1 ? 'sucursal' : 'sucursales'],
       [roomCount, roomCount === 1 ? 'espacio clínico' : 'espacios clínicos'],
-      [memberCount, memberCount === 1 ? 'persona en el equipo' : 'personas en el equipo'],
+      [memberCount, memberCount === 1 ? 'persona con acceso' : 'personas con acceso', 'all'],
+      [doctorCount, doctorCount === 1 ? 'atiende pacientes' : 'atienden pacientes', 'doctors'],
       [coverage, 'días con horario por sede']
     ].map(function (item) {
-      return '<span class="clinic-admin-metric"><strong>' + item[0] + '</strong> ' + esc(item[1]) + '</span>';
+      if (!item[2]) return '<span class="clinic-admin-metric"><strong>' + item[0] + '</strong> ' + esc(item[1]) + '</span>';
+      return '<button type="button" class="clinic-admin-metric is-link" data-ca-metric="' + item[2] + '"><strong>' + item[0] + '</strong> ' + esc(item[1]) + '</button>';
     }).join('');
+    host.querySelectorAll('[data-ca-metric]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        state.personFilter = button.dataset.caMetric; renderPeople(); goTab('equipo');
+      });
+    });
   }
 
   function renderReadiness() {
@@ -274,6 +313,22 @@
     var allDone = snapshot.percent >= 100;
     var missing = snapshot.checks.filter(function (row) { return !row.done; }).map(function (row) { return row.title; });
     host.innerHTML = '<details class="clinic-admin-readiness-fold" data-done="' + allDone + '"' + '' + '><summary><span class="clinic-admin-readiness-icon" data-ready="' + allDone + '">' + (allDone ? '✓' : '!') + '</span><strong>' + (allDone ? 'Todo listo para operar' : 'Falta: ' + esc(missing.join(', '))) + '</strong><small>' + snapshot.completed + ' de ' + snapshot.checks.length + ' áreas listas</small><span class="clinic-admin-readiness-more">Ver detalle</span></summary><div class="clinic-admin-readiness-body">' + foldBody + '</div></details>';
+    // El aviso se puede ocultar mientras no cambie lo que falta; si cambia, vuelve a aparecer.
+    var dismissKey = 'smyl-clinic-readiness-' + (state.tenant || ''), signature = missing.join('|');
+    function storedSignature() { try { return window.localStorage.getItem(dismissKey); } catch (error) { return null; } }
+    function storeSignature(value) { try { if (value) window.localStorage.setItem(dismissKey, value); else window.localStorage.removeItem(dismissKey); } catch (error) { /* sin almacenamiento: el aviso solo se queda visible */ } }
+    if (!allDone && storedSignature() === signature) {
+      var restore = el('button', 'clinic-admin-readiness-restore', 'Mostrar aviso de preparación · ' + missing.length + (missing.length === 1 ? ' área pendiente' : ' áreas pendientes'));
+      restore.type = 'button';
+      restore.addEventListener('click', function () { storeSignature(null); renderReadiness(); });
+      host.replaceChildren(restore);
+      return;
+    }
+    if (!allDone) {
+      var dismiss = el('button', 'clinic-admin-readiness-dismiss', 'Ocultar este aviso'); dismiss.type = 'button';
+      dismiss.addEventListener('click', function () { storeSignature(signature); renderReadiness(); });
+      var body = host.querySelector('.clinic-admin-readiness-body'); if (body) body.append(dismiss);
+    }
     host.querySelectorAll('[data-ca-readiness]').forEach(function (button) {
       button.addEventListener('click', function () {
         if (button.dataset.caBranchTarget) state.selectedBranch = button.dataset.caBranchTarget;
@@ -499,7 +554,7 @@
     host.querySelectorAll('[data-ca-step-go]').forEach(function (button) { button.addEventListener('click', function () { goStep(branch.id, button.dataset.caStepGo); }); });
     host.querySelectorAll('[data-ca-manage-team]').forEach(function (button) { button.addEventListener('click', function () { openBranchTeamDialog(branch); }); });
     host.querySelector('[data-ca-go-team]')?.addEventListener('click', function () { goTab('equipo'); });
-    host.querySelector('[data-ca-new-professional]')?.addEventListener('click', function () { openProfessionalDialog(branch.id); });
+    host.querySelector('[data-ca-new-professional]')?.addEventListener('click', function () { openPersonDialog({ doctor: true, branchId: branch.id }); });
     host.querySelectorAll('[data-ca-open-professional]').forEach(function (button) {
       button.addEventListener('click', function () { openProfessionalById(button.dataset.caOpenProfessional); });
     });
@@ -541,7 +596,7 @@
     if (!professionals.length) {
       dialog.innerHTML = '<div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">EQUIPO DE LA SUCURSAL</span><h2>Primero agrega un profesional</h2></div></div><p>Cuando esté dado de alta podrás vincularlo a una o varias sucursales y definir un horario diferente en cada una.</p><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cerrar</button><button type="button" class="btn btn-primary" data-ca-create-professional>Agregar profesional</button></div>';
       dialog.querySelector('[data-ca-close]').addEventListener('click', function () { dialog.close(); });
-      dialog.querySelector('[data-ca-create-professional]').addEventListener('click', function () { dialog.close(); openProfessionalDialog(branch.id); });
+      dialog.querySelector('[data-ca-create-professional]').addEventListener('click', function () { dialog.close(); openPersonDialog({ doctor: true, branchId: branch.id }); });
       dialog.showModal(); return;
     }
     dialog.innerHTML = '<form id="clinic-admin-branch-team-form"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">EQUIPO DE LA SUCURSAL</span><h2>Profesionales en ' + esc(branch.name) + '</h2></div><span class="clinic-admin-dialog-step" data-ca-selection-count>' + assigned.size + ' vinculados</span></div><p>Selecciona quién atiende aquí. Cada profesional puede pertenecer a varias sucursales y conservar un horario distinto en cada una.</p><label class="clinic-admin-search clinic-admin-dialog-search"><span class="clinic-admin-sr">Buscar profesionales</span><input type="search" data-ca-team-search placeholder="Buscar por nombre o especialidad" autocomplete="off"></label><div class="clinic-admin-assignment-list">' + professionals.map(function (professional) {
@@ -575,7 +630,7 @@
       var additions = professionals.filter(function (professional) { return selected.has(professional.id) && !assigned.has(professional.id); });
       var removals = professionals.filter(function (professional) { return !selected.has(professional.id) && assigned.has(professional.id); });
       if (!additions.length && !removals.length) { dialog.close(); return; }
-      if (removals.length && !window.confirm('¿Desvincular a ' + removals.map(function (row) { return row.display_name; }).join(', ') + ' de esta sucursal? Sus citas e historial se conservarán.')) return;
+      if (removals.length && !(await askConfirm('¿Desvincular a ' + removals.map(function (row) { return row.display_name; }).join(', ') + ' de esta sucursal? Sus citas e historial se conservarán.', { title: 'Desvincular de la sucursal', confirmLabel: 'Desvincular' }))) return;
       var save = dialog.querySelector('[data-ca-save-team]'); save.disabled = true; save.textContent = 'Guardando…';
       var ok = await mutate(async function () {
         for (var i = 0; i < removals.length; i += 1) {
@@ -603,7 +658,7 @@
     } catch (error) { feedback('No pudimos comprobar las citas futuras. ' + errorMessage(error), 'error'); return; }
     var professionals = state.professionalBranches.filter(function (row) { return row.branch_id === branch.id; }).length;
     var message = '¿Archivar ' + branch.name + '? Dejará de aparecer en la agenda y se conservarán su historial, ' + professionals + (professionals === 1 ? ' profesional vinculado' : ' profesionales vinculados') + ', espacios y horarios.';
-    if (!window.confirm(message)) return;
+    if (!(await askConfirm(message, { title: 'Archivar sucursal', confirmLabel: 'Archivar' }))) return;
     state.selectedBranch = null;
     await mutate(function () { return query(window.sb.from('smyl_branches').update({ active: false }).eq('tenant_id', state.tenant).eq('id', branch.id).select('id').single()); }, 'Sucursal archivada. Puedes reactivarla desde Archivadas.');
   }
@@ -614,8 +669,9 @@
   }
 
   // ── Equipo: una sola lista de personas, ficha de cada una y regla de traslado entre sedes ─────────────────────
-  var PERSON_STATUS = { active: 'Activo', inactive: 'Inactivo', noaccess: 'Sin acceso', invited: 'Invitación pendiente' };
-  var PERSON_FILTERS = [['all', 'Todos'], ['active', 'Activos'], ['pending', 'Invitaciones'], ['inactive', 'Inactivos']];
+  // «Con acceso» habla de la cuenta; «Atiende pacientes» habla de la agenda. Son dos ideas distintas.
+  var PERSON_STATUS = { active: 'Con acceso', inactive: 'Inactivo', noaccess: 'Sin acceso', invited: 'Invitación pendiente' };
+  var PERSON_FILTERS = [['all', 'Todos'], ['doctors', 'Atienden pacientes'], ['noaccess', 'Sin acceso'], ['pending', 'Invitaciones'], ['inactive', 'Inactivos']];
   var PROFILE_STATUS = { draft: 'Borrador', review: 'En revisión', published: 'Publicado', paused: 'En pausa' };
   var WEEK_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
@@ -678,8 +734,9 @@
   }
 
   function matchesFilter(person, filter) {
-    if (filter === 'active') return person.kind === 'user' && person.status === 'active';
-    if (filter === 'pending') return person.status === 'noaccess' || person.status === 'invited';
+    if (filter === 'doctors') return person.doctor && person.status !== 'inactive' && !person.professionalInactive;
+    if (filter === 'noaccess') return person.status === 'noaccess';
+    if (filter === 'pending') return person.status === 'invited';
     if (filter === 'inactive') return person.status === 'inactive' || person.professionalInactive;
     return true;
   }
@@ -696,7 +753,8 @@
     row.type = 'button'; row.dataset.person = person.key; row.dataset.status = person.status;
     row.setAttribute('role', 'listitem');
     row.setAttribute('aria-label', 'Abrir la ficha de ' + person.name);
-    row.append(el('span', 'clinic-admin-avatar', initials(person.name)));
+    var avatar = el('span', 'clinic-admin-avatar', initials(person.name)); avatar.dataset.tone = avatarTone(person.name);
+    row.append(avatar);
     var main = el('span', 'clinic-admin-person-main');
     var title = el('span', 'clinic-admin-person-title');
     title.append(el('strong', '', person.name), el('span', 'clinic-admin-person-kind' + (person.doctor ? '' : ' is-team'), person.doctor ? 'Atiende pacientes' : 'Integrante'));
@@ -737,7 +795,7 @@
       var button = el('button', 'clinic-admin-filter', item[1] + ' · ' + count);
       button.type = 'button'; button.dataset.filter = item[0];
       button.setAttribute('aria-pressed', String(state.personFilter === item[0]));
-      button.addEventListener('click', function () { state.personFilter = item[0]; renderPeople(); });
+      button.addEventListener('click', function () { state.personFilter = item[0]; setTeamView('people'); renderPeople(); });
       filters.append(button);
     });
     var term = plain(state.personQuery).trim();
@@ -755,26 +813,6 @@
     }
     updateSectionCount('clinic-admin-member-count', shown.length, 'persona', 'personas');
     refreshPerson();
-  }
-
-  function renderProfessionals() {
-    var host = document.getElementById('clinic-admin-professionals');
-    if (!host) return;
-    if (!state.people.length) state.people = buildPeople();
-    var term = plain(state.professionalQuery).trim();
-    var professionals = state.people.filter(function (person) {
-      if (!person.doctor) return false;
-      if (!term) return true;
-      return plain([person.name, person.email, person.specialty, person.license, person.branches.map(function (branch) { return branch.name; }).join(' ')].join(' ')).indexOf(term) !== -1;
-    });
-    host.replaceChildren();
-    host.setAttribute('role', 'list'); host.setAttribute('aria-label', 'Profesionales de la clínica');
-    professionals.forEach(function (person) { host.append(personRow(person)); });
-    if (!professionals.length) {
-      host.removeAttribute('role');
-      host.append(el('div', 'clinic-admin-empty', term ? 'Ningún profesional coincide con «' + state.professionalQuery.trim() + '».' : 'Todavía no hay profesionales. Invita al primero para configurar sus sedes y horarios.'));
-    }
-    updateSectionCount('clinic-admin-professional-count', professionals.length, 'profesional', 'profesionales');
   }
 
   function renderTravel() {
@@ -819,8 +857,24 @@
     host.append(list);
   }
 
+  // Flechas, Inicio y Fin cambian de pestaña en cualquier lista de pestañas de esta pantalla.
+  function enableArrowTabs(list) {
+    if (!list) return;
+    list.addEventListener('keydown', function (event) {
+      var keys = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' };
+      if (!(event.key in keys)) return;
+      var tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+      var index = tabs.indexOf(document.activeElement);
+      if (index === -1) return;
+      var next = keys[event.key] === 'first' ? 0 : keys[event.key] === 'last' ? tabs.length - 1 : (index + keys[event.key] + tabs.length) % tabs.length;
+      event.preventDefault(); tabs[next].focus(); tabs[next].click();
+    });
+  }
+
   function setTeamView(view, activateTab) {
-    state.teamView = ['people', 'roles', 'professionals'].indexOf(view) !== -1 ? view : 'people';
+    // «professionals» sigue funcionando como atajo: abre Personas filtrada por quienes atienden pacientes.
+    if (view === 'professionals') { view = 'people'; state.personFilter = 'doctors'; if (state.people && state.people.length) renderPeople(); }
+    state.teamView = ['people', 'roles'].indexOf(view) !== -1 ? view : 'people';
     if (activateTab !== false) setTab('equipo');
     document.querySelectorAll('[data-ca-team-view]').forEach(function (button) {
       var selected = button.dataset.caTeamView === state.teamView;
@@ -834,10 +888,7 @@
 
   function renderTeam() {
     renderPeople();
-    renderProfessionals();
     renderTravel();
-    var professionalButton = document.getElementById('clinic-admin-add-professional');
-    if (professionalButton) professionalButton.hidden = !state.canTeam;
     var memberButton = document.getElementById('clinic-admin-add-member');
     if (memberButton) memberButton.hidden = !state.canAssignRoles;
     var roleButton = document.getElementById('clinic-admin-add-role');
@@ -1501,7 +1552,7 @@
       branchField.append(branchSelect); access.append(branchField);
       if (!state.canAssignRoles) access.append(el('p', 'clinic-admin-hint', 'Solo el administrador puede cambiar el rol y la sede principal.'));
     } else if (person.kind === 'profile') {
-      access.append(el('p', 'clinic-admin-muted', 'Este perfil profesional no tiene acceso a SMYL. Puedes invitarlo desde Agenda > Profesionales.'));
+      access.append(el('p', 'clinic-admin-muted', 'Aparece en la agenda, pero no tiene acceso a SMYL. Para darle acceso usa «Invitar persona».'));
     } else {
       var expires = person.invitation.expires_at ? new Date(person.invitation.expires_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }) : '';
       access.append(el('p', 'clinic-admin-muted', 'Invitación enviada a ' + person.email + (expires ? '. Vence el ' + expires + '.' : '.')));
@@ -1582,9 +1633,9 @@
       var all = el('button', 'clinic-admin-link', 'Marcar todos'); all.type = 'button';
       all.addEventListener('click', function () { var on = mine(); var ids = state.services.map(function (x) { return x.id; }).filter(function (id) { return !on.has(id); }); if (ids.length) apply(ids, true); });
       var none = el('button', 'clinic-admin-link-danger', 'Quitar todos'); none.type = 'button';
-      none.addEventListener('click', function () {
+      none.addEventListener('click', async function () {
         var ids = state.services.map(function (x) { return x.id; }).filter(function (id) { return mine().has(id); });
-        if (ids.length && window.confirm('¿Quitar los ' + ids.length + ' servicios de ' + professional.display_name + '? No recibirá citas nuevas por agenda ni por el asistente.')) apply(ids, false);
+        if (ids.length && await askConfirm('¿Quitar los ' + ids.length + ' servicios de ' + professional.display_name + '? No recibirá citas nuevas por agenda ni por el asistente.', { title: 'Quitar servicios', confirmLabel: 'Quitar todos' })) apply(ids, false);
       });
       head.append(all, none);
     }
@@ -1619,7 +1670,7 @@
   async function removeProfessionalBranch(professional, branch) {
     var blocks = state.proHours.filter(function (row) { return row.professional_id === professional.id && row.branch_id === branch.id; }).length;
     var message = '¿Quitar a ' + professional.display_name + ' de ' + branch.name + '?' + (blocks ? ' También se eliminan sus ' + blocks + (blocks === 1 ? ' bloque' : ' bloques') + ' de horario en esa sede.' : '');
-    if (!window.confirm(message)) return;
+    if (!(await askConfirm(message, { title: 'Quitar de la sucursal', confirmLabel: 'Quitar' }))) return;
     try {
       var appointments = await upcomingAppointments(branch.id, professional.id);
       if (appointments.length) { feedback(professional.display_name + ' tiene citas futuras en esta sucursal. Reasígnalas o cancélalas antes de desvincular.', 'error'); return; }
@@ -1691,13 +1742,16 @@
     var templates = '<section class="ca-role-templates"><h3>' + (role ? 'Partir de una plantilla' : '¿Quién va a usar este rol?') + '</h3><p>' + (role ? 'Reemplaza los accesos de abajo; podrás ajustarlos antes de guardar.' : 'Elige una plantilla como punto de partida. Podrás ajustar todo antes de guardar.') + '</p><div class="ca-role-template-list">' + RA.TEMPLATES.map(function (tpl) {
       return '<button type="button" class="ca-template" data-template="' + tpl.key + '"><b class="ca-template-title">' + esc(tpl.label) + '</b><small>' + esc(tpl.description) + '</small></button>';
     }).join('') + '</div></section>';
-    var holders = role ? state.memberRoles.filter(function (m) { return m.role_id === role.id; }).map(function (m) { var u = state.users.find(function (x) { return x.id === m.user_id; }); return u ? (u.nombre || u.email || 'Integrante') : null; }).filter(Boolean) : [];
-    var holdersHtml = role ? '<p class="ca-role-holders">' + (holders.length ? '<b>Lo tienen ' + holders.length + (holders.length === 1 ? ' persona' : ' personas') + ':</b> ' + esc(holders.slice(0, 4).join(', ')) + (holders.length > 4 ? ' y ' + (holders.length - 4) + ' más' : '') + '. Los cambios se aplican en cuanto guardas; quien tenga la sesión abierta debe recargar la página para ver su menú actualizado.' : 'Nadie tiene este rol todavía.') + '</p>' : '';
+    var holderUsers = role ? state.memberRoles.filter(function (m) { return m.role_id === role.id; }).map(function (m) { return state.users.find(function (x) { return x.id === m.user_id; }); }).filter(Boolean) : [];
+    var holders = holderUsers.map(function (u) { return u.nombre || u.email || 'Integrante'; });
+    var ownerHolders = holderUsers.filter(function (u) { return u.rol === 'dueño'; }).map(function (u) { return u.nombre || u.email || 'La persona titular'; });
+    var holdersHtml = role ? '<p class="ca-role-holders">' + (holders.length ? '<b>Lo tienen ' + holders.length + (holders.length === 1 ? ' persona' : ' personas') + ':</b> ' + esc(holders.slice(0, 4).join(', ')) + (holders.length > 4 ? ' y ' + (holders.length - 4) + ' más' : '') + '. Los cambios se aplican al guardar; el menú de cada persona se actualiza solo en unos minutos (o al volver a abrir la pestaña).' : 'Nadie tiene este rol todavía.') + '</p>' +
+      (ownerHolders.length ? '<p class="ca-role-owner-note" role="note"><b>' + esc(ownerHolders.join(', ')) + (ownerHolders.length === 1 ? ' es titular' : ' son titulares') + ' de la cuenta (Propietario).</b> Conserva acceso completo aunque tenga este rol, así que no verá ninguna restricción. Para probar el rol, asígnalo a otra persona del equipo.</p>' : '') : '';
     dialog.innerHTML = '<form id="clinic-admin-role-form" class="ca-role-form"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">ACCESO CONFIGURABLE</span><h2>' + (role ? 'Editar rol' : 'Crear nuevo rol') + '</h2></div>' + (role ? '<label class="clinic-admin-active-switch"><input type="checkbox" name="active"' + (role.active ? ' checked' : '') + '><span>Rol activo</span></label>' : '') + '</div>' +
       '<div class="ca-role-scroll"><div class="clinic-admin-form-grid"><div class="clinic-admin-field"><label for="ca-role-name">Nombre del rol</label><input id="ca-role-name" name="name" maxlength="80" required value="' + esc(role ? role.name : '') + '" placeholder="Ej. Coordinación clínica"></div><div class="clinic-admin-field"><label for="ca-role-description">Descripción</label><input id="ca-role-description" name="description" maxlength="240" value="' + esc(role ? role.description : '') + '" placeholder="Responsabilidades principales"></div></div>' +
       holdersHtml +
       (role ? '<details class="ca-role-template-fold"><summary>Partir de una plantilla</summary>' + templates.replace('<h3>Partir de una plantilla</h3>', '') + '</details>' : templates) +
-      '<div class="ca-role-summary" aria-live="polite"></div>' + sections +
+      '<div class="ca-role-summary" aria-live="polite"></div><section class="ca-role-preview" aria-live="polite" aria-label="Qué verá en el menú"></section>' + sections +
       '<details class="ca-role-special"><summary>Permisos especiales <span class="ca-role-special-count"></span></summary><p>Funciones delicadas o específicas. Actívalas solo si este rol las necesita.</p><div class="clinic-admin-permission-pills">' + specials + '</div></details>' +
       '</div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary">Guardar rol</button></div></form>';
     var form = dialog.querySelector('form');
@@ -1717,8 +1771,22 @@
       var info = RA.summary(currentSelection()), host = form.querySelector('.ca-role-summary');
       host.innerHTML = info.empty ? '<span class="ca-role-summary-empty">Este rol todavía no tiene accesos. Elige una plantilla o un nivel en cada área.</span>' :
         '<b class="ca-role-summary-title">Resumen</b>' + info.chips.map(function (chip) { return '<span class="ca-chip"><b>' + esc(chip.area) + '</b> ' + esc(chip.level) + '</span>'; }).join('') + (info.specials ? '<span class="ca-chip ca-chip-special">' + info.specials + (info.specials === 1 ? ' permiso especial' : ' permisos especiales') + '</span>' : '');
+      renderPreview();
       var count = form.querySelector('.ca-role-special-count');
       if (count) count.textContent = info.specials ? '· ' + info.specials + (info.specials === 1 ? ' activo' : ' activos') : '';
+    }
+    // Qué módulos verá quien tenga este rol (mismas reglas que usa el menú real).
+    function renderPreview() {
+      var host = form.querySelector('.ca-role-preview'), Nav = window.SmylAccessNav;
+      if (!host || !Nav || !Nav.preview) { if (host) host.hidden = true; return; }
+      var view = Nav.preview(RA.permissionsFor(currentSelection()));
+      host.replaceChildren();
+      var title = document.createElement('b'); title.className = 'ca-role-preview-title'; title.textContent = 'En el menú verá'; host.append(title);
+      var shown = document.createElement('span'); shown.className = 'ca-role-preview-list';
+      var always = document.createElement('span'); always.className = 'ca-chip ca-chip-ok'; always.textContent = 'Inicio'; shown.append(always);
+      view.shown.forEach(function (m) { var chip = document.createElement('span'); chip.className = 'ca-chip ca-chip-ok'; chip.textContent = m.label; shown.append(chip); });
+      host.append(shown);
+      if (view.hidden.length) { var off = document.createElement('span'); off.className = 'ca-role-preview-off'; off.textContent = 'No verá: ' + view.hidden.map(function (m) { return m.label; }).join(' · '); host.append(off); }
     }
     function snapshot() {
       var data = new FormData(form), scopes = {};
@@ -1748,11 +1816,11 @@
       }
     });
     form.querySelectorAll('[data-template]').forEach(function (button) {
-      button.addEventListener('click', function () {
+      button.addEventListener('click', async function () {
         var tpl = RA.templateByKey(button.dataset.template);
         if (!tpl) return;
         var hasAccess = RA.summary(currentSelection()).empty === false;
-        if (hasAccess && !window.confirm('Aplicar la plantilla «' + tpl.label + '» reemplaza los accesos que has elegido. ¿Continuar?')) return;
+        if (hasAccess && !(await askConfirm('Aplicar la plantilla «' + tpl.label + '» reemplaza los accesos que has elegido. ¿Continuar?', { title: 'Aplicar plantilla', confirmLabel: 'Aplicar', danger: false }))) return;
         var next = RA.applyTemplate(tpl, currentSelection());
         sel = { levels: next.levels, extras: new Set(next.extras), rest: next.rest };
         SCOPE_GROUPS.forEach(function (group) { var select = form.querySelector('select[name="scope_' + group.key + '"]'); if (select && next.scopes[group.key]) select.value = next.scopes[group.key]; });
@@ -1763,8 +1831,8 @@
       });
     });
 
-    function requestClose() {
-      if (snapshot() !== initial && !window.confirm('Tienes cambios sin guardar. ¿Descartarlos?')) return;
+    async function requestClose() {
+      if (snapshot() !== initial && !(await askConfirm('Tienes cambios sin guardar. ¿Descartarlos?', { title: 'Cambios sin guardar', confirmLabel: 'Descartar', cancelLabel: 'Seguir editando' }))) return;
       dialog.close();
     }
     function onCancel(event) { event.preventDefault(); requestClose(); }
@@ -1788,7 +1856,7 @@
           p_scopes: scopes
         }));
       }, role ? 'Rol actualizado.' : 'Rol creado. Ya puedes asignarlo al equipo.');
-      if (ok) { initial = snapshot(); dialog.close(); }
+      if (ok) { initial = snapshot(); window.dispatchEvent(new Event('smyl:roles-changed')); dialog.close(); }
     });
     dialog.showModal(); dialog.querySelector('input[name="name"]').focus();
   }
@@ -1929,7 +1997,8 @@
   }
 
   async function setMemberRole(userId, roleId) {
-    await mutate(function () { return query(window.sb.rpc('smyl_set_member_role', { p_user_id: userId, p_role_id: roleId })); }, 'Rol actualizado.');
+    var changed = await mutate(function () { return query(window.sb.rpc('smyl_set_member_role', { p_user_id: userId, p_role_id: roleId })); }, 'Rol actualizado.');
+    if (changed) window.dispatchEvent(new Event('smyl:roles-changed'));
   }
 
   async function setMemberBranch(userId, branchId) {
@@ -1937,30 +2006,45 @@
   }
 
   async function toggleMember(userId, active) {
-    if (!active && !window.confirm('¿Desactivar a esta persona y devolver sus chats a Sin asignar? Si prefieres transferirlos a alguien, cancela y elige Sin acceso en su perfil de chat.')) return;
+    if (!active && !(await askConfirm('¿Desactivar a esta persona y devolver sus chats a Sin asignar? Si prefieres transferirlos a alguien, cancela y elige Sin acceso en su perfil de chat.', { title: 'Desactivar acceso', confirmLabel: 'Desactivar' }))) return;
     await mutate(function () { return query(window.sb.from('camila_usuarios').update({ activo: active }).eq('tenant_id', state.tenant).eq('id', userId).select('id').single()); }, active ? 'Acceso reactivado.' : 'Acceso desactivado.');
   }
 
-  function openProfessionalDialog(preselectedBranchId) {
+  function openPersonDialog(options) {
+    options = options || {};
+    var preselectedBranchId = options.branchId;
     var dialog = document.getElementById('clinic-admin-dialog');
     var branches = state.branches.filter(function (row) { return row.active; });
-    if (!branches.length) { feedback('Crea una sucursal antes de agregar profesionales.', 'error'); return; }
-    dialog.innerHTML = '<form id="clinic-admin-create-professional"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">EQUIPO CLÍNICO</span><h2>Agregar profesional</h2></div><span class="clinic-admin-dialog-step">Acceso + perfil</span></div><p>Si el correo ya pertenece a tu clínica, SMYL configurará su perfil y su rol sin enviar otro correo. Si es nuevo, recibirá una invitación segura.</p><div class="clinic-admin-form-grid"><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-email">Correo de acceso</label><input id="ca-prof-email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="ana@clinica.com"><small>Usa el mismo correo con el que entra a SMYL.</small></div><div id="ca-prof-account-state" class="clinic-admin-account-state clinic-admin-field-wide" hidden aria-live="polite"></div><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-name">Nombre profesional</label><input id="ca-prof-name" name="display_name" maxlength="120" required autocomplete="name" placeholder="Dra. Ana López"></div><div class="clinic-admin-field"><label for="ca-prof-specialty">Especialidad</label><input id="ca-prof-specialty" name="specialty" maxlength="120" placeholder="Ortodoncia"></div><div class="clinic-admin-field"><label for="ca-prof-license">Cédula profesional</label><input id="ca-prof-license" name="license_number" maxlength="80" inputmode="numeric" placeholder="Necesaria para firmar notas y recetas"></div>' + (state.contactSupported ? '<div id="ca-prof-whatsapp" class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-contact">WhatsApp del profesional</label><input id="ca-prof-contact" name="contact_phone" type="tel" inputmode="tel" maxlength="40" pattern="[0-9 +.\\(\\)\\-]{0,40}" autocomplete="off" placeholder="Ej. 33 1234 5678"><small>Es el número donde SMYL le avisará de sus citas para que atienda el chat. No se muestra a los pacientes.</small><label class="clinic-admin-sheet-check"><input type="checkbox" name="contact_phone_public"><span>Compartir este número con los pacientes en los mensajes de cita</span></label></div>' : '') + '<div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-branch">Sede inicial</label><select id="ca-prof-branch" name="branch_id" required><option value="">Selecciona una sede</option>' + branches.map(function (branch) { return '<option value="' + branch.id + '"' + (branch.id === preselectedBranchId ? ' selected' : '') + '>' + esc(branch.name) + '</option>'; }).join('') + '</select><small>Después podrás vincularlo a otras sucursales y definir un horario distinto en cada una.</small></div></div><div class="clinic-admin-invite-note"><strong>Rol inicial</strong><span>Quedará como Odontólogo, con acceso a sus pacientes, su agenda y el expediente clínico según las funciones configuradas para ese rol.</span></div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary" data-ca-submit>Continuar</button></div></form>';
-    dialog.querySelector('.pro-eyebrow').textContent = 'AGENDA Y ATENCIÓN';
-    dialog.querySelector('h2').textContent = 'Invitar profesional';
-    dialog.querySelector('form > p').textContent = 'Si el correo ya pertenece a tu clínica, SMYL completará su perfil sin enviar otra invitación. Si es nuevo, recibirá un acceso seguro.';
+    dialog.innerHTML = '<form id="clinic-admin-create-professional"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">EQUIPO DE LA CLÍNICA</span><h2>Invitar persona</h2></div></div><p>Si el correo ya pertenece a tu clínica no enviamos otra invitación. Si es nuevo, recibirá un acceso seguro.</p><div class="clinic-admin-form-grid"><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-name">Nombre</label><input id="ca-prof-name" name="display_name" maxlength="120" required autocomplete="name" placeholder="Ana López"></div><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-email">Correo de acceso</label><input id="ca-prof-email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="ana@clinica.com"><small>Usa el mismo correo con el que entra a SMYL.</small></div><div id="ca-prof-account-state" class="clinic-admin-account-state clinic-admin-field-wide" hidden aria-live="polite"></div><label class="clinic-admin-sheet-check clinic-admin-field-wide clinic-admin-doctor-toggle"><input type="checkbox" id="ca-prof-doctor" name="is_professional"><span><strong>Atiende pacientes</strong><small>Aparece en la agenda y puede recibir citas. Se le asigna el rol Odontólogo.</small></span></label></div><div id="ca-prof-fields" class="clinic-admin-form-grid" hidden><div class="clinic-admin-field"><label for="ca-prof-specialty">Especialidad</label><input id="ca-prof-specialty" name="specialty" maxlength="120" placeholder="Ortodoncia"></div><div class="clinic-admin-field"><label for="ca-prof-license">Cédula profesional</label><input id="ca-prof-license" name="license_number" maxlength="80" inputmode="numeric" placeholder="Necesaria para firmar notas y recetas"></div>' + (state.contactSupported ? '<div id="ca-prof-whatsapp" class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-contact">WhatsApp del profesional</label><input id="ca-prof-contact" name="contact_phone" type="tel" inputmode="tel" maxlength="40" pattern="[0-9 +.\\(\\)\\-]{0,40}" autocomplete="off" placeholder="Ej. 33 1234 5678"><small>Es el número donde SMYL le avisará de sus citas para que atienda el chat. No se muestra a los pacientes.</small><label class="clinic-admin-sheet-check"><input type="checkbox" name="contact_phone_public"><span>Compartir este número con los pacientes en los mensajes de cita</span></label></div>' : '') + '<div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-prof-branch">Sede inicial</label><select id="ca-prof-branch" name="branch_id" required><option value="">Selecciona una sede</option>' + branches.map(function (branch) { return '<option value="' + branch.id + '"' + (branch.id === preselectedBranchId ? ' selected' : '') + '>' + esc(branch.name) + '</option>'; }).join('') + '</select><small>Después podrás vincularlo a otras sucursales y definir un horario distinto en cada una.</small></div></div><div class="clinic-admin-invite-note" id="ca-prof-note" hidden><strong>Rol inicial</strong><span>Quedará como Odontólogo, con acceso a sus pacientes, su agenda y el expediente clínico según las funciones configuradas para ese rol.</span></div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary" data-ca-submit>Enviar invitación</button></div></form>';
     var emailInput = dialog.querySelector('#ca-prof-email');
     var nameInput = dialog.querySelector('#ca-prof-name');
     var accountState = dialog.querySelector('#ca-prof-account-state');
     var submit = dialog.querySelector('[data-ca-submit]');
+    var doctorBox = dialog.querySelector('#ca-prof-doctor'), doctorFields = dialog.querySelector('#ca-prof-fields'), roleNote = dialog.querySelector('#ca-prof-note');
+    var branchSelect = dialog.querySelector('#ca-prof-branch');
     var whatsappWrap = dialog.querySelector('#ca-prof-whatsapp');
     var whatsappInput = dialog.querySelector('#ca-prof-contact'), whatsappShare = dialog.querySelector('[name="contact_phone_public"]');
+    function syncKind() {
+      var doctor = doctorBox.checked;
+      doctorFields.hidden = !doctor; roleNote.hidden = !doctor;
+      doctorFields.querySelectorAll('input,select').forEach(function (input) { input.disabled = !doctor; });
+      branchSelect.required = doctor;
+      describeAccount();
+    }
     function describeAccount() {
+      var doctor = doctorBox.checked;
       var member = memberByEmail(emailInput.value);
       accountState.hidden = !member;
+      submit.disabled = false;
       if (!member) {
         accountState.replaceChildren();
         submit.textContent = 'Enviar invitación';
+        return;
+      }
+      if (!doctor) {
+        accountState.dataset.tone = 'existing';
+        accountState.innerHTML = '<strong>Ya pertenece a tu equipo</strong><span>Cambia su rol o su sede desde la lista. Marca «Atiende pacientes» si debe aparecer en la agenda.</span>';
+        submit.textContent = 'Ya pertenece a tu equipo'; submit.disabled = true;
         return;
       }
       var linked = professionalProfileForMember(member.id);
@@ -1976,19 +2060,26 @@
       if (currentBranch) dialog.querySelector('#ca-prof-branch').value = currentBranch.id;
       submit.textContent = linked ? 'Actualizar profesional' : 'Crear perfil profesional';
     }
+    doctorBox.addEventListener('change', syncKind);
     emailInput.addEventListener('input', describeAccount);
     emailInput.addEventListener('blur', describeAccount);
     dialog.querySelector('[data-ca-close]').addEventListener('click', function () { dialog.close(); });
     dialog.querySelector('form').addEventListener('submit', async function (event) {
       event.preventDefault(); var data = new FormData(event.currentTarget);
       var existing = memberByEmail(data.get('email'));
+      var doctor = doctorBox.checked;
       submit.disabled = true; submit.textContent = 'Guardando…';
-      var ok = existing ? await configureExistingDoctor(existing, data) : await sendInvitation({ email: data.get('email'), nombre: data.get('display_name'), member_kind: 'professional', specialty: data.get('specialty'), license_number: data.get('license_number'), branch_id: data.get('branch_id'), contact_phone: data.get('contact_phone'), contact_phone_public: data.get('contact_phone_public') === 'on' });
+      var ok;
+      if (!doctor) ok = existing ? false : await sendInvitation({ email: data.get('email'), nombre: data.get('display_name'), member_kind: 'staff' });
+      else ok = existing ? await configureExistingDoctor(existing, data) : await sendInvitation({ email: data.get('email'), nombre: data.get('display_name'), member_kind: 'professional', specialty: data.get('specialty'), license_number: data.get('license_number'), branch_id: data.get('branch_id'), contact_phone: data.get('contact_phone'), contact_phone_public: data.get('contact_phone_public') === 'on' });
       submit.disabled = false;
       if (ok) { dialog.close(); state.loaded = false; await load(true); }
       else describeAccount();
     });
-    dialog.showModal(); emailInput.focus();
+    if (!branches.length) { doctorBox.disabled = true; var hint = doctorBox.parentElement.querySelector('small'); if (hint) hint.textContent = 'Crea una sucursal para poder asignar a quien atiende pacientes.'; }
+    else if (options.doctor) doctorBox.checked = true;
+    syncKind();
+    dialog.showModal(); (dialog.querySelector('#ca-prof-name') || emailInput).focus();
   }
 
   async function configureExistingDoctor(member, data) {
@@ -2034,23 +2125,6 @@
     }, professional ? 'Profesional actualizado. No fue necesario enviar otro correo.' : 'Perfil profesional creado y rol Odontólogo asignado.');
   }
 
-  function openMemberDialog() {
-    var dialog = document.getElementById('clinic-admin-dialog');
-    dialog.innerHTML = '<form id="clinic-admin-invite-form"><div class="clinic-admin-dialog-heading"><div><span class="pro-eyebrow">EQUIPO ADMINISTRATIVO</span><h2>Invitar integrante</h2></div></div><p>Para recepción, administración u otras personas que no atienden pacientes como profesionales.</p><div class="clinic-admin-form-grid"><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-invite-name">Nombre</label><input id="ca-invite-name" name="name" maxlength="120" required autocomplete="name" placeholder="Ana López"></div><div class="clinic-admin-field clinic-admin-field-wide"><label for="ca-invite-email">Correo de acceso</label><input id="ca-invite-email" name="email" type="email" maxlength="254" required autocomplete="email" placeholder="ana@clinica.com"><small>Si ya pertenece a esta clínica, administra su rol desde la lista.</small></div></div><div class="clinic-admin-actions"><button type="button" class="btn btn-secondary" data-ca-close>Cancelar</button><button type="submit" class="btn btn-primary" data-ca-submit>Enviar invitación</button></div></form>';
-    dialog.querySelector('.pro-eyebrow').textContent = 'EQUIPO DE LA CLÍNICA';
-    dialog.querySelector('form > p').textContent = 'Invita a cualquier integrante. Si atenderá pacientes, completa después su perfil desde Agenda > Profesionales.';
-    dialog.querySelector('[data-ca-close]').addEventListener('click', function () { dialog.close(); });
-    dialog.querySelector('form').addEventListener('submit', async function (event) {
-      event.preventDefault();
-      var submit = dialog.querySelector('[data-ca-submit]');
-      submit.disabled = true; submit.textContent = 'Enviando…';
-      var ok = await inviteMember(event);
-      submit.disabled = false; submit.textContent = 'Enviar invitación';
-      if (ok) dialog.close();
-    });
-    dialog.showModal(); dialog.querySelector('input').focus();
-  }
-
   async function toggleProfessional(professional, active) {
     if (!active) {
       var appointments = [];
@@ -2060,7 +2134,7 @@
         appointments = await query(builder) || [];
       } catch (error) { feedback('No pudimos comprobar las citas futuras. ' + errorMessage(error), 'error'); return; }
       if (appointments.length) { feedback(professional.display_name + ' tiene citas futuras. Reasígnalas o cancélalas antes de desactivarlo.', 'error'); return; }
-      if (!window.confirm('¿Desactivar a ' + professional.display_name + ' como profesional? Dejará de recibir citas nuevas; su acceso y todo el historial se conservarán.')) return;
+      if (!(await askConfirm('¿Desactivar a ' + professional.display_name + ' como profesional? Dejará de recibir citas nuevas; su acceso y todo el historial se conservarán.', { title: 'Dejar de atender pacientes', confirmLabel: 'Desactivar' }))) return;
     }
     await mutate(function () {
       return query(window.sb.from('smyl_professionals').update({ active: active }).eq('tenant_id', state.tenant).eq('id', professional.id).select('id').single());
@@ -2073,7 +2147,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { feedback('Escribe un correo válido.', 'error'); return; }
     var existing = memberByEmail(email);
     if (existing) {
-      feedback(input.member_kind === 'professional' ? 'Ese correo ya pertenece a tu clínica. Abre Agenda > Profesionales para completar su perfil sin reenviar la invitación.' : 'Ese correo ya pertenece a tu equipo. Cambia su rol o su sede directamente en la lista.', 'info');
+      feedback(input.member_kind === 'professional' ? 'Ese correo ya pertenece a tu clínica. Ábrelo en Personas para completar su perfil sin reenviar la invitación.' : 'Ese correo ya pertenece a tu equipo. Cambia su rol o su sede directamente en la lista.', 'info');
       return false;
     }
     if (state.mutating) return false; state.mutating = true;
@@ -2106,7 +2180,7 @@
 
   // Dentro de Configuración cada responsabilidad abre su propio espacio sin duplicar datos ni pantallas.
   // al cambiar de área se abre la tarjeta correspondiente para que el encabezado siempre diga dónde estás.
-  var HUB_ITEMS = { operacion: ['clinica', 'Sucursales y espacios'], equipo: ['equipo', 'Integrantes'] };
+  var HUB_ITEMS = { operacion: ['clinica', 'Sucursales y espacios'], equipo: ['equipo', 'Personas'] };
   function goTab(tab) {
     var page = document.getElementById('p-clinica');
     var embedded = page && page.closest && page.closest('.settings-hub-embed');
@@ -2136,24 +2210,22 @@
       '<div class="clinic-admin-tabs" role="tablist" aria-label="Áreas de Mi clínica"><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="operacion" aria-selected="true">Sucursales y horarios</button><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="equipo" aria-label="Equipo de la clínica" aria-selected="false">Equipo</button></div>' +
       '<section class="clinic-admin-panel" data-ca-panel="operacion"><div class="clinic-admin-layout"><aside class="clinic-admin-sidebar"><div class="clinic-admin-sidebar-head"><div><span class="pro-eyebrow">SEDES</span><h2>Sucursales</h2></div><button type="button" class="btn btn-primary clinic-admin-add-branch" id="clinic-admin-add-branch">+ Nueva</button></div><label class="clinic-admin-branch-search"><span class="clinic-admin-sr">Buscar sucursales</span><input type="search" id="clinic-admin-branch-search" placeholder="Buscar sucursal" autocomplete="off"></label><div id="clinic-admin-branch-filters" class="clinic-admin-branch-filters" role="group" aria-label="Filtrar sucursales"></div><div id="clinic-admin-branch-list" class="clinic-admin-branch-list"></div></aside><div id="clinic-admin-branch-detail" class="clinic-admin-main"><div class="clinic-admin-loading">Abre Mi clínica para cargar la operación.</div></div></div></section>' +
       '<section class="clinic-admin-panel clinic-admin-team-panel" data-ca-panel="equipo" hidden>' +
-        '<nav class="clinic-admin-team-views" role="tablist" aria-label="Configuración de personas"><button type="button" role="tab" data-ca-team-view="people" aria-selected="true">Integrantes</button><button type="button" role="tab" data-ca-team-view="roles" aria-selected="false">Roles y permisos</button><button type="button" role="tab" data-ca-team-view="professionals" aria-selected="false">Profesionales</button></nav>' +
-        '<section class="clinic-admin-team-view-panel" data-ca-team-panel="people"><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">PERSONAS</span><h2>Integrantes</h2><p>Administra quién pertenece a la clínica. Cada persona conserva una sola ficha de acceso.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-member">Invitar integrante</button></div></header><article class="clinic-admin-card clinic-admin-people-card"><div class="clinic-admin-section-head"><div><h2>Equipo de la clínica</h2><p class="clinic-admin-card-intro">Abre una ficha para revisar contacto, rol y estado de acceso.</p></div><span class="clinic-admin-section-count" id="clinic-admin-member-count" aria-live="polite">0 personas</span></div><div class="clinic-admin-team-toolbar"><label class="clinic-admin-search"><span class="clinic-admin-sr">Buscar integrantes</span><input type="search" id="clinic-admin-people-search" placeholder="Buscar por nombre, correo o sede" autocomplete="off"></label><div class="clinic-admin-filters" id="clinic-admin-filters" role="group" aria-label="Filtrar integrantes"></div></div><div id="clinic-admin-people" class="clinic-admin-people-list"></div></article></section>' +
+        '<nav class="clinic-admin-team-views" role="tablist" aria-label="Configuración de personas"><button type="button" role="tab" data-ca-team-view="people" aria-selected="true">Personas</button><button type="button" role="tab" data-ca-team-view="roles" aria-selected="false">Roles y permisos</button></nav>' +
+        '<section class="clinic-admin-team-view-panel" data-ca-team-panel="people"><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">PERSONAS</span><h2>Personas</h2><p>Quién trabaja en la clínica, qué rol tiene y quién atiende pacientes. Cada persona conserva una sola ficha.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-member">Invitar persona</button></div></header><p class="clinic-admin-team-legend"><span><strong>Rol</strong> define qué puede hacer en SMYL.</span><span><strong>Atiende pacientes</strong> significa que aparece en la agenda y recibe citas.</span></p><article class="clinic-admin-card clinic-admin-people-card"><div class="clinic-admin-section-head"><div><h2>Equipo de la clínica</h2><p class="clinic-admin-card-intro">Abre una ficha para revisar contacto, rol, sedes y acceso.</p></div><span class="clinic-admin-section-count" id="clinic-admin-member-count" aria-live="polite">0 personas</span></div><div class="clinic-admin-team-toolbar"><label class="clinic-admin-search"><span class="clinic-admin-sr">Buscar personas</span><input type="search" id="clinic-admin-people-search" placeholder="Buscar por nombre, correo, especialidad o sede" autocomplete="off"></label><div class="clinic-admin-filters" id="clinic-admin-filters" role="group" aria-label="Filtrar personas"></div></div><div id="clinic-admin-people" class="clinic-admin-people-list"></div></article><article class="clinic-admin-card clinic-admin-travel-card" id="clinic-admin-travel-card" hidden><div class="clinic-admin-section-head"><div><h2>Traslado entre sedes</h2><p class="clinic-admin-card-intro">Aplica a toda la clínica y evita horarios sin tiempo suficiente para cambiar de sede.</p></div></div><div id="clinic-admin-travel"></div></article></section>' +
         '<section class="clinic-admin-team-view-panel" data-ca-team-panel="roles" hidden><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">ACCESO</span><h2>Roles y permisos</h2><p>Define qué información puede consultar y qué acciones puede realizar cada rol.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-role">Crear rol</button></div></header><article class="clinic-admin-card clinic-admin-role-card"><div class="clinic-admin-section-head"><div><h2>Roles de la clínica</h2><p class="clinic-admin-card-intro">Las personas reciben un rol; aquí configuras sus permisos, no sus datos.</p></div><span class="clinic-admin-section-count" id="clinic-admin-role-count-summary" aria-live="polite">0 roles</span></div><div id="clinic-admin-role-guide"></div></article></section>' +
-        '<section class="clinic-admin-team-view-panel" data-ca-team-panel="professionals" hidden><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">AGENDA Y ATENCIÓN</span><h2>Profesionales</h2><p>Configura quién atiende pacientes, en qué sedes y si está listo para recibir citas.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-professional">Invitar profesional</button></div></header><div class="clinic-admin-team-grid"><article class="clinic-admin-card clinic-admin-professionals-card"><div class="clinic-admin-section-head"><div><h2>Profesionales de la clínica</h2><p class="clinic-admin-card-intro">Abre una ficha para asignar sedes, revisar disponibilidad y completar su perfil clínico.</p></div><span class="clinic-admin-section-count" id="clinic-admin-professional-count" aria-live="polite">0 profesionales</span></div><div class="clinic-admin-team-toolbar"><label class="clinic-admin-search"><span class="clinic-admin-sr">Buscar profesionales</span><input type="search" id="clinic-admin-professional-search" placeholder="Buscar por nombre, especialidad o sede" autocomplete="off"></label></div><div id="clinic-admin-professionals" class="clinic-admin-people-list"></div></article><article class="clinic-admin-card clinic-admin-travel-card" id="clinic-admin-travel-card" hidden><div class="clinic-admin-section-head"><div><h2>Traslado entre sedes</h2><p class="clinic-admin-card-intro">Aplica a toda la clínica y evita horarios sin tiempo suficiente para cambiar de sede.</p></div></div><div id="clinic-admin-travel"></div></article></div></section>' +
-      '</section><dialog id="clinic-admin-dialog" class="clinic-admin-dialog smyl-v2-dialog"></dialog><dialog id="clinic-admin-person" class="clinic-admin-sheet" aria-labelledby="clinic-admin-person-title"></dialog>';
+      '</section><dialog id="clinic-admin-dialog" class="clinic-admin-dialog smyl-v2-dialog"></dialog><dialog id="clinic-admin-person" class="clinic-admin-sheet" aria-labelledby="clinic-admin-person-title"></dialog><dialog id="clinic-admin-confirm" class="clinic-admin-dialog clinic-admin-confirm smyl-v2-dialog"></dialog>';
     document.querySelector('.contenido').append(page);
     page.querySelectorAll('[data-ca-tab]').forEach(function (button) { button.addEventListener('click', function () { setTab(button.dataset.caTab); }); });
     page.querySelectorAll('[data-ca-team-view]').forEach(function (button) { button.addEventListener('click', function () { setTeamView(button.dataset.caTeamView); }); });
+    page.querySelectorAll('.clinic-admin-tabs, .clinic-admin-team-views').forEach(enableArrowTabs);
     page.querySelector('#clinic-admin-refresh').addEventListener('click', function () { load(true); });
     page.querySelector('#clinic-admin-people-search').addEventListener('input', function (event) { state.personQuery = event.target.value; renderPeople(); });
-    page.querySelector('#clinic-admin-professional-search').addEventListener('input', function (event) { state.professionalQuery = event.target.value; renderProfessionals(); });
     page.querySelector('#clinic-admin-branch-search').addEventListener('input', function (event) { state.branchQuery = event.target.value; renderBranches(); });
     var personSheet = page.querySelector('#clinic-admin-person');
     personSheet.addEventListener('click', function (event) { if (event.target === personSheet) closePerson(); });
     personSheet.addEventListener('close', function () { state.person = null; state.editing = false; state.hoursDraft = null; state.chatProfile = null; });
     page.querySelector('#clinic-admin-add-branch').addEventListener('click', openBranchDialog);
-    page.querySelector('#clinic-admin-add-professional').addEventListener('click', function () { openProfessionalDialog(); });
-    page.querySelector('#clinic-admin-add-member').addEventListener('click', openMemberDialog);
+    page.querySelector('#clinic-admin-add-member').addEventListener('click', function () { openPersonDialog(); });
     page.querySelector('#clinic-admin-add-role').addEventListener('click', function () { openRoleDialog(null); });
     page.querySelector('#clinic-admin-dialog').addEventListener('click', function (event) {
       if (event.target !== event.currentTarget) return;
