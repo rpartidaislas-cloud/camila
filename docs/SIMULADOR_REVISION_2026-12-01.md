@@ -151,6 +151,55 @@ El comparador antes/después **se queda**; es la pieza principal del simulador. 
 7. **Marca discreta en la imagen exportada:** «Simulación ilustrativa» en el lado de la propuesta; una línea de aviso: «Ilustración. El resultado depende de tu valoración, tus dientes y el tratamiento.»
 8. **Fuera de publicidad:** una simulación no se publica como caso de éxito ni con menores; para promocionar, se usan los casos reales del punto 5.
 
+### 0.12 Respuestas propuestas y textos (borrador de SMYL para el asesor)
+
+> Posición de trabajo de SMYL para llevar al asesor, **no opinión legal**. Los textos son borradores para que él los apruebe o corrija.
+
+**P1 · ¿El análisis previo lo mantiene fuera de software como dispositivo médico?**
+Posición: **sí, si se cumplen estas cinco condiciones** (el riesgo lo define el uso previsto, no la técnica):
+1. El análisis solo sirve para dos cosas: decidir si la foto sirve y adaptar la ilustración (p. ej. quitar brackets en la imagen). No produce conclusiones sobre la salud.
+2. Al paciente no se le muestra ningún hallazgo; solo mensajes neutros y la remisión al dentista.
+3. Al profesional se le muestra como «elementos visibles en la foto», sin palabras de enfermedad, gravedad ni urgencia (mismo filtro `FORBIDDEN_CLAIM` que fotos clínicas).
+4. El análisis no se guarda como dato clínico del expediente; queda solo en el registro técnico de la generación.
+5. Ni la pantalla ni la venta dicen «detecta», «diagnostica» o «evalúa tu salud».
+
+Declaración de uso previsto (visible en el simulador y en los términos):
+> «El simulador de sonrisa de SMYL crea una ilustración estética de cómo podría verse tu sonrisa a partir de una fotografía. No diagnostica, no detecta enfermedades, no indica tratamientos ni predice resultados. La valoración y las decisiones clínicas corresponden a tu dentista.»
+
+**P2 · Leyenda de la imagen y WhatsApp.**
+Posición: tratar **toda** imagen compartida con el mismo cuidado que publicidad (misma leyenda, sin promesas), aunque se envíe a un paciente propio. Así da igual cómo la clasifique el asesor. Distinguir:
+- Enviada a **un paciente propio** dentro de su atención → comunicación informativa (probablemente no publicidad).
+- Enviada a **prospectos**, en redes, perfil o anuncios → publicidad: aplica la normativa de publicidad sanitaria y PROFECO (información veraz, comprobable y que no induzca a error, LFPC art. 32), y en WhatsApp requiere plantilla de **marketing** y que la persona haya aceptado recibir mensajes.
+- Una simulación **nunca** se usa como «caso de éxito»; para promoción, solo casos reales autorizados (0.11).
+
+Textos:
+- **Dentro de la imagen** (esquina del lado «Propuesta»): `Simulación ilustrativa · No es un resultado real`
+- **Pie de la imagen exportada:**
+  > «Imagen creada con apoyo de inteligencia artificial a partir de tu fotografía. Muestra una posible apariencia; el resultado real depende de tu valoración clínica, de tus dientes y del tratamiento. {Clínica} · Responsable: {Dr(a). Nombre}, Céd. Prof. {número}.»
+- **Mensaje de WhatsApp** (al paciente propio):
+  > «Hola {nombre}, te compartimos la simulación de sonrisa que hicimos en {Clínica}. Es una ilustración: muestra una posible apariencia, no un resultado garantizado. En tu valoración te explicamos qué tratamiento haría falta y qué se puede lograr en tu caso. ¿Agendamos?»
+
+**P3 · ¿Remisión o transferencia? ¿Qué cláusulas?**
+Posición: es **remisión** a encargados, porque los proveedores de IA procesan la foto **por cuenta y según instrucciones** de SMYL, sin usarla para fines propios. Cadena: **clínica = responsable** → **SMYL = encargado** → **OpenAI / Google / Anthropic = subencargados**. La remisión no requiere un consentimiento adicional del paciente, pero:
+- La **finalidad** (simulación con IA) sí requiere el consentimiento expreso y por escrito del paciente por tratarse de datos sensibles (0.10 C).
+- El aviso de privacidad debe mencionar el uso de proveedores de IA fuera de México.
+- Condición técnica para sostener que es remisión: usar **solo** servicios que contractualmente no entrenan con los datos (API de pago; **no** niveles gratuitos que reservan el uso para mejorar el servicio) y, donde exista, retención mínima o nula. **Verificar los términos vigentes de cada proveedor.**
+
+Cláusulas mínimas (contrato clínica ↔ SMYL y términos SMYL ↔ proveedores):
+1. Tratar los datos solo para la finalidad y según instrucciones del responsable.
+2. Prohibición de uso propio, venta y entrenamiento de modelos.
+3. Confidencialidad del personal con acceso.
+4. Medidas de seguridad (cifrado en tránsito y reposo, control de acceso, bitácoras).
+5. Lista de subencargados y su país; aviso previo de cambios.
+6. Notificación de vulneraciones de seguridad sin demora.
+7. Apoyo para atender derechos ARCO.
+8. Devolución o eliminación al terminar el servicio y plazos de conservación.
+9. Derecho de auditoría o evidencia de cumplimiento.
+
+Pendientes de SMYL: publicar la lista de subencargados, incluir estas cláusulas en los términos para clínicas, y revisar que el proveedor de imagen por defecto use un plan sin entrenamiento.
+
+Fuentes de apoyo (confirmar en texto oficial): LFPDPPP 2025 (https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf); remisión vs. transferencia (https://idconline.mx/corporativo/2026/11/03/transferencia-vs-remision-datos-a-proveedores-sin-permiso, https://www.taxtodaymexico.com/remision-y-transferencia-de-datos-personales-son-lo-mismo/); LFPC art. 32 (https://mley.mx/LFPC/articulo/32/).
+
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
 2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).
