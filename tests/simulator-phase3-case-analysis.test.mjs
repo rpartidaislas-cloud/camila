@@ -142,7 +142,7 @@ test('bitácora: la fila lleva el análisis y el id del análisis solo cuando ex
 // ── Edge Function (estático) ─────────────────────────────────────────────────────────────────────────────────────────────
 test('Edge Function: la acción nueva exige sesión y verifica la firma ANTES del cupo', () => {
   assert.match(index, /body\?\.action === CASE_ANALYSIS_ACTION && \(!user \|\| tenantHeaderProspecto \|\| !tenantEfectivo\)/);
-  const iAccion = index.indexOf('(body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION) && user && tenantEfectivo');
+  const iAccion = index.indexOf('(body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION || body?.action === RESULT_VERIFIER_ACTION) && user && tenantEfectivo');
   const iCupo = index.indexOf('limitCheck = await checkLimitSinConsumir(tenantEfectivo, CORS);');
   const iConsume = index.indexOf('await checkAndConsumeLimit(req, tenantEfectivo, CORS)');
   assert.ok(iAccion > 0 && iCupo > iAccion && iConsume > iAccion, 'la firma se verifica antes de cualquier cupo');
@@ -194,7 +194,7 @@ test('Edge Function: generate_image acepta caseAnalysisRequestId (≤120), lo ve
   assert.match(index, /analysisRequestId: caseAnalysisRequestIdValido/);
   assert.match(index, /event: "case_analysis_link_not_found"/);
   // La fila del historial también se registra para la acción nueva (con sesión).
-  assert.match(index, /\(body\?\.action !== "generate_image" && body\?\.action !== CASE_ANALYSIS_ACTION\) \|\| !user/);
+  assert.match(index, /\(body\?\.action !== "generate_image" && body\?\.action !== CASE_ANALYSIS_ACTION && body\?\.action !== RESULT_VERIFIER_ACTION\) \|\| !user/);
 });
 
 test('el paquete para pegar en el panel de Supabase está al día', () => {
@@ -235,10 +235,10 @@ test('cliente: el análisis ocurre después de autorizar y ANTES de generar; el 
 });
 
 test('cliente: el HTML y el service worker cargan el módulo de reglas antes de visual-simulation.js y suben versiones', () => {
-  assert.ok(html.indexOf('smyl-case-rules.js?v=2') > 0 && html.indexOf('smyl-case-rules.js?v=2') < html.indexOf('visual-simulation.js?v=38'));
+  assert.ok(html.indexOf('smyl-case-rules.js?v=2') > 0 && html.indexOf('smyl-case-rules.js?v=2') < html.indexOf('visual-simulation.js?v=40'));
   assert.ok(sw.includes("'/camila/smyl-case-rules.js?v=2'"));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2';/);
-  for (const [file, v] of [['visual-simulation.js', 38], ['visual-simulation.css', 8], ['smile-modes.js', 14], ['smyl-photo-batch.js', 8]]) {
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2';/);
+  for (const [file, v] of [['visual-simulation.js', 40], ['visual-simulation.css', 9], ['smile-modes.js', 14], ['smyl-photo-batch.js', 9]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
@@ -530,7 +530,7 @@ test('bitácora: adultConfirmed y blockOverridden viajan en los parámetros (dec
 });
 
 test('Edge Function: el análisis ignora el requestId del cliente y limita llamadas en curso y por minuto', () => {
-  assert.match(index, /const requestId = body\?\.action !== CASE_ANALYSIS_ACTION && typeof body\?\.requestId === "string"/);
+  assert.match(index, /const requestId = body\?\.action !== CASE_ANALYSIS_ACTION && body\?\.action !== RESULT_VERIFIER_ACTION && typeof body\?\.requestId === "string"/);
   const rama = index.slice(index.indexOf('if (body.action === CASE_ANALYSIS_ACTION) {'), index.indexOf('if (body.action === CLINICAL_PHOTO_ANALYSIS_ACTION) {\n      const { data: reservation'));
   assert.ok(!/body\.requestId|body\?\.requestId/.test(rama), 'la rama no usa el requestId del cliente');
   assert.match(rama, /limitadorAnalisis\.tomar\(claveActor\)/);
@@ -561,7 +561,7 @@ test('Edge Function: bandera de apagado, firma v2 y sonda de capacidades sin pro
 });
 
 test('Edge Function: los 30 usos de la firma no cuentan los análisis previos', () => {
-  assert.match(index, /\.eq\("consent_id", consentimientoDeclarado\)\s+\.or\(`contract_version\.is\.null,contract_version\.neq\.\$\{CASE_ANALYSIS_CONTRACT\}`\)/);
+  assert.match(index, /\.eq\("consent_id", consentimientoDeclarado\)\s+\.or\(GENERATION_ROW_FILTER\)/);
 });
 
 test('Edge Function: comentario de analysis_request_id no promete «la misma foto»', () => {
@@ -575,12 +575,12 @@ test('texto firmado sim-consent-v2: nombra a Anthropic, v1 solo por compatibilid
   const texto = consent.match(/const TEXT = '([^']*)';/)[1];
   assert.equal(texto, 'Autorizo a la clínica a procesar mi fotografía dental con inteligencia artificial mediante SMYL y sus proveedores (OpenAI y Anthropic, que procesan la imagen fuera de México) para crear una ilustración estética de cómo podría verse mi sonrisa. Entiendo que no es un diagnóstico, no indica tratamiento ni garantiza resultados. Si la clínica guarda la simulación, queda en mi perfil, aparte de mi expediente clínico.');
   const sha = createHash('sha256').update(texto, 'utf8').digest('hex');
-  const mig = read('supabase/migrations/20261217110000_smyl_simulation_consent_v2.sql');
+  const mig = read('supabase/migrations/20261217112000_smyl_simulation_consent_v2.sql');
   assert.ok(mig.includes(`when 'sim-consent-v2' then '${sha}'`));
   assert.ok(mig.includes("when 'sim-consent-v1' then '8de4889b4f93e3b1ff8bd8c11f793794e63e44ab61889401fd075f999d1bad22'"));
   assert.match(consent, /const VERSION = 'sim-consent-v2';/);
   assert.match(consent, /const LEGACY_VERSION = 'sim-consent-v1';/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261217110000': \{ sentinel: `select exists\(select 1 from pg_proc p where p\.pronamespace = 'public'::regnamespace and p\.proname = 'smyl_record_simulation_consent' and p\.prosrc like '%sim-consent-v2%'\) as ok` \}/);
+  assert.match(read('scripts/migration-sentinels.mjs'), /'20261217112000': \{ sentinel: `select exists\(select 1 from pg_proc p where p\.pronamespace = 'public'::regnamespace and p\.proname = 'smyl_record_simulation_consent' and p\.prosrc like '%sim-consent-v2%'\) as ok` \}/);
   // Casillas sin firma: también nombran a Anthropic.
   for (const f of ['visual-simulation.js', 'smyl-photo-batch.js']) {
     const t = read(f);

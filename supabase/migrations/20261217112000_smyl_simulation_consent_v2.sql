@@ -4,7 +4,7 @@
 -- Reemplaza smyl_record_simulation_consent (misma firma, mismo cuerpo, mismos permisos) agregando la huella de sim-consent-v2 y
 -- conservando la de sim-consent-v1 (las firmas ya guardadas no cambian). create or replace: idempotente. NO edita la migración 20261216100000.
 -- Huella v2 = SHA-256 (UTF-8) del texto exacto de smyl-sim-consent.js (constante TEXT).
--- Se aplica a mano en el SQL Editor de SMYL, después de 20261217100000 y antes de desplegar la función `claude` de la fase 3.
+-- Se aplica a mano en el SQL Editor de SMYL, después de 20261217101000 y antes de desplegar la función `claude` de la fase 3.
 
 begin;
 

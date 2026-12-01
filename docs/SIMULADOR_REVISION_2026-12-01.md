@@ -207,6 +207,8 @@ Fuentes de apoyo (confirmar en texto oficial): LFPDPPP 2025 (https://www.diputad
 
 - **Fase 3 (2026-12-01, hecha en código):** análisis previo de la foto (`analyze_smile_case_v1`, sin cupo de imágenes, tope diario por clínica), reglas fijas en el cliente (`smyl-case-rules.js`), opción «Mostrar la sonrisa sin brackets» en la ruta rápida, bitácora con `analysis`/`analysis_request_id` y costo por tokens. Falta: medir con fotos reales, ruta con máscara (fase 4), verificador (fase 4). Detalle en `docs/HANDOFF.md`.
 
+- **Fase 4 (2026-12-01, hecha en código):** verificador del resultado (`verify_smile_result_v1`): compara antes/después, cuatro estados con veredicto determinista en código según el objetivo, sin regeneración automática, lo rechazado no se acepta/guarda/comparte; bitácora con `verdict`/`verification`/`parent_request_id` y costo por tokens. La ruta con máscara (`simulacion.html`) no se tocó: el retiro de aparato con máscara es imposible por diseño; pregunta abierta para el dueño (retirar esa ruta o limitarla a casos sin aparato). Falta: calibrar umbrales con fotos reales; decidir plazo y base legal para conservar internamente resultados rechazados. Detalle en `docs/HANDOFF.md`.
+
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
 2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).

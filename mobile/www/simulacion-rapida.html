@@ -732,11 +732,12 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <link rel="stylesheet" href="contour-review.css?v=1">
-<link rel="stylesheet" href="visual-simulation.css?v=8">
+<link rel="stylesheet" href="visual-simulation.css?v=9">
 <script src="smile-modes.js?v=14"></script>
 <script src="smyl-case-rules.js?v=2"></script>
+<script src="smyl-result-rules.js?v=2"></script>
 <script src="visual-composition.js?v=6"></script>
-<script src="visual-simulation.js?v=38"></script>
+<script src="visual-simulation.js?v=40"></script>
 <script src="smyl-sim-consent.js?v=3"></script>
 <script src="photo-reference.js?v=1"></script>
 <script src="case-views.js?v=3"></script>
@@ -749,7 +750,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="smyl-analysis-guides.css?v=2">
 <script defer src="smyl-analysis-model.js?v=1"></script>
 <script defer src="smyl-analysis-guides.js?v=1"></script>
-<script defer src="smyl-photo-batch.js?v=8"></script>
+<script defer src="smyl-photo-batch.js?v=9"></script>
 <script defer src="smyl-studio.js?v=34"></script>
 <link rel="stylesheet" href="smyl-result-viewer.css?v=1">
 <script defer src="smyl-result-viewer.js?v=2"></script>
@@ -3145,6 +3146,17 @@ function trySaveSnapshot(snapshot) {
   return false;
 }
 
+// Fase 4: una vista previa que el verificador rechazó NUNCA se guarda en el progreso del navegador (vive solo en memoria).
+// Una propuesta guardada sin veredicto o con «pending» se vuelve a verificar al reabrirla.
+function sinPropuestasRechazadas(mapa) {
+  var salida = {};
+  Object.keys(mapa || {}).forEach(function (vista) {
+    var entrada = mapa[vista];
+    if (entrada && entrada.generation && entrada.generation.verdict === 'rechazado') return;
+    salida[vista] = entrada;
+  });
+  return salida;
+}
 function saveProgress(screenId) {
   if (!screenId || screenId === 's-intro') { clearProgress(); return; }
   var base = {
@@ -3159,7 +3171,7 @@ function saveProgress(screenId) {
     results: S.results,
     result: S.result,
     dentalDesignMaster: S.dentalDesignMaster,
-    pendingGeneratedByView: S.pendingGeneratedByView,
+    pendingGeneratedByView: sinPropuestasRechazadas(S.pendingGeneratedByView),
     photoBatchReceipts: S.photoBatchReceipts,
     simulationQualityByView: S.simulationQualityByView,
     baVistaActual: S.baVistaActual,
@@ -3249,7 +3261,7 @@ function continuarProgreso() {
   S.results = snap.results || {};
   S.result = snap.result || null;
   S.dentalDesignMaster = snap.dentalDesignMaster || (S.results.frontal ? {view:'frontal',revision:snap.ts||Date.now()} : null);
-  S.pendingGeneratedByView = snap.pendingGeneratedByView || {};
+  S.pendingGeneratedByView = sinPropuestasRechazadas(snap.pendingGeneratedByView);
   S.photoBatchReceipts = snap.photoBatchReceipts || {};
   S.simulationQualityByView = snap.simulationQualityByView || {};
   S.baVistaActual = snap.baVistaActual || 'frontal';
@@ -7360,7 +7372,7 @@ async function generarAproximacionVisualIA(foto, options) {
     // Si el análisis previo sugiere verlos también alineados y la persona acepta, el objetivo del diseño cambia para esta y las siguientes simulaciones.
     onObjectiveChange:function(mode){if(!window.SmylSmileModes||options.batch)return;S.smileDesign=window.SmylSmileModes.normalize({...S.smileDesign,mode:mode});try{window.SmylSmileModes.sync();}catch(e){}},
     onGenerated:options.onGenerated,
-    onStatus:function(status){var b=document.getElementById('btn-regenerar');if(b?.disabled)b.textContent={consent:'Esperando autorización…',analyzing:'Mirando tu foto…',generating:'Generando imagen…',review:'Revisa la propuesta…'}[status]||'Preparando…';},
+    onStatus:function(status){var b=document.getElementById('btn-regenerar');if(b?.disabled)b.textContent={consent:'Esperando autorización…',analyzing:'Mirando tu foto…',generating:'Generando imagen…',verifying:'Revisando que el resultado salió bien…',review:'Revisa la propuesta…'}[status]||'Preparando…';},
     authorize:async function(){await asegurarAutorizacionIA();},
     patientId:function(){return simulacionDeConsultorio&&CFG.consultorioPatientId?String(CFG.consultorioPatientId):null;},
     prepare:function(){return prepararRecorteDental(inputSource,view);},

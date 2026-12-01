@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · veredicto del verificador en el diálogo de revisión (datos sintéticos, sin red)</title>
+<link rel="stylesheet" href="../../visual-simulation.css">
+<style>body{margin:0;padding:16px;background:#0b0e1c;color:#eef2f7;font:14px Inter,system-ui,sans-serif}.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.bar button{min-height:44px;padding:8px 14px;font-size:14px;color:#eef2f7;background:#202541;border:1px solid #40466f;border-radius:10px;cursor:pointer}pre{white-space:pre-wrap;font-size:13px}</style>
+</head>
+<body>
+<p>Cada botón abre el diálogo de revisión con imágenes dibujadas aquí (sin fotos reales ni red) y un veredicto inventado. Con <code>#auto</code> se recorren todos y el resultado queda en el bloque de abajo.</p>
+<div class="bar" id="bar"></div>
+<pre id="out" role="status"></pre>
+<script src="../../smile-modes.js"></script>
+<script src="../../smyl-result-rules.js"></script>
+<script src="../../visual-simulation.js"></script>
+<script>
+  function dibujo(texto, color) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="' + color + '"/><text x="20" y="100" fill="#fff" font-size="20" font-family="sans-serif">' + texto + '</text></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  var antes = dibujo('Antes (sintético)', '#345'), despues = dibujo('Después (sintético)', '#543');
+  var escenarios = {
+    'Aceptable': { verdict: 'aceptable', reasons: [] },
+    'Requiere revisión': { verdict: 'requiere_revision', reasons: ['appliance_remaining', 'no_visible_change'] },
+    'Rechazado': { verdict: 'rechazado', reasons: ['face_or_lips_changed', 'tooth_count_changed', 'teeth_fused_or_extra'] },
+    'Rechazado sin motivo conocido': { verdict: 'rechazado', reasons: ['codigo_que_no_existe'] },
+    'No verificado': { verdict: 'no_verificado', reasons: [] }
+  };
+  function abrir(nombre) {
+    return SmylVisualSimulation.review({ before: antes, after: despues, options: { mode: 'veneers', arch: 'upper' }, verification: escenarios[nombre], feedback: function () { return Promise.resolve(true); } });
+  }
+  function visible(n) { return !n.hidden && !n.closest('[hidden]'); }
+  function foto(d) {
+    var d1 = d || document.querySelector('dialog');
+    var botones = Array.prototype.filter.call(d1.querySelectorAll('.sv-actions button'), visible).map(function (b) { return b.textContent; });
+    return {
+      titulo: d1.querySelector('h2').textContent,
+      botones: botones,
+      aceptarOculto: d1.querySelector('[data-action=accept]').hidden,
+      principal: (d1.querySelector('.sv-primary') || {}).textContent || null,
+      secundario: (d1.querySelector('[data-action=accept].sv-secondary') || {}).textContent || null,
+      figurasVisibles: Array.prototype.filter.call(d1.querySelectorAll('.sv-comparison figure'), visible).length,
+      aviso: (d1.querySelector('.sv-verdict') || {}).textContent || null,
+      avisoClase: (d1.querySelector('.sv-verdict') || {}).className || null,
+      motivos: Array.prototype.map.call(d1.querySelectorAll('.sv-verdict li'), function (li) { return li.textContent; }),
+      notaPequena: (d1.querySelector('.sv-verdict-note') || {}).textContent || null,
+      marca: (d1.querySelector('.sv-mark-label') || {}).textContent || null,
+      calificacion: !!d1.querySelector('.sv-rate'),
+      casillaVisible: visible(d1.querySelector('.sv-check'))
+    };
+  }
+  async function recorrer() {
+    var salida = {};
+    for (var nombre in escenarios) {
+      var p = abrir(nombre); await new Promise(function (r) { setTimeout(r, 30); });
+      var d = document.querySelector('dialog'), registro = { inicial: foto(d) };
+      if (nombre.indexOf('Rechazado') === 0) {
+        var ver = Array.prototype.filter.call(d.querySelectorAll('.sv-actions button'), function (b) { return b.textContent.indexOf('Ver de todos modos') === 0; })[0];
+        if (ver) { ver.click(); registro.despuesDeVer = foto(d); }
+        // Intento de forzar el «aceptar» aunque esté oculto: no debe cerrar con true.
+        var chk = d.querySelector('input'); chk.checked = true; chk.dispatchEvent(new Event('change'));
+        d.querySelector('[data-action=accept]').click();
+        await new Promise(function (r) { setTimeout(r, 20); });
+        registro.cerroTrasForzarAceptar = !document.querySelector('dialog');
+      }
+      if (nombre === 'Requiere revisión' || nombre === 'Aceptable' || nombre === 'No verificado') {
+        var chk2 = d.querySelector('input'); registro.aceptarInicialDeshabilitado = d.querySelector('[data-action=accept]').disabled;
+        chk2.checked = true; chk2.dispatchEvent(new Event('change'));
+        registro.aceptarHabilitadoConCasilla = !d.querySelector('[data-action=accept]').disabled;
+        d.querySelector('[data-action=accept]').click();
+        registro.resultado = await p; registro.cerro = !document.querySelector('dialog');
+      } else {
+        var restante = document.querySelector('dialog');
+        if (restante) restante.querySelector('[data-action=cancel]').click();
+        registro.resultado = await p; registro.cerro = !document.querySelector('dialog');
+      }
+      salida[nombre] = registro;
+    }
+    document.getElementById('out').textContent = JSON.stringify(salida, null, 1);
+    document.title = 'LISTO';
+  }
+  Object.keys(escenarios).forEach(function (nombre) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = nombre;
+    b.onclick = function () { abrir(nombre).then(function (r) { document.getElementById('out').textContent = nombre + ' → ' + r; }); };
+    document.getElementById('bar').append(b);
+  });
+  if (location.hash === '#auto') recorrer().catch(function (e) { document.getElementById('out').textContent = 'ERROR ' + e.message + '\n' + e.stack; document.title = 'LISTO'; });
+  else if (location.hash.length > 1) { var el = decodeURIComponent(location.hash.slice(1)); if (escenarios[el]) abrir(el); }
+</script>
+</body>
+</html>
