@@ -13751,3 +13751,6 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Bug corregido: `smyl-my-account.js` (v2) «Cambiar mi contraseña» ahora redirige con `?recovery=1`; antes el enlace entraba sin mostrar el formulario de contraseña nueva.
 - `invite-staff`: el `APP_URL` por omisión ahora es `https://app.smyldesign.ai` (antes github.io); bundle regenerado → redesplegar `invite-staff`. Ojo: `lana-channels` (`SMYL_PUBLIC_APP_URL`) y `stripe-checkout` aún mencionan github.io por omisión; no se tocaron.
 - Prueba nueva `tests/correos-auth.test.mjs`. Sin SQL.
+
+## 2026-12-01 · Claude · Nota sobre MX en la guía de correos
+- `docs/CORREOS_AUTH_HOSTINGER.md`: el dominio recibe en Google (MX `smtp.google.com`, DNS en Cloudflare, `contacto@` existe en Google); no se agregan los MX de Hostinger, el buzón de Hostinger solo envía por SMTP. Solo documentación.
