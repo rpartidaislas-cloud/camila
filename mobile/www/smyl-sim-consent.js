@@ -1,10 +1,13 @@
-/* Simulador · autorización FIRMADA del paciente para simulaciones sin paciente ligado (texto sim-consent-v1).
+/* Simulador · autorización FIRMADA del paciente para simulaciones sin paciente ligado (texto sim-consent-v2).
    Con paciente ligado (consultorio) no se usa: vale su autorización registrada. La firma se guarda con la función
    smyl_record_simulation_consent; aquí solo se guarda en memoria el id (hasta 24 h) y no se guarda en el almacenamiento del navegador. */
 (function (root) {
   'use strict';
-  const VERSION = 'sim-consent-v1';
-  const TEXT = 'Autorizo a la clínica a procesar mi fotografía dental con inteligencia artificial mediante SMYL y sus proveedores (OpenAI, que procesa la imagen fuera de México) para crear una ilustración estética de cómo podría verse mi sonrisa. Entiendo que no es un diagnóstico, no indica tratamiento ni garantiza resultados. Si la clínica guarda la simulación, queda en mi perfil, aparte de mi expediente clínico.';
+  // sim-consent-v1 (OpenAI) queda definido solo por compatibilidad con firmas ya guardadas; el cliente firma con v2 (OpenAI y Anthropic).
+  const LEGACY_VERSION = 'sim-consent-v1';
+  const LEGACY_TEXT = 'Autorizo a la clínica a procesar mi fotografía dental con inteligencia artificial mediante SMYL y sus proveedores (OpenAI, que procesa la imagen fuera de México) para crear una ilustración estética de cómo podría verse mi sonrisa. Entiendo que no es un diagnóstico, no indica tratamiento ni garantiza resultados. Si la clínica guarda la simulación, queda en mi perfil, aparte de mi expediente clínico.';
+  const VERSION = 'sim-consent-v2';
+  const TEXT = 'Autorizo a la clínica a procesar mi fotografía dental con inteligencia artificial mediante SMYL y sus proveedores (OpenAI y Anthropic, que procesan la imagen fuera de México) para crear una ilustración estética de cómo podría verse mi sonrisa. Entiendo que no es un diagnóstico, no indica tratamiento ni garantiza resultados. Si la clínica guarda la simulación, queda en mi perfil, aparte de mi expediente clínico.';
   const MAX_AGE_MS = 24 * 60 * 60 * 1000;
   const MISSING_MIGRATION = 'Falta aplicar la actualización de la base de datos para guardar la firma.';
   const NOTICE = 'La firma del paciente estará disponible cuando se aplique la actualización de la base de datos.';
@@ -125,5 +128,5 @@
     return current();
   }
 
-  root.SmylSimConsent = { VERSION: VERSION, TEXT: TEXT, MISSING_MIGRATION: MISSING_MIGRATION, NOTICE: NOTICE, configure: configure, enabled: enabled, current: current, reset: reset, buildSection: buildSection, record: record };
+  root.SmylSimConsent = { VERSION: VERSION, TEXT: TEXT, LEGACY_VERSION: LEGACY_VERSION, LEGACY_TEXT: LEGACY_TEXT, MISSING_MIGRATION: MISSING_MIGRATION, NOTICE: NOTICE, configure: configure, enabled: enabled, current: current, reset: reset, buildSection: buildSection, record: record };
 })(typeof window === 'undefined' ? globalThis : window);

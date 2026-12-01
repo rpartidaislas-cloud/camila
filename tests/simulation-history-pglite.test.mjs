@@ -32,7 +32,7 @@ const png = (extra = '') => {
   return { url: 'data:image/png;base64,' + bytes.toString('base64'), sha: createHash('sha256').update(bytes).digest('hex') };
 };
 // Huella del texto sim-consent-v1 exactamente como la calcula el cliente (UTF-8 de la constante de smyl-sim-consent.js).
-const consentText = read('smyl-sim-consent.js').match(/const TEXT = '([^']*)';/)[1];
+const consentText = read('smyl-sim-consent.js').match(/const LEGACY_TEXT = '([^']*)';/)[1];
 const HASH = createHash('sha256').update(consentText, 'utf8').digest('hex');
 
 async function setup(PGlite) {

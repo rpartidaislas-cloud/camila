@@ -63,6 +63,7 @@ copyFile(path.join(ROOT, 'smyl-case-model.js'), path.join(WWW, 'smyl-case-model.
 copyFile(path.join(ROOT, 'visual-composition.js'), path.join(WWW, 'visual-composition.js'));
 copyFile(path.join(ROOT, 'visual-simulation.js'), path.join(WWW, 'visual-simulation.js'));
 copyFile(path.join(ROOT, 'smyl-sim-consent.js'), path.join(WWW, 'smyl-sim-consent.js'));
+copyFile(path.join(ROOT, 'smyl-case-rules.js'), path.join(WWW, 'smyl-case-rules.js'));
 copyFile(path.join(ROOT, 'smyl-simulation-workspace-v33.css'), path.join(WWW, 'smyl-simulation-workspace-v33.css'));
 copyFile(path.join(ROOT, 'smyl-clinical-review-v33.js'), path.join(WWW, 'smyl-clinical-review-v33.js'));
 copyFile(path.join(ROOT, 'smyl-clinical-review-v33.css'), path.join(WWW, 'smyl-clinical-review-v33.css'));

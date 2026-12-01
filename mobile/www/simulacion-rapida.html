@@ -732,11 +732,12 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <link rel="stylesheet" href="contour-review.css?v=1">
-<link rel="stylesheet" href="visual-simulation.css?v=7">
-<script src="smile-modes.js?v=13"></script>
+<link rel="stylesheet" href="visual-simulation.css?v=8">
+<script src="smile-modes.js?v=14"></script>
+<script src="smyl-case-rules.js?v=2"></script>
 <script src="visual-composition.js?v=6"></script>
-<script src="visual-simulation.js?v=36"></script>
-<script src="smyl-sim-consent.js?v=2"></script>
+<script src="visual-simulation.js?v=38"></script>
+<script src="smyl-sim-consent.js?v=3"></script>
 <script src="photo-reference.js?v=1"></script>
 <script src="case-views.js?v=3"></script>
 <link rel="stylesheet" href="smyl-studio.css?v=32">
@@ -748,7 +749,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="smyl-analysis-guides.css?v=2">
 <script defer src="smyl-analysis-model.js?v=1"></script>
 <script defer src="smyl-analysis-guides.js?v=1"></script>
-<script defer src="smyl-photo-batch.js?v=6"></script>
+<script defer src="smyl-photo-batch.js?v=8"></script>
 <script defer src="smyl-studio.js?v=34"></script>
 <link rel="stylesheet" href="smyl-result-viewer.css?v=1">
 <script defer src="smyl-result-viewer.js?v=2"></script>
@@ -7356,8 +7357,10 @@ async function generarAproximacionVisualIA(foto, options) {
     options:{...design,shade:S.vitaTone||tonoPredeterminadoGuia(S.shadeGuide),shadeGuide:normalizarGuiaTono(S.shadeGuide),shadeSystem:nombreSistemaTono(S.vitaTone,S.shadeGuide),current:S.vitaMode==='current',finish:S.vitaFinish,intensity:S.vitaIntensity,construction:S.vitaConstruction==='monolithic'?'monolithic':'layered',materialOnly:!!options.materialOnly,baseShade:options.baseShade||'',baseShadeGuide:options.baseShadeGuide||'',masterGuide:masterGuide,multiviewReference:!!masterGuide,referenceRole:masterReference?.role||'',masterView:masterReference&&masterReference.view||'',targetView:view},
     revalidate:!!options.revalidateCached,cached:cached,
     batch:options.batch,
+    // Si el análisis previo sugiere verlos también alineados y la persona acepta, el objetivo del diseño cambia para esta y las siguientes simulaciones.
+    onObjectiveChange:function(mode){if(!window.SmylSmileModes||options.batch)return;S.smileDesign=window.SmylSmileModes.normalize({...S.smileDesign,mode:mode});try{window.SmylSmileModes.sync();}catch(e){}},
     onGenerated:options.onGenerated,
-    onStatus:function(status){var b=document.getElementById('btn-regenerar');if(b?.disabled)b.textContent={consent:'Esperando autorización…',generating:'Generando imagen…',review:'Revisa la propuesta…'}[status]||'Preparando…';},
+    onStatus:function(status){var b=document.getElementById('btn-regenerar');if(b?.disabled)b.textContent={consent:'Esperando autorización…',analyzing:'Mirando tu foto…',generating:'Generando imagen…',review:'Revisa la propuesta…'}[status]||'Preparando…';},
     authorize:async function(){await asegurarAutorizacionIA();},
     patientId:function(){return simulacionDeConsultorio&&CFG.consultorioPatientId?String(CFG.consultorioPatientId):null;},
     prepare:function(){return prepararRecorteDental(inputSource,view);},

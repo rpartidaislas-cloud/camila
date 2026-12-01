@@ -21,11 +21,11 @@ test('servidor: una simulación ligada a un paciente consulta su autorización d
 });
 
 test('cliente: cada generación manda la autorización (casilla individual o del lote) y el paciente del consultorio', () => {
-  assert.match(visual, /async function request\(\{endpoint, headers, input, options, requestId, aiConsent, patientId, simulationConsentId, view\}\)/);
+  assert.match(visual, /async function request\(\{endpoint, headers, input, options, requestId, aiConsent, patientId, simulationConsentId, view, caseAnalysisRequestId, promptFacts, removeAppliance, adultConfirmed, blockOverridden\}\)/);
   assert.match(visual, /aiConsent:typeof aiConsent==='string'\?aiConsent:null,patientId:typeof patientId==='string'&&patientId\?patientId:null,/);
   assert.match(visual, /const aiConsent=\(context\.batch&&context\.batch\.consentAt\)\|\|new Date\(\)\.toISOString\(\);/);
   assert.match(batch, /const consentAt=new Date\(\)\.toISOString\(\);/);
-  assert.match(batch, /batch:\{isCurrent:current,key:row\.key,consentAt\}/);
+  assert.match(batch, /batch:\{isCurrent:current,key:row\.key,consentAt,shared\}/);
   assert.match(read('simulacion-rapida.html'), /patientId:function\(\)\{return simulacionDeConsultorio&&CFG\.consultorioPatientId\?String\(CFG\.consultorioPatientId\):null;\}/);
   assert.doesNotMatch(visual + batch, /Tengo autorización para enviar/);
 });

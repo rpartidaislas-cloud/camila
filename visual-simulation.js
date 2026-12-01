@@ -184,7 +184,7 @@
         const viewport=document.createElement('div');viewport.style.overflow='hidden';
         img.src = url; img.alt = caption; label.textContent = caption; viewport.append(img);figure.append(viewport,label); comparison.append(figure);
       }
-      dialog.querySelector('.sv-check span').textContent = consent ? 'El paciente autorizó que su fotografía se procese con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.' : 'Revisé la comparación y acepto usarla únicamente como aproximación visual, no como predicción clínica.';
+      dialog.querySelector('.sv-check span').textContent = consent ? 'El paciente autorizó que su fotografía se procese con inteligencia artificial (OpenAI y Anthropic, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.' : 'Revisé la comparación y acepto usarla únicamente como aproximación visual, no como predicción clínica.';
       if(!consent&&root.SmylSmileModes?.alignment(options)){
         dialog.querySelector('.sv-check span').textContent='Comparé centrales, laterales y caninos: no observo dientes sustituidos, ensanchados ni bordes reconstruidos. Acepto solo una aproximación visual, no una predicción clínica.';
         const warning=document.createElement('p');warning.className='sv-footnote';warning.textContent='Alineación no es cambio de forma. Si un diente perdió su desgaste, cúspide, proporción o textura individual, descarta la propuesta aunque se vea más recto. Esta revisión es manual; el sistema no certifica conservación anatómica.';comparison.after(warning);
@@ -196,7 +196,7 @@
       }
       if(consent&&options.masterGuide){
         dialog.querySelector('.sv-description').textContent+=' Se enviarán la fotografía a editar y la referencia mostrada. La foto a editar define el encuadre y la perspectiva; la referencia no garantiza exactitud anatómica.';
-        dialog.querySelector('.sv-check span').textContent='El paciente autorizó que sus fotografías se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.';
+        dialog.querySelector('.sv-check span').textContent='El paciente autorizó que sus fotografías se procesen con inteligencia artificial (OpenAI y Anthropic, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.';
       }
       const yes = dialog.querySelector('[data-action=accept]'), no = dialog.querySelector('[data-action=cancel]'), check = dialog.querySelector('input');
       let direct=false,busy=false;
@@ -265,11 +265,15 @@
     });
   }
   // Lo que el cliente declara de la simulación para el historial (objetivo, arcada, tono, vista, estilo). Sin texto libre.
-  function simulationParams(options,view) {
+  function simulationParams(options,view,extra) {
     const text=value=>typeof value==='string'&&value?value.slice(0,40):undefined;
     const smile=root.SmylSmileModes?root.SmylSmileModes.normalize(options||{}):{};
     const shade=shadeCodeOf(options||{});
     const out={mode:text(smile.mode),arch:text(smile.arch),alignmentStyle:text(smile.alignmentStyle),stage:text(smile.stage),shade:text(shade),shadeGuide:bleachedCodes.has(shade)?'bleached':'classical',finish:text(options?.finish),view:text(view)};
+    if(extra&&typeof extra.removeAppliance==='boolean')out.removeAppliance=extra.removeAppliance;
+    // Declaraciones del navegador (el servidor NO las valida): mayoría de edad confirmada en pantalla y bloqueo omitido por la persona.
+    if(extra&&extra.adultConfirmed===true)out.adultConfirmed=true;
+    if(extra&&extra.blockOverridden===true)out.blockOverridden=true;
     Object.keys(out).forEach(key=>{if(out[key]===undefined)delete out[key];});
     return out;
   }
@@ -277,14 +281,14 @@
   function notify(context,candidate,payload) {
     try{const id=candidate?.meta?.requestId||context.requestId;if(typeof context.feedback==='function'&&id)Promise.resolve(context.feedback(id,payload)).catch(()=>{});}catch{}
   }
-  async function request({endpoint, headers, input, options, requestId, aiConsent, patientId, simulationConsentId, view}) {
+  async function request({endpoint, headers, input, options, requestId, aiConsent, patientId, simulationConsentId, view, caseAnalysisRequestId, promptFacts, removeAppliance, adultConfirmed, blockOverridden}) {
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),155000);
     try {
       const guide=await fitGuideToInput(options.masterGuide,input);
       const response = await fetch(endpoint, {method:'POST',headers:typeof headers==='function'?headers():headers,signal:controller.signal,body:JSON.stringify({
         action:'generate_image',requestId,requestReason:'primera_aproximacion_visual',
-        imageBase64:input.b64,mimeType:input.mimeType||'image/png',prompt:prompt(options)+(root.SmylDentalReview?.instruction(options.dentalReview,options)||''),
+        imageBase64:input.b64,mimeType:input.mimeType||'image/png',prompt:prompt(options)+(root.SmylDentalReview?.instruction(options.dentalReview,options)||'')+(Array.isArray(promptFacts)&&promptFacts.length?'\n'+promptFacts.join('\n'):''),
         guideImageBase64:guide?.b64||'',guideMimeType:guide?.mimeType||'image/png',
         guideLibraryVersion:guide?(options.referenceRole==='original-anatomy'?'same-patient-original-v1':'same-patient-master-v2'):'',
         contractVersion:CONTRACT,imageProvider:'openai',responseMode:'binary',
@@ -293,7 +297,9 @@
         aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null,
         // Autorización firmada en pantalla (solo sin paciente ligado) y parámetros para el historial de generaciones.
         simulationConsentId:typeof simulationConsentId==='string'&&simulationConsentId?simulationConsentId:null,
-        simulationParams:simulationParams(options,view)
+        simulationParams:simulationParams(options,view,{removeAppliance,adultConfirmed,blockOverridden}),
+        // Fase 3: id del análisis previo de esta foto (el servidor lo busca en su historial y lo liga a esta generación).
+        caseAnalysisRequestId:typeof caseAnalysisRequestId==='string'&&caseAnalysisRequestId?caseAnalysisRequestId.slice(0,120):null
       })});
       if(!response.ok){let detail;try{detail=await response.json();}catch{}const error=new Error(detail?.error||'El servicio no pudo generar la propuesta.');error.status=response.status;throw error;}
       let url, meta;
@@ -313,10 +319,206 @@
       error.requestId=requestId;throw error;
     } finally {clearTimeout(timer);}
   }
+  // ── Fase 3 · «entender» (análisis previo de la foto) y «decidir» (smyl-case-rules.js) ─────────────────────────────────────
+  // El análisis NO consume cupo de imágenes. Si falla o no está disponible, la simulación sigue sin él: nunca bloquea por una falla propia.
+  const analysisCache=new Map();
+  function photoSignature(input,view) {
+    const text=String(input?.b64||'');let a=2166136261,b=5381;
+    for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b,33)^c;}
+    return String(view||'')+':'+text.length+':'+(a>>>0).toString(36)+':'+(b>>>0).toString(36);
+  }
+  async function analyzeRequest({endpoint, headers, input, requestId, aiConsent, patientId, simulationConsentId}) {
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),50000);
+    try {
+      const response=await fetch(endpoint,{method:'POST',headers:typeof headers==='function'?headers():headers,signal:controller.signal,body:JSON.stringify({
+        action:'analyze_smile_case_v1',requestId,imageBase64:input.b64,mimeType:input.mimeType||'image/png',
+        aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null,
+        simulationConsentId:typeof simulationConsentId==='string'&&simulationConsentId?simulationConsentId:null
+      })});
+      if(!response.ok)return {analyzed:false,reason:'error',status:response.status};
+      const data=await response.json();
+      if(data&&data.analyzed===true&&data.analysis&&typeof data.analysis==='object'&&!Array.isArray(data.analysis))return {analyzed:true,requestId:typeof data.requestId==='string'&&data.requestId?data.requestId:requestId,analysis:data.analysis};
+      return {analyzed:false,reason:typeof data?.reason==='string'?data.reason.slice(0,20):'invalid'};
+    } catch {
+      return {analyzed:false,reason:'error'};
+    } finally {clearTimeout(timer);}
+  }
+  function newAnalysisId() {
+    return 'an-'+(root.crypto?.randomUUID?root.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10));
+  }
+  // Sonda de capacidades (una vez por sesión y servidor, SIN imagen): un servidor viejo no conoce el análisis y mandaría la foto al camino
+  // genérico de Opus. Solo si contesta caseAnalysis:true y enabled se envía la primera foto; si falla o no contesta, se omite el análisis.
+  const capabilityCache=new Map();
+  async function capabilities(context) {
+    const key=String(context.endpoint||'');
+    if(capabilityCache.has(key))return capabilityCache.get(key);
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
+    let ok=false;
+    try {
+      const response=await fetch(context.endpoint,{method:'POST',headers:typeof context.headers==='function'?context.headers():context.headers,signal:controller.signal,body:JSON.stringify({action:'smile_case_capabilities'})});
+      if(response.ok){const data=await response.json();ok=!!data&&data.caseAnalysis===true&&data.enabled===true;}
+    } catch {ok=false;} finally {clearTimeout(timer);}
+    capabilityCache.set(key,ok);
+    return ok;
+  }
+  async function analyzeCase(context,params) {
+    const key=photoSignature(params.input,context.view);
+    const hit=analysisCache.get(key);
+    if(hit)return hit;
+    const custom=typeof context.analyze==='function';
+    if(!custom&&!await capabilities(context))return {analyzed:false,reason:'capabilities'};
+    const analyze=custom?context.analyze:analyzeRequest;
+    let result;
+    try{result=await analyze({...params,endpoint:context.endpoint,headers:context.headers,view:context.view,requestId:newAnalysisId()});}catch{result={analyzed:false,reason:'error'};}
+    if(result&&result.analyzed===true&&result.analysis){
+      // Una foto que el análisis considera inservible no se guarda: si la persona la reintenta, se vuelve a mirar (el bloqueo nunca queda fijo).
+      if(result.analysis.photo?.usable!=='no'){
+        analysisCache.set(key,result);
+        if(analysisCache.size>12)analysisCache.delete(analysisCache.keys().next().value);
+      }
+      return result;
+    }
+    return {analyzed:false,reason:result?.reason||'error'};
+  }
+  function caseError(message,code) {
+    const error=new Error(message);error.caseBlocked=true;error.code=code||'case_blocked';return error;
+  }
+  // Diálogo «Lo que vimos en la foto». Todo el texto va con textContent. Devuelve {proceed, answers, objective} o {proceed:false}.
+  function caseDialog(analysis,startObjective,onlyAdult,seed) {
+    const rules=root.SmylCaseRules;
+    return new Promise(resolve=>{
+      const previous=document.activeElement;
+      const dialog=document.createElement('dialog');dialog.className='smyl-visual-dialog sv-case';dialog.setAttribute('aria-labelledby','sv-case-title');
+      const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+      const eyebrow=make('div','sv-eyebrow','SMYL · SIMULACIÓN VISUAL IA');
+      const title=make('h2','',onlyAdult?'Antes de continuar':'Lo que vimos en la foto');title.id='sv-case-title';
+      const intro=make('p','sv-description',onlyAdult?'Necesitamos una confirmación para simular esta foto.':'Son observaciones de la foto para preparar la ilustración. No son un diagnóstico.');
+      const body=make('div','sv-case-body');
+      const actions=make('div','sv-actions');
+      const back=make('button','','Volver');back.type='button';back.dataset.action='cancel';
+      const go=make('button','','Continuar');go.type='button';go.dataset.action='accept';
+      actions.append(back,go);
+      dialog.append(eyebrow,title,intro,body,actions);
+      const answers={...(seed||{})};let objective=startObjective;
+      const first=rules.decide(analysis,objective,answers);
+      const needAdult=first.askAdult,needQuestion=first.askAppliance&&!onlyAdult;
+      let adultCheck=null,note='';
+      const refresh=()=>{go.disabled=!!(needAdult&&!(adultCheck&&adultCheck.checked));};
+      function render() {
+        const decision=rules.decide(analysis,objective,answers);
+        const focusKey=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.key:'';
+        body.replaceChildren();
+        if(!onlyAdult&&decision.notices.length){
+          const list=make('ul','sv-case-list');decision.notices.forEach(item=>list.append(make('li','',item.message)));body.append(list);
+        }
+        if(needQuestion){
+          const group=make('fieldset','sv-case-question');group.append(make('legend','',rules.MESSAGES.applianceQuestion));
+          [['yes','Sí',true],['no','No',false]].forEach(option=>{
+            const label=make('label','sv-case-choice');const input=make('input');input.type='radio';input.name='sv-case-appliance';input.dataset.key='appliance-'+option[0];input.checked=answers.hasAppliance===option[2];
+            input.addEventListener('change',()=>{answers.hasAppliance=option[2];delete answers.removeAppliance;render();});
+            label.append(input,make('span','',option[1]));group.append(label);
+          });
+          body.append(group);
+        }
+        if(!onlyAdult&&decision.applianceOption){
+          const label=make('label','sv-case-toggle');const input=make('input');input.type='checkbox';input.dataset.key='toggle';
+          input.checked=typeof answers.removeAppliance==='boolean'?answers.removeAppliance:decision.applianceOption.defaultOn;
+          input.addEventListener('change',()=>{answers.removeAppliance=input.checked;});
+          const text=make('span');text.append(make('strong','',rules.MESSAGES.applianceToggle),make('small','',rules.MESSAGES.applianceNote));
+          label.append(input,text);body.append(label);
+        }
+        if(needAdult){
+          const label=make('label','sv-check');adultCheck=make('input');adultCheck.type='checkbox';adultCheck.dataset.key='adult';adultCheck.checked=answers.adultConfirmed===true;
+          adultCheck.addEventListener('change',()=>{answers.adultConfirmed=adultCheck.checked;refresh();});
+          label.append(adultCheck,make('span','',rules.MESSAGES.adultCheck));body.append(label);
+        }
+        if(!onlyAdult)decision.suggestions.forEach(item=>{
+          const button=make('button','sv-case-suggest',item.message);button.type='button';button.dataset.key='suggest';
+          button.addEventListener('click',()=>{objective=item.objective;note='Listo: se mostrará alineado y con carillas.';render();});
+          body.append(button);
+        });
+        if(note){const status=make('p','sv-footnote',note);status.setAttribute('role','status');body.append(status);}
+        refresh();
+        if(focusKey){const again=body.querySelector('[data-key="'+focusKey+'"]');if(again)again.focus();}
+      }
+      let closed=false;
+      const close=value=>{if(closed)return;closed=true;dialog.close();dialog.remove();previous?.focus?.();resolve(value);};
+      go.addEventListener('click',()=>{if(needAdult&&!(adultCheck&&adultCheck.checked))return;close({proceed:true,answers:{...answers},objective});});
+      back.addEventListener('click',()=>close({proceed:false}));
+      dialog.addEventListener('cancel',event=>{event.preventDefault();close({proceed:false});});
+      render();document.body.append(dialog);dialog.showModal();back.focus();
+    });
+  }
+  // Aviso de bloqueo con salida: «Tomar otra foto» (principal) o «Usar la foto de todos modos». Devuelve true si la persona sigue.
+  function blockDialog(message) {
+    const rules=root.SmylCaseRules;
+    return new Promise(resolve=>{
+      const previous=document.activeElement;
+      const dialog=document.createElement('dialog');dialog.className='smyl-visual-dialog sv-case';dialog.setAttribute('aria-labelledby','sv-case-title');
+      const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+      const title=make('h2','',rules.MESSAGES.blockTitle);title.id='sv-case-title';
+      const actions=make('div','sv-actions');
+      const anyway=make('button','',rules.MESSAGES.useAnyway);anyway.type='button';anyway.dataset.action='override';
+      const retake=make('button','',rules.MESSAGES.retakePhoto);retake.type='button';retake.dataset.action='cancel';
+      actions.append(anyway,retake);
+      dialog.append(make('div','sv-eyebrow','SMYL · SIMULACIÓN VISUAL IA'),title,make('p','sv-description',message),actions);
+      let closed=false;
+      const close=value=>{if(closed)return;closed=true;dialog.close();dialog.remove();previous?.focus?.();resolve(value);};
+      anyway.addEventListener('click',()=>close(true));
+      retake.addEventListener('click',()=>close(false));
+      dialog.addEventListener('cancel',event=>{event.preventDefault();close(false);});
+      document.body.append(dialog);dialog.showModal();retake.focus();
+    });
+  }
+  // Une análisis y reglas. Devuelve lo que la generación necesita; lanza un error amable si hay que parar (sin gastar imagen).
+  async function caseStep(context,params) {
+    const rules=root.SmylCaseRules;
+    const smile=root.SmylSmileModes?root.SmylSmileModes.normalize(params.options||{}):{};
+    let objective=smile.mode||params.options?.mode||'veneers';
+    const found=await analyzeCase(context,params);
+    if(!found.analyzed){
+      // Sin análisis la simulación sigue como siempre; el motivo queda solo para el equipo.
+      try{console.info('[SMYL] Análisis previo de la foto no disponible ('+(found.reason||'error')+'). La simulación continúa sin él.');}catch{}
+      return {requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options:params.options};
+    }
+    let decision=rules.decide(found.analysis,objective,{});
+    let answers={},options=params.options,blockOverridden=false;
+    if(decision.block){
+      // En lote no hay diálogo por foto: esa foto queda marcada y se puede simular sola desde la ruta individual, donde sí hay salida.
+      if(context.batch||!await blockDialog(decision.block.message))throw caseError(decision.block.message,decision.block.code);
+      blockOverridden=true;answers.overrideBlock=true;
+      decision=rules.decide(found.analysis,objective,answers);
+    }
+    if(context.batch){
+      // En lote no hay diálogo por foto: se usa lo predeterminado de la regla. La mayoría de edad se pide una sola vez para todo el lote.
+      if(decision.askAdult){
+        const shared=context.batch.shared||{};
+        if(shared.adultConfirmed!==true){
+          const reply=await caseDialog(found.analysis,objective,true);
+          if(reply.proceed)shared.adultConfirmed=true;
+        }
+        if(shared.adultConfirmed!==true)throw caseError(rules.MESSAGES.adultNeeded,'adult_confirmation_missing');
+        answers.adultConfirmed=true;
+      }
+    } else if(rules.needsDialog(decision)){
+      const reply=await caseDialog(found.analysis,objective,false,answers);
+      if(!reply.proceed)throw new Error('Generación cancelada. No se solicitó una imagen.');
+      answers={...reply.answers,...(blockOverridden?{overrideBlock:true}:{})};
+      if(reply.objective!==objective){
+        objective=reply.objective;options={...options,mode:objective};
+        try{context.onObjectiveChange?.(objective);}catch{}
+      }
+    }
+    decision=rules.decide(found.analysis,objective,answers);
+    const removeAppliance=decision.applianceOption?(typeof answers.removeAppliance==='boolean'?answers.removeAppliance:decision.applianceOption.defaultOn):null;
+    return {requestId:found.requestId,facts:decision.promptFacts,removeAppliance,adultConfirmed:answers.adultConfirmed===true,blockOverridden,options};
+  }
   async function run(context) {
     if(active)throw new Error('Ya hay una simulación en curso.');
     active=true;
-    const options = {...context.options, construction:constructionOf(context.options)};
+    let options = {...context.options, construction:constructionOf(context.options)};
     try {
       await context.authorize();
       if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron.');
@@ -335,9 +537,17 @@
         } else if(!await review({before:input.dataUrl,consent:true,construction:options.construction,options,signature:needsSignature}))throw new Error('Generación cancelada. No se solicitó una imagen.');
         // Toda generación pasa por una casilla de autorización (la individual de arriba o la del lote): se registra cuándo.
         const aiConsent=(context.batch&&context.batch.consentAt)||new Date().toISOString();
-        context.onStatus?.('generating');
         const signed=!linkedPatient&&signedConsent&&signedConsent.enabled()?signedConsent.current():null;
-        candidate=await request({...context,input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null});
+        // Fase 3: antes de gastar una imagen se analiza la foto (no consume cupo) y se aplican las reglas fijas. Solo en la primera generación
+        // de una foto: el cambio solo de tono, la corrección local y la etapa de carillas parten de una imagen ya aprobada.
+        let caseResult={requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options};
+        if(root.SmylCaseRules&&!options.materialOnly&&!options.refineTargets?.length&&options.stage!=='finishing'){
+          context.onStatus?.('analyzing');
+          caseResult=await caseStep(context,{input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null});
+          options=caseResult.options;
+        }
+        context.onStatus?.('generating');
+        candidate=await request({...context,input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null,caseAnalysisRequestId:caseResult.requestId,promptFacts:caseResult.facts,removeAppliance:caseResult.removeAppliance,adultConfirmed:caseResult.adultConfirmed,blockOverridden:caseResult.blockOverridden});
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;
@@ -367,5 +577,6 @@
       throw error;
     } finally {active=false;}
   }
-  root.SmylVisualSimulation={CONTRACT,prompt,review,run};
+  // caseStep se expone solo para pruebas del diálogo «Lo que vimos en la foto».
+  root.SmylVisualSimulation={CONTRACT,prompt,review,run,caseStep};
 })(typeof window==='undefined'?globalThis:window);
