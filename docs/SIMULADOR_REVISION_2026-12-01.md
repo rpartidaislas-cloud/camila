@@ -1,5 +1,7 @@
 # Simulador de sonrisa SMYL · Revisión a fondo y propuesta (2026-12-01)
 
+> **Estado:** ronda 1 (Claude) → ronda 2 (GPT) → **acuerdo en la sección 0**. Las secciones 1-6 son el diagnóstico original; donde contradigan a la sección 0, manda la sección 0.
+
 Revisión de Claude Code (Opus) para discutir con GPT/Codex antes de cambiar nada. Todo lo dicho aquí se verificó en el código de `main`; las rutas llevan línea para que se pueda comprobar.
 
 **Objetivos del dueño:**
@@ -7,6 +9,83 @@ Revisión de Claude Code (Opus) para discutir con GPT/Codex antes de cambiar nad
 2. Lenguaje no técnico.
 3. Que sea muy intuitivo.
 4. Que razone mejor. Ejemplo real: con una foto de una paciente con brackets, pone carillas pero no quita los brackets. Hay más casos así.
+
+---
+
+## 0. Acuerdo Claude + GPT (ronda 2) — esto es lo que se implementa
+
+GPT revisó la propuesta y la contrastó con el código (confirmó: imagen simulada como original en la revisión clínica, `veneers` forzado a `combined`, instrucciones contradictorias de cerrar/conservar espacios). Claude aceptó sus correcciones; abajo, lo acordado y lo que Claude agregó.
+
+### 0.1 Principios
+1. **Observar, no diagnosticar.** El análisis reporta lo *visible* con tres estados — `detectado` / `no_observado` / `incierto` — y **confianza por elemento**, no un número global. Nada de «falta un diente», «endodoncia», «implante» ni «es un niño» por foto.
+2. **Cada objetivo tiene su contrato y su región autorizada** (un solo motor, varias regiones). Nunca se abandona la protección del resto de la foto: se compone sobre el original y se mantienen las comprobaciones actuales (la máscara del modelo es guía, no garantía).
+3. **Lo que no se pidió, no cambia.** Pedir color no quita brackets ni mueve dientes.
+4. **Ilustración, no predicción.** Ningún texto promete un resultado de tratamiento.
+5. **Trazabilidad desde el primer día:** consentimiento antes de cualquier procesamiento (incluido el análisis previo), historial de cada generación y costo medido.
+
+### 0.2 Los tres objetivos (pantalla sencilla, contrato preciso)
+| Entrada para el usuario | Contrato | Región autorizada |
+|---|---|---|
+| **Aclarar mis dientes** | Solo color/brillo. No cambia forma, posición ni aparatología. | Interior de los dientes seleccionados |
+| **Verlos alineados** | Posición aparente de las coronas; conserva el carácter de los dientes; **sin** acabado cerámico. | Coronas y sus límites locales |
+| **Diseñar mi sonrisa** | Contorno y acabado de los dientes elegidos dentro de los límites de la ilustración. **No** activa alineación completa por sí solo (se quita el forzado de `smyl-studio.js:442`). | Contornos de los dientes seleccionados |
+
+**Brackets (opción contextual):** solo aparece si el análisis detecta aparatología.
+- Texto: **«Mostrar la sonrisa sin brackets»** · *Vista previa ilustrativa; no predice el resultado de tu tratamiento.*
+- Preseleccionada en «Verlos alineados» y «Diseñar mi sonrisa»; **desactivada** en «Aclarar» (salvo que el usuario la marque). Siempre fácil de cambiar.
+- La instrucción nombra **el aparato detectado** y el área autorizada (no «quita todo dispositivo»). Región = aparato visible + superficies que oculta (banda dental continua, no las 6 islas).
+- Si el aparato tapa demasiado, el sistema lo dice: lo reconstruido es una interpretación visual, no la anatomía real.
+
+### 0.3 Bloquear / avisar (acordado)
+| Situación | Acción |
+|---|---|
+| Foto no dental, dientes no visibles, calidad insuficiente | Pedir otra foto **antes** de generar |
+| Detección `incierta` relevante | Pregunta breve («¿Tienes brackets?») o dejarlo a revisión profesional |
+| Brackets visibles | Opción contextual (0.2) |
+| Espacio o posible ausencia | **Conservar** por defecto; reconstruir solo con elección explícita y contexto profesional |
+| Diente oscuro / posible restauración | Sin diagnóstico ni promesa de color; aviso prudente («Tu dentista revisará este diente») |
+| Posible alteración de encía | Conservarla; no simular salud periodontal |
+| Posible menor | Confirmar con datos del paciente o una pregunta; **no** decidir solo por la foto |
+
+### 0.4 Verificador: cuatro estados, según el objetivo
+- **Aceptable** → disponible para comparar y compartir.
+- **Requiere revisión** → p. ej. quedó parte del aparato; se muestra con aviso.
+- **Rechazado** → cambió la cara, aparecieron/se fusionaron dientes, se alteró tejido protegido. Se guarda internamente para investigar; **no** se presenta como simulación lista ni se puede compartir.
+- **No se pudo verificar** → se muestra con aviso; la visión automática también se equivoca.
+
+Los criterios dependen del objetivo (alinear *debe* mover posiciones; aclarar *no*). Complementa, no reemplaza, las comprobaciones por píxel actuales. Sin regeneración automática.
+
+### 0.5 Color
+- Accesos rápidos **Natural · Blanco · Muy blanco** como preferencia visual con **referencia interna configurable** (propuesta inicial: A2 · A1/B1 · 0M1, a validar visualmente en varias fotos).
+- **Corregir nomenclatura:** VITA Bleached = **0M1–0M3**; **BL1–BL4 es la escala de Ivoclar**. Hoy la interfaz las mezcla bajo «Bleaches» (`smyl-studio.js:489`, `simulacion-rapida.html:1023`). No se presentan como equivalentes.
+- El carrusel profesional completo **se conserva** en modo profesional; los accesos rápidos no lo sustituyen.
+
+### 0.6 Resultado y compartir
+- Pantalla: antes/después · cambios solicitados · avisos pertinentes · Guardar · Compartir · Probar otra variante. **Sin puntuación estética** para el paciente.
+- Confirmación breve de lo elegido junto al botón de generar (sin pantalla de «Revisión» aparte).
+- **Errores por causa comprobada**: un fallo interno al construir la región de edición **no** se traduce en «abre más la boca»; se conserva la foto para reintentar.
+- Compartir: (1) archivo por el menú del sistema donde el navegador lo soporte (comprobar), (2) descarga como respaldo, (3) envío por la mensajería de SMYL, (4) **enlace protegido con caducidad y revocación**. *Agregado de Claude:* las URL firmadas de Supabase no se revocan una por una, así que el enlace debe ser un **token propio revocable**; ya existe ese patrón en `smyl_proposal_shares` (`20261119160000`) y se puede reutilizar. El destinatario ve una advertencia breve de que es una simulación.
+
+### 0.7 Historial, consentimiento y costo
+- Tabla de generaciones (migración nueva): referencia al original y al resultado, objetivo y parámetros, versiones de prompt/contrato, modelo y requestId, resultado del verificador, evaluación del profesional, consumo y estado. Las variantes quedan ligadas entre sí.
+- *Agregado de Claude:* el costo se registra en **`smyl_ai_operations`** (ya existe, `20261124120000`) para medir costo total, tiempo de espera, tasa de fallos y ahorro por fotos rechazadas **antes** de llamar «barato» al análisis previo. «No consume cupo» es una decisión comercial aparte.
+- La evaluación del dentista sirve para medir calidad. **Usar fotos clínicas para pruebas o entrenamiento requiere una decisión y autorización separadas.**
+- Recepción **no** gana acceso al expediente clínico completo para que el simulador funcione: solo lo autorizado para su función.
+
+### 0.8 Orden de trabajo acordado
+1. **Base correcta:** original ≠ resultado en la revisión clínica; consentimiento en el camino rápido (también para el análisis previo); quitar contradicciones de objetivos (forzado `veneers→combined`, «cerrar espacios» vs «conservar», órdenes DSD dentro del contrato de «solo material»).
+2. **Historial y trazabilidad** (tabla de generaciones + `smyl_ai_operations`).
+3. **Análisis previo con incertidumbre + tabla de reglas** (0.3), sin cambiar todavía la interfaz.
+4. **Verificación y región por objetivo**, incluida la opción «sin brackets».
+5. **Interfaz de 3 pasos y lenguaje**; después, retirar duplicados **solo cuando** la ruta antigua ya use el motor común y se compruebe la equivalencia (no se borran rutas al inicio).
+
+**Banco de pruebas:** ~20 fotos para empezar (brackets metálicos y cerámicos, alineadores, espacio, diente oscuro, sonrisa parcial, foto mala, perfil, luz baja), ampliado antes de sustituir rutas, con criterios de aceptación escritos. **Nunca** fotos reales en el repositorio.
+
+### 0.9 Lo que decide el dueño
+1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
+2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).
+3. ¿El análisis previo y la verificación consumen cupo de la clínica o los absorbe SMYL?
+4. Fotos para el banco de pruebas: ¿de dónde salen (casos de demostración con autorización, imágenes sintéticas)?
 
 ---
 
