@@ -1,3 +1,11 @@
+## 2026-12-01 — Claude — Bandeja: «Resolver» visible y «Por atender» se quita al responder
+
+- **Causa de que una conversación (p. ej. «Yanin», Instagram) se quedara arriba:** la lista ordena fijadas → `needs_human` → no leídas → mías → fecha; `needs_human` solo se quitaba con «Marcar solicitud resuelta» en el panel derecho.
+- **`smyl-inbox.js` v104:** `resolveAttention(conversation, silent)`; botón **Resolver** en la barra superior junto a «Agendar» (solo con `needs_human` y permiso `messages.manage`); tras enviar una respuesta (`refreshSentConversation`: texto, adjuntos, reenvío, ubicación) se resuelve en automático y en silencio (si falla o no hay `messages.manage`, no interrumpe ni alerta). Resolver no reactiva la IA.
+- **`smyl-inbox.css` v85:** el botón `.is-resolve` se exceptúa de la regla que oculta acciones secundarias. `sw.js` suffix `inbox-resolver-v1`; copias en `mobile/www/`.
+- Pruebas: `tests/smyl-inbox-resolver.test.mjs` (estáticas) y versiones fijadas actualizadas. Suite completa sin fallas nuevas contra `origin/main`.
+- **No probado:** con datos reales de LANA/Instagram ni en navegador con el botón visible; si la persona responde sin `messages.manage` la marca se queda (se resuelve a mano).
+
 ## 2026-11-30 — Claude — Flujo de trabajo con agentes: Opus orquesta, Sonnet escribe, Haiku lee
 
 - **Pedido de Ricardo:** trabajar con Opus como orquestador, Sonnet para el código y Haiku para leer el proyecto.
