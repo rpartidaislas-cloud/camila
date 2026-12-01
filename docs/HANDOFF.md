@@ -8,6 +8,21 @@
 - **Antes de aplicar**: `docs/sql-sucursales-fase2a-revision-pegar-en-supabase.sql` (solo lectura): piezas necesarias, profesionales con citas en una sucursal que no tienen asignada (quedarían bloqueados), registros sin sucursal y quién queda limitado a qué sedes.
 - **Pendiente**: 2B (funciones edge con llave de servicio: `meta-send`, `mila-actions`, `smyl-proposal-share`, `appointment-negotiations`, `mila-interview`, `secure-clinical-file`, `lana-inbox`); `smyl_purchase_batches` (único pendiente del registro: la sede central de compras); Fase 3 (pantallas con sucursal activa), Fase 4 (doctores por sucursal) y Fase 5 (datos existentes). No se tocaron pantallas ni funciones edge.
 
+
+## 2026-11-30 — Claude — Roles: el menú respeta el rol, ventana de roles arreglada y vista previa
+
+- **Causa de «le quité Agenda y Pacientes y siguen apareciendo»:** (1) Dr. Hernán es **titular** de la cuenta: `smyl_has_permission` da todo a `ct.id = auth.uid()` sin mirar roles (por diseño, para que el propietario no se bloquee); (2) además, **el menú no filtraba por permisos para nadie**: sólo el servidor negaba los datos. Un rol de Finanzas veía Agenda, Pacientes, etc. y las encontraba vacías.
+- **`smyl-access-nav.js` v1 + `smyl-access-nav.css` v1 (nuevos):** para quien NO es propietario oculta en menú lateral, panel móvil y buscador de comandos lo que su rol no puede abrir, y `ir(ruta)` redirige a Inicio con aviso. Reglas (uno basta): agenda `schedule.read`; pacientes `patients.read`; cotizaciones `proposal.read`; caja `finance.read`; inventario `inventory.read`; servicios `catalog.manage|prices`; reportes `finance|schedule|inventory.read|audit.read`; nube `cloud.read`; clínica y configuración por `clinic|team|settings|catalog|audit`. Sólo roles **activos**. Si no puede leer permisos, **falla abierto**. Se refresca al volver a la pestaña, cada 2 min y con el evento `smyl:roles-changed` (lo emiten guardar rol y cambiar el rol de alguien). «Nueva cita» lateral pide `schedule.manage`. Es comodidad: la seguridad sigue en el servidor.
+- **Ventana «Editar rol» (`smyl-clinic-admin.js` v37, CSS v28):** estaba en 520 px y recortada porque `smyl-dialog-system.css` fija `width:520px!important` a diálogos «small»; ahora 1080 px (100vw en celular) con regla más específica. Aviso ámbar cuando el rol lo tiene el propietario («conserva acceso completo… asígnalo a otra persona para probarlo») y **vista previa en vivo «En el menú verá / No verá»** usando las mismas reglas que el menú. Se quitó el texto «debe recargar la página».
+- **No filtrado a propósito:** el grupo Mensajería (correo, mensajes masivos, plantillas, campañas): sus permisos `messages.*` no salen de los roles sino del modo de chat; hay que decidir regla antes. Bandeja ya tenía su propio control.
+- Pruebas: `smyl-access-nav.test.mjs` (propietario, falla abierto, Finanzas, plantillas, vista previa, editor); Chromium con rol Finanzas para persona no propietaria vs propietario, 1440/820/390/320. `sw.js` `-menu-por-rol-v1`.
+
+## 2026-11-30 — Claude — Mi cuenta como centro personal
+
+- Pedido de Ricardo: la pantalla se veía vacía; integrarle funciones del configurador. `smyl-my-account.js` v1 + `smyl-my-account.css` v1 (nuevos) la reorganizan **sin tocar** `mc-*` ni `guardarPerfil()` (mueve las tarjetas existentes, no las recrea): encabezado de identidad (nombre de integrante, roles, especialidad, estado de la verificación en dos pasos, clínica, correo, sucursales); **Qué puedo hacer** (permisos del rol → área · nivel con `SmylRoleAccess`; propietario: acceso completo; lo que no tiene, plegado); **Mi clínica** (nombre, sucursales asignadas, y para propietario plan y uso de IA); **Accesos rápidos** filtrados por rol (perfil profesional y Muse si es profesional; agenda con `schedule.read`; plan, almacenamiento, seguridad, COFEPRIS y Configuración sólo propietario; sólo pantallas que existen); **Sesión** (último acceso, cierre por inactividad, enlace para cambiar contraseña con `resetPasswordForEmail`, cerrar sesión). Sólo lectura con RLS, sin almacenamiento local.
+- Sin migraciones. Dos columnas desde 1000 px, una en celular. `smyl-professional-v3.css` v17: en celular el pie de derechos reserva 164 px (`!important` por la regla `.contenido{padding-bottom:100px!important}` de app.html) para no tapar la última tarjeta.
+- Pruebas: `smyl-my-account.test.mjs`; Chromium 1440/820/390/320 como propietario-profesional y como recepción. `sw.js` `-mi-cuenta-hub-v1`; copias en `mobile/www/` y `sync-web.js`.
+- Ojo: el nombre de «Mis datos» (perfil personal) puede diferir del de integrante (`smyl_professionals.display_name`); el encabezado usa el de integrante.
 ## 2026-11-30 — Claude — Equipo · Pieza A: una sola lista de Personas (interfaz)
 
 - Pedido de Ricardo: «Integrantes» y «Profesionales» competían y confundían. Ahora hay **dos pestañas** (`Personas` y `Roles y permisos`) y **un solo botón «Invitar persona»**: nombre, correo y la casilla «Atiende pacientes» (si se marca pide especialidad, cédula, WhatsApp y sede y asigna el rol Odontólogo; si no, se invita como integrante administrativo). `openPersonDialog` reemplaza a `openProfessionalDialog` y `openMemberDialog`.
@@ -13741,3 +13756,15 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Por petición del usuario, el menú recupera el degradado azul/índigo/violeta anterior al Inicio editorial, junto con los colores de Nueva cita, estado activo, selector de consultorio, avatar y control de colapsado. Se conserva el ancho compacto de 216/64 px y el tablero nuevo.
 - smyl-brand.css y copia mobile/www/; pin de marca v3 en ambos pp.html; caché estática PWA -sidebar-blue-v1 en ambos sw.js. Sin cambios de backend ni navegación.
 - Verificación: 32 pruebas dirigidas de Inicio, sidebar y política visual pasaron; copias web/PWA sincronizadas y git diff --check sin errores.
+
+## 2026-12-01 · Claude · Correos de acceso desde contacto@smyldesign.ai
+- Guía `docs/CORREOS_AUTH_HOSTINGER.md` (SMTP de Hostinger en Supabase Auth, DNS SPF/DKIM/DMARC, URL del sitio y redirecciones, prueba de punta a punta) y 6 plantillas HTML en español en `docs/correos-auth/` (invitación, recuperar contraseña, confirmar registro, enlace mágico, cambio de correo, código de verificación). El SMTP y las plantillas se pegan en el panel de Supabase (no hay código).
+- Bug corregido: `smyl-my-account.js` (v2) «Cambiar mi contraseña» ahora redirige con `?recovery=1`; antes el enlace entraba sin mostrar el formulario de contraseña nueva.
+- `invite-staff`: el `APP_URL` por omisión ahora es `https://app.smyldesign.ai` (antes github.io); bundle regenerado → redesplegar `invite-staff`. Ojo: `lana-channels` (`SMYL_PUBLIC_APP_URL`) y `stripe-checkout` aún mencionan github.io por omisión; no se tocaron.
+- Prueba nueva `tests/correos-auth.test.mjs`. Sin SQL.
+
+## 2026-12-01 · Claude · Nota sobre MX en la guía de correos
+- `docs/CORREOS_AUTH_HOSTINGER.md`: el dominio recibe en Google (MX `smtp.google.com`, DNS en Cloudflare, `contacto@` existe en Google); no se agregan los MX de Hostinger, el buzón de Hostinger solo envía por SMTP. Solo documentación.
+
+## 2026-12-01 · Claude · Logo de SMYL en los correos de acceso
+- `docs/correos-auth/*.html`: el encabezado usa el logo `https://app.smyldesign.ai/icons/smyl_logo.png` (96 px, con texto alternativo «smyl»). La imagen vive en el dominio de la app (se publica con el repo); si algún día se cambia `icons/smyl_logo.png`, el correo lo toma solo. Prueba actualizada. Solo documentación/plantillas.

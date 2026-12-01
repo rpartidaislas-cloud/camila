@@ -83,9 +83,9 @@ body.smyl-ui-governed .contenido>#app-copyright{position:absolute;z-index:auto;l
   body.smyl-ui-governed.smyl-management-v3 .contenido>.smyl-inbox-page.activa{height:calc(100dvh - 1.5rem - 30px);min-height:calc(100dvh - 1.5rem - 30px)}
 }
 @media(max-width:760px){
-  body.smyl-ui-governed .main>.contenido:has(>.smyl-inbox-page.activa){padding-bottom:90px}
+  body.smyl-ui-governed.smyl-management-v3 .main>.contenido:has(>.smyl-inbox-page.activa){padding-bottom:90px!important}
   body.smyl-ui-governed:has(.smyl-inbox-page.activa) .contenido>#app-copyright{display:none}
-  body.smyl-ui-governed .main>.contenido{padding-bottom:150px}
+  body.smyl-ui-governed.smyl-management-v3 .main>.contenido{padding-bottom:164px!important}
   body.smyl-ui-governed .contenido>#app-copyright{display:flex;left:12px;right:12px;bottom:84px;align-items:center;text-align:center}
 }
 .pro-patient-workbar{flex-wrap:wrap}
