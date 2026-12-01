@@ -56,3 +56,7 @@ Preguntas para el asesor:
 - Mantener el lenguaje «apoyo», «señal», «orientativo»; nunca «diagnóstico» en producto ni en ventas.
 - No activar el motor real de radiografías sin la clasificación del punto 4.1.
 - Toda salida clínica de IA queda pendiente hasta confirmación de un profesional con cédula.
+
+## 6. Actualización 2026-12-01 · simulador
+
+El rediseño del simulador agrega un **análisis previo de la foto** (detecta aparatología, calidad, elementos visibles) para adaptar la ilustración. Los requisitos de diseño para mantenerlo como herramienta estética ilustrativa, de publicidad y de datos personales están en `docs/SIMULADOR_REVISION_2026-12-01.md`, sección 0.10. Pregunta nueva para el asesor: ¿ese análisis, con estados «detectado / incierto» y sin hallazgos clínicos para el paciente, mantiene al simulador fuera de software como dispositivo médico?

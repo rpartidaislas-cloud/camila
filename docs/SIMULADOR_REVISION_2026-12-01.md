@@ -81,11 +81,69 @@ Los criterios dependen del objetivo (alinear *debe* mover posiciones; aclarar *n
 
 **Banco de pruebas:** ~20 fotos para empezar (brackets metálicos y cerámicos, alineadores, espacio, diente oscuro, sonrisa parcial, foto mala, perfil, luz baja), ampliado antes de sustituir rutas, con criterios de aceptación escritos. **Nunca** fotos reales en el repositorio.
 
+### 0.10 Marco regulatorio en México (requisitos de diseño, no opinión legal)
+
+> **Importante:** esto traduce el marco aplicable a decisiones de producto. **No afirma cumplimiento** de ninguna ley ni NOM: los textos oficiales debe revisarlos un asesor regulatorio/sanitario y el responsable clínico. Complementa `docs/COFEPRIS_CLASIFICACION_IA.md` y `docs/SMYL_COFEPRIS_READINESS.md`.
+
+**A. ¿El simulador es un dispositivo médico (software)?** — COFEPRIS / LGS art. 262 / NOM-241-SSA1-2021 (definición de software como dispositivo médico, ScDM).
+- El riesgo aparece si el **uso previsto** es diagnosticar, prevenir, vigilar o tratar. El análisis previo nuevo (0.1–0.3) es justo lo que podría acercarlo a esa línea.
+- Requisitos de diseño:
+  1. **Declaración de uso previsto** escrita y visible: «Ilustración estética de una posible apariencia. No diagnostica, no indica tratamiento, no predice resultados».
+  2. El análisis previo sirve **solo para adaptar la ilustración y la calidad de la foto**. Al paciente **nunca** se le muestran hallazgos clínicos; los avisos son prudentes y remiten al dentista (0.3).
+  3. Al profesional se le muestran como **«observaciones visuales de la foto»**, pendientes de su criterio, igual que las fotos clínicas (`FORBIDDEN_CLAIM`, confirmación humana).
+  4. No usar en producto ni ventas «diagnóstico», «detecta enfermedades», «predice».
+- Pregunta al asesor: ¿el análisis previo con estados `detectado/incierto` mantiene al simulador fuera de ScDM?
+
+**B. Publicidad de servicios de salud** — LGS arts. 300-312 y Reglamento de la LGS en Materia de Publicidad (vigila COFEPRIS); PROFECO para publicidad engañosa.
+- Una simulación **enviada al paciente** dentro de su atención es comunicación clínica; **usada para promocionar** (redes, perfil público, anuncios) es publicidad.
+- Requisitos de diseño:
+  1. **Marca visible en la imagen exportada**: «Simulación ilustrativa · no es un resultado real» (no solo en la pantalla).
+  2. Una simulación **no** puede publicarse como «caso antes/después»: esos requieren fotos reales del tratamiento terminado, autorización escrita del paciente y aprobación de la clínica (regla que ya existe en el perfil público).
+  3. Sin promesas, superlativos ni garantías en textos y mensajes (ya hay filtro en el perfil; aplicarlo a los mensajes del simulador).
+  4. **Menores:** la LGS restringe su aparición en publicidad; una simulación de un menor nunca se usa para promoción.
+  5. Precio o «cotización» que acompañe la simulación: orientativo y con la leyenda correspondiente (PROFECO).
+- Pregunta al asesor: ¿qué leyenda exacta lleva la imagen compartida y si el envío por WhatsApp desde la clínica cuenta como publicidad?
+
+**C. Datos personales** — **nueva LFPDPPP** (publicada el 20 de marzo de 2025). Foto del rostro y de la boca con información de salud = **dato personal sensible**.
+- Requisitos de diseño:
+  1. **Consentimiento expreso y por escrito** del paciente (firma autógrafa, firma electrónica o un mecanismo de autenticación), **antes** de enviar la foto a cualquier IA, incluido el análisis previo. Una casilla marcada por el personal **no basta** como evidencia: se propone firma en pantalla o confirmación del paciente por un canal autenticado (p. ej. enlace por WhatsApp), guardando fecha, versión del texto y medio.
+  2. **Aviso de privacidad** de la clínica que mencione la finalidad «simulación estética con apoyo de IA», que los proveedores (OpenAI, Google, Anthropic) procesan la imagen **fuera de México** como encargados, y cuánto tiempo se conserva.
+  3. Menores: consentimiento de madre, padre o tutor.
+  4. Derechos ARCO: poder localizar, entregar y, cuando proceda, cancelar las simulaciones de una persona (ligado a la tabla de generaciones 0.7). Ver `docs/PRIVACIDAD_ARCO.md`.
+  5. Minimización: el análisis y la generación reciben el **recorte de la boca** cuando baste, no el rostro completo; sin entrenamiento con fotos de pacientes salvo autorización separada (0.7).
+- Pregunta al asesor: ¿el envío a proveedores de IA es «remisión» a encargados o «transferencia»? ¿Qué cláusulas contractuales se requieren?
+
+**D. Expediente clínico** — NOM-004-SSA3-2012 (expediente) y NOM-024-SSA3-2012 (sistemas de información de salud).
+- Si la simulación se guarda en el expediente del paciente, forma parte de él:
+  1. **No se sobrescribe ni se borra** (hoy `revision-clinica` sobrescribe `simulacion_url`): historial con versiones (0.7).
+  2. Bitácora de quién generó, vio, aprobó y compartió.
+  3. Acceso por permisos y alcance validados en el servidor (recepción solo lo de su función).
+  4. El **consentimiento informado del tratamiento** es otro documento; la simulación no lo sustituye ni lo implica.
+
+**E. Ejercicio profesional**
+- La simulación que se comparte desde la clínica identifica a la clínica y, si la revisó, al profesional con su cédula (ya hay cédula en el perfil público).
+- El criterio clínico y la decisión de tratamiento son siempre del profesional.
+
+**Cambios que esto agrega al plan (0.8):**
+- Fase 1: declaración de uso previsto; consentimiento con evidencia (firma o confirmación del paciente) antes del análisis previo; minimización (recorte).
+- Fase 2: historial inmutable y bitácora de acceso/compartido.
+- Fase 4: textos de avisos revisados contra «no diagnosticar».
+- Fase 5: marca «Simulación ilustrativa» en la imagen exportada; bloqueo de uso publicitario de simulaciones de menores.
+- Antes de lanzar: revisión del asesor regulatorio con las preguntas de A, B y C.
+
+Fuentes consultadas (resúmenes; confirmar en DOF / Cámara de Diputados):
+- Reglamento de la LGS en Materia de Publicidad, texto en Cámara de Diputados (última reforma DOF 08/09/2022): https://farmacopea.org.mx/Repositorio/LegislacionFiles/RLGSMP-04-V-00.pdf
+- LGS, Título Décimo Tercero (Publicidad): https://mexico.justia.com/federales/leyes/ley-general-de-salud/titulo-decimo-tercero/capitulo-unico
+- LFPDPPP 2025 (texto): https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf · resumen KPMG: https://kpmg.com/mx/es/tendencias/2025/04/flash-nueva-ley-federal-de-proteccion-de-datos-personales-en-posesion-de-los-particulares.html
+- COFEPRIS, Guía para el Registro Sanitario de Dispositivos Médicos (incluye checklist de ScDM): https://www.gob.mx/cms/uploads/attachment/file/910280/Gu_a_para_la_obtenci_n_del_Registro_Sanitario_de_Dispositivos_M_dicos.pdf
+- IMDRF SaMD (publicado por gob.mx): https://www.gob.mx/cms/uploads/attachment/file/403515/IMDRFSaMD_21.33_WGN12FINAL2014.pdf
+
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
 2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).
 3. ¿El análisis previo y la verificación consumen cupo de la clínica o los absorbe SMYL?
 4. Fotos para el banco de pruebas: ¿de dónde salen (casos de demostración con autorización, imágenes sintéticas)?
+5. ¿Quién es el asesor regulatorio/sanitario que revisará las preguntas de 0.10 A, B y C antes de lanzar?
 
 ---
 
