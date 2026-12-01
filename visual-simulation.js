@@ -152,7 +152,7 @@
     const dataUrl=canvas.toDataURL('image/png');
     return {dataUrl,b64:dataUrl.split(',')[1],mimeType:'image/png'};
   }
-  function review({before, after, consent = false, construction = 'layered', adjust, options={}, rawBefore, rawAfter, isCurrent}) {
+  function review({before, after, consent = false, construction = 'layered', adjust, options={}, rawBefore, rawAfter, isCurrent, signature = false, feedback}) {
     return new Promise(resolve => {
       const previous = document.activeElement;
       const dialog = document.createElement('dialog'); dialog.className = 'smyl-visual-dialog';
@@ -199,7 +199,29 @@
         dialog.querySelector('.sv-check span').textContent='El paciente autorizó que sus fotografías se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Generar consume cupo.';
       }
       const yes = dialog.querySelector('[data-action=accept]'), no = dialog.querySelector('[data-action=cancel]'), check = dialog.querySelector('input');
-      let direct=false;
+      let direct=false,busy=false;
+      // Sin paciente ligado y sin firma vigente en esta sesión: la autorización es una firma en pantalla (texto de autorización versionado en smyl-sim-consent.js).
+      let signSection=null;
+      const authorization=dialog.querySelector('.sv-check');
+      if(consent&&signature&&root.SmylSimConsent){
+        signSection=root.SmylSimConsent.buildSection();
+        authorization.hidden=true;authorization.after(signSection.el);
+      }
+      // «¿Cómo salió?»: calificación opcional para el profesional; si no tiene permiso para calificar, el aviso desaparece sin mostrar error.
+      if(!consent&&typeof feedback==='function'){
+        const rate=document.createElement('div');rate.className='sv-rate';
+        const ask=document.createElement('span');ask.textContent='¿Cómo salió?';
+        const up=document.createElement('button'),down=document.createElement('button');
+        up.type=down.type='button';up.textContent='👍';down.textContent='👎';up.setAttribute('aria-label','Salió bien');down.setAttribute('aria-label','Salió mal');
+        const why=document.createElement('select');why.hidden=true;why.setAttribute('aria-label','Qué pasó');
+        [['','¿Qué pasó?'],['no_quito_aparato','No quitó el aparato'],['cambio_encia','Cambió la encía'],['cambio_rostro','Cambió la cara'],['tono_incorrecto','Tono incorrecto'],['dientes_alterados','Dientes alterados'],['poco_cambio','Casi no cambió'],['otro','Otro']].forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;why.append(option);});
+        const thanks=document.createElement('span');thanks.setAttribute('role','status');
+        const send=async payload=>{let ok=false;try{ok=await feedback(payload);}catch{}if(!ok){rate.remove();return;}thanks.textContent='Gracias';};
+        up.addEventListener('click',()=>{why.hidden=true;send({rating:'up'});});
+        down.addEventListener('click',()=>{why.hidden=false;send({rating:'down'});why.focus();});
+        why.addEventListener('change',()=>{if(why.value)send({rating:'down',reason:why.value});});
+        rate.append(ask,up,down,why,thanks);dialog.querySelector('.sv-check').before(rate);
+      }
       if(!consent){
         const controls=document.createElement('div');controls.className='sv-actions';
         const zoom=document.createElement('button');zoom.type='button';zoom.textContent='🔍 Acercar a la boca';zoom.setAttribute('aria-pressed','false');
@@ -219,15 +241,43 @@
       yes.textContent = consent ? 'Generar con IA' : 'Usar esta aproximación'; no.textContent = consent ? 'Volver sin generar' : 'Descartar propuesta';
       dialog.querySelector('.sv-footnote').textContent = 'Ilustración estética de una posible apariencia: no diagnostica, no detecta enfermedades, no indica tratamientos ni predice resultados. La valoración corresponde a tu dentista. La IA puede modificar detalles.';
       check.addEventListener('change',()=>{yes.disabled=!check.checked;});
+      if(signSection)signSection.onChange(()=>{if(signSection)yes.disabled=!signSection.valid()||busy;});
       let contextWatch,closed=false;
       function close(value) { if(closed)return;closed=true;clearInterval(contextWatch);dialog.close(); dialog.remove(); previous?.focus(); resolve(value); }
-      yes.addEventListener('click',()=>{if(check.checked&&!direct)close(true);}); no.addEventListener('click',()=>close(false));
+      yes.addEventListener('click',async()=>{
+        if(signSection){
+          if(!signSection.valid()||busy)return;
+          busy=true;yes.disabled=true;signSection.busy(true);signSection.error('');
+          try{await root.SmylSimConsent.record(signSection);close(true);}
+          catch(error){
+            busy=false;
+            // Falta la actualización de la base de datos: se vuelve a la casilla de siempre y se avisa una sola vez, sin bloquear.
+            if(error.fallback){signSection.el.remove();signSection=null;authorization.hidden=false;check.checked=false;yes.disabled=true;if(error.notice){const note=document.createElement('p');note.className='sv-footnote';note.textContent=error.notice;authorization.before(note);}return;}
+            signSection.error(error.message);signSection.busy(false);yes.disabled=!signSection.valid();
+          }
+          return;
+        }
+        if(check.checked&&!direct)close(true);
+      }); no.addEventListener('click',()=>close(false));
       dialog.addEventListener('cancel',event=>{event.preventDefault();close(false);});
       document.body.append(dialog); dialog.showModal(); no.focus();
       if(isCurrent)contextWatch=setInterval(()=>{if(!isCurrent())close(false);},200);
     });
   }
-  async function request({endpoint, headers, input, options, requestId, aiConsent, patientId}) {
+  // Lo que el cliente declara de la simulación para el historial (objetivo, arcada, tono, vista, estilo). Sin texto libre.
+  function simulationParams(options,view) {
+    const text=value=>typeof value==='string'&&value?value.slice(0,40):undefined;
+    const smile=root.SmylSmileModes?root.SmylSmileModes.normalize(options||{}):{};
+    const shade=shadeCodeOf(options||{});
+    const out={mode:text(smile.mode),arch:text(smile.arch),alignmentStyle:text(smile.alignmentStyle),stage:text(smile.stage),shade:text(shade),shadeGuide:bleachedCodes.has(shade)?'bleached':'classical',finish:text(options?.finish),view:text(view)};
+    Object.keys(out).forEach(key=>{if(out[key]===undefined)delete out[key];});
+    return out;
+  }
+  // Avisa al servidor si la propuesta se aceptó o se descartó, o cómo salió. Nunca bloquea ni muestra errores.
+  function notify(context,candidate,payload) {
+    try{const id=candidate?.meta?.requestId||context.requestId;if(typeof context.feedback==='function'&&id)Promise.resolve(context.feedback(id,payload)).catch(()=>{});}catch{}
+  }
+  async function request({endpoint, headers, input, options, requestId, aiConsent, patientId, simulationConsentId, view}) {
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),155000);
     try {
@@ -240,7 +290,10 @@
         contractVersion:CONTRACT,imageProvider:'openai',responseMode:'binary',
         // Autorización de IA confirmada en pantalla (fecha ISO) y, si el simulador se abrió desde el consultorio, el paciente:
         // el servidor revisa además la autorización registrada en su perfil de privacidad.
-        aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null
+        aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null,
+        // Autorización firmada en pantalla (solo sin paciente ligado) y parámetros para el historial de generaciones.
+        simulationConsentId:typeof simulationConsentId==='string'&&simulationConsentId?simulationConsentId:null,
+        simulationParams:simulationParams(options,view)
       })});
       if(!response.ok){let detail;try{detail=await response.json();}catch{}const error=new Error(detail?.error||'El servicio no pudo generar la propuesta.');error.status=response.status;throw error;}
       let url, meta;
@@ -272,15 +325,19 @@
       if(!candidate) {
         if(context.revalidate)throw new Error('No hay una propuesta de esta modalidad para revisar. No se generó otra.');
         context.onStatus?.('consent');
+        const linkedPatient=typeof context.patientId==='function'?context.patientId():context.patientId;
+        const signedConsent=root.SmylSimConsent;
+        const needsSignature=!linkedPatient&&!!signedConsent&&signedConsent.enabled()&&!signedConsent.current();
         // A batch authorizes the exact set of original photos once. Individual
         // calls still run the existing session, crop and composition checks.
         if(context.batch) {
           if(!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. Vuelve a revisar la selección.');
-        } else if(!await review({before:input.dataUrl,consent:true,construction:options.construction,options}))throw new Error('Generación cancelada. No se solicitó una imagen.');
+        } else if(!await review({before:input.dataUrl,consent:true,construction:options.construction,options,signature:needsSignature}))throw new Error('Generación cancelada. No se solicitó una imagen.');
         // Toda generación pasa por una casilla de autorización (la individual de arriba o la del lote): se registra cuándo.
         const aiConsent=(context.batch&&context.batch.consentAt)||new Date().toISOString();
         context.onStatus?.('generating');
-        candidate=await request({...context,input,options,aiConsent,patientId:typeof context.patientId==='function'?context.patientId():context.patientId});
+        const signed=!linkedPatient&&signedConsent&&signedConsent.enabled()?signedConsent.current():null;
+        candidate=await request({...context,input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null});
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;
@@ -292,10 +349,11 @@
       async function reviewResult() {
         if(context.batch&&!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. La propuesta no se aplicó.');
         context.onStatus?.('review');
-        const approved=await review({before:context.original,after,rawBefore:input.dataUrl,rawAfter:candidate.url,construction:constructionOf(candidate.meta),adjust,options:candidate.meta.visualOptions||{},isCurrent:context.batch?.isCurrent});
+        const approved=await review({before:context.original,after,rawBefore:input.dataUrl,rawAfter:candidate.url,construction:constructionOf(candidate.meta),adjust,options:candidate.meta.visualOptions||{},isCurrent:context.batch?.isCurrent,feedback:typeof context.feedback==='function'?payload=>context.feedback(candidate.meta?.requestId||context.requestId,payload):null});
         if(context.batch&&!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. La propuesta no se aplicó.');
-        if(!approved) {context.discard();const error=new Error('Propuesta descartada. La fotografía original sigue intacta; no se generó otra imagen.');error.discarded=true;throw error;}
+        if(!approved) {context.discard();notify(context,candidate,{status:'discarded'});const error=new Error('Propuesta descartada. La fotografía original sigue intacta; no se generó otra imagen.');error.discarded=true;throw error;}
         context.accept(candidate.meta,after,candidate,input);
+        notify(context,candidate,{status:'accepted'});
         return after;
       }
       // Generate the whole selection first; never auto-approve patient images.

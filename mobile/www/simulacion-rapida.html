@@ -732,10 +732,11 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <link rel="stylesheet" href="contour-review.css?v=1">
-<link rel="stylesheet" href="visual-simulation.css?v=6">
+<link rel="stylesheet" href="visual-simulation.css?v=7">
 <script src="smile-modes.js?v=13"></script>
 <script src="visual-composition.js?v=6"></script>
-<script src="visual-simulation.js?v=34"></script>
+<script src="visual-simulation.js?v=36"></script>
+<script src="smyl-sim-consent.js?v=2"></script>
 <script src="photo-reference.js?v=1"></script>
 <script src="case-views.js?v=3"></script>
 <link rel="stylesheet" href="smyl-studio.css?v=32">
@@ -747,7 +748,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="smyl-analysis-guides.css?v=2">
 <script defer src="smyl-analysis-model.js?v=1"></script>
 <script defer src="smyl-analysis-guides.js?v=1"></script>
-<script defer src="smyl-photo-batch.js?v=4"></script>
+<script defer src="smyl-photo-batch.js?v=6"></script>
 <script defer src="smyl-studio.js?v=34"></script>
 <link rel="stylesheet" href="smyl-result-viewer.css?v=1">
 <script defer src="smyl-result-viewer.js?v=2"></script>
@@ -2190,6 +2191,17 @@ function cargarTenantConfig(tid) {
 // casos huérfanos que nunca llegaban a ningún panel.
 var sbAuth;
 try { sbAuth = supabase.createClient(CFG.supaUrl, CFG.supaKey); } catch (e) {}
+// Autorización firmada del paciente (simulaciones sin paciente ligado): la firma vigente solo vive en memoria y se descarta
+// al cambiar de clínica, de persona que usa el simulador, de paciente del consultorio, de caso o de fotos.
+if (window.SmylSimConsent) {
+  SmylSimConsent.configure({
+    rpc: function (name, args) { return sbAuth.rpc(name, args); },
+    scope: function () {
+      return JSON.stringify([CFG.tenantId, CFG.userId, CFG.consultorioPatientId || '', (typeof S !== 'undefined' && S.casoId) || '',
+        (typeof S !== 'undefined' && S.photos || []).map(function (p) { return p.view + ':' + String(p.dataUrl || p.b64 || '').length; })]);
+    }
+  });
+}
 
 // Mantiene CFG.userToken sincronizado con la sesión real -- se dispara en
 // login, logout, y cuando el SDK renueva el token solo (los access_token
@@ -7334,7 +7346,13 @@ async function generarAproximacionVisualIA(foto, options) {
     }
   }
   return window.SmylVisualSimulation.run({
-    original:original,requestId:requestId,endpoint:CFG.edgeUrl,headers:headersEdgeIA,
+    original:original,requestId:requestId,view:view,endpoint:CFG.edgeUrl,headers:headersEdgeIA,
+    // Aceptar, descartar y calificar se avisan al historial de generaciones; si falla (permisos, sin conexión) no se muestra nada.
+    feedback:function(id,payload){
+      if(!sbAuth||!id||!payload)return Promise.resolve(false);
+      return Promise.resolve(sbAuth.rpc('smyl_simulation_generation_feedback',{p_request_id:id,p_status:payload.status||null,p_rating:payload.rating||null,p_reason:payload.reason||null,p_note:null}))
+        .then(function(r){return !(r&&r.error);}).catch(function(){return false;});
+    },
     options:{...design,shade:S.vitaTone||tonoPredeterminadoGuia(S.shadeGuide),shadeGuide:normalizarGuiaTono(S.shadeGuide),shadeSystem:nombreSistemaTono(S.vitaTone,S.shadeGuide),current:S.vitaMode==='current',finish:S.vitaFinish,intensity:S.vitaIntensity,construction:S.vitaConstruction==='monolithic'?'monolithic':'layered',materialOnly:!!options.materialOnly,baseShade:options.baseShade||'',baseShadeGuide:options.baseShadeGuide||'',masterGuide:masterGuide,multiviewReference:!!masterGuide,referenceRole:masterReference?.role||'',masterView:masterReference&&masterReference.view||'',targetView:view},
     revalidate:!!options.revalidateCached,cached:cached,
     batch:options.batch,
