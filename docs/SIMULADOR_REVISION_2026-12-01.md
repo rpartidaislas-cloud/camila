@@ -138,6 +138,19 @@ Fuentes consultadas (resúmenes; confirmar en DOF / Cámara de Diputados):
 - COFEPRIS, Guía para el Registro Sanitario de Dispositivos Médicos (incluye checklist de ScDM): https://www.gob.mx/cms/uploads/attachment/file/910280/Gu_a_para_la_obtenci_n_del_Registro_Sanitario_de_Dispositivos_M_dicos.pdf
 - IMDRF SaMD (publicado por gob.mx): https://www.gob.mx/cms/uploads/attachment/file/403515/IMDRFSaMD_21.33_WGN12FINAL2014.pdf
 
+### 0.11 Antes y después: se conserva, con encuadre legal (decisión del dueño, 2026-12-01)
+
+El comparador antes/después **se queda**; es la pieza principal del simulador. Lo que cambia es cómo se rotula y qué lo acompaña, para que muestre de forma gráfica lo que se puede lograr sin prometer (LGS publicidad, PROFECO: información veraz y que no induzca a error).
+
+1. **Rótulos:** «Hoy» / «Propuesta» (no «Después», que suena a resultado). Título: «Así podría verse tu sonrisa».
+2. **Realista por diseño:** la propuesta solo usa cambios que se trabajan en clínica (tonos de guía real, proporciones y número de dientes conservados, encía y rostro intactos, 0.1-0.4). Si el verificador la marca como «Rechazada», no se muestra como propuesta.
+3. **«Lo que haría falta»** bajo el comparador: qué se ilustró (color, forma, posición, sin brackets) y con qué tratamiento suele lograrse (blanqueamiento, carillas en N dientes, ortodoncia), con «Lo confirma tu dentista en consulta». Sin tiempos, precios garantizados ni porcentajes.
+4. **Opción de dos propuestas** (cuesta una imagen más, a elección): «Cambio sutil» y «Cambio completo», para mostrar un rango en vez de un único resultado.
+5. **Casos reales de la clínica** junto a la simulación: antes/después **reales** del mismo tratamiento, con autorización escrita del paciente y aprobación de la clínica (reutiliza los casos del perfil público). Se rotulan «Caso real» y la simulación «Simulación ilustrativa»; nunca se mezclan.
+6. **Seguimiento del resultado real:** al terminar el tratamiento, la clínica toma la foto final y se muestra **Hoy · Propuesta · Resultado real**. Con autorización, ese caso se vuelve un antes/después real publicable y además mide qué tan fiel fue el simulador.
+7. **Marca discreta en la imagen exportada:** «Simulación ilustrativa» en el lado de la propuesta; una línea de aviso: «Ilustración. El resultado depende de tu valoración, tus dientes y el tratamiento.»
+8. **Fuera de publicidad:** una simulación no se publica como caso de éxito ni con menores; para promocionar, se usan los casos reales del punto 5.
+
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
 2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).
