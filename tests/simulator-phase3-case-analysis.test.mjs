@@ -235,10 +235,10 @@ test('cliente: el análisis ocurre después de autorizar y ANTES de generar; el 
 });
 
 test('cliente: el HTML y el service worker cargan el módulo de reglas antes de visual-simulation.js y suben versiones', () => {
-  assert.ok(html.indexOf('smyl-case-rules.js?v=2') > 0 && html.indexOf('smyl-case-rules.js?v=2') < html.indexOf('visual-simulation.js?v=40'));
-  assert.ok(sw.includes("'/camila/smyl-case-rules.js?v=2'"));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2';/);
-  for (const [file, v] of [['visual-simulation.js', 40], ['visual-simulation.css', 9], ['smile-modes.js', 14], ['smyl-photo-batch.js', 9]]) {
+  assert.ok(html.indexOf('smyl-case-rules.js?v=4') > 0 && html.indexOf('smyl-case-rules.js?v=4') < html.indexOf('visual-simulation.js?v=42'));
+  assert.ok(sw.includes("'/camila/smyl-case-rules.js?v=4'"));
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?';/);
+  for (const [file, v] of [['visual-simulation.js', 42], ['visual-simulation.css', 9], ['smile-modes.js', 16], ['smyl-photo-batch.js', 10]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }

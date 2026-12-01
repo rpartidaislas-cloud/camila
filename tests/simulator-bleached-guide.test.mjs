@@ -85,7 +85,8 @@ assert.match(html, /shadeGuide:\s*S\.shadeGuide/);
 assert.match(html, /normalizarGuiaTono\(snap\.shadeGuide\s*\|\|\s*guiaDeCodigoTono\(snap\.vitaTone\)\)/);
 assert.match(html, /function normalizarGuiaTono\(value\)/);
 assert.match(html, /return value\s*===\s*'bleached'\s*\?\s*'bleached'\s*:\s*'classical'/);
-assert.match(studio, /S\.vitaTone='A2'/);
+// Fase 5: el tono por defecto sale de la constante única SIMPLE_TONES (Blanco → A1), no de un A2 fijo.
+assert.match(studio, /S\.vitaTone=simpleToneDefaultCode\(\)/);
 assert.match(studio, /shadeGuide/);
 assert.match(studio, /classical/);
 assert.match(studio, /bleached/);
@@ -110,20 +111,20 @@ assert.match(composition, /record\.options\.shadeGuide\s*\|\|\s*'classical'/);
 // The guided surface shows two simple, always-visible carousels. It must not
 // reintroduce tabs, quick presets or an expandable professional scale.
 assert.match(studio, /flow-shade-comparison/);
-assert.match(studio, /\['classical','Guía VITA','Tonos naturales'\]/);
-assert.match(studio, /\['bleached','Bleaches','BL1 a BL4'\]/);
-assert.match(studio, /flow-vita-classical-track/);
-assert.match(studio, /flow-vita-bleached-track/);
-assert.match(studio, /shadeCarousels=\{classical:null,bleached:null\}/);
+// Fase 5: tres filas con su sistema por nombre; VITA Bleached (0M1–0M3) e Ivoclar BL (BL1–BL4) no se presentan como equivalentes.
+assert.match(studio, /row:'classical',guide:'classical',head:'Guía VITA',title:'VITA Classical \(A1–D4\)'/);
+assert.match(studio, /row:'vitableached',guide:'bleached',head:'VITA Bleached',title:'VITA Bleached \(0M1–0M3\)'/);
+assert.match(studio, /row:'bleached',guide:'bleached',head:'Ivoclar',title:'Ivoclar BL \(BL1–BL4\)'/);
+assert.match(studio, /flow-vita-'\+(?:entry|item)\.row\+'-track|flow-vita-'\+row\+'-track|'flow-vita-'\+item\.row\+'-track'/);
+assert.match(studio, /shadeCarousels=\{classical:null,vitableached:null,bleached:null\}/);
 assert.match(studio, /chooseShadeToneForGuide\(guide,code\)/);
 assert.match(studio, /dataset\.flowGuide=guide/);
 assert.doesNotMatch(studio, /flow-shade-guide-tabs|flow-bleach-quick|flow-professional-guide/);
 assert.match(studio, /window\.BLEACH_BL_SHADES/);
 assert.doesNotMatch(studio, /VITA_BLEACHEDGUIDE\|\|\[\]\)\.concat/);
-assert.match(studio, /Referencia digital orientativa/i);
-assert.match(studio, /gu[ií]as f[ií]sicas/i);
-assert.match(studio, /Bleaches ·/);
-assert.match(studio, /Guía VITA ·/);
+assert.match(studio, /referencia en pantalla/i);
+assert.match(studio, /gu[ií]a f[ií]sica/i);
+assert.match(studio, /'VITA Bleached '\+code/);
 assert.match(css, /flow-shade-comparison/);
 assert.match(css, /flow-shade-row/);
 assert.doesNotMatch(css, /flow-shade-guide-tabs|flow-bleach-quick|flow-bleach-professional/);
@@ -131,7 +132,7 @@ assert.doesNotMatch(css, /flow-shade-guide-tabs|flow-bleach-quick|flow-bleach-pr
 // Review/result labels retain the selected system. Current BL choices name
 // Ivoclar explicitly, while legacy VITA values keep their historical system.
 assert.match(studio, /VITA Classical/);
-assert.match(studio, /Ivoclar Bleach BL/);
+assert.match(studio, /Ivoclar BL /);
 assert.match(html, /SHADE SYSTEM:\s*Ivoclar Bleach BL/);
 assert.match(html, /historical VITA Bleachedguide 3D-MASTER/);
 assert.match(html, /SHADE SYSTEM:\s*VITA Classical/);

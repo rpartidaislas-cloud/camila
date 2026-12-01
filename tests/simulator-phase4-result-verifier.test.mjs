@@ -205,12 +205,12 @@ test('cliente: guardar y compartir solo usan resultados aceptados (nada de la vi
 });
 
 test('versiones: archivos con ?v= nuevo en la página y en sw.js, sufijo -sim-fase4 y copias idénticas en mobile/www', () => {
-  for (const [file, v] of [['smyl-result-rules.js', 2], ['visual-simulation.js', 40], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 9]]) {
+  for (const [file, v] of [['smyl-result-rules.js', 4], ['visual-simulation.js', 42], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 10]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
-  assert.ok(html.indexOf('smyl-result-rules.js?v=2') > 0 && html.indexOf('smyl-result-rules.js?v=2') < html.indexOf('visual-simulation.js?v=40'));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2';/);
+  assert.ok(html.indexOf('smyl-result-rules.js?v=4') > 0 && html.indexOf('smyl-result-rules.js?v=4') < html.indexOf('visual-simulation.js?v=42'));
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?';/);
   for (const f of ['smyl-result-rules.js', 'visual-simulation.js', 'visual-simulation.css', 'smyl-photo-batch.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-result-rules\.js/);
   assert.match(html, /verifying:'Revisando que el resultado salió bien…'/);

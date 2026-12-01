@@ -24,7 +24,9 @@
     });
     if (!photos.some(photo => photo.result)) fail('CASE_EMPTY');
     const design = state.smileDesign || {};
-    if (!['alignment','veneers','combined'].includes(design.mode) || !['upper','lower','both'].includes(design.arch)) fail('CASE_INVALID');
+    // La base de datos (smyl_save_patient_case) aún solo admite alignment|veneers|combined. «Aclarar» se guarda como 'veneers' con alignmentStyle 'whitening'
+    // hasta que una migración abra el valor; así el guardado no falla y la distinción no se pierde.
+    if (!['alignment','veneers','combined','whitening'].includes(design.mode) || !['upper','lower','both'].includes(design.arch)) fail('CASE_INVALID');
     // A per-view local shade is not the global generation preset. The current
     // cloud contract has one tone string, so do not mislabel every view as A1.
     const localShade = photos.some(photo => {
@@ -33,7 +35,7 @@
     });
     return {
       schema: 1, photos,
-      settings: { mode: design.mode, arch: design.arch, shadeGuide: state.shadeGuide === 'bleached' ? 'bleached' : 'classical', tone: localShade ? 'Ajuste local · ver fotografías' : design.mode === 'alignment' || state.vitaMode === 'current' ? 'original' : state.vitaTone || (state.shadeGuide === 'bleached' ? 'BL2' : 'A1'), alignmentStyle: design.alignmentStyle || 'faithful', finish: state.vitaFinish || 'natural', construction: state.vitaConstruction || 'layered', intensity: state.vitaIntensity || 'balanced', instructions: String(design.instructions || '').slice(0,500) }
+      settings: { mode: design.mode === 'whitening' ? 'veneers' : design.mode, arch: design.arch, shadeGuide: state.shadeGuide === 'bleached' ? 'bleached' : 'classical', tone: localShade ? 'Ajuste local · ver fotografías' : design.mode === 'alignment' || state.vitaMode === 'current' ? 'original' : state.vitaTone || (state.shadeGuide === 'bleached' ? 'BL2' : 'A1'), alignmentStyle: design.mode === 'whitening' ? 'whitening' : design.alignmentStyle || 'faithful', finish: state.vitaFinish || 'natural', construction: state.vitaConstruction || 'layered', intensity: state.vitaIntensity || 'balanced', instructions: String(design.instructions || '').slice(0,500) }
     };
   }
   function imageData(src) {
