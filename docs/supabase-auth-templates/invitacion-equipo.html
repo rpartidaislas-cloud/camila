@@ -1,0 +1,12 @@
+<!-- Plantilla «Invite user» de Supabase Auth (Authentication → Emails → Templates).
+     Asunto sugerido: Te invitaron a SMYL
+     Variables de Supabase: {{ .ConfirmationURL }} es el enlace de un solo uso (ya incluye el destino ?invite=1). -->
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#172b3a;line-height:1.55">
+  <h2 style="margin:0 0 12px;font-size:22px">Te invitaron a SMYL</h2>
+  <p style="margin:0 0 16px;font-size:15px">Una clínica te invitó a formar parte de su equipo en SMYL. Para aceptar, crea tu contraseña con este botón:</p>
+  <p style="margin:0 0 20px">
+    <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#182fc4;color:#ffffff;font-weight:700;text-decoration:none">Aceptar invitación</a>
+  </p>
+  <p style="margin:0 0 8px;font-size:13px;color:#425984">El enlace funciona una sola vez y caduca. Si ya lo abriste o no abre, pide a quien te invitó que te envíe otra invitación.</p>
+  <p style="margin:0;font-size:12px;color:#788894">Si no esperabas este correo, puedes ignorarlo: no se creará ningún acceso sin que aceptes.</p>
+</div>

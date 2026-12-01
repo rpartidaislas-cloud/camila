@@ -21,7 +21,22 @@ import { makeCors } from "../_shared/cors.ts";
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
-const APP_URL = Deno.env.get("APP_URL") || "https://rpartidaislas-cloud.github.io/camila";
+// Dirección a la que llega la persona invitada. Debe ser la real de la app: si apunta a un destino que Supabase Auth no
+// tiene permitido (Authentication → URL Configuration → Redirect URLs), Supabase ignora `redirectTo` y manda al «Site URL»
+// (por omisión http://localhost:3000). Por eso sólo se aceptan los dominios de SMYL y, ante cualquier otro valor del secret
+// APP_URL (vacío, localhost, http), se usa el dominio de producción.
+const APP_URL_DEFAULT = "https://app.smyldesign.ai";
+const APP_HOSTS_PERMITIDOS = new Set(["app.smyldesign.ai", "rpartidaislas-cloud.github.io"]);
+function appBase(raw: string | undefined): string {
+  try {
+    const u = new URL(String(raw || "").trim());
+    if (u.protocol !== "https:" || !APP_HOSTS_PERMITIDOS.has(u.hostname)) return APP_URL_DEFAULT;
+    return u.origin + (u.hostname === "rpartidaislas-cloud.github.io" ? u.pathname.replace(/\/+$/, "") : "");
+  } catch {
+    return APP_URL_DEFAULT;
+  }
+}
+const APP_URL = appBase(Deno.env.get("APP_URL"));
 
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 
