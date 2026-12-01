@@ -28,11 +28,16 @@
     smyl_finance_payments: { nulls: false },
     smyl_cash_sessions: { nulls: false },
     smyl_finance_charges: { nulls: true },
-    smyl_proposals: { nulls: true }
+    smyl_proposals: { nulls: true },
+    // Lista de espera: «Cualquiera» (sin sede) es de todas las sucursales y se sigue viendo.
+    smyl_waitlist_entries: { nulls: true }
   };
 
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  var state = { tenant: null, branches: [], canAll: false, active: null, ready: false, installed: false };
+  var state = { tenant: null, branches: [], canAll: false, active: null, single: null, ready: false, installed: false };
+  // Las pantallas que muestran totales esperan a saber qué sucursal es la suya antes de pedir datos.
+  var resolveReady = null;
+  var readyPromise = new Promise(function (resolve) { resolveReady = resolve; });
 
   // Elige el consultorio activo: lo guardado si sigue siendo válido; si no, el principal de la persona, la sede predeterminada
   // o la primera disponible. «Todos» solo existe para quien tiene `branches.all`.
@@ -169,6 +174,9 @@
     var rows = res.data || [];
     state.branches = rows;
     state.canAll = rows.some(function (r) { return r.can_all; });
+    // Una cuenta con una sola sucursal no filtra nada (la base de datos ya limita lo que ve), pero las pantallas sí
+    // necesitan saber cuál es para rotular «Sucursal X» y para dar de alta con esa sucursal.
+    state.single = rows.length === 1 ? rows[0].branch_id : null;
     var saved = readSaved(state.tenant);
     var next = pickActive(rows, state.canAll, saved);
     var multi = rows.length > 1;
@@ -190,7 +198,27 @@
     var saved = readSaved(state.tenant);
     state.active = saved && (saved === ALL || UUID_RE.test(saved)) ? saved : null;
     install(root.sb);
-    return refresh().catch(function () {});
+    return refresh().catch(function () {}).then(function () { state.ready = true; resolveReady(); });
+  }
+
+  // Sucursal que las pantallas deben usar: la elegida; la única que tiene la cuenta; null = todas (solo el perfil global).
+  function effectiveId() {
+    if (state.active === ALL) return null;
+    if (state.active && UUID_RE.test(String(state.active))) return state.active;
+    return state.single || null;
+  }
+  // Texto para títulos: «Sucursal Centro» o «Todas las sucursales». Vacío si todavía no se sabe.
+  function scopeLabel() {
+    if (state.active === ALL) return 'Todas las sucursales';
+    var id = effectiveId();
+    if (!id) return '';
+    var b = state.branches.find(function (x) { return x.branch_id === id; });
+    return b ? 'Sucursal ' + b.name : '';
+  }
+  // Espera a que se sepa la sucursal; con tope de tiempo para no dejar una pantalla en blanco si algo falla.
+  function whenReady(ms) {
+    if (state.ready) return Promise.resolve();
+    return Promise.race([readyPromise, new Promise(function (resolve) { setTimeout(resolve, ms == null ? 4000 : ms); })]);
   }
 
   return {
@@ -199,6 +227,8 @@
     install: install, init: init, choose: choose,
     get: function () { return state.active; },
     isAll: function () { return state.active === ALL; },
+    isGlobal: function () { return state.canAll; },
+    effectiveId: effectiveId, scopeLabel: scopeLabel, whenReady: whenReady,
     branches: function () { return state.branches.slice(); },
     _state: state
   };

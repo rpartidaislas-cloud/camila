@@ -131,14 +131,29 @@
   }
   function fillIntakeSelects(catalogs, patient) {
     var branch = document.getElementById('mp-sucursal'), professional = document.getElementById('mp-profesional');
-    branch.replaceChildren(new Option('Sin sucursal', ''));
-    catalogs.branches.forEach(function (item) { branch.append(new Option(item.name, item.id)); });
+    // Quien no tiene «Todas las sucursales» solo puede registrar pacientes en las suyas; el perfil global puede dejarlo sin sucursal.
+    var scope = window.SmylBranchScope, isGlobal = !scope || !scope.isGlobal || scope.isGlobal(), list = catalogs.branches;
+    if (scope && !isGlobal && scope.branches) {
+      var mineIds = scope.branches().map(function (row) { return row.branch_id; });
+      var mine = list.filter(function (item) { return mineIds.indexOf(item.id) !== -1; });
+      if (mine.length) list = mine;
+    }
+    branch.replaceChildren();
+    if (isGlobal) branch.append(new Option('Sin sucursal', ''));
+    list.forEach(function (item) { branch.append(new Option(item.name, item.id)); });
+    // Un paciente compartido desde otra sucursal conserva la suya: sin esta opción el guardado intentaría quitársela.
+    if (patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; })) {
+      var origin = catalogs.branches.find(function (item) { return item.id === patient.branch_id; });
+      branch.append(new Option(origin ? origin.name : 'Sucursal de registro', patient.branch_id));
+    }
     professional.replaceChildren(new Option('Por asignar', ''));
     catalogs.professionals.forEach(function (item) { professional.append(new Option(item.display_name, item.id)); });
-    var preferred = catalogs.branches.find(function (item) { return item.is_default; }) || catalogs.branches[0];
-    branch.value = (patient && patient.branch_id) || (catalogs.branches.length === 1 && preferred ? preferred.id : '');
+    var preferred = list.find(function (item) { return item.is_default; }) || list[0];
+    var active = scope && scope.effectiveId ? scope.effectiveId() : null;
+    var activeInList = active && list.some(function (item) { return item.id === active; }) ? active : '';
+    branch.value = (patient && patient.branch_id) || activeInList || (list.length === 1 && preferred ? preferred.id : (isGlobal ? '' : (preferred ? preferred.id : '')));
     if (patient && patient.branch_id && branch.value !== patient.branch_id) branch.value = '';
-    document.getElementById('mp-sucursal-fg').hidden = catalogs.branches.length < 2;
+    document.getElementById('mp-sucursal-fg').hidden = list.length < 2 && !(patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; }));
     professional.value = (patient && patient.professional_id) || '';
     if (patient && patient.professional_id && professional.value !== patient.professional_id) professional.value = '';
     updatePatientClinicLine();
@@ -1016,10 +1031,16 @@
     if (summary) summary.textContent = 'Cargando pacientes…';
     patientMessage = ''; patientFailure = false;
     try {
-      var all = await fetchAllPatients(tenant);
+      // Quien no es del perfil global ya recibe solo sus sucursales desde la base de datos. El perfil global, con una sucursal
+      // elegida, ve los pacientes de esa sucursal y los que todavía no tienen sucursal.
+      var scope = window.SmylBranchScope, branchFilter = null;
+      if (scope && scope.whenReady) { try { await scope.whenReady(); } catch (_) { /* sin sucursal conocida se muestra todo lo permitido */ } }
+      if (scope && scope.isGlobal && scope.isGlobal() && scope.effectiveId) branchFilter = scope.effectiveId();
+      var all = await fetchAllPatients(tenant, branchFilter);
       if (token !== patientSequence || tenantId !== tenant) return;
       todosLosPacientes = all.rows;
       if (all.truncated) patientMessage = 'La clínica tiene más de 10,000 pacientes. Mostramos los más recientes.';
+      if (branchFilter && scope.scopeLabel && scope.scopeLabel()) patientMessage = (patientMessage ? patientMessage + ' ' : '') + 'Mostrando pacientes de ' + scope.scopeLabel().replace(/^Sucursal /, 'la sucursal ') + ' y los que aún no tienen sucursal. Elige «Todos los consultorios» en el menú para ver todos.';
     } catch (error) {
       if (token !== patientSequence || tenantId !== tenant) return;
       todosLosPacientes = localPatients(); patientMessage = model.errorMessage(error); patientFailure = true;
@@ -1029,10 +1050,12 @@
     if (!patientFailure) loadAgendaInfo(tenant);
   }
   // PostgREST corta cada respuesta a 1,000 filas: se pide por páginas para no perder pacientes en silencio.
-  async function fetchAllPatients(tenant) {
+  async function fetchAllPatients(tenant, branchId) {
     var rows = [], size = 1000;
     for (var page = 0; page < 10; page += 1) {
-      var chunk = await checked(sb.from('camila_pacientes').select('*').eq('tenant_id', tenant).order('created_at', { ascending: false }).order('id').range(page * size, page * size + size - 1)) || [];
+      var query = sb.from('camila_pacientes').select('*').eq('tenant_id', tenant);
+      if (branchId && /^[0-9a-f-]{36}$/i.test(branchId)) query = query.or('branch_id.eq.' + branchId + ',branch_id.is.null');
+      var chunk = await checked(query.order('created_at', { ascending: false }).order('id').range(page * size, page * size + size - 1)) || [];
       rows = rows.concat(chunk);
       if (chunk.length < size) return { rows: rows, truncated: false };
     }

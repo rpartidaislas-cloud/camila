@@ -74,7 +74,7 @@ test('web, móvil y PWA publican la ficha 360 v4', () => {
     assert.match(read(file), /smyl-inbox-ficha\.js\?v=12/);
     assert.match(read(file), /smyl-inbox\.js\?v=103/);
     assert.match(read(file), /smyl-inbox\.css\?v=84/);
-    assert.match(read(file), /smyl-schedule\.js\?v=71/);
+    assert.match(read(file), /smyl-schedule\.js\?v=72/);
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   }
   assert.match(read('sw.js'), /-ficha360-v4-finanzas-workspace-v5-datos-paciente-v1-expediente-orden-v2-constancia-domicilio-v1-constancia-chat-v1[-';]/);

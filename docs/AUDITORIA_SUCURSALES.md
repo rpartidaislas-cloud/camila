@@ -108,3 +108,4 @@ Hay **un punto central**: `smyl_effective_scope`.
 - **Fase 1** (20261214100000): aplicada.
 - **Fase 2A + 2C** (20261214200000): implementada en este repositorio; ver `docs/HANDOFF.md` y `docs/sql-sucursales-fase2a-revision-pegar-en-supabase.sql`. Cubre los puntos 1 al 5 y 8 de «Base de datos»; el punto 7 quedó cubierto por la Fase 1 (`smyl_search_patients` y `smyl_patient_duplicates` ya usan el alcance del paciente).
 - **Fase 2B** (funciones edge): pendiente.
+- **Fase 3** (pantallas): Inicio, Reportes, Pacientes, Lista de espera y Agenda usan la sucursal de la cuenta; Nube, Casos y Ficha 360 pendientes.

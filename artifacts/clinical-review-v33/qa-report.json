@@ -1,0 +1,86 @@
+{
+  "generatedAt": "2026-12-01T06:48:36.315Z",
+  "report": [
+    {
+      "name": "1440",
+      "viewportWidth": 1440,
+      "scrollWidth": 1440,
+      "textUnder12": [],
+      "smallTargets": [],
+      "focusIssue": null,
+      "regionsOverlap": false,
+      "selectedTabs": [
+        "color"
+      ],
+      "states": [
+        "empty",
+        "ready",
+        "empty",
+        "loading",
+        "empty",
+        "error",
+        "ready"
+      ],
+      "evidenceRole": "region",
+      "decisionRole": "region",
+      "ready": "true",
+      "keyboardTab": "forma",
+      "horizontalOverflow": false,
+      "errors": []
+    },
+    {
+      "name": "1024",
+      "viewportWidth": 1024,
+      "scrollWidth": 1024,
+      "textUnder12": [],
+      "smallTargets": [],
+      "focusIssue": null,
+      "regionsOverlap": false,
+      "selectedTabs": [
+        "color"
+      ],
+      "states": [
+        "empty",
+        "ready",
+        "empty",
+        "loading",
+        "empty",
+        "error",
+        "ready"
+      ],
+      "evidenceRole": "region",
+      "decisionRole": "region",
+      "ready": "true",
+      "keyboardTab": "forma",
+      "horizontalOverflow": false,
+      "errors": []
+    },
+    {
+      "name": "390",
+      "viewportWidth": 390,
+      "scrollWidth": 390,
+      "textUnder12": [],
+      "smallTargets": [],
+      "focusIssue": null,
+      "regionsOverlap": false,
+      "selectedTabs": [
+        "color"
+      ],
+      "states": [
+        "empty",
+        "ready",
+        "empty",
+        "loading",
+        "empty",
+        "error",
+        "ready"
+      ],
+      "evidenceRole": "region",
+      "decisionRole": "region",
+      "ready": "true",
+      "keyboardTab": "forma",
+      "horizontalOverflow": false,
+      "errors": []
+    }
+  ]
+}
