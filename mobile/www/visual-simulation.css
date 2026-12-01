@@ -18,3 +18,8 @@
 .sv-rate button{min-width:44px;min-height:40px;font-size:18px;background:transparent;border:1px solid #4a5078;border-radius:10px;cursor:pointer}
 .sv-rate select{min-height:40px;padding:6px 8px;font-size:13px;color:#eef2f7;background:#0b0e1c;border:1px solid #4a5078;border-radius:10px}
 .smyl-batch .sv-sign{margin:12px 0}
+.sv-case{width:min(560px,94vw)}.sv-case-body{display:grid;gap:14px;margin:16px 0}.sv-case-list{margin:0;padding:0 0 0 20px;display:grid;gap:8px;font-size:15px;color:#dfe5f0}
+.sv-case-question{margin:0;padding:12px 14px;border:1px solid #353a5d;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}.sv-case-question legend{padding:0 6px;font-size:14px;color:#eef2f7}
+.sv-case-choice{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:#eef2f7}.sv-case-choice input,.sv-case-toggle input{width:20px;height:20px;accent-color:#2f74f3;flex-shrink:0}
+.sv-case-toggle{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #3b7bf2;border-radius:12px;background:#131835;cursor:pointer;color:#eef2f7}.sv-case-toggle strong{display:block;font-size:15px}.sv-case-toggle small{display:block;margin-top:4px;font-size:13px;color:#b1c1cd;line-height:1.45}
+.sv-case-suggest{min-height:46px;padding:10px 14px;font:600 14px Inter,system-ui,sans-serif;color:#edf5ff;background:#202541;border:1px solid #40466f;border-radius:10px;cursor:pointer;justify-self:start}

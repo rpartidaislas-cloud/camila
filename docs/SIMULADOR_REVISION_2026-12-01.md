@@ -205,6 +205,8 @@ Fuentes de apoyo (confirmar en texto oficial): LFPDPPP 2025 (https://www.diputad
 ### 0.13 Avance
 - **Fase 1 (2026-12-01, hecha en código):** revisión clínica con foto original; consentimiento de IA enviado al servidor y verificación de la autorización del paciente cuando el simulador se abre desde el consultorio (revocada = siempre se rechaza; faltante = se rechaza solo con `SMYL_REQUIRE_SIM_AI_CONSENT=true`); «Carillas» vuelve como objetivo propio; se quitó el `stylePrompt` muerto y las órdenes DSD pasan a contexto en el contrato v4; textos «Guardar en su perfil» y declaración de uso previsto. **Falta de la fase 1:** firma del paciente como evidencia para simulaciones sin paciente ligado (requiere la tabla de la fase 2).
 
+- **Fase 3 (2026-12-01, hecha en código):** análisis previo de la foto (`analyze_smile_case_v1`, sin cupo de imágenes, tope diario por clínica), reglas fijas en el cliente (`smyl-case-rules.js`), opción «Mostrar la sonrisa sin brackets» en la ruta rápida, bitácora con `analysis`/`analysis_request_id` y costo por tokens. Falta: medir con fotos reales, ruta con máscara (fase 4), verificador (fase 4). Detalle en `docs/HANDOFF.md`.
+
 ### 0.9 Lo que decide el dueño
 1. ¿Aprobado este orden (0.8) para empezar por el punto 1?
 2. Referencias de color para Natural / Blanco / Muy blanco (propuesta: A2 / A1–B1 / 0M1).

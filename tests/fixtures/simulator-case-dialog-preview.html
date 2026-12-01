@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · «Lo que vimos en la foto» del simulador (datos sintéticos, sin red)</title>
+<link rel="stylesheet" href="../../visual-simulation.css">
+<style>body{margin:0;padding:16px;background:#0b0e1c;color:#eef2f7;font:14px Inter,system-ui,sans-serif}.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.bar button{min-height:44px;padding:8px 12px;font:14px Inter,system-ui,sans-serif;color:#eef2f7;background:#202541;border:1px solid #40466f;border-radius:10px;cursor:pointer}pre{white-space:pre-wrap;font-size:12px;color:#b2c7d7}</style>
+</head>
+<body>
+<p>Cada botón abre el diálogo con un análisis inventado. No hay red ni fotos reales.</p>
+<div class="bar" id="bar"></div>
+<pre id="out" role="status"></pre>
+<script src="../../smile-modes.js"></script>
+<script src="../../smyl-case-rules.js"></script>
+<script src="../../visual-simulation.js"></script>
+<script>
+  var el = function (state, confidence, extra) { return Object.assign({ state: state, confidence: confidence }, extra || {}); };
+  var base = function () { return {
+    photo: { usable: 'yes', problem: 'none', confidence: 0.95 }, view: 'frontal_smile', upper_front_teeth_visible: { count: 6, confidence: 0.9 },
+    orthodontic_appliance: el('not_observed', 0.9, { type: 'none' }), spaces_or_possible_missing: el('not_observed', 0.9), single_dark_tooth: el('not_observed', 0.9),
+    possible_restorations: el('not_observed', 0.9), gum_appearance_concern: el('not_observed', 0.9), possible_child_dentition: el('not_observed', 0.9),
+    crowding: el('not_observed', 0.9, { level: 'none' }) }; };
+  var escenarios = {
+    'Con brackets, espacio y apiñamiento': function (a) { a.orthodontic_appliance = el('detected', 0.9, { type: 'brackets_metal' }); a.spaces_or_possible_missing = el('detected', 0.8); a.crowding = el('detected', 0.9, { level: 'marked' }); return a; },
+    'Aparato dudoso': function (a) { a.orthodontic_appliance = el('uncertain', 0.4, { type: 'unknown' }); return a; },
+    'Posible menor de edad': function (a) { a.possible_child_dentition = el('uncertain', 0.6); return a; },
+    'Diente oscuro, arreglos y encía': function (a) { a.single_dark_tooth = el('detected', 0.8); a.possible_restorations = el('detected', 0.7); a.gum_appearance_concern = el('detected', 0.7); return a; },
+    'Foto movida (se bloquea)': function (a) { a.photo = { usable: 'no', problem: 'blurry', confidence: 0.9 }; return a; }
+  };
+  Object.keys(escenarios).forEach(function (nombre) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = nombre;
+    b.onclick = function () {
+      var analisis = escenarios[nombre](base()), out = document.getElementById('out'); out.textContent = 'Abriendo…';
+      SmylVisualSimulation.caseStep({ view: 'frontal', analyze: function () { return Promise.resolve({ analyzed: true, requestId: 'qa-1', analysis: analisis }); } },
+        { input: { b64: 'QUJD' + nombre.length, mimeType: 'image/png' }, options: { mode: 'veneers', arch: 'upper' }, aiConsent: new Date().toISOString() })
+        .then(function (r) { out.textContent = 'Sigue.\nInterruptor (quitar aparato): ' + r.removeAppliance + '\nObjetivo: ' + r.options.mode + '\nFrases fijas para el prompt:\n- ' + (r.facts.join('\n- ') || '(ninguna)'); })
+        .catch(function (e) { out.textContent = 'Se detiene: ' + e.message; });
+    };
+    document.getElementById('bar').append(b);
+  });
+  // #Nombre del escenario abre ese diálogo al cargar (útil para capturas).
+  var elegido = decodeURIComponent(location.hash.slice(1));
+  Array.prototype.forEach.call(document.querySelectorAll('#bar button'), function (b) { if (b.textContent === elegido) b.click(); });
+</script>
+</body>
+</html>

@@ -43,13 +43,15 @@
     const refs=S.photos.filter(p=>p.referenceOnly),referenceList=element('details','smyl-batch-references');
     if(refs.length){referenceList.append(element('summary','',refs.length+' '+(refs.length===1?'foto solo de referencia':'fotos solo de referencia')));refs.forEach(photo=>{const item=element('figure');const img=element('img');img.src=source(photo);img.alt='';item.append(img,element('figcaption','',label(photo.view)));referenceList.append(item);});}
     const consent=element('label','smyl-batch-consent'),check=element('input');check.type='checkbox';check.id='smyl-batch-consent';
-    consent.append(check,element('span','','El paciente autorizó que estas fotos y sus recortes dentales se procesen con inteligencia artificial (OpenAI, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
+    consent.append(check,element('span','','El paciente autorizó que estas fotos y sus recortes dentales se procesen con inteligencia artificial (OpenAI y Anthropic, fuera de México) mediante SMYL para crear una ilustración estética, que no es diagnóstico. Las intraorales pueden servir de apoyo. Cada nueva imagen consume una simulación y puede tener coste.'));
     const status=element('p','smyl-batch-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const actions=element('div','smyl-batch-actions');
     dialog.append(heading,description,list);if(refs.length)dialog.append(referenceList);dialog.append(consent,status,actions);document.body.append(dialog);
-    const names={new:'Por generar',ready:'Lista · se conserva',review:'Generada · falta revisar',generating:'Generando…',accepted:'Lista',failed:'Pendiente · no se completó',discarded:'Descartada · original conservado',stopped:'Pendiente · sin iniciar'};
-    function paint(){rows.forEach(row=>{row.statusEl.textContent=names[row.status];row.statusEl.dataset.status=row.status;row.statusEl.title=row.error?.message||'';});}
+    const names={new:'Por generar',ready:'Lista · se conserva',review:'Generada · falta revisar',generating:'Generando…',blocked:'Toma otra foto',accepted:'Lista',failed:'Pendiente · no se completó',discarded:'Descartada · original conservado',stopped:'Pendiente · sin iniciar'};
+    function paint(){rows.forEach(row=>{row.statusEl.textContent=row.status==='blocked'&&row.error?.message?names.blocked+' · '+row.error.message:names[row.status];row.statusEl.dataset.status=row.status;row.statusEl.title=row.error?.message||'';});}
     let processing=false,stop=false,retry=false;
+    // Estado compartido por todas las fotos del lote (p. ej. la mayoría de edad se confirma una sola vez).
+    const shared={adultConfirmed:false};
     let cancelWait=()=>{};
     const watch=setInterval(()=>{if(!current()){stop=true;dialog.close();dialog.hidden=true;cancelWait(false);}},200);
     function close(){dialog.close();dialog.remove();if(previous?.isConnected)previous.focus();}
@@ -109,12 +111,13 @@
           row.candidate=await generateSimulation('',row.photo,{
             requestId:cached?S.pendingGeneratedByView[row.photo.view].generation?.requestId||crearIdSolicitudIA():crearIdSolicitudIA(),
             reason:'fotos_seleccionadas',revalidateCached:cached,requireVisibleChange:true,
-            batch:{isCurrent:current,key:row.key,consentAt},onGenerated:registrarDiagnosticoUsado
+            batch:{isCurrent:current,key:row.key,consentAt,shared},onGenerated:registrarDiagnosticoUsado
           });
           if(!current())throw new Error('La sesión o las fotografías cambiaron.');
           row.status='review';
         }catch(error){
-          row.status='failed';row.error=error;
+          // Foto que el análisis previo no admite (no se vio bien, o falta confirmar la edad): no se generó nada ni se gastó imagen; las demás siguen.
+          row.status=error.caseBlocked?'blocked':'failed';row.error=error;
           // No automatic retry after timeouts or errors. Stop the queue on a
           // quota/session error, but let independent photo errors keep others.
           if([401,402,403,429].includes(Number(error.status)))stop=true;
@@ -145,8 +148,8 @@
       if(!current())return;
       processing=false;paint();
       const ready=rows.filter(r=>r.status==='ready'||r.status==='accepted').length;
-      const failures=rows.filter(r=>r.status==='failed');
-      heading.textContent=failures.length?(ready?'Algunas fotos no se completaron':'No se pudo completar la simulación'):'Tus fotos, en un solo lugar';
+      const failures=rows.filter(r=>r.status==='failed'),blocked=rows.filter(r=>r.status==='blocked');
+      heading.textContent=failures.length||blocked.length?(ready?'Algunas fotos no se completaron':'No se pudo completar la simulación'):'Tus fotos, en un solo lugar';
       status.textContent=ready+' de '+rows.length+' simulaciones listas.';
       description.textContent=ready===rows.length?'Puedes cambiar de vista para comparar cada antes y después.':'Las simulaciones aceptadas se conservan. Vuelve a las fotos para continuar con las pendientes. Un intento interrumpido puede haber consumido cupo; no lo repetimos automáticamente.';
       if(failures.length){
@@ -154,6 +157,7 @@
         description.textContent=(ready?'Las listas se conservan. ':'')+'Puedes reintentar '+(failures.length===1?'la foto que faltó':'las '+failures.length+' fotos que faltaron')+'. Si una imagen falló después de enviarse, pudo contar como simulación.';
         const errors=element('details','smyl-batch-errors');errors.append(element('summary','','Ver detalle'));const list=element('ul');failures.forEach(row=>list.append(element('li','',label(row.photo.view)+': '+String(row.error.message||'No se completó la imagen.').slice(0,300))));errors.append(list);description.after(errors);
       }
+      if(blocked.length){description.textContent+=' '+(blocked.length===1?'Una foto no se pudo usar: ':blocked.length+' fotos no se pudieron usar: ')+'cámbiala por otra desde «Volver a las fotos». No se gastó ninguna imagen en ellas.';}
       const quotaStop=failures.some(row=>[401,402,403,429].includes(Number(row.error?.status)));
       await new Promise(resolve=>{
         cancelWait=resolve;

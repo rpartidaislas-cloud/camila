@@ -465,14 +465,14 @@ return { permisoIA, respuestaIAnegada };
 })();
 
 // ── _shared/simulation-history.mjs ──
-const { LIMITES, PERMISOS_IA, textoRecortado, esUuid, sha256Hex, parametrosSimulacion, filaGeneracion } = (() => {
+const { LIMITES, PERMISOS_IA, textoRecortado, esUuid, sha256Hex, parametrosSimulacion, analisisParaFila, filaGeneracion } = (() => {
 // SMYL · Historial de cada generación de imagen del simulador (tabla smyl_simulation_generations, migración 20261216100000).
 // Lógica pura, sin red ni base de datos: arma y recorta la fila que la Edge Function guarda con el rol de servicio.
 // Los parámetros son objetos simples (el empaquetador del panel de Supabase no admite `x as y` ni desestructurar parámetros).
 
 const LIMITES = {
   requestId: 120, requestReason: 80, contractVersion: 40, prompt: 20000, provider: 40, model: 120, quality: 40,
-  providerRequestId: 120, errorCode: 80, paramsBytes: 4096,
+  providerRequestId: 120, errorCode: 80, paramsBytes: 4096, analysisRequestId: 120, analysisBytes: 4096,
 };
 const PERMISOS_IA = ['allowed', 'missing', 'revoked', 'unavailable'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -518,6 +518,12 @@ function parametrosSimulacion(crudo: any) {
   return JSON.stringify(salida).length <= LIMITES.paramsBytes ? salida : {};
 }
 
+// Análisis previo de la foto (fase 3): solo un objeto plano y pequeño; si no cumple, no se guarda.
+function analisisParaFila(valor: any) {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return null;
+  try { return JSON.stringify(valor).length <= LIMITES.analysisBytes ? valor : null; } catch { return null; }
+}
+
 // Fila lista para insertar. `datos.outcome` es 'success' o 'error'; el estado inicial es 'generated' o 'failed'.
 function filaGeneracion(datos: any) {
   const d = datos || {};
@@ -526,7 +532,12 @@ function filaGeneracion(datos: any) {
   const atestado = typeof d.consentAttestedAt === 'string' && !Number.isNaN(Date.parse(d.consentAttestedAt))
     ? new Date(Date.parse(d.consentAttestedAt)).toISOString() : null;
   const prompt = typeof d.prompt === 'string' && d.prompt ? d.prompt.slice(0, LIMITES.prompt) : null;
+  // Las columnas de la fase 3 solo viajan cuando traen valor: así una generación normal no depende de que la migración 20261217100000 ya esté aplicada.
+  const analisis = analisisParaFila(d.analysis);
+  const idAnalisis = textoRecortado(d.analysisRequestId, LIMITES.analysisRequestId);
   return {
+    ...(analisis ? { analysis: analisis } : {}),
+    ...(idAnalisis ? { analysis_request_id: idAnalisis } : {}),
     tenant_id: d.tenantId,
     actor_id: esUuid(d.actorId) ? d.actorId : null,
     patient_id: esUuid(d.patientId) ? d.patientId : null,
@@ -554,7 +565,204 @@ function filaGeneracion(datos: any) {
   };
 }
 
-return { LIMITES, PERMISOS_IA, textoRecortado, esUuid, sha256Hex, parametrosSimulacion, filaGeneracion };
+return { LIMITES, PERMISOS_IA, textoRecortado, esUuid, sha256Hex, parametrosSimulacion, analisisParaFila, filaGeneracion };
+})();
+
+// ── _shared/case-analysis.mjs ──
+const { CASE_ANALYSIS_ACTION, CASE_ANALYSIS_CONTRACT, CASE_ANALYSIS_REASON, CASE_ANALYSIS_DEFAULT_MODEL, CASE_ANALYSIS_DEFAULT_DAILY_CAP, CASE_ANALYSIS_MAX_TOKENS, CASE_ANALYSIS_TIMEOUT_MS, CASE_ANALYSIS_BETA, CASE_ANALYSIS_MIME_TYPES, CASE_ANALYSIS_MAX_BASE64, CASE_ANALYSIS_CONSENT_VERSION, CASE_ANALYSIS_MAX_CONCURRENT, CASE_ANALYSIS_PER_MINUTE, CASE_ANALYSIS_CAPABILITIES_ACTION, STATES, PHOTO_USABLE, PHOTO_PROBLEMS, VIEWS, APPLIANCE_TYPES, CROWDING_LEVELS, CASE_ANALYSIS_SCHEMA, CASE_ANALYSIS_SYSTEM, CASE_ANALYSIS_USER_TEXT, cuerpoAnalisis, modeloAnalisis, analisisHabilitado, imagenAnalisisValida, crearLimitadorConcurrencia, topeDiarioAnalisis, normalizarAnalisis, interpretarRespuestaAnalisis } = (() => {
+// SMYL · Simulador de sonrisa, fase 3: análisis previo de la foto («entender»).
+// Lógica pura, sin red ni base de datos: define el contrato con el modelo, arma la solicitud, valida y normaliza lo que contesta.
+// El modelo SOLO describe lo visible con incertidumbre; las decisiones (bloquear, avisar, qué agregar al prompt) viven en el cliente
+// (smyl-case-rules.js) con una tabla fija. Nada de texto libre del modelo llega al prompt de imagen ni a la pantalla.
+// Sin `x as y` en imports ni parámetros desestructurados: el empaquetador del panel de Supabase no los admite.
+
+const CASE_ANALYSIS_ACTION = 'analyze_smile_case_v1';
+const CASE_ANALYSIS_CONTRACT = 'analyze_smile_case_v1';
+const CASE_ANALYSIS_REASON = 'analisis_previo';
+const CASE_ANALYSIS_DEFAULT_MODEL = 'claude-opus-5-5';
+const CASE_ANALYSIS_DEFAULT_DAILY_CAP = 300;
+const CASE_ANALYSIS_MAX_TOKENS = 2000;
+const CASE_ANALYSIS_TIMEOUT_MS = 60000;
+const CASE_ANALYSIS_BETA = 'server-side-fallback-2026-07-01';
+const CASE_ANALYSIS_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+// Anthropic admite hasta 5 MB por imagen; en base64 son ~6.99 M de caracteres. El recorte dental ya viene reducido: más que esto no es un recorte.
+const CASE_ANALYSIS_MAX_BASE64 = 6900000;
+const CASE_ANALYSIS_CONSENT_VERSION = 'sim-consent-v2';
+const CASE_ANALYSIS_MAX_CONCURRENT = 3;
+const CASE_ANALYSIS_PER_MINUTE = 10;
+const CASE_ANALYSIS_CAPABILITIES_ACTION = 'smile_case_capabilities';
+
+const STATES = ['detected', 'not_observed', 'uncertain'];
+const PHOTO_USABLE = ['yes', 'no', 'uncertain'];
+const PHOTO_PROBLEMS = ['none', 'no_teeth_visible', 'blurry', 'too_dark', 'too_far', 'profile_view', 'not_dental', 'lips_cover_teeth', 'other'];
+const VIEWS = ['frontal_smile', 'intraoral_retracted', 'lateral', 'other'];
+const APPLIANCE_TYPES = ['none', 'brackets_metal', 'brackets_ceramic', 'aligners', 'retainer', 'lingual', 'unknown'];
+const CROWDING_LEVELS = ['none', 'mild', 'marked', 'unknown'];
+const ELEMENTOS = ['spaces_or_possible_missing', 'single_dark_tooth', 'possible_restorations', 'gum_appearance_concern', 'possible_child_dentition'];
+
+const CONFIANZA = { type: 'number', description: 'Confidence from 0 to 1 that this reading is correct for this photograph.' };
+const objeto = (propiedades) => ({ type: 'object', additionalProperties: false, required: Object.keys(propiedades), properties: propiedades });
+const elemento = (extra) => objeto({ state: { type: 'string', enum: STATES }, ...(extra || {}), confidence: CONFIANZA });
+
+// Esquema de salida estructurada. Sin minimum/maximum (no los admite la salida estructurada): los límites se aplican en normalizarAnalisis.
+const CASE_ANALYSIS_SCHEMA = objeto({
+  photo: objeto({
+    usable: { type: 'string', enum: PHOTO_USABLE },
+    problem: { type: 'string', enum: PHOTO_PROBLEMS },
+    confidence: CONFIANZA,
+  }),
+  view: { type: 'string', enum: VIEWS },
+  upper_front_teeth_visible: objeto({
+    count: { type: 'integer', description: 'Number of upper front teeth clearly visible, from 0 to 6.' },
+    confidence: CONFIANZA,
+  }),
+  orthodontic_appliance: elemento({ type: { type: 'string', enum: APPLIANCE_TYPES } }),
+  spaces_or_possible_missing: elemento(),
+  single_dark_tooth: elemento(),
+  possible_restorations: elemento(),
+  gum_appearance_concern: elemento(),
+  possible_child_dentition: elemento(),
+  crowding: elemento({ level: { type: 'string', enum: CROWDING_LEVELS } }),
+});
+
+const CASE_ANALYSIS_SYSTEM = [
+  'You describe ONLY what is visible in this single photograph so that an aesthetic illustration of a smile can be adapted to it.',
+  'You do not diagnose, you do not name diseases, you do not recommend treatment and you do not estimate age.',
+  'Use "uncertain" whenever the photograph does not allow a clear statement. Report a confidence from 0 to 1 for every element.',
+  'A visible space between teeth does not confirm a missing tooth. A dark tooth does not confirm any treatment. The visible dentition does not confirm the age of the person.',
+  'If the image is not a dental or smile photograph, or the teeth cannot be seen well enough, say so in the photo field.',
+  'Answer only with the requested JSON.',
+].join(' ');
+
+const CASE_ANALYSIS_USER_TEXT = 'Describe only what is visible in this photograph, using the required JSON format.';
+
+// Solicitud a Anthropic. NO lleva tool_choice forzado (Opus 5.5 lo rechaza con 400), ni thinking, ni temperature.
+function cuerpoAnalisis(modelo: any, mimeType: any, imageBase64: any) {
+  return {
+    model: modelo,
+    max_tokens: CASE_ANALYSIS_MAX_TOKENS,
+    system: CASE_ANALYSIS_SYSTEM,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: mimeType, data: imageBase64 } },
+        { type: 'text', text: CASE_ANALYSIS_USER_TEXT },
+      ],
+    }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: CASE_ANALYSIS_SCHEMA } },
+    fallbacks: 'default',
+  };
+}
+
+function modeloAnalisis(env: any) {
+  const v = env && typeof env.get === 'function' ? env.get('SMYL_CASE_ANALYSIS_MODEL') : null;
+  return typeof v === 'string' && /^[A-Za-z0-9._-]{3,80}$/.test(v.trim()) ? v.trim() : CASE_ANALYSIS_DEFAULT_MODEL;
+}
+
+// Bandera de apagado: solo el texto "false" lo desactiva. Por defecto activo.
+function analisisHabilitado(env: any) {
+  const v = env && typeof env.get === 'function' ? env.get('SMYL_CASE_ANALYSIS_ENABLED') : null;
+  return !(typeof v === 'string' && v.trim().toLowerCase() === 'false');
+}
+
+// Valida la imagen que llega para el análisis. Devuelve { ok, base64, mimeType } o { ok:false }.
+function imagenAnalisisValida(imageBase64: any, mimeType: any) {
+  const mime = typeof mimeType === 'string' ? mimeType : 'image/jpeg';
+  const base64 = typeof imageBase64 === 'string' ? imageBase64.replace(/^data:[^;]+;base64,/, '') : '';
+  if (!base64 || base64.length > CASE_ANALYSIS_MAX_BASE64 || !CASE_ANALYSIS_MIME_TYPES.includes(mime)) return { ok: false };
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64.slice(0, 4096))) return { ok: false };
+  return { ok: true, base64: base64, mimeType: mime };
+}
+
+// Limitador de llamadas en curso por clave (p. ej. por persona). En memoria del isolate: frena ráfagas simultáneas, no sustituye al tope diario.
+function crearLimitadorConcurrencia(max: any) {
+  const enCurso = new Map();
+  return {
+    tomar: function (clave: any) {
+      const n = enCurso.get(clave) || 0;
+      if (n >= max) return false;
+      enCurso.set(clave, n + 1);
+      return true;
+    },
+    soltar: function (clave: any) {
+      const n = (enCurso.get(clave) || 0) - 1;
+      if (n > 0) enCurso.set(clave, n); else enCurso.delete(clave);
+    },
+    enCurso: function (clave: any) { return enCurso.get(clave) || 0; },
+  };
+}
+
+// Tope diario por clínica. Valor inválido o negativo → el predeterminado.
+function topeDiarioAnalisis(env: any) {
+  const crudo = env && typeof env.get === 'function' ? env.get('SMYL_CASE_ANALYSIS_DAILY_CAP') : null;
+  if (crudo === null || crudo === undefined || String(crudo).trim() === '') return CASE_ANALYSIS_DEFAULT_DAILY_CAP;
+  const n = Number(crudo);
+  return Number.isInteger(n) && n >= 0 && n <= 1000000 ? n : CASE_ANALYSIS_DEFAULT_DAILY_CAP;
+}
+
+const enumOr = (valor, lista, otro) => (typeof valor === 'string' && lista.includes(valor) ? valor : otro);
+const esObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+function confianza(valor: any) {
+  const n = Number(valor);
+  if (typeof valor === 'boolean' || valor === null || valor === '' || !Number.isFinite(n)) return 0;
+  return Math.round(Math.min(1, Math.max(0, n)) * 100) / 100;
+}
+
+function elementoNormalizado(crudo: any) {
+  const c = esObjeto(crudo) ? crudo : {};
+  return { state: enumOr(c.state, STATES, 'uncertain'), confidence: confianza(c.confidence) };
+}
+
+// Devuelve el análisis limpio (solo claves y valores del contrato) o null si no tiene la forma esperada.
+// Un valor fuera de lista no se rechaza: se lleva al lado prudente («uncertain», «other», «unknown») para que nunca invente un hallazgo.
+function normalizarAnalisis(crudo: any) {
+  if (!esObjeto(crudo)) return null;
+  const necesarios = ['photo', 'view', 'upper_front_teeth_visible', 'orthodontic_appliance', 'crowding', ...ELEMENTOS];
+  if (necesarios.some((k) => !(k in crudo))) return null;
+  if (!esObjeto(crudo.photo) || !esObjeto(crudo.upper_front_teeth_visible) || !esObjeto(crudo.orthodontic_appliance) || !esObjeto(crudo.crowding)) return null;
+  if (ELEMENTOS.some((k) => !esObjeto(crudo[k]))) return null;
+
+  const cuenta = Number(crudo.upper_front_teeth_visible.count);
+  const aparatoBase = elementoNormalizado(crudo.orthodontic_appliance);
+  let tipo = enumOr(crudo.orthodontic_appliance.type, APPLIANCE_TYPES, 'unknown');
+  if (aparatoBase.state === 'not_observed') tipo = 'none';
+  else if (aparatoBase.state === 'detected' && tipo === 'none') tipo = 'unknown';
+
+  const salida = {
+    photo: {
+      usable: enumOr(crudo.photo.usable, PHOTO_USABLE, 'uncertain'),
+      problem: enumOr(crudo.photo.problem, PHOTO_PROBLEMS, 'other'),
+      confidence: confianza(crudo.photo.confidence),
+    },
+    view: enumOr(crudo.view, VIEWS, 'other'),
+    upper_front_teeth_visible: {
+      count: Number.isFinite(cuenta) && typeof crudo.upper_front_teeth_visible.count === 'number' ? Math.min(6, Math.max(0, Math.round(cuenta))) : 0,
+      confidence: Number.isFinite(cuenta) && typeof crudo.upper_front_teeth_visible.count === 'number' ? confianza(crudo.upper_front_teeth_visible.confidence) : 0,
+    },
+    orthodontic_appliance: { state: aparatoBase.state, type: tipo, confidence: aparatoBase.confidence },
+    crowding: { ...elementoNormalizado(crudo.crowding), level: enumOr(crudo.crowding.level, CROWDING_LEVELS, 'unknown') },
+  };
+  for (const k of ELEMENTOS) salida[k] = elementoNormalizado(crudo[k]);
+  return salida;
+}
+
+// Interpreta la respuesta de Anthropic. Devuelve { analyzed, reason?, analysis? }.
+// reason: 'refusal' (el modelo no quiso), 'invalid' (incompleta o fuera de contrato), 'error' (sin respuesta).
+function interpretarRespuestaAnalisis(cData: any) {
+  if (!esObjeto(cData)) return { analyzed: false, reason: 'error' };
+  if (cData.stop_reason === 'refusal') return { analyzed: false, reason: 'refusal' };
+  if (cData.stop_reason === 'max_tokens') return { analyzed: false, reason: 'invalid' };
+  if (cData.stop_reason !== 'end_turn' && cData.stop_reason !== 'stop_sequence') return { analyzed: false, reason: 'invalid' };
+  const bloques = Array.isArray(cData.content) ? cData.content : [];
+  const texto = bloques.find((b) => esObjeto(b) && b.type === 'text' && typeof b.text === 'string');
+  if (!texto) return { analyzed: false, reason: 'invalid' };
+  let crudo;
+  try { crudo = JSON.parse(texto.text); } catch { return { analyzed: false, reason: 'invalid' }; }
+  const analysis = normalizarAnalisis(crudo);
+  return analysis ? { analyzed: true, analysis } : { analyzed: false, reason: 'invalid' };
+}
+
+return { CASE_ANALYSIS_ACTION, CASE_ANALYSIS_CONTRACT, CASE_ANALYSIS_REASON, CASE_ANALYSIS_DEFAULT_MODEL, CASE_ANALYSIS_DEFAULT_DAILY_CAP, CASE_ANALYSIS_MAX_TOKENS, CASE_ANALYSIS_TIMEOUT_MS, CASE_ANALYSIS_BETA, CASE_ANALYSIS_MIME_TYPES, CASE_ANALYSIS_MAX_BASE64, CASE_ANALYSIS_CONSENT_VERSION, CASE_ANALYSIS_MAX_CONCURRENT, CASE_ANALYSIS_PER_MINUTE, CASE_ANALYSIS_CAPABILITIES_ACTION, STATES, PHOTO_USABLE, PHOTO_PROBLEMS, VIEWS, APPLIANCE_TYPES, CROWDING_LEVELS, CASE_ANALYSIS_SCHEMA, CASE_ANALYSIS_SYSTEM, CASE_ANALYSIS_USER_TEXT, cuerpoAnalisis, modeloAnalisis, analisisHabilitado, imagenAnalisisValida, crearLimitadorConcurrencia, topeDiarioAnalisis, normalizarAnalisis, interpretarRespuestaAnalisis };
 })();
 
 // ── _shared/ai-quota.ts ──
@@ -760,6 +968,9 @@ return { RADIOGRAPH_ACTION, RADIOGRAPH_MAP_ACTION, RADIOGRAPH_MODEL, RADIOGRAPH_
 })();
 
 // ── claude/index.ts ──
+// Llamadas de análisis previo en curso por persona (memoria del isolate; se libera en finally).
+const limitadorAnalisis = crearLimitadorConcurrencia(CASE_ANALYSIS_MAX_CONCURRENT);
+
 const usageAdmin = createClient(
   Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "",
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "",
@@ -1291,12 +1502,32 @@ Deno.serve(async (req: Request) => {
       status: 400, headers: { ...CORS, "Content-Type": "application/json" },
     });
   }
-  const requestId = typeof body?.requestId === "string" && body.requestId.trim()
+  // El análisis previo IGNORA el requestId del cliente: el servidor genera el suyo (si no, repetir el mismo id haría que la bitácora
+  // descartara la fila y el tope diario nunca contara). El cliente toma el id de la respuesta.
+  const requestId = body?.action !== CASE_ANALYSIS_ACTION && typeof body?.requestId === "string" && body.requestId.trim()
     ? body.requestId.trim().slice(0, 120)
     : crypto.randomUUID();
+  // Sonda de capacidades: el cliente nuevo pregunta, sin enviar ninguna imagen, si este servidor ya conoce el análisis previo.
+  // Un servidor viejo no conoce la acción y el cliente, al no recibir la respuesta esperada, omite el análisis.
+  if (body?.action === CASE_ANALYSIS_CAPABILITIES_ACTION) {
+    if (!user || tenantHeaderProspecto || !tenantEfectivo) {
+      return new Response(JSON.stringify({ error: "Inicia sesión para continuar.", code: "session_required" }), {
+        status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ caseAnalysis: true, enabled: analisisHabilitado(Deno.env) }), {
+      status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+    });
+  }
   const requestReason = typeof body?.requestReason === "string"
     ? body.requestReason.slice(0, 80)
     : (body?.action || "analysis");
+  // Análisis previo de la foto del simulador (fase 3): solo con sesión. El modo prospecto (sin sesión) no lo usa.
+  if (body?.action === CASE_ANALYSIS_ACTION && (!user || tenantHeaderProspecto || !tenantEfectivo)) {
+    return new Response(JSON.stringify({ error: "Inicia sesión para analizar la foto.", code: "session_required" }), {
+      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
   // Simulaciones y análisis de fotos sin expediente (camila_casos no está ligado a un paciente): el consentimiento
   // expreso de IA se captura en pantalla y viaja como body.aiConsent (fecha ISO). Las acciones clínicas ligadas a un
   // paciente revisan su permiso con permisoIA. Con SMYL_REQUIRE_SIM_AI_CONSENT=true se rechaza lo que llegue sin él
@@ -1340,20 +1571,24 @@ Deno.serve(async (req: Request) => {
   // El modo prospecto (sin sesión) no pasa por aquí.
   let simulationConsentId: string | null = null;
   let firmaAgotada = false;
+  let firmaTextVersion: string | null = null;
   const USOS_MAXIMOS_POR_FIRMA = 30;
-  if (body?.action === "generate_image" && user && tenantEfectivo) {
+  // La misma verificación aplica al análisis previo (action analyze_smile_case_v1): la foto sale hacia el proveedor igual que en la generación.
+  if ((body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION) && user && tenantEfectivo) {
     const consentimientoDeclarado = body?.simulationConsentId;
     if (typeof consentimientoDeclarado === "string" && esUuid(consentimientoDeclarado)) {
       try {
         const { data: firma } = await usageAdmin.from("smyl_simulation_consents")
-          .select("id, patient_id, created_at, created_by")
+          .select("id, patient_id, created_at, created_by, text_version")
           .eq("id", consentimientoDeclarado).eq("tenant_id", tenantEfectivo).maybeSingle();
         const vigente = !!firma && firma.created_by === user.id && Date.now() - Date.parse(firma.created_at) < 24 * 60 * 60 * 1000 &&
           (!pacienteDelExpediente || !firma.patient_id || firma.patient_id === pacienteDelExpediente);
         let usos = 0;
         if (vigente) {
+          // Los análisis previos también llevan consent_id; los 30 usos de la firma cuentan solo generaciones.
           const { count } = await usageAdmin.from("smyl_simulation_generations")
-            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo).eq("consent_id", consentimientoDeclarado);
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo).eq("consent_id", consentimientoDeclarado)
+            .or(`contract_version.is.null,contract_version.neq.${CASE_ANALYSIS_CONTRACT}`);
           usos = count || 0;
         }
         if (vigente && usos >= USOS_MAXIMOS_POR_FIRMA) {
@@ -1361,7 +1596,7 @@ Deno.serve(async (req: Request) => {
           console.warn(JSON.stringify({ event: "simulation_consent_exhausted", requestId, uses: usos }));
           // Con la bandera apagada solo se registra; con ella, la firma ya no vale.
           if (Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") !== "true") simulationConsentId = consentimientoDeclarado;
-        } else if (vigente) simulationConsentId = consentimientoDeclarado;
+        } else if (vigente) { simulationConsentId = consentimientoDeclarado; firmaTextVersion = typeof firma?.text_version === "string" ? firma.text_version : null; }
         else console.warn(JSON.stringify({ event: "simulation_consent_rejected", requestId, found: !!firma }));
       } catch (e: any) {
         console.warn("No se pudo verificar la firma del simulador:", e?.message || e);
@@ -1676,8 +1911,28 @@ Deno.serve(async (req: Request) => {
   // la respuesta: corre aparte (waitUntil) y, si falla, solo avisa en el log. Un reintento con el mismo requestId no duplica la fila.
   // Solo con sesión: el modo prospecto no tiene actor ni se registra.
   const paramsSimulacion = parametrosSimulacion(body?.simulationParams);
+  // Fase 3: la generación puede citar el análisis previo que declaró el cliente (misma clínica; no se comprueba que sea de esta misma foto). Si no existe o no se puede verificar, queda en null y se registra.
+  let caseAnalysisRequestIdValido: string | null = null;
+  if (body?.action === "generate_image" && user && tenantEfectivo && !tenantHeaderProspecto &&
+      typeof body?.caseAnalysisRequestId === "string" && body.caseAnalysisRequestId.trim()) {
+    const idAnalisis = body.caseAnalysisRequestId.trim();
+    if (idAnalisis.length > 120) {
+      console.warn(JSON.stringify({ event: "case_analysis_link_rejected", requestId, reason: "too_long" }));
+    } else {
+      try {
+        const { data: filaAnalisis, error: errorAnalisis } = await usageAdmin.from("smyl_simulation_generations")
+          .select("request_id").eq("tenant_id", tenantEfectivo).eq("request_id", idAnalisis)
+          .eq("contract_version", CASE_ANALYSIS_CONTRACT).maybeSingle();
+        if (errorAnalisis) console.warn(JSON.stringify({ event: "case_analysis_link_unverified", requestId, message: errorAnalisis.message }));
+        else if (filaAnalisis) caseAnalysisRequestIdValido = idAnalisis;
+        else console.warn(JSON.stringify({ event: "case_analysis_link_not_found", requestId }));
+      } catch (e: any) {
+        console.warn(JSON.stringify({ event: "case_analysis_link_unverified", requestId, message: e?.message || String(e) }));
+      }
+    }
+  }
   const registrarGeneracion = (datos: Record<string, unknown>): void => {
-    if (body?.action !== "generate_image" || !user || !tenantEfectivo || tenantHeaderProspecto) return;
+    if ((body?.action !== "generate_image" && body?.action !== CASE_ANALYSIS_ACTION) || !user || !tenantEfectivo || tenantHeaderProspecto) return;
     const tarea = (async () => {
       try {
         const textoPrompt = typeof datos.prompt === "string" ? datos.prompt : "";
@@ -1691,6 +1946,7 @@ Deno.serve(async (req: Request) => {
           requestId,
           requestReason,
           contractVersion: simulationContract,
+          analysisRequestId: caseAnalysisRequestIdValido,
           params: paramsSimulacion,
           promptSha256: textoPrompt ? await sha256Hex(textoPrompt) : null,
           ...datos,
@@ -1710,6 +1966,106 @@ Deno.serve(async (req: Request) => {
   try {
     console.log("Llamada de:", user?.id, "-- tenant:", tenantEfectivo, "-- descuenta:", esGeneracionImagen, "-- request:", requestId);
     console.log("Body keys:", Object.keys(body).join(", "));
+
+    // ── ANÁLISIS PREVIO DE LA FOTO (fase 3) ─────────────────────────────────
+    // Describe lo visible con incertidumbre; las decisiones las toma una tabla fija en el cliente. NO consume el cupo de imágenes
+    // (usa checkLimitSinConsumir, arriba) y NUNCA bloquea la simulación por una falla propia: todo error vuelve 200 con analyzed:false.
+    if (body.action === CASE_ANALYSIS_ACTION) {
+      const respuestaAnalisis = (cuerpo: Record<string, unknown>) => new Response(JSON.stringify({ requestId, ...cuerpo }), {
+        status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+      });
+      // Bandera de apagado: sin llamar al proveedor.
+      if (!analisisHabilitado(Deno.env)) return respuestaAnalisis({ analyzed: false, reason: "disabled" });
+      // Una firma de pantalla solo ampara el análisis si su texto nombra a Anthropic (sim-consent-v2). Con paciente ligado vale su autorización registrada.
+      if (!pacienteDelExpediente && simulationConsentId && firmaTextVersion !== CASE_ANALYSIS_CONSENT_VERSION) {
+        console.warn(JSON.stringify({ event: "case_analysis_consent_version", requestId, textVersion: firmaTextVersion }));
+        return respuestaAnalisis({ analyzed: false, reason: "consent_version" });
+      }
+      const modeloCaso = modeloAnalisis(Deno.env);
+      const imagenValida = imagenAnalisisValida(body.imageBase64, body.mimeType);
+      if (!imagenValida.ok) {
+        return new Response(JSON.stringify({ error: "La imagen para el análisis no es válida.", code: "case_analysis_invalid_image" }), {
+          status: 400, headers: { ...CORS, "Content-Type": "application/json" },
+        });
+      }
+      const imagenCaso = imagenValida.base64 as string;
+      const mimeCaso = imagenValida.mimeType as string;
+      const inicioCaso = performance.now();
+      const bytesCaso = Math.floor(imagenCaso.length * 3 / 4);
+      const bitacoraCaso = (datos: Record<string, unknown>) => registrarGeneracion({
+        requestReason: CASE_ANALYSIS_REASON, contractVersion: CASE_ANALYSIS_CONTRACT, provider: "anthropic", model: modeloCaso,
+        elapsedMs: Math.round(performance.now() - inicioCaso), inputBytes: bytesCaso, ...datos,
+      });
+      // Contra ráfagas simultáneas (la bitácora se escribe aparte y el conteo diario llega con retraso): máximo 3 análisis en curso por persona.
+      const claveActor = String(user!.id);
+      if (!limitadorAnalisis.tomar(claveActor)) {
+        console.warn(JSON.stringify({ event: "case_analysis_busy", requestId, reason: "concurrent" }));
+        return respuestaAnalisis({ analyzed: false, reason: "busy" });
+      }
+      try {
+        // Tope por minuto de la persona y tope diario por clínica (no es el cupo de imágenes). Si no se pueden verificar, no se bloquea:
+        // es un análisis barato; solo se registra.
+        try {
+          const { count: ultimoMinuto, error: errorMinuto } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id)
+            .eq("contract_version", CASE_ANALYSIS_CONTRACT).gte("created_at", new Date(Date.now() - 60000).toISOString());
+          if (errorMinuto) console.warn(JSON.stringify({ event: "case_analysis_minute_unverified", requestId, message: errorMinuto.message }));
+          else if ((ultimoMinuto || 0) >= CASE_ANALYSIS_PER_MINUTE) {
+            console.warn(JSON.stringify({ event: "case_analysis_busy", requestId, reason: "per_minute" }));
+            return respuestaAnalisis({ analyzed: false, reason: "busy" });
+          }
+          const tope = topeDiarioAnalisis(Deno.env);
+          const { count: usadosHoy, error: errorTope } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string)
+            .eq("contract_version", CASE_ANALYSIS_CONTRACT).gte("created_at", inicioDiaUTC(new Date()));
+          if (errorTope) console.warn(JSON.stringify({ event: "case_analysis_cap_unverified", requestId, message: errorTope.message }));
+          else if ((usadosHoy || 0) >= tope) {
+            console.warn(JSON.stringify({ event: "case_analysis_cap_reached", requestId, cap: tope }));
+            return respuestaAnalisis({ analyzed: false, reason: "error", code: "analysis_daily_cap" });
+          }
+        } catch (e: any) {
+          console.warn(JSON.stringify({ event: "case_analysis_cap_unverified", requestId, message: e?.message || String(e) }));
+        }
+        const claveCaso = Deno.env.get("ANTHROPIC_API_KEY");
+        if (!claveCaso) {
+          console.warn(JSON.stringify({ event: "case_analysis_unavailable", requestId, reason: "missing_key" }));
+          return respuestaAnalisis({ analyzed: false, reason: "error" });
+        }
+        try {
+          const respCaso = await fetchConTimeout("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": claveCaso,
+              "anthropic-version": "2023-06-01",
+              "anthropic-beta": CASE_ANALYSIS_BETA,
+            },
+            body: JSON.stringify(cuerpoAnalisis(modeloCaso, mimeCaso, imagenCaso)),
+          }, CASE_ANALYSIS_TIMEOUT_MS);
+          const datosCaso = await respCaso.json().catch(() => null);
+          if (!respCaso.ok) {
+            console.error("Análisis previo — error del proveedor:", respCaso.status, JSON.stringify(datosCaso?.error || {}).slice(0, 300));
+            bitacoraCaso({ outcome: "error", errorCode: `provider_${respCaso.status}`, usage: datosCaso?.usage });
+            return respuestaAnalisis({ analyzed: false, reason: "error" });
+          }
+          const resultadoCaso = interpretarRespuestaAnalisis(datosCaso);
+          const modeloUsado = typeof datosCaso?.model === "string" && datosCaso.model ? datosCaso.model : modeloCaso;
+          if (!resultadoCaso.analyzed) {
+            bitacoraCaso({ outcome: "error", errorCode: resultadoCaso.reason, usage: datosCaso?.usage, model: modeloUsado });
+            return respuestaAnalisis({ analyzed: false, reason: resultadoCaso.reason });
+          }
+          bitacoraCaso({ outcome: "success", usage: datosCaso?.usage, model: modeloUsado, analysis: resultadoCaso.analysis });
+          return respuestaAnalisis({ model: modeloUsado, analysis: resultadoCaso.analysis, analyzed: true });
+        } catch (e: any) {
+          const esTimeoutCaso = e?.name === "AbortError";
+          console.warn("Análisis previo — falló:", e?.message || e);
+          bitacoraCaso({ outcome: "error", errorCode: esTimeoutCaso ? "timeout" : "exception" });
+          return respuestaAnalisis({ analyzed: false, reason: "error" });
+        }
+      } finally {
+        limitadorAnalisis.soltar(claveActor);
+      }
+    }
 
     if (body.action === CLINICAL_PHOTO_ANALYSIS_ACTION) {
       const { data: reservation, error: reservationError } = await usageAdmin.rpc("smyl_reserve_clinical_photo_analysis", {

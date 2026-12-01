@@ -4,7 +4,7 @@
 
 export const LIMITES = {
   requestId: 120, requestReason: 80, contractVersion: 40, prompt: 20000, provider: 40, model: 120, quality: 40,
-  providerRequestId: 120, errorCode: 80, paramsBytes: 4096,
+  providerRequestId: 120, errorCode: 80, paramsBytes: 4096, analysisRequestId: 120, analysisBytes: 4096,
 };
 export const PERMISOS_IA = ['allowed', 'missing', 'revoked', 'unavailable'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +50,12 @@ export function parametrosSimulacion(crudo) {
   return JSON.stringify(salida).length <= LIMITES.paramsBytes ? salida : {};
 }
 
+// Análisis previo de la foto (fase 3): solo un objeto plano y pequeño; si no cumple, no se guarda.
+export function analisisParaFila(valor) {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return null;
+  try { return JSON.stringify(valor).length <= LIMITES.analysisBytes ? valor : null; } catch { return null; }
+}
+
 // Fila lista para insertar. `datos.outcome` es 'success' o 'error'; el estado inicial es 'generated' o 'failed'.
 export function filaGeneracion(datos) {
   const d = datos || {};
@@ -58,7 +64,12 @@ export function filaGeneracion(datos) {
   const atestado = typeof d.consentAttestedAt === 'string' && !Number.isNaN(Date.parse(d.consentAttestedAt))
     ? new Date(Date.parse(d.consentAttestedAt)).toISOString() : null;
   const prompt = typeof d.prompt === 'string' && d.prompt ? d.prompt.slice(0, LIMITES.prompt) : null;
+  // Las columnas de la fase 3 solo viajan cuando traen valor: así una generación normal no depende de que la migración 20261217100000 ya esté aplicada.
+  const analisis = analisisParaFila(d.analysis);
+  const idAnalisis = textoRecortado(d.analysisRequestId, LIMITES.analysisRequestId);
   return {
+    ...(analisis ? { analysis: analisis } : {}),
+    ...(idAnalisis ? { analysis_request_id: idAnalisis } : {}),
     tenant_id: d.tenantId,
     actor_id: esUuid(d.actorId) ? d.actorId : null,
     patient_id: esUuid(d.patientId) ? d.patientId : null,
