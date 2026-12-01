@@ -3813,6 +3813,13 @@
       }
       primaryButton.type = 'button'; primaryButton.dataset.threadPrimaryAction = primary.id; primaryButton.onclick = primary.run; host.append(primaryButton);
     }
+    if (conversation.needs_human && canOperate(conversation, 'messages.manage')) {
+      var resolveButton = node('button', 'smyl-inbox-care-action is-resolve', 'Resolver');
+      resolveButton.type = 'button'; resolveButton.dataset.threadResolve = '1';
+      resolveButton.title = 'Quitar la marca «Por atender»';
+      resolveButton.onclick = function () { resolveAttention(conversation, false); };
+      host.append(resolveButton);
+    }
   }
 
   function closeComposerTools(restoreFocus) {
@@ -5032,6 +5039,16 @@
     if (failed) window.alert((ids.length - failed) + ' conversaciones actualizadas; ' + failed + ' no pudieron modificarse por permisos o estado.');
   }
 
+  // Quita la marca «Por atender». Con silent=true (tras responder) un fallo no interrumpe a la persona.
+  async function resolveAttention(conversation, silent) {
+    if (!conversation || !conversation.needs_human || !canOperate(conversation, 'messages.manage')) return;
+    try {
+      var data = await request('POST', {}, { action: 'resolve', conversation_id: conversation.id }, uuid());
+      applyConversationResult(conversation, data);
+      render();
+    } catch (error) { if (!silent) window.alert(error.message || 'No se pudo actualizar la conversación.'); }
+  }
+
   async function mutateConversation(action) {
     var conversation = selectedConversation();
     if (!conversation) return;
@@ -5210,6 +5227,7 @@
         conversation.last_message = content; conversation.last_message_at = sentAt;
       }
     }
+    if (conversation && conversation.needs_human) resolveAttention(conversation, true);
     if (state.selectedId !== conversationId) { renderList(); return; }
     var follow = !window.matchMedia('(max-width: 760px)').matches || atThreadBottom();
     render();

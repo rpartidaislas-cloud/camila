@@ -538,7 +538,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 }
 /* Cabecera del hilo: acciones en la misma fila; en anchos angostos pasan al menú ••• */
 .smyl-inbox-thread-head{container-type:inline-size;container-name:smyl-thread-head}.smyl-inbox-thread-menu-care{display:none}.smyl-inbox-thread-menu-care .is-primary{color:#394ab9;font-weight:700}
-@container smyl-thread-head (max-width:900px){.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary){display:none}.smyl-inbox-thread-menu-care{display:block;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e6ebf2}.smyl-inbox-thread-menu-care .is-primary{display:none}}
+@container smyl-thread-head (max-width:900px){.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary):not(.is-resolve){display:none}.smyl-inbox-thread-menu-care{display:block;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e6ebf2}.smyl-inbox-thread-menu-care .is-primary{display:none}}
 @container smyl-thread-head (max-width:600px){.smyl-inbox-carebar{display:none}.smyl-inbox-thread-menu-care .is-primary{display:block}}
 /* Con un hilo abierto en móvil, la barra inferior no debe tapar el cuadro de respuesta (supera el display:grid!important de smyl-professional-v3.css) */
 @media(max-width:760px){body:has(.smyl-inbox-page.activa.show-thread) .pro-mobile-nav{display:none!important}}
@@ -638,7 +638,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 .smyl-inbox-switch i{position:absolute;top:2px;left:16px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25);transition:left .15s}
 .smyl-inbox-mode-button[data-state=resume] .smyl-inbox-switch{background:#CBD5E1}
 .smyl-inbox-mode-button[data-state=resume] .smyl-inbox-switch i{left:2px}
-.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary){display:none}
+.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary):not(.is-resolve){display:none}
 .smyl-inbox-thread-menu-care{display:block;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e6ebf2}
 .smyl-inbox-thread-menu-care .is-primary{display:none}
 @container smyl-thread-head (max-width:600px){.smyl-inbox-thread-menu-care .is-primary{display:block}.smyl-inbox-mode-button [data-thread-state]{display:none}.smyl-inbox-mode-button,.smyl-inbox-mode-button[data-state]{padding:0 9px}}
@@ -986,7 +986,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
   color: #FFFFFF;
 }
 
-.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary) { display: none; }
+.smyl-inbox-carebar .smyl-inbox-care-action:not(.is-primary):not(.is-resolve) { display: none; }
 
 .smyl-inbox-carebar .smyl-inbox-care-action.smyl-inbox-new-action-trigger {
   display: inline-flex;

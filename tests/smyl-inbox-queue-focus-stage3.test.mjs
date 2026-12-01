@@ -50,7 +50,7 @@ test('la etapa final publica recursos nuevos con paridad web y móvil', () => {
   assert.equal(mobileInbox, inbox);
   assert.equal(mobileCss, css);
   assert.equal(mobileApp, app);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(worker, /smyl-inbox\.js\?v=103/);
+  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assert.match(worker, /smyl-inbox\.js\?v=104/);
 });
