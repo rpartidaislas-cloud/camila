@@ -42,8 +42,8 @@ test('sólo lectura, sin almacenamiento local, conserva el formulario y está pu
   assert.doesNotMatch(src, /\.(insert|update|upsert|delete)\(/);
   assert.doesNotMatch(src, /innerHTML/, 'todo texto con textContent');
   assert.match(src, /legacy\.firstChild/, 'mueve (no recrea) las tarjetas existentes: conserva mc-* y guardarPerfil');
-  for (const file of ['app.html', 'mobile/www/app.html']) { const html = read(file); assert.match(html, /smyl-my-account\.css\?v=1/); assert.match(html, /smyl-my-account\.js\?v=1/); }
-  for (const file of ['sw.js', 'mobile/www/sw.js']) { const sw = read(file); assert.match(sw, /smyl-my-account\.css\?v=1/); assert.match(sw, /smyl-my-account\.js\?v=1/); }
+  for (const file of ['app.html', 'mobile/www/app.html']) { const html = read(file); assert.match(html, /smyl-my-account\.css\?v=1/); assert.match(html, /smyl-my-account\.js\?v=2/); }
+  for (const file of ['sw.js', 'mobile/www/sw.js']) { const sw = read(file); assert.match(sw, /smyl-my-account\.css\?v=1/); assert.match(sw, /smyl-my-account\.js\?v=2/); }
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-my-account\.js/);
   assert.equal(read('smyl-my-account.js'), read('mobile/www/smyl-my-account.js'));
   const css = read('smyl-my-account.css');
