@@ -246,3 +246,4 @@
 .connections-overview-pane .connections-card-main .connections-actions{margin-top:6px}
 .connections-unlink-link{padding-inline:0!important}
 @media(min-width:521px){.connections-unlink-link{padding-inline:8px!important}}
+.connections-unlink-ack[hidden]{display:none}

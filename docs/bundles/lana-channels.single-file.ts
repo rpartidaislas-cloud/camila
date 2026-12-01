@@ -490,7 +490,8 @@ Deno.serve(async (req: Request) => {
     const selected = channel(body.channel);
     if (!selected) return json(400, { error: "Canal no soportado." });
     if (body.action === "disconnect") {
-      if (selected === "whatsapp") return json(409, { error: "La desconexión de WhatsApp todavía requiere soporte." });
+      // WhatsApp apaga mensajes, recordatorios y respuestas del número: exige una confirmación explícita además del permiso de dueño.
+      if (selected === "whatsapp" && body.confirm_whatsapp !== true) return json(400, { error: "Confirma que quieres desconectar WhatsApp." });
       const remote = await lanaRequest(auth.tenantId, `/channels/${selected}`, { method: "DELETE" });
       if (!remote.response.ok) return json(remote.response.status, { error: String(remote.body.error || "No se pudo desconectar el canal.") });
       return json(200, { ...remote.body, can_manage: true });
