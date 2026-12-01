@@ -52,7 +52,7 @@ test('antes de la migración v2 solo se acepta v1; con ella se acepta v2 con su 
   await assert.rejects(() => call(db, 'sim-consent-v2', HASH_V2), /no corresponde a una versión válida/);
   assert.ok((await call(db, 'sim-consent-v1', HASH_V1)).rows[0].id);
   await db.exec('reset role');
-  const migration = read('supabase/migrations/20261217110000_smyl_simulation_consent_v2.sql');
+  const migration = read('supabase/migrations/20261217112000_smyl_simulation_consent_v2.sql');
   await db.exec(migration);
   await db.exec(migration); // idempotente
   await as(db, WRITER);
@@ -69,7 +69,7 @@ test('antes de la migración v2 solo se acepta v1; con ella se acepta v2 con su 
 }));
 
 test('la función conserva firma, permisos y grants', { skip }, () => withDb(async (db) => {
-  await db.exec(read('supabase/migrations/20261217110000_smyl_simulation_consent_v2.sql'));
+  await db.exec(read('supabase/migrations/20261217112000_smyl_simulation_consent_v2.sql'));
   const r = (await db.query(`select pg_get_function_identity_arguments(p.oid) as args, p.prosecdef as definer, has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as auth, p.proconfig as cfg
     from pg_proc p where p.proname = 'smyl_record_simulation_consent' and p.pronamespace = 'public'::regnamespace`)).rows;
   assert.equal(r.length, 1);
@@ -78,7 +78,7 @@ test('la función conserva firma, permisos y grants', { skip }, () => withDb(asy
   assert.match(String(r[0].cfg), /search_path/);
   // El cuerpo de la migración nueva es el de la vigente salvo la fila nueva de huellas.
   const viejo = read('supabase/migrations/20261216100000_smyl_simulation_history.sql');
-  const nuevo = read('supabase/migrations/20261217110000_smyl_simulation_consent_v2.sql');
+  const nuevo = read('supabase/migrations/20261217112000_smyl_simulation_consent_v2.sql');
   const cuerpo = (t) => t.slice(t.indexOf('create or replace function public.smyl_record_simulation_consent('), t.indexOf('grant execute on function public.smyl_record_simulation_consent'));
   assert.equal(cuerpo(nuevo).replace(/    when 'sim-consent-v2' then '[a-f0-9]{64}'\n/, ''), cuerpo(viejo));
 }));

@@ -4,8 +4,9 @@
 
 export const LIMITES = {
   requestId: 120, requestReason: 80, contractVersion: 40, prompt: 20000, provider: 40, model: 120, quality: 40,
-  providerRequestId: 120, errorCode: 80, paramsBytes: 4096, analysisRequestId: 120, analysisBytes: 4096,
+  providerRequestId: 120, errorCode: 80, paramsBytes: 4096, analysisRequestId: 120, analysisBytes: 4096, parentRequestId: 120,
 };
+export const VEREDICTOS = ['aceptable', 'requiere_revision', 'rechazado', 'no_verificado'];
 export const PERMISOS_IA = ['allowed', 'missing', 'revoked', 'unavailable'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,12 +65,17 @@ export function filaGeneracion(datos) {
   const atestado = typeof d.consentAttestedAt === 'string' && !Number.isNaN(Date.parse(d.consentAttestedAt))
     ? new Date(Date.parse(d.consentAttestedAt)).toISOString() : null;
   const prompt = typeof d.prompt === 'string' && d.prompt ? d.prompt.slice(0, LIMITES.prompt) : null;
-  // Las columnas de la fase 3 solo viajan cuando traen valor: así una generación normal no depende de que la migración 20261217100000 ya esté aplicada.
+  // Las columnas de la fase 3 solo viajan cuando traen valor: así una generación normal no depende de que la migración 20261217101000 ya esté aplicada.
   const analisis = analisisParaFila(d.analysis);
   const idAnalisis = textoRecortado(d.analysisRequestId, LIMITES.analysisRequestId);
+  // Fase 4 (verificador): igual, solo viajan con valor (migración 20261218100000).
+  const idPadre = textoRecortado(d.parentRequestId, LIMITES.parentRequestId);
+  const veredicto = VEREDICTOS.includes(d.verdict) ? d.verdict : null;
   return {
     ...(analisis ? { analysis: analisis } : {}),
     ...(idAnalisis ? { analysis_request_id: idAnalisis } : {}),
+    ...(idPadre ? { parent_request_id: idPadre } : {}),
+    ...(veredicto ? { verdict: veredicto } : {}),
     tenant_id: d.tenantId,
     actor_id: esUuid(d.actorId) ? d.actorId : null,
     patient_id: esUuid(d.patientId) ? d.patientId : null,

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const pricing = read('supabase/migrations/20261124120000_smyl_provider_pricing.sql');
 const history = read('supabase/migrations/20261216100000_smyl_simulation_history.sql');
-const migration = read('supabase/migrations/20261217100000_smyl_simulation_case_analysis.sql');
+const migration = read('supabase/migrations/20261217101000_smyl_simulation_case_analysis.sql');
 const require = createRequire(import.meta.url);
 let pgliteEntry;
 try { pgliteEntry = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [resolve(process.env.SMYL_PGLITE_DIR)] : []), resolve('.')] }); }

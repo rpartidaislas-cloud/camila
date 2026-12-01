@@ -152,9 +152,12 @@
     const dataUrl=canvas.toDataURL('image/png');
     return {dataUrl,b64:dataUrl.split(',')[1],mimeType:'image/png'};
   }
-  function review({before, after, consent = false, construction = 'layered', adjust, options={}, rawBefore, rawAfter, isCurrent, signature = false, feedback}) {
+  function review({before, after, consent = false, construction = 'layered', adjust, options={}, rawBefore, rawAfter, isCurrent, signature = false, feedback, verification}) {
     return new Promise(resolve => {
       const previous = document.activeElement;
+      // Fase 4: veredicto del verificador. Rechazado = no se acepta, no se guarda, no se comparte; solo se puede volver a probar o verlo (equipo).
+      const shown = !consent && root.SmylResultRules && verification ? root.SmylResultRules.decideReview(verification.verdict) : null;
+      const rejected = !!shown && shown.kind === 'rejected';
       const dialog = document.createElement('dialog'); dialog.className = 'smyl-visual-dialog';
       dialog.innerHTML = '<div class="sv-eyebrow">SMYL · SIMULACIÓN VISUAL IA</div><h2></h2><p class="sv-description"></p><div class="sv-comparison"></div><label class="sv-check"><input type="checkbox"><span></span></label><div class="sv-actions"><button type="button" data-action="cancel"></button><button type="button" data-action="accept" disabled></button></div><p class="sv-footnote"></p>';
       dialog.querySelector('h2').textContent = consent ? 'Una primera aproximación a tu sonrisa' : 'Compara antes de presentar';
@@ -208,7 +211,7 @@
         authorization.hidden=true;authorization.after(signSection.el);
       }
       // «¿Cómo salió?»: calificación opcional para el profesional; si no tiene permiso para calificar, el aviso desaparece sin mostrar error.
-      if(!consent&&typeof feedback==='function'){
+      if(!consent&&!rejected&&typeof feedback==='function'){
         const rate=document.createElement('div');rate.className='sv-rate';
         const ask=document.createElement('span');ask.textContent='¿Cómo salió?';
         const up=document.createElement('button'),down=document.createElement('button');
@@ -222,7 +225,7 @@
         why.addEventListener('change',()=>{if(why.value)send({rating:'down',reason:why.value});});
         rate.append(ask,up,down,why,thanks);dialog.querySelector('.sv-check').before(rate);
       }
-      if(!consent){
+      if(!consent&&!rejected){
         const controls=document.createElement('div');controls.className='sv-actions';
         const zoom=document.createElement('button');zoom.type='button';zoom.textContent='🔍 Acercar a la boca';zoom.setAttribute('aria-pressed','false');
         zoom.onclick=()=>{const on=zoom.getAttribute('aria-pressed')!=='true';zoom.setAttribute('aria-pressed',String(on));zoom.textContent=on?'Ver foto completa':'🔍 Acercar a la boca';comparison.querySelectorAll('img').forEach(img=>{img.style.transform=on?'scale(2)':'none';});};controls.append(zoom);
@@ -233,7 +236,7 @@
         }
         comparison.before(controls);
       }
-      if(!consent&&adjust){
+      if(!consent&&adjust&&!rejected){
         const button=document.createElement('button');button.type='button';button.textContent='✎ Ajustar bordes';
         dialog.querySelector('.sv-actions').prepend(button);
         button.onclick=async()=>{button.disabled=true;yes.disabled=true;check.checked=false;try{const url=await adjust();if(url){after=url;if(!direct)comparison.querySelectorAll('img')[1].src=url;}}catch(error){dialog.querySelector('.sv-description').textContent=error.message;}finally{button.disabled=false;}};
@@ -241,6 +244,41 @@
       yes.textContent = consent ? 'Generar con IA' : 'Usar esta aproximación'; no.textContent = consent ? 'Volver sin generar' : 'Descartar propuesta';
       dialog.querySelector('.sv-footnote').textContent = 'Ilustración estética de una posible apariencia: no diagnostica, no detecta enfermedades, no indica tratamientos ni predice resultados. La valoración corresponde a tu dentista. La IA puede modificar detalles.';
       check.addEventListener('change',()=>{yes.disabled=!check.checked;});
+      if(shown&&shown.kind!=='normal'){
+        const rules=root.SmylResultRules,reasons=rules.messages(verification.reasons,4);
+        if(shown.kind==='unverified'){
+          const note=document.createElement('p');note.className='sv-verdict-note';note.textContent=shown.note;comparison.after(note);
+        } else {
+          const box=document.createElement('div');box.className='sv-verdict '+(rejected?'sv-verdict-bad':'sv-verdict-warn');box.setAttribute('role','alert');
+          const head=document.createElement('strong');head.textContent=rejected?'Qué pasó':shown.title;box.append(head);
+          const list=document.createElement('ul');
+          (reasons.length?reasons:(rejected?[rules.FALLBACK]:[])).forEach(text=>{const li=document.createElement('li');li.textContent=text;list.append(li);});
+          if(list.children.length)box.append(list);
+          comparison.before(box);
+        }
+        if(shown.kind==='warn'||rejected){
+          // «Probar otra versión» es la acción principal; no genera nada por sí sola: vuelve a la selección.
+          no.textContent=shown.retryLabel;no.classList.add('sv-primary');yes.classList.add('sv-secondary');
+        }
+      }
+      if(rejected){
+        dialog.querySelector('h2').textContent=shown.title;
+        dialog.querySelector('.sv-description').textContent='Compárala con la foto original. No se generó otra imagen, y esta vista previa no se guarda ni se comparte.';
+        material.hidden=true;yes.hidden=true;authorization.hidden=true;
+        const figures=comparison.querySelectorAll('figure'),afterFigure=figures[1];
+        if(afterFigure){
+          afterFigure.hidden=true;comparison.classList.add('sv-single');
+          if(shown.viewAnyway){
+            const reveal=document.createElement('button');reveal.type='button';reveal.textContent=shown.viewAnywayLabel;reveal.className='sv-secondary';
+            reveal.onclick=()=>{
+              afterFigure.hidden=false;comparison.classList.remove('sv-single');reveal.remove();
+              const viewport=afterFigure.querySelector('div');viewport.style.position='relative';
+              const mark=document.createElement('span');mark.className='sv-mark-label';mark.textContent=shown.mark;viewport.append(mark);
+            };
+            dialog.querySelector('.sv-actions').prepend(reveal);
+          }
+        }
+      }
       if(signSection)signSection.onChange(()=>{if(signSection)yes.disabled=!signSection.valid()||busy;});
       let contextWatch,closed=false;
       function close(value) { if(closed)return;closed=true;clearInterval(contextWatch);dialog.close(); dialog.remove(); previous?.focus(); resolve(value); }
@@ -257,6 +295,7 @@
           }
           return;
         }
+        if(rejected)return;
         if(check.checked&&!direct)close(true);
       }); no.addEventListener('click',()=>close(false));
       dialog.addEventListener('cancel',event=>{event.preventDefault();close(false);});
@@ -350,18 +389,22 @@
   // Sonda de capacidades (una vez por sesión y servidor, SIN imagen): un servidor viejo no conoce el análisis y mandaría la foto al camino
   // genérico de Opus. Solo si contesta caseAnalysis:true y enabled se envía la primera foto; si falla o no contesta, se omite el análisis.
   const capabilityCache=new Map();
-  async function capabilities(context) {
+  // La misma sonda dice también si el servidor conoce el verificador del resultado (fase 4): resultVerifier:true y verifierEnabled:true.
+  async function probe(context) {
     const key=String(context.endpoint||'');
     if(capabilityCache.has(key))return capabilityCache.get(key);
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),15000);
-    let ok=false;
+    let found={analysis:false,verifier:false};
     try {
       const response=await fetch(context.endpoint,{method:'POST',headers:typeof context.headers==='function'?context.headers():context.headers,signal:controller.signal,body:JSON.stringify({action:'smile_case_capabilities'})});
-      if(response.ok){const data=await response.json();ok=!!data&&data.caseAnalysis===true&&data.enabled===true;}
-    } catch {ok=false;} finally {clearTimeout(timer);}
-    capabilityCache.set(key,ok);
-    return ok;
+      if(response.ok){const data=await response.json();found={analysis:!!data&&data.caseAnalysis===true&&data.enabled===true,verifier:!!data&&data.resultVerifier===true&&data.verifierEnabled===true};}
+    } catch {found={analysis:false,verifier:false};} finally {clearTimeout(timer);}
+    capabilityCache.set(key,found);
+    return found;
+  }
+  async function capabilities(context) {
+    return (await probe(context)).analysis;
   }
   async function analyzeCase(context,params) {
     const key=photoSignature(params.input,context.view);
@@ -381,6 +424,69 @@
       return result;
     }
     return {analyzed:false,reason:result?.reason||'error'};
+  }
+  // ── Fase 4 · «verificar» (verify_smile_result_v1) ─────────────────────────────────────────────────────────────────────────────
+  // Se compara la foto enviada (el recorte `input`) con la imagen CRUDA que generó el modelo (`candidate.url`), NO con la mezcla local de
+  // `context.compose`: la mezcla pega la boca sobre la foto completa y por eso podría tapar justo lo que se quiere detectar (cara cambiada,
+  // aparato que quedó, dientes de más); además el recorte y la salida cruda tienen el mismo encuadre. Límite conocido: puede rechazar algo que la
+  // mezcla local habría corregido. NUNCA bloquea por una falla propia: todo error devuelve «no_verificado» y la simulación continúa.
+  const VERIFY_MAX_BASE64=6500000;
+  const UNVERIFIED={verdict:'no_verificado',reasons:[]};
+  function splitDataUrl(url) {
+    const match=/^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(url||''));
+    return match?{mimeType:match[1],b64:match[2]}:null;
+  }
+  // Si la imagen generada pasa del límite por imagen, se reduce (solo para la verificación; la imagen que se muestra no cambia).
+  async function fitForVerifier(url) {
+    let image=splitDataUrl(url);
+    if(!image)return null;
+    if(image.b64.length<=VERIFY_MAX_BASE64)return image;
+    try {
+      // Sin respuesta en 8 s se omite la verificación: nunca debe dejar la simulación esperando.
+      let timer;
+      const source=await Promise.race([loadImage(url),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),8000);})]).finally(()=>clearTimeout(timer));
+      const scale=Math.min(1,1536/Math.max(source.naturalWidth||source.width,source.naturalHeight||source.height));
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round((source.naturalWidth||source.width)*scale));canvas.height=Math.max(1,Math.round((source.naturalHeight||source.height)*scale));
+      canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+      image=splitDataUrl(canvas.toDataURL('image/jpeg',0.9));
+      return image&&image.b64.length<=VERIFY_MAX_BASE64?image:null;
+    } catch {return null;}
+  }
+  async function verifyRequest({endpoint, headers, before, after, objective, removeAppliance, generationRequestId, aiConsent, patientId, simulationConsentId}) {
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),100000);
+    try {
+      const response=await fetch(endpoint,{method:'POST',headers:typeof headers==='function'?headers():headers,signal:controller.signal,body:JSON.stringify({
+        action:'verify_smile_result_v1',beforeBase64:before.b64,beforeMimeType:before.mimeType,afterBase64:after.b64,afterMimeType:after.mimeType,
+        objective,removeAppliance:removeAppliance===true,generationRequestId:typeof generationRequestId==='string'?generationRequestId.slice(0,120):null,
+        aiConsent:typeof aiConsent==='string'?aiConsent:null,patientId:typeof patientId==='string'&&patientId?patientId:null,
+        simulationConsentId:typeof simulationConsentId==='string'&&simulationConsentId?simulationConsentId:null
+      })});
+      if(!response.ok)return UNVERIFIED;
+      const data=await response.json();
+      if(data&&data.verified===true&&root.SmylResultRules&&root.SmylResultRules.VERDICTS.indexOf(data.verdict)>=0&&data.verdict!=='no_verificado'){
+        const reasons=Array.isArray(data.reasons)?data.reasons.filter(code=>typeof code==='string'&&/^[a-z_]{1,48}$/.test(code)).slice(0,10):[];
+        return {verdict:data.verdict,reasons};
+      }
+      return UNVERIFIED;
+    } catch {
+      return UNVERIFIED;
+    } finally {clearTimeout(timer);}
+  }
+  // Devuelve {verdict, reasons}. Nunca lanza.
+  async function verifyResult(context,params) {
+    try {
+      const custom=typeof context.verify==='function';
+      if(!custom&&!(await probe(context)).verifier)return UNVERIFIED;
+      context.onStatus?.('verifying');
+      const before=params.input&&params.input.b64?{b64:params.input.b64,mimeType:params.input.mimeType||'image/png'}:null;
+      const after=await fitForVerifier(params.candidate.url);
+      if(!before||!after||before.b64.length>VERIFY_MAX_BASE64)return UNVERIFIED;
+      const verify=custom?context.verify:verifyRequest;
+      const result=await verify({endpoint:context.endpoint,headers:context.headers,before,after,objective:(params.candidate.meta.verifierContext&&params.candidate.meta.verifierContext.objective)||root.SmylResultRules.objectiveFor({...(params.candidate.meta.visualOptions||{}),refineTargets:params.options&&params.options.refineTargets}),removeAppliance:params.removeAppliance===true,generationRequestId:params.candidate.meta.requestId||context.requestId,aiConsent:params.aiConsent,patientId:params.patientId,simulationConsentId:params.simulationConsentId});
+      const verdict=result&&root.SmylResultRules.normalizeVerdict(result.verdict);
+      return verdict&&verdict!=='no_verificado'?{verdict,reasons:Array.isArray(result.reasons)?result.reasons.filter(code=>typeof code==='string').slice(0,10):[]}:UNVERIFIED;
+    } catch {return UNVERIFIED;}
   }
   function caseError(message,code) {
     const error=new Error(message);error.caseBlocked=true;error.code=code||'case_blocked';return error;
@@ -524,6 +630,8 @@
       if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron.');
       const input=await context.prepare();
       let candidate=context.cached;
+      // Datos de la generación que necesita el verificador (solo existen en una generación nueva).
+      let fresh=null;
       if(!candidate) {
         if(context.revalidate)throw new Error('No hay una propuesta de esta modalidad para revisar. No se generó otra.');
         context.onStatus?.('consent');
@@ -551,16 +659,47 @@
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;
+        // Fase 4: ANTES de guardar la propuesta se marca «pending» (y se anota lo que el verificador necesitará): si la pestaña muere durante la
+        // verificación, al reabrir se verifica en ese momento; nunca vuelve como aceptable sin revisar.
+        if(root.SmylResultRules){
+          candidate.meta.verdict='pending';
+          candidate.meta.verifierContext={objective:root.SmylResultRules.objectiveFor({...(candidate.meta.visualOptions||{}),refineTargets:options.refineTargets}),removeAppliance:caseResult.removeAppliance===true};
+          candidate.meta.aiConsentAt=aiConsent;
+        }
         context.save(candidate);
+        fresh={removeAppliance:caseResult.removeAppliance,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null,options};
       }
       let after=await context.compose(candidate.url,input,candidate.meta.visualOptions||{});
       if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
+      // Fase 4: ¿el resultado salió bien? En toda generación nueva o propuesta sin veredicto final, si la regla está cargada; el servidor sin verificador o apagado devuelve «no_verificado».
+      // Un veredicto final guardado se respeta; sin veredicto (propuestas de antes de esta fase) o «pending» se verifica ahora.
+      const stored=candidate.meta.verdict;
+      let verification=root.SmylResultRules&&stored&&stored!=='pending'&&root.SmylResultRules.VERDICTS.indexOf(stored)>=0?{verdict:stored,reasons:Array.isArray(candidate.meta.verdictReasons)?candidate.meta.verdictReasons:[]}:null;
+      if(!verification&&root.SmylResultRules){
+        let params=fresh;
+        if(!params){
+          const linked=typeof context.patientId==='function'?context.patientId():context.patientId;
+          const sc=root.SmylSimConsent,signedNow=!linked&&sc&&sc.enabled()?sc.current():null;
+          params={removeAppliance:candidate.meta.verifierContext?.removeAppliance===true,aiConsent:(context.batch&&context.batch.consentAt)||candidate.meta.aiConsentAt||null,patientId:linked,simulationConsentId:signedNow?signedNow.id:null,options};
+        }
+        verification=await verifyResult(context,{input,candidate,...params});
+        if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
+        // Una vista previa rechazada no se conserva como propuesta pendiente (solo vive en esta ventana) y se marca como descartada.
+        // Primero se quita de lo guardado y después se anota el veredicto: un «rechazado» nunca llega a persistirse.
+        if(verification.verdict==='rechazado'){context.discard();notify(context,candidate,{status:'discarded'});}
+        candidate.meta.verdict=verification.verdict;candidate.meta.verdictReasons=verification.reasons;
+      }
       const adjust=context.adjust?async()=>{const url=await context.adjust(candidate.url,input);if(url)after=url;return url;}:null;
       async function reviewResult() {
         if(context.batch&&!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. La propuesta no se aplicó.');
         context.onStatus?.('review');
-        const approved=await review({before:context.original,after,rawBefore:input.dataUrl,rawAfter:candidate.url,construction:constructionOf(candidate.meta),adjust,options:candidate.meta.visualOptions||{},isCurrent:context.batch?.isCurrent,feedback:typeof context.feedback==='function'?payload=>context.feedback(candidate.meta?.requestId||context.requestId,payload):null});
+        const isRejected=!!verification&&verification.verdict==='rechazado';
+        const approved=await review({verification,before:context.original,after,rawBefore:input.dataUrl,rawAfter:candidate.url,construction:constructionOf(candidate.meta),adjust,options:candidate.meta.visualOptions||{},isCurrent:context.batch?.isCurrent,feedback:typeof context.feedback==='function'?payload=>context.feedback(candidate.meta?.requestId||context.requestId,payload):null});
         if(context.batch&&!context.batch.isCurrent())throw new Error('Las fotos o la sesión cambiaron. La propuesta no se aplicó.');
+        if(isRejected){
+          // Rechazada: no se acepta, no se guarda y no se comparte (context.accept nunca se llama, aunque el diálogo devolviera true).
+          context.discard();const error=new Error('Esta vista previa no salió bien. La fotografía original sigue intacta; puedes probar otra versión.');error.discarded=true;error.rejected=true;throw error;
+        }
         if(!approved) {context.discard();notify(context,candidate,{status:'discarded'});const error=new Error('Propuesta descartada. La fotografía original sigue intacta; no se generó otra imagen.');error.discarded=true;throw error;}
         context.accept(candidate.meta,after,candidate,input);
         notify(context,candidate,{status:'accepted'});

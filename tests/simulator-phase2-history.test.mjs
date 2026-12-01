@@ -65,7 +65,7 @@ test('servidor: la firma se verifica ANTES de consumir cupo, con las reglas de v
   const quota = server.indexOf('limitCheck = tenantHeaderProspecto');
   assert.ok(verify > 0 && quota > verify, 'la verificación va antes del cupo');
   const block = server.slice(verify, verify + 4600);
-  assert.match(block, /\(body\?\.action === "generate_image" \|\| body\?\.action === CASE_ANALYSIS_ACTION\) && user && tenantEfectivo/); // fase 3: la misma verificación aplica al análisis previo
+  assert.match(block, /\(body\?\.action === "generate_image" \|\| body\?\.action === CASE_ANALYSIS_ACTION \|\| body\?\.action === RESULT_VERIFIER_ACTION\) && user && tenantEfectivo/); // fase 3: la misma verificación aplica al análisis previo
   assert.match(block, /\.from\("smyl_simulation_consents"\)/);
   assert.match(block, /\.eq\("id", consentimientoDeclarado\)\.eq\("tenant_id", tenantEfectivo\)/);
   assert.match(block, /24 \* 60 \* 60 \* 1000/);
@@ -135,7 +135,7 @@ test('cliente: «¿Cómo salió?» con 👍 / 👎 y motivos sencillos; si falla
   for (const text of ['No quitó el aparato', 'Cambió la encía', 'Cambió la cara', 'Tono incorrecto', 'Dientes alterados', 'Casi no cambió', 'Otro']) assert.ok(visual.includes(text), text);
   for (const reason of ['no_quito_aparato', 'cambio_encia', 'cambio_rostro', 'tono_incorrecto', 'dientes_alterados', 'poco_cambio', 'otro']) assert.ok(visual.includes(reason), reason);
   assert.match(visual, /if\(!ok\)\{rate\.remove\(\);return;\}/);
-  assert.match(visual, /if\(!consent&&typeof feedback==='function'\)/); // no aparece en el diálogo de autorización
+  assert.match(visual, /if\(!consent&&!rejected&&typeof feedback==='function'\)/); // no aparece en el diálogo de autorización
 });
 
 test('cliente: sin paciente ligado se pide firma (diálogo individual y lote); con paciente ligado no', () => {
@@ -159,7 +159,7 @@ test('texto sim-consent-v2 definido una sola vez (v1 solo como compatibilidad), 
   assert.equal(createHash('sha256').update(texto, 'utf8').digest('hex'), '181ef761b29a57a1302b6fab66b94ef4de0a92191d359085b900d614d888273a');
   const viejo = consentJs.match(/const LEGACY_TEXT = '([^']*)';/)[1];
   assert.equal(createHash('sha256').update(viejo, 'utf8').digest('hex'), '8de4889b4f93e3b1ff8bd8c11f793794e63e44ab61889401fd075f999d1bad22');
-  assert.ok(read('supabase/migrations/20261217110000_smyl_simulation_consent_v2.sql').includes("when 'sim-consent-v2' then '181ef761b29a57a1302b6fab66b94ef4de0a92191d359085b900d614d888273a'"));
+  assert.ok(read('supabase/migrations/20261217112000_smyl_simulation_consent_v2.sql').includes("when 'sim-consent-v2' then '181ef761b29a57a1302b6fab66b94ef4de0a92191d359085b900d614d888273a'"));
   // La migración fija la misma huella para sim-consent-v1.
   assert.ok(read('supabase/migrations/20261216100000_smyl_simulation_history.sql').includes("when 'sim-consent-v1' then '8de4889b4f93e3b1ff8bd8c11f793794e63e44ab61889401fd075f999d1bad22'"));
   assert.match(consentJs, /Falta aplicar la actualización de la base de datos para guardar la firma\./);
@@ -201,11 +201,11 @@ test('SmylSimConsent.record: calcula las huellas, llama la función, recuerda la
 });
 
 test('versiones: archivos del simulador con ?v= nuevo en la página y en sw.js, y sufijo en CACHE_VERSION', () => {
-  for (const [file, v] of [['visual-simulation.js', 38], ['visual-simulation.css', 8], ['smyl-photo-batch.js', 8], ['smyl-sim-consent.js', 3]]) {
+  for (const [file, v] of [['visual-simulation.js', 40], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 9], ['smyl-sim-consent.js', 3]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase1-sim-fase2-firma-v2-sim-fase3-consent-v2';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase1-sim-fase2-firma-v2-sim-fase3-consent-v2-sim-fase4-verificador-v2';/);
   for (const file of ['smyl-sim-consent.js', 'visual-simulation.js', 'visual-simulation.css', 'smyl-photo-batch.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `${file} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-sim-consent\.js/);
 });

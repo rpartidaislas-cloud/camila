@@ -26,6 +26,25 @@ import {
   modeloAnalisis,
   topeDiarioAnalisis,
 } from "../_shared/case-analysis.mjs";
+import {
+  GENERATION_ROW_FILTER,
+  RESULT_VERIFIER_ACTION,
+  RESULT_VERIFIER_BETA,
+  RESULT_VERIFIER_CONSENT_VERSION,
+  RESULT_VERIFIER_CONTRACT,
+  RESULT_VERIFIER_MAX_CONCURRENT,
+  RESULT_VERIFIER_PER_MINUTE,
+  RESULT_VERIFIER_REASON,
+  RESULT_VERIFIER_TIMEOUT_MS,
+  cuerpoVerificacion,
+  entradaVerificacion,
+  imagenVerificacionValida,
+  interpretarRespuestaVerificacion,
+  modeloVerificador,
+  resumenVerificacion,
+  topeDiarioVerificador,
+  verificadorHabilitado,
+} from "../_shared/result-verifier.mjs";
 import { evaluarTope, inicioDiaUTC, inicioMesUTC, leerTopesRadiografia } from "../_shared/ai-quota.ts";
 import {
   RADIOGRAPH_ACTION,
@@ -43,6 +62,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Llamadas de análisis previo en curso por persona (memoria del isolate; se libera en finally).
 const limitadorAnalisis = crearLimitadorConcurrencia(CASE_ANALYSIS_MAX_CONCURRENT);
+// Lo mismo para el verificador del resultado (fase 4): contador propio, no comparte lugares con el análisis.
+const limitadorVerificador = crearLimitadorConcurrencia(RESULT_VERIFIER_MAX_CONCURRENT);
 
 const usageAdmin = createClient(
   Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "",
@@ -577,7 +598,7 @@ Deno.serve(async (req: Request) => {
   }
   // El análisis previo IGNORA el requestId del cliente: el servidor genera el suyo (si no, repetir el mismo id haría que la bitácora
   // descartara la fila y el tope diario nunca contara). El cliente toma el id de la respuesta.
-  const requestId = body?.action !== CASE_ANALYSIS_ACTION && typeof body?.requestId === "string" && body.requestId.trim()
+  const requestId = body?.action !== CASE_ANALYSIS_ACTION && body?.action !== RESULT_VERIFIER_ACTION && typeof body?.requestId === "string" && body.requestId.trim()
     ? body.requestId.trim().slice(0, 120)
     : crypto.randomUUID();
   // Sonda de capacidades: el cliente nuevo pregunta, sin enviar ninguna imagen, si este servidor ya conoce el análisis previo.
@@ -588,7 +609,8 @@ Deno.serve(async (req: Request) => {
         status: 401, headers: { ...CORS, "Content-Type": "application/json" },
       });
     }
-    return new Response(JSON.stringify({ caseAnalysis: true, enabled: analisisHabilitado(Deno.env) }), {
+    // resultVerifier/verifierEnabled: la misma sonda dice si este servidor ya conoce el verificador del resultado (fase 4) y si está encendido.
+    return new Response(JSON.stringify({ caseAnalysis: true, enabled: analisisHabilitado(Deno.env), resultVerifier: true, verifierEnabled: verificadorHabilitado(Deno.env) }), {
       status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
     });
   }
@@ -598,6 +620,12 @@ Deno.serve(async (req: Request) => {
   // Análisis previo de la foto del simulador (fase 3): solo con sesión. El modo prospecto (sin sesión) no lo usa.
   if (body?.action === CASE_ANALYSIS_ACTION && (!user || tenantHeaderProspecto || !tenantEfectivo)) {
     return new Response(JSON.stringify({ error: "Inicia sesión para analizar la foto.", code: "session_required" }), {
+      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+  // Verificador del resultado (fase 4): también solo con sesión.
+  if (body?.action === RESULT_VERIFIER_ACTION && (!user || tenantHeaderProspecto || !tenantEfectivo)) {
+    return new Response(JSON.stringify({ error: "Inicia sesión para verificar el resultado.", code: "session_required" }), {
       status: 401, headers: { ...CORS, "Content-Type": "application/json" },
     });
   }
@@ -647,7 +675,7 @@ Deno.serve(async (req: Request) => {
   let firmaTextVersion: string | null = null;
   const USOS_MAXIMOS_POR_FIRMA = 30;
   // La misma verificación aplica al análisis previo (action analyze_smile_case_v1): la foto sale hacia el proveedor igual que en la generación.
-  if ((body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION) && user && tenantEfectivo) {
+  if ((body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION || body?.action === RESULT_VERIFIER_ACTION) && user && tenantEfectivo) {
     const consentimientoDeclarado = body?.simulationConsentId;
     if (typeof consentimientoDeclarado === "string" && esUuid(consentimientoDeclarado)) {
       try {
@@ -658,10 +686,10 @@ Deno.serve(async (req: Request) => {
           (!pacienteDelExpediente || !firma.patient_id || firma.patient_id === pacienteDelExpediente);
         let usos = 0;
         if (vigente) {
-          // Los análisis previos también llevan consent_id; los 30 usos de la firma cuentan solo generaciones.
+          // Los análisis previos y las verificaciones también llevan consent_id; los 30 usos de la firma cuentan solo generaciones.
           const { count } = await usageAdmin.from("smyl_simulation_generations")
             .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo).eq("consent_id", consentimientoDeclarado)
-            .or(`contract_version.is.null,contract_version.neq.${CASE_ANALYSIS_CONTRACT}`);
+            .or(GENERATION_ROW_FILTER);
           usos = count || 0;
         }
         if (vigente && usos >= USOS_MAXIMOS_POR_FIRMA) {
@@ -1005,7 +1033,7 @@ Deno.serve(async (req: Request) => {
     }
   }
   const registrarGeneracion = (datos: Record<string, unknown>): void => {
-    if ((body?.action !== "generate_image" && body?.action !== CASE_ANALYSIS_ACTION) || !user || !tenantEfectivo || tenantHeaderProspecto) return;
+    if ((body?.action !== "generate_image" && body?.action !== CASE_ANALYSIS_ACTION && body?.action !== RESULT_VERIFIER_ACTION) || !user || !tenantEfectivo || tenantHeaderProspecto) return;
     const tarea = (async () => {
       try {
         const textoPrompt = typeof datos.prompt === "string" ? datos.prompt : "";
@@ -1137,6 +1165,128 @@ Deno.serve(async (req: Request) => {
         }
       } finally {
         limitadorAnalisis.soltar(claveActor);
+      }
+    }
+
+    // ── VERIFICADOR DEL RESULTADO (fase 4) ──────────────────────────────────
+    // Compara la foto enviada (antes) con la imagen generada (después) y describe lo que ve; el VEREDICTO lo decide el código
+    // (result-verifier.mjs), nunca el modelo. NO consume el cupo de imágenes (usa checkLimitSinConsumir, arriba) y NUNCA bloquea por una falla
+    // propia: todo error vuelve 200 con verified:false y verdict:"no_verificado". No se guarda ninguna imagen: solo el veredicto y los códigos.
+    if (body.action === RESULT_VERIFIER_ACTION) {
+      const respuestaVerificador = (cuerpo: Record<string, unknown>) => new Response(JSON.stringify({ requestId, reasons: [], ...cuerpo }), {
+        status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+      });
+      const sinVerificar = (reason: string, extra?: Record<string, unknown>) => respuestaVerificador({ verified: false, verdict: "no_verificado", reason, ...(extra || {}) });
+      // Bandera de apagado: sin llamar al proveedor.
+      if (!verificadorHabilitado(Deno.env)) return sinVerificar("disabled");
+      // Igual que el análisis: una firma de pantalla solo ampara el envío si su texto nombra a Anthropic (sim-consent-v2); con paciente ligado vale su autorización registrada. Se comprueba ANTES de llamar al proveedor.
+      if (!pacienteDelExpediente && simulationConsentId && firmaTextVersion !== RESULT_VERIFIER_CONSENT_VERSION) {
+        console.warn(JSON.stringify({ event: "result_verifier_consent_version", requestId, textVersion: firmaTextVersion }));
+        return sinVerificar("consent_version");
+      }
+      const entrada = entradaVerificacion(body);
+      const imagenAntes = imagenVerificacionValida(body.beforeBase64, body.beforeMimeType);
+      const imagenDespues = imagenVerificacionValida(body.afterBase64, body.afterMimeType);
+      if (!entrada.ok || !imagenAntes.ok || !imagenDespues.ok) {
+        console.warn(JSON.stringify({ event: "result_verifier_invalid_input", requestId, input: entrada.ok, before: imagenAntes.ok, after: imagenDespues.ok }));
+        return sinVerificar(entrada.ok ? "invalid_image" : "invalid_input");
+      }
+      const modeloVer = modeloVerificador(Deno.env);
+      const inicioVer = performance.now();
+      const bytesVer = Math.floor(((imagenAntes.base64 as string).length + (imagenDespues.base64 as string).length) * 3 / 4);
+      const idGeneracion = entrada.generationRequestId as string | null;
+      const bitacoraVer = (datos: Record<string, unknown>) => registrarGeneracion({
+        requestReason: RESULT_VERIFIER_REASON, contractVersion: RESULT_VERIFIER_CONTRACT, provider: "anthropic", model: modeloVer,
+        elapsedMs: Math.round(performance.now() - inicioVer), inputBytes: bytesVer, parentRequestId: idGeneracion, ...datos,
+      });
+      // Escribe el veredicto UNA vez en la fila de la generación original, solo si es de esta clínica y de esta misma persona y no tiene veredicto.
+      // Un «no_verificado» no se escribe (no es un veredicto sobre la imagen). Si la migración 20261218100000 falta, solo se avisa en el log.
+      const escribirVeredictoOriginal = (veredicto: string, verificacion: Record<string, unknown>) => {
+        if (!idGeneracion || veredicto === "no_verificado") return;
+        const tarea = (async () => {
+          try {
+            const { data, error } = await usageAdmin.from("smyl_simulation_generations")
+              .update({ verdict: veredicto, verification: verificacion })
+              .eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id).eq("request_id", idGeneracion)
+              .or(GENERATION_ROW_FILTER).is("verdict", null)
+              .select("id");
+            if (error) console.warn(JSON.stringify({ event: "result_verifier_original_unwritten", requestId, message: error.message }));
+            else if (!data || data.length === 0) console.warn(JSON.stringify({ event: "result_verifier_original_not_found", requestId }));
+          } catch (e: any) {
+            console.warn(JSON.stringify({ event: "result_verifier_original_unwritten", requestId, message: e?.message || String(e) }));
+          }
+        })();
+        try { (globalThis as any).EdgeRuntime?.waitUntil?.(tarea); } catch { /* sin runtime: la promesa corre igual */ }
+      };
+      // Contra ráfagas simultáneas: máximo 3 verificaciones en curso por persona y 10 por minuto (filas de la bitácora).
+      const claveVer = String(user!.id);
+      if (!limitadorVerificador.tomar(claveVer)) {
+        console.warn(JSON.stringify({ event: "result_verifier_busy", requestId, reason: "concurrent" }));
+        return sinVerificar("busy");
+      }
+      try {
+        try {
+          const { count: ultimoMinuto, error: errorMinuto } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id)
+            .eq("contract_version", RESULT_VERIFIER_CONTRACT).gte("created_at", new Date(Date.now() - 60000).toISOString());
+          if (errorMinuto) console.warn(JSON.stringify({ event: "result_verifier_minute_unverified", requestId, message: errorMinuto.message }));
+          else if ((ultimoMinuto || 0) >= RESULT_VERIFIER_PER_MINUTE) {
+            console.warn(JSON.stringify({ event: "result_verifier_busy", requestId, reason: "per_minute" }));
+            return sinVerificar("busy");
+          }
+          // Tope diario por clínica (no es el cupo de imágenes). Si no se puede verificar el conteo, no se bloquea: solo se registra.
+          const topeVer = topeDiarioVerificador(Deno.env);
+          const { count: usadosHoyVer, error: errorTopeVer } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string)
+            .eq("contract_version", RESULT_VERIFIER_CONTRACT).gte("created_at", inicioDiaUTC(new Date()));
+          if (errorTopeVer) console.warn(JSON.stringify({ event: "result_verifier_cap_unverified", requestId, message: errorTopeVer.message }));
+          else if ((usadosHoyVer || 0) >= topeVer) {
+            console.warn(JSON.stringify({ event: "result_verifier_cap_reached", requestId, cap: topeVer }));
+            return sinVerificar("error", { code: "verifier_daily_cap" });
+          }
+        } catch (e: any) {
+          console.warn(JSON.stringify({ event: "result_verifier_cap_unverified", requestId, message: e?.message || String(e) }));
+        }
+        const claveAnthropicVer = Deno.env.get("ANTHROPIC_API_KEY");
+        if (!claveAnthropicVer) {
+          console.warn(JSON.stringify({ event: "result_verifier_unavailable", requestId, reason: "missing_key" }));
+          return sinVerificar("error");
+        }
+        try {
+          const respVer = await fetchConTimeout("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": claveAnthropicVer,
+              "anthropic-version": "2023-06-01",
+              "anthropic-beta": RESULT_VERIFIER_BETA,
+            },
+            body: JSON.stringify(cuerpoVerificacion(modeloVer, imagenAntes, imagenDespues)),
+          }, RESULT_VERIFIER_TIMEOUT_MS);
+          const datosVer = await respVer.json().catch(() => null);
+          if (!respVer.ok) {
+            console.error("Verificador del resultado — error del proveedor:", respVer.status, JSON.stringify(datosVer?.error || {}).slice(0, 300));
+            bitacoraVer({ outcome: "error", errorCode: `provider_${respVer.status}`, usage: datosVer?.usage, verdict: "no_verificado" });
+            return sinVerificar("error");
+          }
+          const contexto = { objective: entrada.objective, removeAppliance: entrada.removeAppliance };
+          const resultadoVer = interpretarRespuestaVerificacion(datosVer, contexto);
+          const modeloUsadoVer = typeof datosVer?.model === "string" && datosVer.model ? datosVer.model : modeloVer;
+          if (!resultadoVer.verified) {
+            bitacoraVer({ outcome: "error", errorCode: resultadoVer.reason, usage: datosVer?.usage, model: modeloUsadoVer, verdict: "no_verificado" });
+            return sinVerificar(resultadoVer.reason as string);
+          }
+          bitacoraVer({ outcome: "success", usage: datosVer?.usage, model: modeloUsadoVer, analysis: resultadoVer.checks, verdict: resultadoVer.verdict });
+          escribirVeredictoOriginal(resultadoVer.verdict as string, resumenVerificacion(resultadoVer.checks, { verdict: resultadoVer.verdict, reasons: resultadoVer.reasons }, contexto, requestId));
+          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer });
+        } catch (e: any) {
+          const esTimeoutVer = e?.name === "AbortError";
+          console.warn("Verificador del resultado — falló:", e?.message || e);
+          bitacoraVer({ outcome: "error", errorCode: esTimeoutVer ? "timeout" : "exception", verdict: "no_verificado" });
+          return sinVerificar("error");
+        }
+      } finally {
+        limitadorVerificador.soltar(claveVer);
       }
     }
 

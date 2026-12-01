@@ -47,7 +47,7 @@
     const status=element('p','smyl-batch-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const actions=element('div','smyl-batch-actions');
     dialog.append(heading,description,list);if(refs.length)dialog.append(referenceList);dialog.append(consent,status,actions);document.body.append(dialog);
-    const names={new:'Por generar',ready:'Lista · se conserva',review:'Generada · falta revisar',generating:'Generando…',blocked:'Toma otra foto',accepted:'Lista',failed:'Pendiente · no se completó',discarded:'Descartada · original conservado',stopped:'Pendiente · sin iniciar'};
+    const names={new:'Por generar',ready:'Lista · se conserva',review:'Generada · falta revisar',generating:'Generando…',blocked:'Toma otra foto',accepted:'Lista',failed:'Pendiente · no se completó',discarded:'Descartada · original conservado',rejected:'Esta vista previa no salió bien · prueba otra versión',stopped:'Pendiente · sin iniciar'};
     function paint(){rows.forEach(row=>{row.statusEl.textContent=row.status==='blocked'&&row.error?.message?names.blocked+' · '+row.error.message:names[row.status];row.statusEl.dataset.status=row.status;row.statusEl.title=row.error?.message||'';});}
     let processing=false,stop=false,retry=false;
     // Estado compartido por todas las fotos del lote (p. ej. la mayoría de edad se confirma una sola vez).
@@ -142,14 +142,14 @@
           S.photoBatchReceipts[row.photo.view]={key:row.key,status:'accepted'};
           S.result=result;S.baVistaActual=row.photo.view;S.diagnosis=null;S.testPairedGeneration=false;
           S.dentalDesignMaster={view:row.photo.view,revision:Date.now()};row.status='accepted';
-        }catch(error){row.status=error.discarded?'discarded':'failed';row.error=error;}
+        }catch(error){row.status=error.rejected?'rejected':error.discarded?'discarded':'failed';row.error=error;}
         if(current())saveProgress('s-vita');paint();
       }
       if(!current())return;
       processing=false;paint();
       const ready=rows.filter(r=>r.status==='ready'||r.status==='accepted').length;
-      const failures=rows.filter(r=>r.status==='failed'),blocked=rows.filter(r=>r.status==='blocked');
-      heading.textContent=failures.length||blocked.length?(ready?'Algunas fotos no se completaron':'No se pudo completar la simulación'):'Tus fotos, en un solo lugar';
+      const failures=rows.filter(r=>r.status==='failed'),blocked=rows.filter(r=>r.status==='blocked'),rejectedRows=rows.filter(r=>r.status==='rejected');
+      heading.textContent=failures.length||blocked.length||rejectedRows.length?(ready?'Algunas fotos no se completaron':'No se pudo completar la simulación'):'Tus fotos, en un solo lugar';
       status.textContent=ready+' de '+rows.length+' simulaciones listas.';
       description.textContent=ready===rows.length?'Puedes cambiar de vista para comparar cada antes y después.':'Las simulaciones aceptadas se conservan. Vuelve a las fotos para continuar con las pendientes. Un intento interrumpido puede haber consumido cupo; no lo repetimos automáticamente.';
       if(failures.length){
@@ -157,6 +157,7 @@
         description.textContent=(ready?'Las listas se conservan. ':'')+'Puedes reintentar '+(failures.length===1?'la foto que faltó':'las '+failures.length+' fotos que faltaron')+'. Si una imagen falló después de enviarse, pudo contar como simulación.';
         const errors=element('details','smyl-batch-errors');errors.append(element('summary','','Ver detalle'));const list=element('ul');failures.forEach(row=>list.append(element('li','',label(row.photo.view)+': '+String(row.error.message||'No se completó la imagen.').slice(0,300))));errors.append(list);description.after(errors);
       }
+      if(rejectedRows.length){description.textContent+=' '+(rejectedRows.length===1?'Una vista previa no salió bien y no se usó':rejectedRows.length+' vistas previas no salieron bien y no se usaron')+'. Puedes probar otra versión desde «Volver a las fotos».';}
       if(blocked.length){description.textContent+=' '+(blocked.length===1?'Una foto no se pudo usar: ':blocked.length+' fotos no se pudieron usar: ')+'cámbiala por otra desde «Volver a las fotos». No se gastó ninguna imagen en ellas.';}
       const quotaStop=failures.some(row=>[401,402,403,429].includes(Number(row.error?.status)));
       await new Promise(resolve=>{
