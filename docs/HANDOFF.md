@@ -13774,3 +13774,8 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 
 ## 2026-12-01 · Claude · Logo de SMYL en los correos de acceso
 - `docs/correos-auth/*.html`: el encabezado usa el logo `https://app.smyldesign.ai/icons/smyl_logo.png` (96 px, con texto alternativo «smyl»). La imagen vive en el dominio de la app (se publica con el repo); si algún día se cambia `icons/smyl_logo.png`, el correo lo toma solo. Prueba actualizada. Solo documentación/plantillas.
+
+## 2026-12-01 · Claude · Revisión a fondo del simulador (sin cambios de código)
+- Documento para discutir con GPT/Codex: `docs/SIMULADOR_REVISION_2026-12-01.md`. Diagnóstico (3 simuladores y 3 caminos de IA distintos; ningún paso «entiende» la foto antes de generar, por eso las carillas quedan sobre los brackets; lenguaje técnico; 8-9 toques y 20 códigos de tono) y propuesta: motor Entender → Decidir → Generar → Verificar, flujo de 3 pasos, diccionario de lenguaje y plan por fases con dueño (Claude/Codex).
+- Bugs anotados para la fase 0: `abrirRevisionClinica` guarda la imagen simulada como original; `simulacion-rapida.html` no manda consentimiento de IA; zoom bloqueado en `simulacion.html`.
+- Nadie debe tocar prompts ni `supabase/functions/claude` hasta cerrar la discusión del documento.
