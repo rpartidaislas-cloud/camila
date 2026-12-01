@@ -1,4 +1,3 @@
-<<<<<<< Updated upstream
 ## 2026-12-01 — Claude — Consola de la plataforma: API privada para que LANA vea y gestione todas las clínicas
 
 - **Qué es:** Edge Function `smyl-platform` (servidor a servidor; sin CORS) para la consola del dueño en LANA: lista las clínicas como clientes (plan, estado, vencimiento, suscripción, conteos, última actividad, `lana_connected`), con segmento comercial y MRR **estimado**; suspender/reactivar clínica; prospectos comerciales (`smyl_platform_leads`). Toda mutación se audita en `smyl_platform_audit` (solo de agregado). Nunca devuelve pacientes, clínico, chats, secretos ni `config`. Contrato: `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`.
@@ -28,7 +27,7 @@
   ```
 - **Límites / no probado:** PGlite con un esquema mínimo (las pruebas de los helpers usan stubs de `smyl_chat_mode` y de tablas de la bandeja; las funciones de bandeja solo se probaron en su compuerta de rechazo, no el flujo completo); no se probó contra el Supabase real ni se desplegaron Edge Functions. Una clínica suspendida ya no puede ni renovar desde el panel (requireUser la rechaza en `openpay-billing`): el desbloqueo es solo por el dueño de la plataforma. Falta (fase posterior): solo lectura en el servidor para clínicas vencidas. app.html no cambió.
 - Pruebas: `tests/smyl-tenant-suspension-pglite.test.mjs`; `tests/openpay-billing-core.test.mjs` actualizada.
-=======
+
 ## 2026-12-01 — Claude — Simulador fase 3: análisis previo de la foto, reglas fijas y «sin brackets»
 
 - **Idea:** «entender → decidir → generar». Antes de gastar una imagen se manda el MISMO recorte dental a Claude (acción `analyze_smile_case_v1`), que solo describe lo VISIBLE con incertidumbre (esquema fijo, sin texto libre). Una tabla de reglas FIJA en el cliente (`smyl-case-rules.js`) decide: bloquear fotos inservibles, avisar con lenguaje prudente, preguntar y agregar al prompt SOLO frases fijas en inglés. Nada del texto del modelo llega al prompt ni a la pantalla. El verificador de resultados NO entra (fase 4).
@@ -44,7 +43,6 @@
 - **Pruebas:** `smyl-case-rules.test.mjs` (15), `simulator-phase3-case-analysis.test.mjs` (validador, contrato estático de la Edge Function, sonda, firma v2, botón «de todos modos», cliente en `vm` con DOM falso), `simulation-case-analysis-pglite.test.mjs` (6) y `simulation-consent-v2-pglite.test.mjs` (3) en PGlite, página de QA `tests/fixtures/simulator-case-dialog-preview.html` (datos sintéticos). Ajustadas por versiones/cadenas: `simulator-phase1-base`, `simulator-phase2-history`.
 - **No probado:** la API real de Anthropic (sin red/clave; no se verificó que `fallbacks:'default'` y la beta sean aceptados juntos con `output_config`), la Edge Function desplegada (no hay `deno`: solo sintaxis con `node --experimental-strip-types`), navegador con sesión real, calidad del análisis y del retiro de brackets con fotos reales, el efecto de las frases fijas en el modelo de imagen.
 
->>>>>>> Stashed changes
 ## 2026-12-01 — Claude — Simulador fase 2: historial de cada generación y autorización firmada
 
 - **Migración `20261216100000_smyl_simulation_history.sql` (se aplica a mano; sentinel registrado; pendiente de `reviewer`):** `smyl_simulation_consents` (firma en pantalla, inmutable), `smyl_simulation_generations` (una fila por solicitud de imagen, éxito o error; solo cambian estado y calificación; nunca se borra), funciones `smyl_record_simulation_consent`, `smyl_simulation_generation_feedback` y `smyl_simulation_cost_summary(from,to)` (costo estimado por mes y modelo = éxitos × precio `image` de `smyl_provider_prices`; vacío si falta el precio). Lectura de generaciones con `clinical.read` (+ alcance del paciente); lectura de firmas solo de quien la creó o con `clinic.manage` (+ alcance del paciente); la escribe solo la Edge Function (rol de servicio).
