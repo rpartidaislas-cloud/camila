@@ -31,7 +31,14 @@
 
   function refreshHeading(root) {
     root.querySelector('[data-home-date]').textContent=capitalize(fmtDate(new Date()));
-    root.querySelector('[data-home-month-title]').textContent=capitalize(new Intl.DateTimeFormat('es-MX',{month:'long'}).format(new Date()))+' · Toda la clínica';
+    root.querySelector('[data-home-month-title]').textContent=monthTitle();
+  }
+  // «Noviembre · Sucursal Centro»: el total del mes es de la sucursal que se está viendo, no de toda la clínica.
+  function branchScope() { return window.SmylBranchScope||null; }
+  function monthTitle() {
+    var name=capitalize(new Intl.DateTimeFormat('es-MX',{month:'long'}).format(new Date()));
+    var scope=branchScope(), label=scope&&scope.scopeLabel?scope.scopeLabel():'';
+    return label?name+' · '+label:name;
   }
 
   function build() {
@@ -79,7 +86,7 @@
           </div>
         </div>
         <section class="daily-home-month" aria-labelledby="daily-home-month-title">
-          <header><h2 id="daily-home-month-title" data-home-month-title>Mes · Toda la clínica</h2><button type="button" data-home-open-reports>Ver informe <span aria-hidden="true">→</span></button></header>
+          <header><h2 id="daily-home-month-title" data-home-month-title>Mes</h2><button type="button" data-home-open-reports>Ver informe <span aria-hidden="true">→</span></button></header>
           <div class="daily-home-metrics daily-home-metrics-month" data-home-month></div>
         </section>
       </div>`;
@@ -332,20 +339,26 @@
     return result&&typeof result.count==='number'?result.count:null;
   }
 
+  function onBranch(builder,branchId){ return branchId?builder.eq('branch_id',branchId):builder; }
   // Indicadores del mes (cobros y asistencia vienen de la función de reportes ejecutivos, que ya aplica los permisos de cada rol).
   async function loadMonth(force) {
     if(!window.tenantId||!window.sb||state.monthLoading)return;
     if(!force&&state.month&&Date.now()-state.monthAt<120000)return;
     state.monthLoading=true;
+    // Antes de pedir los totales se espera a saber qué sucursal es la de esta cuenta (con tope de tiempo).
+    var scope=branchScope();
+    if(scope&&scope.whenReady){ try{ await scope.whenReady(); }catch(_){} }
+    var branchId=scope&&scope.effectiveId?scope.effectiveId():null;
+    var titleNode=document.querySelector('[data-home-month-title]'); if(titleNode)titleNode.textContent=monthTitle();
     var today=new Date(), start=new Date(today.getFullYear(),today.getMonth(),1);
     var prevStart=new Date(today.getFullYear(),today.getMonth()-1,1), prevLast=new Date(today.getFullYear(),today.getMonth(),0);
     var prevEnd=new Date(prevStart.getFullYear(),prevStart.getMonth(),Math.min(today.getDate(),prevLast.getDate()));
     try {
       var rows=await Promise.allSettled([
-        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(start),p_to:ymd(today)})),
-        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(prevStart),p_to:ymd(prevEnd)})),
-        countRows(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId).gte('created_at',start.toISOString())),
-        countRows(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId).gte('created_at',prevStart.toISOString()).lt('created_at',new Date(prevEnd.getFullYear(),prevEnd.getMonth(),prevEnd.getDate()+1).toISOString()))
+        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(start),p_to:ymd(today),p_branch_id:branchId})),
+        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(prevStart),p_to:ymd(prevEnd),p_branch_id:branchId})),
+        countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',start.toISOString())),
+        countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',prevStart.toISOString()).lt('created_at',new Date(prevEnd.getFullYear(),prevEnd.getMonth(),prevEnd.getDate()+1).toISOString()))
       ]);
       var cur=rows[0].status==='fulfilled'?rows[0].value:null, prev=rows[1].status==='fulfilled'?rows[1].value:null;
       var m=cur&&cur.metrics||null, pm=prev&&prev.metrics||null;
