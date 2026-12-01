@@ -1,3 +1,9 @@
+## 2026-12-01 — Claude — Seguridad: umbral de «varios entornos de acceso» 4 → 6
+
+- Migración `20261215100000_smyl_security_fingerprint_threshold.sql`: reemplaza `smyl_observe_security_session`; avisa desde 6 huellas distintas en 24 h (antes 4) y severidad alta desde 10 (antes 8). Cuerpo, `security definer`, `revoke`/`grant` idénticos al original. Sentinel `reapply: true`. Revisada por `reviewer`: APROBADO.
+- **Se aplica a mano** en el SQL Editor de SMYL. Las alertas ya abiertas no se cierran solas.
+- No se probó contra Postgres con la función aplicada (cambio de dos constantes); la prueba `security-monitoring-stage5` sigue leyendo la migración original.
+
 ## 2026-12-01 — Claude — Bandeja: «Resolver» visible y «Por atender» se quita al responder
 
 - **Causa de que una conversación (p. ej. «Yanin», Instagram) se quedara arriba:** la lista ordena fijadas → `needs_human` → no leídas → mías → fecha; `needs_human` solo se quitaba con «Marcar solicitud resuelta» en el panel derecho.
