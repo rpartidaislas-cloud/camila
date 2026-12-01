@@ -52,7 +52,7 @@ test('la ventana es amplia en computadora; en celular ocupa toda la pantalla con
 });
 
 test('el módulo carga antes del panel y se precarga; web y móvil son idénticos', () => {
-  assert.ok(app.indexOf('smyl-role-access.js?v=2') > -1 && app.indexOf('smyl-role-access.js?v=2') < app.indexOf('smyl-clinic-admin.js?v=36'));
+  assert.ok(app.indexOf('smyl-role-access.js?v=2') > -1 && app.indexOf('smyl-role-access.js?v=2') < app.indexOf('smyl-clinic-admin.js?v=37'));
   assert.match(sw, /\/camila\/smyl-role-access\.js\?v=2/);
   assert.match(sw, /roles-niveles-plantillas-v1/);
   for (const f of ['smyl-role-access.js', 'smyl-clinic-admin.js', 'smyl-clinic-admin.css', 'app.html', 'sw.js']) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
@@ -61,7 +61,8 @@ test('el módulo carga antes del panel y se precarga; web y móvil son idéntico
 test('el editor dice quién tiene el rol y la ficha explica por qué un titular no se puede reducir', () => {
   assert.match(admin, /ca-role-holders/);
   assert.match(admin, /Lo tienen /);
-  assert.match(admin, /recargar la página para ver su menú actualizado/);
+  // El menú de cada persona se actualiza solo (smyl-access-nav.js), ya no hay que recargar la página.
+  assert.match(admin, /el menú de cada persona se actualiza solo en unos minutos/);
   assert.match(admin, /Esta persona es titular de la cuenta \(Propietario\): conserva todo el acceso/);
   assert.match(read('smyl-role-access.js'), /hint: 'Fichas y datos de contacto'/);
 });
