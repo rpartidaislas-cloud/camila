@@ -13754,3 +13754,6 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 
 ## 2026-12-01 · Claude · Nota sobre MX en la guía de correos
 - `docs/CORREOS_AUTH_HOSTINGER.md`: el dominio recibe en Google (MX `smtp.google.com`, DNS en Cloudflare, `contacto@` existe en Google); no se agregan los MX de Hostinger, el buzón de Hostinger solo envía por SMTP. Solo documentación.
+
+## 2026-12-01 · Claude · Logo de SMYL en los correos de acceso
+- `docs/correos-auth/*.html`: el encabezado usa el logo `https://app.smyldesign.ai/icons/smyl_logo.png` (96 px, con texto alternativo «smyl»). La imagen vive en el dominio de la app (se publica con el repo); si algún día se cambia `icons/smyl_logo.png`, el correo lo toma solo. Prueba actualizada. Solo documentación/plantillas.
