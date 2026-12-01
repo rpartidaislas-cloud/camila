@@ -17,13 +17,15 @@ test('la invitación del equipo apunta por omisión al dominio de la app y no a 
   }
 });
 
-test('las 6 plantillas de correo de Supabase Auth están en español, con la variable obligatoria y sin imágenes externas', () => {
+test('las 6 plantillas de correo de Supabase Auth están en español, con la variable obligatoria y con el logo de SMYL y sin imágenes externas', () => {
   const files = { 'invitacion.html': 'ConfirmationURL', 'recuperar-contrasena.html': 'ConfirmationURL', 'confirmar-registro.html': 'ConfirmationURL', 'enlace-magico.html': 'ConfirmationURL', 'cambio-correo.html': 'NewEmail', 'codigo-verificacion.html': 'Token' };
   for (const [name, variable] of Object.entries(files)) {
     const html = read('docs/correos-auth/' + name);
     assert.match(html, /<html lang="es">/);
     assert.match(html, new RegExp('\\{\\{ \\.' + variable + ' \\}\\}'), name);
-    assert.doesNotMatch(html, /<img|<script|https?:\/\/(?!app\.smyldesign\.ai)[^"'\s]*\.(png|jpg|gif|svg)/i, name);
+    assert.doesNotMatch(html, /<script|https?:\/\/(?!app\.smyldesign\.ai)[^"'\s]*\.(png|jpg|gif|svg)/i, name);
+    assert.deepEqual(html.match(/<img[^>]*>/g).map((tag) => tag.match(/src="([^"]+)"/)[1]), ['https://app.smyldesign.ai/icons/smyl_logo.png'], 'solo el logo de SMYL, alojado en el dominio de la app');
+    assert.match(html, /<img[^>]* alt="smyl"/, 'el logo tiene texto alternativo');
     assert.match(html, /contacto@smyldesign\.ai/);
   }
   const doc = read('docs/CORREOS_AUTH_HOSTINGER.md');
