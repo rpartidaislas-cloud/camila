@@ -696,3 +696,45 @@
   .ca-level span,.ca-role-scope select,.ca-template{min-height:44px}
   .ca-level span{display:flex;align-items:center;justify-content:center;padding:0 14px;min-width:60px}
 }
+
+/* Equipo · una sola lista de personas (Pieza A) */
+.clinic-admin-team-legend{display:flex;flex-wrap:wrap;gap:6px 22px;margin:-4px 0 18px;color:var(--ca-muted);font-size:13px;line-height:1.5}
+.clinic-admin-team-legend strong{color:var(--ca-ink);font-weight:700}
+.clinic-admin-doctor-toggle{padding:12px 14px;border:1px solid var(--ca-border);border-radius:12px;background:var(--ca-soft,#f5f7fa);margin-top:2px}
+.clinic-admin-doctor-toggle span{display:grid;gap:2px}
+.clinic-admin-doctor-toggle small{font-size:12px;font-weight:500;color:var(--ca-muted)}
+.clinic-admin-metrics .clinic-admin-metric.is-link{font:inherit;font-size:14px;cursor:pointer;text-align:left;border-radius:8px;padding:2px 4px;margin:-2px -4px}
+.clinic-admin-metrics .clinic-admin-metric.is-link:hover{background:#eef2f9;color:#0a21b3}
+.clinic-admin-metrics .clinic-admin-metric.is-link:focus-visible{outline:2px solid var(--smyl-ui-accent,#0c28e0);outline-offset:2px}
+.clinic-admin-flag[data-status="active"]{background:#e5f4ec;color:#17623d}
+.clinic-admin-avatar[data-tone="0"]{background:#e8eef7;color:#2235b4}
+.clinic-admin-avatar[data-tone="1"]{background:#e5f4ec;color:#17623d}
+.clinic-admin-avatar[data-tone="2"]{background:#fff4e0;color:#8a5a00}
+.clinic-admin-avatar[data-tone="3"]{background:#f3e8f7;color:#6b2a86}
+.clinic-admin-avatar[data-tone="4"]{background:#e3f3f6;color:#12606e}
+.clinic-admin-avatar[data-tone="5"]{background:#fde8ec;color:#9c2840}
+.clinic-admin-readiness-dismiss,.clinic-admin-readiness-restore{border:0;background:none;color:var(--ca-muted);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 2px}
+.clinic-admin-readiness-dismiss{margin-top:8px}
+.clinic-admin-readiness-restore{margin:0 0 10px}
+.clinic-admin-readiness-dismiss:hover,.clinic-admin-readiness-restore:hover{color:var(--ca-ink)}
+.clinic-admin-readiness-dismiss:focus-visible,.clinic-admin-readiness-restore:focus-visible{outline:2px solid var(--smyl-ui-accent,#0c28e0);outline-offset:2px;border-radius:4px}
+.clinic-admin-confirm{width:min(440px,calc(100% - 28px))}
+.clinic-admin-confirm .clinic-admin-confirm-body h2{margin:0 0 8px}
+.clinic-admin-confirm .clinic-admin-confirm-body p{margin:0 0 6px;color:var(--ca-muted);font-size:14px;line-height:1.55}
+.clinic-admin-confirm .btn-danger{background:#a23b2e;border-color:#a23b2e;color:#fff}
+.clinic-admin-confirm .btn-danger:hover{background:#8d3024;border-color:#8d3024}
+
+.clinic-admin-form-grid[hidden],.clinic-admin-invite-note[hidden]{display:none}
+/* El resumen de preparación y las cifras son de Sucursales y horarios: en Equipo deben ocultarse de verdad (display anulaba [hidden]) */
+#clinic-admin-readiness[hidden],#clinic-admin-metrics[hidden]{display:none!important}
+
+/* Editor de roles: ancho real (la hoja de diálogos del sistema fija 520 px con !important), aviso de propietario y vista previa del menú. */
+dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"],dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"][data-smyl-dialog-size]{width:min(1080px,calc(100vw - 48px))!important;max-width:none!important}
+@media (max-width:640px){dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"],dialog.clinic-admin-dialog.is-role[data-smyl-dialog-system="true"][data-smyl-dialog-size]{width:100vw!important}}
+.ca-role-owner-note{margin:-6px 0 0;padding:11px 14px;border:1px solid #f3d38a;border-radius:12px;background:#fff8e6;color:#6b4700;font-size:14px;line-height:1.5}
+.ca-role-preview{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px 16px;border:1px solid #cfe9db;border-radius:14px;background:#f3fbf7;font-size:14px}
+.ca-role-preview[hidden]{display:none}
+.ca-role-preview-title{color:#0e5a37;font-weight:750}
+.ca-role-preview-list{display:flex;flex-wrap:wrap;gap:6px}
+.ca-chip-ok{background:#dff5e8;color:#0e5a37}
+.ca-role-preview-off{flex:1 1 100%;color:#5f6b86;font-size:13px;line-height:1.5}

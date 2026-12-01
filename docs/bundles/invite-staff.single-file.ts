@@ -223,7 +223,7 @@ return { makeCors, corsPublic, corsHeaders };
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
-const APP_URL = Deno.env.get("APP_URL") || "https://rpartidaislas-cloud.github.io/camila";
+const APP_URL = Deno.env.get("APP_URL") || "https://app.smyldesign.ai";
 
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 
