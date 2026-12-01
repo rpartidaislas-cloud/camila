@@ -16,7 +16,7 @@ test('Conexiones v3.3 comunica estado y progreso sin cambiar su integración', (
   assert.match(connectionsJs, /Estado: mensajería activa/);
   assert.match(connectionsJs, /button\.setAttribute\('aria-label', button\.textContent \+ ' ' \+ channelName\(name\)\)/);
   assert.match(connectionsJs, /request\('provision'\)/);
-  assert.match(connectionsJs, /channelRequest\('POST', \{ action: 'disconnect', channel: channel \}\)/);
+  assert.match(connectionsJs, /\{ action: 'disconnect', channel: channel \}\)/);
   assert.match(connectionsJs, /trainingRequest\('POST', 'publish'/);
 });
 

@@ -61,6 +61,6 @@ test("copia móvil y versiones de caché", () => {
     assert.match(read(`${base}app.html`), /smyl-navigation\.js\?v=37/);
     assert.match(read(`${base}app.html`), /smyl-navigation\.css\?v=15/);
     assert.match(read(`${base}sw.js`), /smyl-navigation\.js\?v=37/);
-    assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=33&media=1/);
+    assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=34&media=1/);
   }
 });
