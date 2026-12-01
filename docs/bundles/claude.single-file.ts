@@ -1199,7 +1199,18 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify(negada.body), { status: negada.status, headers: { ...CORS, "Content-Type": "application/json" } });
     }
   } else if (body?.action !== CLINICAL_PHOTO_ANALYSIS_ACTION) {
-    console.log(JSON.stringify({ event: "simulation_ai_consent", requestId, requestReason, attested: consentimientoSimulacion }));
+    // Simulación ligada a un paciente del expediente (el simulador abierto desde el consultorio): además de la casilla en
+    // pantalla, se consulta su autorización de IA registrada. Si la revocó, se rechaza siempre; si falta o no se puede
+    // verificar, se rechaza solo con SMYL_REQUIRE_SIM_AI_CONSENT=true (despliegue gradual) y, mientras tanto, se registra.
+    if (pacienteDelExpediente && tenantEfectivo) {
+      const permiso = await permisoIA(usageAdmin, tenantEfectivo, pacienteDelExpediente);
+      console.log(JSON.stringify({ event: "simulation_patient_ai_permission", requestId, requestReason, permiso }));
+      const negada = respuestaIAnegada(permiso);
+      if (negada && (permiso === "revoked" || Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true")) {
+        return new Response(JSON.stringify(negada.body), { status: negada.status, headers: { ...CORS, "Content-Type": "application/json" } });
+      }
+    }
+    console.log(JSON.stringify({ event: "simulation_ai_consent", requestId, requestReason, attested: consentimientoSimulacion, linkedPatient: !!pacienteDelExpediente }));
     if (!consentimientoSimulacion && Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true") {
       return new Response(JSON.stringify({ error: "Falta confirmar que el paciente autorizó procesar sus fotos con IA.", code: "patient_ai_consent_missing" }), {
         status: 403, headers: { ...CORS, "Content-Type": "application/json" },
