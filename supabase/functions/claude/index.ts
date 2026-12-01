@@ -7,6 +7,7 @@ import {
 } from "../_shared/limits.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
+import { esUuid, filaGeneracion, parametrosSimulacion, sha256Hex } from "../_shared/simulation-history.mjs";
 import { evaluarTope, inicioDiaUTC, inicioMesUTC, leerTopesRadiografia } from "../_shared/ai-quota.ts";
 import {
   RADIOGRAPH_ACTION,
@@ -563,6 +564,8 @@ Deno.serve(async (req: Request) => {
   // expreso de IA se captura en pantalla y viaja como body.aiConsent (fecha ISO). Las acciones clínicas ligadas a un
   // paciente revisan su permiso con permisoIA. Con SMYL_REQUIRE_SIM_AI_CONSENT=true se rechaza lo que llegue sin él
   // (activarlo cuando todas las pantallas que llaman esta función ya muestren la casilla).
+  // Autorización de IA del paciente que consultó la fase 1 (se guarda en el historial de la generación).
+  let permisoIASimulacion: string | null = null;
   const accionesDelExpediente = new Set([RADIOGRAPH_ACTION, RADIOGRAPH_MAP_ACTION, TREATMENT_PLAN_ACTION]);
   const consentimientoSimulacion = typeof body?.aiConsent === "string" && !Number.isNaN(Date.parse(body.aiConsent));
   const pacienteDelExpediente = typeof body?.patientId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.patientId) ? body.patientId : null;
@@ -578,6 +581,7 @@ Deno.serve(async (req: Request) => {
     // verificar, se rechaza solo con SMYL_REQUIRE_SIM_AI_CONSENT=true (despliegue gradual) y, mientras tanto, se registra.
     if (pacienteDelExpediente && tenantEfectivo) {
       const permiso = await permisoIA(usageAdmin, tenantEfectivo, pacienteDelExpediente);
+      permisoIASimulacion = permiso;
       console.log(JSON.stringify({ event: "simulation_patient_ai_permission", requestId, requestReason, permiso }));
       const negada = respuestaIAnegada(permiso);
       if (negada && (permiso === "revoked" || Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true")) {
@@ -589,6 +593,51 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "Falta confirmar que el paciente autorizó procesar sus fotos con IA.", code: "patient_ai_consent_missing" }), {
         status: 403, headers: { ...CORS, "Content-Type": "application/json" },
       });
+    }
+  }
+  // Autorización FIRMADA en pantalla (smyl_simulation_consents) para simulaciones sin paciente ligado. Se verifica ANTES de
+  // consumir cupo: debe existir, ser de esta clínica y de quien la registró (created_by), tener menos de 24 h, tener menos de 30
+  // usos y, si hay paciente, ser de él o no tener paciente. LÍMITES CONOCIDOS: la firma no se vincula a la foto concreta, y un
+  // patientId declarado con permiso «allowed» evita la firma.
+  // Sin SMYL_REQUIRE_SIM_AI_CONSENT=true solo se registra; con la bandera y sin paciente ligado, la firma es obligatoria.
+  // El modo prospecto (sin sesión) no pasa por aquí.
+  let simulationConsentId: string | null = null;
+  let firmaAgotada = false;
+  const USOS_MAXIMOS_POR_FIRMA = 30;
+  if (body?.action === "generate_image" && user && tenantEfectivo) {
+    const consentimientoDeclarado = body?.simulationConsentId;
+    if (typeof consentimientoDeclarado === "string" && esUuid(consentimientoDeclarado)) {
+      try {
+        const { data: firma } = await usageAdmin.from("smyl_simulation_consents")
+          .select("id, patient_id, created_at, created_by")
+          .eq("id", consentimientoDeclarado).eq("tenant_id", tenantEfectivo).maybeSingle();
+        const vigente = !!firma && firma.created_by === user.id && Date.now() - Date.parse(firma.created_at) < 24 * 60 * 60 * 1000 &&
+          (!pacienteDelExpediente || !firma.patient_id || firma.patient_id === pacienteDelExpediente);
+        let usos = 0;
+        if (vigente) {
+          const { count } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo).eq("consent_id", consentimientoDeclarado);
+          usos = count || 0;
+        }
+        if (vigente && usos >= USOS_MAXIMOS_POR_FIRMA) {
+          firmaAgotada = true;
+          console.warn(JSON.stringify({ event: "simulation_consent_exhausted", requestId, uses: usos }));
+          // Con la bandera apagada solo se registra; con ella, la firma ya no vale.
+          if (Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") !== "true") simulationConsentId = consentimientoDeclarado;
+        } else if (vigente) simulationConsentId = consentimientoDeclarado;
+        else console.warn(JSON.stringify({ event: "simulation_consent_rejected", requestId, found: !!firma }));
+      } catch (e: any) {
+        console.warn("No se pudo verificar la firma del simulador:", e?.message || e);
+      }
+    }
+    console.log(JSON.stringify({ event: "simulation_signed_consent", requestId, linkedPatient: !!pacienteDelExpediente, signed: !!simulationConsentId }));
+    if (!pacienteDelExpediente && !simulationConsentId && Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true") {
+      return new Response(JSON.stringify({
+        error: firmaAgotada
+          ? "Pide una nueva firma al paciente."
+          : "Falta la firma de autorización del paciente. Pídele que firme en pantalla y vuelve a generar la imagen.",
+        code: "patient_ai_consent_missing",
+      }), { status: 403, headers: { ...CORS, "Content-Type": "application/json" } });
     }
   }
   let clinicalPhotoStudyIds: string[] = [];
@@ -886,6 +935,41 @@ Deno.serve(async (req: Request) => {
   if (!limitCheck.allowed) return limitCheck.response!;
   marca("después del chequeo de límite");
 
+  // Historial de la generación de imagen (smyl_simulation_generations): UNA fila por solicitud, éxito o error. Nunca bloquea ni rompe
+  // la respuesta: corre aparte (waitUntil) y, si falla, solo avisa en el log. Un reintento con el mismo requestId no duplica la fila.
+  // Solo con sesión: el modo prospecto no tiene actor ni se registra.
+  const paramsSimulacion = parametrosSimulacion(body?.simulationParams);
+  const registrarGeneracion = (datos: Record<string, unknown>): void => {
+    if (body?.action !== "generate_image" || !user || !tenantEfectivo || tenantHeaderProspecto) return;
+    const tarea = (async () => {
+      try {
+        const textoPrompt = typeof datos.prompt === "string" ? datos.prompt : "";
+        const fila = filaGeneracion({
+          tenantId: tenantEfectivo,
+          actorId: user.id,
+          patientId: pacienteDelExpediente,
+          consentId: simulationConsentId,
+          consentAttestedAt: consentimientoSimulacion ? body.aiConsent : null,
+          patientAiPermission: permisoIASimulacion,
+          requestId,
+          requestReason,
+          contractVersion: simulationContract,
+          params: paramsSimulacion,
+          promptSha256: textoPrompt ? await sha256Hex(textoPrompt) : null,
+          ...datos,
+        });
+        const { data, error } = await usageAdmin.from("smyl_simulation_generations")
+          .upsert(fila, { onConflict: "tenant_id,request_id", ignoreDuplicates: true })
+          .select("id");
+        if (error) console.warn("No se registró la generación en el historial:", error.message);
+        else if (!data || data.length === 0) console.log(JSON.stringify({ event: "simulation_history_duplicate", requestId }));
+      } catch (e: any) {
+        console.warn("No se registró la generación en el historial:", e?.message || e);
+      }
+    })();
+    try { (globalThis as any).EdgeRuntime?.waitUntil?.(tarea); } catch { /* sin runtime: la promesa corre igual */ }
+  };
+
   try {
     console.log("Llamada de:", user?.id, "-- tenant:", tenantEfectivo, "-- descuenta:", esGeneracionImagen, "-- request:", requestId);
     console.log("Body keys:", Object.keys(body).join(", "));
@@ -1026,6 +1110,14 @@ Deno.serve(async (req: Request) => {
           : guideImageBase64
             ? "INPUT IMAGE 1 is the patient smile crop to edit. INPUT IMAGE 2 is an abstract black-background GEOMETRIC VENEER BLUEPRINT for maxillary teeth 13-12-11-21-22-23 only. Its six separate pale silhouettes define the intended crown hierarchy, individual widths, heights and incisal curve. Transfer only that geometry to the corresponding real teeth in IMAGE 1. The blueprint is not a photograph, material sample, segmentation mask or visible overlay. Never render its black background, gray fill, white outlines, control marks, colors, labels or diagram appearance. Use the original photograph for all texture, lighting, tissue and identity information. " + prompt
             : prompt;
+        const datosOpenAI = (extra: Record<string, unknown>): Record<string, unknown> => ({
+          provider: "openai",
+          model: OPENAI_IMAGE_MODEL,
+          quality: OPENAI_IMAGE_QUALITY,
+          prompt: promptOpenAI,
+          inputBytes: imageBytes.byteLength + (guideImageBytes?.byteLength || 0) + (editMaskBytes?.byteLength || 0),
+          ...extra,
+        });
         const form = new FormData();
         form.append("model", OPENAI_IMAGE_MODEL);
         form.append("image[]", new Blob([imageBytes], { type: mimeType }), mimeType === "image/png" ? "patient-smile.png" : "patient-smile.jpg");
@@ -1102,6 +1194,10 @@ Deno.serve(async (req: Request) => {
                 !/insufficient_quota|billing|credit/.test(providerCode + " " + String(data?.error?.message || "").toLowerCase());
               if (!reintentable) {
                 console.warn("OpenAI image edit error:", data?.error?.message || raw || resp.status);
+                registrarGeneracion(datosOpenAI({
+                  outcome: "error", errorCode: `openai_${resp.status}${providerCode ? "_" + providerCode : ""}`,
+                  providerRequestId, elapsedMs: Math.round(performance.now() - imageStartedAt),
+                }));
                 return new Response(JSON.stringify({
                   error: data?.error?.message || "OpenAI no pudo generar la imagen.",
                   requestId,
@@ -1267,6 +1363,10 @@ Deno.serve(async (req: Request) => {
                           });
                         }
                         completado = true;
+                        registrarGeneracion(datosOpenAI({
+                          outcome: "success", providerRequestId, elapsedMs, usage: finalUsage,
+                          outputBytes: Math.floor(finalBase64.length * 3 / 4),
+                        }));
                       }
                     };
 
@@ -1285,6 +1385,10 @@ Deno.serve(async (req: Request) => {
                     if (!completado) throw new Error("OpenAI terminó el stream sin una imagen final.");
                   })().catch((e: any) => {
                     console.warn("OpenAI image stream excepción:", e?.message || e);
+                    registrarGeneracion(datosOpenAI({
+                      outcome: "error", errorCode: e?.name === "AbortError" ? "openai_timeout" : "openai_stream_incomplete",
+                      providerRequestId, elapsedMs: Math.round(performance.now() - imageStartedAt),
+                    }));
                     try {
                       enviar("image_generation.error", {
                         requestId,
@@ -1389,6 +1493,10 @@ Deno.serve(async (req: Request) => {
           }
 
           if (!generatedBase64) {
+            registrarGeneracion(datosOpenAI({
+              outcome: "error", errorCode: "openai_no_image", providerRequestId,
+              elapsedMs: Math.round(performance.now() - imageStartedAt),
+            }));
             return new Response(JSON.stringify({
               error: "OpenAI respondió sin una imagen.", requestId, providerRequestId,
             }), { status: 502, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -1423,6 +1531,10 @@ Deno.serve(async (req: Request) => {
             contract: simulationContract,
             guideLibraryVersion: isPhotographicLibraryContract ? guideLibraryVersion : null,
           };
+          registrarGeneracion(datosOpenAI({
+            outcome: "success", providerRequestId, elapsedMs, usage,
+            outputBytes: Math.floor(generatedBase64.length * 3 / 4),
+          }));
 
           // El JSON con b64_json aumenta el JPEG cerca de 33 % y obliga a
           // Safari/iOS a mantener simultáneamente el texto, el objeto parseado
@@ -1462,6 +1574,10 @@ Deno.serve(async (req: Request) => {
         } catch (e: any) {
           const timeout = e?.name === "AbortError";
           console.warn("OpenAI image edit excepción:", e?.message || e);
+          registrarGeneracion(datosOpenAI({
+            outcome: "error", errorCode: timeout ? "openai_timeout" : "openai_exception",
+            elapsedMs: Math.round(performance.now() - imageStartedAt),
+          }));
           return new Response(JSON.stringify({
             error: timeout
               ? "OpenAI tardó más del límite experimental. No se realizó un segundo intento."
@@ -1483,6 +1599,10 @@ Deno.serve(async (req: Request) => {
       // explícitamente por encima de 1, los modelos alternativos se prueban en
       // orden. Cada intento se corta a los 30s.
       let providerAttempts = 0;
+      let promptGeminiEnviado = "";
+      let ultimoErrorGemini = "gemini_failed";
+      const bytesEntradaGemini = Math.floor(String(imageBase64).length * 3 / 4) +
+        (guideImageBase64 && !isMeasuredMaskOnlyContract ? Math.floor(String(guideImageBase64).length * 3 / 4) : 0);
       for (const model of GEMINI_IMAGE_MODELS.slice(0, GEMINI_IMAGE_MAX_ATTEMPTS)) {
         providerAttempts++;
         console.log(JSON.stringify({
@@ -1505,6 +1625,7 @@ Deno.serve(async (req: Request) => {
           inputParts.push({ text: geminiGuideEnabled
             ? "INPUT IMAGE 1 is the patient smile crop to edit. INPUT IMAGE 2 is a geometric incisal-edge control map only. Follow its curve and labeled target points, but never render any map color, line, dot, label or black background. " + prompt
             : prompt });
+          promptGeminiEnviado = String(inputParts[inputParts.length - 1].text || "");
           const gBody = {
             contents: [{
               parts: inputParts
@@ -1525,6 +1646,7 @@ Deno.serve(async (req: Request) => {
 
           if (!resp.ok) {
             console.warn(`Gemini ${model.name} error:`, data.error?.message);
+            ultimoErrorGemini = `gemini_${resp.status}`;
             continue;
           }
 
@@ -1532,6 +1654,7 @@ Deno.serve(async (req: Request) => {
           const imgPart = parts.find((p: any) => p.inlineData);
           if (!imgPart) {
             console.warn(`Gemini ${model.name}: sin imagen en respuesta`);
+            ultimoErrorGemini = "gemini_no_image";
             continue;
           }
 
@@ -1547,6 +1670,10 @@ Deno.serve(async (req: Request) => {
             elapsedMs,
             usage,
           }));
+          registrarGeneracion({
+            outcome: "success", provider: "gemini", model: model.name, prompt: promptGeminiEnviado, elapsedMs, usage,
+            inputBytes: bytesEntradaGemini, outputBytes: Math.floor(String(imgPart.inlineData.data).length * 3 / 4),
+          });
           return new Response(JSON.stringify({
             imageBase64: imgPart.inlineData.data,
             mimeType: imgPart.inlineData.mimeType || "image/png",
@@ -1567,10 +1694,15 @@ Deno.serve(async (req: Request) => {
 
         } catch (e: any) {
           console.warn(`Gemini ${model.name} excepción:`, e.message);
+          ultimoErrorGemini = e?.name === "AbortError" ? "gemini_timeout" : "gemini_exception";
           continue;
         }
       }
 
+      registrarGeneracion({
+        outcome: "error", errorCode: ultimoErrorGemini, provider: "gemini", model: GEMINI_IMAGE_MODELS[0]?.name,
+        prompt: promptGeminiEnviado || prompt, elapsedMs: Math.round(performance.now() - imageStartedAt), inputBytes: bytesEntradaGemini,
+      });
       return new Response(JSON.stringify({
         error: "Gemini no pudo generar la imagen. Revisa los logs.",
         requestId,
@@ -1829,6 +1961,7 @@ Deno.serve(async (req: Request) => {
     // de un genérico "AbortError" o "signal is aborted".
     const esTimeout = e?.name === "AbortError";
     console.error("Excepción:", e.message);
+    registrarGeneracion({ outcome: "error", errorCode: esTimeout ? "timeout" : "exception", provider: imageProvider });
     await releaseClinicalPhotoReservation();
     const status = Number.isInteger(e?.status) && e.status >= 400 && e.status <= 599 ? e.status : 500;
     return new Response(JSON.stringify({
