@@ -1,0 +1,45 @@
+/* SMYL · Importar expediente físico */
+.patient-directory-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pi-dialog{width:min(1120px,calc(100% - 24px));max-width:none;max-height:94dvh;margin:auto;padding:0;border:1px solid #d8e2e9;border-radius:20px;overflow:hidden;background:#f5f8fa;color:#10223a;box-shadow:0 28px 80px rgba(8,27,46,.25)}
+.pi-dialog::backdrop{background:rgba(8,24,41,.6);backdrop-filter:blur(2px)}
+.pi-box{display:flex;flex-direction:column;max-height:94dvh;overflow:auto;overscroll-behavior:contain}
+.pi-head{display:flex;align-items:flex-start;gap:16px;padding:18px 24px 14px;background:#fff;border-bottom:1px solid #dce5ea}
+.pi-head>div{flex:1;min-width:0}.pi-head h2{margin:3px 0 2px;font-size:23px;line-height:1.15;letter-spacing:-.02em;color:#0d2338}.pi-head h2:focus{outline:none}.pi-head p{margin:0;color:#617487;font-size:13px}
+.pi-eyebrow{display:block;color:#0f766e;font-size:12px;font-weight:800;letter-spacing:.13em}
+.pi-x{width:40px;height:40px;border:1px solid #d5e0e7;border-radius:12px;background:#fff;color:#52677a;font-size:25px;line-height:1;cursor:pointer}.pi-x:hover{background:#f0f5f7}
+.pi-status{margin:0;padding:0 24px}.pi-status:not(:empty){margin:12px 24px 0;padding:10px 13px;border-radius:11px;font-size:13px;line-height:1.45;background:#eaf3fb;color:#194d75}
+.pi-status[data-tone=error]:not(:empty){background:#fff0ef;color:#a7342c}
+.pi-upload{margin:16px 24px;padding:18px;background:#fff;border:1px dashed #b9cbd6;border-radius:16px}
+.pi-actions-row{display:flex;gap:10px;flex-wrap:wrap}.pi-hint{margin:8px 0 0;color:#697c8e;font-size:12px;line-height:1.45}
+.pi-files{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.pi-file{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px;border:1px solid #dce5ea;border-radius:12px;background:#fbfdfe}
+.pi-file img,.pi-pdf{width:56px;height:56px;object-fit:cover;border-radius:8px;background:#eef3f6}.pi-pdf{display:grid;place-items:center;font-weight:800;color:#a84037;font-size:12px}
+.pi-file strong{display:block;font-size:13px}.pi-file small{display:block;color:#718396;font-size:12px;overflow-wrap:anywhere}
+.pi-remove{font-size:12px}
+.pi-attest{display:flex;gap:10px;align-items:flex-start;margin:0 24px 16px;padding:12px 14px;border:1px solid #cfe0e8;border-radius:12px;background:#f2f8fb;font-size:13px;line-height:1.45;cursor:pointer}
+.pi-attest input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:#0f766e}
+.pi-foot{position:sticky;bottom:0;z-index:4;display:flex;justify-content:flex-end;gap:10px;padding:12px 24px;background:rgba(255,255,255,.97);border-top:1px solid #dbe5ea}
+.pi-foot .btn{min-height:42px;border-radius:10px}
+.pi-wait{display:grid;place-items:center;gap:10px;padding:56px 24px;text-align:center;color:#40586d}
+.pi-spinner{width:34px;height:34px;border:4px solid #dce8ee;border-top-color:#0f766e;border-radius:50%;animation:pi-spin .9s linear infinite}
+@keyframes pi-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.pi-spinner{animation:none}}
+.pi-review{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;padding:16px 24px;align-items:start}
+.pi-sheets{position:sticky;top:8px;background:#fff;border:1px solid #d9e3ea;border-radius:16px;padding:12px}
+.pi-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.pi-tab{border:1px solid #cbd8e1;border-radius:999px;background:#fff;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer}
+.pi-viewer{max-height:70dvh;overflow:auto;border-radius:10px;background:#eef3f6;text-align:center}.pi-viewer img{max-width:100%;height:auto;display:block;margin:0 auto}
+.pi-form{display:grid;gap:12px;min-width:0}
+.pi-warn{margin:0;padding:10px 13px;border-radius:11px;background:#fff7e6;color:#865408;font-size:13px}.pi-warn ul{margin:6px 0 0;padding-left:18px}
+.pi-dup{padding:12px 14px;border:1px solid #e8bec5;border-radius:12px;background:#fff2f4;color:#8e3c49;font-size:13px}.pi-dup-row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:6px}.pi-dup .pi-attest{margin:10px 0 0;background:#fff}
+.pi-group{margin:0;padding:12px 14px;border:1px solid #d9e3ea;border-radius:14px;background:#fff;min-width:0}.pi-group legend{padding:0 6px;font-size:12px;font-weight:800;letter-spacing:.04em;color:#0f6e63}
+.pi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pi-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:750;color:#354b60}
+.pi-field input,.pi-field select,.pi-item input[type=text],.pi-item input[type=date],.pi-item select{width:100%;box-sizing:border-box;border:1px solid #cbd8e1;border-radius:10px;padding:9px 10px;background:#fff;color:#10223a;font:400 14px/1.4 Inter,system-ui,sans-serif}
+.pi-field input:focus,.pi-field select:focus,.pi-item input:focus,.pi-item select:focus{outline:2px solid #2c8e85;outline-offset:1px}
+.is-review input,.is-review select{border-color:#e0a63a;background:#fffaf0}
+.pi-badge{margin-left:6px;padding:2px 7px;border-radius:999px;background:#fcebc3;color:#7a5200;font-size:12px;font-style:normal;font-weight:800}
+.pi-item{display:grid;grid-template-columns:22px auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}.pi-item>input[type=checkbox]{width:18px;height:18px;accent-color:#0f766e}
+.pi-item>input[type=text]:nth-child(2){grid-column:2/4}
+.pi-done{max-width:600px;margin:28px auto;padding:30px 24px;text-align:center}
+.pi-done-mark{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 14px;border-radius:18px;background:#dff4ed;color:#0d715f;font-size:26px;font-weight:900}
+@media(max-width:860px){.pi-review{grid-template-columns:1fr}.pi-sheets{position:static}.pi-viewer{max-height:42dvh}}
+@media(max-width:620px){.pi-dialog{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.pi-box{max-height:100dvh}.pi-head,.pi-upload,.pi-review,.pi-foot{padding-left:14px;padding-right:14px}.pi-upload,.pi-attest{margin-left:14px;margin-right:14px}.pi-grid{grid-template-columns:1fr}.pi-item{grid-template-columns:22px minmax(0,1fr)}.pi-item>*:nth-child(n+3){grid-column:2}.pi-foot{flex-wrap:wrap}.pi-foot .btn{flex:1}}

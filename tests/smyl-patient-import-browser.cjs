@@ -1,0 +1,175 @@
+// Importar expediente físico: flujo completo en el navegador con servicios simulados (sin IA ni base reales). No usa datos de pacientes reales.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const root = path.resolve(__dirname, '..');
+const out = path.resolve(root, '../output/patient-import');
+fs.mkdirSync(out, { recursive: true });
+let playwright;
+try { playwright = require('playwright'); } catch (error) {
+  playwright = require(path.join(process.env.SMYL_NODE_MODULES || path.join(require('node:os').homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'), 'playwright'));
+}
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const url = pathToFileURL(path.join(root, 'tests/fixtures/smyl-patient-import-preview.html')).href;
+const hoja = (n) => ({ name: `hoja-${n}.png`, mimeType: 'image/png', buffer: PNG });
+
+async function nuevaPagina(t, viewport, antes) {
+  const browser = await playwright.chromium.launch({ headless: true, channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport });
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.confirm = () => true; window.alert = () => {}; });
+  if (antes) await page.addInitScript(antes);
+  await page.goto(url);
+  return { page, errors };
+}
+const llamadas = (page, name) => page.evaluate((n) => window.__calls.filter((c) => c.name === n), name);
+
+test('flujo completo: subir hojas → confirmar → leer → revisar junto al original → crear paciente y guardar las hojas', { timeout: 120000 }, async (t) => {
+  const { page, errors } = await nuevaPagina(t, { viewport: undefined, width: 1360, height: 900 });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.getByRole('heading', { name: 'Sube las hojas del expediente' }).waitFor();
+  const leer = dialog.getByRole('button', { name: 'Leer con IA' });
+  assert.equal(await leer.isDisabled(), true, 'sin hojas ni confirmación no se puede leer');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1), hoja(2)]);
+  assert.equal(await dialog.locator('.pi-file').count(), 2);
+  assert.equal(await leer.isDisabled(), true, 'falta la confirmación de la clínica');
+  await page.screenshot({ path: path.join(out, '1-subir-desktop.png') });
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  assert.equal(await leer.isDisabled(), false);
+  await leer.click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+
+  const invoke = (await llamadas(page, 'invoke:patient-import-extract'))[0];
+  assert.equal(invoke.body.clinic_attestation, true); assert.equal(invoke.body.files.length, 2);
+  for (const f of invoke.body.files) { assert.equal(f.media_type, 'image/jpeg', 'la foto se reduce a JPEG antes de enviarse'); assert.ok(f.file_base64.length > 50); }
+
+  assert.equal(await dialog.locator('input[name=nombre]').inputValue(), 'María Fernanda');
+  assert.equal(await dialog.locator('input[name=fecha_nacimiento]').inputValue(), '1988-04-17');
+  assert.equal(await dialog.locator('select[name=genero]').inputValue(), 'femenino');
+  assert.ok(await dialog.locator('.pi-field.is-review input[name=telefono]').count(), 'el teléfono de poca confianza se marca para revisión');
+  assert.match(await dialog.locator('.pi-warn').first().innerText(), /borrosa/);
+  assert.equal(await dialog.locator('.pi-item').count(), 5);
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Incluir: Diabetes tipo 2' }).isChecked(), false, 'lo leído con poca confianza viene sin marcar');
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Incluir: Penicilina' }).isChecked(), true);
+  assert.equal(await dialog.locator('select[name=branch_id]').inputValue(), 'b1', 'sucursal predeterminada preseleccionada');
+  await page.screenshot({ path: path.join(out, '2-revision-desktop.png') });
+
+  // La persona corrige un dato y descarta un antecedente dudoso.
+  await dialog.locator('input[name=apellido]').fill('López Ruiz de Pérez');
+  await dialog.getByRole('checkbox', { name: 'Incluir: Diabetes tipo 2' }).check(); // lo verificó en la hoja
+  await dialog.getByRole('checkbox', { name: 'Incluir: Apendicectomía 2012' }).uncheck();
+  await dialog.locator('select[name=branch_id]').selectOption('b2'); await dialog.locator('select[name=professional_id]').selectOption('p1');
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado' }).waitFor();
+
+  const insert = (await llamadas(page, 'insert:camila_pacientes'))[0].row;
+  assert.equal(insert.tenant_id, 'tenant-demo'); assert.match(insert.id, /^[0-9a-f-]{36}$/);
+  assert.equal(insert.nombre, 'María Fernanda'); assert.equal(insert.apellido, 'López Ruiz de Pérez'); assert.equal(insert.telefono, '3312345678'); assert.equal(insert.fecha_nacimiento, '1988-04-17'); assert.equal(insert.genero, 'femenino'); assert.equal(insert.origen, 'otro'); assert.equal(insert.branch_id, 'b2'); assert.equal(insert.professional_id, 'p1');
+  assert.deepEqual(insert.alertas_medicas, ['Alergia: Penicilina', 'Enfermedad: Diabetes tipo 2'], 'solo alergias, enfermedades y medicamentos marcados; la cirugía descartada no entra');
+  assert.match(insert.notas, /IMPORTADO DE EXPEDIENTE FÍSICO/); assert.match(insert.notas, /pendiente de revisión clínica/); assert.match(insert.notas, /Endodoncia en 2019/); assert.match(insert.notas, /2019-05-03: Limpieza dental/); assert.match(insert.notas, /Contacto de emergencia: Juan López \(Esposo\) 3399887766/);
+  assert.doesNotMatch(insert.notas, /Apendicectomía/, 'lo descartado no se guarda');
+  const uploads = await llamadas(page, 'upload'); assert.equal(uploads.length, 2);
+  for (const u of uploads) { assert.equal(u.bucket, 'smyl-clinical-files'); assert.match(u.path, new RegExp(`^tenant-demo/${insert.id}/[0-9a-f-]{36}/hoja-[12]\\.png$`)); assert.equal(u.type, 'image/png', 'se guarda el original, no la copia reducida'); }
+  const registros = await llamadas(page, 'smyl_register_patient_file'); assert.equal(registros.length, 2);
+  for (const r of registros) { assert.equal(r.args.p_category, 'other'); assert.equal(r.args.p_patient_id, insert.id); assert.match(r.args.p_display_name, /^Expediente físico · hoja [12]/); }
+  const dom = (await llamadas(page, 'smyl_set_patient_identification'))[0]; assert.equal(dom.args.p_domicilio, 'Av. Siempre Viva 123, Zapopan'); assert.equal(dom.args.p_curp, null);
+  await page.screenshot({ path: path.join(out, '3-listo-desktop.png') });
+  await dialog.getByRole('button', { name: 'Abrir expediente' }).click();
+  assert.equal(await page.evaluate(() => window.__opened), insert.id);
+  assert.deepEqual(errors, []);
+});
+
+test('sin permiso no se puede importar; y un posible duplicado obliga a decidir antes de crear', { timeout: 90000 }, async (t) => {
+  let { page } = await nuevaPagina(t, { width: 1100, height: 800 }, () => { window.__perms = { 'patients.manage': true, 'clinical.write': false }; });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  await page.locator('.pi-dialog').getByRole('heading', { name: 'Sin permiso' }).waitFor();
+  assert.equal(await page.locator('.pi-dialog input[type=file]').count(), 0);
+
+  const dup = await nuevaPagina(t, { width: 1100, height: 800 }, () => { window.__dupsAntes = true; });
+  page = dup.page;
+  await page.evaluate(() => { window.__extract = Object.assign({}, window.__extract, { duplicados: [{ id: 'paciente-existente', nombre: 'Maria Fernanda Lopez Ruiz', score: 6, motivos: ['mismo nombre', 'misma fecha de nacimiento'] }] }); });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  assert.match(await dialog.locator('.pi-dup').innerText(), /Posible paciente ya registrado[\s\S]*mismo nombre/);
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  assert.match(await dialog.locator('.pi-status').innerText(), /posible paciente ya registrado/i);
+  assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 0, 'no se crea nada sin decidir');
+  await page.screenshot({ path: path.join(out, '4-duplicado-desktop.png') });
+  await dialog.getByRole('checkbox', { name: /Es otra persona/ }).check();
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado' }).waitFor();
+  assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 1);
+});
+
+test('si fallan las hojas el paciente queda creado, se avisa y se puede reintentar sin duplicar al paciente; en celular no hay desborde', { timeout: 90000 }, async (t) => {
+  const { page, errors } = await nuevaPagina(t, { width: 390, height: 844 });
+  await page.evaluate(() => { window.__failUpload = true; });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await page.screenshot({ path: path.join(out, '5-subir-movil.png') });
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'la revisión no desborda en 390 px');
+  await page.screenshot({ path: path.join(out, '6-revision-movil.png') });
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado, faltan hojas por guardar' }).waitFor();
+  assert.match(await dialog.innerText(), /Storage no disponible/);
+  await page.evaluate(() => { window.__failUpload = false; });
+  await dialog.getByRole('button', { name: 'Reintentar hojas' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+  assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 1, 'el reintento no vuelve a crear al paciente');
+  assert.equal((await llamadas(page, 'smyl_register_patient_file')).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('formato o tamaño no permitido se rechaza con mensaje claro y no se manda nada a la IA', { timeout: 60000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1100, height: 800 });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([{ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') }]);
+  assert.match(await dialog.locator('.pi-status').innerText(), /no es JPG, PNG, WebP ni PDF/);
+  assert.equal(await dialog.locator('.pi-file').count(), 0);
+  assert.equal((await llamadas(page, 'invoke:patient-import-extract')).length, 0);
+});
+
+test('cerrar mientras la IA lee no deja nada a medias; un rechazo de RLS al crear se explica con claridad', { timeout: 90000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1100, height: 800 }, () => { window.__extractDelay = 1500; window.__insertError = { code: '42501', message: 'new row violates row-level security policy for table "camila_pacientes"' }; });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Leyendo el expediente…' }).waitFor();
+  await dialog.getByRole('button', { name: 'Cerrar' }).click();
+  assert.match(await dialog.locator('.pi-status').innerText(), /Espera a que termine/);
+  assert.equal(await page.locator('.pi-dialog').count(), 1, 'sigue abierto');
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.locator('.pi-status[data-tone=error]').waitFor();
+  assert.match(await dialog.locator('.pi-status').innerText(), /Tu rol no puede crear al paciente así[\s\S]*sucursal/);
+  assert.equal((await llamadas(page, 'upload')).length, 0, 'sin paciente no se suben hojas');
+  assert.equal(await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).isDisabled(), false, 'se puede corregir y reintentar');
+});
+
+test('si el registro de una hoja se completó pero se perdió la respuesta, el reintento lo da por bueno (idempotente)', { timeout: 90000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1100, height: 800 }, () => { window.__registerError = { code: '23505', message: 'duplicate key value violates unique constraint', once: true }; });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+});
