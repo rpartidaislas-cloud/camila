@@ -78,6 +78,61 @@ Deno.serve(async (req: Request) => {
   }
   if (!tenant) return jsonError(403, "Solo el dueño de la clínica puede invitar personal.");
 
+  let body: Record<string, unknown> = {};
+  try {
+    body = await req.json();
+  } catch {
+    return jsonError(400, "Body inválido.");
+  }
+  const resend = body?.resend === true;
+
+  // Reenviar una invitación pendiente (el enlace es de un solo uso: si se abrió antes de tiempo o se perdió, hay que mandar otro).
+  // No cuenta de nuevo contra el tope del plan: la invitación ya existe.
+  if (resend) {
+    const resendEmail = String(body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resendEmail)) return jsonError(400, "Correo inválido.");
+    const { data: pending, error: pendingErr } = await admin
+      .from("smyl_staff_invitations")
+      .select("id, display_name, member_kind")
+      .eq("tenant_id", tenant.id)
+      .eq("email", resendEmail)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (pendingErr) {
+      console.error("[invite-staff] error buscando invitación pendiente:", pendingErr.message);
+      return jsonError(500, "No se pudo preparar el reenvío. Intenta de nuevo.");
+    }
+    if (!pending) return jsonError(404, "No hay una invitación pendiente para ese correo.");
+    const { error: renewErr } = await admin
+      .from("smyl_staff_invitations")
+      .update({ expires_at: new Date(Date.now() + 7 * 86400000).toISOString() })
+      .eq("tenant_id", tenant.id)
+      .eq("id", pending.id);
+    if (renewErr) {
+      console.error("[invite-staff] error renovando invitación:", renewErr.message);
+      return jsonError(500, "No se pudo renovar la invitación. Intenta de nuevo.");
+    }
+    const { error: resendErr } = await admin.auth.admin.inviteUserByEmail(resendEmail, {
+      data: {
+        tenant_id_invitado: tenant.id,
+        nombre: pending.display_name || undefined,
+        smyl_invitation_id: pending.id,
+        smyl_member_kind: pending.member_kind,
+      },
+      redirectTo: `${APP_URL}/app.html?invite=1`,
+    });
+    if (resendErr) {
+      console.error("[invite-staff] error reenviando:", resendErr.message);
+      const yaExiste = /already.*registered|already exists/i.test(resendErr.message);
+      return jsonError(400, yaExiste
+        ? "Esa persona ya aceptó su invitación y tiene cuenta en Smyl."
+        : "No se pudo reenviar la invitación: " + resendErr.message);
+    }
+    return new Response(JSON.stringify({ ok: true, resent: true, email: resendEmail, invitation_id: pending.id }), {
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+
   const limiteUsuarios = LIMITE_USUARIOS_POR_PLAN[tenant.plan as string];
   if (limiteUsuarios !== undefined) {
     const [{ count, error: countErr }, { count: pendingCount, error: pendingErr }] = await Promise.all([
@@ -105,12 +160,6 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  let body: Record<string, unknown> = {};
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError(400, "Body inválido.");
-  }
   const email = String(body?.email || "").trim().toLowerCase();
   const nombre = String(body?.nombre || "").trim();
   const memberKind = body?.member_kind === "professional" ? "professional" : "staff";

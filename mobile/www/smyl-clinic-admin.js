@@ -1556,6 +1556,11 @@
     } else {
       var expires = person.invitation.expires_at ? new Date(person.invitation.expires_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }) : '';
       access.append(el('p', 'clinic-admin-muted', 'Invitación enviada a ' + person.email + (expires ? '. Vence el ' + expires + '.' : '.')));
+      if (state.canTeam) {
+        var resend = el('button', 'btn btn-secondary clinic-admin-resend', 'Reenviar invitación'); resend.type = 'button';
+        resend.addEventListener('click', async function () { resend.disabled = true; var ok = await resendInvitation(person.email); if (ok) { state.loaded = false; await load(true); } else resend.disabled = false; });
+        access.append(resend, el('p', 'clinic-admin-hint', 'Úsalo si no le llegó o si el enlace ya no abre: el enlace anterior se invalida.'));
+      }
     }
     body.append(access);
 
@@ -2167,6 +2172,25 @@
       if (/ya tiene una cuenta en smyl|no se puede reinvitar/i.test(message)) message = 'Ese correo ya usa SMYL. Si debe pertenecer a esta clínica, solicita vincular la cuenta existente; no crees una cuenta duplicada.';
       feedback(message, 'error'); return false;
     }
+    finally { state.mutating = false; }
+  }
+
+  // El enlace del correo es de un solo uso: si se abrió antes de tiempo o se perdió, se reenvía la invitación pendiente (vence en 7 días otra vez).
+  async function resendInvitation(email) {
+    email = normalizeEmail(email);
+    if (state.mutating) return false; state.mutating = true;
+    try {
+      var session = await window.sb.auth.getSession();
+      var token = session.data && session.data.session && session.data.session.access_token;
+      if (!token) throw new Error('Tu sesión terminó. Vuelve a iniciar sesión.');
+      var response = await fetch(window.SUPA_URL + '/functions/v1/invite-staff', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: window.SUPA_KEY },
+        body: JSON.stringify({ email: email, resend: true })
+      });
+      var body = await response.json().catch(function () { return {}; });
+      if (!response.ok) throw new Error(body.error || 'No se pudo reenviar la invitación.');
+      feedback('Reenviamos la invitación a ' + email + '. El enlace anterior ya no sirve; usa el correo más reciente.', 'success'); return true;
+    } catch (error) { feedback(errorMessage(error), 'error'); return false; }
     finally { state.mutating = false; }
   }
 

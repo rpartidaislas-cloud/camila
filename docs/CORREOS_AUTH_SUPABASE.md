@@ -36,8 +36,9 @@ cualquier otro valor del secret (vacío, `http`, `localhost`) vuelve al dominio 
    Si el secret `APP_URL` existe, debe ser `https://app.smyldesign.ai` (o bórralo para usar el valor por omisión).
 3. **Authentication → Emails → Templates → Invite user:** pega `docs/supabase-auth-templates/invitacion-equipo.html` (asunto
    «Te invitaron a SMYL»). Haz lo mismo con «Reset password» si quieres el correo de contraseña en español.
-4. **Reenviar la invitación quemada:** en Configuración → Equipo → Personas, cancela la invitación pendiente de esa persona y vuelve
-   a invitarla (la función no deja duplicar una invitación pendiente).
+4. **Reenviar la invitación quemada:** en Configuración → Equipo → Personas, abre a la persona con invitación pendiente y pulsa
+   **Reenviar invitación** (requiere haber desplegado la función y publicado la pantalla). El enlace anterior se invalida y la
+   invitación vence otra vez en 7 días.
 
 ## Recomendado (no urgente)
 

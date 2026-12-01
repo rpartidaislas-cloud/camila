@@ -27,3 +27,16 @@ test('la invitación usa esa base y conserva ?invite=1', () => {
   assert.match(source, /redirectTo: `\$\{APP_URL\}\/app\.html\?invite=1`/);
   assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /localhost/, 'ningún destino fijo a localhost fuera de comentarios');
 });
+
+test('reenviar invitación: la función renueva la pendiente sin contarla de nuevo y la pantalla ofrece el botón', () => {
+  assert.match(source, /const resend = body\?\.resend === true;/);
+  assert.ok(source.indexOf('if (resend) {') < source.indexOf('const limiteUsuarios'), 'el reenvío no pasa por el tope del plan');
+  assert.match(source, /\.eq\("status", "pending"\)/);
+  assert.match(source, /expires_at: new Date\(Date\.now\(\) \+ 7 \* 86400000\)/);
+  assert.match(source, /smyl_invitation_id: pending\.id/, 'conserva la misma invitación (no crea otra)');
+  const admin = readFileSync(new URL('../smyl-clinic-admin.js', import.meta.url), 'utf8');
+  assert.match(admin, /body: JSON\.stringify\(\{ email: email, resend: true \}\)/);
+  assert.match(admin, /Reenviar invitación/);
+  assert.match(admin, /if \(state\.canTeam\) \{\s*var resend/);
+  assert.equal(admin, readFileSync(new URL('../mobile/www/smyl-clinic-admin.js', import.meta.url), 'utf8'));
+});
