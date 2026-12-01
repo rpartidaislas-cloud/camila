@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirma tu nuevo correo en SMYL</title></head>
+<body style="margin:0;padding:0;background:#f3f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#12233f">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f9;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e9ef;border-radius:16px">
+<tr><td style="padding:28px 32px 4px;font-size:26px;font-weight:800;letter-spacing:-.02em;color:#394ab9">smyl</td></tr>
+<tr><td style="padding:12px 32px 4px;font-size:20px;line-height:28px;font-weight:700">Confirma tu nuevo correo en SMYL</td></tr>
+<tr><td style="padding:4px 32px 12px;font-size:15px;line-height:23px;color:#33475b">Pediste cambiar el correo de tu cuenta de SMYL de <strong>{{ .Email }}</strong> a <strong>{{ .NewEmail }}</strong>. Confírmalo para terminar el cambio.</td></tr>
+<tr><td style="padding:8px 32px 8px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#394ab9;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;line-height:20px;padding:13px 26px;border-radius:10px">Confirmar cambio de correo</a></td></tr><tr><td style="padding:12px 32px 0;font-size:12px;line-height:18px;color:#6b7a8d">Si el botón no funciona, copia y pega este enlace en tu navegador:<br><a href="{{ .ConfirmationURL }}" style="color:#394ab9;word-break:break-all">{{ .ConfirmationURL }}</a></td></tr>
+<tr><td style="padding:20px 32px 28px;font-size:13px;line-height:20px;color:#526477">Si no pediste este cambio, ignora el mensaje y avisa a contacto@smyldesign.ai.</td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:16px 12px;text-align:center;font-size:12px;line-height:18px;color:#8493a5">
+Enviado por SMYL · <a href="mailto:contacto@smyldesign.ai" style="color:#8493a5">contacto@smyldesign.ai</a><br>Si no esperabas este correo, puedes ignorarlo.
+</td></tr></table>
+</td></tr></table></body></html>

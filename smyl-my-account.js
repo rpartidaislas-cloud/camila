@@ -168,7 +168,7 @@
       var email = user && user.email; if (!email || !sb) { status.textContent = 'No encontramos tu correo para enviar el enlace.'; return; }
       pw.disabled = true; status.textContent = 'Enviando…';
       try {
-        var res = await sb.auth.resetPasswordForEmail(email, { redirectTo: root.location.origin + root.location.pathname });
+        var res = await sb.auth.resetPasswordForEmail(email, { redirectTo: root.location.origin + root.location.pathname + '?recovery=1' });
         if (res && res.error) throw res.error;
         status.textContent = 'Te enviamos un enlace a ' + email + '. Ábrelo para elegir tu nueva contraseña.';
       } catch (e) { status.textContent = 'No se pudo enviar el enlace. Intenta de nuevo en unos minutos.'; pw.disabled = false; }

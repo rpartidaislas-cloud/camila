@@ -13745,3 +13745,9 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Por petición del usuario, el menú recupera el degradado azul/índigo/violeta anterior al Inicio editorial, junto con los colores de Nueva cita, estado activo, selector de consultorio, avatar y control de colapsado. Se conserva el ancho compacto de 216/64 px y el tablero nuevo.
 - smyl-brand.css y copia mobile/www/; pin de marca v3 en ambos pp.html; caché estática PWA -sidebar-blue-v1 en ambos sw.js. Sin cambios de backend ni navegación.
 - Verificación: 32 pruebas dirigidas de Inicio, sidebar y política visual pasaron; copias web/PWA sincronizadas y git diff --check sin errores.
+
+## 2026-12-01 · Claude · Correos de acceso desde contacto@smyldesign.ai
+- Guía `docs/CORREOS_AUTH_HOSTINGER.md` (SMTP de Hostinger en Supabase Auth, DNS SPF/DKIM/DMARC, URL del sitio y redirecciones, prueba de punta a punta) y 6 plantillas HTML en español en `docs/correos-auth/` (invitación, recuperar contraseña, confirmar registro, enlace mágico, cambio de correo, código de verificación). El SMTP y las plantillas se pegan en el panel de Supabase (no hay código).
+- Bug corregido: `smyl-my-account.js` (v2) «Cambiar mi contraseña» ahora redirige con `?recovery=1`; antes el enlace entraba sin mostrar el formulario de contraseña nueva.
+- `invite-staff`: el `APP_URL` por omisión ahora es `https://app.smyldesign.ai` (antes github.io); bundle regenerado → redesplegar `invite-staff`. Ojo: `lana-channels` (`SMYL_PUBLIC_APP_URL`) y `stripe-checkout` aún mencionan github.io por omisión; no se tocaron.
+- Prueba nueva `tests/correos-auth.test.mjs`. Sin SQL.
