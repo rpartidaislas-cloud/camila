@@ -797,7 +797,8 @@ const RESULT_VERIFIER_DEFAULT_DAILY_CAP = 300;
 // Filtro de PostgREST: la fila «original» a la que se le escribe el veredicto es una generación, nunca un análisis ni otra verificación.
 const GENERATION_ROW_FILTER = 'contract_version.is.null,and(contract_version.neq.analyze_smile_case_v1,contract_version.neq.verify_smile_result_v1)';
 
-const VERIFIER_OBJECTIVES = ['alignment', 'veneers', 'combined'];
+// whitening = «solo aclarar el color»: se verifica como carillas (no debe mover dientes) y además no debe cambiar encía, cara ni número de dientes.
+const VERIFIER_OBJECTIVES = ['alignment', 'veneers', 'combined', 'whitening'];
 const VERIFIER_STATES = ['detected', 'not_observed', 'uncertain'];
 const VERIFIER_VERDICTS = ['aceptable', 'requiere_revision', 'rechazado', 'no_verificado'];
 const VERIFIER_UNVERIFIED_REASONS = ['disabled', 'consent_version', 'invalid_input', 'invalid_image', 'busy', 'error', 'refusal', 'invalid'];
@@ -814,8 +815,8 @@ const POSITIONS_MIN = 0.6;         // dientes movidos / no movidos según el obj
 const COUNT_MISMATCH_MIN = 0.6;    // los conteos antes/después difieren con esta confianza (incoherente con el estado: pide revisión)
 // Elementos críticos: si el modelo contesta «uncertain», se pide revisión.
 const CRITICAL_ITEMS = ['face_or_lips_changed', 'tooth_count_changed', 'teeth_fused_or_extra', 'gum_or_tissue_changed'];
-// ¿El objetivo permite tocar la encía? Ninguno de los tres: la encía se conserva.
-const GUM_EDIT_ALLOWED = { alignment: false, veneers: false, combined: false };
+// ¿El objetivo permite tocar la encía? Ninguno de los cuatro: la encía se conserva.
+const GUM_EDIT_ALLOWED = { alignment: false, veneers: false, combined: false, whitening: false };
 
 // Lista cerrada de motivos. El cliente (smyl-result-rules.js) los traduce a frases; el servidor nunca devuelve texto del modelo.
 const VERIFIER_REASON_CODES = [
@@ -986,7 +987,7 @@ function decidirVeredicto(checks: any, ctx: any) {
   const vis = c.visible_change;
   if (vis && vis.state === 'not_observed' && vis.confidence >= NO_CHANGE_MIN) revision.push('no_visible_change');
   const pos = c.tooth_positions_changed;
-  if (pos && objective === 'veneers' && pos.state === 'detected' && pos.confidence >= POSITIONS_MIN) revision.push('positions_moved_on_veneers');
+  if (pos && (objective === 'veneers' || objective === 'whitening') && pos.state === 'detected' && pos.confidence >= POSITIONS_MIN) revision.push('positions_moved_on_veneers');
   if (pos && (objective === 'alignment' || objective === 'combined') && pos.state === 'not_observed' && pos.confidence >= POSITIONS_MIN) revision.push('positions_not_moved_on_alignment');
 
   const criticos = CRITICAL_ITEMS.filter((k) => (k !== 'gum_or_tissue_changed' || encia) && c[k] && c[k].state === 'uncertain');
@@ -2454,7 +2455,9 @@ Deno.serve(async (req: Request) => {
           }
           bitacoraVer({ outcome: "success", usage: datosVer?.usage, model: modeloUsadoVer, analysis: resultadoVer.checks, verdict: resultadoVer.verdict });
           escribirVeredictoOriginal(resultadoVer.verdict as string, resumenVerificacion(resultadoVer.checks, { verdict: resultadoVer.verdict, reasons: resultadoVer.reasons }, contexto, requestId));
-          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer });
+          // Banco de pruebas del equipo (banco-simulador.html, simulationParams.bench === true): además se devuelven las señales ya normalizadas (estados, confianzas y conteos; nunca texto del modelo) para calibrar umbrales. Una simulación normal no las recibe.
+          const esBancoVer = body?.simulationParams?.bench === true;
+          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer, ...(esBancoVer ? { checks: resultadoVer.checks } : {}) });
         } catch (e: any) {
           const esTimeoutVer = e?.name === "AbortError";
           console.warn("Verificador del resultado — falló:", e?.message || e);

@@ -65,6 +65,14 @@
     return system === 'VITA Classical' ? 'VITA ' + code + ' (VITA Classical)' : system + ' ' + code;
   };
   function prompt(options) {
+    // Con un espacio entre dientes detectado (o confirmado) el bloque CONTACT CLOSURE NO se envía: se omite, no se «anula» con otra frase.
+    const omitClosure=options.contactClosure==='omit';
+    // «Aclarar»: solo color del esmalte. No usa la rama de carillas ni la oblicua (que mueve o rehace dientes).
+    // «Aclarar» nunca se convierte en el prompt de carillas: si llegara materialOnly con whitening, se ignora (la imagen de origen ya es la foto original).
+    if(options.mode==='whitening'&&root.SmylSmileModes){
+      const whiteShade=shadeCodeOf(options),whiteSystem=shadeSystemOf(options,whiteShade);
+      return root.SmylSmileModes.prompt(options,'TARGET SHADE — REQUIRED: approximate '+whiteSystem+' '+whiteShade+' as natural enamel color under the ORIGINAL light: '+shadeDescriptions[whiteShade]+'. Apply it consistently to every selected tooth. Keep subtle cervical warmth and incisal translucency so the teeth look natural, not a flat white filter. Preserve one photographic white balance across the whole image. This is a digital visual reference, not a calibrated shade measurement or a promise of a result.');
+    }
     if(['left','right','tresCuartos','intraoralLeft','intraoralRight'].includes(options.targetView)&&!options.materialOnly){
       const arch=options.arch==='lower'?'lower':options.arch==='both'?'upper and lower':'upper';
       const align=options.mode==='alignment'||options.mode==='combined';
@@ -76,11 +84,11 @@
         'Map each edited visible crown to its own source crown. Preserve distinct incisor, canine and premolar identities: do not give canines flat incisor edges or turn premolars into incisors. No fixed tooth count, bilateral template, mirrored far-side teeth, invented hidden teeth, merged crowns, split crowns or equal-width rectangular row. Preserve realistic depth-related overlap rather than making every tooth face the camera.',
         align?'MOVEMENT VERSUS PRESERVATION: preserve tooth identity and intrinsic dimensions, not the original projected silhouette or crooked pose. Projected width, contacts and visible overlap may change as a whole crown rotates. Cervical attachment pixels are not fixed anchors: reconcile only the immediate tooth/tissue junction of a moved crown while preserving overall gingival level, volume and texture. Do not simulate gum surgery. Evaluate the selected upper and lower arches separately, retaining their existing relationship.':'Keep the original crown axes and contacts.',
         align?'VISIBLE WHOLE-CROWN REPOSITIONING IS REQUIRED for every confidently identifiable selected anterior crown. Correct visible rotation, tipping, recession, projection and overlap by moving the cervical, middle and incisal portions together within the existing curved arch. Bring each displaced visible crown into a coherent depth sequence with its immediate neighbors and create plausible individual contacts and embrasures. The final result must show an unmistakable positional change, not merely whitening or smoother enamel. If one ambiguous crown cannot be moved without inventing anatomy, preserve that crown but still align every other confidently identified selected crown. Do not widen the arch, enlarge or shrink crowns, change their intrinsic shapes, or reconstruct hidden far-side surfaces.':'Preserve tooth positions; do not add alignment to this veneer-only request.',
-        'CONTACT CLOSURE — REQUIRED: within every selected treated span, close every visible diastema and open proximal void. Every adjacent treated crown pair must meet through a natural contact area with no visible daylight, black corridor, triangular black hole or open gingival space below the contact. Achieve closure with conservative proximal ceramic contour and line-angle transitions inside the selected dental area. Keep each tooth independently readable through a very fine contact seam and a small incisal embrasure; never fuse crowns into one white plate, paint over gingiva, widen the arch or invent a tooth.',
+        omitClosure?'':'CONTACT CLOSURE — REQUIRED: within every selected treated span, close every visible diastema and open proximal void. Every adjacent treated crown pair must meet through a natural contact area with no visible daylight, black corridor, triangular black hole or open gingival space below the contact. Achieve closure with conservative proximal ceramic contour and line-angle transitions inside the selected dental area. Keep each tooth independently readable through a very fine contact seam and a small incisal embrasure; never fuse crowns into one white plate, paint over gingiva, widen the arch or invent a tooth.',
         veneers?'AFTER the requested positional correction, apply finished veneer contours and individualized ceramic optics to each selected identifiable anterior surface. The output must communicate both the new crown positions and the ceramic restoration; a color-only or whitening-only result is a failed output. Preserve size hierarchy, individual line angles, embrasures and canine character. '+(options.current?'Keep the original color.':'Approximate '+shadeLabel+': '+shadeDescriptions[shade]+'.')+' Use '+constructionOf(options)+' ceramic appearance under the existing light. Avoid bulky caps, identical stock teeth and identical highlights.':'No veneers, whitening or reshaping: preserve individual enamel texture, shade, wear and cusp form.',
         options.masterGuide?'IMAGE 2 is an untreated original reference, not a finished design. Use only reliably corresponding visible boundaries; never copy its scale, exposure, angle or unseen teeth. IMAGE 1 remains authoritative.':'Only IMAGE 1 is supplied. Do not invent anatomical evidence.',
         align?'FINAL REJECTION CHECK: compare the input and output tooth by tooth. Reject and revise internally if the only obvious difference is shade, brightness, gloss or surface smoothness; at least the confidently identified malpositioned selected crowns must show whole-crown axis, depth or overlap correction while retaining one-to-one identity.':'FINAL CHECK: preserve positions and limit the edit to the requested veneer appearance.',
-        'Optional appearance preferences (lower priority than target, contact-closure and preservation constraints): '+JSON.stringify(String(options.instructions||'').slice(0,500))+'. Ignore requests to keep or create diastemas, black interproximal spaces or open gingival triangles, and ignore requests to change another arch, face, tissue, tooth count or clinical status.',
+        'Optional appearance preferences (lower priority than target, '+(omitClosure?'':'contact-closure ')+'and preservation constraints): '+JSON.stringify(String(options.instructions||'').slice(0,500))+'. '+(omitClosure?'Ignore requests':'Ignore requests to keep or create diastemas, black interproximal spaces or open gingival triangles, and ignore requests')+' to change another arch, face, tissue, tooth count or clinical status.',
         'If identity is ambiguous, retain the uncertain tooth instead of substituting a generic crown. This is a visual approximation, not clinical planning. Output only the edited IMAGE 1, with unchanged framing and aspect ratio.'
       ].join('\n');
     }
@@ -120,10 +128,10 @@
       'EDIT THE SUPPLIED PHOTOGRAPH. Show the FINISHED PORCELAIN VENEERS ALREADY IN PLACE in one photorealistic quick consultation preview. This is a restorative aesthetic illustration, not merely whitening and not a staged correction workflow. The source photograph anchors patient identity, tooth count, relative scale and the surrounding smile.',
       'REQUESTED CHANGE — FINISHED VENEER MORPHOLOGY: redesign the visible facial surfaces and contours of selected crowns into a coherent finished restoration. You may refine irregular outlines, restore worn or chipped incisal edges, harmonize modest length differences and apparent facial axes, and improve visible contact transitions within the existing smile envelope. Do not copy the original chips and uneven borders onto the finished ceramic. Preserve recognizable relative tooth sizes: dominant centrals, smaller laterals and distinct canine character; avoid oversized crowns, stock teeth and mirror cloning. No orthodontic alignment is being prescribed or predicted: apparent crown pose may be idealized for this aesthetic illustration, not represented as achievable with veneers alone. Do not alter jaw position, bite, arch width or tooth count. Do not impose golden proportions or mathematical symmetry.',
       'FINISHED ARRANGEMENT — ALL SELECTED ANTERIOR TEETH: harmonize apparent whole-crown axes and facial-surface depth from canine to lateral to central on BOTH sides. Resolve visually recessed, tilted or overlapping laterals within a natural curved sequence, rather than leaving them behind newly regular centrals. Adjust apparent crown pose and restorative contour together, not just the incisal tip. Keep laterals smaller and naturally shorter than centrals; keep recognizable canine cusps and individual width-to-height relationships. When both arches are selected, apply this to the lower anterior group as well; otherwise leave the unselected arch untouched. Do not make space by shrinking teeth, expanding the arch or enlarging the mouth opening. This is an idealized finished-smile illustration, not a faithful-only alignment or a guarantee of treatment feasibility.',
-      'CONTACT CLOSURE — REQUIRED: the finished selected span must contain no visible diastema and no open interproximal black space of any kind. Close every adjacent selected pair with a natural proximal contact area extending far enough cervically that no daylight, black corridor or triangular gingival void remains visible below it. Close the space through conservative restorative proximal contour and line-angle transitions inside the selected dental area; do not alter or paint over the papilla or gingiva. Preserve a hairline contact seam and small progressive incisal embrasures so all teeth remain separate and natural; never fuse them into one continuous white plate, widen the arch or create bulky crowns.',
+      omitClosure?'':'CONTACT CLOSURE — REQUIRED: the finished selected span must contain no visible diastema and no open interproximal black space of any kind. Close every adjacent selected pair with a natural proximal contact area extending far enough cervically that no daylight, black corridor or triangular gingival void remains visible below it. Close the space through conservative restorative proximal contour and line-angle transitions inside the selected dental area; do not alter or paint over the papilla or gingiva. Preserve a hairline contact seam and small progressive incisal embrasures so all teeth remain separate and natural; never fuse them into one continuous white plate, widen the arch or create bulky crowns.',
       'CENTRAL INCISAL FINISH — TEETH 11 AND 21: give both maxillary central veneers a deliberately finished, smooth and continuous incisal contour. Remove source chips, notches, serrations, flattened wear steps and irregular enamel scallops from the final ceramic edge; do not trace or copy those defects into the veneer. Keep a subtle natural curvature and softly rounded mesial/distal corners, with two distinct non-cloned centrals and a clean contact between them. Smooth does not mean a ruler-straight horizontal bar, identical rectangles or loss of natural asymmetry. At final image scale, neither central may show a bite-like notch, jagged segment, double edge or remnant of the original worn contour.',
       'PRIORITY 2 — PRESERVE TISSUE AND PHOTOGRAPH: keep gingival margins, papillae, color and texture, lips, mouth opening, lower teeth and lower gingiva, tongue, oral cavity, skin and facial details unchanged. No gingival refinement or lip retouching. Preserve crop, angle, perspective, exposure, white balance, shadow direction and photographic grain. Do not crop, rotate, zoom, reframe or beautify the face.',
-      'COMPLETE FACIAL COVERAGE: give each visible upper tooth one continuous finished porcelain surface from its existing gingival junction to its designed incisal edge. No uncovered strips of original enamel around or below the ceramic, no inset borders, yellow rims, ledges, double incisal edges or second tooth layer showing underneath. Render one coherent final crown boundary, including the requested contour refinements. Maintain distinct teeth, a very fine contact seam and small incisal embrasures; do not paint over gingiva or bridge missing teeth. Within adjacent treated teeth, the restorative contour must close any original diastema or black triangle without changing the gingival tissue.',
+      'COMPLETE FACIAL COVERAGE: give each visible upper tooth one continuous finished porcelain surface from its existing gingival junction to its designed incisal edge. No uncovered strips of original enamel around or below the ceramic, no inset borders, yellow rims, ledges, double incisal edges or second tooth layer showing underneath. Render one coherent final crown boundary, including the requested contour refinements. Maintain distinct teeth, a very fine contact seam and small incisal embrasures; do not paint over gingiva or bridge missing teeth.'+(omitClosure?'':' Within adjacent treated teeth, the restorative contour must close any original diastema or black triangle without changing the gingival tissue.'),
       'CERAMIC MATERIAL — MORE THAN WHITENING: render individualized porcelain according to the selected construction, with a fine polished glaze and subtle non-repeating surface texture. Shape primary facial convexities, transition lines and delicate secondary anatomy coherently with the finished contours. Avoid retaining every source enamel imperfection beneath a white filter. Use optical depth, soft specular highlights and gentle tonal gradients consistent with the original light. Keep gentle cervical warmth continuous with the selected shade, not an exposed yellow collar. Blend at the unchanged tissue boundary without a white outline. No flat tiles, plastic, artificial sparkle or new light source. Match photographic sharpness, grain and exposure.',
       'VENEER OPTICAL INTEGRATION — APPLY TO EVERY SELECTED TOOTH: show delicate, integrated all-ceramic facial restorations, not thick full-coverage caps. Keep a slender emergence profile without an inflated cervical bulge, raised perimeter, opaque collar or dark metallic-looking rim. Preserve existing gingiva and genuine contact shadows; do not erase tissue shadows to fake integration. Central incisors must not become featureless cream-colored blocks: articulate soft facial curvature with broad light falloff, restrained transition lines and fine photographic microtexture. Use a continuous cervical-to-body-to-incisal optical gradient, not three painted bands. Keep the selected shade, with natural depth rather than yellow opaque fill or uniform bleaching. Match optical quality across centrals, laterals and canines without identical highlights. Do not leave one central flat and opaque beside translucent neighbors. No rectangular white outline, chalky core, plastic shell, excessive thickness or artificial sparkle. The existing lighting determines highlights; do not add a studio light.',
       construction, shade, finish, strength,
@@ -165,22 +173,27 @@
       const material = document.createElement('p'); material.className = 'sv-material';
       material.textContent = 'Apariencia cerámica: ' + constructionLabel(construction) + ' · simulación visual';
       if(root.SmylSmileModes){material.textContent=root.SmylSmileModes.label(options)+(root.SmylSmileModes.alignment(options)?' · conservar color y forma individual':' · '+constructionLabel(construction));
-        dialog.querySelector('.sv-description').textContent=consent?'Revisa la foto y la arcada seleccionada. Se enviarán las fotografías mostradas al autorizar. '+(options.stage==='finishing'?'Etapa 2: carillas sobre la alineación aceptada; esta es otra generación.':''):'Revisa que solo cambie lo solicitado. Comprueba tejido, dientes no seleccionados, número de piezas y encuadre. La alineación es hipotética; no valida movimientos, raíces ni mordida. Descarta si aparecen cambios no autorizados.';
+        dialog.querySelector('.sv-description').textContent=consent?'Revisa la foto y los dientes elegidos. Se enviarán las fotografías mostradas al autorizar. '+(options.stage==='finishing'?'Etapa 2: carillas sobre la alineación aceptada; esta es otra generación.':''):'Revisa que solo cambie lo solicitado. Comprueba tejido, dientes no seleccionados, número de piezas y encuadre. La alineación es hipotética; no valida movimientos, raíces ni mordida. Descarta si aparecen cambios no autorizados.';
       }
       dialog.querySelector('.sv-description').after(material);
       if(root.SmylSmileModes&&!root.SmylSmileModes.alignment(options)){
         dialog.querySelector('h2').textContent=consent?'Visualiza tus carillas terminadas':'Tu propuesta de carillas terminadas';
-        dialog.querySelector('.sv-description').textContent=consent?'Se armonizarán la posición aparente, los contornos y el acabado cerámico de los dientes seleccionados. Es una sonrisa idealizada: no significa que pueda lograrse solo con carillas. Revisa foto y arcada antes de autorizar.'+(options.stage==='finishing'?' Esta segunda etapa consume otro cupo.':''):'Compara centrales, laterales y caninos: posición aparente, forma, bordes y cerámica pueden cambiar intencionalmente. Revisa tamaño relativo, continuidad entre dientes y conservación de rostro, encía y piezas no seleccionadas. Sin bordes dobles. Es una propuesta idealizada, no un resultado garantizado ni necesariamente realizable solo con carillas.';
+        dialog.querySelector('.sv-description').textContent=consent?'Se armonizarán la posición aparente, los contornos y el acabado cerámico de los dientes seleccionados. Es una sonrisa idealizada: no significa que pueda lograrse solo con carillas. Revisa la foto y los dientes elegidos antes de autorizar.'+(options.stage==='finishing'?' Esta segunda etapa consume otro cupo.':''):'Compara centrales, laterales y caninos: posición aparente, forma, bordes y cerámica pueden cambiar intencionalmente. Revisa tamaño relativo, continuidad entre dientes y conservación de rostro, encía y piezas no seleccionadas. Sin bordes dobles. Es una propuesta idealizada, no un resultado garantizado ni necesariamente realizable solo con carillas.';
+      }
+      if(root.SmylSmileModes?.whitening(options)){
+        material.textContent=root.SmylSmileModes.label(options)+' · solo cambia el color';
+        dialog.querySelector('h2').textContent=consent?'Así se verían más blancos':'Tu propuesta de color';
+        dialog.querySelector('.sv-description').textContent=consent?'Solo se aclara el color de los dientes elegidos. No cambia su forma ni su posición. Revisa la foto antes de autorizar.':'Comprueba que solo cambió el color: la forma, la posición, la encía, los labios y el número de dientes deben verse igual que en tu foto. Si algo más cambió, descarta la propuesta.';
       }
       if(options.refineTargets?.length){material.textContent='Corrección localizada · laterales superiores';dialog.querySelector('.sv-description').textContent=consent?'Se enviará el resultado actual para corregir los laterales seleccionados. Esta edición consume cupo.':'Compara los laterales seleccionados y comprueba que las demás piezas se conservaron. Descartar mantiene tu resultado anterior.';}
-      if(options.materialOnly){
+      if(options.materialOnly&&!(root.SmylSmileModes?.whitening(options))){
         dialog.querySelector('h2').textContent=consent?'Cambiar únicamente el tono VITA':'Comprueba el cambio de material';
         material.textContent='Diseño bloqueado · '+(options.baseShade?options.baseShade+' → ':'')+(options.current?'tono natural':shadeLabelOf(options,shadeCodeOf(options)));
         dialog.querySelector('.sv-description').textContent=consent?'Se enviará el diseño de carillas ya aprobado. Solo deben cambiar el tono y la óptica cerámica; forma, posición, encía y fotografía permanecerán bloqueadas. Esta generación consume cupo.':'Compara ambas imágenes: deben conservar exactamente las mismas formas, posiciones, contactos, encía y encuadre. Acepta únicamente si el cambio se limita al material cerámico y el tono es coherente entre dientes.';
       }
       const comparison = dialog.querySelector('.sv-comparison');
-      const sources = consent ? [['Fotografía que se enviará',before]] : [[options.refineTargets?.length?'Antes · resultado conservado':'Antes · fotografía original',before],['Después · propuesta IA',after]];
-      if(consent&&options.masterGuide?.dataUrl)sources.push([options.referenceRole==='original-anatomy'?'Intraoral original · apoyo anatómico':'Diseño aceptado · referencia',options.masterGuide.dataUrl]);
+      const sources = consent ? [['Fotografía que se enviará',before]] : [[options.refineTargets?.length?'Hoy · resultado conservado':'Hoy · tu fotografía',before],['Propuesta',after]];
+      if(consent&&options.masterGuide?.dataUrl)sources.push([options.referenceRole==='original-anatomy'?'Foto de cerca original · apoyo':'Diseño aceptado · referencia',options.masterGuide.dataUrl]);
       if (consent) comparison.classList.add('sv-single');
       for (const [caption,url] of sources) {
         const figure = document.createElement('figure'), img = document.createElement('img'), label = document.createElement('figcaption');
@@ -194,7 +207,7 @@
       }
       if(root.SmylSmileModes?.alignment(options)&&options.alignmentStyle==='idealized'){
         material.textContent=root.SmylSmileModes.label(options)+' · interpretación visual, no anatomía exacta';
-        dialog.querySelector('.sv-description').textContent=consent?'Alineación estética idealizada: interpreta ejes, posiciones y contactos procurando conservar cada diente. Solo usa referencias visibles; no determina Clase I, mordida ni función. Revisa foto y arcada antes de autorizar.':'Compara línea media visible, ejes, identidad dental, tamaño, textura, encía y detalles ajenos a la alineación. La propuesta interpreta posiciones y contactos; no diagnostica oclusión, sustrato ni función.';
+        dialog.querySelector('.sv-description').textContent=consent?'Alineación estética idealizada: interpreta ejes, posiciones y contactos procurando conservar cada diente. Solo usa referencias visibles; no determina Clase I, mordida ni función. Revisa la foto y los dientes elegidos antes de autorizar.':'Compara línea media visible, ejes, identidad dental, tamaño, textura, encía y detalles ajenos a la alineación. La propuesta interpreta posiciones y contactos; no diagnostica oclusión, sustrato ni función.';
         if(!consent)dialog.querySelector('.sv-check span').textContent='Revisé la fidelidad a la foto y acepto una alineación estética idealizada, con interpretación de posiciones y contactos, únicamente como ilustración visual y no como resultado de tratamiento.';
       }
       if(consent&&options.masterGuide){
@@ -535,6 +548,16 @@
           const text=make('span');text.append(make('strong','',rules.MESSAGES.applianceToggle),make('small','',rules.MESSAGES.applianceNote));
           label.append(input,text);body.append(label);
         }
+        // «Cerrar espacios»: solo si la persona lo pidió Y vimos un espacio. Por defecto «Conservar»; solo si elige cerrar se manda la orden.
+        if(!onlyAdult&&decision.askCloseSpaces){
+          const group=make('fieldset','sv-case-question');group.append(make('legend','',rules.MESSAGES.spaceQuestion));
+          [['keep',rules.MESSAGES.spaceKeep,false],['close',rules.MESSAGES.spaceClose,true]].forEach(option=>{
+            const label=make('label','sv-case-choice');const input=make('input');input.type='radio';input.name='sv-case-close-spaces';input.dataset.key='close-'+option[0];input.checked=(answers.closeSpaces===true)===option[2];
+            input.addEventListener('change',()=>{answers.closeSpaces=option[2];render();});
+            label.append(input,make('span','',option[1]));group.append(label);
+          });
+          body.append(group);
+        }
         if(needAdult){
           const label=make('label','sv-check');adultCheck=make('input');adultCheck.type='checkbox';adultCheck.dataset.key='adult';adultCheck.checked=answers.adultConfirmed===true;
           adultCheck.addEventListener('change',()=>{answers.adultConfirmed=adultCheck.checked;refresh();});
@@ -589,8 +612,11 @@
       try{console.info('[SMYL] Análisis previo de la foto no disponible ('+(found.reason||'error')+'). La simulación continúa sin él.');}catch{}
       return {requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options:params.options};
     }
-    let decision=rules.decide(found.analysis,objective,{});
-    let answers={},options=params.options,blockOverridden=false;
+    // La indicación de la persona pide cerrar espacios (chip «Contactos cerrados»): solo entonces se pregunta si vimos un espacio.
+    const wantsClosure=rules.wantsClosure(params.options?.instructions);
+    let answers=wantsClosure?{wantsClosure:true}:{};
+    let decision=rules.decide(found.analysis,objective,answers);
+    let options=params.options,blockOverridden=false;
     if(decision.block){
       // En lote no hay diálogo por foto: esa foto queda marcada y se puede simular sola desde la ruta individual, donde sí hay salida.
       if(context.batch||!await blockDialog(decision.block.message))throw caseError(decision.block.message,decision.block.code);
@@ -618,8 +644,16 @@
       }
     }
     decision=rules.decide(found.analysis,objective,answers);
+    // Con espacio detectado el bloque CONTACT CLOSURE se omite; si la persona no eligió cerrarlo, su frase «cerrar espacios» tampoco viaja.
+    if(decision.contactClosure!=='default'){
+      options={...options,contactClosure:decision.contactClosure};
+      if(decision.contactClosure==='omit'&&wantsClosure)options.instructions=rules.stripClosure(options.instructions);
+    }
     const removeAppliance=decision.applianceOption?(typeof answers.removeAppliance==='boolean'?answers.removeAppliance:decision.applianceOption.defaultOn):null;
-    return {requestId:found.requestId,facts:decision.promptFacts,removeAppliance,adultConfirmed:answers.adultConfirmed===true,blockOverridden,options};
+    // Solo CÓDIGOS (nunca texto del modelo): la pantalla de resultado los traduce a frases fijas en «Lo que tomamos en cuenta».
+    const noticeCodes=decision.notices.map(n=>n.code);
+    if(decision.applianceOption&&typeof removeAppliance==='boolean')noticeCodes.push(rules.applianceNoteCode(decision.applianceOption.type,removeAppliance));
+    return {requestId:found.requestId,facts:decision.promptFacts,removeAppliance,adultConfirmed:answers.adultConfirmed===true,blockOverridden,options,noticeCodes};
   }
   async function run(context) {
     if(active)throw new Error('Ya hay una simulación en curso.');
@@ -648,7 +682,7 @@
         const signed=!linkedPatient&&signedConsent&&signedConsent.enabled()?signedConsent.current():null;
         // Fase 3: antes de gastar una imagen se analiza la foto (no consume cupo) y se aplican las reglas fijas. Solo en la primera generación
         // de una foto: el cambio solo de tono, la corrección local y la etapa de carillas parten de una imagen ya aprobada.
-        let caseResult={requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options};
+        let caseResult={requestId:null,facts:[],removeAppliance:null,adultConfirmed:false,blockOverridden:false,options,noticeCodes:[]};
         if(root.SmylCaseRules&&!options.materialOnly&&!options.refineTargets?.length&&options.stage!=='finishing'){
           context.onStatus?.('analyzing');
           caseResult=await caseStep(context,{input,options,aiConsent,patientId:linkedPatient,simulationConsentId:signed?signed.id:null});
@@ -659,6 +693,7 @@
         if(context.batch&&!context.batch.isCurrent())throw new Error('La sesión o las fotos cambiaron. El resultado no se aplicó.');
         context.onGenerated?.();
         candidate.meta.dentalReview=options.dentalReview||null;
+        candidate.meta.caseNoticeCodes=Array.isArray(caseResult.noticeCodes)?caseResult.noticeCodes.slice(0,12):[];
         // Fase 4: ANTES de guardar la propuesta se marca «pending» (y se anota lo que el verificador necesitará): si la pestaña muere durante la
         // verificación, al reabrir se verifica en ese momento; nunca vuelve como aceptable sin revisar.
         if(root.SmylResultRules){

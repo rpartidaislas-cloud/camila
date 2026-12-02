@@ -23,7 +23,7 @@ assert.match(html, /id="paired-own-frontal"/);
 assert.match(html, /id="paired-own-intraoral"/);
 assert.match(html, /function confirmarCargaParPropio\(button\)/);
 assert.match(html, /S\.testPairedGeneration=true/);
-assert.match(html, /Ejemplo precargado · frontal \+ intraoral/);
+assert.match(html, /Ejemplo precargado · foto de frente \+ foto de cerca/);
 assert.match(html, /class="advanced-entry-btn debug-test-only"[^>]*hidden[^>]*>Ejemplo precargado/);
 assert.match(html, /function loadSavedProgress\(\)\s*\{\s*return null;/);
 assert.match(html, /element\.hidden=!debugUi/);

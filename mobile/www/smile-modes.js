@@ -1,10 +1,15 @@
 (function(root){
   'use strict';
-  function normalize(o={}){return {mode:['alignment','combined'].includes(o.mode)?o.mode:'veneers',arch:['lower','both'].includes(o.arch)?o.arch:'upper',alignmentStyle:['complete','idealized'].includes(o.alignmentStyle)?o.alignmentStyle:'faithful',instructions:String(o.instructions||'').slice(0,500),stage:o.stage==='finishing'?'finishing':'initial'};}
-  function label(o){o=normalize(o);return ({veneers:'Carillas',alignment:o.alignmentStyle==='idealized'?'Alineación estética idealizada':'Alineación visual',combined:'Alineación completa + carillas'}[o.mode])+' · '+({upper:'Superiores',lower:'Inferiores',both:'Ambas arcadas'}[o.arch]);}
+  function normalize(o={}){return {mode:['alignment','combined','whitening'].includes(o.mode)?o.mode:'veneers',arch:['lower','both'].includes(o.arch)?o.arch:'upper',alignmentStyle:['complete','idealized'].includes(o.alignmentStyle)?o.alignmentStyle:'faithful',instructions:String(o.instructions||'').slice(0,500),stage:o.stage==='finishing'?'finishing':'initial'};}
+  const archNames={upper:'Dientes de arriba',lower:'Dientes de abajo',both:'Dientes de arriba y de abajo'};
+  function label(o){o=normalize(o);return ({whitening:'Aclarar el color',veneers:'Carillas',alignment:o.alignmentStyle==='idealized'?'Alineación estética idealizada':'Alineación visual',combined:'Alineación completa + carillas'}[o.mode])+' · '+archNames[o.arch];}
   const previousLabel=label;
-  label=function(o){o=normalize(o);return alignment(o)&&o.alignmentStyle==='complete'?'Alineación completa natural · '+({upper:'Superiores',lower:'Inferiores',both:'Ambas arcadas'}[o.arch]):previousLabel(o);};
+  label=function(o){o=normalize(o);return alignment(o)&&o.alignmentStyle==='complete'?'Alineación completa natural · '+archNames[o.arch]:previousLabel(o);};
   function alignment(o){o=normalize(o);return o.mode==='alignment';}
+  // «Aclarar»: solo cambia el color del esmalte; nunca forma ni posición.
+  function whitening(o){o=normalize(o);return o.mode==='whitening';}
+  // Cada objetivo declara si cambia el color. Alinear conserva el tono del paciente.
+  function changesColor(o){o=normalize(o);return o.mode!=='alignment';}
   const visibleDesignProtocol=[
     'VISIBLE SMILE-DESIGN PROTOCOL — evaluate only evidence actually visible in this photograph, in this order:',
     '1 FACE AND LIPS, ONLY IF SHOWN: use the visible facial midline, pupillary/intercommissural references, lip dynamics, smile arc and buccal corridors to judge visual coherence. If the crop does not show a reference, do not infer or fabricate it.',
@@ -53,6 +58,16 @@
       note,
       'SELF-CHECK: compare each selected central, lateral and canine with its own source counterpart, especially irregular lower incisors: crown identity, intrinsic proportions, edge defects, cusp shape and enamel markings must survive. If an edit straightens a tooth by changing these features, restore that tooth rather than presenting the reshaping as alignment. Whole-crown axis and overlap changes are the objective; incisal-edge leveling alone is not success. Preservation wins when both objectives cannot be satisfied. Never compensate for insufficient space by shrinking teeth or changing the jaw or opposite arch. Preserve posterior teeth and all unrelated details. OUTPUT ONLY one photograph at the same framing and aspect ratio, without text or diagrams.'
     ].join('\n');
+    if(o.mode==='whitening')return [
+      'EDIT THIS PHOTOGRAPH: TOOTH WHITENING ONLY. Show the same teeth with a lighter enamel color, as a hypothetical visual illustration. NOT a treatment prediction.',
+      scope,
+      'SCOPE: change only the color and brightness of the enamel inside the visible selected teeth, moving it toward the target shade given below. Every other pixel stays as photographed.',
+      ceramic,
+      'ALLOWED: lightness, hue and chroma of the existing enamel on the selected teeth. Keep the natural cervical-to-incisal gradient, incisal translucency, existing highlights, shadow direction and photographic grain, so it reads as the same teeth, only whiter. Do not paint a flat white layer.',
+      'FORBIDDEN: any change to tooth shape, outline, incisal edge, chips, wear, size, proportions, position, rotation, overlap, spacing or contacts; any change to gingiva, lips, tongue, skin, face, background or framing; adding or removing teeth, any restorative reshaping, glaze or added surface finish; cracks, fractures, white spots and other structural marks must stay as photographed; an orthodontic appliance, if present, stays exactly as photographed unless an explicit REMOVE ORTHODONTIC APPLIANCE instruction appears elsewhere in this prompt; missing teeth stay missing.',
+      note,
+      'CHECK BEFORE OUTPUT: compare the input and the output. The ONLY visible difference must be lighter enamel color on the selected teeth. If any outline, position, gum, lip or tooth count changed, undo that change. If the difference is not clearly visible, increase the color change within the target shade. OUTPUT ONLY one photograph at the same framing and aspect ratio, without text, guides or side-by-side.'
+    ].join('\n');
     let text=ceramic;
     if(o.mode==='combined'&&o.stage!=='finishing')text=[
       'COMBINED SINGLE-PASS RESULT — COMPLETE NATURAL ALIGNMENT AND FINISHED PORCELAIN VENEERS MUST BOTH BE PRESENT IN THIS SAME OUTPUT. This is the final quick-simulation image, not an alignment-only intermediate stage. Do not return natural enamel awaiting a later veneer step.',
@@ -68,11 +83,11 @@
   }
   function sync(){const o=normalize(root.S.smileDesign);root.S.smileDesign=o;const box=document.getElementById('smile-design-options');if(!box)return;
     box.querySelector('[name=smile-mode]').value=o.mode;box.querySelector('[name=smile-arch]').value=o.arch;box.querySelector('textarea').value=o.instructions;
-    box.querySelector('[name=alignment-style]').value=o.alignmentStyle;box.querySelector('[data-alignment-style]').hidden=o.mode==='veneers';
+    box.querySelector('[name=alignment-style]').value=o.alignmentStyle;box.querySelector('[data-alignment-style]').hidden=o.mode==='veneers'||o.mode==='whitening';
     document.getElementById('s-vita').classList.toggle('alignment-only',o.mode==='alignment');
     document.querySelectorAll('#s-vita .vita-confirm').forEach(b=>b.textContent=root.S.vitaReturnToResult?'Generar con esta selección':'Continuar con esta selección');
-    box.querySelector('[data-summary]').textContent=label(o)+(o.mode==='combined'?' — Una sola generación final con alineación aparente, contornos de carillas y tono VITA. No requiere una segunda etapa.':o.mode==='veneers'?' — Visualiza las carillas ya colocadas: contornos armonizados y acabado cerámico desde la primera generación. No es solo blanqueamiento ni una predicción clínica.':' — Una generación con consentimiento.');
+    box.querySelector('[data-summary]').textContent=label(o)+(o.mode==='combined'?' — Una sola generación final con alineación aparente, contornos de carillas y tono VITA. No requiere una segunda etapa.':o.mode==='whitening'?' — Solo cambia el color de los dientes: no cambia su forma, su posición ni la encía.':o.mode==='veneers'?' — Visualiza las carillas ya colocadas: contornos armonizados y acabado cerámico desde la primera generación. No es solo blanqueamiento ni una predicción clínica.':' — Una generación con consentimiento.');
   }
-  function change(){const b=document.getElementById('smile-design-options'),mode=b.querySelector('[name=smile-mode]').value;const enteringAlignment=mode!=='veneers'&&normalize(root.S.smileDesign).mode==='veneers';root.S.smileDesign=normalize({mode,arch:b.querySelector('[name=smile-arch]').value,alignmentStyle:enteringAlignment?'complete':b.querySelector('[name=alignment-style]').value,instructions:b.querySelector('textarea').value});sync();root.saveProgress('s-vita');}
-  root.SmylSmileModes={normalize,label,alignment,prompt,sync,change};
+  function change(){const b=document.getElementById('smile-design-options'),mode=b.querySelector('[name=smile-mode]').value;const enteringAlignment=(mode==='alignment'||mode==='combined')&&['veneers','whitening'].includes(normalize(root.S.smileDesign).mode);root.S.smileDesign=normalize({mode,arch:b.querySelector('[name=smile-arch]').value,alignmentStyle:enteringAlignment?'complete':b.querySelector('[name=alignment-style]').value,instructions:b.querySelector('textarea').value});sync();root.saveProgress('s-vita');}
+  root.SmylSmileModes={normalize,label,alignment,whitening,changesColor,prompt,sync,change};
 })(typeof window==='undefined'?globalThis:window);

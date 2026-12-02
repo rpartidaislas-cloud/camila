@@ -75,13 +75,46 @@
     return { kind: 'normal', verdict: v, title: null, canAccept: true, canShare: true, showReasons: false, viewAnyway: false, viewAnywayLabel: null, mark: null, primary: 'accept', retryLabel: null, acceptLabel: 'Usar esta aproximación', note: null };
   }
 
-  // Objetivo que se le declara al verificador: alinear mueve dientes; carillas no. Las etapas que parten de una imagen ya aprobada
+  // Objetivo que se le declara al verificador: alinear mueve dientes; carillas y aclarar no (aclarar además no cambia la forma). Las etapas que parten de una imagen ya aprobada
   // (solo tono, corrección local, carillas sobre la alineación aceptada) no deben mover dientes, así que se verifican como «carillas».
   function objectiveFor(options) {
     const o = options || {};
+    // «Aclarar» se verifica siempre como whitening, aunque llegue materialOnly o una etapa posterior.
+    if (o.mode === 'whitening') return 'whitening';
     if (o.materialOnly || o.stage === 'finishing' || (Array.isArray(o.refineTargets) && o.refineTargets.length)) return 'veneers';
-    return o.mode === 'alignment' || o.mode === 'combined' ? o.mode : 'veneers';
+    return o.mode === 'alignment' || o.mode === 'combined' || o.mode === 'whitening' ? o.mode : 'veneers';
   }
 
-  return { VERDICTS: VERDICTS, MESSAGES: MESSAGES, FALLBACK: FALLBACK, UNVERIFIED_NOTE: UNVERIFIED_NOTE, CHECKING: CHECKING, REJECTED_TITLE: REJECTED_TITLE, WARN_TITLE: WARN_TITLE, REJECTED_MARK: REJECTED_MARK, normalizeVerdict: normalizeVerdict, messages: messages, decideReview: decideReview, objectiveFor: objectiveFor };
+  // Las frases dicen lo que se PIDIÓ, no que se logró: la imagen la hizo un modelo y solo el verificador (y el dentista) comprueban el resultado.
+  // «Lo que tomamos en cuenta» (paso 3). Solo frases fijas: lo que aplicó el flujo, los avisos de la foto (ya traducidos a frases por quien llama,
+  // a partir de CÓDIGOS) y los motivos cerrados del verificador. Nunca texto libre del modelo.
+  //   ctx = { mode, toneLabel, arch, notes:[frases fijas], verdict, reasons:[códigos] }
+  const WHAT_WAS_DONE = {
+    whitening: 'Pedimos cambiar solo el color de tus dientes y conservar su forma y su posición.',
+    alignment: 'Pedimos mostrar tus dientes alineados y conservar tu color.',
+    veneers: 'Pedimos otra forma y otro color, sin mover tus dientes de lugar.',
+    combined: 'Pedimos mostrar tus dientes alineados, con otra forma y otro color.'
+  };
+  const ARCH_TEXT = { upper: 'Pedimos trabajar los dientes de arriba.', lower: 'Pedimos trabajar los dientes de abajo.', both: 'Pedimos trabajar los dientes de arriba y de abajo.' };
+  const LEGAL_UNDER_IMAGE = 'Ilustración. No es diagnóstico ni promesa de resultado.';
+  const LEGAL_CLOSING = 'Es una ilustración: el resultado real depende de tu valoración, tus dientes y el tratamiento.';
+  const REVIEW_INTRO = 'Revisa esto antes de usarla:';
+  function considerations(ctx) {
+    const c = ctx || {};
+    const items = [];
+    const mode = Object.prototype.hasOwnProperty.call(WHAT_WAS_DONE, c.mode) ? c.mode : 'veneers';
+    items.push({ kind: 'info', text: WHAT_WAS_DONE[mode] });
+    if (mode !== 'alignment' && typeof c.toneLabel === 'string' && c.toneLabel.trim()) items.push({ kind: 'info', text: 'Color elegido: ' + c.toneLabel.trim() + '.' });
+    if (Object.prototype.hasOwnProperty.call(ARCH_TEXT, c.arch)) items.push({ kind: 'info', text: ARCH_TEXT[c.arch] });
+    (Array.isArray(c.notes) ? c.notes : []).forEach(function (text) { if (typeof text === 'string' && text && !items.some(function (i) { return i.text === text; })) items.push({ kind: 'info', text: text }); });
+    const verdict = normalizeVerdict(c.verdict);
+    const reasons = verdict === 'requiere_revision' ? messages(c.reasons, 4) : [];
+    if (verdict === 'requiere_revision') {
+      items.push({ kind: 'warn', text: REVIEW_INTRO });
+      reasons.forEach(function (text) { items.push({ kind: 'warn', text: text }); });
+    }
+    return { items: items, legal: LEGAL_CLOSING, underImage: LEGAL_UNDER_IMAGE };
+  }
+
+  return { considerations: considerations, LEGAL_UNDER_IMAGE: LEGAL_UNDER_IMAGE, LEGAL_CLOSING: LEGAL_CLOSING, VERDICTS: VERDICTS, MESSAGES: MESSAGES, FALLBACK: FALLBACK, UNVERIFIED_NOTE: UNVERIFIED_NOTE, CHECKING: CHECKING, REJECTED_TITLE: REJECTED_TITLE, WARN_TITLE: WARN_TITLE, REJECTED_MARK: REJECTED_MARK, normalizeVerdict: normalizeVerdict, messages: messages, decideReview: decideReview, objectiveFor: objectiveFor };
 });

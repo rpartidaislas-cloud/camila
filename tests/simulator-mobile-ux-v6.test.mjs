@@ -28,17 +28,18 @@ test('photo preparation exposes two primary controls and moves edits into one me
 test('result action saves first and shares only after confirmation', () => {
   assert.doesNotMatch(studio, /Guardar o compartir/);
   assert.match(studio, /Guardar en su perfil/);
-  assert.match(studio, /Compartir resultado/);
+  // Fase 5: compartir es una acción aparte y NO exige guardar; guardar sigue en «Guardar en su perfil».
+  assert.match(studio, /id="flow-result-share">Compartir/);
   assert.match(studio, /await window\.guardarCaso\(\)/);
-  assert.match(studio, /await window\.compartirResultadoGuardado\(\)/);
+  assert.match(studio, /await window\.SmylShare\.shareFile/);
   assert.match(html, /smyl:case-saved/);
   assert.match(html, /async function compartirResultadoGuardado\(\)/);
 });
 
 test('result views remain visible and explain how to add another photo', () => {
-  assert.match(studio, /VISTAS DEL RESULTADO/);
+  assert.match(studio, /OTRAS FOTOS/);
   assert.match(studio, /flow-result-views-head/);
-  assert.match(studio, /Puedes añadir fotografías desde Ajustar diseño/);
+  assert.match(studio, /Toca una foto para verla/);
   assert.match(html, /class="res-view-card" aria-pressed=/);
   assert.match(css, /\.flow-result-section-head small/);
 });
@@ -51,19 +52,19 @@ test('comparison preserves vertical page scrolling on mobile', () => {
 });
 
 test('studio assets are cache-busted together', () => {
-  assert.match(html, /smyl-studio\.css\?v=32/);
-  assert.match(html, /smyl-studio\.js\?v=34/);
+  assert.match(html, /smyl-studio\.css\?v=33/);
+  assert.match(html, /smyl-studio\.js\?v=38/);
   assert.match(sw, /simulator-ux-v6/);
   assert.match(sw, /shade-compare-v9/);
   assert.match(sw, /bleach-bl-v10/);
   assert.match(sw, /result-views-v11/);
-  assert.match(sw, /smyl-studio\.css\?v=32/);
-  assert.match(sw, /smyl-studio\.js\?v=34/);
+  assert.match(sw, /smyl-studio\.css\?v=33/);
+  assert.match(sw, /smyl-studio\.js\?v=38/);
 });
 
-test('mobile tone selection compares VITA and exactly four BL shades in stacked rows', () => {
-  assert.match(studio, /flow-vita-classical-track/);
-  assert.match(studio, /flow-vita-bleached-track/);
+test('mobile tone selection compares VITA Classical, VITA Bleached (0M1–0M3) and exactly four Ivoclar BL shades in stacked rows', () => {
+  assert.match(studio, /'flow-vita-'\+entry\.row\+'-track'/);
+  assert.match(studio, /row:'vitableached'/);
   assert.match(studio, /window\.BLEACH_BL_SHADES/);
   assert.match(html, /var BLEACH_BL_SHADES = \[[\s\S]*?code:'BL1'[\s\S]*?code:'BL2'[\s\S]*?code:'BL3'[\s\S]*?code:'BL4'[\s\S]*?\n\];/);
   assert.doesNotMatch(studio, /VITA_BLEACHEDGUIDE\|\|\[\]\)\.concat/);

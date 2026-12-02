@@ -201,11 +201,11 @@ test('SmylSimConsent.record: calcula las huellas, llama la función, recuerda la
 });
 
 test('versiones: archivos del simulador con ?v= nuevo en la página y en sw.js, y sufijo en CACHE_VERSION', () => {
-  for (const [file, v] of [['visual-simulation.js', 40], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 9], ['smyl-sim-consent.js', 3]]) {
+  for (const [file, v] of [['visual-simulation.js', 44], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 10], ['smyl-sim-consent.js', 3]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase1-sim-fase2-firma-v2-sim-fase3-consent-v2-sim-fase4-verificador-v2[^']*';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase1-sim-fase2-firma-v2-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?(?:-sim-fase6(?:-sim-fase6b)?)?(?:-importar-expediente-v1)?';/);
   for (const file of ['smyl-sim-consent.js', 'visual-simulation.js', 'visual-simulation.css', 'smyl-photo-batch.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `${file} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-sim-consent\.js/);
 });

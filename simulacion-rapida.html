@@ -733,15 +733,16 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <link rel="stylesheet" href="contour-review.css?v=1">
 <link rel="stylesheet" href="visual-simulation.css?v=9">
-<script src="smile-modes.js?v=14"></script>
-<script src="smyl-case-rules.js?v=2"></script>
-<script src="smyl-result-rules.js?v=2"></script>
+<script src="smile-modes.js?v=16"></script>
+<script src="smyl-case-rules.js?v=5"></script>
+<script src="smyl-result-rules.js?v=4"></script>
+<script src="smyl-share.js?v=1"></script>
 <script src="visual-composition.js?v=6"></script>
-<script src="visual-simulation.js?v=40"></script>
+<script src="visual-simulation.js?v=44"></script>
 <script src="smyl-sim-consent.js?v=3"></script>
 <script src="photo-reference.js?v=1"></script>
-<script src="case-views.js?v=3"></script>
-<link rel="stylesheet" href="smyl-studio.css?v=32">
+<script src="case-views.js?v=4"></script>
+<link rel="stylesheet" href="smyl-studio.css?v=33">
 <script defer src="smyl-vita-samples.js?v=3"></script>
 <script defer src="smyl-shade-carousel.js?v=2"></script>
 <link rel="stylesheet" href="smyl-local-tone.css?v=3">
@@ -750,14 +751,14 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 <link rel="stylesheet" href="smyl-analysis-guides.css?v=2">
 <script defer src="smyl-analysis-model.js?v=1"></script>
 <script defer src="smyl-analysis-guides.js?v=1"></script>
-<script defer src="smyl-photo-batch.js?v=9"></script>
-<script defer src="smyl-studio.js?v=34"></script>
+<script defer src="smyl-photo-batch.js?v=10"></script>
+<script defer src="smyl-studio.js?v=38"></script>
 <link rel="stylesheet" href="smyl-result-viewer.css?v=1">
 <script defer src="smyl-result-viewer.js?v=2"></script>
 <link rel="stylesheet" href="smyl-patient-cases.css?v=4">
-<script defer src="smyl-case-model.js?v=3"></script>
+<script defer src="smyl-case-model.js?v=5"></script>
 <script defer src="smyl-secure-files.js?v=2"></script>
-<script defer src="smyl-case-client.js?v=3"></script>
+<script defer src="smyl-case-client.js?v=5"></script>
 <script defer src="smyl-patient-cases.js?v=15"></script>
 <link rel="stylesheet" href="my-smyl.css?v=1">
 <link rel="stylesheet" href="my-smyl-review.css?v=1">
@@ -817,7 +818,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
     <p style="font-size:12px;color:#aaa">Solo prueba local. No modifica tu simulación ni envía la foto.</p>
     <button type="button" id="btn-load-synthetic-case" onclick="cargarPacientePruebaSeisFotos(this)" style="width:100%;height:42px;margin-top:12px;border-radius:11px;border:1px solid rgba(45, 108, 225,.45);background:rgba(45, 108, 225,.12);color:#d4e7ff;font:700 12px Inter,sans-serif;cursor:pointer">Cargar paciente sintético · 6 fotos</button>
     <p style="font-size:11px;color:#888;margin-top:7px">Carga frontal, perfiles, 3/4, intraoral y extraoral del mismo paciente. Al confirmar el tono se genera solo la simulación frontal.</p>
-    <button type="button" id="btn-load-synthetic-pair" onclick="cargarPruebaFrontalIntraoral(this)" style="width:100%;height:42px;margin-top:10px;border-radius:11px;border:1px solid rgba(137,116,255,.55);background:rgba(91,71,224,.16);color:#eeeaff;font:700 12px Inter,sans-serif;cursor:pointer">Probar frontal + intraoral</button>
+    <button type="button" id="btn-load-synthetic-pair" onclick="cargarPruebaFrontalIntraoral(this)" style="width:100%;height:42px;margin-top:10px;border-radius:11px;border:1px solid rgba(137,116,255,.55);background:rgba(91,71,224,.16);color:#eeeaff;font:700 12px Inter,sans-serif;cursor:pointer">Probar foto de frente + foto de cerca</button>
     <p style="font-size:11px;color:#888;margin-top:7px">Carga las dos vistas del mismo paciente. Al confirmar, solicita dos generaciones consecutivas y consume dos usos si ambas se completan.</p>
   </details>
 
@@ -851,13 +852,13 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <div class="ps-icon">
         <img class="capture-icon" src="icons/capture-intraoral-v3.webp" alt="Fotografía intraoral mostrando dientes y encías" onerror="this.style.display='none'">
       </div>
-      <span class="ps-lbl">Intraoral<br>Dientes</span>
+      <span class="ps-lbl">Foto de cerca<br>Dientes</span>
     </div>
     <div class="ps-item">
       <div class="ps-icon">
         <img class="capture-icon" src="icons/capture-extraoral-v3.webp" alt="Fotografía extraoral enfocada únicamente en la sonrisa" onerror="this.style.display='none'">
       </div>
-      <span class="ps-lbl">Extraoral<br>Rostro</span>
+      <span class="ps-lbl">Foto de la cara<br>Rostro</span>
     </div>
   </div>
 
@@ -887,13 +888,13 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       </div>
       <button class="advanced-entry-btn" type="button" onclick="document.getElementById('local-boundary-photo').click()">Probar bordes originales · sin IA</button>
       <button class="advanced-entry-btn debug-test-only" type="button" hidden onclick="cargarPacientePruebaSeisFotos(this)">Cargar paciente sintético · 6 fotos</button>
-      <button class="advanced-entry-btn debug-test-only" type="button" hidden onclick="cargarPruebaFrontalIntraoral(this)">Ejemplo precargado · frontal + intraoral</button>
+      <button class="advanced-entry-btn debug-test-only" type="button" hidden onclick="cargarPruebaFrontalIntraoral(this)">Ejemplo precargado · foto de frente + foto de cerca</button>
       <p class="advanced-entry-copy debug-test-only" hidden>Ejemplos disponibles únicamente en modo de pruebas.</p>
     </div>
   </details>
 
   <button class="btn-start legacy-intraoral-entry" type="button" onclick="document.getElementById('intraoral-independent-file').click()">Simulación intraoral independiente</button>
-  <p class="legacy-intraoral-entry">Solo una foto intraoral, sin foto frontal. Elige alineación, carillas o ambas y la arcada.</p>
+  <p class="legacy-intraoral-entry">Solo una foto intraoral, sin foto frontal. Elige qué quieres ver y qué dientes.</p>
   <input id="intraoral-independent-file" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="cargarIntraoralIndependiente(this)">
 
   <!-- Browser warning — shown only if not Safari on iOS -->
@@ -981,12 +982,12 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <img src="icons/smyl_logo.png" alt="SMYL">
       <div>
         <h2>Diseña tu simulación</h2>
-        <p>Elige el objetivo, la arcada y la apariencia antes de generar</p>
+        <p>Elige qué quieres ver y qué dientes antes de generar</p>
       </div>
     </div>
     <section id="quick-config" class="quick-config-card" aria-labelledby="quick-config-title">
-      <h3 id="quick-config-title">¿Qué quieres mostrar?</h3>
-      <p>La fotografía ya está lista. Elige una opción de cada grupo.</p>
+      <h3 id="quick-config-title">¿Qué quieres ver?</h3>
+      <p>Elige una opción. Después podrás cambiarla.</p>
       <details style="margin-bottom:16px" ontoggle="if(this.open)renderVistasOpcionales()">
         <summary style="padding:14px;cursor:pointer">Añadir más vistas · opcional</summary>
         <p>Fotos de la misma persona. Izquierda y derecha corresponden al paciente. Cargar fotos no inicia generaciones.</p>
@@ -996,22 +997,24 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <div id="quick-reference" style="padding:14px;border:1px solid #485266;border-radius:14px;margin-bottom:18px">
         <strong>Más detalle · opcional</strong>
         <p id="quick-reference-status" role="status" style="font-size:13px;line-height:1.5">Si los dientes no se distinguen bien, añade una intraoral de la misma persona. También puedes continuar solo con la frontal.</p>
-        <img id="quick-reference-preview" alt="Intraoral original de apoyo" hidden style="width:100%;max-height:140px;object-fit:contain;margin-bottom:10px">
+        <img id="quick-reference-preview" alt="Foto de cerca de los dientes (apoyo)" hidden style="width:100%;max-height:140px;object-fit:contain;margin-bottom:10px">
         <input id="quick-reference-file" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="cargarReferenciaOpcional(this)">
         <button id="quick-reference-add" type="button" class="advanced-entry-btn" onclick="document.getElementById('quick-reference-file').click()">Añadir intraoral</button>
         <button id="quick-reference-remove" type="button" class="advanced-entry-btn" hidden onclick="quitarReferenciaOpcional()">Usar solo la frontal</button>
         <small style="display:block;margin-top:8px;color:#b5bccb">Cargarla no genera otra imagen. Apoya la simulación; no garantiza precisión anatómica.</small>
       </div>
-      <span class="quick-choice-title">Objetivo de la simulación</span>
+      <span class="quick-choice-title">¿Qué quieres ver?</span>
       <div class="quick-choice-grid" id="quick-objective-options">
-        <button type="button" class="quick-choice" data-quick-objective="alignment" onclick="seleccionarObjetivoRapido('alignment',this)">Alinear<small>Sin carillas · tono original</small></button>
-        <button type="button" class="quick-choice" data-quick-objective="veneers" onclick="seleccionarObjetivoRapido('veneers',this)">Carillas<small>Forma y tono, sin mover dientes</small></button>
-        <button type="button" class="quick-choice selected" data-quick-objective="combined" onclick="seleccionarObjetivoRapido('combined',this)">Alinear + carillas<small>Una simulación</small></button>
+        <button type="button" class="quick-choice selected" data-quick-objective="whitening" onclick="seleccionarObjetivoRapido('whitening',this)">Aclarar mis dientes<small>Solo el color</small></button>
+        <button type="button" class="quick-choice" data-quick-objective="alignment" onclick="seleccionarObjetivoRapido('alignment',this)">Verlos alineados<small>Posición de tus dientes</small></button>
+        <button type="button" class="quick-choice" data-quick-objective="veneers" onclick="seleccionarObjetivoRapido('veneers',this)">Diseñar mi sonrisa<small>Forma y color</small></button>
+        <!-- «También alinear mis dientes» (interruptor del paso 2) cambia «Diseñar mi sonrisa» a este modo; no es una tarjeta aparte. -->
+        <button type="button" class="quick-choice" data-quick-objective="combined" hidden onclick="seleccionarObjetivoRapido('combined',this)">Alinear + carillas<small>Una simulación</small></button>
       </div>
       <span class="quick-choice-title">¿Qué dientes?</span>
       <div class="quick-choice-grid" id="quick-arch-options">
-        <button type="button" class="quick-choice selected" data-quick-arch="upper" onclick="seleccionarArcadaRapida('upper')">Arriba</button>
-        <button type="button" class="quick-choice" data-quick-arch="lower" onclick="seleccionarArcadaRapida('lower')">Abajo</button>
+        <button type="button" class="quick-choice selected" data-quick-arch="upper" onclick="seleccionarArcadaRapida('upper')">Dientes de arriba</button>
+        <button type="button" class="quick-choice" data-quick-arch="lower" onclick="seleccionarArcadaRapida('lower')">Dientes de abajo</button>
         <button type="button" class="quick-choice" data-quick-arch="both" onclick="seleccionarArcadaRapida('both')">Ambos</button>
       </div>
       <span class="quick-choice-title">Apariencia</span>
@@ -1020,20 +1023,21 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
         <button type="button" class="quick-choice selected" data-quick-appearance="A1" onclick="seleccionarAparienciaRapida('A1',this)">VITA A1<small>Claro y natural</small></button>
         <button type="button" class="quick-choice" data-quick-appearance="B1" onclick="seleccionarAparienciaRapida('B1',this)">VITA B1<small>Más luminoso</small></button>
       </div>
-      <label class="quick-choice-title" for="quick-vita-tone">Guía VITA · todos los tonos</label>
+      <label class="quick-choice-title" for="quick-vita-tone">Todos los tonos (para el dentista)</label>
       <select id="quick-vita-tone" onchange="seleccionarAparienciaRapida(this.value)" style="width:100%;min-height:48px;padding:12px;border-radius:12px;background:#202333;color:white;border:1px solid #666;margin-bottom:16px">
-        <option value="current">Conservar tono actual</option>
+        <option value="current">Conservar mi color</option>
         <optgroup label="VITA Classical"><option>B1</option><option>A1</option><option>B2</option><option>D2</option><option selected>A2</option><option>C1</option><option>C2</option><option>D4</option><option>A3</option><option>D3</option><option>B3</option><option>A3.5</option><option>B4</option><option>C3</option><option>A4</option><option>C4</option></optgroup>
-        <optgroup label="Bleaches · escala BL"><option>BL1</option><option>BL2</option><option>BL3</option><option>BL4</option></optgroup>
+        <optgroup label="VITA Bleached (0M1–0M3)"><option>0M1</option><option>0M2</option><option>0M3</option></optgroup>
+        <optgroup label="Ivoclar BL (BL1–BL4)"><option>BL1</option><option>BL2</option><option>BL3</option><option>BL4</option></optgroup>
       </select>
       <button class="quick-generate" type="button" onclick="confirmarConfiguracionRapida()">Generar simulación</button>
       <p class="quick-safety">Propuesta visual orientativa. No diagnostica ni sustituye la valoración clínica.</p>
     </section>
     <fieldset class="vita-construction smile-design" id="smile-design-options">
       <legend>¿Qué quieres visualizar?</legend>
-      <label>Objetivo<select name="smile-mode" onchange="SmylSmileModes.change()"><option value="veneers">Carillas</option><option value="alignment">Alineación visual</option><option value="combined" selected>Alineación completa + carillas · una generación</option></select></label>
-      <label>Arcada<select name="smile-arch" onchange="SmylSmileModes.change()"><option value="upper">Superiores</option><option value="lower">Inferiores</option><option value="both">Ambas arcadas</option></select></label>
-      <div data-alignment-style hidden><label>Tipo de alineación<select name="alignment-style" onchange="SmylSmileModes.change()"><option value="complete">Alineación completa natural</option><option value="faithful">Conservadora · priorizar forma original</option><option value="idealized">Estética idealizada · anterior</option></select></label><p>Completa natural busca enderezar centrales, laterales y caninos de la arcada seleccionada, conservando tamaño, forma, desgaste, color y textura individuales. Apariencia orientativa después de brackets; revisa la fidelidad de cada diente en el antes y después.</p></div>
+      <label>Objetivo<select name="smile-mode" onchange="SmylSmileModes.change()"><option value="whitening" selected>Aclarar el color · solo color</option><option value="veneers">Carillas</option><option value="alignment">Alineación visual</option><option value="combined">Alineación completa + carillas · una generación</option></select></label>
+      <label>Dientes<select name="smile-arch" onchange="SmylSmileModes.change()"><option value="upper">Dientes de arriba</option><option value="lower">Dientes de abajo</option><option value="both">Arriba y abajo</option></select></label>
+      <div data-alignment-style hidden><label>Tipo de alineación<select name="alignment-style" onchange="SmylSmileModes.change()"><option value="complete">Alineación completa natural</option><option value="faithful">Conservadora · priorizar forma original</option><option value="idealized">Estética idealizada · anterior</option></select></label><p>Completa natural busca enderezar centrales, laterales y caninos de los dientes elegidos, conservando tamaño, forma, desgaste, color y textura individuales. Apariencia orientativa después de brackets; revisa la fidelidad de cada diente en el antes y después.</p></div>
       <label>Indicaciones adicionales (opcional)<textarea maxlength="500" rows="2" placeholder="Por ejemplo: conservar el tamaño individual y evitar una sonrisa demasiado uniforme" oninput="SmylSmileModes.change()"></textarea></label>
       <p data-summary aria-live="polite"></p>
       <details class="smile-criteria">
@@ -1047,11 +1051,11 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
     <div class="vita-guide-card">
       <div class="vita-tabs-sim" role="tablist" aria-label="Guía de color">
         <button type="button" class="vita-tab-sim active" id="vita-tab-classical" role="tab" aria-controls="vita-tone-panel" aria-selected="true" data-shade-guide="classical" onclick="seleccionarGuiaTonoVita('classical')">Naturales <small>VITA Classical</small></button>
-        <button type="button" class="vita-tab-sim" id="vita-tab-bleached" role="tab" aria-controls="vita-tone-panel" aria-selected="false" data-shade-guide="bleached" onclick="seleccionarGuiaTonoVita('bleached')">Blanqueamiento <small>Bleach BL1–BL4</small></button>
+        <button type="button" class="vita-tab-sim" id="vita-tab-bleached" role="tab" aria-controls="vita-tone-panel" aria-selected="false" data-shade-guide="bleached" onclick="seleccionarGuiaTonoVita('bleached')">Ivoclar BL <small>BL1–BL4</small></button>
       </div>
       <div id="vita-tone-panel" role="tabpanel" aria-labelledby="vita-tab-classical">
-      <button class="vita-current-btn" id="vita-current-btn" type="button" onclick="seleccionarTonoActual()">Igualar el tono actual de mis dientes</button>
-      <div class="vita-bleach-quick" id="vita-bleach-quick" aria-label="Tonos de blanqueamiento de acceso rápido" hidden></div>
+      <button class="vita-current-btn" id="vita-current-btn" type="button" onclick="seleccionarTonoActual()">Conservar mi color</button>
+      <div class="vita-bleach-quick" id="vita-bleach-quick" aria-label="Tonos Ivoclar BL de acceso rápido" hidden></div>
       <div class="vita-shades-sim" id="vita-shades-sim" aria-label="Tonos VITA Classical"></div>
       <p class="vita-guide-safety" id="vita-guide-safety">Representación digital orientativa. El tono clínico definitivo se confirma con una guía física bajo iluminación estandarizada.</p>
       </div>
@@ -1068,7 +1072,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
           <span><strong>Monolítico</strong><small>Efecto de un solo cuerpo cerámico, más uniforme y con brillo natural.</small></span>
         </label>
       </div>
-      <p class="vita-construction-note" id="vita-construction-note">Se aplica a la arcada seleccionada, conservando el tono elegido. Es una apariencia visual, no una indicación de material o fabricación. Cambiar esta opción no genera ni consume cupo; se aplica en la próxima generación autorizada.</p>
+      <p class="vita-construction-note" id="vita-construction-note">Se aplica a los dientes elegidos, conservando el tono elegido. Es una apariencia visual, no una indicación de material o fabricación. Cambiar esta opción no genera ni consume cupo; se aplica en la próxima generación autorizada.</p>
     </fieldset>
     <div class="vita-quick-action">
       <div class="vita-quick-copy">
@@ -1157,7 +1161,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
     </div>
       </div>
     </details>
-    <p class="vita-note">La guía aplica una aproximación visual relativa bajo la iluminación de la fotografía. No equivale a una toma clínica calibrada: la selección definitiva requiere guía física o espectrofotómetro. En carillas, SMYL conserva luces y textura mientras aproxima valor, matiz y croma del tono elegido.</p>
+    <p class="vita-note">La guía aplica una aproximación visual relativa bajo la iluminación de la fotografía. No equivale a una toma clínica calibrada: la selección definitiva requiere guía física o espectrofotómetro. En carillas, SMYL conserva luces y textura mientras aproxima valor, matiz y saturación del tono elegido.</p>
   </div>
 </div>
 
@@ -1254,11 +1258,11 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
     <div class="proc-bar-msg" id="proc-bar-msg"></div>
   </div>
   <div class="proc-list" id="proc-list">
-    <div class="pstep active" id="ps1"><div class="pstep-dot"></div>Localizando seis dientes anteriores</div>
-    <div class="pstep" id="ps2"><div class="pstep-dot"></div>Diseñando la propuesta dental</div>
-    <div class="pstep" id="ps3"><div class="pstep-dot"></div>Ajustando forma y proporciones</div>
-    <div class="pstep" id="ps4"><div class="pstep-dot"></div>Aplicando el tono de tus carillas</div>
-    <div class="pstep" id="ps5"><div class="pstep-dot"></div>Renderizando material cerámico ✨</div>
+    <div class="pstep active" id="ps1"><div class="pstep-dot"></div>Preparando tu foto</div>
+    <div class="pstep" id="ps2"><div class="pstep-dot"></div>Mirando tu sonrisa</div>
+    <div class="pstep" id="ps3"><div class="pstep-dot"></div>Creando la propuesta</div>
+    <div class="pstep" id="ps4"><div class="pstep-dot"></div>Cuidando que todo se vea natural</div>
+    <div class="pstep" id="ps5"><div class="pstep-dot"></div>Revisando el resultado</div>
   </div>
 
   <!-- Antes esto era un alert() que mandaba de vuelta a la pantalla de
@@ -1271,7 +1275,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16.5" x2="12.01" y2="16.5"/><circle cx="12" cy="12" r="9.5"/></svg>
     </div>
     <div style="font-size:13.5px;color:rgba(255,255,255,.6);line-height:1.55;max-width:280px" id="proc-error-detail">Hubo un problema de conexión.</div>
-    <div id="proc-error-code" style="display:none;font-size:10.5px;color:rgba(255,255,255,.38);letter-spacing:.04em"></div>
+    <div id="proc-error-code" style="display:none;font-size:12px;color:rgba(255,255,255,.38);letter-spacing:.04em"></div>
     <pre id="proc-error-diagnostics" style="display:none;width:100%;max-width:360px;max-height:220px;overflow:auto;margin:0;padding:12px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);color:#B8C7FF;font:10px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;text-align:left;white-space:pre-wrap;word-break:break-word"></pre>
     <img id="proc-error-preview" alt="Candidato bloqueado para calibración" style="display:none;width:100%;max-width:360px;max-height:260px;object-fit:contain;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#050711">
     <div style="display:flex;gap:10px;width:100%;max-width:280px;margin-top:4px">
@@ -1294,7 +1298,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <span id="smile-result-label" style="font-size:11px;color:#b9eadd"></span>
       <button class="redo-btn" id="btn-regenerar" onclick="regenerarSimulacion()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-        Recalcular diseño
+        Probar otra versión
       </button>
       <button class="redo-btn" onclick="repetirFotografias()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -1317,14 +1321,14 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 
   <!-- BA Slider -->
   <div class="ba-wrap" id="ba-wrap">
-    <div class="ba-base"><img id="img-b" alt="Antes"></div>
-    <div class="ba-over" id="ba-over"><img id="img-a" alt="Después"></div>
+    <div class="ba-base"><img id="img-b" alt="Hoy"></div>
+    <div class="ba-over" id="ba-over"><img id="img-a" alt="Propuesta"></div>
     <div class="ba-line" id="ba-line"><div class="ba-knob">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B47E0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/><polyline points="9 18 3 12 9 6" transform="translate(6)"/></svg>
     </div></div>
-    <div class="ba-tag l">📷 ANTES</div>
-    <div class="ba-tag r" id="ba-result-tag">DESPUÉS</div>
-    <div class="ba-tip" id="ba-tip">← Arrastra para comparar →</div>
+    <div class="ba-tag l">Hoy</div>
+    <div class="ba-tag r" id="ba-result-tag">Propuesta</div>
+    <div class="ba-tip" id="ba-tip">Desliza para comparar</div>
     <div class="ba-generation-state" id="ba-generation-state" role="status" aria-live="polite">
       <div class="ba-generation-card"><strong id="ba-generation-title">Generando nuevo diseño…</strong><span id="ba-generation-detail">La imagen atenuada es el resultado anterior.</span></div>
     </div>
@@ -1337,7 +1341,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
 
     <!-- Panel de controles del modo alineación (oculto por default) -->
     <div id="ba-align-panel" style="display:none;position:absolute;bottom:0;left:0;right:0;z-index:9;background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,.4));padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);gap:8px;flex-direction:column">
-      <div style="font-size:11px;color:rgba(255,255,255,.7);text-align:center">Arrastra la foto "con carillas" para alinearla con la de "antes"</div>
+      <div style="font-size:11px;color:rgba(255,255,255,.7);text-align:center">Arrastra la foto de la propuesta para alinearla con la de hoy</div>
       <div style="display:flex;align-items:center;justify-content:center;gap:10px">
         <button onclick="ajustarBaZoom(-0.05)" style="width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:18px;font-weight:700;cursor:pointer">−</button>
         <span style="font-size:11px;color:rgba(255,255,255,.6);width:60px;text-align:center">Zoom</span>
@@ -1386,11 +1390,10 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
           <span id="sim-quality-icon" style="font-size:15px">✓</span>
           <div>
-            <div id="sim-quality-title" style="font-size:11.5px;font-weight:750;color:#B8F3D4">Revisión visual automática terminada</div>
-            <div id="sim-quality-detail" style="margin-top:2px;font-size:9.5px;line-height:1.4;color:rgba(255,255,255,.48)">Arcada, cobertura, tono y anatomía revisados antes de mostrar el resultado.</div>
+            <div id="sim-quality-title" style="font-size:12px;font-weight:750;color:#B8F3D4">Vista previa lista</div>
+            <div id="sim-quality-detail" style="margin-top:2px;font-size:12px;line-height:1.4;color:rgba(255,255,255,.62)">Revisión visual interna hecha antes de mostrar la imagen.</div>
           </div>
         </div>
-        <span style="flex:0 0 auto;padding:4px 7px;border-radius:99px;background:rgba(255,255,255,.06);font-size:8px;font-weight:750;color:rgba(255,255,255,.55);letter-spacing:.45px">ORIENTATIVO</span>
       </div>
     </div>
 
@@ -1761,7 +1764,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
       <div class="ed-vita-guide" aria-label="Selector de sistema y tono dental">
         <div class="ed-shade-guide-tabs" role="tablist" aria-label="Sistema de tono">
           <button type="button" id="ed-vita-tab-classical" role="tab" aria-controls="ed-vita-tone-panel" data-ed-shade-guide="classical" onclick="edSeleccionarGuiaTono('classical')">Naturales<small>VITA Classical</small></button>
-          <button type="button" id="ed-vita-tab-bleached" role="tab" aria-controls="ed-vita-tone-panel" data-ed-shade-guide="bleached" onclick="edSeleccionarGuiaTono('bleached')">Blanqueamiento<small>Bleach BL1–BL4</small></button>
+          <button type="button" id="ed-vita-tab-bleached" role="tab" aria-controls="ed-vita-tone-panel" data-ed-shade-guide="bleached" onclick="edSeleccionarGuiaTono('bleached')">Ivoclar BL<small>BL1–BL4</small></button>
         </div>
         <div id="ed-vita-tone-panel" role="tabpanel" aria-labelledby="ed-vita-tab-classical">
         <div class="ed-vita-head"><span id="ed-vita-system-label">Tono para regenerar</span><strong id="ed-vita-selected">Simulación actual</strong></div>
@@ -1780,7 +1783,7 @@ body.diag-mode .install-banner,body.diag-mode .ios-install,body.diag-mode #dp-to
         <input type="range" id="ed-valor" class="ed-range" min="-2" max="2" step="1" value="0" data-group="diseno" data-key="valor" oninput="edSliderInput(this)">
       </div>
       <div class="ed-slider-row">
-        <div class="ed-slider-head"><span>Croma (saturación)</span><span id="ed-croma-lbl">Natural</span></div>
+        <div class="ed-slider-head"><span>Saturación del color</span><span id="ed-croma-lbl">Natural</span></div>
         <input type="range" id="ed-croma" class="ed-range" min="-2" max="2" step="1" value="0" data-group="diseno" data-key="croma" oninput="edSliderInput(this)">
       </div>
       <div class="ed-slider-row">
@@ -1932,105 +1935,64 @@ function cerrarAvisoAplicacion() {
   appSafeNoticePreviousFocus = null;
   appSafeNoticeAction = null;
 }
+// Mensajes de error para la persona: español sencillo, por CAUSA COMPROBADA (la que dice el propio error o su código de estado).
+// Un fallo interno de preparación (región, máscara, segmentación) NO se traduce en una instrucción al paciente («abre más la boca»):
+// se dice que no pudimos preparar la foto y que se conservó. El detalle técnico va a la consola; en pantalla, como máximo, un código de soporte.
+var FOTO_CONSERVADA = 'Tu foto se conservó: inténtalo de nuevo o toma otra.';
 function clasificarErrorParaUsuario(error) {
   var raw = String(error && error.message ? error.message : error || '').toLowerCase();
   var status = Number(error && error.status) || 0;
   if (status === 401 || /unauthorized|no autenticado|sesión|session|jwt|token.*(expir|invalid)|estado 401/.test(raw)) {
-    return {titulo:'Tu sesión necesita renovarse', detalle:'Tu sesión venció antes de terminar. Vuelve a iniciar sesión y continúa con las fotos que ya guardaste.'};
+    return {titulo:'Tu sesión venció', detalle:'Vuelve a iniciar sesión. Tus fotos se conservan.'};
   }
-  // No buscar `plan` como simple subcadena: errores clínicos como "fila
-  // plana" contienen esas cuatro letras y antes se mostraban falsamente como
-  // falta de saldo, aunque la generación y la segmentación hubieran terminado.
+  // No buscar `plan` como simple subcadena: errores como "fila plana" contienen esas cuatro letras.
   var errorDePlan = /(?:^|[^a-záéíóúüñ0-9_])(?:plan|planes|límite|límites|limite|limites|quota|crédito|créditos|credito|creditos|saldo|agotado|agotada|agotados|agotadas)(?=$|[^a-záéíóúüñ0-9_])/i.test(raw);
   if (status === 402 || errorDePlan) {
-    return {titulo:'No hay simulaciones disponibles', detalle:'Revisa el plan de la clínica antes de intentarlo nuevamente.'};
+    return {titulo:'No hay simulaciones disponibles', detalle:'Tu clínica ya usó las simulaciones de su plan. Avisa a quien administra la cuenta.'};
   }
   if (status === 413 || /payload too large|request entity too large|estado 413|imagen demasiado grande/.test(raw)) {
-    return {titulo:'La fotografía es demasiado grande', detalle:'SMYL conservará la foto y preparará una copia optimizada cuando vuelvas a intentarlo.'};
+    return {titulo:'La foto es muy pesada', detalle:'La prepararemos más ligera cuando vuelvas a intentarlo. ' + FOTO_CONSERVADA};
   }
   if (/demasiadas solicitudes desde esta conexión/.test(raw)) {
-    return {titulo:'Se alcanzó el límite temporal de seguridad', detalle:'Esta conexión hizo varios intentos en poco tiempo. Espera a que termine la ventana de una hora o inicia sesión profesional antes de continuar.'};
+    return {titulo:'Demasiados intentos seguidos', detalle:'Espera un rato antes de intentarlo de nuevo.'};
   }
   if (status === 429 || /too many requests|rate limit|estado 429|alta demanda/.test(raw)) {
-    return {titulo:'El servicio está recibiendo muchas solicitudes', detalle:'Espera un momento antes de intentarlo nuevamente. Tus fotografías siguen guardadas.'};
+    return {titulo:'Hay mucha demanda en este momento', detalle:'Espera un momento e inténtalo de nuevo. Tus fotos siguen guardadas.'};
   }
   if (/timeout|tardó demasiado|timed out/.test(raw)) {
-    return {titulo:'La respuesta está tardando más de lo esperado', detalle:'La conexión o la demanda pueden retrasar el proceso. Puedes intentarlo nuevamente.'};
+    return {titulo:'Está tardando más de lo normal', detalle:'Inténtalo de nuevo en un momento. Tus fotos siguen guardadas.'};
   }
   if (/load failed|failed to fetch|network|conexión|connection/.test(raw)) {
-    return {titulo:'Se interrumpió la conexión', detalle:'Comprueba tu conexión e inténtalo nuevamente.'};
+    return {titulo:'Se cortó la conexión', detalle:'Revisa tu internet e inténtalo de nuevo. Tus fotos siguen guardadas.'};
   }
   if (/safety|rejected|rechazad/.test(raw)) {
-    return {titulo:'No pudimos procesar esta fotografía', detalle:'Prueba con otra toma frontal, bien iluminada y sin filtros.'};
+    return {titulo:'No pudimos procesar esta foto', detalle:'Prueba con otra foto de frente, con buena luz y sin filtros.'};
   }
   if (/control de captura v10[0-5]/.test(raw)) {
-    return {titulo:'Necesitamos otra fotografía frontal', detalle:'La sonrisa quedó demasiado pequeña, incompleta o fuera de un encuadre útil. Toma otra frontal antes de generar; no se consumió una simulación.'};
-  }
-  if (/segmentación no encontró|segmentación de dientes|segmentación dental|segmentacion dental|no fue posible comparar/.test(raw)) {
-    return {titulo:'No se pudo localizar la zona dental', detalle:'El paso que ubica los seis dientes no terminó correctamente. No se generó ni se cobró una propuesta; tus fotografías siguen guardadas.'};
-  }
-  if (/máscara coronal|mascara coronal|máscara destino|mascara destino|no fue posible construir la región continua|no fue posible construir la region continua|la región continua no cubre con seguridad|la region continua no cubre con seguridad|región continua de sonrisa tiene una extensión insegura|region continua de sonrisa tiene una extension insegura|aislar las seis coronas|prescripción numérica de las seis carillas|prescripcion numerica de las seis carillas|plano 2d de las seis carillas/.test(raw)) {
-    return {titulo:'No se pudo preparar la zona de las seis carillas', detalle:'El control local no pudo construir una región continua segura para las seis coronas. No se consumió una generación de imagen.'};
-  }
-  if (/región dental original.*extensión anormal|region dental original.*extension anormal|demasiados fragmentos dentales/.test(raw)) {
-    return {titulo:'La sonrisa se dividió en demasiados fragmentos', detalle:'La propuesta sí fue generada. El control local conservará la imagen y puede volver a unir las seis piezas anteriores sin repetir la generación.'};
-  }
-  if (/región protegida no coincide bilateralmente|region protegida no coincide bilateralmente/.test(raw)) {
-    return {titulo:'La máscara no coincidió con toda la sonrisa', detalle:'La propuesta sí fue generada, pero el límite de dientes y encía no coincidió con ambos lados de la arcada superior.'};
-  }
-  if (/tejido inferior ajeno/.test(raw)) {
-    return {titulo:'El control protegió la arcada inferior', detalle:'La propuesta alcanzó tejido fuera del maxilar y se descartó antes de modificarlo.'};
-  }
-  if ((/protección anatómica|proteccion anatomica/.test(raw)) &&
-      !/anatomía dental inválida|anatomia dental invalida|anatomía individual|anatomia individual|dientes fusionados|fila plana|proporción central|proporcion central/.test(raw)) {
-    return {titulo:'El control no pudo confirmar la zona dental', detalle:'La propuesta sí fue generada, pero no se confirmó con seguridad el límite de los seis dientes anteriores y su encía asociada.'};
-  }
-  if (/cobertura bilateral|cobertura dental|arcada.*incomplet/.test(raw)) {
-    return {titulo:'La detección omitió parte de la sonrisa', detalle:'La propuesta sí fue generada, pero la máscara dejó fuera parte de los dientes superiores. Tus fotografías siguen guardadas.'};
+    // Causa comprobada por el control de captura: la sonrisa quedó pequeña, incompleta o fuera de encuadre.
+    return {titulo:'Necesitamos otra foto', detalle:'La sonrisa se ve muy pequeña o cortada. Toma otra foto de frente y más cerca. No se usó ninguna simulación.'};
   }
   if (/backend no confirmó el contrato (?:v10[0-5]|híbrido 2d|hibrido 2d)|requiere la biblioteca fotográfica|guía dental.*(?:versión|version|compatible)/.test(raw)) {
-    return {titulo:'La actualización del simulador está incompleta', detalle:'La aplicación y el servicio de generación no tienen la misma versión. No vuelvas a intentarlo hasta actualizar el servicio.'};
+    return {titulo:'Falta actualizar la aplicación', detalle:'Cierra y vuelve a abrir SMYL. Si sigue igual, avisa a soporte.'};
   }
-  if (/líneas rojizas|lineas rojizas|bordes de plano|recortes oscuros|superficie blanca plana/.test(raw)) {
-    return {titulo:'La propuesta contiene bordes artificiales', detalle:'El control detectó líneas, recortes o una superficie fusionada dentro de las carillas y bloqueó el resultado antes de mostrarlo.'};
+  // Fallos internos al preparar la foto (ubicar los dientes, construir la zona de edición): no hay nada que la persona deba corregir en su boca.
+  if (/segmentación no encontró|segmentación de dientes|segmentación dental|segmentacion dental|no fue posible comparar|máscara coronal|mascara coronal|máscara destino|mascara destino|no fue posible construir la región continua|no fue posible construir la region continua|la región continua no cubre con seguridad|la region continua no cubre con seguridad|región continua de sonrisa tiene una extensión insegura|region continua de sonris|región dental original.*extensión anormal|region dental original.*extension anormal|demasiados fragmentos dentales|región protegida no coincide bilateralmente|region protegida no coincide bilateralmente|cobertura bilateral|cobertura dental|arcada.*incomplet|identificar con seguridad la arcada|integrar la simulación|integrar la simulacion|reinsertar|reinserción|reinsercion/.test(raw)) {
+    return {titulo:'No pudimos preparar tu foto', detalle:FOTO_CONSERVADA};
   }
-  if (/seis coronas visualmente independientes/.test(raw)) {
-    return {titulo:'La anatomía dental no es presentable', detalle:'El resultado no conservó seis dientes superiores claramente separados y se descartó antes de mostrarlo.'};
-  }
-  if (/parches incompletos|cambios fragmentados|parcialmente sin reconstruir|cambio fragmentado/.test(raw)) {
-    return {titulo:'Las carillas quedaron incompletas', detalle:'El control detectó fragmentos blancos o zonas del diente original dentro de una o más carillas y bloqueó el resultado antes de mostrarlo.'};
-  }
-  if (/contrato visual (?:v10[0-5]|híbrido 2d|hibrido 2d)/.test(raw)) {
-    return {titulo:'La propuesta no es presentable', detalle:'El resultado no cambió de forma convincente las seis carillas o no conservó la calidad natural necesaria. Se descartó antes de mostrarlo; tus fotografías siguen guardadas.'};
-  }
-  if (/estándar visual de carillas|estandar visual de carillas|estándar visual|estandar visual/.test(raw)) {
-    return {titulo:'La propuesta requiere revisión visual', detalle:'La propuesta quedó protegida dentro de dientes y encía superior, pero conviene revisar anatomía, naturalidad y tono antes de presentarla.'};
-  }
-  if (/tejido rosado|labio|encía|encia/.test(raw)) {
-    return {titulo:'El control protegió los tejidos de la sonrisa', detalle:'La propuesta incluyó tejido fuera de los dientes y se descartó para no alterar labios o encía.'};
-  }
-  if (/anatomía dental inválida|anatomia dental invalida|anatomía individual|anatomia individual|seis dientes anteriores|dientes fusionados|fila plana|jerarquía anterior|jerarquia anterior|proporción central|proporcion central/.test(raw)) {
-    return {titulo:'La anatomía dental no es presentable', detalle:'La propuesta creó dientes planos, fusionados o sin proporciones naturales y se descartó antes de mostrarla. Tus fotografías siguen guardadas.'};
-  }
-  if (/marcas técnicas|marcas tecnicas|líneas? técnicas?|lineas? tecnicas|anotaciones? técnicas?|anotaciones? tecnicas/.test(raw)) {
-    return {titulo:'La propuesta contiene una marca técnica', detalle:'Se detectó una guía o anotación dentro de la sonrisa. Genera otra propuesta; tus fotografías siguen guardadas.'};
+  // Revisiones de seguridad que SÍ vieron algo en la imagen generada: se dice qué, sin términos técnicos.
+  if (/tejido inferior ajeno|tejido rosado|labio|encía|encia|modificó píxeles fuera|modifico pixeles fuera|fuera de dientes y encía superior|fuera de dientes y encia superior/.test(raw)) {
+    return {titulo:'La imagen cambiaba más que tus dientes', detalle:'Por seguridad no la mostramos. ' + FOTO_CONSERVADA};
   }
   if (/misma sonrisa|sin cambios|no ejecutó el plano|no ejecuto el plano/.test(raw)) {
-    return {titulo:'El cambio dental fue demasiado conservador', detalle:'La propuesta quedó dentro de la zona segura, pero el diseño cambió muy poco. Puedes revisarlo o generar otra propuesta.'};
+    return {titulo:'Casi no se notó el cambio', detalle:'Puedes probar otra versión. ' + FOTO_CONSERVADA};
   }
-  if (/integrar la simulación|integrar la simulacion|reinsertar|reinserción|reinsercion/.test(raw)) {
-    return {titulo:'No se pudo completar la integración dental', detalle:'La propuesta llegó, pero no pudo colocarse nuevamente sobre la fotografía original. Intenta generar otra propuesta.'};
-  }
-  if (/modificó píxeles fuera|modifico pixeles fuera|fuera de dientes y encía superior|fuera de dientes y encia superior/.test(raw)) {
-    return {titulo:'El control protegió el resto de la fotografía', detalle:'Se bloqueó una alteración fuera de dientes superiores y encía asociada. La imagen original permanece intacta.'};
-  }
-  if (/control dental|tono desigual|incompleta|segment|correspondencia|sin imagen/.test(raw)) {
-    return {titulo:'La propuesta necesita generarse nuevamente', detalle:'El resultado no alcanzó la calidad necesaria para mostrarse. Tus fotografías siguen guardadas.'};
+  if (/líneas rojizas|lineas rojizas|bordes de plano|recortes oscuros|superficie blanca plana|marcas técnicas|marcas tecnicas|líneas? técnicas?|lineas? tecnicas|anotaciones? técnicas?|anotaciones? tecnicas|seis coronas visualmente independientes|parches incompletos|cambios fragmentados|parcialmente sin reconstruir|cambio fragmentado|anatomía dental inválida|anatomia dental invalida|anatomía individual|anatomia individual|seis dientes anteriores|dientes fusionados|fila plana|jerarquía anterior|jerarquia anterior|proporción central|proporcion central|protección anatómica|proteccion anatomica|contrato visual|estándar visual|estandar visual|control dental|tono desigual|incompleta|segment|correspondencia|sin imagen/.test(raw)) {
+    return {titulo:'La simulación no pasó nuestra revisión', detalle:'La imagen tenía formas o marcas extrañas, por eso no la mostramos. Prueba otra versión. ' + FOTO_CONSERVADA};
   }
   if (status >= 500 || /estado 50[0-9]|respuesta vacía|respuesta vacia|json|unexpected end|unexpected token/.test(raw)) {
-    return {titulo:'El servicio no terminó la simulación', detalle:'La solicitud llegó al servidor, pero no recibió una respuesta completa. Puedes intentarlo nuevamente sin repetir tus fotos.'};
+    return {titulo:'El servicio no respondió', detalle:'Inténtalo de nuevo en un momento. No necesitas repetir tus fotos.'};
   }
-  return {titulo:'No pudimos completar la acción', detalle:'Tu avance sigue guardado. Intenta nuevamente.'};
+  return {titulo:'Algo no salió bien', detalle:'Tu avance se conservó. Inténtalo de nuevo.'};
 }
 window.onerror = function(msg, src, line, col, err) {
   console.error('[SMYL] Error de aplicación:', {msg:msg, src:src, line:line, col:col, error:err});
@@ -3266,9 +3228,8 @@ function continuarProgreso() {
   S.simulationQualityByView = snap.simulationQualityByView || {};
   S.baVistaActual = snap.baVistaActual || 'frontal';
   S.independentIntraoral = !!snap.independentIntraoral && S.photos.length === 1 && S.photos[0].view === 'intraoral';
-  // Un avance sin objetivo guardado vuelve al predeterminado de la pantalla (Alinear + carillas), no a «Carillas»:
-  // normalize() usa «veneers» cuando falta el modo y el estudio ya no lo reescribe.
-  S.smileDesign = snap.smileDesign ? (window.SmylSmileModes?.normalize(snap.smileDesign)||{}) : {mode:'combined',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
+  // Un avance sin objetivo guardado vuelve al predeterminado NUEVO del flujo (Aclarar · Blanco), el mismo de nuevoCaso y abrirConfiguracionRapida.
+  S.smileDesign = snap.smileDesign ? (window.SmylSmileModes?.normalize(snap.smileDesign)||{}) : {mode:'whitening',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
   S.veneerBaseByView = snap.veneerBaseByView || {};
   S.localToneByView = snap.localToneByView || {};
   window.SmylLocalTone?.restore(S).then(function(){actualizarBotonVitaResultado();renderControlCalidadSimulacion();});
@@ -3282,6 +3243,8 @@ function continuarProgreso() {
   var restoredShade = buscarTonoVita(snap.vitaTone,S.shadeGuide);
   var legacyBleachEditable = S.shadeGuide === 'bleached' && restoredShade &&
     !BLEACH_BL_SHADES.some(function(shade){ return shade.code === restoredShade.code; }) &&
+    // VITA Bleached 0M1–0M3 ya es una elección válida («Muy blanco» usa 0M1): no se cambia a BL2 al reabrir.
+    !/^0M[1-3]$/.test(restoredShade.code) &&
     (snap.screen === 's-vita' || !!snap.quickGuided);
   S.vitaTone = legacyBleachEditable ? 'BL2' :
     (restoredShade ? restoredShade.code : (S.shadeToneByGuide[S.shadeGuide] || tonoPredeterminadoGuia(S.shadeGuide)));
@@ -3480,7 +3443,7 @@ function etiquetaTonoVita(code, guide) {
   var shade = buscarTonoVita(code, guide);
   if (!shade) return 'Tono personalizado';
   if (normalizarGuiaTono(guide || guiaDeCodigoTono(code)) === 'bleached') {
-    return 'Blanqueamiento ' + shade.code + (shade.level ? ' · nivel ' + shade.level : '');
+    return (/^BL[1-4]$/.test(shade.code) ? 'Ivoclar BL ' : 'VITA Bleached ') + shade.code;
   }
   return 'VITA Classical ' + shade.code;
 }
@@ -4177,15 +4140,15 @@ function marcarEleccionRapida(contenedor, atributo, valor) {
 // result metadata unchanged; opening a saved result must never relabel its pixels.
 function prepararObjetivoRapido() {
   var design = window.SmylSmileModes?.normalize(S.smileDesign) || Object.assign({},S.smileDesign);
-  if (!['veneers','alignment','combined'].includes(design.mode)) {
-    S.smileDesign = Object.assign({},design,{mode:'combined',alignmentStyle:'complete',stage:'initial'});
+  if (!['whitening','veneers','alignment','combined'].includes(design.mode)) {
+    S.smileDesign = Object.assign({},design,{mode:'whitening',alignmentStyle:'complete',stage:'initial'});
   }
 }
 
 function seleccionarObjetivoRapido(mode, button) {
   var box = document.getElementById('smile-design-options');
   if (!box) return;
-  mode = ['veneers','alignment','combined'].includes(mode) ? mode : 'combined';
+  mode = ['whitening','veneers','alignment','combined'].includes(mode) ? mode : 'whitening';
   box.querySelector('[name=smile-mode]').value = mode;
   box.querySelector('[name=alignment-style]').value = 'complete';
   window.SmylSmileModes?.change();
@@ -4203,7 +4166,7 @@ function seleccionarArcadaRapida(arch) {
 }
 
 function seleccionarAparienciaRapida(value, button, guardar) {
-  S.vitaFinish = ['B1','BL1','BL2'].includes(value) ? 'luminous' : 'natural';
+  S.vitaFinish = ['B1','BL1','BL2','0M1'].includes(value) ? 'luminous' : 'natural';
   S.vitaIntensity = 'balanced';
   S.vitaConstruction = 'layered';
   if (value === 'current') seleccionarTonoActual();
@@ -4216,7 +4179,7 @@ function seleccionarAparienciaRapida(value, button, guardar) {
 
 function sincronizarConfiguracionRapida() {
   asegurarEstadoGuiaTono();
-  var design = window.SmylSmileModes?.normalize(S.smileDesign) || {mode:'combined'};
+  var design = window.SmylSmileModes?.normalize(S.smileDesign) || {mode:'whitening'};
   var appearance = S.vitaMode === 'current' ? 'current' : (S.vitaTone || tonoPredeterminadoGuia(S.shadeGuide));
   marcarEleccionRapida('quick-objective-options', 'data-quick-objective', design.mode);
   marcarEleccionRapida('quick-appearance-options', 'data-quick-appearance', appearance);
@@ -4230,7 +4193,7 @@ function sincronizarConfiguracionRapida() {
 
 function abrirConfiguracionRapida() {
   S.quickGuided = true;
-  if (!S.smileDesign) S.smileDesign = {mode:'combined',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
+  if (!S.smileDesign) S.smileDesign = {mode:'whitening',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
   asegurarEstadoGuiaTono();
   abrirGuiaVita();
   sincronizarConfiguracionRapida();
@@ -4421,12 +4384,13 @@ function comenzarFlujoSimulacion() {
   S.independentIntraoral = false;
   S.vitaReturnToResult = false;
   S.quickGuided = true;
-  S.smileDesign = {mode:'combined',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
+  S.smileDesign = {mode:'whitening',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
   S.shadeGuide = 'classical';
-  S.shadeToneByGuide = {classical:'A2',bleached:'BL2'};
+  S.shadeToneByGuide = {classical:'A1',bleached:'BL2'};
   S.shadeCompareByGuide = {classical:'C1',bleached:'BL1'};
   S.vitaCompareTone = 'C1';
-  S.vitaTone = 'A2'; S.vitaMode = 'vita'; S.vitaFinish = 'natural'; S.vitaIntensity = 'balanced'; S.vitaConstruction = 'layered';
+  // «Blanco» (A1) es el tono simple por defecto del paso 2; la referencia interna está en SIMPLE_TONES (smyl-studio.js).
+  S.vitaTone = 'A1'; S.vitaMode = 'vita'; S.vitaFinish = 'natural'; S.vitaIntensity = 'balanced'; S.vitaConstruction = 'layered';
   startCam();
 }
 
@@ -5707,7 +5671,8 @@ function registrarDiagnosticoUsado() {
 // señal débil).
 function mensajeErrorRegenerar(e) {
   var info = clasificarErrorParaUsuario(e);
-  return info.detalle + ' Puedes intentarlo nuevamente.';
+  console.error('[SMYL] fallo al probar otra versión:', e);
+  return info.titulo + '. ' + info.detalle;
 }
 
 // Sólo en ?debugUI=1: muestra evidencia numérica y el candidato bloqueado
@@ -5738,15 +5703,16 @@ function mostrarErrorProceso(e) {
   // detrás de "problema de conexión · reintenta" nos dejó ciegos dos veces
   // seguidas persiguiendo un error que la pantalla nunca dijo cuál era.
   var info = clasificarErrorParaUsuario(e);
-  var msg = info.detalle + (/siguen guardad/i.test(info.detalle) ? '' : ' Tus fotos siguen guardadas; no necesitas repetirlas.');
+  var msg = info.detalle + (/guardad|conserv/i.test(info.detalle) ? '' : ' Tus fotos siguen guardadas; no necesitas repetirlas.');
+  // El motivo técnico (qué regla falló) NO se muestra en pantalla: va a la consola y, en ?debugUI=1, al bloque de diagnóstico.
   var fallosContrato=e&&e.qualityMetrics&&e.qualityMetrics.contract&&Array.isArray(e.qualityMetrics.contract.failures)
     ?e.qualityMetrics.contract.failures.slice(0,2):[];
-  if(fallosContrato.length)msg+=' Motivo detectado: '+fallosContrato.join(' · ')+'.';
+  if(fallosContrato.length)console.info('[SMYL] motivo técnico:', fallosContrato.join(' · '));
   // Rastro técnico siempre disponible, aunque el mensaje de arriba sea el
   // genérico -- para no volver a depender de adivinar desde una captura.
   console.error('[SMYL] fallo generando la simulación:', e);
   var detail = document.getElementById('proc-error-detail');
-  if (detail) detail.textContent = msg;
+  if (detail) detail.textContent = info.titulo + '. ' + msg;
   var support = document.getElementById('proc-error-code');
   var codigo = String(e && e.requestId || '').trim() || ('local-' + Date.now().toString(36));
   if (support) {
@@ -7218,7 +7184,7 @@ async function prepararUnionVisual(original,raw,input,view,design) {
   var img=await cargarImagenSegura(input.dataUrl),c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);
   var b=detectarBandaDentalContinua(c,view,input.mouthRegion);
   var oblicua=['left','right','tresCuartos','intraoralLeft','intraoralRight'].includes(view);
-  if(oblicua&&input.mouthRegion&&design&&(design.mode!=='veneers'||design.arch!=='upper'))b=bandaArcadasDesdeBoca(c,input.mouthRegion);
+  if(oblicua&&input.mouthRegion&&design&&(!['veneers','whitening'].includes(design.mode)||design.arch!=='upper'))b=bandaArcadasDesdeBoca(c,input.mouthRegion);
   // Detect in the actual crop, not in the lower half of the original face.
   // For oblique crops without landmarks, anchor to observed enamel. Never
   // silently blend a guessed chin/skin rectangle when detection fails.
@@ -7228,7 +7194,7 @@ async function prepararUnionVisual(original,raw,input,view,design) {
     var bottom=Math.min(.96*c.height,b.y+b.h*(design&&design.arch==='upper'?1.25:2.1));
     b={...b,y:top,h:bottom-top};
   }
-  if(!oblicua&&design&&(design.mode!=='veneers'||design.arch!=='upper')){
+  if(!oblicua&&design&&(!['veneers','whitening'].includes(design.mode)||design.arch!=='upper')){
     var intra=/^intraoral/.test(view);
     if(input.mouthRegion){
       b=bandaArcadasDesdeBoca(c,input.mouthRegion);
@@ -7346,6 +7312,8 @@ async function generarAproximacionVisualIA(foto, options) {
   var design=window.SmylSmileModes?.normalize(options.design||S.smileDesign)||{};
   var inputSource=options.alignedBase||original;
   var masterReference=options.disableMasterReference||options.materialOnly?null:referenciaDentalMaestraParaVista(view);
+  // «Aclarar» no transfiere un diseño dental aceptado (same-patient-master): solo admite la foto de cerca original como apoyo.
+  if(design.mode==='whitening'&&masterReference&&masterReference.role==='accepted-design')masterReference=null;
   if(options.batch&&masterReference?.role==='accepted-design')masterReference=null;
   var masterGuide=null;
   if(masterReference){
@@ -9391,7 +9359,9 @@ async function regenerarSimulacion() {
   var metaAnterior=S.simulationQualityByView?.[view]?.metrics?.trace?.visualOptions||{};
   var tonoAnterior=metaAnterior.current?'tono natural':(metaAnterior.shade?(metaAnterior.shadeSystem||nombreSistemaTono(metaAnterior.shade,metaAnterior.shadeGuide))+' '+metaAnterior.shade:'resultado anterior');
   var tonoObjetivo=S.vitaMode==='current'?'tono natural':etiquetaTonoVita(S.vitaTone||tonoPredeterminadoGuia(S.shadeGuide),S.shadeGuide);
-  var cambioSoloTono=!!((S.results||{})[view]&&Object.keys(metaAnterior).length&&(
+  // «Aclarar» ya es solo color: regenerar parte de la foto original, nunca del «diseño de carillas» aprobado.
+  var esAclarar=(window.SmylSmileModes?.normalize(metaAnterior.mode?metaAnterior:S.smileDesign).mode==='whitening')||(window.SmylSmileModes?.normalize(S.smileDesign).mode==='whitening');
+  var cambioSoloTono=!esAclarar&&!!((S.results||{})[view]&&Object.keys(metaAnterior).length&&(
     !!metaAnterior.current!==(S.vitaMode==='current')||
     (S.vitaMode!=='current'&&(metaAnterior.shade!==(S.vitaTone||tonoPredeterminadoGuia(S.shadeGuide))||normalizarGuiaTono(metaAnterior.shadeGuide)!==normalizarGuiaTono(S.shadeGuide)))
   ));
@@ -9480,8 +9450,8 @@ function renderControlCalidadSimulacion() {
   var localTone=window.SmylLocalTone?.currentRecord(S,actual);
   if(localTone&&localTone.shade!=='base')tonoResultado=(nombreSistemaTono(localTone.shade,localTone.shadeGuide)+' '+localTone.shade+' · AJUSTE LOCAL').toUpperCase();
   actualizarBotonVitaResultado();
-  var tipoResultado=visualMeta?(window.SmylSmileModes?.alignment(visualMeta)?'ALINEACIÓN':visualMeta.mode==='combined'?'ALINEACIÓN + CARILLAS':'CON CARILLAS'):'DESPUÉS';
-  var resultTag=document.getElementById('ba-result-tag');if(resultTag)resultTag.textContent=(tonoResultado?tonoResultado+' · ':'')+tipoResultado;
+  // El rótulo del lado derecho es siempre «Propuesta»: es una ilustración, no un resultado. El detalle va en «Lo que tomamos en cuenta».
+  var resultTag=document.getElementById('ba-result-tag');if(resultTag)resultTag.textContent='Propuesta';
   if(summary)summary.textContent=visualMeta&&window.SmylSmileModes?((tonoResultado?tonoResultado+' · ':'')+window.SmylSmileModes.label(visualMeta)):'';
   var card=document.getElementById('sim-quality-card');
   var title=document.getElementById('sim-quality-title');
@@ -9491,7 +9461,10 @@ function renderControlCalidadSimulacion() {
   var view=S.baVistaActual||'frontal';
   var tieneResultado=!!((S.results||{})[view]);
   var reporte=(S.simulationQualityByView||{})[view];
-  if(!tieneResultado){card.style.display='none';return;}
+  // Control interno de calidad: solo para el dentista en modo profesional. El paciente ve una sola nota legal bajo la imagen.
+  // Un solo aviso: si el verificador ya pidió revisión, lo dice «Lo que tomamos en cuenta»; esta tarjeta interna no lo repite.
+  var veredictoVista=typeof veredictoDeVista==='function'?veredictoDeVista(view):null;
+  if(!tieneResultado||!esModoProfesional()||veredictoVista==='requiere_revision'||veredictoVista==='rechazado'){card.style.display='none';return;}
   card.style.display='block';
   if(localTone&&localTone.shade!=='base'&&reporte?.status!=='rejected'){
     card.style.background='rgba(45, 108, 225,.08)';card.style.borderColor='rgba(45, 108, 225,.3)';
@@ -9511,16 +9484,16 @@ function renderControlCalidadSimulacion() {
     card.style.background='rgba(245,158,11,.08)';
     card.style.borderColor='rgba(245,158,11,.24)';
     icon.textContent='◌';title.style.color='#F8D68A';
-    title.textContent='Resultado pendiente de control visual';
-    detail.textContent='Ábrelo en Revisión clínica avanzada antes de presentarlo.';
+    title.textContent='Vista previa sin revisión interna';
+    detail.textContent='Ábrela en Revisión clínica avanzada antes de presentarla.';
     return;
   }
   if(reporte.version!==SIM_QUALITY_VERSION){
     card.style.background='rgba(245,158,11,.08)';
     card.style.borderColor='rgba(245,158,11,.24)';
     icon.textContent='!';title.style.color='#F8D68A';
-    title.textContent='Resultado requiere un nuevo control';
-    detail.textContent='Genera de nuevo para comprobar cobertura por pieza, simetría y línea media.';
+    title.textContent='Conviene revisarla de nuevo';
+    detail.textContent='Prueba otra versión para comprobar cobertura por pieza, simetría y línea media.';
     return;
   }
   var aprobado=reporte.status==='approved';
@@ -9528,9 +9501,9 @@ function renderControlCalidadSimulacion() {
   card.style.background=aprobado?'rgba(40,199,125,.08)':(rechazado?'rgba(239,68,68,.09)':'rgba(245,158,11,.08)');
   card.style.borderColor=aprobado?'rgba(40,199,125,.22)':(rechazado?'rgba(239,68,68,.30)':'rgba(245,158,11,.24)');
   icon.textContent=aprobado?'✓':(rechazado?'×':'!');title.style.color=aprobado?'#B8F3D4':(rechazado?'#FFB4B4':'#F8D68A');
-  title.textContent=aprobado?'Revisión visual automática terminada':(rechazado?'Simulación incompleta · genera de nuevo':'Resultado recomendado para revisión');
+  title.textContent=aprobado?'Vista previa lista':(rechazado?'Simulación incompleta · prueba otra versión':'Conviene revisar esta vista previa');
   detail.textContent=aprobado?
-    'Arcada superior, cobertura, variación óptica y proporciones dentro del rango visual.' :
+    'Cobertura, variación óptica y proporciones dentro del rango visual.' :
     (reporte.issues||[]).slice(0,3).join(' · ') || 'Conviene revisarlo antes de presentarlo.';
 }
 
@@ -9564,7 +9537,7 @@ function actualizarBotonGenerar() {
   var btn = document.getElementById('btn-regenerar');
   if (!btn) return;
   var tieneResultado = !!((S.results || {})[S.baVistaActual || 'frontal']);
-  btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> ' + (tieneResultado ? 'Recalcular diseño' : 'Generar esta vista');
+  btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> ' + (tieneResultado ? 'Probar otra versión' : 'Generar esta vista');
 }
 
 // ══ RESULT ══
@@ -9573,10 +9546,17 @@ function actualizarBotonGenerar() {
 // showResult() para poder llamarlo también desde solicitarDiagnostico()
 // cuando el diagnóstico llega después, sin tener que rearmar todo lo demás
 // (BA slider, miniaturas) de nuevo.
+// Modo profesional del simulador: ?workspace=professional o la cuenta de la persona titular. El puntaje estético y la cotización con IA
+// solo existen aquí: el paciente nunca los ve (ni en pantalla ni en el mensaje de WhatsApp).
+function esModoProfesional() {
+  try {
+    return !CFG.modoProspecto && (new URLSearchParams(location.search).get('workspace') === 'professional' || (!!CFG.userId && CFG.userId === CFG.tenantId));
+  } catch (e) { return false; }
+}
 function renderDiagnostico() {
   var reqBox = document.getElementById('diag-request-box');
   var content = document.getElementById('diag-content');
-  if (CFG.modoProspecto) {
+  if (CFG.modoProspecto || !esModoProfesional()) {
     if (reqBox) reqBox.style.display = 'none';
     if (content) content.style.display = 'none';
     return;
@@ -9596,34 +9576,47 @@ function renderDiagnostico() {
   document.getElementById('r-score-lbl').textContent = 'Score Estético · ' + (d.scoreLbl || '');
   document.getElementById('r-score-sub').textContent = d.resumen || '';
 
+  // Todo texto que viene del modelo entra como textContent (nunca como HTML).
+  function nodo(tag, clase, texto) { var n = document.createElement(tag); if (clase) n.className = clase; if (texto != null) n.textContent = String(texto); return n; }
   // Hallazgos
   var hals = d.hallazgos || [];
-  document.getElementById('r-hallazgos').innerHTML = hals.length ?
-    hals.map(function(h) {
-      return '<div class="hallazgo-item">' +
-        '<div class="h-dot" style="background:' + (h.color||'#5B47E0') + '"></div>' +
-        '<div class="h-txt">' + h.texto + '</div></div>';
-    }).join('') : '<div class="h-txt" style="color:rgba(255,255,255,.4)">Sin hallazgos detectados.</div>';
+  var hostHal = document.getElementById('r-hallazgos');
+  hostHal.replaceChildren();
+  if (hals.length) {
+    hals.forEach(function(h) {
+      var fila = nodo('div', 'hallazgo-item'), punto = nodo('div', 'h-dot');
+      punto.style.background = /^#[0-9a-f]{3,8}$/i.test(String(h && h.color || '')) ? h.color : '#5B47E0';
+      fila.append(punto, nodo('div', 'h-txt', h && h.texto));
+      hostHal.append(fila);
+    });
+  } else {
+    var vacio = nodo('div', 'h-txt', 'Sin hallazgos detectados.'); vacio.style.color = 'rgba(255,255,255,.4)'; hostHal.append(vacio);
+  }
 
   // Plan
   var plan = d.plan || [];
-  document.getElementById('r-plan').innerHTML = plan.length ?
-    plan.map(function(p, i) {
-      return '<div class="plan-step">' +
-        '<div class="plan-circle">' + (i+1) + '</div>' +
-        '<div class="plan-txt">' + p + '</div></div>';
-    }).join('') : '';
+  var hostPlan = document.getElementById('r-plan');
+  hostPlan.replaceChildren();
+  plan.forEach(function(p, i) {
+    var paso = nodo('div', 'plan-step');
+    paso.append(nodo('div', 'plan-circle', i + 1), nodo('div', 'plan-txt', p));
+    hostPlan.append(paso);
+  });
 
   // Cotización
   var cots = d.cotizacion || [];
   var total = cots.reduce(function(a,c){return a+(c.subtotal||0);},0);
-  document.getElementById('r-cot').innerHTML = cots.map(function(c) {
-    return '<div class="cot-item">' +
-      '<div><div class="cot-name">' + c.procedimiento + '</div>' +
-      '<div class="cot-detail">' + (c.piezas||1) + ' pieza' + ((c.piezas||1)>1?'s':'') + ' · $' + (c.precio_unit||0).toLocaleString() + ' c/u</div></div>' +
-      '<div class="cot-price">$' + (c.subtotal||0).toLocaleString() + '</div></div>';
-  }).join('');
-  document.getElementById('r-total').innerHTML = '$' + total.toLocaleString() + ' <span style="font-size:14px;font-weight:400;color:rgba(255,255,255,.4)">MXN</span>';
+  var hostCot = document.getElementById('r-cot');
+  hostCot.replaceChildren();
+  cots.forEach(function(c) {
+    var fila = nodo('div', 'cot-item'), izq = nodo('div');
+    izq.append(nodo('div', 'cot-name', c.procedimiento), nodo('div', 'cot-detail', (c.piezas||1) + ' pieza' + ((c.piezas||1)>1?'s':'') + ' · $' + (Number(c.precio_unit)||0).toLocaleString() + ' c/u'));
+    fila.append(izq, nodo('div', 'cot-price', '$' + (Number(c.subtotal)||0).toLocaleString()));
+    hostCot.append(fila);
+  });
+  var hostTotal = document.getElementById('r-total');
+  hostTotal.replaceChildren(document.createTextNode('$' + total.toLocaleString() + ' '));
+  var mxn = nodo('span', '', 'MXN'); mxn.style.cssText = 'font-size:14px;font-weight:400;color:rgba(255,255,255,.4)'; hostTotal.append(mxn);
 }
 
 // Pide el diagnóstico clínico (score/hallazgos/plan/cotización) a Claude
@@ -12966,63 +12959,62 @@ function showCasoGuardado(caso, enNube) {
 
 }
 
+// ── Compartir / descargar la simulación (fase 5) ──
+// Datos para el mensaje y el pie de la imagen: clínica y responsable SOLO si la configuración los trae (nunca se inventan).
+function contextoParaCompartir() {
+  var tc = CFG.tenantConfig || {};
+  var caso = S._casoGuardado || {};
+  var campoNombre = document.getElementById('fn'), campoTel = document.getElementById('ft');
+  return {
+    clinic: String(tc.nombre || '').trim(),
+    name: String(caso.nombre_paciente || (campoNombre && campoNombre.value) || S.leadNombre || '').trim(),
+    phone: String(caso.telefono || (campoTel && campoTel.value) || '').trim(),
+    responsible: window.SmylShare ? window.SmylShare.responsibleOf(tc) : null
+  };
+}
+// Veredicto de la vista que se está viendo (el de su propia generación); sin dato = «no verificado», que sí puede compartirse.
+function veredictoDeVista(view) {
+  var traza = S.simulationQualityByView && S.simulationQualityByView[view] && S.simulationQualityByView[view].metrics && S.simulationQualityByView[view].metrics.trace;
+  return (traza && traza.verdict) || (S.lastGenerationMeta && S.lastGenerationMeta.verdict) || null;
+}
+// Arma la imagen «Hoy | Propuesta» con la marca legal dibujada. Devuelve null si no hay simulación o si el resultado fue rechazado.
+async function prepararImagenParaCompartir() {
+  var view = S.baVistaActual || 'frontal';
+  var foto = S.photos.find(function(p){ return p.view === view; });
+  var despues = (S.results || {})[view];
+  if (!foto || !despues || !window.SmylShare) return null;
+  if (!window.SmylShare.canShare(veredictoDeVista(view))) return null;
+  var ctx = contextoParaCompartir();
+  var hecho = await window.SmylShare.compose({
+    before: foto.dataUrl || ('data:' + (foto.mimeType || 'image/jpeg') + ';base64,' + foto.b64),
+    after: despues, clinic: ctx.clinic, responsible: ctx.responsible
+  });
+  return { blob: await window.SmylShare.toBlob(hecho.canvas), plan: hecho.plan };
+}
+
 function compartirConPaciente() {
-  var caso = S._casoGuardado;
-  if (!caso) {
-    mostrarAvisoAplicacion('Guarda el caso antes de enviarlo', 'Completa el nombre del paciente y pulsa “Guardar caso en panel”. Después podrás enviarlo por WhatsApp.');
-    var nombre = document.getElementById('fn');
-    if (nombre) setTimeout(function(){ nombre.focus(); }, 0);
+  // Con puntaje y cotización (solo modo profesional y solo si el dentista ya pidió la propuesta estética): mensaje de texto del consultorio.
+  var d = S.diagnosis || null, caso = S._casoGuardado;
+  if (d && caso && esModoProfesional()) {
+    var total = (d.cotizacion||[]).reduce(function(a,c){return a+(c.subtotal||0);},0);
+    var hallazgos = (d.hallazgos||[]).map(function(h){return '• '+h.texto;}).join('\n');
+    var msg = '😊 Hola *' + caso.nombre_paciente + '*, aquí tienes tu análisis de sonrisa de hoy:\n\n' +
+      '⭐ *Score estético:* ' + (d.score||'—') + '/100\n\n' +
+      '🔍 *Lo que encontramos:*\n' + hallazgos + '\n\n' +
+      '💰 *Tu inversión estimada:* $' + total.toLocaleString() + ' MXN\n\n' +
+      '¿Tienes alguna pregunta? Con gusto te atiendo 😊';
+    var waNum = caso.telefono ? caso.telefono.replace(/[^0-9]/g,'') : CFG.waNum;
+    window.open('https://wa.me/' + waNum + '?text=' + encodeURIComponent(msg), '_blank');
     return;
   }
-  var d = S.diagnosis || null;
-  if (!d) {
-    var simpleMsg = 'Hola *' + caso.nombre_paciente + '*, tu simulación de sonrisa SMYL está lista.\n\n' +
-      'Es una vista previa orientativa y debe ser revisada por tu dentista antes de tomar decisiones de tratamiento.\n\n' +
-      '¿Tienes alguna pregunta? Con gusto te atiendo.';
-    var simpleWa = caso.telefono ? caso.telefono.replace(/[^0-9]/g,'') : CFG.waNum;
-    window.open('https://wa.me/' + simpleWa + '?text=' + encodeURIComponent(simpleMsg), '_blank');
-    return;
-  }
-  var total = (d.cotizacion||[]).reduce(function(a,c){return a+(c.subtotal||0);},0);
-  var hallazgos = (d.hallazgos||[]).map(function(h){return '• '+h.texto;}).join('\n');
-
-  var msg = '😊 Hola *' + caso.nombre_paciente + '*, aquí tienes tu análisis de sonrisa de hoy:\n\n' +
-    '⭐ *Score estético:* ' + (d.score||'—') + '/100\n\n' +
-    '🔍 *Lo que encontramos:*\n' + hallazgos + '\n\n' +
-    '💰 *Tu inversión estimada:* $' + total.toLocaleString() + ' MXN\n\n' +
-    '¿Tienes alguna pregunta? Con gusto te atiendo 😊';
-
-  var waNum = caso.telefono ? caso.telefono.replace(/[^0-9]/g,'') : CFG.waNum;
-  window.open('https://wa.me/' + waNum + '?text=' + encodeURIComponent(msg), '_blank');
+  // Para el paciente: la imagen con su marca (menú del sistema) y el mensaje de siempre. No exige guardar ni abrir el expediente.
+  if (window.smylCompartirDesdeResultado) { window.smylCompartirDesdeResultado(); return; }
+  var ctx = contextoParaCompartir();
+  window.open(window.SmylShare.whatsappUrl(ctx.phone, window.SmylShare.whatsappText({name: ctx.name, clinic: ctx.clinic})), '_blank');
 }
 
 async function compartirResultadoGuardado() {
-  var caso = S._casoGuardado;
-  if (!caso) {
-    mostrarAvisoAplicacion('Primero guarda el resultado', 'Así evitamos compartir una versión que todavía no está guardada en su perfil.');
-    return false;
-  }
-  var shareData = {
-    title: 'Simulación de sonrisa SMYL',
-    text: 'Simulación visual orientativa de SMYL. Requiere revisión profesional y no sustituye una valoración clínica.'
-  };
-  try {
-    var shareImage = (S.results || {})[S.baVistaActual || 'frontal'] || S.result || '';
-    if (/^data:image\//i.test(shareImage) && typeof File === 'function') {
-      var parts = shareImage.split(','), mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/png';
-      var binary = atob(parts[1] || ''), bytes = new Uint8Array(binary.length);
-      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      var file = new File([bytes], 'simulacion-smyl.png', {type:mime});
-      if (navigator.canShare && navigator.canShare({files:[file]})) shareData.files = [file];
-    }
-    if (navigator.share) {
-      await navigator.share(shareData);
-      return true;
-    }
-  } catch (error) {
-    if (error && error.name === 'AbortError') return false;
-    console.warn('[SMYL] No se pudo abrir el menú nativo para compartir:', error);
-  }
+  if (window.smylCompartirDesdeResultado) { await window.smylCompartirDesdeResultado(); return true; }
   compartirConPaciente();
   return true;
 }
@@ -13032,7 +13024,7 @@ function nuevoCaso() {
   CFG.lanaContext=null;
   try{sessionStorage.removeItem('smyl_lana_context');}catch{}
   S.lastGenerationMeta=null;
-  S.smileDesign={mode:'combined',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};S.alignedPreviewByView={};
+  S.smileDesign={mode:'whitening',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};S.alignedPreviewByView={};
   S.independentIntraoral = false;
   S.testDatasetLoaded = false;
   S.testPairedGeneration = false;
@@ -13066,12 +13058,17 @@ function repetirFotografias() {
   startCam();
 }
 
-function dl() {
-  if (!S.result) return;
-  var a = document.createElement('a');
-  a.href = S.result;
-  a.download = 'mi-sonrisa-camila.png';
-  a.click();
+async function dl() {
+  var view = S.baVistaActual || 'frontal';
+  if (!(S.results || {})[view]) return;
+  if (window.SmylShare && !window.SmylShare.canShare(veredictoDeVista(view))) { mostrarAvisoAplicacion('No se puede descargar', window.SmylShare.REJECTED_MESSAGE); return; }
+  try {
+    var hecho = await prepararImagenParaCompartir();
+    if (hecho) window.SmylShare.download(hecho.blob);
+  } catch (e) {
+    console.error('[SMYL] No se pudo preparar la imagen para descargar:', e);
+    mostrarAvisoAplicacion('No pudimos preparar la imagen', 'Tu simulación sigue aquí. Inténtalo de nuevo.');
+  }
 }
 
 // Salta la vista actual sin tomar foto -- no todas las vistas son

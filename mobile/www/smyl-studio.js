@@ -1,13 +1,18 @@
 /* Two-moment workspace. Existing consent, persistence and generation remain authoritative. */
 (function () {
   'use strict';
-  var busy=false, selected='frontal', generating=false, addedView=null, pickerFocus=null, shadeCarousels={classical:null,bleached:null}, shadeRenderedGuide=null, returnSettings=null, guidedStage=0, instructionRecognition=null, instructionListening=false, instructionBaseText='', instructionTranscript='';
-  var patientToneChoices=[
-    {code:'current',label:'Mi tono actual',detail:'Sin cambiar el color'},
-    {code:'A2',label:'Natural',detail:'Cambio discreto'},
-    {code:'A1',label:'Claro natural',detail:'Más luminoso'},
-    {code:'B1',label:'Muy claro',detail:'El más brillante natural'}
+  var busy=false, selected='frontal', generating=false, addedView=null, pickerFocus=null, shadeCarousels={classical:null,vitableached:null,bleached:null}, shadeRenderedGuide=null, returnSettings=null, guidedStage=0, instructionRecognition=null, instructionListening=false, instructionBaseText='', instructionTranscript='', stepsNav=null, shareBlob=null;
+  // TONOS SIMPLES (paso 2). ÚNICO lugar donde se editan: etiqueta para la persona, referencia interna (código de guía) y color de la muestra en pantalla.
+  // Son una PREFERENCIA VISUAL, no una medición ni una promesa de blancura. Las referencias internas (Natural → A2, Blanco → A1, Muy blanco → 0M1)
+  // están PENDIENTES de validarse visualmente con fotos reales; son configurables sin tocar nada más.
+  var SIMPLE_TONES=[
+    {id:'natural',label:'Natural',code:'A2',swatch:'#e2d3b6',detail:'Cambio discreto'},
+    {id:'white',label:'Blanco',code:'A1',swatch:'#efe6d4',detail:'Más luminoso'},
+    {id:'verywhite',label:'Muy blanco',code:'0M1',swatch:'#fbf8f1',detail:'El más blanco'}
   ];
+  var SIMPLE_TONE_DEFAULT='white';
+  function simpleToneByCode(code){return SIMPLE_TONES.find(function(item){return item.code===code;})||null;}
+  function simpleToneDefaultCode(){return (SIMPLE_TONES.find(function(item){return item.id===SIMPLE_TONE_DEFAULT;})||SIMPLE_TONES[0]).code;}
   // Framing examples only. Never inserted into S.photos or sent to generation.
   var photoGuides={
     frontal:['icons/capture-frontal-v2.webp','Rostro de frente, sonrisa visible y cabeza recta.'],
@@ -96,6 +101,10 @@
         defs+='<clipPath id="'+clip+'"><rect x="'+edges[i]+'" y="180" width="'+(edges[i+1]-edges[i])+'" height="400"/></clipPath>';
         content+='<g class="flow-real-tooth" style="--tooth-motion:'+offsets[i]+';--tooth-turn:'+(i%2?5:-5)+'deg"><g clip-path="url(#'+prefix+'-upper)">'+img('',clip)+'</g></g>';
       }
+    }else if(kind==='whitening'){
+      // Mitad izquierda tal cual, mitad derecha más clara: solo cambia el color, no la forma.
+      defs+='<clipPath id="'+prefix+'-right"><rect x="768" y="0" width="768" height="1024"/></clipPath>';
+      content=img('flow-real-base')+'<g clip-path="url(#'+prefix+'-right)">'+img('flow-real-bright')+'</g><path class="flow-real-divider" d="M768 120 V790"/>';
     }else{
       content=img('flow-real-base');
       if(kind==='upper'||kind==='lower')content+=img('flow-real-focus',prefix+'-'+kind);
@@ -112,22 +121,15 @@
     void control.offsetWidth;control.classList.add('flow-choice-playing');
     control._flowMotionTimer=setTimeout(function(){control.classList.remove('flow-choice-playing');},850);
   }
-  function patientToneLabel(code){
-    var choice=patientToneChoices.find(function(item){return item.code===code;});
-    if(choice)return choice.label;
-    var shade=typeof buscarTonoVita==='function'?buscarTonoVita(code,S.shadeGuide):(typeof VITA_CLASSICAL!=='undefined'&&VITA_CLASSICAL.find(function(item){return item.code===code;}));
-    return shade?(typeof etiquetaTonoVita==='function'?etiquetaTonoVita(code,S.shadeGuide):'VITA '+shade.code):'Tono personalizado';
+  function proToneLabel(code){
+    var guide=typeof guiaDeCodigoTono==='function'?guiaDeCodigoTono(code):'classical';
+    if(guide!=='bleached')return 'VITA Classical '+code;
+    return /^BL[1-4]$/.test(code)?'Ivoclar BL '+code:'VITA Bleached '+code;
   }
-  function patientToneDetail(code){
-    if(code==='current')return 'Conservar el color observado';
-    var shade=typeof buscarTonoVita==='function'?buscarTonoVita(code,S.shadeGuide):(typeof VITA_CLASSICAL!=='undefined'&&VITA_CLASSICAL.find(function(item){return item.code===code;}));
-    if(!shade)return patientToneLabel(code);
-    if(currentShadeGuide()==='bleached'){
-      var system=typeof nombreSistemaTono==='function'?nombreSistemaTono(code,'bleached'):'Ivoclar Bleach BL';
-      return 'Bleach '+code+' · '+system;
-    }
-    var intent=code==='B1'?'Muy claro':(['A1','B2','D2'].includes(code)?'Claro natural':(['A2','C1','C2'].includes(code)?'Natural':'Matiz natural'));
-    return intent+' · VITA Classical '+code;
+  function patientToneLabel(code){
+    if(code==='current')return 'Conservar mi color';
+    var simple=simpleToneByCode(code);
+    return simple?simple.label:proToneLabel(code);
   }
   function currentShadeGuide(){return typeof normalizarGuiaTono==='function'?normalizarGuiaTono(S.shadeGuide):S.shadeGuide==='bleached'?'bleached':'classical';}
   function ensureShadeState(){
@@ -138,31 +140,45 @@
       if(S.vitaMode!=='current'&&!S.vitaTone)S.vitaTone=S.shadeToneByGuide[S.shadeGuide];
     }
   }
-  function shadePool(guide){
-    if(guide!=='bleached')return typeof tonosGuiaTono==='function'?tonosGuiaTono('classical'):(window.VITA_CLASSICAL||[]);
+  // Tres filas del carrusel profesional. VITA Bleached (0M1–0M3) e Ivoclar BL (BL1–BL4) son escalas distintas: nunca se presentan como equivalentes.
+  var SHADE_ROWS=[
+    {row:'classical',guide:'classical',head:'Guía VITA',title:'VITA Classical (A1–D4)',family:'VITA Classical'},
+    {row:'vitableached',guide:'bleached',head:'VITA Bleached',title:'VITA Bleached (0M1–0M3)',family:'VITA Bleached'},
+    {row:'bleached',guide:'bleached',head:'Ivoclar',title:'Ivoclar BL (BL1–BL4)',family:'Ivoclar BL'}
+  ];
+  var VITA_BLEACHED_COPY={'0M1':'Blanco muy luminoso','0M2':'Blanco luminoso','0M3':'Blanco suave'};
+  function shadePool(row){
+    if(row==='classical')return typeof tonosGuiaTono==='function'?tonosGuiaTono('classical'):(window.VITA_CLASSICAL||[]);
+    if(row==='vitableached')return (window.LEGACY_BLEACHED_SHADES||[]).filter(function(shade){return /^0M[1-3]$/.test(shade.code);}).map(function(shade){return Object.assign({},shade,{copy:VITA_BLEACHED_COPY[shade.code]||shade.copy});});
     return (window.BLEACH_BL_SHADES||(typeof tonosGuiaTono==='function'?tonosGuiaTono('bleached'):[])||[]).slice().sort(function(a,b){return Number(b.L||0)-Number(a.L||0);});
   }
-  function shadeCard(shade,guide){
-    var b=button('',function(){shadeCarousels[guide]?.pick(shade.code);},'flow-vita-card');
-    b.dataset.flowTone=shade.code;b.dataset.flowGuide=guide;b.setAttribute('aria-label','Seleccionar '+(guide==='bleached'?'Bleaches ':'VITA ')+shade.code);
+  function rowGuide(row){return row==='classical'?'classical':'bleached';}
+  function rowTone(row){
+    var pool=shadePool(row),tone=S.vitaMode==='current'?null:S.vitaTone;
+    if(tone&&pool.some(function(shade){return shade.code===tone;}))return tone;
+    var remembered=S.shadeToneByGuide?.[rowGuide(row)];
+    if(remembered&&pool.some(function(shade){return shade.code===remembered;}))return remembered;
+    return null;
+  }
+  function shadeCard(shade,row){
+    var meta=SHADE_ROWS.find(function(item){return item.row===row;}),guide=rowGuide(row);
+    var b=button('',function(){shadeCarousels[row]?.pick(shade.code);},'flow-vita-card');
+    b.dataset.flowTone=shade.code;b.dataset.flowGuide=guide;b.dataset.flowRow=row;b.setAttribute('aria-label','Seleccionar '+meta.family+' '+shade.code);
     b.innerHTML='<span class="flow-veneer-stage" aria-hidden="true"><span class="flow-veneer-holder"></span><span class="flow-veneer"><img src="icons/vita/veneer-ceramic-v2.webp" width="560" height="724" alt="" draggable="false"></span><span class="flow-holder-brand"><img src="icons/smyl_logo.png" alt="" draggable="false"><b>'+shade.code+'</b></span></span><span class="flow-shade-check" aria-hidden="true">✓</span>';
     SmylVitaSamples.attachFilter(b.querySelector('.flow-veneer img'),shade.code);
     b.append(element('strong','',shade.code),element('small','',shade.copy||''));
     return b;
   }
-  function selectedToneLabel(code){
-    if(code==='current')return 'Mi tono actual';
-    return (currentShadeGuide()==='bleached'?'Bleaches · ':'Guía VITA · ')+code;
-  }
   function renderShadeGuides(){
-    var tracks={classical:byId('flow-vita-classical-track'),bleached:byId('flow-vita-bleached-track')};
-    if(!tracks.classical||!tracks.bleached)return;
+    var tracks={};SHADE_ROWS.forEach(function(item){tracks[item.row]=byId('flow-vita-'+item.row+'-track');});
+    if(SHADE_ROWS.some(function(item){return !tracks[item.row];}))return;
     ensureShadeState();
-    ['classical','bleached'].forEach(function(guide){
-      shadeCarousels[guide]?.destroy();shadeCarousels[guide]=null;tracks[guide].replaceChildren();
-      shadePool(guide).forEach(function(shade){tracks[guide].append(shadeCard(shade,guide));});
-      shadeCarousels[guide]=SmylShadeCarousel.attach({track:tracks[guide],selector:'.flow-vita-card',key:'data-flow-tone',onSelect:function(code){chooseShadeToneForGuide(guide,code);},onSettle:function(){saveProgress('s-vita');},enabled:function(){return !busy&&!generating&&SmylSmileModes.normalize(S.smileDesign).mode!=='alignment';}});
-      shadeCarousels[guide].sync(S.shadeToneByGuide?.[guide]||(guide==='bleached'?'BL2':'A2'));
+    SHADE_ROWS.forEach(function(item){
+      var row=item.row;
+      shadeCarousels[row]?.destroy();shadeCarousels[row]=null;tracks[row].replaceChildren();
+      shadePool(row).forEach(function(shade){tracks[row].append(shadeCard(shade,row));});
+      shadeCarousels[row]=SmylShadeCarousel.attach({track:tracks[row],selector:'.flow-vita-card',key:'data-flow-tone',onSelect:function(code){chooseShadeToneForGuide(item.guide,code);},onSettle:function(){saveProgress('s-vita');},enabled:function(){return !busy&&!generating&&SmylSmileModes.normalize(S.smileDesign).mode!=='alignment';}});
+      shadeCarousels[row].sync(rowTone(row));
     });
     shadeRenderedGuide='dual';
   }
@@ -174,21 +190,22 @@
   function chooseShadeTone(code){
     chooseShadeToneForGuide(typeof guiaDeCodigoTono==='function'?guiaDeCodigoTono(code):currentShadeGuide(),code);
   }
-  function guidedObjectiveLabel(mode){return {veneers:'Carillas',alignment:'Alinear',combined:'Alinear y mejorar'}[mode]||'Alinear y mejorar';}
-  function guidedArchLabel(arch){return {upper:'Arriba',lower:'Abajo',both:'Ambos'}[arch]||'Arriba';}
+  function guidedObjectiveLabel(mode){return {whitening:'Aclarar',veneers:'Diseñar sonrisa',alignment:'Alinear',combined:'Diseñar sonrisa y alinear'}[mode]||'Aclarar';}
+  function guidedArchLabel(arch){return {upper:'dientes de arriba',lower:'dientes de abajo',both:'dientes de arriba y de abajo'}[arch]||'dientes de arriba';}
+  function currentToneCode(){return S.vitaMode==='current'?'current':S.vitaTone||simpleToneDefaultCode();}
+  // Una línea breve con lo elegido, junto al botón principal: «Aclarar · Natural · dientes de arriba».
+  function confirmLine(){
+    var design=SmylSmileModes.normalize(S.smileDesign),parts=[guidedObjectiveLabel(design.mode)];
+    if(SmylSmileModes.changesColor(design))parts.push(patientToneLabel(currentToneCode()));
+    parts.push(guidedArchLabel(design.arch));
+    return parts.join(' · ');
+  }
+  // Tres pasos: 1 Foto · 2 ¿Qué quieres ver? · 3 Resultado (la pantalla de resultado).
   function guidedMeta(stage){
     return [
-      ['Paso 1 de 5 · Fotografía','Empieza con una fotografía','Te recomendamos una foto frontal sonriendo y con buena luz.'],
-      ['Paso 2 de 5 · Cambio','¿Qué quieres explorar?','Elige la opción que más se parezca al cambio que quieres comparar.'],
-      ['Paso 3 de 5 · Zona','¿Dónde quieres verlo?','Puedes aplicarlo arriba, abajo o en ambas arcadas.'],
-      ['Paso 4 de 5 · Claridad','Elige el tono','Compara tonos naturales o de blanqueamiento. A2 es un punto de partida natural; el tono clínico se confirma físicamente.'],
-      ['Paso 5 de 5 · Revisión','Revisa tu propuesta','Comprueba tus elecciones antes de generar la comparación.']
+      ['Paso 1 de 3 · Foto','Empieza con una fotografía','Te recomendamos una foto de frente, sonriendo y con buena luz.'],
+      ['Paso 2 de 3 · ¿Qué quieres ver?','¿Qué quieres ver?','Elige una opción. Después podrás cambiarla.']
     ][stage]||[];
-  }
-  function previousGuidedStage(){
-    var design=SmylSmileModes.normalize(S.smileDesign);
-    if(guidedStage===4)return design.mode==='alignment'?2:3;
-    return Math.max(1,guidedStage-1);
   }
   function advanceGuided(stage,moveFocus){
     guidedStage=stage;
@@ -202,68 +219,50 @@
   function renderProgressive(){
     var config=byId('quick-config');if(!config||!byId('flow-progress'))return;
     if(!S.photos.length)guidedStage=0;else if(guidedStage===0)guidedStage=1;
-    var design=SmylSmileModes.normalize(S.smileDesign),tone=S.vitaMode==='current'?'current':S.vitaTone||(typeof tonoPredeterminadoGuia==='function'?tonoPredeterminadoGuia(currentShadeGuide()):(currentShadeGuide()==='bleached'?'BL2':'A2'));
-    if(design.mode==='alignment'&&guidedStage===3)guidedStage=4;
     var meta=guidedMeta(guidedStage);
-    var alignmentFlow=design.mode==='alignment';
-    if(alignmentFlow&&guidedStage===2)meta=['Paso 3 de 4 · Zona',meta[1],meta[2]];
-    if(alignmentFlow&&guidedStage===4)meta=['Paso 4 de 4 · Revisión',meta[1],'Comprueba tus elecciones antes de generar la comparación.'];
     byId('flow-progress-kicker').textContent=meta[0];
     byId('quick-config-title').textContent=meta[1];
     byId('flow-progress-copy').textContent=meta[2];
-    byId('flow-progress-back').hidden=guidedStage<2;
+    byId('flow-progress-back').hidden=true;
     config.dataset.guidedStage=String(guidedStage);
-    var panels=[byId('flow-stage-photo'),byId('flow-stage-objective'),byId('flow-stage-arch'),byId('flow-tone-group'),byId('flow-stage-review')];
-    panels.forEach(function(panel,index){if(panel)panel.hidden=index!==guidedStage;});
-    if(byId('flow-original-tone'))byId('flow-original-tone').hidden=true;
-    byId('flow-progress-track').classList.toggle('is-alignment',alignmentFlow);
-    byId('flow-progress-track').setAttribute('aria-valuenow',String(alignmentFlow&&guidedStage===4?4:guidedStage+1));
-    byId('flow-progress-track').setAttribute('aria-valuemax',alignmentFlow?'4':'5');
+    [byId('flow-stage-photo'),byId('flow-stage-want')].forEach(function(panel,index){if(panel)panel.hidden=index!==guidedStage;});
+    byId('flow-progress-track').setAttribute('aria-valuenow',String(guidedStage+1));
+    byId('flow-progress-track').setAttribute('aria-valuemax','3');
     byId('flow-progress-track').setAttribute('aria-valuetext',meta[0]);
     document.querySelectorAll('#flow-progress-track span').forEach(function(dot,index){
-      dot.classList.toggle('done',index<guidedStage);dot.classList.toggle('current',index===guidedStage);dot.classList.toggle('skipped',design.mode==='alignment'&&index===3);
+      dot.classList.toggle('done',index<guidedStage);dot.classList.toggle('current',index===guidedStage);
     });
-    byId('flow-review-objective').textContent=guidedObjectiveLabel(design.mode);
-    byId('flow-review-arch').textContent=guidedArchLabel(design.arch);
-    byId('flow-review-tone').textContent=design.mode==='alignment'?'Conservar tono actual':selectedToneLabel(tone);
-    byId('flow-review-tone-row').hidden=design.mode==='alignment';
+    if(stepsNav)stepsNav.querySelectorAll('span').forEach(function(item,index){var current=index===guidedStage;item.classList.toggle('current',current);if(current)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});
+    if(byId('flow-confirm-line'))byId('flow-confirm-line').textContent=confirmLine();
   }
   function illustrateChoices(){
-    var groups=[
-      {id:'quick-objective-options',label:'Elige el cambio',key:'quickObjective',options:{
-        alignment:['Alinear','Conserva tu tono'],
-        veneers:['Carillas','Forma y tono, sin mover dientes'],
-        combined:['Alinear y mejorar','Forma y tono en una propuesta']
-      }},
-      {id:'quick-arch-options',label:'¿Dónde aplicamos el cambio?',key:'quickArch',options:{
-        upper:['Arriba',''],
-        lower:['Abajo',''],
-        both:['Ambos','']
-      }}
-    ];
-    groups.forEach(function(group){
-      var root=byId(group.id);root.setAttribute('role','group');root.setAttribute('aria-label',group.label);
-      root.querySelectorAll('button').forEach(function(b){
-        var kind=b.dataset[group.key],copy=group.options[kind];
-        if(!copy)return;
-        b.classList.add('flow-visual-choice');b.setAttribute('aria-label',copy[0]);
-        b.innerHTML='<span class="flow-choice-check" aria-hidden="true">✓</span>'+realDentalArt(kind)+'<strong>'+copy[0]+'</strong>';
-        if(copy[1]){var detail=element('small','',copy[1]);detail.id='flow-choice-detail-'+kind;b.append(detail);b.setAttribute('aria-describedby',detail.id);}
-        b.addEventListener('click',function(){playChoice(b);});
-      });
+    var copyByKind={
+      whitening:['Aclarar mis dientes','Solo el color'],
+      alignment:['Verlos alineados','Posición de tus dientes'],
+      veneers:['Diseñar mi sonrisa','Forma y color']
+    };
+    var root=byId('quick-objective-options');root.setAttribute('role','group');root.setAttribute('aria-label','¿Qué quieres ver?');
+    root.querySelectorAll('button').forEach(function(b){
+      var kind=b.dataset.quickObjective,copy=copyByKind[kind];
+      if(!copy){b.hidden=true;return;}
+      b.classList.add('flow-visual-choice');b.setAttribute('aria-label',copy[0]+'. '+copy[1]);
+      b.innerHTML='<span class="flow-choice-check" aria-hidden="true">✓</span>'+realDentalArt(kind)+'<strong>'+copy[0]+'</strong>';
+      var detail=element('small','',copy[1]);detail.id='flow-choice-detail-'+kind;b.append(detail);b.setAttribute('aria-describedby',detail.id);
+      b.addEventListener('click',function(){playChoice(b);});
     });
   }
   function label(view){var entry=CASE_VIEW_GROUPS.flatMap(function(g){return g.views;}).find(function(v){return v[0]===view;});return entry?entry[1]:view;}
   function source(photo){return photo.dataUrl||'data:'+(photo.mimeType||'image/jpeg')+';base64,'+photo.b64;}
   function steps(active){
-    var nav=element('nav','flow-steps');nav.setAttribute('aria-label','Momentos de la simulación');
-    ['Preparar','Comparar'].forEach(function(text,index){var item=element('span',index===active?'current':'',(index+1)+'  '+text);if(index===active)item.setAttribute('aria-current','step');nav.append(item);});return nav;
+    var nav=element('nav','flow-steps');nav.setAttribute('aria-label','Pasos de la simulación');
+    ['Foto','¿Qué quieres ver?','Resultado'].forEach(function(text,index){var item=element('span',index===active?'current':'',(index+1)+'  '+text);if(index===active)item.setAttribute('aria-current','step');nav.append(item);});return nav;
   }
   function openPhotos(){if(busy||generating)return;S.quickGuided=true;window.abrirConfiguracionRapida();}
+  // «Cambiar color» desde el resultado: vuelve al paso 2 conservando la foto.
   function openToneSelection(){
     if(busy||generating)return;
     openPhotos();
-    requestAnimationFrame(function(){advanceGuided(3,true);});
+    requestAnimationFrame(function(){advanceGuided(1,true);});
   }
   function existingResultPhoto(){return S.photos.find(function(p){return p.view===S.baVistaActual&&S.results?.[p.view];})||S.photos.find(function(p){return S.results?.[p.view];});}
   async function returnToResult(){
@@ -281,7 +280,7 @@
     ['flow-return-result','flow-return-result-bottom'].forEach(function(id){var b=byId(id);if(b){b.hidden=!photo;b.disabled=busy||generating;}});
     byId('flow-existing-note').hidden=!photo;
     var batch=window.SmylPhotoBatch.summary(),remaining=batch.count-batch.ready,newCount=remaining-batch.review;
-    byId('flow-generate').textContent=batch.count&&remaining===0?'Ver simulaciones':batch.review===remaining&&remaining>0?'Revisar simulaciones generadas':newCount>1?'Generar '+newCount+' fotos':batch.count>1?'Generar 1 foto pendiente':S.results?.[S.photos[0]?.view]?'Generar nueva propuesta':'Generar mi propuesta';
+    byId('flow-generate').textContent=batch.count&&remaining===0?'Ver simulaciones':batch.review===remaining&&remaining>0?'Revisar simulaciones generadas':newCount>1?'Ver mi nueva sonrisa · '+newCount+' fotos':batch.count>1?'Ver mi nueva sonrisa · 1 foto pendiente':'Ver mi nueva sonrisa';
   }
   function pickerGroup(view){return CASE_VIEW_GROUPS.findIndex(function(g){return g.views.some(function(v){return v[0]===view;});});}
   function firstAvailable(group){return (group.views.find(function(v){return !S.photos.some(function(p){return p.view===v[0];});})||group.views[0])[0];}
@@ -384,16 +383,27 @@
   function syncPreferences(){
     ensureShadeState();
     if(shadeRenderedGuide!=='dual')renderShadeGuides();
-    var design=SmylSmileModes.normalize(S.smileDesign);
+    var design=SmylSmileModes.normalize(S.smileDesign),mode=design.mode;
     instructionText(design.instructions,false);
-    byId('flow-tone-group').hidden=design.mode==='alignment';byId('flow-original-tone').hidden=design.mode!=='alignment';
-    var tone=S.vitaMode==='current'?'current':S.vitaTone||(typeof tonoPredeterminadoGuia==='function'?tonoPredeterminadoGuia(currentShadeGuide()):(currentShadeGuide()==='bleached'?'BL2':'A2'));
-    byId('flow-tone-selected').innerHTML='<span>TONO ELEGIDO</span><strong>'+selectedToneLabel(tone)+'</strong>';
-    document.querySelectorAll('[data-flow-tone]').forEach(function(b){var chosen=b.dataset.flowGuide===currentShadeGuide()&&b.dataset.flowTone===tone;b.classList.toggle('selected',chosen);b.setAttribute('aria-pressed',String(chosen));b.disabled=busy||generating||design.mode==='alignment';});
-    document.querySelectorAll('[data-shade-guide-step]').forEach(function(control){control.disabled=busy||generating||design.mode==='alignment';});
-    ['classical','bleached'].forEach(function(guide){shadeCarousels[guide]?.sync(S.shadeToneByGuide?.[guide]||(guide==='bleached'?'BL2':'A2'));});
+    var colorOn=SmylSmileModes.changesColor(design);
+    // «Aclarar» siempre lleva un tono objetivo: conservar el color no tiene sentido ahí.
+    if(mode==='whitening'&&S.vitaMode==='current')seleccionarTonoVita(S.shadeToneByGuide?.classical||simpleToneDefaultCode(),false,false);
+    var tone=currentToneCode(),simple=simpleToneByCode(tone);
+    byId('flow-color-section').hidden=!colorOn;
+    byId('flow-keep-tone').hidden=mode==='whitening';
+    byId('flow-keep-tone').setAttribute('aria-pressed',String(tone==='current'));byId('flow-keep-tone').classList.toggle('selected',tone==='current');
+    byId('flow-tone-selected').innerHTML='<span>TONO ELEGIDO</span><strong></strong>';byId('flow-tone-selected').querySelector('strong').textContent=patientToneLabel(tone);
+    // Tarjetas: «Diseñar mi sonrisa» queda marcada también con «También alinear mis dientes» (modo combinado).
+    var cardMode=mode==='combined'?'veneers':mode;
+    document.querySelectorAll('#quick-objective-options .flow-visual-choice').forEach(function(b){var on=b.dataset.quickObjective===cardMode;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
+    var alignBox=byId('flow-also-align');alignBox.checked=mode==='combined';byId('flow-also-align-row').hidden=mode!=='veneers'&&mode!=='combined';alignBox.disabled=busy||generating;
+    byId('flow-advanced-ceramic').hidden=mode!=='veneers'&&mode!=='combined';
+    document.querySelectorAll('[data-simple-tone]').forEach(function(b){var chosen=b.dataset.simpleCode===tone;b.classList.toggle('selected',chosen);b.setAttribute('aria-pressed',String(chosen));b.disabled=busy||generating||!colorOn;});
+    byId('flow-tone-note').textContent=simple?'':tone==='current'?'Se conserva el color de tus dientes.':'Elegiste: '+patientToneLabel(tone)+'.';
+    document.querySelectorAll('[data-flow-tone]').forEach(function(b){var chosen=b.dataset.flowGuide===currentShadeGuide()&&b.dataset.flowTone===tone;b.classList.toggle('selected',chosen);b.setAttribute('aria-pressed',String(chosen));b.disabled=busy||generating||!colorOn;});
+    document.querySelectorAll('[data-shade-guide-step]').forEach(function(control){control.disabled=busy||generating||!colorOn;});
+    SHADE_ROWS.forEach(function(item){shadeCarousels[item.row]?.sync(rowTone(item.row));});
     document.querySelectorAll('#quick-config .quick-choice').forEach(function(el){el.setAttribute('aria-pressed',String(el.classList.contains('selected')));});
-    if(byId('flow-tone-continue'))byId('flow-tone-continue').disabled=busy||generating||design.mode==='alignment';
     renderProgressive();
   }
   function render(){
@@ -406,7 +416,7 @@
       var readiness=element('div','flow-photo-readiness');readiness.innerHTML='<strong>Revisa la foto</strong><span><b aria-hidden="true">☺</b>Sonrisa visible</span><span><b aria-hidden="true">☀</b>Buena luz</span><span><b aria-hidden="true">◎</b>Rostro centrado</span>';stage.append(readiness);
       S.photos.forEach(function(photo){var item=button('',function(){select(photo);},'flow-thumb'+(photo===primary?' selected':''));item.setAttribute('aria-label','Seleccionar '+label(photo.view));item.setAttribute('aria-pressed',String(photo===primary));var thumb=element('img');thumb.src=source(photo);thumb.alt='';item.append(thumb,element('span','',label(photo.view)),element('small','',photo.referenceOnly?'Solo referencia':SmylPhotoBatch.state(photo)==='ready'?'✓ Lista':'✓ A simular'));strip.append(item);});
     }else{
-      var empty=element('div','flow-empty');empty.innerHTML='<span class="flow-empty-symbol" aria-hidden="true">＋</span><h2>Empieza con una fotografía</h2><p>Del rostro o intraoral.<br>La vista que quieras trabajar primero.</p>';empty.append(button('Tomar o subir foto',function(){choose();},'flow-primary'));stage.append(empty);
+      var empty=element('div','flow-empty');empty.innerHTML='<span class="flow-empty-symbol" aria-hidden="true">＋</span><h2>Empieza con una fotografía</h2><p>Del rostro o de cerca de los dientes.<br>La vista que quieras trabajar primero.</p>';empty.append(button('Tomar o subir foto',function(){choose();},'flow-primary'));stage.append(empty);
     }
     var photoMenu=byId('flow-photo-actions-menu');photoMenu.hidden=!primary;photoMenu.dataset.disabled=String(busy||generating);
     photoMenu.querySelector('summary').setAttribute('aria-disabled',String(!primary||busy||generating));
@@ -428,29 +438,31 @@
     var quotaNote=quotaLeft===null?'':quotaLeft===0?' Ya no te quedan simulaciones este mes.':' Te '+(quotaLeft===1?'queda 1':'quedan '+quotaLeft)+' este mes.';
     byId('flow-generation-note').textContent=!primary?'Añadir la fotografía no consume simulaciones.':!batch.count?'Marca al menos una fotografía para simular.':remaining?(remaining===1?'Generar esta propuesta usa 1 simulación.':'Se generarán '+remaining+' fotos marcadas; cada una usa 1 simulación.')+quotaNote:batch.review?'Hay resultados listos para revisar. Abrirlos no consume otra simulación.':'Tus simulaciones están listas. Volver a verlas no consume otra simulación.';
     var ref=primary&&referenciaDentalMaestraParaVista(primary.view);
-    byId('flow-reference-status').textContent=ref?.role==='original-anatomy'?'Apoyo para esta vista: '+label(ref.view)+'. Su original ayuda a interpretar los dientes. Se simula también si está marcada.':'Intraorales opcionales: pueden apoyar las fotos del rostro y también tener su propia simulación. Usa «Solo referencia» si no quieres simularlas.';
+    byId('flow-reference-status').textContent=ref?.role==='original-anatomy'?'Apoyo para esta vista: '+label(ref.view)+'. Su original ayuda a interpretar los dientes. Se simula también si está marcada.':'Las fotos de cerca de los dientes son opcionales: pueden apoyar las fotos del rostro y también tener su propia simulación. Usa «Solo referencia» si no quieres simularlas.';
     byId('flow-reference-add').hidden=!!(ref?.role==='original-anatomy');
-    var reviewPhoto=byId('flow-review-photo');if(reviewPhoto){reviewPhoto.hidden=!primary;if(primary)reviewPhoto.src=source(primary);}
     document.querySelectorAll('#flow-photo-workspace button').forEach(function(el){el.disabled=busy||generating;});syncPreferences();
-    document.querySelectorAll('#quick-objective-options button,#quick-arch-options button,#flow-instructions,#flow-instruction-mic,#flow-instruction-clear,.flow-note-chip,.flow-shade-arrow').forEach(function(el){el.disabled=busy||generating;});
+    document.querySelectorAll('#quick-objective-options button,#quick-arch-options button,#flow-instructions,#flow-instruction-mic,#flow-instruction-clear,.flow-note-chip,.flow-shade-arrow,#flow-keep-tone,#flow-more-tones').forEach(function(el){el.disabled=busy||generating;});
     if((busy||generating)&&instructionListening)stopInstructionVoice();
     renderProgressive();
   }
   async function generate(){if(busy||generating||!SmylPhotoBatch.targets().length)return;generating=true;render();try{await confirmarConfiguracionRapida();}catch(error){mostrarAvisoAplicacion('No se completó la selección',error.message+' Las fotos y las simulaciones aceptadas se conservan.');}finally{if(returnSettings&&S.results[returnSettings.view]!==returnSettings.result)returnSettings=null;generating=false;render();}}
   function init(){
     document.body.classList.add('smyl-organized');
+    // Objetivo por defecto: «Aclarar mis dientes» (solo color). Sin esto, normalize() lo volvería «carillas» al primer render.
+    if(!S.smileDesign)S.smileDesign={mode:'whitening',arch:'upper',alignmentStyle:'complete',instructions:'',stage:'initial'};
+    // Tono simple por defecto («Blanco»), antes de que el estado de guías lo llene con A2.
+    if(!S.vitaTone&&S.vitaMode!=='current'){S.vitaTone=simpleToneDefaultCode();S.shadeGuide=typeof guiaDeCodigoTono==='function'?guiaDeCodigoTono(S.vitaTone):'classical';}
     ensureShadeState();
     var initialDesign=SmylSmileModes.normalize(S.smileDesign);
     // Cada objetivo tiene su propio contrato: «Carillas» ya no se convierte en «Alinear y mejorar» (no mueve dientes que no se pidió mover).
-    if(!S.vitaTone&&S.vitaMode!=='current')S.vitaTone='A2';
     var intro=byId('s-intro'),hero=element('section','flow-home');
-    hero.innerHTML='<img class="flow-home-logo" src="icons/smyl_logo.png" alt="SMYL"><div class="flow-eyebrow">ESTUDIO DE SONRISA</div><h1>Una fotografía.<br>Una nueva posibilidad.</h1><p>Elige el cambio que buscas y compara la propuesta. Puedes comenzar con cualquier vista.</p>';
+    hero.innerHTML='<img class="flow-home-logo" src="icons/smyl_logo.png" alt="SMYL"><div class="flow-eyebrow">ESTUDIO DE SONRISA</div><h1>Una fotografía.<br>Una nueva posibilidad.</h1><p>Sube una foto de tu sonrisa, elige qué quieres ver y compara.</p>';
     hero.append(button('Crear simulación',openPhotos,'flow-primary'));
-    var consultorioLink=element('a','flow-panel-link','Ir al consultorio');consultorioLink.href='app.html?ir=consultorio';var panelLink=element('a','flow-panel-link','Ir a mi panel profesional');panelLink.href='app.html';hero.append(consultorioLink,panelLink,element('p','flow-home-note','Las intraorales son opcionales y también pueden servir como referencia.'));intro.prepend(hero);
+    var consultorioLink=element('a','flow-panel-link','Ir al consultorio');consultorioLink.href='app.html?ir=consultorio';var panelLink=element('a','flow-panel-link','Ir a mi panel profesional');panelLink.href='app.html';hero.append(consultorioLink,panelLink,element('p','flow-home-note','Una foto de cerca de los dientes es opcional y puede servir como apoyo.'));intro.prepend(hero);
     var screen=element('div','screen quick-guided-active');screen.id='s-photos';var shell=element('div','flow-shell');
-    shell.innerHTML='<header class="flow-heading"><a href="app.html" aria-label="Volver al panel profesional"><img src="icons/smyl_logo.png" alt="SMYL"></a><a class="flow-panel-link" href="app.html">Panel profesional</a></header>';shell.append(steps(0));
+    shell.innerHTML='<header class="flow-heading"><a href="app.html" aria-label="Volver al panel profesional"><img src="icons/smyl_logo.png" alt="SMYL"></a><a class="flow-panel-link" href="app.html">Panel profesional</a></header>';stepsNav=steps(0);shell.append(stepsNav);
     var returnButton=button('← Volver a mi simulación',returnToResult,'flow-secondary flow-return-result');returnButton.id='flow-return-result';returnButton.hidden=true;shell.append(returnButton);
-    var heading=element('div','flow-title');heading.innerHTML='<h1>Prepara tu simulación</h1><p class="flow-muted">Tus fotos, tu objetivo. Todo en un mismo lugar.</p>';shell.append(heading);
+    var heading=element('div','flow-title');heading.innerHTML='<h1>Tu simulación</h1><p class="flow-muted">Tres pasos: foto, qué quieres ver y resultado.</p>';shell.append(heading);
     var layout=element('div','flow-prepare-grid'),photos=element('section','flow-photo-workspace');photos.id='flow-photo-workspace';
     photos.innerHTML='<div id="flow-main-photo" class="flow-main-photo"></div><div class="flow-photo-toolbar"><span id="flow-photo-count" role="status"></span></div><div id="flow-photo-strip" class="flow-photo-strip"></div>';
     var actions=photos.querySelector('.flow-photo-toolbar');
@@ -469,45 +481,76 @@
     var analysisCopy=element('div');analysisCopy.append(element('strong','','Análisis avanzado'));var analysisStatus=element('small');analysisStatus.id='flow-analysis-status';analysisStatus.setAttribute('role','status');analysisCopy.append(analysisStatus);
     var analysisOpen=button('Mostrar guías',analyzePhoto);analysisOpen.id='flow-analysis-open';analysis.append(analysisCopy,analysisOpen);
     var reference=element('aside','flow-reference');reference.innerHTML='<p id="flow-reference-status"></p><small>Usa fotos de la misma persona. El apoyo no garantiza exactitud anatómica.</small>';
-    var refAdd=button('Añadir intraoral de referencia',function(){choose('intraoral',true);},'flow-text');refAdd.id='flow-reference-add';reference.append(refAdd);photos.append(reference);layout.append(photos);
+    var refAdd=button('Añadir foto de cerca de los dientes',function(){choose('intraoral',true);},'flow-text');refAdd.id='flow-reference-add';reference.append(refAdd);photos.append(reference);layout.append(photos);
     var config=byId('quick-config');config.querySelector('details').hidden=true;
-    var progress=element('div','flow-progress');progress.id='flow-progress';progress.innerHTML='<div class="flow-progress-line"><span id="flow-progress-kicker"></span><button id="flow-progress-back" type="button">← Atrás</button></div><div id="flow-progress-track" class="flow-progress-track" role="progressbar" aria-label="Progreso de la simulación" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><span></span><span></span><span></span><span></span><span></span></div>';config.prepend(progress);
-    byId('flow-progress-back').onclick=function(){advanceGuided(previousGuidedStage(),true);};
+    var progress=element('div','flow-progress');progress.id='flow-progress';progress.innerHTML='<div class="flow-progress-line"><span id="flow-progress-kicker"></span><button id="flow-progress-back" type="button" hidden>← Atrás</button></div><div id="flow-progress-track" class="flow-progress-track" role="progressbar" aria-label="Progreso de la simulación" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1"><span></span><span></span><span></span></div>';config.prepend(progress);
+    byId('flow-progress-back').onclick=function(){advanceGuided(0,true);};
     var configTitle=config.querySelector('h3'),configCopy=configTitle.nextElementSibling;configTitle.tabIndex=-1;configCopy.id='flow-progress-copy';
     var photoPrompt=element('section','flow-guided-photo');photoPrompt.id='flow-stage-photo';photoPrompt.innerHTML='<div class="flow-photo-coach" aria-hidden="true"><img src="icons/ui/smyl-face-capture-guide-v2.webp" width="1254" height="1254" alt="" draggable="false"></div><div class="flow-guided-photo-copy"><span class="flow-stage-badge">PRIMER PASO</span><strong>Usa una foto frontal sonriendo</strong><p>De frente, con buena luz y sin filtros. Conservamos siempre el original.</p><ul><li>Rostro centrado</li><li>Dientes visibles</li><li>Imagen nítida</li></ul></div>';
     var photoActions=element('div','flow-guided-photo-actions');photoActions.append(button('Tomar foto',function(){pickPrimary(true);},'flow-primary'),button('Elegir archivo',function(){pickPrimary(false);},'flow-secondary'),button('Usar otra vista',function(){choose();},'flow-text'));photoPrompt.append(photoActions,element('small','flow-upload-help','JPG, PNG o WebP · máximo 20 MB · subirla no consume simulaciones'));configCopy.after(photoPrompt);
-    var objectiveTitle=config.querySelector(':scope > .quick-choice-title'),objectiveOptions=byId('quick-objective-options'),objectiveStage=element('section','flow-guided-section');objectiveStage.id='flow-stage-objective';objectiveTitle.textContent='Elige una opción';objectiveTitle.before(objectiveStage);objectiveStage.append(objectiveTitle,objectiveOptions);
-    var archOptions=byId('quick-arch-options'),archTitle=archOptions.previousElementSibling,archStage=element('section','flow-guided-section');archStage.id='flow-stage-arch';archTitle.textContent='Selecciona la zona';archTitle.before(archStage);archStage.append(archTitle,archOptions);
+    // PASO 2 · «¿Qué quieres ver?»: una sola pantalla. Tarjetas → color → «Más opciones» → un solo botón.
+    var want=element('section','flow-want');want.id='flow-stage-want';configCopy.after(want);
+    var objectiveTitle=config.querySelector(':scope > .quick-choice-title'),objectiveOptions=byId('quick-objective-options');
+    objectiveTitle.hidden=true;
     illustrateChoices();
-    objectiveOptions.querySelectorAll('button').forEach(function(control){control.addEventListener('click',function(){setTimeout(function(){advanceGuided(2,true);},0);});});
-    archOptions.querySelectorAll('button').forEach(function(control){control.addEventListener('click',function(){setTimeout(function(){advanceGuided(SmylSmileModes.normalize(S.smileDesign).mode==='alignment'?4:3,true);},0);});});
-    var appearanceLabel=byId('quick-appearance-options').previousElementSibling,tones=element('div');tones.id='flow-tone-group';appearanceLabel.before(tones);
-    appearanceLabel.textContent='Elige un tono';tones.append(appearanceLabel);
+    var alignSwitch=element('label','flow-switch');alignSwitch.id='flow-also-align-row';alignSwitch.innerHTML='<input type="checkbox" id="flow-also-align" role="switch"><span class="flow-switch-track" aria-hidden="true"></span><span class="flow-switch-text">También alinear mis dientes</span>';
+    alignSwitch.querySelector('input').addEventListener('change',function(){if(busy||generating)return;window.seleccionarObjetivoRapido(this.checked?'combined':'veneers',null);});
+    want.append(objectiveOptions,alignSwitch);
+    // Color: tres círculos + «Más tonos» (carrusel profesional). No aparece con «Verlos alineados».
+    var color=element('section','flow-color');color.id='flow-color-section';
+    color.innerHTML='<h4 class="flow-section-title" id="flow-color-title">¿Qué tan blancos?</h4><div class="flow-simple-tones" id="flow-simple-tones" role="group" aria-labelledby="flow-color-title"></div><p class="flow-tone-note" id="flow-tone-note" role="status"></p>';
+    var simpleRow=color.querySelector('#flow-simple-tones');
+    SIMPLE_TONES.forEach(function(item){
+      var b=element('button','flow-simple-tone');b.type='button';b.dataset.simpleTone=item.id;b.dataset.simpleCode=item.code;b.setAttribute('aria-pressed','false');
+      b.innerHTML='<span class="flow-tone-circle" aria-hidden="true"><i></i></span><strong></strong><small></small>';
+      b.querySelector('.flow-tone-circle').style.setProperty('--tone-swatch',item.swatch);b.querySelector('strong').textContent=item.label;b.querySelector('small').textContent=item.detail;
+      b.onclick=function(){if(busy||generating)return;chooseShadeTone(item.code);};simpleRow.append(b);
+    });
+    var moreTones=button('Más tonos',function(){var group=byId('flow-tone-group'),open=group.hidden;group.hidden=!open;moreTones.setAttribute('aria-expanded',String(open));moreTones.textContent=open?'Menos tonos':'Más tonos';},'flow-text flow-more-tones');moreTones.id='flow-more-tones';moreTones.setAttribute('aria-expanded','false');moreTones.setAttribute('aria-controls','flow-tone-group');
+    color.append(moreTones);
+    // Carrusel profesional (VITA y bleached) sin pasos: aparece solo si se pide «Más tonos».
+    var appearanceLabel=byId('quick-appearance-options').previousElementSibling,tones=element('div');tones.id='flow-tone-group';tones.hidden=true;
+    appearanceLabel.textContent='Más tonos';appearanceLabel.hidden=true;tones.append(appearanceLabel);
     byId('quick-appearance-options').hidden=true;config.querySelector('label[for="quick-vita-tone"]').hidden=true;byId('quick-vita-tone').hidden=true;
     var selectedTone=element('div','flow-tone-selected');selectedTone.id='flow-tone-selected';selectedTone.setAttribute('aria-live','polite');
-    var vitaShell=element('section','flow-vita-shell');vitaShell.id='flow-shade-panel';vitaShell.setAttribute('aria-label','Comparar tonos naturales y de blanqueamiento');
+    var vitaShell=element('section','flow-vita-shell');vitaShell.id='flow-shade-panel';vitaShell.setAttribute('aria-label','Más tonos: VITA y blanqueamiento');
     var comparison=element('div','flow-shade-comparison');
-    [['classical','Guía VITA','Tonos naturales'],['bleached','Bleaches','BL1 a BL4']].forEach(function(entry){
-      var guide=entry[0],row=element('section','flow-shade-row');row.dataset.guide=guide;row.setAttribute('aria-labelledby','flow-shade-title-'+guide);
-      var head=element('div','flow-shade-row-head');head.innerHTML='<div><span>'+entry[1]+'</span><strong id="flow-shade-title-'+guide+'">'+entry[2]+'</strong></div><div class="flow-shade-controls"><button type="button" class="flow-shade-arrow" data-shade-guide-step="'+guide+'" data-shade-step="-1" aria-label="'+entry[1]+' anterior">‹</button><button type="button" class="flow-shade-arrow" data-shade-guide-step="'+guide+'" data-shade-step="1" aria-label="'+entry[1]+' siguiente">›</button></div>';
-      var track=element('div','flow-vita-track');track.id='flow-vita-'+guide+'-track';track.setAttribute('aria-label',entry[1]+' · '+entry[2]);
+    SHADE_ROWS.forEach(function(entry){
+      var row=element('section','flow-shade-row');row.dataset.guide=entry.guide;row.dataset.row=entry.row;row.setAttribute('aria-labelledby','flow-shade-title-'+entry.row);
+      var head=element('div','flow-shade-row-head');head.innerHTML='<div><span>'+entry.head+'</span><strong id="flow-shade-title-'+entry.row+'">'+entry.title+'</strong></div><div class="flow-shade-controls"><button type="button" class="flow-shade-arrow" data-shade-guide-step="'+entry.row+'" data-shade-step="-1" aria-label="'+entry.family+' anterior">‹</button><button type="button" class="flow-shade-arrow" data-shade-guide-step="'+entry.row+'" data-shade-step="1" aria-label="'+entry.family+' siguiente">›</button></div>';
+      var track=element('div','flow-vita-track');track.id='flow-vita-'+entry.row+'-track';track.setAttribute('aria-label',entry.title);
       row.append(head,track);comparison.append(row);
     });
     vitaShell.append(comparison,selectedTone);
-    var toneContinue=button('Continuar con este tono',function(){advanceGuided(4,true);},'flow-primary flow-tone-continue');toneContinue.id='flow-tone-continue';
-    tones.append(vitaShell,toneContinue,element('p','flow-tone-help','Referencia digital orientativa. Confirma VITA y Bleach BL con sus guías físicas.'));
+    var keepTone=button('Conservar mi color',function(){if(busy||generating)return;seleccionarAparienciaRapida('current',null,false);syncPreferences();saveProgress('s-vita');},'flow-keep-tone');keepTone.id='flow-keep-tone';keepTone.setAttribute('aria-pressed','false');
+    tones.append(vitaShell,keepTone,element('p','flow-tone-help','VITA Bleached (0M1–0M3) e Ivoclar BL (BL1–BL4) son escalas distintas; no son equivalentes. Es una referencia en pantalla: el tono real se confirma con una guía física en consulta.'));
     tones.classList.add('flow-guided-section');tones.dataset.stage='tone';
+    color.append(tones);want.append(color);
     vitaShell.querySelectorAll('[data-shade-guide-step]').forEach(function(control){control.onclick=function(){shadeCarousels[control.dataset.shadeGuideStep]?.step(Number(control.dataset.shadeStep));};});
     window.addEventListener('smyl:shadeguidechange',function(){renderShadeGuides();syncPreferences();});
     renderShadeGuides();
-    var originalTone=element('p','flow-muted','Se conserva el color original de los dientes.');originalTone.id='flow-original-tone';tones.after(originalTone);
-    var notes=element('details','flow-notes');notes.innerHTML='<summary>Añadir una indicación <span>Opcional</span></summary><div class="flow-note-heading"><div><strong>¿Quieres personalizar el resultado?</strong><span>Escribe o graba una indicación. Siempre podrás revisarla antes de generar.</span></div></div><label for="flow-instructions">Indicaciones adicionales</label><textarea id="flow-instructions" rows="3" maxlength="500" placeholder="Por ejemplo: conservar el tamaño de los dientes y un acabado natural." aria-describedby="flow-instruction-help flow-instruction-voice-status flow-instruction-count"></textarea><div class="flow-note-actions"><button id="flow-instruction-mic" class="flow-note-voice" type="button" aria-pressed="false"><span class="flow-note-voice-icon" aria-hidden="true">●</span><span class="flow-note-voice-label">Grabar voz</span></button><button id="flow-instruction-clear" class="flow-note-clear" type="button" hidden>Limpiar</button></div><p id="flow-instruction-voice-status" class="flow-note-status" role="status" aria-live="polite">La voz se convierte en texto editable. SMYL conserva únicamente el texto que decidas usar.</p><div class="flow-note-chips" aria-label="Indicaciones sugeridas"><button type="button" class="flow-note-chip" data-flow-instruction="Conservar el tamaño individual de los dientes.">Conservar tamaño</button><button type="button" class="flow-note-chip" data-flow-instruction="Mantener un acabado natural y preservar la encía.">Acabado natural</button><button type="button" class="flow-note-chip" data-flow-instruction="Cerrar todos los espacios visibles sin fusionar las piezas.">Contactos cerrados</button></div><div class="flow-note-help"><small id="flow-instruction-help">Complementan tus selecciones; no cambian la arcada ni sustituyen la valoración clínica.</small><small id="flow-instruction-count">0/500</small></div>';
-    var review=element('section','flow-review');review.id='flow-stage-review';review.innerHTML='<div class="flow-review-ready"><img id="flow-review-photo" alt="Fotografía que se utilizará" hidden><span aria-hidden="true">✓</span><div><strong>Todo listo para comparar</strong><small>Revisa la propuesta. Podrás volver y cambiar cualquier elección.</small></div></div><div class="flow-review-list"><div><span>Cambio</span><strong id="flow-review-objective"></strong><button type="button" data-edit-stage="1">Cambiar</button></div><div><span>Zona</span><strong id="flow-review-arch"></strong><button type="button" data-edit-stage="2">Cambiar</button></div><div id="flow-review-tone-row"><span>Claridad</span><strong id="flow-review-tone"></strong><button type="button" data-edit-stage="3">Cambiar</button></div></div><p class="flow-review-safety"><span aria-hidden="true">i</span> Es una comparación visual orientativa, no un diagnóstico ni una predicción clínica.</p>';
-    review.querySelectorAll('[data-edit-stage]').forEach(function(control){control.onclick=function(){advanceGuided(Number(control.dataset.editStage),true);};});
-    var gen=config.querySelector('.quick-generate');gen.before(review);review.append(notes,gen);gen.id='flow-generate';gen.textContent='Generar mi propuesta';gen.removeAttribute('onclick');gen.onclick=generate;
-    var genNote=element('p','flow-muted');genNote.id='flow-generation-note';gen.after(genNote);
+    // «Más opciones» (cerrado): dientes de arriba/abajo, indicación por texto o voz y lo avanzado. Nada de esto es obligatorio.
+    var more=element('details','flow-more');more.id='flow-more';more.append(element('summary','','Más opciones'));
+    var moreBody=element('div','flow-more-body');more.append(moreBody);
+    var archOptions=byId('quick-arch-options'),archTitle=archOptions.previousElementSibling;archTitle.textContent='¿Qué dientes?';archTitle.hidden=false;
+    var archBox=element('div','flow-more-block');archBox.append(archTitle,archOptions);moreBody.append(archBox);
+    var notes=element('details','flow-notes');notes.innerHTML='<summary>Añadir una indicación <span>Opcional</span></summary><div class="flow-note-heading"><div><strong>¿Quieres personalizar el resultado?</strong><span>Escribe o graba una indicación. Siempre podrás revisarla antes de generar.</span></div></div><label for="flow-instructions">Indicaciones adicionales</label><textarea id="flow-instructions" rows="3" maxlength="500" placeholder="Por ejemplo: conservar el tamaño de los dientes y un acabado natural." aria-describedby="flow-instruction-help flow-instruction-voice-status flow-instruction-count"></textarea><div class="flow-note-actions"><button id="flow-instruction-mic" class="flow-note-voice" type="button" aria-pressed="false"><span class="flow-note-voice-icon" aria-hidden="true">●</span><span class="flow-note-voice-label">Grabar voz</span></button><button id="flow-instruction-clear" class="flow-note-clear" type="button" hidden>Limpiar</button></div><p id="flow-instruction-voice-status" class="flow-note-status" role="status" aria-live="polite">La voz se convierte en texto editable. SMYL conserva únicamente el texto que decidas usar.</p><div class="flow-note-chips" aria-label="Indicaciones sugeridas"><button type="button" class="flow-note-chip" data-flow-instruction="Conservar el tamaño individual de los dientes.">Conservar tamaño</button><button type="button" class="flow-note-chip" data-flow-instruction="Mantener un acabado natural y preservar la encía.">Acabado natural</button><button type="button" class="flow-note-chip" data-flow-instruction="Cerrar todos los espacios visibles sin fusionar las piezas.">Contactos cerrados</button></div><div class="flow-note-help"><small id="flow-instruction-help">Complementan lo que elegiste; no cambian qué dientes se trabajan ni sustituyen la valoración clínica.</small><small id="flow-instruction-count">0/500</small></div>';
+    moreBody.append(notes);
+    var advanced=element('details','flow-advanced');advanced.id='flow-advanced';advanced.append(element('summary','','Opciones avanzadas'));
+    var advancedBody=element('div','flow-advanced-body');advanced.append(advancedBody);
+    var ceramic=element('div','flow-advanced-ceramic');ceramic.id='flow-advanced-ceramic';
+    [byId('vita-construction-options'),document.querySelector('#s-vita .vita-options')].forEach(function(node){if(node)ceramic.append(node);});
+    var ceramicHint=element('p','flow-muted','Solo cambian cómo se ve el acabado de «Diseñar mi sonrisa». Si no los tocas, se usa un acabado natural.');ceramic.prepend(ceramicHint);
+    advancedBody.append(ceramic);
+    advancedBody.append(reference);
+    moreBody.append(advanced);want.append(more);
+    var gen=config.querySelector('.quick-generate');want.append(gen);gen.id='flow-generate';gen.textContent='Ver mi nueva sonrisa';gen.removeAttribute('onclick');gen.onclick=generate;
+    var confirm=element('p','flow-confirm-line');confirm.id='flow-confirm-line';confirm.setAttribute('aria-live','polite');gen.after(confirm);
+    var genNote=element('p','flow-muted');genNote.id='flow-generation-note';confirm.after(genNote);
     var existingNote=element('p','flow-muted','Puedes volver sin generar. Al volver se conservan la simulación y sus opciones anteriores; los cambios de esta pantalla no se aplican.');existingNote.id='flow-existing-note';existingNote.hidden=true;gen.before(existingNote);
-    var returnBottom=button('Volver a mi simulación',returnToResult,'flow-secondary');returnBottom.id='flow-return-result-bottom';returnBottom.hidden=true;genNote.after(returnBottom);layout.append(config);shell.append(layout);
+    var returnBottom=button('Volver a mi simulación',returnToResult,'flow-secondary');returnBottom.id='flow-return-result-bottom';returnBottom.hidden=true;genNote.after(returnBottom);
+    var safety=config.querySelector('.quick-safety');if(safety)returnBottom.after(safety);
+    layout.append(config);shell.append(layout);
     var picker=element('dialog','flow-picker');picker.id='flow-picker';picker.setAttribute('aria-labelledby','flow-picker-title');
     picker.innerHTML='<header class="flow-picker-head"><div><h2 id="flow-picker-title">¿Qué foto añadimos?</h2><p>Elige una vista. Después, toma o sube tu foto.</p></div></header>';
     var closePicker=button('×',function(){picker.close();},'flow-text');closePicker.setAttribute('aria-label','Cancelar');picker.querySelector('header').append(closePicker);
@@ -544,25 +587,28 @@
         ['vitaTone','vitaMode','vitaFinish','vitaIntensity','vitaConstruction','shadeGuide','shadeToneByGuide','shadeCompareByGuide'].forEach(function(key){settings[key]=(key==='shadeToneByGuide'||key==='shadeCompareByGuide')?Object.assign({},S[key]||{}):S[key];});
         returnSettings={owner:progressKey(),caseId:S.casoId,view:photo.view,result:S.results[photo.view],settings:settings};
       }
-      guidedStage=photo?4:(S.photos.length?1:0);
+      guidedStage=S.photos.length?1:0;
       previousOpen();render();show('s-photos');
     };
     var previousQuality=window.renderControlCalidadSimulacion;window.renderControlCalidadSimulacion=function(){var result=previousQuality.apply(this,arguments);renderAnalysis();return result;};
     var resHeader=byId('s-res').querySelector('.res-header');var oldNewPhoto=resHeader.querySelector('button[onclick="repetirFotografias()"]');if(oldNewPhoto)oldNewPhoto.hidden=true;
-    var tools=element('details','flow-result-tools');tools.append(element('summary','','Más opciones'));var toolBody=element('div','flow-tool-body');tools.append(toolBody);
+    var tools=element('details','flow-result-tools');tools.append(element('summary','','Opciones avanzadas'));var toolBody=element('div','flow-tool-body');tools.append(toolBody);
     toolBody.append(analysis);
     Array.from(resHeader.querySelectorAll('.res-vita-btn')).forEach(function(control){toolBody.append(control);});
     if(byId('btn-regenerar'))toolBody.append(byId('btn-regenerar'));
     ['btn-editor-diseno','btn-revision-clinica','diag-request-box'].forEach(function(id){if(byId(id))toolBody.append(byId(id));});byId('s-res').querySelector('.res-body').prepend(tools);
     var alignment=byId('ba-align-btn');
     if(alignment){alignment.removeAttribute('style');alignment.className='flow-secondary';alignment.textContent='Ajustar encuadre';toolBody.append(alignment);}
-    var resultIntro=element('section','flow-result-intro');resultIntro.innerHTML='<div class="flow-result-kicker">TU PROPUESTA VISUAL</div><div class="flow-result-heading"><div><h1>Compara el cambio a tu ritmo</h1><p>Desliza horizontalmente sobre la imagen. Para seguir bajando, desliza en vertical.</p></div><div class="flow-result-actions"><button type="button" class="flow-secondary" id="flow-result-adjust">Ajustar diseño</button><button type="button" class="flow-primary" id="flow-result-save">Guardar en su perfil</button></div></div><div id="flow-result-status" class="flow-result-status" role="status" aria-live="polite"></div><div class="flow-result-summary" aria-label="Resumen de la propuesta"><span id="flow-result-objective"></span><span id="flow-result-arch"></span><span id="flow-result-tone"></span></div><div class="flow-result-modes" role="tablist" aria-label="Modo de comparación"><button type="button" role="tab" data-result-mode="compare" aria-selected="true">Comparación</button><button type="button" role="tab" data-result-mode="original" aria-selected="false">Original</button><button type="button" role="tab" data-result-mode="proposal" aria-selected="false">Propuesta</button></div><p class="flow-result-save-note"><strong>Guardar</strong> conserva esta propuesta y sus fotografías en la ficha del paciente. Después podrás compartirla.</p>';
-    var baWrap=byId('ba-wrap');baWrap.before(resultIntro);byId('flow-result-adjust').onclick=openPhotos;
+    var resultIntro=element('section','flow-result-intro');resultIntro.innerHTML='<div class="flow-result-kicker">PASO 3 DE 3</div><div class="flow-result-heading"><div><h1>Así podría verse tu sonrisa</h1><p>Desliza para comparar.</p></div><div class="flow-result-actions"><button type="button" class="flow-primary" id="flow-result-save">Guardar en su perfil</button><button type="button" class="flow-secondary" id="flow-result-share">Compartir</button><button type="button" class="flow-secondary" id="flow-result-retry">Probar otra variante</button><button type="button" class="flow-text" id="flow-result-color">Cambiar color</button></div></div><div id="flow-result-status" class="flow-result-status" role="status" aria-live="polite"></div><div id="flow-retry-confirm" class="flow-retry-confirm" role="alertdialog" aria-labelledby="flow-retry-text" hidden><p id="flow-retry-text">Generar otra versión usa una simulación.</p><div><button type="button" class="flow-primary" id="flow-retry-yes">Generar otra versión</button><button type="button" class="flow-text" id="flow-retry-no">Cancelar</button></div></div><div id="flow-share-panel" class="flow-share-panel" hidden><p id="flow-share-text"></p><div><button type="button" class="flow-secondary" id="flow-share-download">Descargar imagen</button><button type="button" class="flow-secondary" id="flow-share-whatsapp">Abrir WhatsApp con el texto</button></div></div><div class="flow-result-summary" aria-label="Resumen de la propuesta"><span id="flow-result-objective"></span></div><div class="flow-result-modes" role="tablist" aria-label="Modo de comparación"><button type="button" role="tab" data-result-mode="compare" aria-selected="true">Comparar</button><button type="button" role="tab" data-result-mode="original" aria-selected="false">Hoy</button><button type="button" role="tab" data-result-mode="proposal" aria-selected="false">Propuesta</button></div>';
+    var baWrap=byId('ba-wrap');baWrap.before(resultIntro);
+    // Una sola nota legal bajo la imagen y, debajo, «Lo que tomamos en cuenta» (frases fijas; nunca texto libre del modelo).
+    var legalLine=element('p','flow-result-legal','Ilustración. No es diagnóstico ni promesa de resultado.');legalLine.id='flow-result-legal';baWrap.after(legalLine);
+    var considered=element('section','flow-result-considered');considered.id='flow-result-considered';considered.setAttribute('aria-labelledby','flow-considered-title');considered.innerHTML='<h2 id="flow-considered-title">Lo que tomamos en cuenta</h2><ul id="flow-considered-list"></ul><p id="flow-considered-legal" class="flow-considered-legal"></p>';legalLine.after(considered);
     function setResultMode(mode){var position=mode==='original'?100:mode==='proposal'?0:50,over=byId('ba-over'),line=byId('ba-line');if(over)over.style.clipPath='inset(0 0 0 '+position+'%)';if(line)line.style.left=position+'%';document.querySelectorAll('[data-result-mode]').forEach(function(control){control.setAttribute('aria-selected',String(control.dataset.resultMode===mode));});}
     resultIntro.querySelectorAll('[data-result-mode]').forEach(function(control){control.onclick=function(){setResultMode(control.dataset.resultMode);};});
-    var viewsHead=element('div','flow-result-section-head');viewsHead.id='flow-result-views-head';viewsHead.innerHTML='<div><span>VISTAS DEL RESULTADO</span><strong>Revisa otra fotografía sin perder tu comparación</strong><small>Selecciona una vista para cambiar la comparación. Puedes añadir fotografías desde Ajustar diseño.</small></div>';byId('res-photos').before(viewsHead);
-    var toneTool=button('Cambiar tono VITA',openToneSelection,'flow-secondary');toneTool.id='flow-result-tone-tool';toolBody.append(toneTool);
-    var mobileDock=element('nav','flow-result-dock');mobileDock.setAttribute('aria-label','Acciones del resultado');var dockAdjust=button('Ajustar diseño',openPhotos,'flow-secondary'),dockPrimary=button('Guardar en su perfil',runResultPrimary,'flow-primary');dockPrimary.id='flow-result-dock-primary';mobileDock.append(dockAdjust,dockPrimary);byId('res-photos').after(mobileDock);
+    var viewsHead=element('div','flow-result-section-head');viewsHead.id='flow-result-views-head';viewsHead.innerHTML='<div><span>OTRAS FOTOS</span><strong>Mira otra foto sin perder tu comparación</strong><small>Toca una foto para verla.</small></div>';byId('res-photos').before(viewsHead);
+    var toneTool=button('Cambiar color',openToneSelection,'flow-secondary');toneTool.id='flow-result-tone-tool';toolBody.append(toneTool);
+    var mobileDock=element('nav','flow-result-dock');mobileDock.setAttribute('aria-label','Acciones del resultado');var dockShare=button('Compartir',function(){runShare();},'flow-secondary'),dockPrimary=button('Guardar en su perfil',runResultPrimary,'flow-primary');dockPrimary.id='flow-result-dock-primary';dockShare.id='flow-result-dock-share';mobileDock.append(dockShare,dockPrimary);byId('res-photos').after(mobileDock);
     var resultPrimary=byId('flow-result-save'),resultStatus=byId('flow-result-status'),resultActionBusy=false;
     resultPrimary.onclick=runResultPrimary;
     function setResultStatus(message,state){resultStatus.textContent=message||'';resultStatus.dataset.state=state||'';}
@@ -571,7 +617,7 @@
     function professionalEntry(){var b=byId('pc-save-entry');return b&&!b.closest('[hidden]')&&!document.documentElement.hasAttribute('data-consultorio-case')?b:null;}
     var observedEntry=null;
     function watchProfessionalEntry(){var b=byId('pc-save-entry');if(!b||observedEntry===b)return;observedEntry=b;var refresh=function(){updateResultPrimary(!!S._casoGuardado);};new MutationObserver(refresh).observe(b,{childList:true,characterData:true,subtree:true});var box=b.closest('section');if(box)new MutationObserver(refresh).observe(box,{attributes:true,attributeFilter:['hidden']});document.documentElement.classList.add('smyl-result-primary-saves');}
-    function updateResultPrimary(saved){var pro=professionalEntry(),proLabel=pro&&pro.textContent.trim();var actionLabel=proLabel?(proLabel==='Guardar en un paciente'?'Guardar en paciente':proLabel):saved?'Compartir resultado':'Guardar en su perfil';resultPrimary.textContent=actionLabel;dockPrimary.textContent=actionLabel;resultPrimary.disabled=resultActionBusy;dockPrimary.disabled=resultActionBusy;resultPrimary.setAttribute('aria-busy',String(resultActionBusy));dockPrimary.setAttribute('aria-busy',String(resultActionBusy));}
+    function updateResultPrimary(saved){var pro=professionalEntry(),proLabel=pro&&pro.textContent.trim();var actionLabel=proLabel?(proLabel==='Guardar en un paciente'?'Guardar en paciente':proLabel):saved?'Guardado en su perfil ✓':'Guardar en su perfil';resultPrimary.textContent=actionLabel;dockPrimary.textContent=actionLabel;resultPrimary.disabled=resultActionBusy;dockPrimary.disabled=resultActionBusy;resultPrimary.setAttribute('aria-busy',String(resultActionBusy));dockPrimary.setAttribute('aria-busy',String(resultActionBusy));}
     function focusPatientName(){var target=byId('case-actions-box')||byId('fn');if(target)target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(function(){byId('fn')?.focus();},250);}
     async function runResultPrimary(){
       if(resultActionBusy)return;
@@ -586,17 +632,63 @@
         return;
       }
       var pro=professionalEntry();if(pro){setResultStatus('','');pro.click();return;}
-      if(S._casoGuardado){resultActionBusy=true;updateResultPrimary(true);setResultStatus('Abriendo opciones para compartir…','working');try{var shared=await window.compartirResultadoGuardado();setResultStatus(shared?'Resultado listo para compartir.':'No se compartió el resultado.','');}finally{resultActionBusy=false;updateResultPrimary(true);}return;}
+      if(S._casoGuardado){setResultStatus('Ya está guardado en su perfil. Para enviarlo, toca «Compartir».','success');return;}
       var name=byId('fn');if(!name||!name.value.trim()){setResultStatus('Completa el nombre del paciente para guardar el resultado.','attention');focusPatientName();return;}
       resultActionBusy=true;updateResultPrimary(false);setResultStatus('Guardando propuesta y fotografías en su perfil…','working');
-      try{var saved=await window.guardarCaso();if(saved){updateResultPrimary(true);setResultStatus('Resultado guardado. Ya puedes compartirlo.','success');}else setResultStatus('No se pudo guardar. Revisa tu conexión e intenta de nuevo.','attention');}
+      try{var saved=await window.guardarCaso();if(saved){updateResultPrimary(true);setResultStatus('Resultado guardado en su perfil.','success');}else setResultStatus('No se pudo guardar. Revisa tu conexión e intenta de nuevo.','attention');}
       catch(error){S._guardandoCaso=false;window.restaurarBotonGuardado?.(byId('btn-guardar'));console.error('[SMYL] Error al guardar desde el resultado:',error);setResultStatus('No se pudo guardar. Tu simulación sigue disponible.','attention');}
       finally{resultActionBusy=false;updateResultPrimary(!!S._casoGuardado);}
     }
-    window.addEventListener('smyl:case-saved',function(){resultActionBusy=false;updateResultPrimary(true);setResultStatus('Resultado guardado. Ya puedes compartirlo.','success');});
-    function renderResultExperience(){var design=SmylSmileModes.normalize(S.smileDesign),tone=S.vitaMode==='current'?'current':S.vitaTone||'A2',guide=currentShadeGuide();byId('flow-result-objective').textContent=guidedObjectiveLabel(design.mode);byId('flow-result-arch').textContent='Zona: '+guidedArchLabel(design.arch);byId('flow-result-tone').textContent=design.mode==='alignment'?'Tono original':selectedToneLabel(tone);toneTool.textContent=guide==='bleached'?'Cambiar tono Bleached':'Cambiar tono VITA';updateResultPrimary(!!S._casoGuardado);}
+    window.addEventListener('smyl:case-saved',function(){resultActionBusy=false;updateResultPrimary(true);setResultStatus('Resultado guardado en su perfil.','success');});
+    // Lo que muestra el resultado es lo que se generó (no lo que se está eligiendo ahora): se toma de los datos de esa generación.
+    function shownOptions(){var view=S.baVistaActual||'frontal',visual=S.simulationQualityByView?.[view]?.metrics?.trace?.visualOptions;return SmylSmileModes.normalize(Object.assign({},S.smileDesign,visual||{}));}
+    function shownTone(){var view=S.baVistaActual||'frontal',visual=S.simulationQualityByView?.[view]?.metrics?.trace?.visualOptions;if(visual)return visual.current?'current':visual.shade||currentToneCode();return currentToneCode();}
+    function renderConsiderations(){
+      // Todo sale de la traza de la VISTA mostrada (la misma que usa veredictoDeVista), no de la última generación de otra vista.
+      var view=S.baVistaActual||'frontal',design=shownOptions(),meta=S.simulationQualityByView?.[view]?.metrics?.trace||{},list=byId('flow-considered-list');
+      if(!list)return;
+      var codes=Array.isArray(meta.caseNoticeCodes)?meta.caseNoticeCodes:[],notes=codes.map(function(code){return window.SmylCaseRules?.resultNote(code);}).filter(Boolean);
+      var data=window.SmylResultRules.considerations({mode:design.mode,arch:design.arch,toneLabel:SmylSmileModes.changesColor(design)?patientToneLabel(shownTone()):'',notes:notes,verdict:meta.verdict,reasons:meta.verdictReasons});
+      list.replaceChildren();
+      data.items.forEach(function(item){var li=element('li',item.kind==='warn'?'is-warn':'');li.textContent=item.text;list.append(li);});
+      byId('flow-considered-legal').textContent=data.legal;
+      byId('flow-result-legal').textContent=data.underImage;
+    }
+    function renderResultExperience(){var design=shownOptions();byId('flow-result-objective').textContent=guidedObjectiveLabel(design.mode)+(SmylSmileModes.changesColor(design)?' · '+patientToneLabel(shownTone()):'')+' · '+guidedArchLabel(design.arch);toneTool.textContent='Cambiar color';byId('flow-result-color').hidden=design.mode==='alignment';toneTool.hidden=design.mode==='alignment';renderConsiderations();updateResultPrimary(!!S._casoGuardado);}
+    // «Probar otra variante»: una simulación más (se confirma antes). «Cambiar color»: vuelve al paso 2 conservando la foto.
+    byId('flow-result-color').onclick=openToneSelection;
+    byId('flow-result-retry').onclick=function(){if(busy||generating)return;byId('flow-retry-confirm').hidden=false;byId('flow-retry-yes').focus();};
+    byId('flow-retry-no').onclick=function(){byId('flow-retry-confirm').hidden=true;byId('flow-result-retry').focus();};
+    byId('flow-retry-yes').onclick=function(){byId('flow-retry-confirm').hidden=true;var again=byId('btn-regenerar');if(again&&!again.disabled)again.click();};
+    // Compartir: archivo por el menú del sistema (Web Share) y descarga como respaldo. No exige guardar ni abrir el expediente; un resultado rechazado jamás se comparte.
+    var shareBusy=false,shareFallback=null;
+    function shareContext(){return window.contextoParaCompartir?window.contextoParaCompartir():{clinic:'',name:'',phone:'',responsible:null};}
+    async function runShare(){
+      if(shareBusy||busy||generating)return;
+      var ctx=shareContext();
+      if(!window.SmylShare.canShare(window.veredictoDeVista?window.veredictoDeVista(S.baVistaActual||'frontal'):S.lastGenerationMeta?.verdict)){setResultStatus(window.SmylShare.REJECTED_MESSAGE,'attention');return;}
+      shareBusy=true;byId('flow-result-share').disabled=true;dockShare.disabled=true;byId('flow-share-panel').hidden=true;setResultStatus('Preparando la imagen…','working');
+      try{
+        var made=await window.prepararImagenParaCompartir();
+        if(!made){setResultStatus('Todavía no hay una simulación para compartir.','attention');return;}
+        var text=window.SmylShare.whatsappText({name:ctx.name,clinic:ctx.clinic});
+        var outcome=await window.SmylShare.shareFile(made.blob,text);
+        if(outcome==='shared')setResultStatus('Listo. La imagen se envió desde el menú de tu dispositivo.','success');
+        else if(outcome==='cancelled')setResultStatus('','');
+        else{
+          shareFallback={blob:made.blob,text:text,phone:ctx.phone};
+          byId('flow-share-text').textContent='Este dispositivo no puede adjuntar la imagen desde aquí. Descárgala y envíala por WhatsApp junto con el mensaje.';
+          byId('flow-share-panel').hidden=false;setResultStatus('','');
+        }
+      }catch(error){console.error('[SMYL] No se pudo preparar la imagen para compartir:',error);setResultStatus('No pudimos preparar la imagen. Tu simulación sigue aquí: inténtalo de nuevo.','attention');}
+      finally{shareBusy=false;byId('flow-result-share').disabled=false;dockShare.disabled=false;}
+    }
+    byId('flow-result-share').onclick=runShare;
+    byId('flow-share-download').onclick=function(){if(shareFallback){window.SmylShare.download(shareFallback.blob);setResultStatus('Imagen descargada.','success');}};
+    byId('flow-share-whatsapp').onclick=function(){if(shareFallback)window.open(window.SmylShare.whatsappUrl(shareFallback.phone,shareFallback.text),'_blank','noopener');};
+    window.smylCompartirDesdeResultado=runShare;
     var resultQuality=window.renderControlCalidadSimulacion;window.renderControlCalidadSimulacion=function(){var result=resultQuality.apply(this,arguments);renderResultExperience();return result;};
-    byId('s-res').querySelector('.res-logo').after(steps(1));watchProfessionalEntry();setTimeout(function(){watchProfessionalEntry();updateResultPrimary(!!S._casoGuardado);},0);updateResultPrimary(!!S._casoGuardado);renderResultExperience();render();
+    byId('s-res').querySelector('.res-logo').after(steps(2));watchProfessionalEntry();setTimeout(function(){watchProfessionalEntry();updateResultPrimary(!!S._casoGuardado);},0);updateResultPrimary(!!S._casoGuardado);renderResultExperience();render();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
