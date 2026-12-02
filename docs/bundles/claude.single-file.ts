@@ -2455,7 +2455,9 @@ Deno.serve(async (req: Request) => {
           }
           bitacoraVer({ outcome: "success", usage: datosVer?.usage, model: modeloUsadoVer, analysis: resultadoVer.checks, verdict: resultadoVer.verdict });
           escribirVeredictoOriginal(resultadoVer.verdict as string, resumenVerificacion(resultadoVer.checks, { verdict: resultadoVer.verdict, reasons: resultadoVer.reasons }, contexto, requestId));
-          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer });
+          // Banco de pruebas del equipo (banco-simulador.html, simulationParams.bench === true): además se devuelven las señales ya normalizadas (estados, confianzas y conteos; nunca texto del modelo) para calibrar umbrales. Una simulación normal no las recibe.
+          const esBancoVer = body?.simulationParams?.bench === true;
+          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer, ...(esBancoVer ? { checks: resultadoVer.checks } : {}) });
         } catch (e: any) {
           const esTimeoutVer = e?.name === "AbortError";
           console.warn("Verificador del resultado — falló:", e?.message || e);

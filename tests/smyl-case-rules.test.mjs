@@ -23,7 +23,7 @@ const codes = (list) => list.map((x) => x.code);
 
 test('foto buena y sin hallazgos: no bloquea, no avisa, no pregunta, sin frases extra', () => {
   const d = R.decide(base(), 'veneers');
-  assert.deepEqual(d, { block: null, notices: [], askAdult: false, askAppliance: false, applianceOption: null, suggestions: [], promptFacts: [] });
+  assert.deepEqual(d, { block: null, notices: [], askAdult: false, askAppliance: false, applianceOption: null, suggestions: [], promptFacts: [], askCloseSpaces: false, contactClosure: 'default' });
   assert.equal(R.needsDialog(d), false);
 });
 
