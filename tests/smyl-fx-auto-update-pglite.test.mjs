@@ -1,4 +1,4 @@
-// Tipo de cambio automático (migración 20261220100000): columnas, historial solo para el rol de servicio y smyl_fx_status() con permiso.
+// Tipo de cambio automático (migración 20261220110000): columnas, historial solo para el rol de servicio y smyl_fx_status() con permiso.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 let pglite;
 try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [path.resolve(process.env.SMYL_PGLITE_DIR)] : []), path.resolve('.')] }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
-const migration = read('supabase/migrations/20261220100000_smyl_fx_auto_update.sql');
+const migration = read('supabase/migrations/20261220110000_smyl_fx_auto_update.sql');
 const pricing = read('supabase/migrations/20261124120000_smyl_provider_pricing.sql');
 const OWNER = '00000000-0000-4000-8000-000000000001', MANAGER = '00000000-0000-4000-8000-000000000002', STAFF = '00000000-0000-4000-8000-000000000003';
 const ROLE = (n) => `00000000-0000-4000-8000-0000000000a${n}`;
@@ -48,7 +48,7 @@ test('PostgreSQL: columnas, historial solo servicio, smyl_fx_status() con clinic
   await db.exec('alter role service_role bypassrls');
 
   const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20261220100000'].sentinel))[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20261220110000'].sentinel))[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   await t.test('columnas nuevas y el margen original intactos', async () => {
     const cols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='smyl_cost_settings'")).map((r) => r.column_name);

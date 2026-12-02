@@ -15,7 +15,7 @@ En Supabase: **Edge Functions → Secrets** (Secretos). Crea:
 - `SMYL_FX_CRON_SECRET`: un texto largo y aleatorio que inventes tú (por ejemplo, 40 o más letras y números mezclados). Sirve para que solo el horario automático pueda llamar a la función.
 
 ## Paso 3 · Aplicar la migración
-En el **SQL Editor** de SMYL pega y ejecuta `supabase/migrations/20261220100000_smyl_fx_auto_update.sql`. Agrega las columnas de fecha/fuente, la tabla de historial y la consulta que usa la tarjeta «Consumo de simulaciones». No borra nada.
+En el **SQL Editor** de SMYL pega y ejecuta `supabase/migrations/20261220110000_smyl_fx_auto_update.sql`. Agrega las columnas de fecha/fuente, la tabla de historial y la consulta que usa la tarjeta «Consumo de simulaciones». No borra nada.
 
 ## Paso 4 · Desplegar la función
 Crea una función llamada `fx-update` y pega el contenido de `docs/bundles/fx-update.single-file.ts`. (Con la CLI: `supabase functions deploy fx-update`; `supabase/config.toml` ya la deja sin verificación de sesión porque la protege el secreto.)

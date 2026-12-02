@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Importar expediente físico · vista previa</title>
+<link rel="stylesheet" href="../../smyl-patient-import.css">
+<style>body{margin:0;padding:24px;font:14px/1.45 Inter,system-ui,sans-serif;background:#eef3f6;color:#10223a}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:9px 14px;border-radius:10px;border:1px solid #cbd8e1;background:#fff;color:#17324d;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+.btn-primary{background:#0d2c45;border-color:#0d2c45;color:#fff}.btn:disabled{opacity:.5;cursor:not-allowed}.ic-link{border:0;background:transparent;color:#1d5f87;cursor:pointer;font-weight:700}.ic-link:hover{text-decoration:underline}</style></head>
+<body>
+<h1>Pacientes</h1>
+<div class="patient-directory-actions"><button class="btn btn-secondary" id="abrir" type="button" onclick="window.SmylPatientImport.open()">Importar desde papel</button></div>
+<script>
+  window.tenantId = 'tenant-demo'; window.__calls = []; window.__perms = window.__perms || { 'patients.manage': true, 'clinical.write': true }; window.__opened = null; window.__failUpload = false;
+  window.__dups = window.__dups || []; window.__missingColumn = window.__missingColumn || false; window.__insertError = window.__insertError || null; window.__registerError = window.__registerError || null; window.__fileRow = null;
+  window.__branches = window.__branches || [{ id: 'b1', name: 'Sucursal Centro', is_default: true }, { id: 'b2', name: 'Sucursal Norte', is_default: false }]; window.__pros = window.__pros || [{ id: 'p1', display_name: 'Dra. Prueba' }];
+  window.__extract = { ok: true, hojas: 2, duplicados: [], extraccion: {
+    es_expediente: true, legible: true,
+    paciente: { nombre: 'María Fernanda', apellido: 'López Ruiz', fecha_nacimiento: '1988-04-17', genero: 'femenino', telefono: '3312345678', email: 'maria@correo.com', domicilio: 'Av. Siempre Viva 123, Zapopan', ocupacion: 'Maestra' },
+    confianza: {}, revision: ['telefono'],
+    contacto_emergencia: { nombre: 'Juan López', telefono: '3399887766', parentesco: 'Esposo' },
+    antecedentes_medicos: [{ categoria: 'alergia', texto: 'Penicilina', confianza: 'alta' }, { categoria: 'enfermedad', texto: 'Diabetes tipo 2', confianza: 'baja' }, { categoria: 'cirugia', texto: 'Apendicectomía 2012', confianza: 'media' }],
+    antecedentes_dentales: [{ texto: 'Endodoncia en 2019', confianza: 'media' }],
+    visitas: [{ fecha: '2019-05-03', descripcion: 'Limpieza dental', confianza: 'alta' }],
+    advertencias: ['La hoja 2 se ve borrosa en la parte inferior.'] } };
+  window.verPaciente = function (id) { window.__opened = id; }; window.cargarPacientes = function () { window.__calls.push({ name: 'cargarPacientes' }); };
+  window.SmylSecureFiles = { sha256: async function () { return 'a'.repeat(64); }, verify: async function (c, b, p, f, sha) { window.__calls.push({ name: 'verify', path: p, sha: sha }); return { ok: true }; } };
+  function listChain(rows) { var c = { select: function () { return c; }, eq: function () { return c; }, order: function () { return c; }, then: function (ok) { return Promise.resolve({ data: rows, error: null }).then(ok); } }; return c; }
+  function chain(result) { var c = { select: function () { return c; }, single: function () { return Promise.resolve(result); }, maybeSingle: function () { return Promise.resolve(result); }, eq: function () { return c; } }; return c; }
+  window.sb = {
+    rpc: async function (name, args) {
+      window.__calls.push({ name: name, args: args });
+      if (name === 'smyl_has_permission') return { data: window.__perms[args.p_permission] === true, error: null };
+      if (name === 'smyl_patient_duplicates') return { data: window.__dups, error: null };
+      if (name === 'smyl_register_patient_file') { if (window.__registerError) { var er = window.__registerError; if (er.once) window.__registerError = null; window.__fileRow = { id: args.p_id, patient_id: args.p_patient_id }; return { data: null, error: er }; } window.__fileRow = { id: args.p_id, patient_id: args.p_patient_id }; return { data: { id: args.p_id, patient_id: args.p_patient_id }, error: null }; }
+      return { data: null, error: null };
+    },
+    functions: { invoke: async function (name, opts) { window.__calls.push({ name: 'invoke:' + name, body: opts.body }); if (window.__extractDelay) await new Promise(function (r) { setTimeout(r, window.__extractDelay); }); return { data: window.__extract, error: null }; } },
+    from: function (table) {
+      return { insert: function (rows) { window.__calls.push({ name: 'insert:' + table, row: rows[0] }); if (window.__missingColumn) return chain({ data: null, error: { code: 'PGRST204', message: 'Could not find the column in the schema cache' } }); if (window.__insertError) return chain({ data: null, error: window.__insertError }); return chain({ data: { id: rows[0].id, tenant_id: rows[0].tenant_id }, error: null }); }, select: function () { if (table === 'smyl_branches') return listChain(window.__branches); if (table === 'smyl_professionals') return listChain(window.__pros); if (table === 'smyl_patient_files') return chain({ data: window.__fileRow, error: null }); return chain({ data: null, error: null }); } };
+    },
+    storage: { from: function (bucket) { return { upload: async function (path, file, opts) { window.__calls.push({ name: 'upload', bucket: bucket, path: path, type: opts.contentType }); if (window.__failUpload) return { data: null, error: { message: 'Storage no disponible' } }; return { data: { path: path }, error: null }; } }; } }
+  };
+</script>
+<script src="../../smyl-patient-import.js"></script>
+</body></html>
