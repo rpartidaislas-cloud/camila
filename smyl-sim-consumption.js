@@ -1,5 +1,5 @@
 /* Plan y consumo · «Consumo de simulaciones» para quien administra la clínica.
-   Lee la función smyl_simulation_cost_summary(p_from, p_to) (solo con permiso clinic.manage). No muestra pacientes ni imágenes:
+   Lee la función smyl_simulation_cost_summary(p_from, p_to) (solo con permiso clinic.manage) y, aparte, smyl_fx_status() para la línea del tipo de cambio. No muestra pacientes ni imágenes:
    la función solo devuelve conteos y costos por mes y tipo. Todo el texto de pantalla se escribe con textContent.
    El costo es una estimación con la tarifa registrada; nunca se muestra como factura. */
 (function (root, factory) {
@@ -17,6 +17,7 @@
     unavailable: 'El consumo de simulaciones todavía no está activado en tu cuenta.',
     empty: 'No hay simulaciones en este periodo.', legend: 'Estimado; no es una factura',
     missingPrice: 'Falta el precio', total: 'Total estimado del periodo',
+    fxStale: 'Tipo de cambio sin actualizar', fxNever: 'Tipo de cambio sin actualizar automáticamente',
     note: 'Cuenta imágenes generadas, análisis de la foto antes de simular y verificaciones del resultado. No incluye datos de pacientes ni imágenes.'
   };
 
@@ -28,6 +29,18 @@
     var to = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     var from = key === 'mes' ? new Date(to.getFullYear(), to.getMonth(), 1) : new Date(to.getFullYear(), to.getMonth(), to.getDate() - ((key === '90' ? 90 : 30) - 1));
     return { from: ymd(from), to: ymd(to) };
+  }
+  var STALE_DAYS = 3;
+  function rate(value) { return '$' + Number(value).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
+  function daysText(n) { return n === 0 ? 'hoy' : 'hace ' + n + (n === 1 ? ' día' : ' días'); }
+  // Línea del tipo de cambio a partir de la fila de smyl_fx_status(). Solo el dólar usado en el cálculo: no se muestra el margen ni el valor puro.
+  // null = no mostrar nada (sin tipo de cambio, «Falta el precio» ya lo explica).
+  function fxLine(row) {
+    if (!row || row.effective_mxn === null || row.effective_mxn === undefined || !isFinite(Number(row.effective_mxn)) || Number(row.effective_mxn) <= 0) return null;
+    var age = row.age_days === null || row.age_days === undefined || !isFinite(Number(row.age_days)) ? null : Math.max(0, Math.floor(Number(row.age_days)));
+    var base = 'Dólar usado para el cálculo: ' + rate(row.effective_mxn) + ' MXN';
+    if (age === null || age > STALE_DAYS) return { warn: true, text: (age === null ? TEXT.fxNever : TEXT.fxStale + ' ' + daysText(age)) + ' · ' + base };
+    return { warn: false, text: base + ' · actualizado ' + daysText(age) + (row.fx_source === 'banxico_fix' ? ' · Banxico FIX' : '') };
   }
   var num = function (v) { var n = Number(v); return isFinite(n) ? n : 0; };
 
@@ -83,7 +96,8 @@
     var filter = make('div', 'usage-filter-group'); filter.append(label, select);
     var head = make('div', 'usage-ai-measure-head'); head.append(make('span', 'usage-eyebrow', TEXT.eyebrow), make('h3', '', TEXT.title));
     var toolbar = make('div', 'usage-sim-toolbar'); toolbar.append(filter);
-    box.replaceChildren(head, toolbar, body);
+    var fx = make('p', 'usage-ai-measure-note'); fx.hidden = true; fx.setAttribute('data-sim-fx', '1');
+    box.replaceChildren(head, toolbar, fx, body);
     body.setAttribute('role', 'status'); body.setAttribute('aria-live', 'polite');
 
     function message(text, extra) {
@@ -114,6 +128,18 @@
       summary.append(make('span', '', TEXT.total), make('strong', total === null ? 'usage-sim-missing' : '', money(total)));
       body.replaceChildren.apply(body, frag.concat([summary, make('p', 'usage-ai-measure-note', TEXT.legend + '. ' + TEXT.note)]));
     }
+    // Tipo de cambio: si no hay permiso, falla o la función aún no existe, la línea simplemente no aparece; la tarjeta no se rompe.
+    function loadFx() {
+      var call;
+      if (typeof rpc !== 'function') return;
+      try { call = Promise.resolve(rpc('smyl_fx_status', {})); } catch (error) { return; }
+      call.then(function (result) {
+        if (!result || result.error) return;
+        var row = Array.isArray(result.data) ? result.data[0] : result.data, line = fxLine(row);
+        if (!line) return;
+        fx.textContent = line.text; fx.className = 'usage-ai-measure-note' + (line.warn ? ' usage-sim-missing' : ''); fx.hidden = false;
+      }).catch(function () { /* sin línea */ });
+    }
     function load() {
       var mine = ++ticket;
       if (typeof rpc !== 'function') { message(TEXT.unavailable); return; }
@@ -135,6 +161,7 @@
     }
     select.addEventListener('change', load);
     load();
+    loadFx();
   }
-  return { mount: mount, aggregate: aggregate, totalCost: totalCost, rangeFor: rangeFor, money: money, errorKind: errorKind, TEXT: TEXT, KINDS: KINDS };
+  return { mount: mount, aggregate: aggregate, totalCost: totalCost, rangeFor: rangeFor, fxLine: fxLine, money: money, errorKind: errorKind, TEXT: TEXT, KINDS: KINDS };
 });

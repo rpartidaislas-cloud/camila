@@ -90,7 +90,7 @@ test('pantalla: sin permiso muestra «Sin acceso» (nunca vacío ni cero)', { sk
 
 test('pantalla: error de red avisa y ofrece reintentar; el reintento vuelve a leer', { skip }, async () => {
   let n = 0;
-  const p = pantalla(async () => { n += 1; if (n === 1) throw new TypeError('Failed to fetch'); return { data: FILAS, error: null }; });
+  const p = pantalla(async (nombre) => { if (nombre === 'smyl_fx_status') return { data: [], error: null }; n += 1; if (n === 1) throw new TypeError('Failed to fetch'); return { data: FILAS, error: null }; });
   await p.esperar();
   assert.match(p.texto(), /No pudimos leer el consumo\. Revisa tu conexión e inténtalo de nuevo\./);
   assert.ok(!p.box.querySelector('table'));
@@ -115,7 +115,7 @@ test('pantalla: función aún no instalada y respuesta rara no se muestran como 
 test('pantalla: el selector de rango vuelve a pedir con las fechas correctas y una respuesta vieja no pisa a la nueva', { skip }, async () => {
   const pendientes = [];
   const llamadas = [];
-  const p = pantalla((nombre, args) => new Promise((resolver) => { llamadas.push(args); pendientes.push(resolver); }));
+  const p = pantalla((nombre, args) => nombre === 'smyl_fx_status' ? Promise.resolve({ data: [], error: null }) : new Promise((resolver) => { llamadas.push(args); pendientes.push(resolver); }));
   const select = p.box.querySelector('#sim-usage-range');
   assert.deepEqual([...select.options].map((o) => o.textContent), ['Este mes', 'Últimos 30 días', 'Últimos 90 días']);
   select.value = '90'; select.dispatchEvent(new p.dom.window.Event('change'));
@@ -135,7 +135,7 @@ test('pantalla: nada del servidor se interpreta como HTML', { skip }, async () =
 test('estático: consumos.html trae la tarjeta, carga el módulo antes del script principal, y no usa innerHTML ni datos de pacientes', () => {
   const html = read('consumos.html'), js = read('smyl-sim-consumption.js'), main = read('smyl-consumption.js');
   assert.match(html, /id="sim-usage"[^>]*>[\s\S]*Consumo de simulaciones/);
-  assert.ok(html.indexOf('smyl-sim-consumption.js?v=1') > 0 && html.indexOf('smyl-sim-consumption.js?v=1') < html.indexOf('smyl-consumption.js?v=12'));
+  assert.ok(html.indexOf('smyl-sim-consumption.js?v=3') > 0 && html.indexOf('smyl-sim-consumption.js?v=2') < html.indexOf('smyl-consumption.js?v=12'));
   assert.match(html, /smyl-consumption\.css\?v=9/);
   assert.match(main, /function mountSimUsage\(\)\{var box=document\.getElementById\('sim-usage'\);if\(box&&window\.SmylSimConsumption\)window\.SmylSimConsumption\.mount\(box,sb\?/);
   assert.match(main, /bindDynamic\(\);mountSimUsage\(\);loadRadiographUsage\(\);/);
@@ -147,10 +147,61 @@ test('estático: consumos.html trae la tarjeta, carga el módulo antes del scrip
 
 test('estático: sw.js, versiones, copia móvil y CACHE_VERSION', () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("'/camila/smyl-sim-consumption.js?v=1'") && sw.includes("'/camila/smyl-consumption.js?v=12'") && sw.includes("'/camila/smyl-consumption.css?v=9'"));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision-sim-fase6-sim-fase6b';/);
+  assert.ok(sw.includes("'/camila/smyl-sim-consumption.js?v=3'") && sw.includes("'/camila/smyl-consumption.js?v=12'") && sw.includes("'/camila/smyl-consumption.css?v=9'"));
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision-sim-fase6-sim-fase6b-fx-fx2';/);
   for (const f of ['smyl-sim-consumption.js', 'smyl-consumption.js', 'smyl-consumption.css', 'consumos.html']) assert.equal(read('mobile/www/' + f), read(f), f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-sim-consumption\.js/);
   const css = read('smyl-consumption.css'), cola = css.slice(css.indexOf('Consumo de simulaciones (Fase 6)'));
   for (const m of cola.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 12, m[0]);
+});
+
+// ---- Línea del tipo de cambio (smyl_fx_status) ----
+const FX = (over) => ({ effective_mxn: '18.9000', fx_updated_at: '2026-12-01T19:00:00Z', fx_rate_date: '2026-12-01', fx_source: 'banxico_fix', age_days: 1, ...over });
+const conFx = (fxResult, resumen = { data: FILAS, error: null }) => async (name) => (name === 'smyl_fx_status' ? (typeof fxResult === 'function' ? fxResult() : fxResult) : resumen);
+
+test('fxLine: solo el dólar usado, antigüedad y fuente; aviso si pasan más de 3 días o nunca se actualizó; nada sin tipo de cambio; nunca el margen', () => {
+  assert.deepEqual(S.fxLine(FX()), { warn: false, text: 'Dólar usado para el cálculo: $18.90 MXN · actualizado hace 1 día · Banxico FIX' });
+  assert.equal(S.fxLine(FX({ age_days: 0 })).text.includes('actualizado hoy'), true);
+  assert.equal(S.fxLine(FX({ age_days: 3 })).warn, false, '3 días todavía es normal (fin de semana)');
+  const viejo = S.fxLine(FX({ age_days: 5 }));
+  assert.equal(viejo.warn, true); assert.match(viejo.text, /^Tipo de cambio sin actualizar hace 5 días · Dólar usado para el cálculo: \$18\.90 MXN/);
+  const nunca = S.fxLine(FX({ age_days: null, fx_updated_at: null }));
+  assert.equal(nunca.warn, true); assert.match(nunca.text, /^Tipo de cambio sin actualizar automáticamente/);
+  assert.equal(S.fxLine(FX({ effective_mxn: null, age_days: null })), null, 'sin tipo de cambio ya lo dice «Falta el precio»');
+  assert.equal(S.fxLine(null), null); assert.equal(S.fxLine(undefined), null);
+  assert.equal(S.fxLine(FX({ fx_source: 'manual' })).text.includes('Banxico'), false);
+  assert.equal(/margen/i.test(S.fxLine(FX({ fx_buffer_pct: 8, fx_usd_mxn: 17.5 })).text), false, 'no menciona el margen');
+  assert.ok(!/fx_buffer_pct|fx_usd_mxn|margen/i.test(read('smyl-sim-consumption.js').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'el cliente no lee ni muestra el margen');
+});
+
+test('pantalla: muestra la línea del dólar, sin duplicar «Falta el precio»', { skip }, async () => {
+  const p = pantalla(conFx({ data: [FX()], error: null }));
+  await p.esperar();
+  const linea = p.box.querySelector('[data-sim-fx]');
+  assert.equal(linea.hidden, false);
+  assert.equal(linea.textContent, 'Dólar usado para el cálculo: $18.90 MXN · actualizado hace 1 día · Banxico FIX');
+  assert.ok(p.texto().includes('Falta el precio'), 'el resumen sigue igual');
+  const w = pantalla(conFx({ data: [FX({ age_days: 9 })], error: null }));
+  await w.esperar();
+  assert.match(w.box.querySelector('[data-sim-fx]').textContent, /^Tipo de cambio sin actualizar hace 9 días/);
+  assert.ok(w.box.querySelector('[data-sim-fx]').classList.contains('usage-sim-missing'));
+  const sinFx = pantalla(conFx({ data: [FX({ effective_mxn: null, age_days: null })], error: null }));
+  await sinFx.esperar();
+  assert.equal(sinFx.box.querySelector('[data-sim-fx]').hidden, true);
+  assert.ok(sinFx.texto().includes('Falta el precio'));
+});
+
+test('pantalla: sin permiso, error, función faltante o excepción en el tipo de cambio no rompen la tarjeta', { skip }, async () => {
+  for (const fx of [{ data: null, error: { code: '42501', message: 'No tienes permiso' } }, { data: null, error: { code: 'PGRST202', message: 'x' } }, () => { throw new Error('boom'); }, () => Promise.reject(new Error('red')), { data: [], error: null }, { data: null, error: null }]) {
+    const p = pantalla(conFx(fx));
+    await p.esperar();
+    assert.equal(p.box.querySelector('[data-sim-fx]').hidden, true);
+    assert.ok(p.texto().includes('Costo estimado') || p.texto().includes('Generaciones'), 'la tabla del consumo sigue');
+  }
+});
+
+test('pantalla: el texto del tipo de cambio nunca se interpreta como HTML', { skip }, async () => {
+  const p = pantalla(conFx({ data: [FX({ fx_source: '<img src=x onerror=alert(1)>' })], error: null }));
+  await p.esperar();
+  assert.equal(p.box.querySelector('img'), null);
 });

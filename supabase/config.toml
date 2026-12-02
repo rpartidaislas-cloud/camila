@@ -149,3 +149,7 @@ verify_jwt = false
 # Consola de la plataforma (servidor a servidor, solo LANA). verify_jwt=false: la autentica el secreto SMYL_PLATFORM_ADMIN_SECRET.
 [functions.smyl-platform]
 verify_jwt = false
+
+# Tipo de cambio USD→MXN (FIX de Banxico). Lo llama un trabajo programado, sin sesión: la autentica el encabezado x-cron-secret (SMYL_FX_CRON_SECRET) dentro del handler.
+[functions.fx-update]
+verify_jwt = false
