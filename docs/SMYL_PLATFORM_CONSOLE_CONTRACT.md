@@ -33,12 +33,13 @@ Cuerpo: `{ "action": "...", ... }`.
   "clinics": [{
     "id": "uuid", "nombre": "Clínica A", "email": "a@a.mx", "plan": "premium", "activo": true,
     "vence_en": "2027-01-01T00:00:00Z", "created_at": "2026-10-01T00:00:00Z",
+    "internal": false, "internal_marked_at": null,
     "branches": 2, "team": 2, "patients": 3, "last_activity": "2026-12-05T10:00:00Z", "lana_connected": true,
     "billing": { "environment": "production", "status": "past_due", "plan_key": "premium", "periodo": "anual",
                  "next_charge_date": "2026-12-15", "period_end_date": "2027-12-15", "cancel_at_period_end": true },
     "segment": "active", "segment_reason": null, "payment_state": "failed_grace", "billing_active_while_suspended": false
   }],
-  "totals": { "active": 1, "inactive": 0, "trial": 0, "suspended": 0, "expired": 0 },
+  "totals": { "active": 1, "inactive": 0, "trial": 0, "suspended": 0, "expired": 0, "internal": 0 },
   "mrr_mxn": 1249.17, "mrr_estimate": true, "mrr_unpriced": 0
 }
 ```
@@ -50,6 +51,12 @@ Cuerpo: `{ "action": "...", ... }`.
 { "action": "clinic.suspend", "tenant_id": "uuid", "motivo": "Impago de 90 días" }
 ```
 Respuesta: `{ "ok": true, "changed": true, "activo": false }`. Si la clínica ya estaba en ese estado: `changed: false` y no se escribe bitácora. `motivo` de 3 a 500 caracteres. Suspender (`activo = false`) bloquea **por completo** a titular y personal en el servidor (migración 20261217100000); reactivar lo restaura sin tocar a las personas. Clínica inexistente → 404 `not_found`.
+
+### `clinic.mark_internal` / `clinic.unmark_internal`
+```json
+{ "action": "clinic.mark_internal", "tenant_id": "uuid", "motivo": "Cuenta de prueba automatizada" }
+```
+Respuesta: `{ "ok": true, "changed": true, "internal": true }` (`unmark_internal` → `internal: false`). Si ya estaba en ese estado: `changed: false` y sin bitácora. `motivo` de 3 a 500 caracteres; mismas validaciones y errores que suspender (clínica inexistente → 404 `not_found`). La marca solo la cambia la consola: una clínica no puede cambiarla (el guardián de la tabla la protege del navegador). Marcar no suspende ni afecta el acceso de la clínica. La migración 20261219100000 marcó automáticamente solo los correos que terminan en `.invalid` (cuentas de prueba automatizadas); el resto lo decide el dueño.
 
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.
@@ -64,6 +71,7 @@ Respuesta: `{ "lead": { ... } }`. Sin `id` crea (exige `nombre` y teléfono o co
 
 ## Segmentos (se calculan en SMYL, con la hora del servidor)
 En este orden:
+0. `internal = true` → `segment: "internal"`, `segment_reason: null`, `payment_state: null`. Manda sobre todo lo demás. La clínica conserva todos sus campos (la consola decide si la muestra) pero **no cuenta** en `totals.active/inactive/trial/suspended/expired` ni en `mrr_mxn`/`mrr_unpriced`; se cuenta aparte en `totals.internal`. `billing_active_while_suspended` sigue avisando si una interna suspendida aún tiene cobro vigente. Las clínicas no internas se clasifican exactamente igual que antes y llevan `internal: false`.
 1. `activo = false` → `inactive`, `segment_reason: "suspended"`.
 2. Suscripción de **producción** con estado `active` o `past_due` → `active`. `payment_state`: `failed_grace` (past_due), `cancels_at_period_end` (`cancel_at_period_end = true`; cancelará al cerrar el periodo, no «renueva»), `renews_soon` (`next_charge_date` entre hoy y 5 días después, fechas UTC), `ok`.
 3. Sin suscripción que pague y `vence_en` anterior a ahora → `inactive`, `segment_reason: "expired"`. (`vence_en` igual a ahora aún es prueba.)
@@ -75,7 +83,7 @@ Una suscripción `sandbox`, `cancelled` o `unknown` no cuenta como pago. `totals
 `mrr_mxn` = suma, sobre las clínicas del segmento `active`, del precio **de catálogo** (`_shared/openpay-plans.mjs`): mensual = precio mensual; anual = total anual / 12. Es una **estimación**: aún no se guarda historial de cobros, así que no incluye descuentos, impuestos, cobros reales ni cancelaciones a fin de periodo. `mrr_unpriced` cuenta las activas cuyo plan no está en el catálogo.
 
 ## Bitácora (`smyl_platform_audit`)
-Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para clínicas; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; no hay acción para consultarla en la versión 1.
+Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `clinic_mark_internal`, `clinic_unmark_internal`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para suspender/reactivar y `{is_internal}` para marcar/desmarcar; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; no hay acción para consultarla en la versión 1.
 
 ## Versionado
 `X-SMYL-Platform-Version` fija el contrato. Se pueden **agregar** campos y acciones dentro de la versión 1 (el cliente debe ignorar lo que no conozca); cualquier cambio incompatible sube a la versión 2, y SMYL rechaza versiones que no entiende con 400.

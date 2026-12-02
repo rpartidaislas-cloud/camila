@@ -56,12 +56,12 @@ test('totales y MRR solo cuentan el segmento activo', () => {
     clinic({ id: 'e', vence_en: '2026-01-01T00:00:00Z' }),
     clinic({ id: 'f', activo: false, billing: prod() }),
   ], NOW);
-  assert.deepEqual(r.totals, { active: 3, inactive: 2, trial: 1, suspended: 1, expired: 1 });
+  assert.deepEqual(r.totals, { active: 3, inactive: 2, trial: 1, suspended: 1, expired: 1, internal: 0 });
   assert.equal(r.mrr_mxn, 899 + 249.17);
   assert.equal(r.mrr_unpriced, 1);
   assert.equal(r.mrr_estimate, true);
   assert.equal(r.clinics.find((c) => c.id === 'a').segment, 'active');
-  assert.deepEqual(enrichClinics(null, NOW).totals, { active: 0, inactive: 0, trial: 0, suspended: 0, expired: 0 });
+  assert.deepEqual(enrichClinics(null, NOW).totals, { active: 0, inactive: 0, trial: 0, suspended: 0, expired: 0, internal: 0 });
 });
 
 test('validateLead: lista blanca, tipos, enums, formato', () => {
@@ -160,6 +160,57 @@ test('manejar: acciones llaman a su RPC con el actor del encabezado', async () =
   const inv = mk();
   assert.equal((await inv.run({ action: 'lead.save', lead: { nombre: 'Ana' } })).body.code, 'invalid_lead');
   assert.equal(inv.calls.length, 0);
+});
+
+test('clínicas internas: segmento propio, fuera de totales y MRR; las demás no cambian', () => {
+  const normales = [
+    clinic({ id: 'a', billing: prod() }),
+    clinic({ id: 'd' }),
+    clinic({ id: 'f', activo: false, billing: prod() }),
+    clinic({ id: 'e', vence_en: '2026-01-01T00:00:00Z' }),
+  ];
+  const base = enrichClinics(normales, NOW);
+  const mezcla = enrichClinics([
+    ...normales,
+    clinic({ id: 'i1', internal: true, billing: prod() }),
+    clinic({ id: 'i2', internal: true, activo: false }),
+    clinic({ id: 'i3', internal: true, vence_en: '2026-01-01T00:00:00Z' }),
+    clinic({ id: 'i4', internal: true, activo: false, billing: prod() }),
+  ], NOW);
+  assert.deepEqual({ ...mezcla.totals, internal: 0 }, base.totals, 'las internas no cuentan en active/inactive/trial/suspended/expired');
+  assert.equal(mezcla.totals.internal, 4);
+  assert.equal(mezcla.mrr_mxn, base.mrr_mxn, 'las internas no suman MRR');
+  assert.equal(mezcla.mrr_unpriced, base.mrr_unpriced);
+  const i1 = mezcla.clinics.find((c) => c.id === 'i1');
+  assert.deepEqual({ s: i1.segment, r: i1.segment_reason, p: i1.payment_state, b: i1.billing_active_while_suspended, i: i1.internal }, { s: 'internal', r: null, p: null, b: false, i: true });
+  assert.equal(i1.billing.status, 'active', 'conserva todos sus campos');
+  assert.equal(mezcla.clinics.find((c) => c.id === 'i4').billing_active_while_suspended, true, 'suspendida con cobro vigente se sigue señalando');
+  assert.equal(classifyClinic(clinic({ internal: true }), NOW).segment, 'internal');
+  assert.equal(classifyClinic(clinic({ internal: false, billing: prod() }), NOW).segment, 'active');
+  // Sin interna: salida idéntica a la de antes salvo el campo internal:false.
+  for (const c of base.clinics) assert.equal(c.internal, false);
+  assert.deepEqual(base.clinics.map(({ internal, ...x }) => x.segment), ['active', 'trial', 'inactive', 'inactive']);
+});
+
+test('manejar: clinic.mark_internal / unmark_internal', async () => {
+  const m = mk({}, () => ({ changed: true, internal: true }));
+  const r = await m.run({ action: 'clinic.mark_internal', tenant_id: TENANT.toUpperCase(), motivo: '  Cuenta de prueba ' });
+  assert.deepEqual(m.calls, [['smyl_platform_set_tenant_internal', { p_tenant: TENANT, p_internal: true, p_motivo: 'Cuenta de prueba', p_actor: 'ricardo@lana' }]]);
+  assert.deepEqual({ status: r.status, ok: r.body.ok, changed: r.body.changed, internal: r.body.internal }, { status: 200, ok: true, changed: true, internal: true });
+  const u = mk({}, () => ({ changed: false, internal: false }));
+  const ru = await u.run({ action: 'clinic.unmark_internal', tenant_id: TENANT, motivo: 'Es cliente real' });
+  assert.equal(u.calls[0][1].p_internal, false);
+  assert.equal(ru.body.changed, false);
+  for (const action of ['clinic.mark_internal', 'clinic.unmark_internal']) {
+    const v = mk();
+    assert.equal((await v.run({ action, tenant_id: 'x', motivo: 'abc' })).body.code, 'invalid_request');
+    assert.equal((await v.run({ action, tenant_id: TENANT, motivo: 'ab' })).body.code, 'invalid_motivo');
+    assert.equal((await v.run({ action, tenant_id: TENANT, motivo: 'a'.repeat(501) })).body.code, 'invalid_motivo');
+    assert.equal((await v.run({ action, tenant_id: TENANT })).body.code, 'invalid_motivo');
+    assert.equal(v.calls.length, 0);
+  }
+  const nf = mk({}, () => { throw { code: 'P0002' }; });
+  assert.equal((await nf.run({ action: 'clinic.mark_internal', tenant_id: TENANT, motivo: 'abc' })).status, 404);
 });
 
 test('errores de la base: código fijo, nunca el texto interno', async () => {
