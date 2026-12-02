@@ -60,6 +60,7 @@ copyFile(path.join(ROOT, 'smyl-vita-samples.js'), path.join(WWW, 'smyl-vita-samp
 copyFile(path.join(ROOT, 'smyl-local-tone.js'), path.join(WWW, 'smyl-local-tone.js'));
 copyFile(path.join(ROOT, 'smyl-photo-batch.js'), path.join(WWW, 'smyl-photo-batch.js'));
 copyFile(path.join(ROOT, 'smyl-case-model.js'), path.join(WWW, 'smyl-case-model.js'));
+copyFile(path.join(ROOT, 'smyl-case-client.js'), path.join(WWW, 'smyl-case-client.js'));
 copyFile(path.join(ROOT, 'visual-composition.js'), path.join(WWW, 'visual-composition.js'));
 copyFile(path.join(ROOT, 'visual-simulation.js'), path.join(WWW, 'visual-simulation.js'));
 copyFile(path.join(ROOT, 'smyl-sim-consent.js'), path.join(WWW, 'smyl-sim-consent.js'));
@@ -139,6 +140,9 @@ copyFile(path.join(ROOT, 'smyl-inventory.js'), path.join(WWW, 'smyl-inventory.js
 copyFile(path.join(ROOT, 'smyl-inventory.css'), path.join(WWW, 'smyl-inventory.css'));
 copyFile(path.join(ROOT, 'smyl-consumption.js'), path.join(WWW, 'smyl-consumption.js'));
 copyFile(path.join(ROOT, 'smyl-consumption.css'), path.join(WWW, 'smyl-consumption.css'));
+copyFile(path.join(ROOT, 'smyl-sim-consumption.js'), path.join(WWW, 'smyl-sim-consumption.js'));
+copyFile(path.join(ROOT, 'banco-simulador.html'), path.join(WWW, 'banco-simulador.html'));
+copyFile(path.join(ROOT, 'banco-simulador.js'), path.join(WWW, 'banco-simulador.js'));
 copyFile(path.join(ROOT, 'smyl-finance.js'), path.join(WWW, 'smyl-finance.js'));
 copyFile(path.join(ROOT, 'smyl-finance.css'), path.join(WWW, 'smyl-finance.css'));
 copyFile(path.join(ROOT, 'smyl-xlsx.js'), path.join(WWW, 'smyl-xlsx.js'));

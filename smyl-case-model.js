@@ -24,8 +24,8 @@
     });
     if (!photos.some(photo => photo.result)) fail('CASE_EMPTY');
     const design = state.smileDesign || {};
-    // La base de datos (smyl_save_patient_case) aún solo admite alignment|veneers|combined. «Aclarar» se guarda como 'veneers' con alignmentStyle 'whitening'
-    // hasta que una migración abra el valor; así el guardado no falla y la distinción no se pierde.
+    // «Aclarar» se guarda como mode:'whitening' (migración 20261219100000). Mientras esa migración no esté aplicada, el cliente reintenta una vez
+    // con el mapeo antiguo (veneers + alignmentStyle 'whitening'): ver legacyDocument().
     if (!['alignment','veneers','combined','whitening'].includes(design.mode) || !['upper','lower','both'].includes(design.arch)) fail('CASE_INVALID');
     // A per-view local shade is not the global generation preset. The current
     // cloud contract has one tone string, so do not mislabel every view as A1.
@@ -35,7 +35,7 @@
     });
     return {
       schema: 1, photos,
-      settings: { mode: design.mode === 'whitening' ? 'veneers' : design.mode, arch: design.arch, shadeGuide: state.shadeGuide === 'bleached' ? 'bleached' : 'classical', tone: localShade ? 'Ajuste local · ver fotografías' : design.mode === 'alignment' || state.vitaMode === 'current' ? 'original' : state.vitaTone || (state.shadeGuide === 'bleached' ? 'BL2' : 'A1'), alignmentStyle: design.mode === 'whitening' ? 'whitening' : design.alignmentStyle || 'faithful', finish: state.vitaFinish || 'natural', construction: state.vitaConstruction || 'layered', intensity: state.vitaIntensity || 'balanced', instructions: String(design.instructions || '').slice(0,500) }
+      settings: { mode: design.mode, arch: design.arch, shadeGuide: state.shadeGuide === 'bleached' ? 'bleached' : 'classical', tone: localShade ? 'Ajuste local · ver fotografías' : design.mode === 'alignment' || state.vitaMode === 'current' ? 'original' : state.vitaTone || (state.shadeGuide === 'bleached' ? 'BL2' : 'A1'), alignmentStyle: design.mode === 'whitening' ? 'whitening' : design.alignmentStyle || 'faithful', finish: state.vitaFinish || 'natural', construction: state.vitaConstruction || 'layered', intensity: state.vitaIntensity || 'balanced', instructions: String(design.instructions || '').slice(0,500) }
     };
   }
   function imageData(src) {
@@ -98,6 +98,21 @@
     if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
     return value;
   }
+  // Mapeo antiguo de «Aclarar» (antes de la migración): la RPC solo aceptaba alignment|veneers|combined.
+  function legacyDocument(doc) {
+    if (doc?.settings?.mode !== 'whitening') return null;
+    return { ...doc, settings: { ...doc.settings, mode: 'veneers', alignmentStyle: 'whitening' } };
+  }
+  // true si la RPC rechazó el documento por la validación de modo/ajustes (función aún sin 'whitening').
+  const settingsRejected = error => /Invalid case settings/i.test(String(error?.message || error?.details || ''));
+  // Al leer un caso, 'whitening' y el mapeo antiguo (veneers + alignmentStyle 'whitening') son lo mismo: «Aclarar».
+  function caseMode(settings) {
+    if (!settings || typeof settings !== 'object') return 'veneers';
+    if (settings.mode === 'whitening' || (settings.mode === 'veneers' && settings.alignmentStyle === 'whitening')) return 'whitening';
+    return ['alignment', 'veneers', 'combined'].includes(settings.mode) ? settings.mode : 'veneers';
+  }
+  const modeLabels = { whitening: 'Aclarar', alignment: 'Alineación', veneers: 'Carillas', combined: 'Alineación y carillas' };
+  const modeLabel = settings => modeLabels[caseMode(settings)];
   const same = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
-  return { views, label, uuid, snapshot, prepare, digest, validRow, message, fail, same };
+  return { caseMode, modeLabel, legacyDocument, settingsRejected, views, label, uuid, snapshot, prepare, digest, validRow, message, fail, same };
 });
