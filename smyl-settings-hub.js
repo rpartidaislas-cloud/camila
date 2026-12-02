@@ -33,13 +33,14 @@
       { title: 'Materiales e inventario', desc: 'Existencias, compras y material por tratamiento.', group: 'Operación', icon: 'inventory', action: 'Abrir', route: 'inventario' }
     ] },
     { id: 'canales', title: 'Canales', blurb: 'Administra las cuentas y los mensajes de tu clínica.', icon: 'channels', items: [
-      { title: 'Muse · Piloto', desc: 'Tu conexión personal, chats asignados y avisos al doctor.', group: 'Asistente', icon: 'bot', action: 'Configurar', route: 'muse' },
-      { title: 'WhatsApp Business', desc: 'Número de la clínica', group: 'Cuentas de mensajería', icon: 'whatsapp', channel: 'whatsapp', route: 'conexiones', target: '[data-connection-tab="whatsapp"]', check: 'whatsapp' },
-      { title: 'Messenger', desc: 'Página de Facebook', group: 'Cuentas de mensajería', icon: 'messenger', channel: 'messenger', route: 'conexiones', target: '[data-connection-tab="messenger"]' },
-      { title: 'Instagram', desc: 'Cuenta profesional', group: 'Cuentas de mensajería', icon: 'instagram', channel: 'instagram', route: 'conexiones', target: '[data-connection-tab="instagram"]' },
-      { title: 'SMYL Asistente', desc: 'Información de la clínica, tono y respuestas.', group: 'Asistente', icon: 'bot', action: 'Configurar', route: 'conexiones', target: '[data-connection-tab="assistant"]' },
-      { title: 'Plantillas de WhatsApp', desc: 'Textos aprobados para enviar a pacientes.', group: 'Plantillas y reglas', icon: 'template', action: 'Administrar', route: 'plantillas', check: 'template' },
-      { title: 'Reglas del asistente', desc: 'Cuándo responde SMYL y cuándo pasa el chat a una persona.', group: 'Plantillas y reglas', icon: 'automation', action: 'Configurar', route: 'conexiones', target: '[data-connection-tab="automations"]' }
+      { title: 'WhatsApp Business', desc: 'Número de la clínica', group: 'Cuentas conectadas', icon: 'whatsapp', channel: 'whatsapp', route: 'conexiones', workspace: 'whatsapp', check: 'whatsapp' },
+      { title: 'Messenger', desc: 'Página de Facebook', group: 'Cuentas conectadas', icon: 'messenger', channel: 'messenger', route: 'conexiones', workspace: 'messenger' },
+      { title: 'Instagram', desc: 'Cuenta profesional', group: 'Cuentas conectadas', icon: 'instagram', channel: 'instagram', route: 'conexiones', workspace: 'instagram' },
+      { title: 'SMYL Asistente', desc: 'Información de la clínica, tono y respuestas.', group: 'Atención automática', icon: 'bot', action: 'Configurar', route: 'conexiones', workspace: 'assistant' },
+      { title: 'Automatizaciones', desc: 'Cuándo responde SMYL y cuándo entrega el chat al equipo.', group: 'Atención automática', icon: 'automation', action: 'Configurar', route: 'conexiones', workspace: 'automations' },
+      { title: 'Plantillas de WhatsApp', desc: 'Textos aprobados para enviar a pacientes.', group: 'Mensajes', icon: 'template', action: 'Administrar', route: 'conexiones', workspace: 'templates', check: 'template' },
+      { title: 'Muse · Piloto', desc: 'Tu conexión personal, chats asignados y avisos al doctor.', group: 'Herramientas del equipo', icon: 'bot', action: 'Configurar', route: 'muse' },
+      { title: 'Probar al asistente', desc: 'Ensaya una respuesta antes de usarla con pacientes.', group: 'Herramientas del equipo', icon: 'lab', action: 'Probar', route: 'conexiones', workspace: 'lab' }
     ] },
     { id: 'cobros', title: 'Cobros y caja', blurb: 'Cuentas, pagos, caja y facturación.', icon: 'payments', items: [
       { title: 'Facturación', desc: 'Datos fiscales de la clínica y conexión con Facturapi.', group: 'Facturación y reglas', icon: 'template', action: 'Configurar', route: 'caja', embed: true, element: '#billing-setup', ensure: 'billing' },
@@ -201,16 +202,13 @@
 
     function go(item) {
       if (item.soon || !item.route) return;
+      if (item.route === 'conexiones' && win.SmylConnectionsWorkspace && typeof win.SmylConnectionsWorkspace.open === 'function') {
+        state.from = '';
+        win.SmylConnectionsWorkspace.open(item.workspace || 'channels');
+        return;
+      }
       state.from = item.route;
       win.ir(item.route);
-      if (item.target) {
-        var tries = 0;
-        (function ready() {
-          var tab = document.querySelector('.pantalla.activa ' + item.target) || document.querySelector(item.target);
-          if (tab) return tab.click();
-          if (tries++ < 80) setTimeout(ready, 50);
-        })();
-      }
     }
 
     function actionLabel(item, itemStatus) {
@@ -320,6 +318,15 @@
       var titleCopy = el('div', 'settings-hub-panel-copy');
       titleCopy.append(el('h1', '', current.title), el('p', '', current.blurb));
       title.append(titleCopy);
+      if (current.id === 'canales') {
+        var openCenter = el('button', 'settings-hub-primary', 'Abrir centro de canales');
+        openCenter.type = 'button';
+        openCenter.addEventListener('click', function () {
+          if (win.SmylConnectionsWorkspace && typeof win.SmylConnectionsWorkspace.open === 'function') win.SmylConnectionsWorkspace.open('channels');
+          else win.ir('conexiones');
+        });
+        title.append(openCenter);
+      }
       var currentPending = pendingCount(current, res, state.services);
       if (currentPending && current.id !== 'canales') { var summary = el('span', 'settings-hub-summary', currentPending + (currentPending === 1 ? ' pendiente' : ' pendientes')); summary.dataset.tone = 'todo'; title.append(summary); }
       panel.append(title);
@@ -371,6 +378,7 @@
     back.append(el('span', '', '←'), document.createTextNode(' Volver a Configuración'));
     back.addEventListener('click', function () { win.ir('configuracion'); });
     function placeBack(route) {
+      if (route === 'conexiones') { back.hidden = true; state.from = ''; return; }
       if (route !== state.from) { back.hidden = true; state.from = ''; return; }
       var host = document.getElementById('p-' + route);
       if (!host) { back.hidden = true; return; }

@@ -8,9 +8,9 @@ const nav = read('smyl-navigation.js');
 const css = read('smyl-connections.css');
 
 function freshness() {
-  const start = connections.indexOf('function verificationFreshness(value) {');
-  const end = connections.indexOf('\n  }\n', start) + 4;
-  return new Function(`${connections.slice(start, end)}; return verificationFreshness;`)();
+  const match = connections.match(/function verificationFreshness\(value\) \{[\s\S]*?\r?\n  \}/);
+  assert.ok(match, 'debe existir verificationFreshness');
+  return new Function(`${match[0]}; return verificationFreshness;`)();
 }
 
 test('la última verificación se dice en palabras y avisa cuando ya pasó más de un día', () => {
@@ -66,6 +66,27 @@ test('desvincular queda apartado y con aspecto de acción delicada, no del mismo
   assert.match(css, /color:#a1362b/);
 });
 
+test('el Centro de canales empieza arriba, ofrece regreso claro y evita duplicar pasos terminados', () => {
+  assert.match(connections, /connections-breadcrumb/);
+  assert.match(connections, /data-connections-back-settings/);
+  assert.match(connections, /Centro de canales/);
+  assert.match(nav, /connections-channel-ready/);
+  assert.match(nav, /Conectado y listo/);
+  assert.match(connections, /pane\.dataset\.channelState/);
+  assert.match(read('smyl-navigation.css'), /data-channel-state="connected"[^\{]*\.connections-steps|data-channel-state=connected[^\{]*\.connections-steps/);
+});
+
+test('la navegación interna es accesible y en móvil no depende de un carrusel horizontal', () => {
+  assert.match(nav, /setAttribute\('role', 'tablist'\)/);
+  assert.match(nav, /setAttribute\('aria-orientation', 'vertical'\)/);
+  assert.match(nav, /setAttribute\('role', 'tab'\)/);
+  assert.match(nav, /setAttribute\('role', 'tabpanel'\)/);
+  assert.match(nav, /aria-controls/);
+  assert.match(nav, /ArrowDown\|ArrowUp\|ArrowLeft\|ArrowRight\|Home\|End/);
+  assert.match(nav, /connections-mobile-picker/);
+  assert.match(nav, /var mobileSelect = mobilePicker\.querySelector\('select'\)/);
+});
+
 test('el estilo respeta movimiento reducido y no baja de 12 px', () => {
   const block = css.slice(css.indexOf('/* ── Canales › Estado'));
   assert.match(block, /prefers-reduced-motion:reduce/);
@@ -73,5 +94,5 @@ test('el estilo respeta movimiento reducido y no baja de 12 px', () => {
 });
 
 test('web, móvil y PWA publican la pantalla de Canales', () => {
-  for (const file of ['smyl-connections.js', 'smyl-connections.css', 'smyl-navigation.js', 'app.html', 'sw.js']) assert.equal(read(file), read(`mobile/www/${file}`), file);
+  for (const file of ['smyl-connections.js', 'smyl-connections.css', 'smyl-navigation.js', 'smyl-navigation.css', 'smyl-settings-hub.js', 'smyl-settings-hub.css', 'app.html', 'sw.js']) assert.equal(read(file), read(`mobile/www/${file}`), file);
 });
