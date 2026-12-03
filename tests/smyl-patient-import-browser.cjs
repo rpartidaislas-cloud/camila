@@ -275,7 +275,7 @@ test('si una propuesta falla el alta sigue; se dice cuántas fallaron; reintenta
   await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
   await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
   const t1 = await dialog.innerText();
-  assert.match(t1, /2 propuestas enviadas a revisión/); assert.match(t1, /1 propuesta no se pudo enviar[\s\S]*quedaron en la nota/); assert.match(t1, /Enfermedad: Diabetes tipo 2 — No tienes permiso/);
+  assert.match(t1, /2 propuestas enviadas a revisión/); assert.match(t1, /1 propuesta no se pudo enviar[\s\S]*revisa esos datos en la nota/); assert.match(t1, /Enfermedad: Diabetes tipo 2 — No tienes permiso/);
   assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 1, 'el alta no se cae');
   assert.equal(await page.evaluate(() => window.__opened), null);
   await page.evaluate(() => { window.__failMed = false; });

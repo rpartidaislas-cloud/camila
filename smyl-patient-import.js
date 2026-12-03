@@ -346,9 +346,12 @@
     return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-5' + hex.slice(13, 16) + '-' + ((parseInt(hex.charAt(16), 16) & 3) | 8).toString(16) + hex.slice(17, 20) + '-' + hex.slice(20, 32);
   }
   function buildProposals(f) {
-    var items = [], skipped = [];
+    var items = [], skipped = [], vistos = {};
     f.medicos.forEach(function (m, i) {
       var spec = PROPUESTAS[m.cat];
+      var dup = m.cat + '|' + String(m.text).toLowerCase().replace(/\s+/g, ' ').trim();
+      if (vistos[dup]) return; vistos[dup] = true; // el mismo dato marcado dos veces se propone una sola vez
+      if (items.length >= 20) { skipped.push(CATS[m.cat] + ': ' + m.text); return; } // el panel de revisión muestra 20 a la vez
       if (!spec || (spec.main && m.text.length > spec.max)) { skipped.push(CATS[m.cat] + ': ' + m.text); return; }
       var payload = spec.main ? (function (o) { o[spec.main] = m.text; return o; })({}) : { text: (spec.prefix + m.text).slice(0, 1000) };
       if (!spec.main && payload.text.length < 3) { skipped.push(CATS[m.cat] + ': ' + m.text); return; }
@@ -468,8 +471,8 @@
     box.append(n('p', '', failed.length ? failed.length + ' de ' + state.files.length + ' hojas no se pudieron guardar en el archivo del paciente. Puedes reintentarlo o subirlas después desde su expediente.' : 'Se creó el expediente y ' + (state.files.length === 1 ? 'se guardó 1 hoja original' : 'se guardaron ' + state.files.length + ' hojas originales') + '. Un profesional debe revisar los antecedentes importados.'));
     prop = prop || { sent: 0, failed: [], skipped: [] };
     if (prop.sent) box.append(n('p', '', prop.sent + (prop.sent === 1 ? ' propuesta enviada' : ' propuestas enviadas') + ' a revisión. Un profesional con permiso de aprobación las revisa en el expediente del paciente, en Historia clínica → «Cambios propuestos a los antecedentes»: acepta o rechaza cada una, y ninguna entra al historial sin esa decisión.'));
-    if (prop.failed.length) { box.append(n('p', 'pi-hint', prop.failed.length + (prop.failed.length === 1 ? ' propuesta no se pudo enviar' : ' propuestas no se pudieron enviar') + '; esos datos quedaron en la nota del paciente para que un profesional los pase a la historia.')); var pl = n('ul', 'pi-hint'); prop.failed.forEach(function (x) { pl.append(n('li', '', x.label + ' — ' + x.message)); }); box.append(pl); }
-    if (prop.skipped.length) { box.append(n('p', 'pi-hint', prop.skipped.length + (prop.skipped.length === 1 ? ' dato no se puede proponer' : ' datos no se pueden proponer') + ' a la historia (embarazo, o más de 120 caracteres en un registro) y quedaron solo en la nota del paciente.')); var sl = n('ul', 'pi-hint'); prop.skipped.forEach(function (x) { sl.append(n('li', '', x)); }); box.append(sl); }
+    if (prop.failed.length) { box.append(n('p', 'pi-hint', prop.failed.length + (prop.failed.length === 1 ? ' propuesta no se pudo enviar' : ' propuestas no se pudieron enviar') + '; revisa esos datos en la nota del paciente (o en las hojas originales) para que un profesional los pase a la historia.')); var pl = n('ul', 'pi-hint'); prop.failed.forEach(function (x) { pl.append(n('li', '', x.label + ' — ' + x.message)); }); box.append(pl); }
+    if (prop.skipped.length) { box.append(n('p', 'pi-hint', prop.skipped.length + (prop.skipped.length === 1 ? ' dato no se puede proponer' : ' datos no se pueden proponer') + ' a la historia (embarazo, más de 120 caracteres en un registro, o más de 20 propuestas): revísalos en la nota del paciente o en las hojas originales.')); var sl = n('ul', 'pi-hint'); prop.skipped.forEach(function (x) { sl.append(n('li', '', x)); }); box.append(sl); }
     if (failed.length) { var ul = n('ul', 'pi-hint'); failed.forEach(function (x) { ul.append(n('li', '', 'Hoja ' + (x.index + 1) + ': ' + x.message)); }); box.append(ul); }
     var report = n('div', 'pi-report'); report.append(
       summaryBlock('Se cargó', [{ label: 'Datos del paciente', items: sum.cargado.datos, tone: 'ok' }, { label: 'Alertas médicas', items: sum.cargado.alertas, tone: 'ok' }, { label: 'En la nota de revisión clínica', items: sum.cargado.nota, tone: 'ok' }, { label: 'Archivo', items: sum.cargado.archivo, tone: 'ok' }]),
