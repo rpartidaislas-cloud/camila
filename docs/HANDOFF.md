@@ -1,3 +1,10 @@
+## 2026-12-03 — Claude — Seguridad: `esc()` de «vincular chat con paciente» ahora escapa comillas (S4-01)
+
+- **Qué:** `smyl-lana-handoff.js` escapaba `& < >` pero no `"` ni `'`, y se usa dentro de atributos entre comillas (`value="…" data-name="…"`): un nombre de paciente o de perfil de WhatsApp con comillas podía inyectar atributos como `onmouseover`. Ahora escapa también `"` y `'`.
+- **Versiones:** `smyl-lana-handoff.js?v=9` (app.html, sw.js, copia en mobile/www); `CACHE_VERSION` termina en `-seguridad-o0b-v1`; regex de 7 pruebas actualizadas. Prueba nueva en `tests/seguridad-oleada0.test.mjs`.
+- **Revisado a mano:** `smyl-compliance.js` y `smyl-procedure-safety.js` ya escapan `"`; no se tocaron. No se auditaron los demás `esc()` locales (~35).
+- **No probado:** el flujo en navegador con un nombre malicioso real.
+
 ## 2026-12-03 — Claude — Exploración bucal, Fase 2: registros complementarios (placa, oclusión y ATM, tejidos blandos)
 
 - **Qué es:** debajo de las dos tarjetas (odontograma y periodontograma, sin cambios) y antes de «Estudios de apoyo», una lista compacta «Registros complementarios» con una fila por registro: nombre · último valor · fecha · botón. Filas: **Índice de placa (O'Leary)**, **Oclusión y ATM** (ambas «Registrar» si no hay registros y se puede escribir, «Ver historial» si ya hay) y **Tejidos blandos** (solo lectura: dice si hay datos en `soft_tissue` de los antecedentes y «Ver antecedentes» desplaza a esa banda; no duplica la captura).
