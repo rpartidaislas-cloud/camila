@@ -1,0 +1,24 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Voz de MILA · vista previa</title></head><body>
+<p>Prueba del módulo de voz de MILA (sin ElevenLabs real).</p>
+<script>
+  window.__calls = []; window.__events = []; window.__ttsMode = window.__ttsMode || 'ok';
+  function wav() { var n = 1600, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = function (o, s) { for (var i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); for (var i = 0; i < n; i++) b[44 + i] = 128; return new Blob([b], { type: 'application/octet-stream' }); }
+  var timers = [];
+  Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { speak: function (u) { window.__calls.push({ name: 'browser', text: u.text }); var t = setTimeout(function () { if (u.onstart) u.onstart(); var t2 = setTimeout(function () { if (u.onend) u.onend(); }, 20); timers.push(t2); }, 10); timers.push(t); }, cancel: function () { timers.forEach(clearTimeout); timers = []; } } });
+  Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: function (text) { this.text = text; } });
+  window.__authCb = null; window.sb = { auth: { onAuthStateChange: function (cb) { window.__authCb = cb; return { data: { subscription: { unsubscribe: function () {} } } }; } }, functions: { invoke: function (name, opts) {
+    window.__calls.push({ name: 'invoke:' + name, body: opts.body });
+    var mode = window.__ttsMode;
+    if (mode === 'ok') return Promise.resolve({ data: wav(), error: null });
+    if (mode === 'notconfigured') return Promise.resolve({ data: null, error: { name: 'FunctionsHttpError', context: { json: function () { return Promise.resolve({ error: 'La voz de MILA no está configurada todavía.', code: 'tts_not_configured' }); } } } });
+    if (mode === 'consent') return Promise.resolve({ data: null, error: { name: 'FunctionsHttpError', context: { json: function () { return Promise.resolve({ error: 'consentimiento', code: 'tts_patient_consent' }); } } } });
+    if (mode === 'network') return Promise.resolve({ data: null, error: { name: 'FunctionsFetchError', message: 'Failed to fetch' } });
+    if (mode === 'slow') return new Promise(function (resolve) { if (opts.signal) opts.signal.addEventListener('abort', function () { resolve({ data: null, error: { name: 'FunctionsFetchError' } }); }); setTimeout(function () { resolve({ data: wav(), error: null }); }, 1500); });
+    return Promise.resolve({ data: null, error: { name: 'FunctionsHttpError' } });
+  } } };
+</script>
+<script src="../../smyl-mila-voice.js"></script>
+<script>
+  window.say = function (text, opts) { return new Promise(function (resolve) { var rec = { start: null, ended: false }; opts = Object.assign({}, opts || {}, { onstart: function (p) { rec.start = p; }, onend: function () { rec.ended = true; resolve(rec); } }); window.SmylMilaVoice.speak(text, opts); window.__lastRec = rec; setTimeout(function () { resolve(rec); }, (opts && opts.wait) || 4000); }); };
+</script></body></html>
