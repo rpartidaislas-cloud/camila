@@ -28,6 +28,12 @@
     rpc: async function (name, args) {
       window.__calls.push({ name: name, args: args });
       if (name === 'smyl_has_permission') return { data: window.__perms[args.p_permission] === true, error: null };
+      if (name === 'smyl_propose_history_change') {
+        // Simula el servidor: idempotente por clave; __proposeFail(args) devuelve un mensaje de error para hacerla fallar.
+        var why = window.__proposeFail ? window.__proposeFail(args) : null; if (why) return { data: null, error: { code: '42501', message: why } };
+        window.__props = window.__props || {}; window.__props[args.p_idempotency_key] = window.__props[args.p_idempotency_key] || { status: 'proposed', args: args };
+        return { data: { id: 'prop-' + args.p_idempotency_key, status: 'proposed' }, error: null };
+      }
       if (name === 'smyl_patient_duplicates') return { data: window.__dups, error: null };
       if (name === 'smyl_register_patient_file') { if (window.__registerError) { var er = window.__registerError; if (er.once) window.__registerError = null; window.__fileRow = { id: args.p_id, patient_id: args.p_patient_id }; return { data: null, error: er }; } window.__fileRow = { id: args.p_id, patient_id: args.p_patient_id }; return { data: { id: args.p_id, patient_id: args.p_patient_id }, error: null }; }
       return { data: null, error: null };

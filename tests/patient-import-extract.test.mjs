@@ -53,8 +53,8 @@ test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consu
 test("la pantalla está cargada en app.html y sw.js con paridad en mobile/www y sin cambiar versiones a medias", () => {
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`), sw = read(`${base}sw.js`);
-    assert.match(app, /smyl-patient-import\.css\?v=1/); assert.match(app, /smyl-patient-import\.js\?v=1/); assert.match(app, /Importar desde papel/);
-    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=1/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=1/); assert.match(sw, /importar-expediente-v1';/);
+    assert.match(app, /smyl-patient-import\.css\?v=1/); assert.match(app, /smyl-patient-import\.js\?v=2/); assert.match(app, /Importar desde papel/);
+    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=2/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=1/); assert.match(sw, /importar-propuestas-v1';/);
   }
   for (const f of ["smyl-patient-import.js", "smyl-patient-import.css", "smyl-consumption.js", "consumos.html", "app.html", "sw.js"]) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
 });
@@ -65,6 +65,10 @@ test("la pantalla usa textContent para lo que viene de la IA o del servidor y nu
   assert.match(ui, /'patient-import-extract'/); assert.match(ui, /clinic_attestation: true/);
   assert.match(ui, /p_category: 'other'/); assert.match(ui, /SmylSecureFiles\.verify/);
   assert.doesNotMatch(ui, /localStorage|sessionStorage/, "no se guardan datos del paciente en el navegador");
+
+  // Propuestas de historia: siempre origen «ai», sin nota fuente, y nunca se decide desde el importador.
+  assert.match(ui, /smyl_propose_history_change/); assert.match(ui, /p_origin: 'ai'/); assert.match(ui, /p_source_note_id: null/);
+  assert.doesNotMatch(ui, /smyl_decide_history_proposal|smyl_save_patient_history|smyl_save_clinical_background|smyl_patient_histories/, "el importador no escribe ni confirma el historial");
 });
 
 test("el archivo único para pegar en el panel no declara dos veces el mismo nombre (si no, la función no arranca: BOOT_ERROR)", () => {
