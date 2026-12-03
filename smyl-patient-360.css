@@ -1273,3 +1273,24 @@
 /* Consulta de hoy: acción junto al aviso de alergias sin confirmar */
 .p360-today-allergy-action{margin-left:8px;min-height:36px;padding:4px 12px;border:1px solid #cdd9d1;border-radius:999px;background:#fff;color:#3b4581;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:baseline}
 .p360-today-allergy-action:hover{background:#eef1ff;border-color:#8fa2ee}
+
+/* Historia clínica → Exploración bucal (solo lectura): dos tarjetas idénticas, color neutro, sin imágenes del diagrama. */
+.p360-hc-band[data-tone="exploration"]{--rail:#6b7a8c}
+.p360-ex-updated{white-space:normal}
+.p360-ex-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:18px 22px}
+.p360-ex-card{display:grid;grid-template-rows:auto minmax(3em,auto) 1fr auto;gap:8px;min-width:0;padding:16px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:10px;background:#f8fafc;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.p360-ex-card-h h4{margin:0;font-size:15px;font-weight:600}
+.p360-ex-badge{display:inline-block;padding:3px 10px;border-radius:999px;background:#e8eef7;color:#33465c;font-size:12px;font-weight:700;white-space:nowrap}
+.p360-ex-key{margin:0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.p360-ex-meta{margin:0;color:var(--smyl-ui-ink-secondary,#526174);font-size:13px;line-height:1.4}
+.p360-ex-btn{justify-self:start;min-height:36px;padding:6px 14px;border:1px solid var(--smyl-ui-border-strong,#bac7d5);border-radius:8px;background:#fff;color:#142bc3;font:600 13px/1.3 inherit;cursor:pointer}
+.p360-ex-btn:hover,.p360-ex-main:hover{background:#e8eef7}
+.p360-ex-btn:focus-visible,.p360-ex-main:focus-visible{outline:3px solid var(--smyl-ui-focus,#2563eb);outline-offset:2px}
+.p360-ex-studies{margin:0 22px 18px;border-top:1px solid var(--smyl-ui-border,#d9e2ec);padding-top:12px}
+.p360-ex-studies summary{cursor:pointer;color:var(--smyl-ui-ink-secondary,#526174);font-size:13px;font-weight:600}
+.p360-ex-studies-b{display:grid;gap:10px;padding-top:10px}
+.p360-ex-studies-b p{margin:0;font-size:13px;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-notice{margin:12px 0 0;padding:10px 14px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:8px;background:#f8fafc;color:var(--smyl-ui-ink-secondary,#526174);font-size:13px;line-height:1.5}
+.p360-ex-notice[hidden]{display:none}
+@media(max-width:720px){.p360-ex-grid{grid-template-columns:1fr;padding:14px}.p360-ex-studies{margin:0 14px 14px}.p360-ex .p360-hc-band-h{flex-wrap:wrap}}

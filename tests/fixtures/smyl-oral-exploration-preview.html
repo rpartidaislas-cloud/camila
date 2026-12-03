@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · Exploración bucal (datos sintéticos)</title>
+<link rel="stylesheet" href="../../smyl-patient-360.css?v=31">
+<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#f4f7fb}.p360-hc-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px}@media(max-width:720px){.p360-hc-layout{display:block}.p360-hc-index{display:none}}</style></head>
+<body>
+<div id="host" class="p360-hc"><div class="p360-hc-layout"><nav class="p360-hc-index"><h3>Secciones</h3><button type="button" data-hc-goto="background">5 · Antecedentes</button><div class="p360-hc-progress"></div></nav>
+<div class="p360-hc-main"><section class="p360-hc-band" id="p360-hc-background" data-tone="background"><header class="p360-hc-band-h"><div class="p360-hc-title"><span class="p360-hc-num">5</span><div><h3>Antecedentes y exploración</h3><small>Sección de ejemplo</small></div></div></header></section><footer class="p360-hc-footer"></footer></div></div></div>
+<script src="../../smyl-oral-exploration.js?v=1"></script>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),sc=q.get('s')||'both';
+  function id(n){return 'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0');}
+  function ev(n,t){return {id:id(n),tooth:t,surface:'whole',conditionCode:'caries',condition:'Caries',state:'active',capture:'touch',supersedes:null,sourceRef:null};}
+  var sites={};['MB','B','DB','ML','L','DL'].forEach(function(s,i){sites[s]={depth:2+(i%4),margin:0,bleeding:i%2===0};});
+  var exam={id:id(900),date:'2026-11-20',status:sc==='draft'?'draft':'closed',teeth:{16:sites,26:sites,36:{MB:{depth:5,margin:null,bleeding:true}}},summary:''};
+  var doc={schema:1,teeth:{},studies:[],findings:{schema:2,events:[ev(1,'16'),ev(2,'26'),ev(3,'36'),ev(4,'46')]}};
+  if(sc==='both'||sc==='draft')doc.periodontogram=exam; if(sc==='none')doc.findings.events=[]; 
+  var data=sc==='noaccess'?{state:'restricted'}:{state:'ready',document:doc,updatedAt:'2026-12-01T16:30:00Z',updatedBy:'u1',studies:[{date:'2026-10-02',fileId:''}]};
+  window.SmylDentalProgress={exploration:function(){return data;}};
+  SmylOralExploration.mount({host:document.getElementById('host'),tenant:'t',patient:'p',canRead:sc!=='noaccess',actor:'me',
+    studyFiles:function(){return [{id:'f1',category:'clinical_photo',created_at:'2026-11-02T10:00:00Z'},{id:'f2',category:'clinical_photo',created_at:'2026-11-03T10:00:00Z'}];},
+    actors:function(){return Promise.resolve({u1:'Dra. Ejemplo'});},go:function(t){document.title='go:'+t;}});
+  if(q.get('open'))document.querySelector('details').open=true;
+})();
+</script></body></html>
