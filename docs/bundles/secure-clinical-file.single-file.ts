@@ -260,6 +260,14 @@ const SB_URL = Deno.env.get('SUPABASE_URL') || Deno.env.get('SB_URL') || '';
 const SB_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SB_SERVICE_ROLE_KEY') || '';
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 
+// Quien verifica un archivo (y, si no pasa, lo borra con service role) debe poder subirlo: el mismo permiso que ya exige la política de
+// Storage de cada bucket. Los buckets que no están aquí conservan el control anterior (la ruta debe empezar con la clínica del usuario).
+const UPLOAD_PERMISSION: Record<string, string> = {
+  'smyl-clinical-files': 'clinical.write',
+  'smyl-radiographs': 'clinical.write',
+  'smyl-cloud': 'cloud.upload',
+};
+
 async function mark(bucket: string,path: string,tenant: string,status: 'clean'|'rejected',details: Record<string, unknown>) {
   const checkedAt=new Date().toISOString();
   const row = { bucket_id: bucket, object_path: path, tenant_id: tenant, status, ...details, verified_at: checkedAt,last_checked_at:checkedAt,check_attempts:1 };
@@ -285,6 +293,11 @@ Deno.serve(async (req: Request) => {
     const rule = FILE_RULES[bucket];
     if (!rule || !path || path.length>700 || path.startsWith('/') || path.includes('..') || path.split('/')[0]!==auth.tenantId) return reply(400,{ error:'Ruta de archivo no válida.' });
     if (!rule.mime.includes(claimedMime) || !Number.isSafeInteger(claimedSize) || claimedSize<16 || claimedSize>rule.max || !/^[0-9a-f]{64}$/.test(claimedSha)) return reply(400,{ error:'Metadatos de archivo no válidos.' });
+    const neededPermission = UPLOAD_PERMISSION[bucket];
+    if (neededPermission) {
+      const denied = await requirePermission(auth, CORS, neededPermission);
+      if (denied) return denied;
+    }
     const downloaded = await admin.storage.from(bucket).download(path);
     if (downloaded.error || !downloaded.data) return reply(404,{ error:'No se encontró el archivo privado.' });
     const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
