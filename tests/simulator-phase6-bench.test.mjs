@@ -77,7 +77,7 @@ test('estático: la página es solo de equipo, sin guardar fotos, con avisos y c
 test('estático: sw.js, copia móvil, CACHE_VERSION y versiones', () => {
   const sw = read('sw.js');
   assert.ok(sw.includes("'/camila/banco-simulador.html'") && sw.includes("'/camila/banco-simulador.js?v=2'"));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5b-revision-sim-fase6-sim-fase6b-fx-fx2(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-seguridad-o0-v1)?';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5b-revision-sim-fase6-sim-fase6b-fx-fx2(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?';/);
   for (const f of ['banco-simulador.html', 'banco-simulador.js', 'smyl-case-rules.js', 'smyl-case-client.js', 'smyl-case-model.js', 'visual-simulation.js', 'smyl-studio.js', 'simulacion-rapida.html', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
   const html = read('simulacion-rapida.html');
   for (const [file, v] of [['visual-simulation.js', 44], ['smyl-case-rules.js', 5], ['smyl-studio.js', 38], ['smyl-case-model.js', 5], ['smyl-case-client.js', 5]]) {

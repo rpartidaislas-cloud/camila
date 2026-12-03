@@ -54,7 +54,7 @@ test("la pantalla está cargada en app.html y sw.js con paridad en mobile/www y 
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`), sw = read(`${base}sw.js`);
     assert.match(app, /smyl-patient-import\.css\?v=2/); assert.match(app, /smyl-patient-import\.js\?v=3/); assert.match(app, /Importar desde papel/);
-    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=3/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-propuestas-v1(?:-seguridad-o0-v1)?';/);
+    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=3/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-propuestas-v1(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?';/);
   }
   for (const f of ["smyl-patient-import.js", "smyl-patient-import.css", "smyl-consumption.js", "consumos.html", "app.html", "sw.js"]) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
 });
