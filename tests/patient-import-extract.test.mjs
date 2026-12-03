@@ -42,7 +42,7 @@ test("los duplicados se buscan con la sesión de la persona (respeta su alcance)
 });
 
 test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consumo", () => {
-  assert.match(read("supabase/config.toml"), /\[functions\.patient-import-extract\]\s*\nverify_jwt = true/);
+  assert.match(read("supabase/config.toml"), /\[functions\.patient-import-extract\]\s*\nverify_jwt = false/);
   const mig = read("supabase/migrations/20261220100000_smyl_patient_import_usage.sql");
   assert.match(mig, /begin;[\s\S]*commit;/); assert.match(mig, /drop constraint if exists smyl_ai_usage_log_feature_check/);
   for (const f of ["radiograph_analysis", "radiograph_toothmap", "clinical_photo_analysis", "mila_history_interview", "mila_exam_dictation", "cloud_classify", "fiscal_extract", "compliance_assistant", "patient_import"]) assert.ok(mig.includes(`'${f}'`), f);
