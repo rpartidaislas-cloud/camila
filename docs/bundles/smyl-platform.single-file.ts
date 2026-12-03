@@ -111,8 +111,14 @@ function safeEqual(a: any, b: any) {
 //                        cancels_at_period_end (cancelará al cerrar el periodo), renews_soon (próximo cobro en 0..5 días, fecha UTC), ok.
 //   inactive/expired   : sin suscripción que pague y vence_en ANTERIOR a ahora.
 //   trial              : sin suscripción Openpay de producción activa y no vencida (prueba real, pago manual, Stripe heredado, canceladas con periodo vigente). Sandbox no cuenta como pago.
+//   internal           : clínica marcada como interna / de prueba (internal = true). Manda sobre todo lo demás, no cuenta en totales ni MRR.
 function classifyClinic(clinic: any, now: any) {
   const at = now instanceof Date ? now : new Date(now);
+  if (clinic && clinic.internal === true) {
+    const bi = clinic.billing;
+    const payingInternal = !!(bi && bi.environment === "production" && (bi.status === "active" || bi.status === "past_due"));
+    return { segment: "internal", reason: null, payment_state: null, billing_active_while_suspended: clinic.activo === false && payingInternal };
+  }
   const b = clinic ? clinic.billing : null;
   const paying = !!(b && b.environment === "production" && (b.status === "active" || b.status === "past_due"));
   if (!clinic || clinic.activo === false) return { segment: "inactive", reason: "suspended", payment_state: null, billing_active_while_suspended: paying };
@@ -140,10 +146,14 @@ function monthlyPriceMxn(billing: any) {
 
 function enrichClinics(clinics: any, now: any) {
   const list = Array.isArray(clinics) ? clinics : [];
-  const totals = { active: 0, inactive: 0, trial: 0, suspended: 0, expired: 0 };
+  const totals = { active: 0, inactive: 0, trial: 0, suspended: 0, expired: 0, internal: 0 };
   let mrr = 0, unpriced = 0;
   const out = list.map((c) => {
     const k = classifyClinic(c, now);
+    if (k.segment === "internal") {
+      totals.internal += 1;
+      return { ...c, internal: true, segment: k.segment, segment_reason: k.reason, payment_state: k.payment_state, billing_active_while_suspended: k.billing_active_while_suspended };
+    }
     totals[k.segment] += 1;
     if (k.reason === "suspended") totals.suspended += 1;
     if (k.reason === "expired") totals.expired += 1;
@@ -151,7 +161,7 @@ function enrichClinics(clinics: any, now: any) {
       const price = monthlyPriceMxn(c.billing);
       if (price === null) unpriced += 1; else mrr += price;
     }
-    return { ...c, segment: k.segment, segment_reason: k.reason, payment_state: k.payment_state, billing_active_while_suspended: k.billing_active_while_suspended };
+    return { ...c, internal: false, segment: k.segment, segment_reason: k.reason, payment_state: k.payment_state, billing_active_while_suspended: k.billing_active_while_suspended };
   });
   return { clinics: out, totals, mrr_mxn: Math.round(mrr * 100) / 100, mrr_estimate: true, mrr_unpriced: unpriced };
 }
@@ -240,6 +250,14 @@ async function manejar(req: any) {
         const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
         if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
         const data = await rpc("smyl_platform_set_tenant_active", { p_tenant: body.tenant_id.toLowerCase(), p_activo: body.action === "clinic.reactivate", p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.mark_internal":
+      case "clinic.unmark_internal": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const data = await rpc("smyl_platform_set_tenant_internal", { p_tenant: body.tenant_id.toLowerCase(), p_internal: body.action === "clinic.mark_internal", p_motivo: motivo, p_actor: actor });
         return reply(200, { ok: true, ...(data || {}) });
       }
       case "leads.list": {
