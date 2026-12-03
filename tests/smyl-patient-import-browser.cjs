@@ -14,7 +14,7 @@ try { playwright = require('playwright'); } catch (error) {
 }
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const url = pathToFileURL(path.join(root, 'tests/fixtures/smyl-patient-import-preview.html')).href;
-const hoja = (n) => ({ name: `hoja-${n}.png`, mimeType: 'image/png', buffer: PNG });
+const hoja = (n) => ({ name: `hoja-${n}.png`, mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from(`hoja-${n}`)]) }); // bytes distintos: la pantalla rechaza hojas idénticas
 
 async function nuevaPagina(t, viewport, antes) {
   const browser = await playwright.chromium.launch({ headless: true, channel: 'chrome' });
@@ -36,6 +36,7 @@ test('flujo completo: subir hojas → confirmar → leer → revisar junto al or
   const leer = dialog.getByRole('button', { name: 'Leer con IA' });
   assert.equal(await leer.isDisabled(), true, 'sin hojas ni confirmación no se puede leer');
   await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1), hoja(2)]);
+  await dialog.locator('.pi-file').nth(1).waitFor();
   assert.equal(await dialog.locator('.pi-file').count(), 2);
   assert.equal(await leer.isDisabled(), true, 'falta la confirmación de la clínica');
   await page.screenshot({ path: path.join(out, '1-subir-desktop.png') });
@@ -172,4 +173,57 @@ test('si el registro de una hoja se completó pero se perdió la respuesta, el r
   await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
   await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
   await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+});
+
+test('resumen de lectura al revisar y resumen final de lo que se cargó y lo que faltó', { timeout: 90000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1280, height: 900 }, () => {
+    window.__extract = { ok: true, hojas: 1, duplicados: [], extraccion: { es_expediente: true, legible: true,
+      paciente: { nombre: 'Pedro', apellido: 'Salas Vega', fecha_nacimiento: '', genero: 'masculino', telefono: '3311112222', email: '', domicilio: '', ocupacion: '' },
+      confianza: {}, revision: ['telefono'], contacto_emergencia: { nombre: '', telefono: '', parentesco: '' },
+      antecedentes_medicos: [], antecedentes_dentales: [{ texto: 'Extracción 2018', confianza: 'alta' }], visitas: [], advertencias: [] } };
+  });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  const lectura = await dialog.locator('.pi-summary').first().innerText();
+  assert.match(lectura, /Resumen de lo que leyó la IA: 5 de 12 datos/);
+  assert.match(lectura, /Encontró: [\s\S]*nombre[\s\S]*teléfono[\s\S]*antecedentes dentales/i);
+  assert.match(lectura, /No encontró[\s\S]*fecha de nacimiento[\s\S]*correo[\s\S]*domicilio[\s\S]*contacto de emergencia[\s\S]*antecedentes médicos[\s\S]*visitas pasadas/i);
+  assert.match(lectura, /Revisa con cuidado: teléfono/);
+  assert.match(await dialog.locator('.pi-form').innerText(), /No se encontraron antecedentes médicos/);
+  await page.screenshot({ path: path.join(out, '7-resumen-lectura.png') });
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+  const informe = await dialog.locator('.pi-report').innerText();
+  assert.match(informe, /Se cargó[\s\S]*Datos del paciente: nombre, apellidos, género, teléfono/i);
+  assert.match(informe, /Archivo: 1 de 1 hoja original guardada/);
+  assert.match(informe, /Faltó o quedó pendiente[\s\S]*Sin dato: [\s\S]*fecha de nacimiento[\s\S]*correo[\s\S]*antecedentes médicos/i);
+  assert.match(informe, /Por hacer: que un profesional verifique la nota importada/);
+  await page.screenshot({ path: path.join(out, '8-resumen-final.png') });
+  assert.ok(await dialog.getByRole('button', { name: 'Copiar resumen' }).count());
+});
+
+test('subida: consejos visibles, hoja repetida rechazada, aviso de calidad y error con el código real de la función', { timeout: 90000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1100, height: 800 }, () => {
+    window.__invokeError = { name: 'FunctionsHttpError', context: { status: 503, clone() { return this; }, json: async () => { throw new Error('no json'); }, text: async () => 'BOOT_ERROR' } };
+  });
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  assert.match(await dialog.locator('.pi-tips').innerText(), /Consejos para que se lea bien[\s\S]*2 o 3 primeras hojas/);
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.locator('.pi-aviso').first().waitFor();
+  assert.match(await dialog.locator('.pi-aviso').first().innerText(), /Aviso: resolución baja/);
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.locator('.pi-status[data-tone=error]').waitFor();
+  assert.match(await dialog.locator('.pi-status').innerText(), /ya está entre las hojas/);
+  assert.equal(await dialog.locator('.pi-file').count(), 1);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.locator('.pi-status[data-tone=error]').waitFor();
+  assert.match(await dialog.locator('.pi-status').innerText(), /No se pudo leer el expediente \(código 503: BOOT_ERROR\)/);
+  assert.equal(await dialog.locator('.pi-file').count(), 1, 'las hojas se conservan para reintentar');
+  await page.screenshot({ path: path.join(out, '9-error-codigo.png') });
 });
