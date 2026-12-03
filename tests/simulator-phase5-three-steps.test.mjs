@@ -310,7 +310,7 @@ test('versiones: ?v= nuevo en la página y en sw.js, sufijo -sim-fase5 y copias 
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file}?v=${v} en sw.js`);
   }
   assert.ok(html.indexOf('smyl-share.js') > 0 && html.indexOf('smyl-share.js') < html.indexOf('smyl-studio.js'));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v1(?:-importar-propuestas-v1)?)?';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?';/);
   for (const f of ['smile-modes.js', 'smyl-case-rules.js', 'smyl-result-rules.js', 'smyl-share.js', 'visual-simulation.js', 'smyl-photo-batch.js', 'smyl-studio.js', 'smyl-studio.css', 'case-views.js', 'smyl-case-model.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-share\.js/);
 });

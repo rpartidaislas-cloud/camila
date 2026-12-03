@@ -46,21 +46,58 @@
       return { media_type: file.type, file_base64: pdf };
     }
     try {
-      var url = URL.createObjectURL(file);
-      var img = await new Promise(function (resolve, reject) { var i = new Image(); i.onload = function () { resolve(i); }; i.onerror = function () { reject(new Error('imagen')); }; i.src = url; });
-      var scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight)), canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height); URL.revokeObjectURL(url);
+      var img = await loadBitmap(file), w = img.width, h = img.height;
+      var scale = Math.min(1, MAX_SIDE / Math.max(w, h)), canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext('2d').drawImage(img.source, 0, 0, canvas.width, canvas.height); img.release();
       var blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.82); });
       if (blob) return { media_type: 'image/jpeg', file_base64: await readBase64(blob) };
     } catch (e) { /* si el navegador no puede reducirla, se manda tal cual */ }
     return { media_type: file.type, file_base64: await readBase64(file) };
   }
+  // Carga la imagen respetando la orientación de la cámara (EXIF): una foto de celular girada se endereza antes de enviarse y de analizarse.
+  async function loadBitmap(file) {
+    if (typeof createImageBitmap === 'function') {
+      try { var bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { source: bmp, width: bmp.width, height: bmp.height, release: function () { if (bmp.close) bmp.close(); } }; } catch (e) { /* se prueba con <img> */ }
+    }
+    var url = URL.createObjectURL(file);
+    var img = await new Promise(function (resolve, reject) { var i = new Image(); i.onload = function () { resolve(i); }; i.onerror = function () { reject(new Error('imagen')); }; i.src = url; });
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, release: function () { URL.revokeObjectURL(url); } };
+  }
+  // Avisos de calidad ANTES de gastar IA (no bloquean): resolución baja y posible desenfoque (varianza del Laplaciano en una copia pequeña en gris).
+  async function inspectImage(file) {
+    var out = [];
+    try {
+      var img = await loadBitmap(file), side = Math.max(img.width, img.height);
+      if (Math.min(img.width, img.height) < 700 || side < 1000) out.push('resolución baja: la letra puede no leerse; acércate más o usa mejor cámara');
+      var scale = Math.min(1, 480 / side), cw = Math.max(8, Math.round(img.width * scale)), ch = Math.max(8, Math.round(img.height * scale));
+      var c = document.createElement('canvas'); c.width = cw; c.height = ch; var ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img.source, 0, 0, cw, ch); img.release();
+      var px = ctx.getImageData(0, 0, cw, ch).data, gray = new Float32Array(cw * ch);
+      for (var i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+      var sum = 0, sum2 = 0, count = 0;
+      for (var y = 1; y < ch - 1; y++) for (var x = 1; x < cw - 1; x++) { var k = y * cw + x, lap = 4 * gray[k] - gray[k - 1] - gray[k + 1] - gray[k - cw] - gray[k + cw]; sum += lap; sum2 += lap * lap; count++; }
+      var variance = count ? sum2 / count - Math.pow(sum / count, 2) : 0;
+      if (cw * ch >= 40000 && variance < 18) out.push('podría estar borrosa o sin texto: si no se lee bien, vuelve a tomarla con buena luz y sin mover el celular');
+    } catch (e) { /* si el navegador no puede analizarla, simplemente no se avisa */ }
+    return out;
+  }
+  async function fileHash(file) {
+    try { var d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.prototype.map.call(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, '0'); }).join(''); } catch (e) { return ''; }
+  }
   async function invokeExtract(files) {
     var res = await sb().functions.invoke('patient-import-extract', { body: { files: files, clinic_attestation: true } });
-    var data = res && res.data, err = res && res.error;
-    if (err && err.context && typeof err.context.json === 'function') { try { data = await err.context.json(); } catch (e) { /* sin cuerpo */ } }
-    if (!data || data.error) throw new Error((data && data.error) || 'No se pudo leer el expediente. Captura los datos a mano.');
+    var data = res && res.data, err = res && res.error, bodyText = '';
+    if (err && err.context && typeof err.context.json === 'function') {
+      var copy = null; try { copy = typeof err.context.clone === 'function' ? err.context.clone() : null; } catch (e0) { copy = null; }
+      try { data = await err.context.json(); }
+      catch (e) { try { bodyText = clean(await (copy || err.context).text()).slice(0, 160); } catch (e2) { /* sin cuerpo */ } }
+    }
+    if (!data || data.error) {
+      // Mensaje genérico solo si no hay nada mejor: con el código HTTP real (503, 546, 413…) se puede diagnosticar sin abrir las herramientas del navegador.
+      var code = err && err.context && typeof err.context.status === 'number' ? err.context.status : null;
+      var detail = code ? ' (código ' + code + (bodyText && !/^</.test(bodyText) ? ': ' + bodyText : '') + ')' : (err && err.name === 'FunctionsFetchError' ? ' (no se pudo contactar a la función de lectura: revisa tu conexión o que esté desplegada)' : '');
+      throw new Error((data && data.error) || 'No se pudo leer el expediente' + detail + '. Captura los datos a mano.');
+    }
     return data;
   }
 
@@ -93,16 +130,27 @@
     var shoot = n('input'); shoot.type = 'file'; shoot.accept = 'image/*'; shoot.setAttribute('capture', 'environment'); shoot.hidden = true;
     var actions = n('div', 'pi-actions-row');
     actions.append(button('Elegir archivos', 'btn btn-secondary', function () { pick.click(); }), button('Tomar foto', 'btn btn-secondary', function () { shoot.click(); }));
-    var hint = n('p', 'pi-hint', 'JPG, PNG, WebP o PDF · hasta ' + MAX_FILES + ' hojas · máximo 20 MB por archivo. Endereza la hoja y procura buena luz.');
+    var hint = n('p', 'pi-hint', 'JPG, PNG, WebP o PDF · hasta ' + MAX_FILES + ' hojas · máximo 20 MB por archivo.');
+    var tips = n('details', 'pi-tips'); tips.open = true; tips.append(n('summary', '', 'Consejos para que se lea bien'));
+    var tipList = n('ul'); ['Sube solo las 2 o 3 primeras hojas: ficha de identificación y antecedentes (la primera, siempre la ficha).', 'Una hoja por imagen, derecha y completa, sin dedos ni sombras encima.', 'Buena luz y sin reflejos; sobre un fondo liso y oscuro.', 'Si usas escáner: 200 puntos por pulgada en escala de grises (300 si la letra es muy chica).', 'Un paciente por tanda: no mezcles hojas de dos expedientes.'].forEach(function (t) { tipList.append(n('li', '', t)); });
+    tips.append(tipList);
     var list = n('ul', 'pi-files'); state.list = list;
-    zone.append(actions, hint, list, pick, shoot);
-    function add(fileList) {
-      Array.prototype.forEach.call(fileList || [], function (file) {
-        if (state.files.length >= MAX_FILES) { setStatus('Máximo ' + MAX_FILES + ' hojas por expediente.', 'error'); return; }
-        if (!TYPES[file.type]) { setStatus('«' + file.name + '» no es JPG, PNG, WebP ni PDF.', 'error'); return; }
-        if (!file.size || file.size > MAX_ORIGINAL) { setStatus('«' + file.name + '» pesa más de 20 MB.', 'error'); return; }
-        state.files.push({ file: file, fileId: crypto.randomUUID(), url: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) });
-      });
+    zone.append(actions, hint, tips, list, pick, shoot);
+    async function add(fileList) {
+      var incoming = Array.prototype.slice.call(fileList || []);
+      for (var i = 0; i < incoming.length; i++) {
+        var file = incoming[i], current = state;
+        if (!current) return;
+        if (current.files.length >= MAX_FILES) { setStatus('Máximo ' + MAX_FILES + ' hojas por expediente.', 'error'); break; }
+        if (!TYPES[file.type]) { setStatus('«' + file.name + '» no es JPG, PNG, WebP ni PDF.', 'error'); continue; }
+        if (!file.size || file.size > MAX_ORIGINAL) { setStatus('«' + file.name + '» pesa más de 20 MB.', 'error'); continue; }
+        var hash = await fileHash(file);
+        if (!state || state !== current) return;
+        if (hash && current.files.some(function (f) { return f.hash === hash; })) { setStatus('«' + file.name + '» ya está entre las hojas: no se agregó dos veces.', 'error'); continue; }
+        var item = { file: file, hash: hash, fileId: crypto.randomUUID(), url: file.type === 'application/pdf' ? '' : URL.createObjectURL(file), avisos: [] };
+        current.files.push(item); refreshList();
+        if (file.type !== 'application/pdf') inspectImage(file).then(function (avisos) { if (state === current && avisos.length) { item.avisos = avisos; refreshList(); } });
+      }
       refreshList();
     }
     pick.addEventListener('change', function () { add(pick.files); pick.value = ''; });
@@ -122,9 +170,11 @@
       var li = n('li', 'pi-file'), thumb = item.url ? n('img') : n('span', 'pi-pdf', 'PDF');
       if (item.url) { thumb.src = item.url; thumb.alt = 'Vista previa de la hoja ' + (i + 1); }
       var meta = n('div'); meta.append(n('strong', '', 'Hoja ' + (i + 1)), n('small', '', item.file.name + ' · ' + fmtSize(item.file.size)));
+      (item.avisos || []).forEach(function (a) { var w = n('small', 'pi-aviso', 'Aviso: ' + a); meta.append(w); });
       var del = button('Quitar', 'ic-link pi-remove', function () { if (item.url) URL.revokeObjectURL(item.url); state.files.splice(i, 1); refreshList(); });
       del.setAttribute('aria-label', 'Quitar la hoja ' + (i + 1)); li.append(thumb, meta, del); state.list.append(li);
     });
+    if (state.files.length > 3) { var tip = n('li', 'pi-hint pi-tip-note', 'Para dar de alta bastan las 2 o 3 primeras hojas (ficha de identificación y antecedentes). Las demás se pueden subir después al archivo del paciente.'); state.list.append(tip); }
     if (state.refreshGo) state.refreshGo();
   }
 
@@ -163,6 +213,27 @@
     input.value = selected || ''; wrap.append(cap, input); return wrap;
   }
 
+  // ───────── Resúmenes: qué se leyó y qué faltó ─────────
+  var ETIQUETAS = { nombre: 'nombre', apellido: 'apellidos', fecha_nacimiento: 'fecha de nacimiento', genero: 'género', telefono: 'teléfono', email: 'correo', domicilio: 'domicilio', ocupacion: 'ocupación' };
+  // De lo que leyó la IA: datos de identificación encontrados y faltantes, contacto de emergencia y cuántos antecedentes/visitas hay.
+  function resumenLectura(r) {
+    var p = r.paciente || {}, ce = r.contacto_emergencia || {}, found = [], missing = [];
+    Object.keys(ETIQUETAS).forEach(function (k) { (p[k] ? found : missing).push(ETIQUETAS[k]); });
+    (ce.nombre || ce.telefono ? found : missing).push('contacto de emergencia');
+    var med = (r.antecedentes_medicos || []).length, den = (r.antecedentes_dentales || []).length, vis = (r.visitas || []).length;
+    (med ? found : missing).push('antecedentes médicos'); (den ? found : missing).push('antecedentes dentales'); (vis ? found : missing).push('visitas pasadas');
+    var review = (r.revision || []).map(function (k) { return ETIQUETAS[k] || k; });
+    return { found: found, missing: missing, review: review, total: found.length + missing.length, counts: { med: med, den: den, vis: vis } };
+  }
+  function summaryBlock(title, rows) {
+    var box = n('section', 'pi-summary'); box.setAttribute('aria-label', title); box.append(n('strong', '', title));
+    rows.forEach(function (row) {
+      if (!row.items || !row.items.length) return;
+      var line = n('p', 'pi-summary-row' + (row.tone ? ' is-' + row.tone : '')); line.append(n('b', '', row.label + ': '), document.createTextNode(row.items.join(', ') + '.')); box.append(line);
+    });
+    return box;
+  }
+
   // ───────── Revisión ─────────
   var CAMPOS = [['nombre', 'Nombre(s) *', 'text', 150], ['apellido', 'Apellidos', 'text', 150], ['fecha_nacimiento', 'Fecha de nacimiento', 'date', 10], ['genero', 'Género', 'select', 0],
     ['telefono', 'Teléfono', 'tel', 40], ['email', 'Correo', 'email', 254], ['domicilio', 'Domicilio', 'text', 300], ['ocupacion', 'Ocupación', 'text', 120]];
@@ -192,6 +263,12 @@
     var form = n('form', 'pi-form'); form.noValidate = true; form.addEventListener('submit', function (e) { e.preventDefault(); save(); }); state.form = form;
     if (r.advertencias && r.advertencias.length) { var warn = n('div', 'pi-warn'); warn.append(n('strong', '', 'La IA avisa:')); var ul = n('ul'); r.advertencias.forEach(function (w) { ul.append(n('li', '', w)); }); warn.append(ul); form.append(warn); }
     if (!r.legible) form.append(n('p', 'pi-warn', 'Las hojas se leen con dificultad: revisa cada dato con cuidado.'));
+    var res = resumenLectura(r);
+    form.append(summaryBlock('Resumen de lo que leyó la IA: ' + res.found.length + ' de ' + res.total + ' datos', [
+      { label: 'Encontró', items: res.found, tone: 'ok' },
+      { label: 'No encontró (queda vacío; puedes escribirlo)', items: res.missing, tone: 'warn' },
+      { label: 'Revisa con cuidado', items: res.review, tone: 'warn' }]));
+    if (!res.counts.med) form.append(n('p', 'pi-hint', 'No se encontraron antecedentes médicos. Si la hoja dice «niega» o «sin antecedentes», no hace falta capturar nada; si no, revísala por si la IA no alcanzó a leerlos.'));
     state.dupHost = n('div', 'pi-dups'); form.append(state.dupHost); showDuplicates(state.result.duplicados || []);
     var ident = n('fieldset', 'pi-group'); ident.append(n('legend', '', 'Identificación'));
     var grid = n('div', 'pi-grid');
@@ -360,15 +437,45 @@
     }
     return failed;
   }
+  // Resumen de lo que SÍ se cargó (según lo que la persona dejó en el formulario) y de lo que faltó o quedó pendiente.
+  function resumenFinal(f, failed) {
+    var r = state.result && state.result.extraccion ? state.result.extraccion : {}, ok = state.files.length - failed.length;
+    var datos = [], sinDato = [];
+    [['nombre', f.nombre], ['apellidos', f.apellido], ['fecha de nacimiento', f.fecha_nacimiento], ['género', f.genero], ['teléfono', f.telefono], ['correo', f.email], ['domicilio', f.domicilio && !state.domicilioFallo ? f.domicilio : ''], ['ocupación', f.ocupacion]].forEach(function (x) { (x[1] ? datos : sinDato).push(x[0]); });
+    var contacto = f.ce_nombre || f.ce_telefono; (contacto ? datos : sinDato).push('contacto de emergencia');
+    var sucursal = f.branch_id ? 'sucursal' : null; if (sucursal) datos.push(sucursal);
+    var nota = [], sinMarcar = [], pendiente = [];
+    if (f.medicos.length) nota.push(f.medicos.length + (f.medicos.length === 1 ? ' antecedente médico' : ' antecedentes médicos'));
+    if (f.dentales.length) nota.push(f.dentales.length + (f.dentales.length === 1 ? ' antecedente dental' : ' antecedentes dentales'));
+    if (f.visitas.length) nota.push(f.visitas.length + (f.visitas.length === 1 ? ' visita pasada' : ' visitas pasadas'));
+    if (!f.medicos.length) sinDato.push('antecedentes médicos');
+    var leidos = { med: (r.antecedentes_medicos || []).length, den: (r.antecedentes_dentales || []).length, vis: (r.visitas || []).length };
+    var dejados = (leidos.med - f.medicos.length) + (leidos.den - f.dentales.length) + (leidos.vis - f.visitas.length);
+    if (dejados > 0) sinMarcar.push(dejados + (dejados === 1 ? ' elemento que la IA leyó, sin marcar (poca confianza o descartado)' : ' elementos que la IA leyó, sin marcar (poca confianza o descartados)'));
+    if (failed.length) pendiente.push(failed.length + (failed.length === 1 ? ' hoja sin guardar en el archivo del paciente' : ' hojas sin guardar en el archivo del paciente'));
+    if (state.domicilioFallo) pendiente.push('guardar el domicilio desde el expediente');
+    if (state.dupUnchecked) pendiente.push('revisar en el directorio si el paciente ya existía (no se pudo comprobar por teléfono o correo)');
+    pendiente.push('que un profesional verifique la nota importada y las alertas');
+    var alertas = f.alertas.slice();
+    var archivo = [ok + ' de ' + state.files.length + (state.files.length === 1 ? ' hoja original guardada' : ' hojas originales guardadas')];
+    var lineas = ['Importación de expediente físico — ' + (f.nombre + (f.apellido ? ' ' + f.apellido : '')), 'SE CARGÓ', '- Datos: ' + (datos.join(', ') || 'ninguno'), alertas.length ? '- Alertas médicas: ' + alertas.join('; ') : '', nota.length ? '- En la nota: ' + nota.join(', ') : '', '- Archivo: ' + archivo[0], 'FALTÓ O QUEDÓ PENDIENTE', sinDato.length ? '- Sin dato: ' + sinDato.join(', ') : '', sinMarcar.length ? '- Sin marcar: ' + sinMarcar.join('; ') : '', '- Pendiente: ' + pendiente.join('; ')].filter(Boolean);
+    return { cargado: { datos: datos, alertas: alertas, nota: nota, archivo: archivo }, falta: { sinDato: sinDato, sinMarcar: sinMarcar, pendiente: pendiente }, texto: lineas.join('\n') };
+  }
   function renderDone(f, failed, prop) {
     shell(failed.length ? 'Paciente creado, faltan hojas por guardar' : 'Paciente creado', f.nombre + (f.apellido ? ' ' + f.apellido : ''));
     var box = n('section', 'pi-done'), mark = n('span', 'pi-done-mark', failed.length ? '!' : '✓'); box.append(mark);
-    box.append(n('p', '', failed.length ? failed.length + ' de ' + state.files.length + ' hojas no se pudieron guardar en el archivo del paciente. Puedes reintentarlo o subirlas después desde su expediente.' : 'Se creó el expediente y se guardaron ' + state.files.length + (state.files.length === 1 ? ' hoja' : ' hojas') + ' originales. Un profesional debe revisar los antecedentes importados.'));
+    var sum = resumenFinal(f, failed);
+    box.append(n('p', '', failed.length ? failed.length + ' de ' + state.files.length + ' hojas no se pudieron guardar en el archivo del paciente. Puedes reintentarlo o subirlas después desde su expediente.' : 'Se creó el expediente y ' + (state.files.length === 1 ? 'se guardó 1 hoja original' : 'se guardaron ' + state.files.length + ' hojas originales') + '. Un profesional debe revisar los antecedentes importados.'));
     prop = prop || { sent: 0, failed: [], skipped: [] };
     if (prop.sent) box.append(n('p', '', prop.sent + (prop.sent === 1 ? ' propuesta enviada' : ' propuestas enviadas') + ' a revisión. Un profesional con permiso de aprobación las revisa en el expediente del paciente, en Historia clínica → «Cambios propuestos a los antecedentes»: acepta o rechaza cada una, y ninguna entra al historial sin esa decisión.'));
     if (prop.failed.length) { box.append(n('p', 'pi-hint', prop.failed.length + (prop.failed.length === 1 ? ' propuesta no se pudo enviar' : ' propuestas no se pudieron enviar') + '; esos datos quedaron en la nota del paciente para que un profesional los pase a la historia.')); var pl = n('ul', 'pi-hint'); prop.failed.forEach(function (x) { pl.append(n('li', '', x.label + ' — ' + x.message)); }); box.append(pl); }
     if (prop.skipped.length) { box.append(n('p', 'pi-hint', prop.skipped.length + (prop.skipped.length === 1 ? ' dato no se puede proponer' : ' datos no se pueden proponer') + ' a la historia (embarazo, o más de 120 caracteres en un registro) y quedaron solo en la nota del paciente.')); var sl = n('ul', 'pi-hint'); prop.skipped.forEach(function (x) { sl.append(n('li', '', x)); }); box.append(sl); }
     if (failed.length) { var ul = n('ul', 'pi-hint'); failed.forEach(function (x) { ul.append(n('li', '', 'Hoja ' + (x.index + 1) + ': ' + x.message)); }); box.append(ul); }
+    var report = n('div', 'pi-report'); report.append(
+      summaryBlock('Se cargó', [{ label: 'Datos del paciente', items: sum.cargado.datos, tone: 'ok' }, { label: 'Alertas médicas', items: sum.cargado.alertas, tone: 'ok' }, { label: 'En la nota de revisión clínica', items: sum.cargado.nota, tone: 'ok' }, { label: 'Archivo', items: sum.cargado.archivo, tone: 'ok' }]),
+      summaryBlock('Faltó o quedó pendiente', [{ label: 'Sin dato', items: sum.falta.sinDato, tone: 'warn' }, { label: 'Sin marcar (no se guardó)', items: sum.falta.sinMarcar, tone: 'warn' }, { label: 'Por hacer', items: sum.falta.pendiente, tone: 'warn' }]));
+    var copyBtn = button('Copiar resumen', 'ic-link', function () { var text = sum.texto; try { navigator.clipboard.writeText(text).then(function () { copyBtn.textContent = 'Copiado'; }, function () { copyBtn.textContent = 'No se pudo copiar'; }); } catch (e) { copyBtn.textContent = 'No se pudo copiar'; } });
+    report.append(copyBtn); box.append(report);
     if (state.dupUnchecked) box.append(n('p', 'pi-hint', 'No se pudo comprobar si el paciente ya existía por teléfono o correo. Revisa el directorio por si hay un duplicado.'));
     if (state.domicilioFallo) box.append(n('p', 'pi-hint', 'El domicilio no se pudo guardar; agrégalo desde el expediente.'));
     var foot = n('footer', 'pi-foot'), id = state.patientId;

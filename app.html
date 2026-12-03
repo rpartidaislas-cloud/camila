@@ -1037,7 +1037,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-media-replies.css?v=1">
 <script defer src="smyl-media-replies.js?v=1"></script>
 <script defer src="smyl-training-autofill.js?v=1"></script>
-<script defer src="smyl-connections.js?v=34&media=1"></script>
+<script defer src="smyl-connections.js?v=35&media=1"></script>
 <link rel="stylesheet" href="smyl-lana-handoff.css?v=2">
 <script defer src="smyl-lana-handoff.js?v=8"></script>
 <link rel="stylesheet" href="smyl-lana-attention.css?v=1">
@@ -1057,10 +1057,10 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-consultorio.js?v=17"></script>
 <link rel="stylesheet" href="smyl-clinic-setup.css?v=6">
 <script defer src="smyl-clinic-setup.js?v=10"></script>
-<link rel="stylesheet" href="smyl-settings-hub.css?v=7">
+<link rel="stylesheet" href="smyl-settings-hub.css?v=8">
 <link rel="stylesheet" href="smyl-muse.css?v=1">
 <script defer src="smyl-muse.js?v=1"></script>
-<script defer src="smyl-settings-hub.js?v=24"></script>
+<script defer src="smyl-settings-hub.js?v=25"></script>
 <link rel="stylesheet" href="smyl-task-center.css?v=1">
 <script defer src="smyl-task-center.js?v=10"></script>
 <link rel="stylesheet" href="smyl-resilience.css?v=1">
@@ -1077,8 +1077,8 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-chat-media-viewer.js?v=1"></script>
 <script defer src="smyl-privacy-inbox.js?v=2"></script>
 <script defer src="smyl-inbox.js?v=104&media=1"></script>
-<link rel="stylesheet" href="smyl-navigation.css?v=15">
-<script defer src="smyl-navigation.js?v=37"></script>
+<link rel="stylesheet" href="smyl-navigation.css?v=16">
+<script defer src="smyl-navigation.js?v=38"></script>
 <script defer src="smyl-account-identity.js?v=1"></script>
 <link rel="stylesheet" href="smyl-access-nav.css?v=1">
 <script defer src="smyl-access-nav.js?v=1"></script>
@@ -1094,8 +1094,8 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-plan-templates.js?v=4"></script>
 <script defer src="smyl-plan-catalog.js?v=2"></script>
 <script defer src="smyl-clinic.js?v=38"></script>
-<link rel="stylesheet" href="smyl-patient-import.css?v=1">
-<script defer src="smyl-patient-import.js?v=2"></script>
+<link rel="stylesheet" href="smyl-patient-import.css?v=2">
+<script defer src="smyl-patient-import.js?v=3"></script>
 <link rel="stylesheet" href="smyl-patient-360.css?v=30">
 <link rel="stylesheet" href="smyl-patient-privacy-panel.css?v=4">
 <link rel="stylesheet" href="smyl-mila-interview.css?v=5">
@@ -3106,8 +3106,11 @@ async function continuarConUsuario(authUser) {
     history.replaceState(null, '', location.pathname); // que un refresh no la vuelva a mostrar
   } else if (qp.get('ir')) {
     // Accesos directos del ícono de la PWA (manifest-app.json → shortcuts)
-    ir(qp.get('ir'));
-    history.replaceState(null, '', location.pathname);
+    var rutaDirecta = qp.get('ir');
+    ir(rutaDirecta);
+    // El Centro de canales conserva su sección en la URL: así funcionan recarga,
+    // enlaces directos y atrás/adelante. Los demás atajos siguen siendo de un solo uso.
+    if (rutaDirecta !== 'conexiones') history.replaceState(null, '', location.pathname);
   } else {
     var rutaGuardada = null;
     try { rutaGuardada = sessionStorage.getItem('smyl_route'); } catch (_) {}
