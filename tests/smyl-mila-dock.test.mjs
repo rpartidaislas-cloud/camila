@@ -84,7 +84,7 @@ test('MILA es solo para el celular y se maneja por voz, sin chat', () => {
 test('el orbe está conectado, precargado en el service worker y solo navega', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const s = read(f);
-    for (const a of ['smyl-mila-core.js?v=7', 'smyl-mila-dock.js?v=8', 'smyl-mila-dock.css?v=5']) assert.ok(s.includes(a), f + ' ' + a);
+    for (const a of ['smyl-mila-core.js?v=7', 'smyl-mila-dock.js?v=9', 'smyl-mila-dock.css?v=5']) assert.ok(s.includes(a), f + ' ' + a);
   }
   for (const f of ['smyl-mila-core.js', 'smyl-mila-dock.js', 'smyl-mila-dock.css']) assert.equal(read('mobile/www/' + f), read(f));
   const dock = read('smyl-mila-dock.js');

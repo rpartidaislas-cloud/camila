@@ -1,4 +1,4 @@
-// Marca «interna / de prueba» de clínicas (migración 20261222100000): el guardián la protege del navegador,
+// Marca «interna / de prueba» de clínicas (migración 20261228100000): el guardián la protege del navegador,
 // el relleno solo marca correos .invalid, set_tenant_internal audita y la bitácora sigue siendo de solo agregado.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 let pglite;
 try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [path.resolve(process.env.SMYL_PGLITE_DIR)] : []), path.resolve('.')] }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
-const migration = read('supabase/migrations/20261222100000_smyl_tenant_internal_flag.sql');
+const migration = read('supabase/migrations/20261228100000_smyl_tenant_internal_flag.sql');
 
 test('contrato de código: aditiva, sin borrar datos, solo rol de servicio', () => {
   const code = migration.replace(/--.*$/gm, '');
@@ -64,7 +64,7 @@ test('PostgreSQL: marca interna protegida, relleno acotado, set_internal audita'
   await exec('create policy t_own_ins on camila_tenants for insert to authenticated with check (id = auth.uid())');
   await exec('create policy t_own_sel on camila_tenants for select to authenticated using (id = auth.uid())');
   const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20261222100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20261228100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const as = async (role) => { await exec('reset role'); await exec('set role ' + role); };
   const one = async (sql, args = []) => Object.values((await q(sql, args)).rows[0] ?? {})[0] ?? null;

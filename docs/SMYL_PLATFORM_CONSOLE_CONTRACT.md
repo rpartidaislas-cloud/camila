@@ -56,7 +56,7 @@ Respuesta: `{ "ok": true, "changed": true, "activo": false }`. Si la clínica ya
 ```json
 { "action": "clinic.mark_internal", "tenant_id": "uuid", "motivo": "Cuenta de prueba automatizada" }
 ```
-Respuesta: `{ "ok": true, "changed": true, "internal": true }` (`unmark_internal` → `internal: false`). Si ya estaba en ese estado: `changed: false` y sin bitácora. `motivo` de 3 a 500 caracteres; mismas validaciones y errores que suspender (clínica inexistente → 404 `not_found`). La marca solo la cambia la consola: una clínica no puede cambiarla (el guardián de la tabla la protege del navegador). Marcar no suspende ni afecta el acceso de la clínica. La migración 20261222100000 marcó automáticamente solo los correos que terminan en `.invalid` (cuentas de prueba automatizadas); el resto lo decide el dueño.
+Respuesta: `{ "ok": true, "changed": true, "internal": true }` (`unmark_internal` → `internal: false`). Si ya estaba en ese estado: `changed: false` y sin bitácora. `motivo` de 3 a 500 caracteres; mismas validaciones y errores que suspender (clínica inexistente → 404 `not_found`). La marca solo la cambia la consola: una clínica no puede cambiarla (el guardián de la tabla la protege del navegador). Marcar no suspende ni afecta el acceso de la clínica. La migración 20261228100000 marcó automáticamente solo los correos que terminan en `.invalid` (cuentas de prueba automatizadas); el resto lo decide el dueño.
 
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.
