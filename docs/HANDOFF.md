@@ -6,6 +6,14 @@
 - **Archivos:** `supabase/migrations/20261228100000_smyl_tenant_internal_flag.sql`, `scripts/migration-sentinels.mjs`, `supabase/functions/_shared/smyl-platform-core.mjs`, `docs/bundles/smyl-platform.single-file.ts`, `tests/smyl-platform-core.test.mjs`, `tests/smyl-tenant-internal-pglite.test.mjs`, contrato.
 - **Orden de despliegue (a mano):** (1) aplicar la migración `20261228100000` en el SQL Editor de SMYL; (2) `supabase functions deploy smyl-platform --project-ref rpxshsiwoxdbuevjjpfw`. Solo cambia `smyl-platform` (la protección es de base de datos). Función nueva con migración sin aplicar: `clinics.list` fallaría en la RPC antigua solo si faltara la columna; por eso va primero la migración. Nota: la migración se aplicó a mano en producción el 2026-12-03 con la versión 20261219100000 en el nombre del archivo; se renombró a 20261228100000 por choque de versión con otra rama (el contenido no cambió, no hay que reaplicarla).
 - **Límites:** la consola de LANA debe leer `internal`/`segment:'internal'` y ofrecer el interruptor para mostrarlas; esa parte no está aquí. El relleno `.invalid` no se probó contra los datos reales.
+## 2026-12-03 — Claude — Seguridad: `esc()` de «vincular chat con paciente» ahora escapa comillas (S4-01)
+
+- **Qué:** `smyl-lana-handoff.js` escapaba `& < >` pero no `"` ni `'`, y se usa dentro de atributos entre comillas (`value="…" data-name="…"`): un nombre de paciente o de perfil de WhatsApp con comillas podía inyectar atributos como `onmouseover`. Ahora escapa también `"` y `'`.
+- **Versiones:** `smyl-lana-handoff.js?v=9` (app.html, sw.js, copia en mobile/www); `CACHE_VERSION` termina en `-seguridad-o0b-v1`; regex de 7 pruebas actualizadas. Prueba nueva en `tests/seguridad-oleada0.test.mjs`.
+- **Revisado a mano:** `smyl-compliance.js` y `smyl-procedure-safety.js` ya escapan `"`; no se tocaron. No se auditaron los demás `esc()` locales (~35).
+- **No probado:** el flujo en navegador con un nombre malicioso real.
+
+
 ## 2026-12-03 — Claude — Voz de MILA con ElevenLabs, etapa 1 (función mila-tts + orbe flotante)
 
 - **Pedido:** que MILA hable con una voz de ElevenLabs en TODOS los casos (A = orbe flotante, B = conversaciones en tiempo real). Esta es la **etapa 1 (A)**; B queda diseñada (ver «Falta»).
