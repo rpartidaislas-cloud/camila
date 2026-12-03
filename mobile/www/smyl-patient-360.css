@@ -1294,3 +1294,57 @@
 .p360-ex-notice{margin:12px 0 0;padding:10px 14px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:8px;background:#f8fafc;color:var(--smyl-ui-ink-secondary,#526174);font-size:13px;line-height:1.5}
 .p360-ex-notice[hidden]{display:none}
 @media(max-width:720px){.p360-ex-grid{grid-template-columns:1fr;padding:14px}.p360-ex-studies{margin:0 14px 14px}.p360-ex .p360-hc-band-h{flex-wrap:wrap}}
+
+/* Exploración bucal → Registros complementarios (placa, oclusión y ATM, tejidos blandos): lista compacta, mismo peso que «Estudios de apoyo». */
+.p360-ex-records{margin:0 22px 18px;border-top:1px solid var(--smyl-ui-border,#d9e2ec);padding-top:12px}
+.p360-ex-records-h{margin:0 0 6px;color:var(--smyl-ui-ink-secondary,#526174);font-size:13px;font-weight:600}
+.p360-ex-rec-list{display:grid}
+.p360-ex-rec{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(0,2.2fr) minmax(86px,.7fr) 130px;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid #edf1f6;font-size:13px}
+.p360-ex-rec:last-child{border-bottom:0}
+.p360-ex-rec-n{font-weight:600;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-rec-v{overflow-wrap:anywhere;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-rec-d{color:var(--smyl-ui-ink-secondary,#526174)}
+.p360-ex-rec .p360-ex-btn{justify-self:end;min-height:34px;padding:4px 12px;font-size:13px}
+.p360-ex-rec-note{margin:4px 0;font-size:13px;color:var(--smyl-ui-ink-secondary,#526174)}
+.p360-ex-dialog{width:min(860px,calc(100vw - 20px));padding:0;overflow:auto}
+.p360-ex-dialog form{display:grid;gap:12px;padding:20px}
+.p360-ex-dialog [hidden]{display:none!important}
+.p360-ex-dialog-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.p360-ex-dialog-h h2{margin:0;font-size:18px}
+.p360-ex-x{min-width:40px;min-height:40px;border:1px solid var(--smyl-ui-border-strong,#bac7d5);border-radius:8px;background:#fff;font-size:20px;line-height:1;cursor:pointer}
+.p360-ex-field{display:grid;gap:4px;font-size:13px;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-field span{font-weight:600}
+.p360-ex-field input,.p360-ex-field select,.p360-ex-field textarea{box-sizing:border-box;width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--smyl-ui-border-strong,#bac7d5);border-radius:8px;background:#fff;font:inherit;font-size:14px}
+.p360-ex-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.p360-ex-sec{grid-column:1/-1;margin:6px 0 0;font-size:14px;font-weight:700;color:var(--smyl-ui-ink,#0b1b2e)}
+.p360-ex-wide{grid-column:1/-1}
+.p360-ex-checks{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:8px 12px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:8px;font-size:13px}
+.p360-ex-checks legend{padding:0 4px;font-weight:600}
+.p360-ex-checks label{display:flex;align-items:center;gap:8px;min-height:32px}
+.p360-ex-banner,.p360-ex-help{margin:0;padding:8px 12px;border-radius:8px;background:#f1f5fa;color:#33465c;font-size:13px;line-height:1.5}
+.p360-ex-quad{margin:0;padding:8px 10px 12px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:10px;min-width:0}
+.p360-ex-quad legend{padding:0 6px;font-size:13px;font-weight:700}
+.p360-ex-teeth{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.p360-ex-tooth{display:grid;justify-items:center;gap:4px;padding:6px 4px;border:1px solid #e1e8f0;border-radius:8px;background:#fff}
+.p360-ex-tooth[data-absent="1"]{background:#f1f3f6;opacity:.75}
+.p360-ex-tn{font-size:13px}
+.p360-ex-faces{display:grid;grid-template-columns:repeat(2,34px);gap:4px}
+.p360-ex-face{min-width:34px;min-height:34px;border:1px solid var(--smyl-ui-border-strong,#bac7d5);border-radius:6px;background:#fff;color:#33465c;font:700 13px/1 inherit;cursor:pointer}
+.p360-ex-face[aria-pressed="true"]{background:#142bc3;border-color:#142bc3;color:#fff}
+.p360-ex-face:disabled{cursor:default;opacity:.5}
+.p360-ex-abs{display:flex;align-items:center;gap:4px;font-size:12px;color:#33465c;min-height:24px}
+.p360-ex-preview{position:sticky;top:0;z-index:2;margin:0;padding:10px 12px;border:1px solid #cfe3d7;border-radius:8px;background:#eef6f1;color:#1f4a35;font-size:13px;line-height:1.5;box-shadow:0 4px 10px rgba(14,24,45,.08)}
+.p360-ex-feedback{margin:0;min-height:1em;font-size:13px}
+.p360-ex-feedback[data-state="error"]{color:#9b1c1c;font-weight:600}
+.p360-ex-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.p360-ex-save{min-height:40px;padding:6px 18px;border:1px solid #142bc3;border-radius:8px;background:#142bc3;color:#fff;font:600 14px/1.3 inherit;cursor:pointer}
+.p360-ex-save:disabled{opacity:.6;cursor:default}
+.p360-ex-hist{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.p360-ex-hist-i{display:grid;gap:4px;justify-items:start;padding:10px 12px;border:1px solid var(--smyl-ui-border,#d9e2ec);border-radius:8px;font-size:13px}
+.p360-ex-hist-i[data-corrected="1"]{background:#f6f7f9;color:#526174}
+.p360-ex-hist-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.p360-ex-hist-v,.p360-ex-hist-n{margin:0;line-height:1.5}
+.p360-ex-hist-n{color:var(--smyl-ui-ink-secondary,#526174)}
+.p360-ex-tag{padding:2px 8px;border-radius:999px;background:#fdebd0;color:#7a4b00;font-size:12px;font-weight:700}
+.p360-ex-tag-ok{background:#e1f1e8;color:#1f5a3a}
+@media(max-width:720px){.p360-ex-records{margin:0 14px 14px}.p360-ex-rec{grid-template-columns:1fr auto;grid-template-areas:"n b" "v v" "d d"}.p360-ex-rec-n{grid-area:n}.p360-ex-rec-v{grid-area:v}.p360-ex-rec-d{grid-area:d}.p360-ex-rec .p360-ex-btn,.p360-ex-rec-x{grid-area:b}.p360-ex-rec-d:empty{display:none}.p360-ex-fields{grid-template-columns:1fr}.p360-ex-dialog form{padding:14px}.p360-ex-actions>*{flex:1}}

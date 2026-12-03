@@ -47,6 +47,7 @@ copyFile(path.join(ROOT, 'firma-consentimiento.html'), path.join(WWW, 'firma-con
 copyFile(path.join(ROOT, 'smyl-consent-signature.js'), path.join(WWW, 'smyl-consent-signature.js'));
 copyFile(path.join(ROOT, 'smyl-consent-signature.css'), path.join(WWW, 'smyl-consent-signature.css'));
 copyFile(path.join(ROOT, 'smyl-clinical-background.js'), path.join(WWW, 'smyl-clinical-background.js'));
+copyFile(path.join(ROOT, 'smyl-oral-exam-records.js'), path.join(WWW, 'smyl-oral-exam-records.js'));
 copyFile(path.join(ROOT, 'smyl-oral-exploration.js'), path.join(WWW, 'smyl-oral-exploration.js'));
 copyFile(path.join(ROOT, 'smyl-navigation.css'), path.join(WWW, 'smyl-navigation.css'));
 copyFile(path.join(ROOT, 'smyl-settings-hub.js'), path.join(WWW, 'smyl-settings-hub.js'));
