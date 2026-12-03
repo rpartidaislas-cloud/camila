@@ -7,6 +7,16 @@
   var TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/webp': 1, 'application/pdf': 1 };
   var CATS = { alergia: 'Alergia', enfermedad: 'Enfermedad', medicamento: 'Medicamento', cirugia: 'Cirugía', embarazo: 'Embarazo', otro: 'Otro' };
   var ALERTAS = { alergia: 1, enfermedad: 1, medicamento: 1 };
+  // Qué categoría del importador puede proponerse a la historia clínica (smyl_propose_history_change): solo lo que el servidor acepta.
+  // alergia/enfermedad/medicamento → registro (el dato principal admite 120 caracteres); cirugía/otro → línea de texto fechada en «Otros» de antecedentes.
+  // Embarazo no se propone (es un estado con fecha que un papel viejo no puede afirmar): queda solo en la nota.
+  var PROPUESTAS = {
+    alergia: { target: 'history', op: 'add_record', field: 'allergy_records', main: 'substance', max: 120, label: 'Alergia' },
+    enfermedad: { target: 'history', op: 'add_record', field: 'condition_records', main: 'name', max: 120, label: 'Enfermedad' },
+    medicamento: { target: 'history', op: 'add_record', field: 'medication_records', main: 'name', max: 120, label: 'Medicamento' },
+    cirugia: { target: 'background', op: 'append_text', field: 'other', prefix: 'Cirugía previa (expediente físico): ', max: 900, label: 'Cirugía' },
+    otro: { target: 'background', op: 'append_text', field: 'other', prefix: 'Otro antecedente (expediente físico): ', max: 900, label: 'Otro' }
+  };
   var BUCKET = 'smyl-clinical-files';
   var state = null;
 
@@ -274,7 +284,7 @@
     var ce = r.contacto_emergencia || {}, emerg = n('fieldset', 'pi-group'); emerg.append(n('legend', '', 'Contacto de emergencia')); var g2 = n('div', 'pi-grid');
     g2.append(field('ce_nombre', 'Nombre', 'text', 150, ce.nombre), field('ce_telefono', 'Teléfono', 'tel', 40, ce.telefono), field('ce_parentesco', 'Parentesco', 'text', 60, ce.parentesco)); emerg.append(g2); form.append(emerg);
     form.append(listGroup('antecedentes_medicos', 'Antecedentes médicos', r.antecedentes_medicos, true), listGroup('antecedentes_dentales', 'Antecedentes dentales', r.antecedentes_dentales, false), listGroup('visitas', 'Visitas y tratamientos pasados', r.visitas, false));
-    form.append(n('p', 'pi-hint', 'Lo que la IA leyó con poca confianza viene sin marcar: márcalo solo si lo verificaste en la hoja. Los antecedentes y visitas se guardan como una nota «pendiente de revisión clínica» en el expediente, y las alergias, enfermedades y medicamentos marcados quedan como alertas. Un profesional debe verificarlos.'));
+    form.append(n('p', 'pi-hint', 'Lo que la IA leyó con poca confianza viene sin marcar: márcalo solo si lo verificaste en la hoja. Los antecedentes y visitas se guardan como una nota «pendiente de revisión clínica» en el expediente, las alergias, enfermedades y medicamentos marcados quedan como alertas, y lo marcado (también cirugías y otros) se envía como propuesta a la historia clínica: un profesional con permiso de aprobación la acepta o la rechaza una por una; nada entra al historial solo.'));
     layout.append(sheets, form);
     var foot = n('footer', 'pi-foot'); state.saveBtn = button('Crear paciente y guardar expediente', 'btn btn-primary', save);
     foot.append(button('Volver', 'btn btn-secondary', function () { state.result = null; renderUpload(); refreshList(); }), state.saveBtn);
@@ -327,6 +337,41 @@
     f.alertas = f.medicos.filter(function (m) { return ALERTAS[m.cat]; }).map(function (m) { return (CATS[m.cat] + ': ' + m.text).slice(0, 80); }).slice(0, 20);
     return f;
   }
+  // UUID determinista (paciente + posición + tipo + texto): reintentar no duplica propuestas. No es criptográfico; solo identifica el intento.
+  function stableUuid(text) {
+    var h = [0x9e3779b9, 0x243f6a88, 0xb7e15162, 0x85a308d3], i, c;
+    for (i = 0; i < text.length; i++) { c = text.charCodeAt(i); h[0] = Math.imul(h[0] ^ c, 597399067); h[1] = Math.imul(h[1] ^ c, 2869860233); h[2] = Math.imul(h[2] ^ c, 951274213); h[3] = Math.imul(h[3] ^ c, 2716044179); }
+    h[0] = Math.imul(h[2] ^ (h[0] >>> 18), 597399067); h[1] = Math.imul(h[3] ^ (h[1] >>> 22), 2869860233); h[2] = Math.imul(h[0] ^ (h[2] >>> 17), 951274213); h[3] = Math.imul(h[1] ^ (h[3] >>> 19), 2716044179);
+    var hex = h.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-5' + hex.slice(13, 16) + '-' + ((parseInt(hex.charAt(16), 16) & 3) | 8).toString(16) + hex.slice(17, 20) + '-' + hex.slice(20, 32);
+  }
+  function buildProposals(f) {
+    var items = [], skipped = [], vistos = {};
+    f.medicos.forEach(function (m, i) {
+      var spec = PROPUESTAS[m.cat];
+      var dup = m.cat + '|' + String(m.text).toLowerCase().replace(/\s+/g, ' ').trim();
+      if (vistos[dup]) return; vistos[dup] = true; // el mismo dato marcado dos veces se propone una sola vez
+      if (items.length >= 20) { skipped.push(CATS[m.cat] + ': ' + m.text); return; } // el panel de revisión muestra 20 a la vez
+      if (!spec || (spec.main && m.text.length > spec.max)) { skipped.push(CATS[m.cat] + ': ' + m.text); return; }
+      var payload = spec.main ? (function (o) { o[spec.main] = m.text; return o; })({}) : { text: (spec.prefix + m.text).slice(0, 1000) };
+      if (!spec.main && payload.text.length < 3) { skipped.push(CATS[m.cat] + ': ' + m.text); return; }
+      items.push({ key: stableUuid([state.patientId, i, m.cat, m.text].join('|')), spec: spec, payload: payload, label: spec.label + ': ' + m.text });
+    });
+    return { items: items, skipped: skipped };
+  }
+  // Un fallo aquí NUNCA tira el alta: lo no enviado queda en la nota. Las propuestas son origen «ai» y no cambian la historia hasta que un profesional las confirme.
+  async function proposeHistory(f) {
+    var plan = buildProposals(f), res = state.prop || { sent: 0, failed: [], skipped: plan.skipped, done: {} };
+    res.skipped = plan.skipped; res.failed = [];
+    for (var i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i]; if (res.done[it.key]) continue;
+      try {
+        await rpc('smyl_propose_history_change', { p_patient_id: state.patientId, p_source_note_id: null, p_target: it.spec.target, p_op: it.spec.op, p_field: it.spec.field, p_payload: it.payload, p_origin: 'ai', p_idempotency_key: it.key, p_encounter_id: null });
+        res.done[it.key] = true;
+      } catch (error) { res.failed.push({ label: it.label, message: errorText(error) }); }
+    }
+    res.sent = Object.keys(res.done).length; state.prop = res; return res;
+  }
   function problem(f) {
     if (f.nombre.length < 1) return 'Escribe el nombre del paciente.';
     var digits = f.telefono.replace(/\D/g, ''); if (f.telefono && (digits.length < 8 || digits.length > 15)) return 'El teléfono debe tener entre 8 y 15 dígitos.';
@@ -352,7 +397,8 @@
       setStatus('Creando al paciente…', 'info');
       await createPatient(f);
       var failed = await storeSheets();
-      state.saved = true; state.saving = false; renderDone(f, failed);
+      var prop; try { setStatus('Enviando antecedentes a revisión…', 'info'); prop = await proposeHistory(f); } catch (e) { prop = { sent: 0, failed: [{ label: 'Antecedentes', message: errorText(e) }], skipped: [], done: {} }; }
+      state.saved = true; state.saving = false; renderDone(f, failed, prop);
     } catch (error) { state.saving = false; if (state.saveBtn) state.saveBtn.disabled = false; setStatus(errorText(error), 'error'); }
   }
   async function createPatient(f) {
@@ -418,11 +464,15 @@
     var lineas = ['Importación de expediente físico — ' + (f.nombre + (f.apellido ? ' ' + f.apellido : '')), 'SE CARGÓ', '- Datos: ' + (datos.join(', ') || 'ninguno'), alertas.length ? '- Alertas médicas: ' + alertas.join('; ') : '', nota.length ? '- En la nota: ' + nota.join(', ') : '', '- Archivo: ' + archivo[0], 'FALTÓ O QUEDÓ PENDIENTE', sinDato.length ? '- Sin dato: ' + sinDato.join(', ') : '', sinMarcar.length ? '- Sin marcar: ' + sinMarcar.join('; ') : '', '- Pendiente: ' + pendiente.join('; ')].filter(Boolean);
     return { cargado: { datos: datos, alertas: alertas, nota: nota, archivo: archivo }, falta: { sinDato: sinDato, sinMarcar: sinMarcar, pendiente: pendiente }, texto: lineas.join('\n') };
   }
-  function renderDone(f, failed) {
+  function renderDone(f, failed, prop) {
     shell(failed.length ? 'Paciente creado, faltan hojas por guardar' : 'Paciente creado', f.nombre + (f.apellido ? ' ' + f.apellido : ''));
     var box = n('section', 'pi-done'), mark = n('span', 'pi-done-mark', failed.length ? '!' : '✓'); box.append(mark);
     var sum = resumenFinal(f, failed);
     box.append(n('p', '', failed.length ? failed.length + ' de ' + state.files.length + ' hojas no se pudieron guardar en el archivo del paciente. Puedes reintentarlo o subirlas después desde su expediente.' : 'Se creó el expediente y ' + (state.files.length === 1 ? 'se guardó 1 hoja original' : 'se guardaron ' + state.files.length + ' hojas originales') + '. Un profesional debe revisar los antecedentes importados.'));
+    prop = prop || { sent: 0, failed: [], skipped: [] };
+    if (prop.sent) box.append(n('p', '', prop.sent + (prop.sent === 1 ? ' propuesta enviada' : ' propuestas enviadas') + ' a revisión. Un profesional con permiso de aprobación las revisa en el expediente del paciente, en Historia clínica → «Cambios propuestos a los antecedentes»: acepta o rechaza cada una, y ninguna entra al historial sin esa decisión.'));
+    if (prop.failed.length) { box.append(n('p', 'pi-hint', prop.failed.length + (prop.failed.length === 1 ? ' propuesta no se pudo enviar' : ' propuestas no se pudieron enviar') + '; revisa esos datos en la nota del paciente (o en las hojas originales) para que un profesional los pase a la historia.')); var pl = n('ul', 'pi-hint'); prop.failed.forEach(function (x) { pl.append(n('li', '', x.label + ' — ' + x.message)); }); box.append(pl); }
+    if (prop.skipped.length) { box.append(n('p', 'pi-hint', prop.skipped.length + (prop.skipped.length === 1 ? ' dato no se puede proponer' : ' datos no se pueden proponer') + ' a la historia (embarazo, más de 120 caracteres en un registro, o más de 20 propuestas): revísalos en la nota del paciente o en las hojas originales.')); var sl = n('ul', 'pi-hint'); prop.skipped.forEach(function (x) { sl.append(n('li', '', x)); }); box.append(sl); }
     if (failed.length) { var ul = n('ul', 'pi-hint'); failed.forEach(function (x) { ul.append(n('li', '', 'Hoja ' + (x.index + 1) + ': ' + x.message)); }); box.append(ul); }
     var report = n('div', 'pi-report'); report.append(
       summaryBlock('Se cargó', [{ label: 'Datos del paciente', items: sum.cargado.datos, tone: 'ok' }, { label: 'Alertas médicas', items: sum.cargado.alertas, tone: 'ok' }, { label: 'En la nota de revisión clínica', items: sum.cargado.nota, tone: 'ok' }, { label: 'Archivo', items: sum.cargado.archivo, tone: 'ok' }]),
@@ -432,7 +482,8 @@
     if (state.dupUnchecked) box.append(n('p', 'pi-hint', 'No se pudo comprobar si el paciente ya existía por teléfono o correo. Revisa el directorio por si hay un duplicado.'));
     if (state.domicilioFallo) box.append(n('p', 'pi-hint', 'El domicilio no se pudo guardar; agrégalo desde el expediente.'));
     var foot = n('footer', 'pi-foot'), id = state.patientId;
-    if (failed.length) { var retry = button('Reintentar hojas', 'btn btn-secondary', async function () { retry.disabled = true; state.saving = true; try { var again = await storeSheets(); state.saving = false; renderDone(f, again); } catch (e) { state.saving = false; retry.disabled = false; setStatus(errorText(e), 'error'); } }); foot.append(retry); }
+    if (failed.length) { var retry = button('Reintentar hojas', 'btn btn-secondary', async function () { retry.disabled = true; state.saving = true; try { var again = await storeSheets(); state.saving = false; renderDone(f, again, state.prop); } catch (e) { state.saving = false; retry.disabled = false; setStatus(errorText(e), 'error'); } }); foot.append(retry); }
+    if (prop.failed.length) { var again2 = button('Reintentar propuestas', 'btn btn-secondary', async function () { again2.disabled = true; state.saving = true; var p2; try { p2 = await proposeHistory(f); } catch (e) { p2 = prop; } state.saving = false; renderDone(f, failed, p2); }); foot.append(again2); }
     foot.append(button('Importar otro', 'btn btn-secondary', function () { close(true); open(); }), button('Abrir expediente', 'btn btn-primary', function () { close(true); if (typeof window.verPaciente === 'function') window.verPaciente(id); }));
     state.body.append(box, foot);
     if (typeof window.cargarPacientes === 'function') { try { window.cargarPacientes(); } catch (e) { /* refresco opcional */ } }

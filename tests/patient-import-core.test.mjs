@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IMPORT_SCHEMA, IMPORT_SYSTEM, IMPORT_MAX_FILES, IMPORT_MAX_FILE_BASE64, normalizarImportacion, validarArchivos, candidatosDuplicado, fechaValida, generoValido,
-  telefonoLimpio, emailValido, topesDeEntorno, evaluarTope, creditosPorLectura, costoEstimadoUsd,
+  telefonoLimpio, emailValido, topesDeEntorno, evaluarTopeImportacion, creditosPorLectura, costoEstimadoUsd,
 } from "../supabase/functions/_shared/patient-import-core.mjs";
 
 const HOY = new Date("2026-12-10T12:00:00Z");
@@ -108,7 +108,7 @@ test("duplicados: mismo nombre, fecha, teléfono o correo; ignora acentos y may�
 
 test("topes, créditos y costo estimado", () => {
   assert.deepEqual(topesDeEntorno({}), { diario: 60, mensual: 600 }); assert.deepEqual(topesDeEntorno({ PATIENT_IMPORT_DAILY_LIMIT: "5", PATIENT_IMPORT_MONTHLY_LIMIT: "x" }), { diario: 5, mensual: 600 });
-  assert.equal(evaluarTope(60, 0, { diario: 60, mensual: 600 }).permitido, false); assert.equal(evaluarTope(0, 600, { diario: 60, mensual: 600 }).permitido, false); assert.equal(evaluarTope(1, 1, { diario: 60, mensual: 600 }).permitido, true);
+  assert.equal(evaluarTopeImportacion(60, 0, { diario: 60, mensual: 600 }).permitido, false); assert.equal(evaluarTopeImportacion(0, 600, { diario: 60, mensual: 600 }).permitido, false); assert.equal(evaluarTopeImportacion(1, 1, { diario: 60, mensual: 600 }).permitido, true);
   assert.equal(creditosPorLectura(1), 1); assert.equal(creditosPorLectura(4), 1); assert.equal(creditosPorLectura(5), 2); assert.equal(creditosPorLectura(8), 2); assert.equal(creditosPorLectura(0), 1);
   assert.equal(costoEstimadoUsd("modelo-desconocido", { input_tokens: 10 }), null); assert.ok(costoEstimadoUsd("claude-haiku-5-5", { input_tokens: 1_000_000, output_tokens: 0 }) > 0);
 });

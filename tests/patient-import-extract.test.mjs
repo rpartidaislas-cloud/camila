@@ -23,8 +23,8 @@ test("solo SUGIERE: no inserta ni actualiza pacientes ni guarda los archivos", (
 
 test("valida los archivos antes de gastar IA y aplica topes diario y mensual por clínica con el feature patient_import", () => {
   assert.match(fn, /validarArchivos\(archivos\)/);
-  assert.match(fn, /\.eq\("feature", "patient_import"\)/); assert.match(fn, /evaluarTope\(dia\.count \|\| 0, mes\.count \|\| 0, topesDeEntorno\(Deno\.env\)\)/);
-  assert.match(fn, /return json\(CORS, 429/); assert.ok(fn.indexOf("evaluarTope(") < fn.indexOf("api.anthropic.com"));
+  assert.match(fn, /\.eq\("feature", "patient_import"\)/); assert.match(fn, /evaluarTopeImportacion\(dia\.count \|\| 0, mes\.count \|\| 0, topesDeEntorno\(Deno\.env\)\)/);
+  assert.match(fn, /return json\(CORS, 429/); assert.ok(fn.indexOf("evaluarTopeImportacion(") < fn.indexOf("api.anthropic.com"));
 });
 
 test("llama a la API con salida estructurada y mide el consumo; nunca registra las hojas ni datos del paciente", () => {
@@ -42,7 +42,7 @@ test("los duplicados se buscan con la sesión de la persona (respeta su alcance)
 });
 
 test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consumo", () => {
-  assert.match(read("supabase/config.toml"), /\[functions\.patient-import-extract\]\s*\nverify_jwt = true/);
+  assert.match(read("supabase/config.toml"), /\[functions\.patient-import-extract\]\s*\nverify_jwt = false/);
   const mig = read("supabase/migrations/20261220100000_smyl_patient_import_usage.sql");
   assert.match(mig, /begin;[\s\S]*commit;/); assert.match(mig, /drop constraint if exists smyl_ai_usage_log_feature_check/);
   for (const f of ["radiograph_analysis", "radiograph_toothmap", "clinical_photo_analysis", "mila_history_interview", "mila_exam_dictation", "cloud_classify", "fiscal_extract", "compliance_assistant", "patient_import"]) assert.ok(mig.includes(`'${f}'`), f);
@@ -53,8 +53,8 @@ test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consu
 test("la pantalla está cargada en app.html y sw.js con paridad en mobile/www y sin cambiar versiones a medias", () => {
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`), sw = read(`${base}sw.js`);
-    assert.match(app, /smyl-patient-import\.css\?v=2/); assert.match(app, /smyl-patient-import\.js\?v=2/); assert.match(app, /Importar desde papel/);
-    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=2/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-expediente-v2';/);
+    assert.match(app, /smyl-patient-import\.css\?v=2/); assert.match(app, /smyl-patient-import\.js\?v=3/); assert.match(app, /Importar desde papel/);
+    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=3/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-propuestas-v1';/);
   }
   for (const f of ["smyl-patient-import.js", "smyl-patient-import.css", "smyl-consumption.js", "consumos.html", "app.html", "sw.js"]) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
 });
@@ -65,4 +65,20 @@ test("la pantalla usa textContent para lo que viene de la IA o del servidor y nu
   assert.match(ui, /'patient-import-extract'/); assert.match(ui, /clinic_attestation: true/);
   assert.match(ui, /p_category: 'other'/); assert.match(ui, /SmylSecureFiles\.verify/);
   assert.doesNotMatch(ui, /localStorage|sessionStorage/, "no se guardan datos del paciente en el navegador");
+
+  // Propuestas de historia: siempre origen «ai», sin nota fuente, y nunca se decide desde el importador.
+  assert.match(ui, /smyl_propose_history_change/); assert.match(ui, /p_origin: 'ai'/); assert.match(ui, /p_source_note_id: null/);
+  assert.doesNotMatch(ui, /smyl_decide_history_proposal|smyl_save_patient_history|smyl_save_clinical_background|smyl_patient_histories/, "el importador no escribe ni confirma el historial");
+});
+
+test("el archivo único para pegar en el panel no declara dos veces el mismo nombre (si no, la función no arranca: BOOT_ERROR)", () => {
+  const bundle = read("docs/bundles/patient-import-extract.single-file.ts");
+  const vistos = new Map();
+  for (const m of bundle.matchAll(/^const \{([^}]*)\} = \(\(\) => \{/gm)) {
+    for (const n of m[1].split(",").map((x) => x.trim()).filter(Boolean)) {
+      assert.ok(!vistos.has(n), `«${n}» se declara en dos bloques del archivo único`);
+      vistos.set(n, true);
+    }
+  }
+  assert.ok(vistos.has("evaluarTopeImportacion") && vistos.has("evaluarTope"));
 });

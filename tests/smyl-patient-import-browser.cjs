@@ -79,6 +79,13 @@ test('flujo completo: subir hojas → confirmar → leer → revisar junto al or
   const registros = await llamadas(page, 'smyl_register_patient_file'); assert.equal(registros.length, 2);
   for (const r of registros) { assert.equal(r.args.p_category, 'other'); assert.equal(r.args.p_patient_id, insert.id); assert.match(r.args.p_display_name, /^Expediente físico · hoja [12]/); }
   const dom = (await llamadas(page, 'smyl_set_patient_identification'))[0]; assert.equal(dom.args.p_domicilio, 'Av. Siempre Viva 123, Zapopan'); assert.equal(dom.args.p_curp, null);
+  const props = await llamadas(page, 'smyl_propose_history_change');
+  assert.equal(props.length, 2, 'una propuesta por elemento marcado (Penicilina y Diabetes); la cirugía descartada no se propone');
+  for (const x of props) { assert.equal(x.args.p_origin, 'ai'); assert.equal(x.args.p_source_note_id, null); assert.equal(x.args.p_patient_id, insert.id); assert.equal(x.args.p_encounter_id, null); assert.match(x.args.p_idempotency_key, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); }
+  assert.deepEqual(props.map((x) => [x.args.p_target, x.args.p_op, x.args.p_field, x.args.p_payload]), [['history', 'add_record', 'allergy_records', { substance: 'Penicilina' }], ['history', 'add_record', 'condition_records', { name: 'Diabetes tipo 2' }]]);
+  assert.equal(await page.evaluate(() => Object.values(window.__props).filter((p) => p.status !== 'proposed').length), 0, 'nada se confirma solo: todo queda en «proposed»');
+  const hecho = await dialog.innerText();
+  assert.match(hecho, /2 propuestas enviadas a revisión/); assert.match(hecho, /Historia clínica → «Cambios propuestos a los antecedentes»/); assert.match(hecho, /ninguna entra al historial sin esa decisión/);
   await page.screenshot({ path: path.join(out, '3-listo-desktop.png') });
   await dialog.getByRole('button', { name: 'Abrir expediente' }).click();
   assert.equal(await page.evaluate(() => window.__opened), insert.id);
@@ -226,4 +233,60 @@ test('subida: consejos visibles, hoja repetida rechazada, aviso de calidad y err
   assert.match(await dialog.locator('.pi-status').innerText(), /No se pudo leer el expediente \(código 503: BOOT_ERROR\)/);
   assert.equal(await dialog.locator('.pi-file').count(), 1, 'las hojas se conservan para reintentar');
   await page.screenshot({ path: path.join(out, '9-error-codigo.png') });
+});
+
+async function revisarYGuardar(page, { conAntes } = {}) {
+  await page.getByRole('button', { name: 'Importar desde papel' }).click();
+  const dialog = page.locator('.pi-dialog');
+  await dialog.locator('input[type=file]:not([capture])').setInputFiles([hoja(1)]);
+  await dialog.getByRole('checkbox', { name: /Confirmo que la clínica puede digitalizar/ }).check();
+  await dialog.getByRole('button', { name: 'Leer con IA' }).click();
+  await dialog.getByRole('heading', { name: 'Revisa los datos' }).waitFor();
+  return dialog;
+}
+
+test('propuestas de historia: cirugía/otro van como texto, embarazo y textos largos se quedan en la nota, y lo no marcado no se propone', { timeout: 90000 }, async (t) => {
+  const { page } = await nuevaPagina(t, { width: 1100, height: 800 });
+  const largo = 'Alergia a un medicamento con un nombre larguísimo '.repeat(4);
+  await page.evaluate((largo) => { const e = window.__extract.extraccion; e.antecedentes_medicos = [
+    { categoria: 'alergia', texto: 'Penicilina', confianza: 'alta' }, { categoria: 'medicamento', texto: 'Metformina 850 mg', confianza: 'alta' }, { categoria: 'cirugia', texto: 'Apendicectomía 2012', confianza: 'alta' },
+    { categoria: 'embarazo', texto: 'Embarazo de 20 semanas', confianza: 'alta' }, { categoria: 'otro', texto: 'Fuma 5 cigarros al día', confianza: 'alta' }, { categoria: 'alergia', texto: largo, confianza: 'alta' }, { categoria: 'enfermedad', texto: 'Hipertensión', confianza: 'baja' }]; }, largo);
+  const dialog = await revisarYGuardar(page);
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+  const props = await llamadas(page, 'smyl_propose_history_change');
+  assert.deepEqual(props.map((x) => [x.args.p_field, x.args.p_payload]), [
+    ['allergy_records', { substance: 'Penicilina' }], ['medication_records', { name: 'Metformina 850 mg' }],
+    ['other', { text: 'Cirugía previa (expediente físico): Apendicectomía 2012' }], ['other', { text: 'Otro antecedente (expediente físico): Fuma 5 cigarros al día' }]]);
+  assert.ok(props.every((x) => x.args.p_origin === 'ai'));
+  const texto = await dialog.innerText();
+  assert.match(texto, /4 propuestas enviadas a revisión/);
+  assert.match(texto, /2 datos no se pueden proponer[\s\S]*Embarazo: Embarazo de 20 semanas/);
+  assert.doesNotMatch(texto, /Hipertensión/, 'lo no marcado ni se propone ni se menciona');
+  const insert = (await llamadas(page, 'insert:camila_pacientes'))[0].row;
+  assert.match(insert.notas, /Embarazo de 20 semanas/, 'lo que no se propone queda en la nota');
+});
+
+test('si una propuesta falla el alta sigue; se dice cuántas fallaron; reintentar no duplica (misma clave) y completa lo que faltó', { timeout: 90000 }, async (t) => {
+  const { page, errors } = await nuevaPagina(t, { width: 1100, height: 800 }, () => { window.__failMed = true; });
+  await page.evaluate(() => { window.__proposeFail = (args) => (window.__failMed && args.p_field === 'condition_records' ? 'No tienes permiso para proponer cambios a los antecedentes de este paciente.' : null); });
+  const dialog = await revisarYGuardar(page);
+  await dialog.getByRole('checkbox', { name: 'Incluir: Diabetes tipo 2' }).check();
+  await dialog.getByRole('button', { name: 'Crear paciente y guardar expediente' }).click();
+  await dialog.getByRole('heading', { name: 'Paciente creado', exact: true }).waitFor();
+  const t1 = await dialog.innerText();
+  assert.match(t1, /2 propuestas enviadas a revisión/); assert.match(t1, /1 propuesta no se pudo enviar[\s\S]*revisa esos datos en la nota/); assert.match(t1, /Enfermedad: Diabetes tipo 2 — No tienes permiso/);
+  assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 1, 'el alta no se cae');
+  assert.equal(await page.evaluate(() => window.__opened), null);
+  await page.evaluate(() => { window.__failMed = false; });
+  await dialog.getByRole('button', { name: 'Reintentar propuestas' }).click();
+  await dialog.getByText(/3 propuestas enviadas a revisión/).waitFor();
+  const props = await llamadas(page, 'smyl_propose_history_change');
+  assert.equal(props.length, 4, 'las ya enviadas no se vuelven a mandar; solo la que falló');
+  assert.equal(await page.evaluate(() => Object.keys(window.__props).length), 3, 'tres claves distintas: sin duplicados');
+  const fallida = props.filter((x) => x.args.p_field === 'condition_records').map((x) => x.args.p_idempotency_key);
+  assert.equal(fallida.length, 2); assert.equal(fallida[0], fallida[1], 'el reintento usa la MISMA clave');
+  assert.equal((await llamadas(page, 'insert:camila_pacientes')).length, 1);
+  assert.equal(await dialog.getByRole('button', { name: 'Reintentar propuestas' }).count(), 0);
+  assert.deepEqual(errors, []);
 });
