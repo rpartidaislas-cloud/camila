@@ -21,13 +21,13 @@
     ev.active.forEach(function (e) { teeth[e.tooth] = true; });
     Object.keys((doc && doc.teeth) || {}).forEach(function (k) { var t = doc.teeth[k]; if (t && String(t.observation || t.action || '').trim()) notes++; });
     var recorded = ev.all.length > 0 || notes > 0, count = Object.keys(teeth).length;
-    var key = !recorded ? 'Aún no se ha explorado' : count ? count + (count === 1 ? ' pieza con hallazgos' : ' piezas con hallazgos') : notes ? notes + (notes === 1 ? ' pieza con notas' : ' piezas con notas') : 'Sin hallazgos vigentes';
+    var key = !recorded ? 'Sin anotaciones registradas' : count ? count + (count === 1 ? ' pieza con hallazgos' : ' piezas con hallazgos') : notes ? notes + (notes === 1 ? ' pieza con notas' : ' piezas con notas') : 'Sin hallazgos vigentes';
     var meta = !recorded ? '' : ev.active.length ? ev.active.length + (ev.active.length === 1 ? ' hallazgo vigente' : ' hallazgos vigentes') : '';
     return { recorded: recorded, status: recorded ? 'registrado' : 'sin iniciar', statusLabel: recorded ? 'Registrado' : 'Sin iniciar', key: key, meta: meta, teethWithFindings: count };
   }
   /* Los sitios «sondeados» son los que tienen profundidad registrada; el sangrado se cuenta solo entre ellos. Nunca se divide entre 192. */
   function periodontogram(exam) {
-    if (!exam || (exam.status !== 'draft' && exam.status !== 'closed')) return { present: false, status: 'sin iniciar', statusLabel: 'Sin iniciar', closed: false, key: 'Aún no se ha explorado', meta: '', probed: 0, deep: 0, bleeding: 0 };
+    if (!exam || (exam.status !== 'draft' && exam.status !== 'closed')) return { present: false, status: 'sin iniciar', statusLabel: 'Sin iniciar', closed: false, key: 'Sin anotaciones registradas', meta: '', probed: 0, deep: 0, bleeding: 0 };
     var probed = 0, deep = 0, bleeding = 0;
     Object.keys(exam.teeth || {}).forEach(function (tooth) {
       var sites = exam.teeth[tooth] || {};
@@ -136,7 +136,7 @@
     }
     function same(e) { var d = e.detail || {}; return d.tenant === o.tenant && d.patient === o.patient; }
     function onLoaded(e) { if (!band.isConnected) return stop(); if (same(e)) refresh(); }
-    function onCtx(e) { if (!band.isConnected) return stop(); if (same(e) && (e.detail || {}).reason === 'saved') refresh(); }
+    function onCtx(e) { if (!band.isConnected) return stop(); if (same(e) && (e.detail || {}).reason !== 'draft') refresh(); }
     function stop() { removeEventListener('smyl:dental-record-loaded', onLoaded); removeEventListener('smyl:dental-context-updated', onCtx); }
     addEventListener('smyl:dental-record-loaded', onLoaded);
     addEventListener('smyl:dental-context-updated', onCtx);

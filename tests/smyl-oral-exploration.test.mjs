@@ -40,7 +40,7 @@ test('sin datos: sin iniciar, ambas tarjetas con la misma frase y botón «Compl
   assert.match(text(band.querySelector('h3')), /^Exploración bucal · sin iniciar$/);
   const cards = band.querySelectorAll('.p360-ex-card');
   assert.equal(cards.length, 2);
-  cards.forEach((c) => assert.equal(c.querySelector('.p360-ex-key').textContent, 'Aún no se ha explorado'));
+  cards.forEach((c) => assert.equal(c.querySelector('.p360-ex-key').textContent, 'Sin anotaciones registradas'));
   assert.equal(text(band.querySelector('[data-ex-main]')), 'Completar exploración');
   band.querySelector('[data-ex-main]').click();
   assert.deepEqual(calls, ['odontogram']); // falta todo: se empieza por el odontograma
@@ -55,7 +55,7 @@ test('solo odontograma: incompleta (falta el periodontograma) y «Completar» ll
   assert.equal(odo.querySelector('.p360-ex-badge').textContent, 'Registrado');
   assert.equal(odo.querySelector('.p360-ex-key').textContent, '2 piezas con hallazgos');
   assert.equal(perio.querySelector('.p360-ex-badge').textContent, 'Sin iniciar');
-  assert.equal(perio.querySelector('.p360-ex-key').textContent, 'Aún no se ha explorado');
+  assert.equal(perio.querySelector('.p360-ex-key').textContent, 'Sin anotaciones registradas');
   band.querySelector('[data-ex-main]').click();
   assert.deepEqual(calls, ['periodontal']);
 });
@@ -103,6 +103,23 @@ test('sin acceso: dice «Sin acceso», sin tarjetas, cifras ni botones (nunca va
   const err = await build({ data: { state: 'error' } });
   assert.match(err.band.textContent, /No se pudo cargar/);
   assert.equal(err.band.querySelectorAll('.p360-ex-card').length, 0);
+});
+
+test('eventos: de «Cargando» pasa a «Sin acceso» al llegar la carga; ignora otro paciente y los borradores', { skip: skipDom }, async () => {
+  const b = await build({ data: { state: 'loading' } });
+  const ev = (name, detail) => b.w.dispatchEvent(new b.w.CustomEvent(name, { detail }));
+  b.w.SmylDentalProgress.exploration = () => ({ state: 'restricted' });
+  ev('smyl:dental-record-loaded', { tenant: T, patient: uid(77) });
+  assert.match(b.band.textContent, /Cargando/, 'evento de otro paciente: no repinta');
+  ev('smyl:dental-record-loaded', { tenant: uid(78), patient: P });
+  assert.match(b.band.textContent, /Cargando/, 'evento de otro tenant: no repinta');
+  ev('smyl:dental-record-loaded', { tenant: T, patient: P });
+  assert.match(text(b.band.querySelector('h3')), /Sin acceso/);
+  b.w.SmylDentalProgress.exploration = () => ready(docWith({ events: [finding(1, '16')] }));
+  ev('smyl:dental-context-updated', { tenant: T, patient: P, reason: 'draft' });
+  assert.match(text(b.band.querySelector('h3')), /Sin acceso/, 'un borrador no repinta');
+  ev('smyl:dental-context-updated', { tenant: T, patient: P });
+  assert.equal(b.band.querySelector('.p360-ex-key').textContent, '1 pieza con hallazgos', 'cambios sin motivo (archivados) sí repintan');
 });
 
 test('las dos tarjetas tienen la misma estructura en cualquier estado', { skip: skipDom }, async () => {
