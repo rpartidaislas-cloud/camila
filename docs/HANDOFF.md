@@ -1,3 +1,11 @@
+## 2026-12-03 — Claude — Seguridad: `esc()` de «vincular chat con paciente» ahora escapa comillas (S4-01)
+
+- **Qué:** `smyl-lana-handoff.js` escapaba `& < >` pero no `"` ni `'`, y se usa dentro de atributos entre comillas (`value="…" data-name="…"`): un nombre de paciente o de perfil de WhatsApp con comillas podía inyectar atributos como `onmouseover`. Ahora escapa también `"` y `'`.
+- **Versiones:** `smyl-lana-handoff.js?v=9` (app.html, sw.js, copia en mobile/www); `CACHE_VERSION` termina en `-seguridad-o0b-v1`; regex de 7 pruebas actualizadas. Prueba nueva en `tests/seguridad-oleada0.test.mjs`.
+- **Revisado a mano:** `smyl-compliance.js` y `smyl-procedure-safety.js` ya escapan `"`; no se tocaron. No se auditaron los demás `esc()` locales (~35).
+- **No probado:** el flujo en navegador con un nombre malicioso real.
+
+
 ## 2026-12-03 — Claude — Voz de MILA con ElevenLabs, etapa 1 (función mila-tts + orbe flotante)
 
 - **Pedido:** que MILA hable con una voz de ElevenLabs en TODOS los casos (A = orbe flotante, B = conversaciones en tiempo real). Esta es la **etapa 1 (A)**; B queda diseñada (ver «Falta»).

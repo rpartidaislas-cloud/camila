@@ -93,3 +93,16 @@ test('los renderizadores de revisión clínica no inyectan HTML del diagnóstico
     if (fs.existsSync(new URL('../mobile/www/' + f, import.meta.url))) assert.equal(read('mobile/www/' + f), s, 'copia móvil ' + f);
   }
 });
+
+test('esc() de smyl-lana-handoff escapa comillas y no deja salir de un atributo', async () => {
+  const src = read('smyl-lana-handoff.js');
+  const m = src.match(/function esc\(value\)\{[^\n]*\}/);
+  assert.ok(m, 'esc presente');
+  const esc = vm.runInNewContext('(' + m[0].replace('function esc', 'function') + ')');
+  const out = esc('Juan" onmouseover="alert(1)" x=\'');
+  assert.doesNotMatch(out, /["']/);
+  assert.equal(esc('<b>&'), '&lt;b&gt;&amp;');
+  assert.equal(esc(null), '');
+  assert.match(read('app.html'), /smyl-lana-handoff\.js\?v=9/);
+  assert.equal(read('mobile/www/smyl-lana-handoff.js'), src);
+});

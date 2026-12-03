@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  function esc(value){var d=document.createElement('div');d.textContent=String(value||'');return d.innerHTML;}
+  function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   async function token(){var r=await sb.auth.getSession();var t=r&&r.data&&r.data.session&&r.data.session.access_token;if(!t)throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');return t;}
   async function request(action,conversationId,patientId){
     var headers={Authorization:'Bearer '+await token(),apikey:SUPA_KEY,'Content-Type':'application/json'};
