@@ -17,7 +17,7 @@ create table if not exists public.smyl_oral_exam_records (
   notes text not null default '' check (char_length(notes) <= 500),
   supersedes uuid,
   correction_reason text not null default '',
-  recorded_by uuid default auth.uid(),
+  recorded_by uuid not null default auth.uid(),
   created_at timestamptz not null default now(),
   foreign key (tenant_id, patient_id) references public.camila_pacientes (tenant_id, id),
   unique (tenant_id, patient_id, kind, id),
@@ -95,7 +95,7 @@ begin
     raise exception using errcode = '22023', message = 'Tipo de registro no válido.';
   end if;
   if p_exam_date is null or p_exam_date < date '1900-01-01' or p_exam_date > current_date + 1 then
-    raise exception using errcode = '22023', message = 'La fecha del examen no es válida (no puede ser futura).';
+    raise exception using errcode = '22023', message = 'La fecha del examen no es válida (no puede ser posterior a mañana).';
   end if;
   if char_length(v_notes) > 500 then
     raise exception using errcode = '22023', message = 'Las notas admiten hasta 500 caracteres.';
