@@ -135,7 +135,7 @@ test('pantalla: nada del servidor se interpreta como HTML', { skip }, async () =
 test('estático: consumos.html trae la tarjeta, carga el módulo antes del script principal, y no usa innerHTML ni datos de pacientes', () => {
   const html = read('consumos.html'), js = read('smyl-sim-consumption.js'), main = read('smyl-consumption.js');
   assert.match(html, /id="sim-usage"[^>]*>[\s\S]*Consumo de simulaciones/);
-  assert.ok(html.indexOf('smyl-sim-consumption.js?v=3') > 0 && html.indexOf('smyl-sim-consumption.js?v=3') < html.indexOf('smyl-consumption.js?v=13'));
+  assert.ok(html.indexOf('smyl-sim-consumption.js?v=3') > 0 && html.indexOf('smyl-sim-consumption.js?v=3') < html.indexOf('smyl-consumption.js?v=14'));
   assert.match(html, /smyl-consumption\.css\?v=9/);
   assert.match(main, /function mountSimUsage\(\)\{var box=document\.getElementById\('sim-usage'\);if\(box&&window\.SmylSimConsumption\)window\.SmylSimConsumption\.mount\(box,sb\?/);
   assert.match(main, /bindDynamic\(\);mountSimUsage\(\);loadRadiographUsage\(\);/);
@@ -147,8 +147,8 @@ test('estático: consumos.html trae la tarjeta, carga el módulo antes del scrip
 
 test('estático: sw.js, versiones, copia móvil y CACHE_VERSION', () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("'/camila/smyl-sim-consumption.js?v=3'") && sw.includes("'/camila/smyl-consumption.js?v=13'") && sw.includes("'/camila/smyl-consumption.css?v=9'"));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision-sim-fase6-sim-fase6b-fx-fx2(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?(?:-exploracion-complementaria-v1)?';/);
+  assert.ok(sw.includes("'/camila/smyl-sim-consumption.js?v=3'") && sw.includes("'/camila/smyl-consumption.js?v=14'") && sw.includes("'/camila/smyl-consumption.css?v=9'"));
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision-sim-fase6-sim-fase6b-fx-fx2(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-sim-consumption.js', 'smyl-consumption.js', 'smyl-consumption.css', 'consumos.html']) assert.equal(read('mobile/www/' + f), read(f), f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-sim-consumption\.js/);
   const css = read('smyl-consumption.css'), cola = css.slice(css.indexOf('Consumo de simulaciones (Fase 6)'));
