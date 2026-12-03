@@ -92,7 +92,7 @@ export function topesDeEntorno(env) {
   const num = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : d; };
   return { diario: num(env?.PATIENT_IMPORT_DAILY_LIMIT, IMPORT_TOPES_PREDETERMINADOS.diario), mensual: num(env?.PATIENT_IMPORT_MONTHLY_LIMIT, IMPORT_TOPES_PREDETERMINADOS.mensual) };
 }
-export function evaluarTope(usoDiario, usoMensual, topes) {
+export function evaluarTopeImportacion(usoDiario, usoMensual, topes) {
   if (usoDiario >= topes.diario) return { permitido: false, mensaje: "Se alcanzó el límite diario de lectura de expedientes con IA. Vuelve a intentarlo mañana o captura los datos a mano." };
   if (usoMensual >= topes.mensual) return { permitido: false, mensaje: "Se alcanzó el límite mensual de lectura de expedientes con IA. Captura los datos a mano o contacta a soporte." };
   return { permitido: true, mensaje: "" };

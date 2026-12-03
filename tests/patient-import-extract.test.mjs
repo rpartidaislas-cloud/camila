@@ -23,8 +23,8 @@ test("solo SUGIERE: no inserta ni actualiza pacientes ni guarda los archivos", (
 
 test("valida los archivos antes de gastar IA y aplica topes diario y mensual por clínica con el feature patient_import", () => {
   assert.match(fn, /validarArchivos\(archivos\)/);
-  assert.match(fn, /\.eq\("feature", "patient_import"\)/); assert.match(fn, /evaluarTope\(dia\.count \|\| 0, mes\.count \|\| 0, topesDeEntorno\(Deno\.env\)\)/);
-  assert.match(fn, /return json\(CORS, 429/); assert.ok(fn.indexOf("evaluarTope(") < fn.indexOf("api.anthropic.com"));
+  assert.match(fn, /\.eq\("feature", "patient_import"\)/); assert.match(fn, /evaluarTopeImportacion\(dia\.count \|\| 0, mes\.count \|\| 0, topesDeEntorno\(Deno\.env\)\)/);
+  assert.match(fn, /return json\(CORS, 429/); assert.ok(fn.indexOf("evaluarTopeImportacion(") < fn.indexOf("api.anthropic.com"));
 });
 
 test("llama a la API con salida estructurada y mide el consumo; nunca registra las hojas ni datos del paciente", () => {
@@ -65,4 +65,16 @@ test("la pantalla usa textContent para lo que viene de la IA o del servidor y nu
   assert.match(ui, /'patient-import-extract'/); assert.match(ui, /clinic_attestation: true/);
   assert.match(ui, /p_category: 'other'/); assert.match(ui, /SmylSecureFiles\.verify/);
   assert.doesNotMatch(ui, /localStorage|sessionStorage/, "no se guardan datos del paciente en el navegador");
+});
+
+test("el archivo único para pegar en el panel no declara dos veces el mismo nombre (si no, la función no arranca: BOOT_ERROR)", () => {
+  const bundle = read("docs/bundles/patient-import-extract.single-file.ts");
+  const vistos = new Map();
+  for (const m of bundle.matchAll(/^const \{([^}]*)\} = \(\(\) => \{/gm)) {
+    for (const n of m[1].split(",").map((x) => x.trim()).filter(Boolean)) {
+      assert.ok(!vistos.has(n), `«${n}» se declara en dos bloques del archivo único`);
+      vistos.set(n, true);
+    }
+  }
+  assert.ok(vistos.has("evaluarTopeImportacion") && vistos.has("evaluarTope"));
 });

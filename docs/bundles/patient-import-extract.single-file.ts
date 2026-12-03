@@ -270,7 +270,7 @@ return { TOPES_RADIOGRAFIA_PREDETERMINADOS, leerTopesRadiografia, evaluarTope, i
 })();
 
 // ── _shared/patient-import-core.mjs ──
-const { IMPORT_MODEL_DEFAULT, IMPORT_MAX_TOKENS, IMPORT_EFFORT, IMPORT_TIMEOUT_MS, IMPORT_MAX_FILES, IMPORT_MAX_FILE_BASE64, IMPORT_MAX_TOTAL_BASE64, IMPORT_TIPOS, IMPORT_TOPES_PREDETERMINADOS, IMPORT_SCHEMA, IMPORT_SYSTEM, costoEstimadoUsd, topesDeEntorno, evaluarTope, creditosPorLectura, validarArchivos, fechaValida, generoValido, telefonoLimpio, emailValido, normalizarImportacion, candidatosDuplicado } = (() => {
+const { IMPORT_MODEL_DEFAULT, IMPORT_MAX_TOKENS, IMPORT_EFFORT, IMPORT_TIMEOUT_MS, IMPORT_MAX_FILES, IMPORT_MAX_FILE_BASE64, IMPORT_MAX_TOTAL_BASE64, IMPORT_TIPOS, IMPORT_TOPES_PREDETERMINADOS, IMPORT_SCHEMA, IMPORT_SYSTEM, costoEstimadoUsd, topesDeEntorno, evaluarTopeImportacion, creditosPorLectura, validarArchivos, fechaValida, generoValido, telefonoLimpio, emailValido, normalizarImportacion, candidatosDuplicado } = (() => {
 // Importar expedientes físicos (sin Deno ni red). La IA SOLO sugiere: una persona revisa y confirma en pantalla antes de crear nada.
 // Los archivos escaneados se envían a la IA y se descartan aquí; los originales se guardan aparte (archivo clínico seguro) solo cuando la persona confirma.
 // Este módulo valida y normaliza lo que devuelve la IA, y detecta posibles duplicados. No se fía del modelo: todo dato se acota y se valida.
@@ -365,7 +365,7 @@ function topesDeEntorno(env: any) {
   const num = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : d; };
   return { diario: num(env?.PATIENT_IMPORT_DAILY_LIMIT, IMPORT_TOPES_PREDETERMINADOS.diario), mensual: num(env?.PATIENT_IMPORT_MONTHLY_LIMIT, IMPORT_TOPES_PREDETERMINADOS.mensual) };
 }
-function evaluarTope(usoDiario: any, usoMensual: any, topes: any) {
+function evaluarTopeImportacion(usoDiario: any, usoMensual: any, topes: any) {
   if (usoDiario >= topes.diario) return { permitido: false, mensaje: "Se alcanzó el límite diario de lectura de expedientes con IA. Vuelve a intentarlo mañana o captura los datos a mano." };
   if (usoMensual >= topes.mensual) return { permitido: false, mensaje: "Se alcanzó el límite mensual de lectura de expedientes con IA. Captura los datos a mano o contacta a soporte." };
   return { permitido: true, mensaje: "" };
@@ -512,7 +512,7 @@ function candidatosDuplicado(candidato: any, existentes: any) {
   return out.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
-return { IMPORT_MODEL_DEFAULT, IMPORT_MAX_TOKENS, IMPORT_EFFORT, IMPORT_TIMEOUT_MS, IMPORT_MAX_FILES, IMPORT_MAX_FILE_BASE64, IMPORT_MAX_TOTAL_BASE64, IMPORT_TIPOS, IMPORT_TOPES_PREDETERMINADOS, IMPORT_SCHEMA, IMPORT_SYSTEM, costoEstimadoUsd, topesDeEntorno, evaluarTope, creditosPorLectura, validarArchivos, fechaValida, generoValido, telefonoLimpio, emailValido, normalizarImportacion, candidatosDuplicado };
+return { IMPORT_MODEL_DEFAULT, IMPORT_MAX_TOKENS, IMPORT_EFFORT, IMPORT_TIMEOUT_MS, IMPORT_MAX_FILES, IMPORT_MAX_FILE_BASE64, IMPORT_MAX_TOTAL_BASE64, IMPORT_TIPOS, IMPORT_TOPES_PREDETERMINADOS, IMPORT_SCHEMA, IMPORT_SYSTEM, costoEstimadoUsd, topesDeEntorno, evaluarTopeImportacion, creditosPorLectura, validarArchivos, fechaValida, generoValido, telefonoLimpio, emailValido, normalizarImportacion, candidatosDuplicado };
 })();
 
 // ── patient-import-extract/index.ts ──
@@ -589,7 +589,7 @@ Deno.serve(async (req: Request) => {
     [inicioDiaUTC(ahora), inicioMesUTC(ahora)].map((desde) =>
       admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("feature", "patient_import").gte("created_at", desde)),
   );
-  const tope = evaluarTope(dia.count || 0, mes.count || 0, topesDeEntorno(Deno.env));
+  const tope = evaluarTopeImportacion(dia.count || 0, mes.count || 0, topesDeEntorno(Deno.env));
   if (!tope.permitido) return json(CORS, 429, { error: tope.mensaje });
 
   const creditos = creditosPorLectura(archivos.length);

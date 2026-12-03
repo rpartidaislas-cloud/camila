@@ -7,7 +7,7 @@ import { makeCors } from "../_shared/cors.ts";
 import { inicioDiaUTC, inicioMesUTC } from "../_shared/ai-quota.ts";
 import {
   IMPORT_MODEL_DEFAULT, IMPORT_MAX_TOKENS, IMPORT_EFFORT, IMPORT_TIMEOUT_MS, IMPORT_SCHEMA, IMPORT_SYSTEM, IMPORT_MAX_TOTAL_BASE64,
-  topesDeEntorno, evaluarTope, validarArchivos, normalizarImportacion, candidatosDuplicado, costoEstimadoUsd, creditosPorLectura,
+  topesDeEntorno, evaluarTopeImportacion, validarArchivos, normalizarImportacion, candidatosDuplicado, costoEstimadoUsd, creditosPorLectura,
 } from "../_shared/patient-import-core.mjs";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
     [inicioDiaUTC(ahora), inicioMesUTC(ahora)].map((desde) =>
       admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("feature", "patient_import").gte("created_at", desde)),
   );
-  const tope = evaluarTope(dia.count || 0, mes.count || 0, topesDeEntorno(Deno.env));
+  const tope = evaluarTopeImportacion(dia.count || 0, mes.count || 0, topesDeEntorno(Deno.env));
   if (!tope.permitido) return json(CORS, 429, { error: tope.mensaje });
 
   const creditos = creditosPorLectura(archivos.length);
