@@ -256,6 +256,7 @@
   function openExploration(s,target){
     if(!current(s))return;
     if(target==='studies'){showSection(s,'files');return;}
+    if(target==='background'){var bg=s.historyHost&&s.historyHost.querySelector('#p360-hc-background');if(bg){if(!bg.hasAttribute('tabindex'))bg.tabIndex=-1;bg.scrollIntoView({behavior:'smooth',block:'start'});bg.focus({preventScroll:true});}return;}
     var W=window.SmylCaseWorkspace;
     if(target==='periodontal'&&W&&W.openChairside){W.openChairside('periodontal',s.tenant,s.patient,{isCurrent:function(){return current(s);}}).catch(function(e){notify(s,msg(e),'error');});return;}
     showSection(s,'treatment');s.root.scrollIntoView({behavior:'smooth',block:'start'});
@@ -263,7 +264,7 @@
   }
   function mountExploration(s,after){
     if(!window.SmylOralExploration)return;
-    Promise.resolve(after).catch(function(){}).then(function(){if(!current(s)||!s.historyHost.isConnected)return;window.SmylOralExploration.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canRead:!!s.canRead,actor:s.actor,studyFiles:function(){return s.files;},actors:function(ids){return historyActors(s,ids);},go:function(t){openExploration(s,t);},isCurrent:function(){return current(s);}});});
+    Promise.resolve(after).catch(function(){}).then(function(){if(!current(s)||!s.historyHost.isConnected)return;window.SmylOralExploration.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canRead:!!s.canRead,canWrite:!!s.canWrite,actor:s.actor,studyFiles:function(){return s.files;},actors:function(ids){return historyActors(s,ids);},go:function(t){openExploration(s,t);},isCurrent:function(){return current(s);}});});
   }
   function historyForm(s,editing,mila){
     var d=Object.assign(defaultHistory(),mila&&editing?mila.document:s.history?s.history.document:{});

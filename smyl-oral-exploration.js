@@ -1,7 +1,8 @@
 /* SMYL · Historia clínica → «Exploración bucal» (solo lectura).
  * Resume lo que ya existe en el documento dental (odontograma y periodontograma) sin duplicar consultas: lo lee de
  * smyl-dental-record.js (SmylDentalProgress.exploration) y lleva a la captura actual con «Ver» / «Completar exploración».
- * No guarda nada. No calcula CPOD: los códigos del odontograma no distinguen la causa de una pieza ausente
+ * Debajo, «Registros complementarios» (placa, oclusión/ATM, tejidos blandos) los pinta smyl-oral-exam-records.js. Esta banda no guarda
+ * nada por sí misma. No calcula CPOD: los códigos del odontograma no distinguen la causa de una pieza ausente
  * ni si una restauración fue por caries, así que ese índice no se puede obtener sin adivinar. */
 (function (root, factory) {
   var api = factory();
@@ -81,7 +82,7 @@
   function who(id, o, names) { if (!id) return ''; if (id === o.actor) return 'Tú'; return names[id] || 'Miembro del equipo'; }
 
   /* Pinta el contenido de la banda. data = respuesta de SmylDentalProgress.exploration o null. */
-  function paint(band, o, data, names, openState) {
+  function paint(band, o, data, names, openState, rec) {
     band.replaceChildren();
     var head = n('header', 'p360-hc-band-h'), title = n('div', 'p360-hc-title'), copy = n('div');
     title.append(n('span', 'p360-hc-num', String(o.number)), copy); title.firstChild.setAttribute('aria-hidden', 'true');
@@ -100,6 +101,13 @@
     var grid = n('div', 'p360-ex-grid');
     grid.append(card('odontogram', 'Odontograma', s.odontogram, 'Ver', function () { o.go('odontogram'); }), card('periodontal', 'Periodontograma', s.periodontogram, 'Ver', function () { o.go('periodontal'); }));
     band.append(grid);
+    var R = globalThis.SmylOralExamRecords;
+    if (R && R.render && o.rctx) band.append(R.render(rec, {
+      canWrite: !!o.canWrite,
+      onRegister: function (k) { R.openForm(o.rctx, k, null); },
+      onHistory: function (k) { R.openHistory(o.rctx, k, rec && rec.rows || []); },
+      onSoft: function () { o.go('background'); }
+    }));
     var st = studies(o.studyFiles ? o.studyFiles() : [], data.studies), det = n('details', 'p360-ex-studies'); det.dataset.exStudies = '1'; if (openState) det.open = true;
     det.append(n('summary', '', 'Estudios de apoyo' + (st.total ? ' · ' + st.total : '')));
     var body = n('div', 'p360-ex-studies-b');
@@ -108,7 +116,7 @@
     det.append(body); band.append(det);
   }
 
-  /* o: {host, tenant, patient, canRead, actor, studyFiles(), actors(ids)->Promise<{id:name}>, go(target), isCurrent()} */
+  /* o: {host, tenant, patient, canRead, canWrite, actor, studyFiles(), actors(ids)->Promise<{id:name}>, go(target), isCurrent()} */
   function mount(o) {
     var doc = globalThis.document; if (!o || !o.host || !doc) return Promise.resolve(false);
     var host = o.host, main = host.querySelector('.p360-hc-main'), index = host.querySelector('.p360-hc-index');
@@ -121,7 +129,17 @@
     var dot = n('span', 'p360-hc-dot'); dot.dataset.state = 'neutral'; dot.setAttribute('aria-hidden', 'true'); btn.append(dot, doc.createTextNode(o.number + ' · Exploración'));
     if (afterBtn && afterBtn.parentNode === index) afterBtn.after(btn); else index.insertBefore(btn, index.querySelector('.p360-hc-progress') || null);
     btn.onclick = function () { band.scrollIntoView({ block: 'start' }); band.focus({ preventScroll: true }); };
-    var names = {}, open = false, seq = 0;
+    var names = {}, open = false, seq = 0, rec = { status: 'loading' }, recSeq = 0;
+    o.rctx = { tenant: o.tenant, patient: o.patient, canWrite: !!o.canWrite, isCurrent: o.isCurrent, onSaved: function () { loadRecords(); } };
+    /* Registros complementarios (placa, oclusión/ATM, tejidos blandos): se leen una vez por ficha y tras cada guardado. */
+    function loadRecords() {
+      var R = globalThis.SmylOralExamRecords; if (!R || !R.load || o.canRead === false) return;
+      var token = ++recSeq;
+      R.load(o).then(function (state) {
+        if (token !== recSeq || !band.isConnected || (o.isCurrent && !o.isCurrent())) return;
+        rec = state; refresh();
+      }, function () { if (token !== recSeq || !band.isConnected) return; rec = { status: 'error', rows: [], soft: { state: 'error' } }; refresh(); });
+    }
     function read() {
       if (o.canRead === false) return { state: 'restricted' };
       var p = globalThis.SmylDentalProgress; return p && p.exploration ? p.exploration(o.tenant, o.patient) : null;
@@ -129,7 +147,7 @@
     function refresh() {
       if (!band.isConnected || (o.isCurrent && !o.isCurrent())) return;
       var det = band.querySelector('[data-ex-studies]'); if (det) open = det.open;
-      var data = read(), token = ++seq; paint(band, o, data, names, open);
+      var data = read(), token = ++seq; paint(band, o, data, names, open, rec);
       if (data && data.state === 'ready' && data.updatedBy && !names[data.updatedBy] && data.updatedBy !== o.actor && o.actors) {
         Promise.resolve(o.actors([data.updatedBy])).then(function (map) { if (token !== seq || !map || !map[data.updatedBy]) return; names[data.updatedBy] = map[data.updatedBy]; refresh(); }, function () {});
       }
@@ -140,7 +158,7 @@
     function stop() { removeEventListener('smyl:dental-record-loaded', onLoaded); removeEventListener('smyl:dental-context-updated', onCtx); }
     addEventListener('smyl:dental-record-loaded', onLoaded);
     addEventListener('smyl:dental-context-updated', onCtx);
-    refresh(); return Promise.resolve(true);
+    refresh(); loadRecords(); return Promise.resolve(true);
   }
   /* Para avisos en otras pantallas (Plan de tratamiento): null si aún no se sabe o no hay acceso. */
   function status(tenant, patient) {
