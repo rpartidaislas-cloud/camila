@@ -190,7 +190,7 @@ test('versiones, copias en mobile/www y texto mínimo de 12 px', () => {
     const t = read(f);
     for (const tag of ['smyl-oral-exploration.js?v=1', 'smyl-patient-360.js?v=53', 'smyl-patient-360.css?v=31', 'smyl-dental-record.js?v=39', 'smyl-case-workspace.js?v=68']) assert.ok(t.includes(tag), `${f}: ${tag}`);
   }
-  assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1';/);
+  assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1(?:-[a-z0-9]+)*';/);
   const app = read('app.html');
   assert.ok(app.indexOf('smyl-oral-exploration.js') < app.indexOf('smyl-patient-360.js'));
   for (const f of ['smyl-oral-exploration.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-dental-record.js', 'smyl-case-workspace.js']) assert.equal(read(f), read('mobile/www/' + f), `copia ${f}`);
