@@ -43,3 +43,11 @@
 .pi-done-mark{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 14px;border-radius:18px;background:#dff4ed;color:#0d715f;font-size:26px;font-weight:900}
 @media(max-width:860px){.pi-review{grid-template-columns:1fr}.pi-sheets{position:static}.pi-viewer{max-height:42dvh}}
 @media(max-width:620px){.pi-dialog{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.pi-box{max-height:100dvh}.pi-head,.pi-upload,.pi-review,.pi-foot{padding-left:14px;padding-right:14px}.pi-upload,.pi-attest{margin-left:14px;margin-right:14px}.pi-grid{grid-template-columns:1fr}.pi-item{grid-template-columns:22px minmax(0,1fr)}.pi-item>*:nth-child(n+3){grid-column:2}.pi-foot{flex-wrap:wrap}.pi-foot .btn{flex:1}}
+
+/* Consejos de subida, avisos de calidad y resúmenes */
+.pi-tips{margin:12px 0 0;padding:10px 14px;border:1px solid #cfe0e8;border-radius:12px;background:#f2f8fb;font-size:13px}.pi-tips summary{cursor:pointer;font-weight:750;color:#194d75}.pi-tips ul{margin:8px 0 2px;padding-left:20px;color:#354b60;line-height:1.5}
+.pi-aviso{display:block;margin-top:2px;color:#865408!important;font-weight:700}.pi-tip-note{list-style:none;padding:8px 4px 0}
+.pi-summary{padding:12px 14px;border:1px solid #cfe0e8;border-radius:14px;background:#f7fbfd;font-size:13px;line-height:1.5}.pi-summary>strong{display:block;margin-bottom:6px;color:#0d2338;font-size:14px}
+.pi-summary-row{margin:4px 0}.pi-summary-row b{color:#20394e}.pi-summary-row.is-ok b{color:#0c6d60}.pi-summary-row.is-warn b{color:#865408}
+.pi-report{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 4px;text-align:left}.pi-report>.ic-link{grid-column:1/-1;justify-self:start}
+@media(max-width:700px){.pi-report{grid-template-columns:1fr}}
