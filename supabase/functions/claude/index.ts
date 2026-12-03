@@ -4,6 +4,7 @@ import {
   checkAndConsumeLimitProspecto,
   checkLimitSinConsumir,
   checkLimitPorIpProspecto,
+  checkLimitClinicaPorHora,
 } from "../_shared/limits.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
@@ -998,12 +999,15 @@ Deno.serve(async (req: Request) => {
     // nunca su contador.
     const porIp = await checkLimitPorIpProspecto(req, CORS);
     limitCheck = porIp.allowed ? await checkLimitSinConsumir(tenantEfectivo, CORS) : porIp;
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   } else if (!user) {
     // Anónimo puro (sin sesión y sin link de clínica): el tope estricto por
     // IP aplica a TODAS sus llamadas, igual que antes de este cambio.
     limitCheck = await checkAndConsumeLimit(req, null, CORS);
   } else {
     limitCheck = await checkLimitSinConsumir(tenantEfectivo, CORS);
+    // Las llamadas que no descuentan del plan tampoco eran ilimitadas: tope por hora y por clínica (ver _shared/limits.ts).
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   }
   if (!limitCheck.allowed) return limitCheck.response!;
   marca("después del chequeo de límite");

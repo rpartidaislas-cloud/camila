@@ -211,7 +211,7 @@ test('versiones: archivos con ?v= nuevo en la página y en sw.js, sufijo -sim-fa
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
   assert.ok(html.indexOf('smyl-result-rules.js?v=4') > 0 && html.indexOf('smyl-result-rules.js?v=4') < html.indexOf('visual-simulation.js?v=44'));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?';/);
   for (const f of ['smyl-result-rules.js', 'visual-simulation.js', 'visual-simulation.css', 'smyl-photo-batch.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-result-rules\.js/);
   assert.match(html, /verifying:'Revisando que el resultado salió bien…'/);
