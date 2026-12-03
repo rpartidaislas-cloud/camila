@@ -41,8 +41,8 @@ test('el contacto vive solo en Datos del paciente (con Agregar si falta) y la fi
 
 test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=52/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=30/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=54/);
+    assert.match(read(file), /smyl-patient-360\.css\?v=32/);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
     assert.match(read(file), /smyl-professional-v3\.css\?v=17/);
   }

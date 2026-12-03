@@ -4,6 +4,7 @@ import {
   checkAndConsumeLimitProspecto,
   checkLimitSinConsumir,
   checkLimitPorIpProspecto,
+  checkLimitClinicaPorHora,
 } from "../_shared/limits.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
@@ -998,12 +999,15 @@ Deno.serve(async (req: Request) => {
     // nunca su contador.
     const porIp = await checkLimitPorIpProspecto(req, CORS);
     limitCheck = porIp.allowed ? await checkLimitSinConsumir(tenantEfectivo, CORS) : porIp;
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   } else if (!user) {
     // Anónimo puro (sin sesión y sin link de clínica): el tope estricto por
     // IP aplica a TODAS sus llamadas, igual que antes de este cambio.
     limitCheck = await checkAndConsumeLimit(req, null, CORS);
   } else {
     limitCheck = await checkLimitSinConsumir(tenantEfectivo, CORS);
+    // Las llamadas que no descuentan del plan tampoco eran ilimitadas: tope por hora y por clínica (ver _shared/limits.ts).
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   }
   if (!limitCheck.allowed) return limitCheck.response!;
   marca("después del chequeo de límite");
@@ -1278,7 +1282,9 @@ Deno.serve(async (req: Request) => {
           }
           bitacoraVer({ outcome: "success", usage: datosVer?.usage, model: modeloUsadoVer, analysis: resultadoVer.checks, verdict: resultadoVer.verdict });
           escribirVeredictoOriginal(resultadoVer.verdict as string, resumenVerificacion(resultadoVer.checks, { verdict: resultadoVer.verdict, reasons: resultadoVer.reasons }, contexto, requestId));
-          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer });
+          // Banco de pruebas del equipo (banco-simulador.html, simulationParams.bench === true): además se devuelven las señales ya normalizadas (estados, confianzas y conteos; nunca texto del modelo) para calibrar umbrales. Una simulación normal no las recibe.
+          const esBancoVer = body?.simulationParams?.bench === true;
+          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer, ...(esBancoVer ? { checks: resultadoVer.checks } : {}) });
         } catch (e: any) {
           const esTimeoutVer = e?.name === "AbortError";
           console.warn("Verificador del resultado — falló:", e?.message || e);

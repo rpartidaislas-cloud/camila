@@ -83,10 +83,11 @@ test('whitening: el verificador, la regla de aparato y el objetivo declarado lo 
   assert.ok(rules.OBJECTIVES.includes('whitening'));
 });
 
-test('whitening: la base de datos solo admite alignment|veneers|combined, así que el caso guardado lo mapea sin perder la distinción', () => {
+test('whitening: desde la fase 6 el caso se guarda como mode whitening; el mapeo antiguo solo sirve de reintento (ver simulator-phase6-case-mode)', () => {
   const src = read('smyl-case-model.js');
-  assert.match(src, /mode: design\.mode === 'whitening' \? 'veneers' : design\.mode/);
+  assert.match(src, /settings: \{ mode: design\.mode, arch/);
   assert.match(src, /alignmentStyle: design\.mode === 'whitening' \? 'whitening'/);
+  assert.match(src, /function legacyDocument\(doc\)/);
 });
 
 // ── 2. Tonos simples ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -304,12 +305,12 @@ test('compartir: archivo por el menú del sistema, descarga como respaldo, sin e
 
 // ── 6. Versiones y copias ─────────────────────────────────────────────────────────────────────────────────────────────────────
 test('versiones: ?v= nuevo en la página y en sw.js, sufijo -sim-fase5 y copias idénticas en mobile/www', () => {
-  for (const [file, v] of [['smile-modes.js', 16], ['smyl-case-rules.js', 4], ['smyl-result-rules.js', 4], ['smyl-share.js', 1], ['visual-simulation.js', 42], ['smyl-photo-batch.js', 10], ['smyl-studio.js', 36], ['smyl-studio.css', 33], ['case-views.js', 4], ['smyl-case-model.js', 4]]) {
+  for (const [file, v] of [['smile-modes.js', 16], ['smyl-case-rules.js', 5], ['smyl-result-rules.js', 4], ['smyl-share.js', 1], ['visual-simulation.js', 44], ['smyl-photo-batch.js', 10], ['smyl-studio.js', 38], ['smyl-studio.css', 33], ['case-views.js', 4], ['smyl-case-model.js', 5]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file}?v=${v} en la página`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file}?v=${v} en sw.js`);
   }
   assert.ok(html.indexOf('smyl-share.js') > 0 && html.indexOf('smyl-share.js') < html.indexOf('smyl-studio.js'));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase5-sim-fase5b-revision(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?(?:-exploracion-complementaria-v1)?';/);
   for (const f of ['smile-modes.js', 'smyl-case-rules.js', 'smyl-result-rules.js', 'smyl-share.js', 'visual-simulation.js', 'smyl-photo-batch.js', 'smyl-studio.js', 'smyl-studio.css', 'case-views.js', 'smyl-case-model.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-share\.js/);
 });

@@ -144,7 +144,8 @@ test('servidor: tope diario por clínica del verificador (300, SMYL_RESULT_VERIF
 
 test('servidor: la respuesta siempre trae verified, verdict, reasons y requestId; los motivos son códigos, nunca texto del modelo', () => {
   assert.match(rama, /JSON\.stringify\(\{ requestId, reasons: \[\], \.\.\.cuerpo \}\)/);
-  assert.match(rama, /respuestaVerificador\(\{ verified: true, verdict: resultadoVer\.verdict, reasons: resultadoVer\.reasons, model: modeloUsadoVer \}\)/);
+  // Fase 6: solo con simulationParams.bench === true se agregan además las señales normalizadas (estados y números, nunca texto del modelo).
+  assert.match(rama, /respuestaVerificador\(\{ verified: true, verdict: resultadoVer\.verdict, reasons: resultadoVer\.reasons, model: modeloUsadoVer, \.\.\.\(esBancoVer \? \{ checks: resultadoVer\.checks \} : \{\}\) \}\)/);
   assert.ok(!/datosVer\.content|datosVer\?\.content|\.text\b/.test(rama), 'la rama no reenvía texto del proveedor');
 });
 
@@ -205,12 +206,12 @@ test('cliente: guardar y compartir solo usan resultados aceptados (nada de la vi
 });
 
 test('versiones: archivos con ?v= nuevo en la página y en sw.js, sufijo -sim-fase4 y copias idénticas en mobile/www', () => {
-  for (const [file, v] of [['smyl-result-rules.js', 4], ['visual-simulation.js', 42], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 10]]) {
+  for (const [file, v] of [['smyl-result-rules.js', 4], ['visual-simulation.js', 44], ['visual-simulation.css', 9], ['smyl-photo-batch.js', 10]]) {
     assert.ok(html.includes(`${file}?v=${v}`), `${file} en simulacion-rapida.html`);
     assert.ok(sw.includes(`/camila/${file}?v=${v}`), `${file} en sw.js`);
   }
-  assert.ok(html.indexOf('smyl-result-rules.js?v=4') > 0 && html.indexOf('smyl-result-rules.js?v=4') < html.indexOf('visual-simulation.js?v=42'));
-  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?';/);
+  assert.ok(html.indexOf('smyl-result-rules.js?v=4') > 0 && html.indexOf('smyl-result-rules.js?v=4') < html.indexOf('visual-simulation.js?v=44'));
+  assert.match(sw, /const CACHE_VERSION = '[^']*-sim-fase3-consent-v2-sim-fase4-verificador-v2(?:-sim-fase5(?:-sim-fase5b-revision)?)?(?:-sim-fase6(?:-sim-fase6b(?:-fx(?:-fx2)?)?)?)?(?:-importar-expediente-v[0-9]+)?(?:-importar-propuestas-v1)?(?:-exploracion-bucal-v1)?(?:-seguridad-o0-v1)?(?:-exploracion-complementaria-v1)?';/);
   for (const f of ['smyl-result-rules.js', 'visual-simulation.js', 'visual-simulation.css', 'smyl-photo-batch.js', 'simulacion-rapida.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f} igual en mobile/www`);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-result-rules\.js/);
   assert.match(html, /verifying:'Revisando que el resultado salió bien…'/);

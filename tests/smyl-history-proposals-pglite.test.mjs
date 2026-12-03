@@ -164,6 +164,43 @@ test('solo se proponen cambios aditivos y acotados, con alcance sobre el pacient
   assert.match(text, /^Bruxismo nocturno\.\n\d{4}-\d{2}-\d{2}: Refiere apretar la mandíbula al despertar$/);
 });
 
+test('importación de expediente físico: la recepción (solo clinical.write) propone con origen ai, el reintento no duplica, nada entra solo y quien aprueba decide una por una', { skip }, async (t) => {
+  const { PGlite } = await import(pathToFileURL(pgliteEntry).href);
+  const db = await setup(PGlite); t.after(() => db.close());
+  await as(db, WRITER); // el importador exige patients.manage + clinical.write; no aprueba
+  const items = [
+    { n: 40, field: 'allergy_records', payload: { substance: 'Penicilina' } }, { n: 41, field: 'condition_records', payload: { name: 'Diabetes tipo 2' } }, { n: 42, field: 'medication_records', payload: { name: 'Metformina 850 mg' } },
+    { n: 43, target: 'background', op: 'append_text', field: 'other', payload: { text: 'Cirugía previa (expediente físico): Apendicectomía 2012' } }];
+  const first = []; for (const it of items) first.push(await propose(db, it.n, { ...it, origin: 'ai' }));
+  assert.ok(first.every((r) => r.status === 'proposed' && r.origin === 'ai' && r.source_note_id === null && r.encounter_id === null));
+  // Reintento tras perder la respuesta: misma clave, misma fila, sin duplicar.
+  const again = await propose(db, 40, { ...items[0], origin: 'ai' });
+  assert.equal(again.id, first[0].id);
+  assert.equal((await db.query(`select count(*)::int as n from public.smyl_history_proposals where patient_id = '${PATIENT}'`)).rows[0].n, 4);
+  // La misma clave no puede usarse para otro paciente (el cliente la deriva del id del paciente).
+  await fails(db, `select * from public.smyl_propose_history_change('${OTHER}', null, 'history', 'add_record', 'allergy_records', ${J({ substance: 'Penicilina' })}, 'ai', '${K(40)}')`, /ya pertenece a otra propuesta/);
+  // Nada entra al historial ni a antecedentes solo, y quien solo escribe no puede decidir.
+  await server(db);
+  assert.equal(await history(db), undefined);
+  assert.equal((await db.query(`select count(*)::int as n from public.smyl_patient_clinical_background where patient_id = '${PATIENT}'`)).rows[0].n, 0);
+  await as(db, WRITER);
+  await fails(db, `select public.smyl_decide_history_proposal('${first[0].id}', 'confirm')`, /No tienes permiso para decidir/);
+  // Quien aprueba acepta una, rechaza otra y el resto sigue pendiente.
+  await as(db, APPROVER);
+  await db.exec(`select public.smyl_decide_history_proposal('${first[0].id}', 'confirm')`);
+  await db.exec(`select public.smyl_decide_history_proposal('${first[1].id}', 'reject', 'No coincide con el original')`);
+  const h = await history(db); assert.deepEqual(h.document.allergy_records, [{ substance: 'Penicilina' }]); assert.equal(h.document.condition_records, undefined, 'lo rechazado no entra');
+  const states = (await db.query(`select status, count(*)::int as n from public.smyl_history_proposals where patient_id = '${PATIENT}' group by status order by status`)).rows;
+  assert.deepEqual(states, [{ status: 'confirmed', n: 1 }, { status: 'proposed', n: 2 }, { status: 'rejected', n: 1 }]);
+  // Alcance: sin alcance sobre el paciente no se propone (el importador lo informa y deja el dato en la nota).
+  await as(db, NOSCOPE);
+  await fails(db, `select * from public.smyl_propose_history_change('${PATIENT}', null, 'history', 'add_record', 'allergy_records', ${J({ substance: 'Látex' })}, 'ai', '${K(44)}')`, /No tienes permiso para proponer/);
+  // El servidor recorta el dato principal a 120 caracteres: por eso el cliente no propone textos más largos (quedan en la nota).
+  await as(db, WRITER);
+  const long = await propose(db, 45, { field: 'allergy_records', payload: { substance: 'x'.repeat(200) }, origin: 'ai' });
+  assert.equal(long.payload.substance.length, 120);
+});
+
 test('la migración es aditiva: no edita notas ni toca el consentimiento', () => {
   assert.match(migration, /create table if not exists public\.smyl_history_proposals/);
   assert.match(migration, /Otra persona clínica debe confirmar/);

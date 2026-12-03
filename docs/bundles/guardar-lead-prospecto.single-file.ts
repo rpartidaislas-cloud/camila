@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ── _shared/limits.ts ──
-const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto } = (() => {
+const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto } = (() => {
 // Tope de gasto server-side para las Edge Functions que llaman APIs de
 // pago (Anthropic, Gemini, Replicate). Antes el límite de plan
 // (limite_diagnosticos/diagnosticos_usados) solo se checaba en el cliente
@@ -184,6 +184,34 @@ async function checkAndConsumeLimitProspecto(
   return checkAndConsumeLimit(req, tenantIdCliente, cors);
 }
 
+// Tope por HORA por clínica para las llamadas a la IA que no descuentan del plan (análisis, validaciones y la ruta genérica de mensajes).
+// Sin esto, una sesión válida (o el link público de una clínica) podía repetir esas llamadas sin límite: solo se comprobaba que el plan
+// siguiera activo. Es un control de costo, así que falla cerrado si no se puede verificar. El valor se ajusta con CLAUDE_CLINICA_HOURLY_LIMIT.
+const CLINICA_LIMITE_POR_HORA = Number(Deno.env.get('CLAUDE_CLINICA_HOURLY_LIMIT') || '300');
+async function checkLimitClinicaPorHora(
+  tenantId: string | null,
+  cors: Record<string, string>,
+  opciones: { prefijo?: string; limite?: number } = {}
+): Promise<LimitResult> {
+  if (!tenantId) return { allowed: true, response: null };
+  const { data, error } = await admin.rpc('camila_anon_rate_check', {
+    p_ip: (opciones.prefijo || 'claude-clinica') + ':' + tenantId,
+    p_limite: opciones.limite ?? CLINICA_LIMITE_POR_HORA,
+    p_ventana_seg: ANON_VENTANA_SEG,
+  });
+  if (error) {
+    console.error('[limits] error RPC camila_anon_rate_check (clínica):', error.message);
+    return limiteNoVerificable(cors);
+  }
+  if (!data) {
+    return {
+      allowed: false,
+      response: limitDeny(cors, 429, 'Tu clínica alcanzó el límite de análisis por hora. Intenta de nuevo en un rato.'),
+    };
+  }
+  return { allowed: true, response: null };
+}
+
 // Tope por IP para las llamadas de prospecto que NO descuentan del plan
 // (los análisis previos a la imagen). Sin esto, alguien podría spamear
 // análisis con Anthropic gratis usando el link público de una clínica sin
@@ -195,7 +223,7 @@ async function checkLimitPorIpProspecto(
   return checkLimitPorIp(req, PROSPECTO_LIMITE_POR_HORA, cors);
 }
 
-return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto };
+return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto };
 })();
 
 // ── guardar-lead-prospecto/index.ts ──
@@ -221,6 +249,8 @@ const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
+// Tope por clínica y por hora: sin esto, quien conoce el id público de una clínica podía llenarle el panel de casos falsos sin límite.
+const LEADS_POR_HORA_POR_CLINICA = Number(Deno.env.get("LEAD_CLINICA_HOURLY_LIMIT") || "60");
 
 // Campos que el cliente puede mandar -- cualquier otra cosa en el body se
 // ignora (nunca se hace un INSERT con `...body` a pelo, para que un
@@ -252,6 +282,59 @@ const CAMPOS_TEXTO_CORTO: Record<string, number> = {
   nombre_paciente: 200, score_lbl: 120, lana_origen: 40, notas_doctor: 5000, resumen: 5000,
 };
 const CAMPOS_ESTRUCTURADOS = ["diagnostico", "diagnostico_claude", "cuestionario", "editor_params", "prompt_gemini_usado"];
+
+// Una foto solo puede ser: vacía, una imagen embebida (data:image/…;base64), base64 sin prefijo, o una URL de Storage de ESTE mismo proyecto.
+// Cualquier otra URL se rechaza: el panel del dentista pinta estas fotos y el navegador envía su sesión a hosts de Storage (ver
+// smyl-photo-url-refresh.js), así que una URL ajena servía para robar el token o cargar contenido externo.
+const DATA_IMAGEN_RE = /^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+const BASE64_RE = /^[A-Za-z0-9+/=\s]+$/;
+function fotoValida(valor: string): boolean {
+  const v = valor.trim();
+  if (!v) return true;
+  if (DATA_IMAGEN_RE.test(v) || BASE64_RE.test(v)) return true;
+  try {
+    const propio = new URL(SB_URL);
+    const url = new URL(v);
+    return url.protocol === "https:" && url.origin === propio.origin && url.pathname.startsWith("/storage/v1/");
+  } catch {
+    return false;
+  }
+}
+
+// El diagnóstico lo escribe un anónimo y el panel del dentista lo pinta: se reconstruye con una forma acotada. `color` solo puede ser un
+// color hexadecimal y los importes (`subtotal`, `total`, `precio`…) se vuelven números, que es donde antes se colaba HTML.
+const CLAVES_IMPORTE = new Set(["subtotal", "total", "precio", "importe", "monto", "costo"]);
+function sanear(valor: unknown, profundidad = 0): unknown {
+  if (profundidad > 6) return null;
+  if (typeof valor === "string") return valor.slice(0, 5000);
+  if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+  if (typeof valor === "boolean" || valor === null) return valor;
+  if (Array.isArray(valor)) return valor.slice(0, 200).map((x) => sanear(x, profundidad + 1));
+  if (typeof valor === "object") {
+    const salida: Record<string, unknown> = {};
+    for (const [clave, v] of Object.entries(valor as Record<string, unknown>).slice(0, 60)) {
+      const k = clave.slice(0, 60);
+      if (k.toLowerCase() === "color") {
+        if (typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v.trim())) salida[k] = v.trim();
+        continue;
+      }
+      if (CLAVES_IMPORTE.has(k.toLowerCase())) {
+        const n = Number(v);
+        salida[k] = Number.isFinite(n) && n >= 0 && n <= 100_000_000 ? n : 0;
+        continue;
+      }
+      salida[k] = sanear(v, profundidad + 1);
+    }
+    return salida;
+  }
+  return null;
+}
+function sanearDiagnostico(valor: unknown): unknown {
+  if (typeof valor === "string") {
+    try { return JSON.stringify(sanear(JSON.parse(valor))); } catch { return valor.slice(0, 5000); }
+  }
+  return sanear(valor);
+}
 
 function validarFila(body: Record<string, unknown>): { fila?: Record<string, unknown>; error?: string } {
   const fila: Record<string, unknown> = {};
@@ -297,6 +380,8 @@ function validarFila(body: Record<string, unknown>): { fila?: Record<string, unk
       fila[campo] = valor;
     } else if (CAMPOS_FOTO.includes(campo)) {
       if (typeof valor !== "string" || valor.length > MAX_BODY_CHARS) return { error: `${campo} inválido.` };
+      // Una foto con un origen no permitido se descarta (no se guarda), pero el resto del caso sí: perder el lead entero sería peor.
+      if (!fotoValida(valor)) { console.warn(`[guardar-lead-prospecto] se descartó ${campo}: origen no permitido`); continue; }
       fila[campo] = valor;
     } else if (CAMPOS_ESTRUCTURADOS.includes(campo)) {
       if (typeof valor === "string") {
@@ -306,7 +391,7 @@ function validarFila(body: Record<string, unknown>): { fila?: Record<string, unk
       } else {
         return { error: `${campo} inválido.` };
       }
-      fila[campo] = valor;
+      fila[campo] = campo === "diagnostico" || campo === "diagnostico_claude" ? sanearDiagnostico(valor) : valor;
     }
     // Cualquier otro campo se ignora (ver CAMPOS_PERMITIDOS).
   }
@@ -357,6 +442,8 @@ Deno.serve(async (req: Request) => {
     return jsonError(500, "No se pudo verificar la clínica. Intenta de nuevo.");
   }
   if (!tenant || !tenant.activo) return jsonError(404, "No se encontró esta clínica o no está activa.");
+  const porClinica = await checkLimitClinicaPorHora(tenantId, CORS, { prefijo: "lead-clinica", limite: LEADS_POR_HORA_POR_CLINICA });
+  if (!porClinica.allowed) return porClinica.response!;
 
   const validada = validarFila(body);
   if (validada.error) return jsonError(400, validada.error);

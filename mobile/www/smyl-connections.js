@@ -13,7 +13,7 @@
   }
 
   function connectionButton() {
-    var button = node('button', 'nav-item', 'Canales e IA');
+    var button = node('button', 'nav-item', 'Canales');
     button.type = 'button';
     button.setAttribute('onclick', "ir('conexiones')");
     button.setAttribute('role', 'button');
@@ -25,12 +25,12 @@
 
   function pageMarkup() {
     return '<div class="connections-shell">' +
-      '<header class="connections-hero"><div><p class="pro-eyebrow">COMUNICACIÓN</p>' +
-      '<h1>Canales</h1>' +
-      '<p>Conecta una cuenta y configura cómo atiende SMYL.</p></div>' +
+      '<header class="connections-hero"><nav class="connections-breadcrumb" aria-label="Ruta de navegación"><button type="button" data-connections-back-settings>Configuración</button><span aria-hidden="true">/</span><span aria-current="page">Canales</span></nav><div class="connections-hero-row"><div class="connections-hero-copy"><p class="pro-eyebrow">COMUNICACIÓN</p>' +
+      '<h1>Centro de canales</h1>' +
+      '<p>Administra cuentas, mensajes y automatizaciones desde un solo lugar.</p></div>' +
       '<div class="connections-status-card" role="status" aria-live="polite" aria-atomic="true"><span class="connections-status-label">ESTADO</span>' +
       '<div class="connections-status-row"><span class="connections-status-dot"></span><strong data-lana-status><span class="sk-sr">Cargando…</span><span class="sk sk-line w-60 is-lg" aria-hidden="true"></span></strong></div>' +
-      '<p data-lana-summary><span class="sk-sr">Comprobando la configuración de esta clínica.</span><span class="sk sk-line w-100" aria-hidden="true"></span></p><small data-lana-verified></small></div></header>' +
+      '<p data-lana-summary><span class="sk-sr">Comprobando la configuración de esta clínica.</span><span class="sk sk-line w-100" aria-hidden="true"></span></p><div class="connections-status-meta"><span data-channel-count>Consultando cuentas…</span><small data-lana-verified></small></div></div></div></header>' +
       '<div data-ia-interruptor-slot></div>' +
       '<section class="connections-flow" aria-labelledby="connections-flow-title"><div class="connections-section-heading"><span>CÓMO FUNCIONA</span><h2 id="connections-flow-title">Un canal, dos responsabilidades</h2></div>' +
       '<ol><li><span>01</span><div><strong>El paciente escribe</strong><p>SMYL recibe y organiza la conversación de tus canales.</p></div></li>' +
@@ -323,6 +323,11 @@
     showChannelRetry(false);
     var connectedToLana = Boolean(state.status && state.status.connected);
     var owner = Boolean(state.status && state.status.can_manage);
+    var count = document.querySelector('[data-channel-count]');
+    if (count) {
+      var connectedCount = state.channels.filter(function (item) { return item && item.connected; }).length;
+      count.textContent = connectedCount + ' de 3 ' + (connectedCount === 1 ? 'cuenta conectada' : 'cuentas conectadas');
+    }
     document.querySelectorAll('[data-channel-row]').forEach(function (row) {
       var name = row.dataset.channelRow;
       var item = state.channels.find(function (value) { return value.channel === name; });
@@ -374,6 +379,7 @@
     } catch (error) {
       if (generation !== state.channelLoadGeneration || error.cancelled) return;
       document.querySelectorAll('[data-channel-state]').forEach(function (el) { el.textContent = 'No se pudo consultar · reintenta'; });
+      var count = document.querySelector('[data-channel-count]'); if (count) count.textContent = 'Cuentas pendientes de verificar';
       showChannelRetry(true);
       setMessage(error.message || 'No se pudo consultar el estado de los canales.', 'error');
     } finally {
@@ -1721,7 +1727,7 @@
     var row = reference.cloneNode(true);
     row.dataset.mobileConnections = 'true';
     row.setAttribute('onclick', "pamIr('conexiones')");
-    row.querySelector('.pam-row-label').textContent = 'Canales e IA';
+    row.querySelector('.pam-row-label').textContent = 'Canales';
     var icon = row.querySelector('.pam-row-icon');
     if (icon) icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg>';
     reference.after(row);
@@ -1729,7 +1735,7 @@
 
   function init() {
     if (!window.TITULOS || !window.ir || document.getElementById('p-conexiones')) return;
-    TITULOS.conexiones = 'Canales e IA';
+    TITULOS.conexiones = 'Canales';
     var primary = document.querySelector('.pro-primary-nav');
     var button = connectionButton();
     if (primary) {
@@ -1749,6 +1755,10 @@
     page.innerHTML = pageMarkup();
     if (window.SmylIaInterruptor) window.SmylIaInterruptor.mount(page.querySelector('[data-ia-interruptor-slot]'));
     document.querySelector('.contenido').append(page);
+    page.querySelector('[data-connections-back-settings]').addEventListener('click', function () {
+      if (window.SmylSettingsHub && typeof window.SmylSettingsHub.open === 'function') window.SmylSettingsHub.open('canales');
+      else window.ir('configuracion');
+    });
     page.querySelector('[data-media-training]').addEventListener('click', function () { window.SmylMediaReplies.openEditor(); });
     bindBranchTools(page);
     initTrainingSteps(page);
