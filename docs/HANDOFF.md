@@ -1,3 +1,12 @@
+## 2026-12-04 — Claude — Repositorio: se quita el symlink `node_modules` versionado por error
+
+- **Qué es:** el commit d45c4a58 («Fusiona origin/main en la rama de sucursales (candados Fase 2A/3)») versionó un symlink `node_modules` (modo 120000) que apunta a `/home/user/camila/node_modules`, ruta que solo existe en el contenedor de desarrollo en la nube. En Windows, git lo deja como un archivo de texto llamado `node_modules`, que impide `npm install` y correr pruebas en local.
+- **Cambio:** `git rm --cached node_modules` (no borra la carpeta ni el enlace local de nadie). En `.gitignore`, `node_modules/` pasa a `node_modules`: un patrón que termina en `/` solo coincide con carpetas, no con un symlink.
+- **Revisado:** `git ls-files -s | awk '$1==120000'` ya no muestra ningún symlink versionado.
+- **Archivos:** `.gitignore`, `node_modules` (eliminado del índice), `docs/HANDOFF.md`.
+- **Para la persona en Windows:** después de traer el cambio, si queda un *archivo* `node_modules` (no carpeta), bórralo (`Remove-Item node_modules`) y corre `npm install`.
+- **No probado:** checkout real en Windows.
+
 ## 2026-12-04 — Claude — MILA: ya no dice «soy ChatGPT» y la pausa ya no la traba
 
 - **Identidad:** al saludar (y al reanudar tras una respuesta cortada) se mandaba `response.create` con `instructions` propias; en Realtime eso **reemplaza** las instrucciones de la sesión para ese turno, así que MILA perdía su persona y el nombre del paciente («Soy ChatGPT… Hola, Paciente»). Ahora se agrega un mensaje `role:'system'` (`nudgeRt`) y se pide `response.create` sin instrucciones; la sesión conserva la persona que arma `mila-interview`. Mismo arreglo en el saludo de `mila.html`.
