@@ -51,7 +51,7 @@ test("chat: «Poner en lista de espera» pasa la conversación y el chat no toca
 test("se publica en web, PWA y móvil con el motor antes del módulo", () => {
   assert.ok(app.indexOf("smyl-waitlist-core.js") > 0 && app.indexOf("smyl-waitlist-core.js") < app.indexOf("smyl-waitlist.js") && app.indexOf("smyl-waitlist.js") < app.indexOf("smyl-schedule.js"));
   assert.match(app, /smyl-waitlist\.css\?v=1/);
-  for (const [f, v] of [["smyl-waitlist-core.js", 2], ["smyl-waitlist.js", 2], ["smyl-waitlist.css", 1]]) assert.match(sw, new RegExp("/camila/" + f.replace(".", "\\.") + "\\?v=" + v));
+  for (const [f, v] of [["smyl-waitlist-core.js", 2], ["smyl-waitlist.js", 3], ["smyl-waitlist.css", 1]]) assert.match(sw, new RegExp("/camila/" + f.replace(".", "\\.") + "\\?v=" + v));
   for (const f of ["smyl-waitlist-core.js", "smyl-waitlist.js", "smyl-waitlist.css", "smyl-schedule.js", "smyl-inbox.js", "app.html", "sw.js"]) {
     assert.ok(existsSync(new URL("../mobile/www/" + f, import.meta.url)), "falta mobile/www/" + f);
     assert.equal(read("mobile/www/" + f), read(f), "mobile/www/" + f + " no coincide");

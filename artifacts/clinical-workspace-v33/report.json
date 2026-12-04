@@ -1,0 +1,147 @@
+[
+  {
+    "fixture": "shell",
+    "viewport": "1440x960",
+    "screenshot": "artifacts/clinical-workspace-v33/shell-1440x960.png",
+    "pageErrors": [],
+    "documentWidth": 1440,
+    "viewportWidth": 1440,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "shell",
+    "viewport": "1024x900",
+    "screenshot": "artifacts/clinical-workspace-v33/shell-1024x900.png",
+    "pageErrors": [],
+    "documentWidth": 1024,
+    "viewportWidth": 1024,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "shell",
+    "viewport": "390x844",
+    "screenshot": "artifacts/clinical-workspace-v33/shell-390x844.png",
+    "pageErrors": [],
+    "documentWidth": 390,
+    "viewportWidth": 390,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": [
+      {
+        "selector": "div > div.daily-home-priority-list > article:nth-of-type(2) > button",
+        "label": "Abrir",
+        "width": 39.6,
+        "height": 44
+      },
+      {
+        "selector": "div.main > div.contenido:nth-of-type(2) > div:nth-of-type(14) > a.app-meta-provider",
+        "label": "Mensajería con LANA, proveedor de tecnología de Meta. Abrir sitio de LANA",
+        "width": 366,
+        "height": 30
+      }
+    ]
+  },
+  {
+    "fixture": "ui-v33",
+    "viewport": "1440x960",
+    "screenshot": "artifacts/clinical-workspace-v33/ui-v33-1440x960.png",
+    "pageErrors": [],
+    "documentWidth": 1440,
+    "viewportWidth": 1440,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "ui-v33",
+    "viewport": "1024x900",
+    "screenshot": "artifacts/clinical-workspace-v33/ui-v33-1024x900.png",
+    "pageErrors": [],
+    "documentWidth": 1024,
+    "viewportWidth": 1024,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "ui-v33",
+    "viewport": "390x844",
+    "screenshot": "artifacts/clinical-workspace-v33/ui-v33-390x844.png",
+    "pageErrors": [],
+    "documentWidth": 390,
+    "viewportWidth": 390,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "agenda",
+    "viewport": "1440x960",
+    "screenshot": "artifacts/clinical-workspace-v33/agenda-1440x960.png",
+    "pageErrors": [],
+    "documentWidth": 1440,
+    "viewportWidth": 1440,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "agenda",
+    "viewport": "1024x900",
+    "screenshot": "artifacts/clinical-workspace-v33/agenda-1024x900.png",
+    "pageErrors": [],
+    "documentWidth": 1024,
+    "viewportWidth": 1024,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "agenda",
+    "viewport": "390x844",
+    "screenshot": "artifacts/clinical-workspace-v33/agenda-390x844.png",
+    "pageErrors": [],
+    "documentWidth": 390,
+    "viewportWidth": 390,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "pacientes",
+    "viewport": "1440x960",
+    "screenshot": "artifacts/clinical-workspace-v33/pacientes-1440x960.png",
+    "pageErrors": [],
+    "documentWidth": 1440,
+    "viewportWidth": 1440,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "pacientes",
+    "viewport": "1024x900",
+    "screenshot": "artifacts/clinical-workspace-v33/pacientes-1024x900.png",
+    "pageErrors": [],
+    "documentWidth": 1024,
+    "viewportWidth": 1024,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  },
+  {
+    "fixture": "pacientes",
+    "viewport": "390x844",
+    "screenshot": "artifacts/clinical-workspace-v33/pacientes-390x844.png",
+    "pageErrors": [],
+    "documentWidth": 390,
+    "viewportWidth": 390,
+    "horizontalOverflow": false,
+    "microtext": [],
+    "touchTargets": []
+  }
+]

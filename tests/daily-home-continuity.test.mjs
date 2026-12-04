@@ -23,7 +23,7 @@ function functionSource(source, name) {
 }
 
 test('Inicio prioriza la agenda, los asuntos y las conversaciones sin duplicar el menú', () => {
-  for (const label of ['Todo al día','Agenda de hoy','en clínica','por llegar','terminada','Conversaciones','Por resolver','Mes · Toda la clínica']) assert.match(script, new RegExp(label));
+  for (const label of ['Todo al día','Agenda de hoy','en clínica','por llegar','terminada','Conversaciones','Por resolver','Mes']) assert.match(script, new RegExp(label));
   for (const route of ["route('agenda')","route('inbox')","route('reportes')"]) assert.match(script, new RegExp(route.replace(/[()]/g,'\\$&')));
   assert.doesNotMatch(script, /data-home-task=|data-home-new-appointment|daily-home-shortcuts|window\.abrirModalPaciente|SmylCareTasks\.open\('appointment'\)/);
   assert.doesNotMatch(script, /insert\(|update\(|delete\(/);
@@ -80,7 +80,7 @@ test('el resumen mensual conserva los ceros reales y distingue los datos ausente
 
 test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
   assert.match(app, /smyl-daily-home\.css\?v=17/);
-  assert.match(app, /smyl-daily-home\.js\?v=22/);
+  assert.match(app, /smyl-daily-home\.js\?v=23/);
   assert.match(app, /smyl-dashboard-v2\.css\?v=3/);
   const template = app.indexOf('smyl-ui-template-v3.css?v=');
   assert.ok(template >= 0 && app.indexOf('smyl-dashboard-v2.css?v=3') > template, 'la capa del dashboard debe gobernar después de la plantilla global');
@@ -88,7 +88,7 @@ test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
   assert.match(app, /smyl-lana-attention\.js\?v=6/);
   assert.match(worker, /meta-cards-v13/);
   assert.match(worker, /patient-simulations-v70/);
-  assert.match(worker, /smyl-daily-home\.js\?v=22/);
+  assert.match(worker, /smyl-daily-home\.js\?v=23/);
   assert.match(worker, /smyl-daily-home\.css\?v=17/);
   assert.match(worker, /inicio-sin-nueva-cita-v1/);
   assert.match(worker, /smyl-dashboard-v2\.css\?v=3/);
@@ -130,7 +130,7 @@ test('Inicio comparte pendientes con el Centro de alertas y calcula los indicado
   assert.match(script, /SmylTaskCenter/);
   assert.match(script, /function renderPriorities\(tasks\)[\s\S]*?data-home-priority-count/);
   assert.match(script, /smyl:task-center-updated/);
-  assert.match(script, /rpc\('smyl_executive_dashboard',\{p_from:ymd\(start\),p_to:ymd\(today\)\}\)/);
+  assert.match(script, /rpc\('smyl_executive_dashboard',\{p_from:ymd\(start\),p_to:ymd\(today\),p_branch_id:branchId\}\)/);
   assert.match(script, /data\.finance/);
   assert.match(script, /Cobrado este mes/);
   assert.match(script, /Por cobrar/);
