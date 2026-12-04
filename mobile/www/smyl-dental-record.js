@@ -57,6 +57,17 @@
  function activeStudies(ctx){return (ctx.doc.studies||[]).filter(study=>!archived(ctx,study.id));}
  function activeDuplicate(ctx,sha256){return activeStudies(ctx).find(study=>study.asset?.sha256===sha256)||null;}
  function activeFindings(ctx,tooth){return M.activeFindings?.(ctx.doc,{tooth:String(tooth||'')})||[];}
+ // Piezas con evidencia que el dibujo nunca debe esconder: observaciones de foto del caso y de radiografía (sin descartar),
+ // marcas de radiografía de estudios activos y hallazgos confirmados del centro de evidencia. Nada de esto vive en el modo de dentición.
+ function evidenceTeeth(ctx,caseId){
+  const review=(ctx.photoReviews||[]).find(r=>r.case_id===caseId),items=[...(review?.document.items||[]),...activeRxReviews(ctx).flatMap(r=>r.document.items||[])];
+  const found=new Set(items.filter(item=>item.state!=='rejected').map(item=>String(item.tooth||'')));
+  for(const study of activeStudies(ctx))for(const mark of study.marks||[])found.add(String(mark.tooth||''));
+  for(const source of ctx.evidenceSources||[])found.add(String(source.tooth||''));
+  return M.allTeeth.filter(tooth=>found.has(tooth));
+ }
+ // Piezas con evidencia que un modo ocultaría (permanente oculta temporales; temporal oculta permanentes; mixta no oculta nada).
+ function evidenceHiddenBy(ctx,mode,caseId){return evidenceTeeth(ctx,caseId).filter(tooth=>mode==='permanent'?M.isPrimary(tooth):mode==='primary'?M.teeth.includes(tooth):false);}
  function findingEvents(ctx,tooth){return M.findingsForTooth?.(ctx.doc,String(tooth||''),{includeResolved:true,includeSuperseded:true})||[];}
  function savedFindingIds(ctx){return new Set((ctx.savedDoc?.findings?.events||[]).map(item=>item.id));}
  function findingSnapshot(ctx,tooth){
@@ -130,10 +141,12 @@
   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
   // Incluye las piezas temporales (51-85): alimentan las sugerencias del plan y la seguridad de procedimiento igual que las permanentes.
   return (M.activeFindings?.(ctx.doc)||[]).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
- },setDentition(tenant,patient,mode){
+ },setDentition(tenant,patient,mode,caseId=null){
   // Cambia el modo de dentición del borrador (se guarda con «Guardar observaciones»). Nunca borra hallazgos: si el modo ocultaría
-  // una pieza con registros vigentes, no cambia y devuelve cuáles son.
+  // una pieza con registros vigentes, no cambia y devuelve cuáles son ('hidden'); si ocultaría una pieza con evidencia de foto,
+  // radiografía o del centro de evidencia, tampoco cambia ('evidence'), porque el dibujo la seguiría mostrando en «Mixta».
   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canWrite||!ctx.ready||ctx.busy)return {ok:false,reason:'unavailable'};
+  if(typeof mode==='string'&&Object.prototype.hasOwnProperty.call(M.dentitions,mode)&&!M.hiddenByDentition(ctx.doc,mode).length){const evidence=evidenceHiddenBy(ctx,mode,caseId);if(evidence.length)return {ok:false,reason:'evidence',teeth:evidence};}
   const before=M.dentitionOf(ctx.doc),result=M.setDentition(ctx.doc,mode);
   if(!result.ok||M.dentitionOf(ctx.doc)===before)return result;
   if(!M.validate(ctx.doc,ctx.tenant,ctx.patient)){if(before==='permanent')delete ctx.doc.dentition;else ctx.doc.dentition=before;return {ok:false,reason:'invalid'};}
@@ -198,11 +211,10 @@
     };
    }
    const perioExam=ctx.savedDoc.periodontogram||null,perioVisit=perioExam?(ctx.periodontalContext?.getState?.().history||[]).find(visit=>visit.id===perioExam.id):null,periodontal=perioExam?{date:perioExam.date,status:perioExam.status,teeth:Object.keys(perioExam.teeth||{}).length,sites:Object.values(perioExam.teeth||{}).reduce((sum,sites)=>sum+Object.keys(sites||{}).length,0),clinician:perioVisit?.clinician||''}:null;
-   // Una observación de foto o radiografía (aún sin descartar) en una pieza que el modo ocultaría vuelve «mixta» el dibujo: nada se esconde.
+   // Evidencia (foto o radiografía sin descartar, marca de radiografía, centro de evidencia) en una pieza que el modo ocultaría
+   // vuelve «mixta» el dibujo: nada se esconde.
    let dentition=M.effectiveDentition(ctx.doc);
-   const reviewed=[...photoItems,...rxItems].filter(item=>item.state!=='rejected').map(item=>String(item.tooth||''));
-   if(dentition==='permanent'&&reviewed.some(tooth=>M.isPrimary(tooth)))dentition='mixed';
-   else if(dentition==='primary'&&reviewed.some(tooth=>M.teeth.includes(tooth)))dentition='mixed';
+   if(dentition!=='mixed'&&evidenceHiddenBy(ctx,dentition,caseId).length)dentition='mixed';
    return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,dentition,chosenDentition:M.dentitionOf(ctx.doc),primaryTeeth,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
     },findingsForTooth(tenant,patient,tooth){
      const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.allTeeth.includes(id))return null;
