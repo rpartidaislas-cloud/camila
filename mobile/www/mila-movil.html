@@ -390,6 +390,7 @@
 </section>
 <audio id="mila-audio" autoplay playsinline></audio>
 
+<script src="smyl-mila-rt-voice.js?v=1"></script>
 <script>
 (function(){
   'use strict';
@@ -555,7 +556,7 @@
   function drawOrb(now){
     var c=$('orb'),w=c.getBoundingClientRect().width;if(w&&Math.abs(w-ORB.size)>2){var o=sizeCanvas(c);ORB.ctx=o.g;ORB.size=o.size;}
     var g=ORB.ctx,t=(now-ORB.t0)/1000;if(!g)return;
-    ORB.lvlIn+=(level(ORB.inA)-ORB.lvlIn)*.25;ORB.lvlOut+=(level(ORB.outA)-ORB.lvlOut)*.25;
+    ORB.lvlIn+=(level(ORB.inA)-ORB.lvlIn)*.25;ORB.lvlOut+=(((ORB.synth ? 0.3+0.25*Math.abs(Math.sin(t*7.3))*Math.abs(Math.sin(t*2.1+1)) : level(ORB.outA)))-ORB.lvlOut)*.25;
     var target=ORB.state==='mila'?Math.max(ORB.lvlOut,.22):ORB.state==='listening'?Math.max(ORB.lvlIn,.14):ORB.state==='thinking'?.12+.06*Math.sin(t*3):ORB.state==='paused'?0:.06;
     ORB.lvl+=(target-ORB.lvl)*.15;
     paintOrb(g,ORB.size,t,ORB.state,ORB.reduced?ORB.lvl*.5:ORB.lvl,ORB.reduced);
@@ -609,13 +610,23 @@
   function closeLive(){$('live').hidden=true;stopOrb();setTimeout(startIdleOrb,0);}
   function renderLiveAlert(){var items=alertItems(),b=$('live-alert');b.hidden=!items.length;b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
   $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));if(open)$('live-sheet').scrollTop=$('live-sheet').scrollHeight;};
-  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();if(!rt.muted)rt.last=Date.now();rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
+  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();if(rt.muted)cutVoice(rt);if(!rt.muted)rt.last=Date.now();rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
   $('live-end').onclick=function(){finishRealtime();};
   $('live-alert').onclick=function(){$('live-log').click();};
 
+  // ---- voz de ElevenLabs en la entrevista: OpenAI responde con texto y cada frase se dice con la voz de MILA (acción tts del servidor).
+  async function ttsFetch(text,signal){
+    var res=await fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'tts',id:st.id,device:st.device,text:text}),signal:signal});
+    if(!res.ok){var d={};try{d=await res.json();}catch(_){}var e=new Error(d.error||'No se pudo generar la voz.');e.code=d.code||'tts_provider_error';e.detalle=d.detalle||'';throw e;}
+    return new Blob([await res.blob()],{type:'audio/mpeg'});
+  }
+  function onVoiceSpeaking(on){var rt=st.rt;ORB.synth=!!on;if(!rt.active||rt.muted)return;if(on)setOrb('mila');else if(ORB.state==='mila')setOrb('idle');}
+  function destroyVoice(){var rt=st.rt;if(rt.voice){try{rt.voice.destroy();}catch(_){}rt.voice=null;}ORB.synth=false;}
   async function startRealtime(continuar){
     if(!window.RTCPeerConnection||!navigator.mediaDevices){status('Este navegador no permite la entrevista por voz','Usa «Yo pregunto, MILA escucha».',true);return;}
     var rt=st.rt;$('rec').disabled=true;status('Conectando con MILA…','');
+    // La voz de ElevenLabs (si el servidor la activa) necesita un elemento de audio habilitado dentro del toque del usuario.
+    destroyVoice();if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(_){rt.voice=null;}}
     try{ORB.ac=new (window.AudioContext||window.webkitAudioContext)();if(ORB.ac.state==='suspended')ORB.ac.resume();}catch(_){ORB.ac=null;}
     openLive();
     try{
@@ -630,7 +641,8 @@
       var offer=await rt.peer.createOffer();await rt.peer.setLocalDescription(offer);await waitIce(rt.peer);
       var out=await call('realtime',{sdp:rt.peer.localDescription.sdp,continuar:!!continuar});
       await rt.peer.setRemoteDescription({type:'answer',sdp:out.answer_sdp});
-      rt.active=true;rt.started=Date.now();rt.usage={input:0,output:0};rt.calls={};rt.ctl=out.turn_control==='client';rt.respActive=false;rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;rt.heardText='';rt.speechAt=0;
+      if(out.voice!=='elevenlabs')destroyVoice();
+      rt.active=true;rt.started=Date.now();rt.usage={input:0,output:0};rt.calls={};rt.ctl=out.turn_control==='client';rt.respActive=false;rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;rt.heardText='';rt.speechAt=0;rt.dead={};rt.curResp='';
       $('rec').dataset.on='true';$('rec').setAttribute('aria-pressed','true');updateDock();
       try{if(navigator.wakeLock)st.wake=await navigator.wakeLock.request('screen');}catch(_){}
       setOrb('idle');
@@ -651,6 +663,10 @@
   /* Turnos controlados por el celular (turn_control='client'): el servidor solo detecta cuándo termina una idea; aquí se decide
      si lo que dijo el paciente interrumpe a MILA o es un «ajá», un «o» o una tos que no debe cortarla. */
   // MARK:turns
+  // ¿MILA sigue hablando o con respuesta por decir? (con voz de ElevenLabs el texto llega antes que el audio)
+  function milaBusy(rt){return rt.respActive||(rt.voice&&!rt.voice.idle());}
+  function cutVoice(rt){if(rt.voice){rt.voice.cancel();if(rt.curResp){rt.dead=rt.dead||{};rt.dead[rt.curResp]=1;}}} // lo que aún llegue de esa respuesta ya no se dice
+  function deadResp(rt,e){return !!(e&&e.response_id&&rt.dead&&rt.dead[e.response_id])||rt.muted;}
   var NOISE_WORDS={a:1,e:1,o:1,u:1,eh:1,ah:1,uh:1,um:1,hm:1,mm:1,mmm:1,mhm:1,aja:1,ujum:1,ay:1};
   function realWords(text){
     return String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zñ0-9\s]/g,' ').split(/\s+/).filter(function(w){return w&&!NOISE_WORDS[w];}).length;
@@ -658,6 +674,7 @@
   function isRealSpeech(text){return realWords(text)>=3;}
   function replyNow(rt){
     rt.pendingReply=false;rt.interrupted=false;
+    cutVoice(rt);
     if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
     sendRt({type:'response.create'});
   }
@@ -665,22 +682,22 @@
     var rt=st.rt;if(!rt.ctl||rt.muted)return;
     if(e.type==='response.created')rt.respActive=true;
     else if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared')rt.respActive=false;
-    else if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=rt.respActive;rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    else if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy(rt);rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
     else if(e.type==='conversation.item.input_audio_transcription.delta'){
       rt.heardText+=(e.delta||'');
       // Interrupción de verdad: el paciente ya dijo una frase mientras MILA hablaba.
-      if(rt.duringMila&&rt.respActive&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+      if(rt.duringMila&&milaBusy(rt)&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;cutVoice(rt);if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}}
     }
     else if(e.type==='input_audio_buffer.speech_stopped'){
       // Camino rápido: MILA estaba callada y el paciente habló lo suficiente → responde sin esperar la transcripción.
-      if(rt.pendingReply&&!rt.duringMila&&!rt.respActive&&performance.now()-rt.speechAt>=450)replyNow(rt);
+      if(rt.pendingReply&&!rt.duringMila&&!milaBusy(rt)&&performance.now()-rt.speechAt>=450)replyNow(rt);
     }
     else if(e.type==='conversation.item.input_audio_transcription.completed'){
       var text=(e.transcript||'').trim();
       if(!rt.pendingReply)return;
       if(!text){rt.pendingReply=false;return;}
       // MILA sigue hablando y fue un «ajá»/«o»/tos: no se le corta.
-      if(rt.duringMila&&rt.respActive&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
+      if(rt.duringMila&&milaBusy(rt)&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
       replyNow(rt);
     }
   }
@@ -688,7 +705,7 @@
   function onRealtimeEvent(message){
     var e;try{e=JSON.parse(message.data);}catch(_){return;}
     onTurnEvent(e);
-    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
+    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
     if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;sendRt({type:'response.create',response:{instructions:'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.'}});}}
     if(e.type==='input_audio_buffer.speech_started'&&!st.rt.muted)setOrb('listening');
     if(e.type==='input_audio_buffer.speech_stopped'&&!st.rt.muted)setOrb('thinking');
@@ -697,10 +714,14 @@
     if(e.type==='conversation.item.input_audio_transcription.delta'&&ORB.state==='listening'){st.rt.heard=(st.rt.heard||'')+(e.delta||'');var hp=$('live-text');$('live-who').textContent='Paciente';$('live-who').dataset.who='patient';hp.dataset.who='patient';hp.textContent=st.rt.heard;}
     if(e.type==='input_audio_buffer.speech_started')st.rt.heard='';
     if(e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){st.rt.speakingAt=0;var fp=$('live-text');if(st.rt.partial&&fp.dataset.who==='mila')fp.textContent=st.rt.partial;if(!st.rt.muted)setOrb('idle');}
-    if(e.type==='response.output_audio_transcript.delta'||e.type==='response.audio_transcript.delta'){st.rt.partial=(st.rt.partial||'')+(e.delta||'');var tp=$('live-text');if(tp&&!$('live').hidden){$('live-who').textContent='MILA';$('live-who').dataset.who='mila';tp.dataset.who='mila';if(!st.rt.speakingAt){tp.textContent=st.rt.partial;}detectTopic(st.rt.partial);}}
+    if(e.type==='response.created'&&e.response)st.rt.curResp=e.response.id||'';
+    if(e.type==='response.output_text.delta'||e.type==='response.text.delta'){if(st.rt.voice&&!deadResp(st.rt,e))st.rt.voice.push(e.delta||'');}
+    if(e.type==='response.output_audio_transcript.delta'||e.type==='response.audio_transcript.delta'||((e.type==='response.output_text.delta'||e.type==='response.text.delta')&&st.rt.voice)){st.rt.partial=(st.rt.partial||'')+(e.delta||'');var tp=$('live-text');if(tp&&!$('live').hidden){$('live-who').textContent='MILA';$('live-who').dataset.who='mila';tp.dataset.who='mila';if(!st.rt.speakingAt){tp.textContent=st.rt.partial;}detectTopic(st.rt.partial);}}
     if(e.type==='response.created'){st.rt.partial='';st.rt.speakingAt=0;}
     if(e.type==='conversation.item.input_audio_transcription.completed')chat('patient',(e.transcript||'').trim());
     if(e.type==='response.output_audio_transcript.done'||e.type==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
+    if((e.type==='response.output_text.done'||e.type==='response.text.done')&&st.rt.voice){if(!deadResp(st.rt,e))st.rt.voice.flush();chat('mila',String(e.text||e.transcript||st.rt.partial||'').trim());}
+    if(e.type==='response.done'&&st.rt.voice)st.rt.voice.flush();
     if(e.type==='response.done'&&e.response&&e.response.status==='incomplete'&&!st.rt.resumed){var reason=e.response.status_details&&e.response.status_details.reason;if(reason==='max_output_tokens'){st.rt.resumed=true;sendRt({type:'response.create',response:{instructions:'Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.'}});setTimeout(function(){st.rt.resumed=false;},4000);}}
     if(e.type==='response.done'&&e.response&&e.response.usage){var u=e.response.usage,ui=u.input_token_details||{},uo=u.output_token_details||{},b=st.rt.usage;b.input+=Number(u.input_tokens)||0;b.output+=Number(u.output_tokens)||0;b.cached=(b.cached||0)+(Number(ui.cached_tokens)||0);b.in_audio=(b.in_audio||0)+(Number(ui.audio_tokens)||0);b.in_text=(b.in_text||0)+(Number(ui.text_tokens)||0);b.out_audio=(b.out_audio||0)+(Number(uo.audio_tokens)||0);b.out_text=(b.out_text||0)+(Number(uo.text_tokens)||0);}
     if(e.type==='response.output_item.done'&&e.item&&e.item.type==='function_call')onTool(e.item.name,e.item.arguments,e.item.call_id);
@@ -714,11 +735,13 @@
       try{var r=await call('realtime_alert',{tipo:args.tipo,detalle:args.detalle});st.alerts=r.alerts||st.alerts;renderAlerts();renderLiveAlert();if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(_){output={ok:false};}
     }
     sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}});
-    if(name==='entrevista_completa'){setTimeout(finishRealtime,2500);return;}
+    if(name==='entrevista_completa'){finishWhenQuiet();return;}
     sendRt({type:'response.create'});
   }
+  // Cierra la entrevista cuando MILA termina de despedirse (con la voz de ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
+  function finishWhenQuiet(){var t0=Date.now();(function wait(){var rt=st.rt;if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishRealtime();return;}setTimeout(wait,400);})();}
   function stopRealtime(){
-    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;
+    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;destroyVoice();
     try{if(rt.channel)rt.channel.close();}catch(_){}try{if(rt.peer)rt.peer.close();}catch(_){}
     if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
     rt.peer=rt.channel=rt.stream=null;

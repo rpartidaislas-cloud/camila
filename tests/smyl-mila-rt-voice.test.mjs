@@ -1,0 +1,116 @@
+// Voz de MILA en la entrevista en tiempo real: frases en orden, interrupción, respaldo con la voz del navegador y tope de peticiones en paralelo.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const src = fs.readFileSync(new URL('../smyl-mila-rt-voice.js', import.meta.url), 'utf8');
+
+function entorno() {
+  const audios = [], habladas = [], logs = [];
+  class Audio {
+    constructor() { this.attrs = {}; this.src = ''; audios.push(this); }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    play() { this.playing = true; return Promise.resolve().then(() => { if (this.onplay) this.onplay(); }); }
+    pause() { this.playing = false; } load() {} removeAttribute(k) { if (k === 'src') this.src = ''; }
+    termina() { if (this.onended) this.onended(); }
+  }
+  const root = {
+    Audio, Blob, AbortController, console: { info: (...a) => logs.push(a), error() {} },
+    URL: { createObjectURL: () => 'blob:x' + audios.length, revokeObjectURL() {} },
+    SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
+    speechSynthesis: { cancel() { habladas.cancelaciones = (habladas.cancelaciones || 0) + 1; }, speak(u) { habladas.push(u.text); setTimeout(() => u.onstart && u.onstart(), 0); setTimeout(() => u.onend && u.onend(), 1); } },
+    setTimeout, clearTimeout, Date, Promise, Object, String, Array, Math,
+  };
+  root.window = root;
+  new Function('window', 'globalThis', 'Audio', 'URL', 'Blob', 'AbortController', 'URL', src.replace('typeof window !== \'undefined\' ? window : globalThis', 'window'))(root, root, Audio, root.URL, Blob, AbortController, root.URL);
+  return { root, audios, habladas, logs, api: root.SmylMilaRtVoice };
+}
+const mp3 = () => new Blob([new Uint8Array(400)], { type: 'audio/mpeg' });
+const espera = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+
+test('cortar: frases completas, une las muy cortas y parte lo larguísimo', () => {
+  const { api } = entorno();
+  let r = api.cortar('Hola, soy MILA. Voy a hacerte unas preguntas sobre tu salud. ¿Estás de acuerdo? Si', false);
+  assert.deepEqual(r.frases, ['Hola, soy MILA. Voy a hacerte unas preguntas sobre tu salud.', '¿Estás de acuerdo?']);
+  assert.equal(r.resto.trim(), 'Si');
+  r = api.cortar('Sí. Claro que sí, con gusto te ayudo hoy.', false);
+  assert.equal(r.frases.length, 1, '«Sí.» se une con lo que sigue');
+  r = api.cortar('Dr. Pérez te atenderá mañana a las 10.', true);
+  assert.equal(r.frases.length, 1, 'la abreviatura no parte la frase');
+  r = api.cortar('palabra '.repeat(150), true);
+  assert.ok(r.frases.length >= 3 && r.frases.every((f) => f.length <= 380));
+  assert.deepEqual(api.cortar('Termina sin punto', true).frases, ['Termina sin punto']);
+});
+
+test('dice las frases en orden y avisa cuándo habla y cuándo calla', async () => {
+  const { api, audios } = entorno(); const pidio = [], estados = [];
+  const voz = api.create({ fetchAudio: async (t) => { pidio.push(t); return mp3(); }, onspeaking: (v) => estados.push(v) });
+  voz.push('Primera frase de MILA para ti. Segunda fr'); voz.push('ase que llega después. '); voz.flush();
+  await espera();
+  assert.deepEqual(pidio, ['Primera frase de MILA para ti.', 'Segunda frase que llega después.']);
+  const a = audios[0]; assert.ok(a.playing && estados[0] === true);
+  a.termina(); await espera();
+  assert.equal(a.playing, true, 'la segunda frase suena en el mismo elemento de audio');
+  a.termina(); await espera();
+  assert.deepEqual(estados, [true, false]); assert.equal(voz.idle(), true);
+});
+
+test('interrupción: cancel() corta lo que suena, descarta lo pendiente y no llega audio tarde', async () => {
+  const { api, audios } = entorno(); let suelta; const pidio = [];
+  const voz = api.create({ fetchAudio: (t) => { pidio.push(t); return new Promise((r) => { if (pidio.length === 1) r(mp3()); else suelta = () => r(mp3()); }); } });
+  voz.push('Frase uno bastante larga. Frase dos bastante larga. '); voz.flush(); await espera();
+  assert.equal(audios[0].playing, true); assert.equal(pidio.length, 2);
+  voz.cancel(); assert.equal(audios[0].playing, false); assert.equal(voz.idle(), true);
+  suelta(); await espera(); assert.equal(audios[0].playing, false, 'lo que llega después de cancelar no suena');
+  voz.push('Frase nueva después de interrumpir. '); voz.flush(); await espera();
+  assert.ok(pidio.includes('Frase nueva después de interrumpir.'));
+});
+
+test('si ElevenLabs falla, esa frase se dice con la voz del navegador y con «sin configurar» no se insiste', async () => {
+  const { api, habladas, logs } = entorno(); let llamadas = 0;
+  const voz = api.create({ fetchAudio: async () => { llamadas++; const e = new Error('x'); e.code = 'tts_not_configured'; e.detalle = 'proveedor_401'; throw e; } });
+  voz.push('Esta frase usa la voz del navegador. '); voz.flush(); await espera(15);
+  assert.deepEqual([...habladas], ['Esta frase usa la voz del navegador.']); assert.equal(llamadas, 1);
+  voz.push('Otra frase después del fallo seguro. '); voz.flush(); await espera(15);
+  assert.equal(llamadas, 1, 'no vuelve a pedir audio a ElevenLabs por un rato');
+  assert.equal(habladas.length, 2);
+  assert.ok(logs.some((l) => /voz del navegador/.test(l[0])));
+});
+
+test('nunca pide más de 2 frases a la vez (el servidor acepta 3 simultáneas)', async () => {
+  const { api } = entorno(); let enVuelo = 0, maximo = 0; const liberar = [];
+  const voz = api.create({ fetchAudio: () => { enVuelo++; maximo = Math.max(maximo, enVuelo); return new Promise((r) => liberar.push(() => { enVuelo--; r(mp3()); })); } });
+  voz.push('Frase número uno de la lista. Frase número dos de la lista. Frase número tres de la lista. Frase número cuatro de la lista. '); voz.flush(); await espera();
+  assert.equal(maximo, 2);
+  voz.destroy();
+});
+
+test('el cliente de la entrevista usa el módulo, corta la voz al interrumpir y espera la despedida', () => {
+  const html = fs.readFileSync(new URL('../mila-movil.html', import.meta.url), 'utf8');
+  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=1"><\/script>/);
+  assert.match(html, /out\.voice!=='elevenlabs'\)destroyVoice\(\)/);
+  assert.match(html, /response\.output_text\.delta/); assert.match(html, /response\.output_text\.done/);
+  assert.match(html, /action:'tts',id:st\.id,device:st\.device/);
+  assert.match(html, /function finishWhenQuiet/);
+  assert.doesNotMatch(html, /xi-api-key|ELEVENLABS|api\.elevenlabs\.io/, 'el celular no conoce al proveedor ni su clave');
+  for (const f of ['smyl-mila-rt-voice.js', 'mila-movil.html']) assert.equal(fs.readFileSync(new URL(`../mobile/www/${f}`, import.meta.url), 'utf8'), fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), `${f} idéntico en mobile/www`);
+});
+
+test('tras interrumpir con peticiones en vuelo el tope de 2 en paralelo se conserva', async () => {
+  const { api } = entorno(); let enVuelo = 0, maximo = 0; const liberar = [];
+  const voz = api.create({ fetchAudio: (t, signal) => { enVuelo++; maximo = Math.max(maximo, enVuelo); return new Promise((r, rej) => { const fin = () => { enVuelo--; }; signal.addEventListener('abort', () => { fin(); rej(Object.assign(new Error('abort'), { code: 'red' })); }); liberar.push(() => { fin(); r(mp3()); }); }); } });
+  voz.push('Frase número uno de la lista. Frase número dos de la lista. Frase número tres de la lista. '); voz.flush(); await espera();
+  voz.cancel(); await espera();
+  enVuelo = 0; maximo = 0;
+  voz.push('Frase nueva uno de la lista. Frase nueva dos de la lista. Frase nueva tres de la lista. Frase nueva cuatro de la lista. '); voz.flush(); await espera();
+  assert.equal(maximo, 2, 'el contador interno no queda negativo tras cancelar');
+  voz.destroy();
+});
+
+test('cierre de la entrevista y respuestas interrumpidas en el cliente', () => {
+  const html = fs.readFileSync(new URL('../mila-movil.html', import.meta.url), 'utf8');
+  // Sin voz de ElevenLabs (modo apagado) se conserva la espera de 2,5 s de siempre antes de cerrar.
+  assert.match(html, /Date\.now\(\)-t0>=2500&&\(!rt\.voice\|\|\(rt\.voice\.idle\(\)&&!rt\.respActive\)\)/);
+  // Lo que llegue de una respuesta ya cortada (o con el micrófono en pausa) no se dice.
+  assert.match(html, /rt\.dead\[rt\.curResp\]=1/); assert.match(html, /!deadResp\(st\.rt,e\)\)st\.rt\.voice\.push/);
+});

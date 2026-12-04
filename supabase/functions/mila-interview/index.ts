@@ -21,6 +21,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
+import { generarVoz } from "../_shared/mila-tts-run.ts";
+import { limpiarTextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
 import { lanaRequest } from "../_shared/lana-linked.ts";
 import {
   ALERT_LABELS,
@@ -71,6 +73,11 @@ const SESSION_MINUTES = 90;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_SEGMENT_SECONDS = 180;
 const MAX_REALTIME_SECONDS = 45 * 60;
+// Voz de MILA en la conversación en tiempo real. «openai» (por defecto): la voz de OpenAI de siempre. «elevenlabs»: OpenAI escucha y piensa pero responde con TEXTO,
+// y cada frase se convierte en voz con ElevenLabs (acción `tts`). Solo se usa si está activado, ElevenLabs está configurado y el paciente autorizó el uso de IA.
+const REALTIME_VOICE_PROVIDER = (Deno.env.get("MILA_REALTIME_VOICE_PROVIDER") || "openai").toLowerCase() === "elevenlabs" ? "elevenlabs" : "openai";
+// Una entrevista larga dice cientos de frases: el tope por hora de la voz se cuenta por entrevista (no por persona) y es más amplio que el del orbe.
+const TTS_ENTREVISTA_POR_HORA = Math.max(60, Number(Deno.env.get("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400);
 // Entrevista previa (el paciente solo): una conversación de voz, máx. 15 min; el enlace vence 1 día después de la cita o en 7 días.
 const MAX_PREVISIT_REALTIME_SECONDS = 15 * 60;
 const PREVISIT_TEMPLATE = "entrevista_previa_v1";
@@ -797,7 +804,7 @@ Deno.serve(async (req: Request) => {
     }
     const knownLines = await knownHistory(row.tenant_id, row.patient_id);
     const previsitClinic = row.kind === "previsit" ? await clinicName(row.tenant_id) : "";
-    const buildSession = (withSpeed: boolean) => ({
+    const buildSession = (withSpeed: boolean, textOnly: boolean) => ({
       type: "realtime",
       model: REALTIME_MODEL,
       instructions: buildInterviewerInstructions(firstName(patient?.nombre), {
@@ -807,6 +814,8 @@ Deno.serve(async (req: Request) => {
       }),
       // Sin tope por respuesta: la voz consume muchos tokens y con un límite el resumen final se cortaba a media frase.
       max_output_tokens: "inf",
+      // Con voz de ElevenLabs la respuesta es solo texto: ya no hay voz ni velocidad de OpenAI que configurar.
+      ...(textOnly ? { output_modalities: ["text"] } : {}),
       audio: {
         input: {
           transcription: { model: REALTIME_TRANSCRIBE_MODEL, languages: ["es"] },
@@ -816,15 +825,15 @@ Deno.serve(async (req: Request) => {
             ? { type: "semantic_vad", eagerness: VAD_EAGERNESS, create_response: false, interrupt_response: false }
             : { type: "server_vad", threshold: 0.62, prefix_padding_ms: 300, silence_duration_ms: 800, create_response: true, interrupt_response: true },
         },
-        output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) },
+        ...(textOnly ? {} : { output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) } }),
       },
       tools: INTERVIEWER_TOOLS,
       tool_choice: "auto",
     });
-    const openCall = async (withSpeed: boolean) => {
+    const openCall = async (withSpeed: boolean, textOnly: boolean) => {
       const provider = new FormData();
       provider.set("sdp", sdp);
-      provider.set("session", JSON.stringify(buildSession(withSpeed)));
+      provider.set("session", JSON.stringify(buildSession(withSpeed, textOnly)));
       const r = await fetch("https://api.openai.com/v1/realtime/calls", {
         method: "POST",
         headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
@@ -833,11 +842,22 @@ Deno.serve(async (req: Request) => {
       return { resp: r, answer: await r.text() };
     };
     try {
-      let { resp, answer } = await openCall(true);
+      // ¿Voz de ElevenLabs? Solo si está activada, configurada y el paciente autorizó la IA (el texto de MILA saldrá a un tercero).
+      let textOnly = false;
+      if (REALTIME_VOICE_PROVIDER === "elevenlabs" && Deno.env.get("ELEVENLABS_API_KEY") && ajustesVoz(Deno.env).voiceId && row.patient_id) {
+        textOnly = (await permisoIA(admin, row.tenant_id, String(row.patient_id))) === "allowed";
+      }
+      let { resp, answer } = await openCall(true, textOnly);
+      // Si el servicio no acepta la salida solo de texto, se abre la conversación con la voz de OpenAI: la entrevista nunca debe fallar por eso.
+      if (!resp.ok && textOnly && /modalit/i.test(answer)) {
+        console.warn("[mila-interview:realtime] salida de texto rechazada; se usa la voz de OpenAI", row.id);
+        textOnly = false;
+        ({ resp, answer } = await openCall(true, false));
+      }
       // Si el servicio no acepta el parámetro de velocidad, se reintenta sin él: la entrevista nunca debe fallar por eso.
       if (!resp.ok && VOICE_SPEED !== 1 && /speed/i.test(answer)) {
         console.warn("[mila-interview:realtime] speed rechazado; reintentando sin velocidad", row.id);
-        ({ resp, answer } = await openCall(false));
+        ({ resp, answer } = await openCall(false, textOnly));
       }
       if (!resp.ok) {
         console.error("[mila-interview:realtime]", row.id, resp.status, answer.slice(0, 400));
@@ -846,10 +866,10 @@ Deno.serve(async (req: Request) => {
       const startedAt = new Date().toISOString();
       const { data: fresh } = await admin.from("smyl_mila_interviews").select("result").eq("id", row.id).maybeSingle();
       await admin.from("smyl_mila_interviews").update({
-        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt } },
+        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt, ...(textOnly ? { voice: "elevenlabs" } : {}) } },
         updated_at: startedAt,
       }).eq("id", row.id);
-      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server" });
+      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server", voice: textOnly ? "elevenlabs" : "openai" });
     } catch (error) {
       console.error("[mila-interview:realtime]", row.id, error instanceof Error ? error.message : error);
       return json(502, { error: "No se pudo conectar con el servicio de voz." });
@@ -863,6 +883,16 @@ Deno.serve(async (req: Request) => {
     const fullTranscript = `${row.transcript_history ? `${row.transcript_history}\n` : ""}${role}: ${text}`.slice(-MAX_TRANSCRIPT);
     await admin.from("smyl_mila_interviews").update({ transcript_history: fullTranscript, updated_at: new Date().toISOString() }).eq("id", row.id);
     return json(200, { ok: true });
+  }
+
+  // Voz de ElevenLabs para UNA frase que MILA va a decir en la entrevista. Solo con el celular vinculado, consentimiento y una conversación abierta en modo texto;
+  // el paciente es el de la sesión (su autorización de IA se comprobó al abrir la conversación). Los topes se cuentan por entrevista.
+  if (action === "tts") {
+    const rt = result.realtime || {};
+    if (!row.consent_at || !rt.started_at || rt.finished_at || rt.voice !== "elevenlabs") return json(409, { error: "La voz de ElevenLabs no está activa en esta entrevista.", code: "tts_not_active" });
+    const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
+    if (!texto) return json(400, { error: "No hay texto para decir." });
+    return await generarVoz({ admin, cors: CORS, tenantId: row.tenant_id, texto, claveUso: `i:${row.id}`, topes: { ...topesTts(Deno.env), usuarioHora: TTS_ENTREVISTA_POR_HORA }, enforced: CONSUMABLES_ENFORCED, env: Deno.env });
   }
 
   if (action === "realtime_alert") {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-const fn = read("supabase/functions/mila-tts/index.ts");
+const fn = read("supabase/functions/mila-tts/index.ts") + "\n" + read("supabase/functions/_shared/mila-tts-run.ts"); // la función + su núcleo compartido
 
 test("exige sesión, usa la clave solo del entorno del servidor y responde 503 con código si no está configurada", () => {
   assert.match(fn, /requireUser\(req, CORS\)/); assert.match(fn, /Deno\.env\.get\("ELEVENLABS_API_KEY"\)/);
@@ -23,7 +23,7 @@ test("el uso se anota ANTES de llamar al proveedor y se topa por ráfaga, usuari
   assert.match(fn, /typeof body\.text !== "string"\) return json\(CORS, 400/);
   const orden = (a, b) => assert.ok(fn.indexOf(a) < fn.indexOf(b), `${a} antes de ${b}`);
   orden('outcome: "incomplete"', "evaluarTopesTts("); orden("evaluarTopesTts(", "pedir(true)");
-  assert.match(fn, /request_id: `u:\$\{user\.id\}`/); assert.match(fn, /input_tokens: texto\.length/); assert.match(fn, /\.eq\("outcome", "incomplete"\)\.gte\("created_at", hace1min\)/);
+  assert.match(fn, /claveUso: `u:\$\{user\.id\}`/); assert.match(fn, /request_id: claveUso\.slice\(0, 120\)/); assert.match(fn, /input_tokens: texto\.length/); assert.match(fn, /\.eq\("outcome", "incomplete"\)\.gte\("created_at", hace1min\)/);
   assert.match(fn, /filasDia\.length >= 1000 \? Number\.POSITIVE_INFINITY/);
   assert.match(fn, /if \(!tope\.permitido\) \{ await cerrar\("error", "limit"\); return json\(CORS, 429/);
   assert.match(fn, /if \(anotarError \|\| !fila\)[\s\S]{0,460}tts_not_configured/);

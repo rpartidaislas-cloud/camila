@@ -446,5 +446,5 @@ test('agilidad de MILA: acuses breves, sin anunciar preguntas y velocidad con re
   const fn = read('../supabase/functions/mila-interview/index.ts');
   assert.match(fn, /OPENAI_MILA_VOICE_SPEED/);
   assert.match(fn, /Math\.min\(1\.25, Math\.max\(0\.8, n\)\)/);
-  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false\)/, 'si rechaza speed reintenta sin él');
+  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false, textOnly\)/, 'si rechaza speed reintenta sin él');
 });
