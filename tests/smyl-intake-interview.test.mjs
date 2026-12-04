@@ -103,3 +103,43 @@ test('versiones: ?v= de app.html == sw.js y sufijo en CACHE_VERSION', () => {
   assert.doesNotMatch(sw, /camila\/entrevista-inicial/);
   assert.doesNotMatch(app, /entrevista-inicial\.html\?v=/);
 });
+
+test('panel fase 2: «Por revisar» usa las RPC de revisión, textContent y el editor de historia existente', () => {
+  // Cada acción es una RPC con la sesión de la persona; permiso y alcance los decide Postgres.
+  for (const fn of ['get', 'accept', 'reject', 'release']) assert.match(panel, new RegExp("rpc\\('smyl_interview_intake_" + fn + "'"));
+  assert.match(panel, /p_force_new: !!force, p_link_existing: link \|\| null/);
+  assert.match(panel, /Crear paciente con estas respuestas/);
+  assert.match(panel, /Vincular a este paciente/);
+  assert.match(panel, /Crear de todos modos/);
+  assert.match(panel, /window\.confirm\('¿Descartar esta entrevista\?/);
+  assert.match(panel, /window\.confirm\('¿Borrar las respuestas guardadas/);
+  // un bloque sin acceso lo dice; nunca queda vacío
+  assert.match(panel, /Sin acceso\. Tu rol o tu sucursal no permiten esta acción\./);
+  assert.match(panel, /Sin acceso a las respuestas/);
+  assert.match(panel, /Sin responder/);
+  // las respuestas se aplican con el flujo existente: solo «Guardar historia» crea versión
+  assert.match(panel, /api\.apply\(tenant, pid, a, \{ interviewId: iid, consentAt: consentAt \}\)/);
+  assert.match(panel, /api\.available\(tenant, pid\)/);
+  assert.match(panel, /addEventListener\('smyl:mila-history-saved'/);
+  assert.match(panel, /pendingRelease\[id\]/);
+  // ES5 y sin almacenamiento ni HTML con datos del servidor
+  assert.doesNotMatch(panel, /\?\.|\?\?|=>|\blet\b|\bconst\b/);
+  assert.doesNotMatch(panel, /localStorage|sessionStorage|innerHTML|insertAdjacentHTML/);
+  assert.doesNotMatch(panel, /catch\s*\(\s*\)/);
+});
+
+test('migración fase 2: el cliente no depende de columnas que la lista no devuelve', () => {
+  const sql = read('supabase/migrations/20270103100000_smyl_interview_intake_review.sql');
+  for (const key of ['has_answers', 'possible_duplicate', 'linked_patient_id', 'contact_name', 'submitted_at', 'branch_name']) {
+    assert.ok(sql.includes("'" + key + "'"), key);
+    assert.ok(panel.includes(key) || key === 'linked_patient_id', key);
+  }
+  for (const key of ['privacy_consent_at', 'privacy_notice_version', 'contact', 'answers']) assert.ok(sql.includes("'" + key + "'"), key);
+});
+
+test('panel: respuestas de salud ocultas dicen «Sin acceso» y no ofrecen abrir la historia', () => {
+  assert.match(panel, /r\.answers_hidden === true\) sa\.appendChild\(el\('p', 'ii-empty', 'Sin acceso a las respuestas de salud\./);
+  assert.match(panel, /'Las respuestas ya no están guardadas\.'/, 'texto distinto cuando ya no existen');
+  assert.match(panel, /d\.data\.answers_hidden === true \? 'Sin acceso a las respuestas de salud/);
+  assert.match(panel, /if \(hasAnswers\) \{\s*var hist = button\('Revisar historia con estas respuestas'/);
+});
