@@ -1,3 +1,11 @@
+## 2026-12-04 — Claude — MILA: el saludo ya no sale como «ChatGPT» (segundo arreglo)
+
+- **Qué:** tras el arreglo anterior (quitar `response.instructions`), MILA seguía presentándose como ChatGPT en el primer turno. La indicación de sistema del saludo solo decía «preséntate», sin decir quién es, y se mandaba en el primer `session.created`.
+- **Cambio:** el saludo (`greetRt`) ahora repite «Eres MILA, la asistente del consultorio [de X]. No eres ChatGPT…» con el nombre de pila del paciente. Se manda cuando el evento de sesión ya trae las instrucciones de MILA; si no, espera a `session.updated` o 1.5 s. Sale una sola vez y se cancela al detener la sesión. `mila.html` (asistente de la computadora) también aclara su identidad en el saludo.
+- **Archivos:** `mila-movil.html`, `mila.html`, copias en `mobile/www/`, `tests/smyl-mila-interview.test.mjs` (1 prueba nueva que falla con el código anterior).
+- **Probado:** pruebas de MILA (31/31). Revisión: APROBADO.
+- **No probado:** una conversación real. No pude ver qué trae `session.created` en un dispositivo; si vuelve a pasar, revisar ese evento en el registro del canal.
+
 ## 2026-12-04 — Claude — Bundle de `lana-ia-interruptor` daba BOOT_ERROR; el generador ya no duplica reexportaciones
 
 - **Problema real:** `docs/bundles/lana-ia-interruptor.single-file.ts` declaraba dos veces `decidirAsistentePublico` y `rolParaInterruptor` en el nivel superior («Identifier … has already been declared»): si se pegó en el panel de Supabase, la función no arranca. Causa: `_shared/ia-interruptor-clinica.ts` importa esos nombres del `.mjs` y los reexporta con `export { … }`; el generador los volvía a declarar.
