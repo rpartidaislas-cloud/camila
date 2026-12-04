@@ -85,7 +85,7 @@
  function appendFinding(ctx,candidate){
   if(!current(ctx)||!ctx.canWrite||ctx.busy||!ctx.ready)throw new Error('La ficha cambió. Vuelve a seleccionar la pieza.');
   const event=M.createFinding(candidate),currentEvents=activeFindings(ctx,event.tooth);
-  if(!M.teeth.includes(event.tooth)||!M.surfaceAllowed?.(event.tooth,event.surface)||!event.condition)throw new Error('Completa pieza, cara y condición antes de agregar.');
+  if(!M.allTeeth.includes(event.tooth)||!M.surfaceAllowed?.(event.tooth,event.surface)||!event.condition)throw new Error('Completa pieza, cara y condición antes de agregar.');
   if(currentEvents.some(item=>item.surface===event.surface&&item.condition.toLocaleLowerCase('es-MX')===event.condition.toLocaleLowerCase('es-MX')&&item.state===event.state))throw new Error('Este hallazgo ya está en el borrador de la pieza.');
   const findings=M.ensureFindings(ctx.doc);if(findings.events.length>=M.limits.events)throw new Error('Este expediente llegó al máximo de '+M.limits.events+' registros de hallazgos. No se agregó nada; avisa a soporte para ampliar el historial.');
   findings.events.push(event);if(!M.validate(ctx.doc,ctx.tenant,ctx.patient)){findings.events.pop();throw new Error('El hallazgo no es válido para esta pieza.');}
@@ -128,7 +128,23 @@
  window.SmylDentalProgress={periodontal:periodontalContext,findings(tenant,patient){
   // Hallazgos vigentes del profesional (solo lectura), para sugerir servicios en el plan. null si el mapa aún no está listo.
   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
+  // Incluye las piezas temporales (51-85): alimentan las sugerencias del plan y la seguridad de procedimiento igual que las permanentes.
   return (M.activeFindings?.(ctx.doc)||[]).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
+ },setDentition(tenant,patient,mode){
+  // Cambia el modo de dentición del borrador (se guarda con «Guardar observaciones»). Nunca borra hallazgos: si el modo ocultaría
+  // una pieza con registros vigentes, no cambia y devuelve cuáles son.
+  const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canWrite||!ctx.ready||ctx.busy)return {ok:false,reason:'unavailable'};
+  const before=M.dentitionOf(ctx.doc),result=M.setDentition(ctx.doc,mode);
+  if(!result.ok||M.dentitionOf(ctx.doc)===before)return result;
+  if(!M.validate(ctx.doc,ctx.tenant,ctx.patient)){if(before==='permanent')delete ctx.doc.dentition;else ctx.doc.dentition=before;return {ok:false,reason:'invalid'};}
+  dirty(ctx);renderTeeth(ctx);dispatchEvent(new CustomEvent('smyl:dental-context-updated',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'dentition'}}));return result;
+ },exploration(tenant,patient){
+  // Resumen de solo lectura para la Historia clínica: lo ya guardado (nunca el borrador). El documento no se modifica fuera de este módulo.
+  const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient)return null;
+  if(ctx.loadState==='restricted'||ctx.loadState==='error')return {state:ctx.loadState};
+  if(!ctx.ready||!ctx.savedDoc)return {state:'loading'};
+  return {state:'ready',document:ctx.savedDoc,revision:ctx.revision,updatedAt:ctx.updatedAt||null,updatedBy:ctx.updatedBy||null,
+   studies:(ctx.savedDoc.studies||[]).filter(study=>!archived(ctx,study.id)).map(study=>({date:String(study.date||''),fileId:String(study.patientFileId||study.patient_file_id||study.original?.patientFileId||'')}))};
  },access(tenant,patient){
   const ctx=active;
   if(!ctx||!current(ctx)||ctx.patient!==patient||ctx.tenant!==tenant)return null;
@@ -162,11 +178,12 @@
   },map(tenant,patient,caseId){
    const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead)return null;
    const review=(ctx.photoReviews||[]).find(r=>r.case_id===caseId),photoItems=review?.document.items||[];
-   const rxItems=activeRxReviews(ctx).flatMap(r=>r.document.items||[]),teeth={};
-   for(const tooth of M.teeth){
+   const rxItems=activeRxReviews(ctx).flatMap(r=>r.document.items||[]),teeth={},primaryTeeth={};
+   for(const tooth of M.allTeeth){
      const note=ctx.doc.teeth[tooth],findings=activeFindings(ctx,tooth),photos=photoItems.filter(i=>i.tooth===tooth),radiographs=rxItems.filter(i=>i.tooth===tooth),surfaces={};
      for(const finding of findings){const surface=finding.surface;surfaces[surface]??={count:0,tone:M.findingTone?.(finding)||'condition'};surfaces[surface].count++;}
-    teeth[tooth]={
+    // Las temporales van aparte (`primaryTeeth`) para no mezclarse con `teeth` (sólo permanentes: periodontograma y conteos); el plan las lee de ambos.
+    (M.isPrimary(tooth)?primaryTeeth:teeth)[tooth]={
       periodontalSites:Object.keys(ctx.doc.periodontogram?.teeth[tooth]||{}).length,
       manual:!!note||findings.length>0,
      status:note?.status||'',
@@ -181,9 +198,9 @@
     };
    }
    const perioExam=ctx.savedDoc.periodontogram||null,perioVisit=perioExam?(ctx.periodontalContext?.getState?.().history||[]).find(visit=>visit.id===perioExam.id):null,periodontal=perioExam?{date:perioExam.date,status:perioExam.status,teeth:Object.keys(perioExam.teeth||{}).length,sites:Object.values(perioExam.teeth||{}).reduce((sum,sites)=>sum+Object.keys(sites||{}).length,0),clinician:perioVisit?.clinician||''}:null;
-   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
+   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,dentition:M.effectiveDentition(ctx.doc),chosenDentition:M.dentitionOf(ctx.doc),primaryTeeth,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
     },findingsForTooth(tenant,patient,tooth){
-     const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.teeth.includes(id))return null;
+     const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.allTeeth.includes(id))return null;
      return {tooth:id,ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,findings:findingSnapshot(ctx,id),evidenceSources:(ctx.evidenceSources||[]).filter(source=>source.tooth===id).map(source=>structuredClone(source)),legacy:structuredClone(ctx.doc.teeth[id]||null)};
     },addFinding(tenant,patient,candidate){
      const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient)return false;
@@ -201,7 +218,7 @@
     }
     return {tooth:id,studies};
    },openTooth(tenant,patient,tooth){
-   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.teeth.includes(String(tooth))||!ctx.ready||ctx.busy)return false;
+   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.allTeeth.includes(String(tooth))||!ctx.ready||ctx.busy)return false;
    toothDialog(ctx,String(tooth));return true;
   },openVoice(tenant,patient,preferredTooth){
    const ctx=active,dictation=window.SmylDentalDictation;
@@ -240,7 +257,7 @@
      const text=[note.observation&&'Observación del dentista: '+note.observation,note.action&&'Acción propuesta por el dentista: '+note.action].filter(Boolean).join('\n');
      if(text.trim())evidence.push({source:'manual_map',tooth,text:text.slice(0,1200)});
     }
-     for(const finding of M.activeFindings?.(ctx.doc)||[]){
+     for(const finding of (M.activeFindings?.(ctx.doc)||[])){
       const text=[M.surfaceLabel?.(finding.surface,finding.tooth),finding.condition].filter(Boolean).join(': ');
       if(text)evidence.push({source:'professional_finding',tooth:finding.tooth,text:text.slice(0,1200)});
      }
@@ -495,7 +512,7 @@
    }
    await guard(ctx,'write');const row=await checked(sb.rpc('smyl_save_dental_record',{p_patient_id:ctx.patient,p_expected_revision:ctx.revision,p_document:doc}));
    if(!current(ctx))return;if(!row||row.patient_id!==ctx.patient||row.tenant_id!==ctx.tenant||!M.validate(row.document,ctx.tenant,ctx.patient)||!SmylCaseModel.same(row.document,doc))throw new Error('Respuesta no confirmada');
-    ctx.revision=row.revision;ctx.doc=row.document;ctx.savedDoc=structuredClone(row.document);ctx.dirty=false;ctx.files.clear();renderStudies(ctx);message(ctx,'Observaciones guardadas · versión '+row.revision+'. No se ha aprobado ningún tratamiento.');dispatchEvent(new CustomEvent('smyl:dental-context-updated',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'saved'}}));
+    ctx.revision=row.revision;ctx.updatedAt=row.updated_at||ctx.updatedAt;ctx.updatedBy=row.updated_by||ctx.updatedBy;ctx.doc=row.document;ctx.savedDoc=structuredClone(row.document);ctx.dirty=false;ctx.files.clear();renderStudies(ctx);message(ctx,'Observaciones guardadas · versión '+row.revision+'. No se ha aprobado ningún tratamiento.');dispatchEvent(new CustomEvent('smyl:dental-context-updated',{detail:{tenant:ctx.tenant,patient:ctx.patient,reason:'saved'}}));
    ctx.perioDirty=false;ctx.otherDentalChanges=false;
    return true;
   }catch(e){if(current(ctx)){if(e.code==='40001'){ctx.ready=false;ctx.perioConflict=true;}message(ctx,errorText(e));}return false;}
@@ -514,7 +531,7 @@
   const orientation=n('div','dr-orientation');orientation.append(n('span','','Derecha del paciente'),n('span','','Izquierda del paciente'));details.append(orientation);
   ctx.map=n('div','dr-map');ctx.notes=n('div','dr-notes');details.append(ctx.map,ctx.notes);form.append(details);
   ctx.photoStatus=n('p','dr-help');details.append(ctx.photoStatus);
-  const picker=n('select');ctx.picker=picker;picker.setAttribute('aria-label','Seleccionar diente');picker.add(new Option('Seleccionar diente…',''));M.teeth.forEach(t=>picker.add(new Option('Diente '+t,t)));picker.onchange=()=>{if(picker.value)toothDialog(ctx,picker.value);picker.value='';};details.insertBefore(picker,ctx.map);
+  const picker=n('select');ctx.picker=picker;picker.setAttribute('aria-label','Seleccionar diente');picker.add(new Option('Seleccionar diente…',''));M.teeth.forEach(t=>picker.add(new Option('Diente '+t,t)));const primaryGroup=document.createElement('optgroup');primaryGroup.label='Dientes temporales';M.primaryTeeth.forEach(t=>primaryGroup.append(new Option('Diente '+t+' (temporal)',t)));picker.append(primaryGroup);picker.onchange=()=>{if(picker.value)toothDialog(ctx,picker.value);picker.value='';};details.insertBefore(picker,ctx.map);
   const rx=n('details','dr-section');rx.append(n('summary','','Radiografías'),n('p','dr-help','Originales JPG o PNG, hasta 20 MB por imagen. PDF, DICOM y estudios 3D no se admiten en esta versión. El envío a IA siempre requiere autorización explícita para cada estudio.'));
   const fields=n('div','dr-upload-fields'),type=n('select');type.setAttribute('aria-label','Tipo de radiografía');Object.entries(types).forEach(([v,t])=>type.add(new Option(t,v)));ctx.type=type;
   const typeField=n('label','dr-field dr-study-type');typeField.append(n('span','','Tipo de estudio'),type);
@@ -525,16 +542,17 @@
   const ai=n('aside','dr-ai');ai.append(n('strong','','Revisión asistida · bajo control del dentista'),n('p','','La IA puede sugerir zonas visibles para comprobar. Tú ubicas, corriges y confirmas cada observación; nunca se convierte automáticamente en diagnóstico ni se comparte con el paciente.'));ctx.rxStatus=n('p','dr-help','Comprobando disponibilidad del guardado privado…');ai.append(ctx.rxStatus);rx.append(ai);form.append(rx);
   ctx.save=button('Guardar observaciones',()=>save(ctx));ctx.save.classList.add('dr-primary');ctx.save.disabled=true;form.append(ctx.save);host.append(form);layout.before(host);
   const skel=(kind,o)=>window.SmylSkeleton?window.SmylSkeleton.node(kind,o):null,loadingMap=skel('media',{count:8,label:'Cargando el mapa dental'}),loadingStudies=skel('media',{count:3,label:'Cargando radiografías'}),clearLoading=()=>{loadingMap?.remove();loadingStudies?.remove();};if(loadingMap)ctx.map.append(loadingMap);if(loadingStudies)ctx.studies.append(loadingStudies);
-  if(pacienteActual._local){clearLoading();message(ctx,'Este expediente local no permite consultar ni guardar radiografías clínicas.');return;}
+  if(pacienteActual._local){ctx.loadState='restricted';clearLoading();message(ctx,'Este expediente local no permite consultar ni guardar radiografías clínicas.');dispatchEvent(new CustomEvent('smyl:dental-record-loaded',{detail:{tenant:ctx.tenant,patient:ctx.patient}}));return;}
   try{
    Object.assign(ctx,await clinicalCapabilities(ctx.tenant));
    if(!current(ctx))return;
-   if(!ctx.canRead){ctx.loadState='restricted';clearLoading();message(ctx,'Tu rol no permite consultar el mapa dental ni las radiografías. Solicita acceso clínico al administrador.');return;}
+   if(!ctx.canRead){ctx.loadState='restricted';clearLoading();message(ctx,'Tu rol no permite consultar el mapa dental ni las radiografías. Solicita acceso clínico al administrador.');dispatchEvent(new CustomEvent('smyl:dental-record-loaded',{detail:{tenant:ctx.tenant,patient:ctx.patient}}));return;}
    await guard(ctx,'read');const row=await checked(sb.from('smyl_dental_records').select('*').eq('tenant_id',ctx.tenant).eq('patient_id',ctx.patient).maybeSingle());
-    if(!current(ctx))return;if(row){if(row.tenant_id!==ctx.tenant||row.patient_id!==ctx.patient||!M.validate(row.document,ctx.tenant,ctx.patient))throw new Error('Registro no válido');ctx.doc=row.document;ctx.revision=row.revision;}M.ensureFindings(ctx.doc);ctx.savedDoc=structuredClone(ctx.doc);
+    if(!current(ctx))return;if(row){if(row.tenant_id!==ctx.tenant||row.patient_id!==ctx.patient||!M.validate(row.document,ctx.tenant,ctx.patient))throw new Error('Registro no válido');ctx.doc=row.document;ctx.revision=row.revision;ctx.updatedAt=row.updated_at||null;ctx.updatedBy=row.updated_by||null;}M.ensureFindings(ctx.doc);ctx.savedDoc=structuredClone(ctx.doc);
    ctx.ready=true;applyAccess(ctx);renderTeeth(ctx);renderStudies(ctx);message(ctx,ctx.canWrite?(row?'Observaciones guardadas · versión '+row.revision:'Sin anotaciones. No se guarda automáticamente.'):(row?'Modo consulta · versión '+row.revision:'Modo consulta · aún no hay anotaciones.'));
    loadStudyArchives(ctx);loadPhotoReviews(ctx);loadRadiographReviews(ctx);loadEvidenceSources(ctx);
-  }catch(e){if(current(ctx)){ctx.loadState='error';clearLoading();message(ctx,errorText(e));}}
+   dispatchEvent(new CustomEvent('smyl:dental-record-loaded',{detail:{tenant:ctx.tenant,patient:ctx.patient}}));
+  }catch(e){if(current(ctx)){ctx.loadState='error';clearLoading();message(ctx,errorText(e));dispatchEvent(new CustomEvent('smyl:dental-record-loaded',{detail:{tenant:ctx.tenant,patient:ctx.patient}}));}}
  }
  function init(){
   const screen=document.getElementById('p-paciente-detalle');if(!screen)return;

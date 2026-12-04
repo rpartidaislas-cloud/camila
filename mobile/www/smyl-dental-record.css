@@ -26,3 +26,16 @@
 /* Hallazgos dentales v2 · el editor visual vive en el odontograma; las notas legadas quedan separadas. */
 .dr-structured .dr-enamel{fill:#ffe8e5;stroke:#a94138}.dr-finding-count{position:absolute;z-index:5;right:-8px;top:-5px;display:grid;place-items:center;min-width:17px;height:17px;padding-inline:3px;border:2px solid #fff;border-radius:999px;background:#a94138;color:#fff;font-size:12px;font-weight:850;box-sizing:border-box}.dr-structured-note{border-left:4px solid #a94138}.dr-finding-summary{display:grid;gap:8px;margin:0 0 14px}.dr-finding-summary>strong{font-size:14px}.dr-finding-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid #d8dfe8;border-radius:10px;background:#fff}.dr-finding-row>div{min-width:0}.dr-finding-row strong,.dr-finding-row p{display:block;margin:0}.dr-finding-row strong{color:#173144;font-size:13px}.dr-finding-row p{margin-top:2px;color:#6a7888;font-size:12px}.dr-finding-row small{color:#6a7888;font-size:12px}.dr-finding-surface{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#ffe9e6;color:#8f342e;font-size:12px;font-weight:850}.dr-finding-row[data-tone=restoration] .dr-finding-surface{background:#e5eef9;color:#245c92}.dr-legacy-editor{margin:14px 0;border-top:1px solid #d8dfe8;padding-top:10px}.dr-legacy-editor>summary{min-height:44px;color:#536778;font-size:13px;font-weight:750;cursor:pointer}.dr-legacy-editor>.dr-button{float:right}.dr-tooth-dialog{max-width:620px}
 @media(max-width:600px){.dr-finding-row{grid-template-columns:34px minmax(0,1fr)}.dr-finding-row>small{grid-column:2}.dr-legacy-editor>.dr-button{float:none;width:100%;margin:8px 0 0}}
+/* Dentición temporal y mixta (Fase 3a). La mixta añade dos filas ligeras de temporales entre las arcadas. */
+.dr-map[data-dentition=mixed]{aspect-ratio:520/940}
+.dr-map .dr-primary-label{position:absolute;left:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:600;color:#6a7e70;white-space:nowrap}
+.dr-map .dr-tooth-primary .dr-enamel{stroke-width:1.2;fill:#fcfdfb}
+.dr-map .dr-tooth-primary .dr-fissure{stroke-width:.9}
+.dr-map .dr-tooth-primary .dr-tooth-number{font-size:12px;font-weight:600}
+.dr-map[data-dentition=primary] .dr-tooth-number{font-size:clamp(12px,1.9vw,14px)}
+.dr-dentition{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:10px 0 4px;font-size:13px;color:#4c5a6d}
+.dr-dentition-label{font-weight:650;color:#2d3a4d}
+.dr-dentition-option{min-height:36px;padding:6px 14px;border:1px solid #cfd8e3;border-radius:999px;background:#fff;color:#2d3a4d;font:inherit;font-size:13px;cursor:pointer}
+.dr-dentition-option[aria-pressed=true]{border-color:#0e26bf;background:#eef1ff;color:#0a1c8f;font-weight:700}
+.dr-dentition-option:disabled{opacity:.6;cursor:default}
+.dr-dentition-option:focus-visible{outline:3px solid #0e26bf;outline-offset:2px}

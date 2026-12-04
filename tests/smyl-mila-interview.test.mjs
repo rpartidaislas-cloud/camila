@@ -167,7 +167,7 @@ test('la función protege la sesión: QR de un solo uso, dispositivo, consentimi
 test('la app carga MILA y la copia móvil está sincronizada', () => {
   const app = read('../app.html');
   assert.match(app, /vendor\/qrcode-generator-1\.4\.4\.js/);
-  assert.match(app, /smyl-mila-interview\.js\?v=7/);
+  assert.match(app, /smyl-mila-interview\.js\?v=8/);
   for (const file of ['app.html', 'mila-movil.html', 'smyl-mila-interview.js', 'smyl-mila-interview.css', 'smyl-history-model.js', 'smyl-history-read.js', 'smyl-patient-360.js', 'smyl-case-workspace.js', 'sw.js', 'vendor/qrcode-generator-1.4.4.js']) {
     assert.equal(read(`../mobile/www/${file}`), read(`../${file}`), `${file} sincronizado`);
   }
@@ -446,5 +446,5 @@ test('agilidad de MILA: acuses breves, sin anunciar preguntas y velocidad con re
   const fn = read('../supabase/functions/mila-interview/index.ts');
   assert.match(fn, /OPENAI_MILA_VOICE_SPEED/);
   assert.match(fn, /Math\.min\(1\.25, Math\.max\(0\.8, n\)\)/);
-  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false\)/, 'si rechaza speed reintenta sin él');
+  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false, textOnly\)/, 'si rechaza speed reintenta sin él');
 });

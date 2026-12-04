@@ -60,6 +60,18 @@ verify_jwt = true
 [functions.fiscal-extract]
 verify_jwt = true
 
+# Importar expedientes físicos: lee con IA las hojas escaneadas de un expediente y solo SUGIERE los datos del alta. La función exige sesión válida
+# (requireUser), patients.manage y clinical.write por su cuenta; no escribe en la base ni guarda los archivos (el alta y los originales los guarda el cliente con sus permisos).
+# verify_jwt = false: con la puerta de entrada de Supabase exigiendo JWT, el preflight CORS del navegador (OPTIONS, sin Authorization) se rechaza con 401 y la app
+# nunca llega a llamar a la función («no se pudo contactar»). La autenticación NO se pierde: la hace la propia función.
+[functions.patient-import-extract]
+verify_jwt = false
+
+# Voz de MILA con ElevenLabs: convierte en audio el texto que MILA ya va a decir. La función exige sesión válida por su cuenta (requireUser); no guarda ni registra el texto;
+# la clave de ElevenLabs vive solo en el servidor. verify_jwt = false por el mismo motivo que patient-import-extract: el preflight CORS (OPTIONS, sin Authorization) daría 401 en la puerta de entrada.
+[functions.mila-tts]
+verify_jwt = false
+
 # MILA prepara borradores administrativos de cumplimiento. Exige sesión y settings.manage;
 # no recibe datos de pacientes y nunca guarda ni certifica sin confirmación en la interfaz.
 [functions.compliance-assistant]
@@ -144,4 +156,12 @@ verify_jwt = false
 
 # Horarios libres para el asistente de IA de LANA (solo lectura). verify_jwt=false: la autentica la firma HMAC (SMYL_LANA_SCHEDULING_SECRET).
 [functions.lana-scheduling]
+verify_jwt = false
+
+# Consola de la plataforma (servidor a servidor, solo LANA). verify_jwt=false: la autentica el secreto SMYL_PLATFORM_ADMIN_SECRET.
+[functions.smyl-platform]
+verify_jwt = false
+
+# Tipo de cambio USD→MXN (FIX de Banxico). Lo llama un trabajo programado, sin sesión: la autentica el encabezado x-cron-secret (SMYL_FX_CRON_SECRET) dentro del handler.
+[functions.fx-update]
 verify_jwt = false

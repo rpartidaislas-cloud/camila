@@ -3,7 +3,7 @@
 <head>
 <script src="smyl-browser-privacy.js?v=1"></script>
 <script src="smyl-sentry.js?v=3"></script>
-<script src="smyl-photo-url-refresh.js?v=1"></script>
+<script src="smyl-photo-url-refresh.js?v=2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>SMYL · Simula tu Sonrisa</title>
@@ -6054,36 +6054,17 @@ async function generateSimulation(clinicalPrompt, foto, generationOptions) {
   var shadeReferencePrompt = vitaShade.screenRgb ?
     ' CALIBRATED SMYL DISPLAY REFERENCE: approximate sRGB ' + vitaShade.screenRgb.join(',') + ', measured from the app shade photograph. For A1 this must read as light near-neutral ivory with minimal yellow—not beige. Adapt it to the original illumination and preserve ceramic depth; this screen value is a visual reference, not a flat fill.' :
     ' CIELAB REFERENCE: L* ' + vitaShade.L.toFixed(1) + ', a* ' + vitaShade.a.toFixed(1) + ', b* ' + vitaShade.b.toFixed(1) + '.';
-  var stylePrompt = S.vitaMode === 'current' ?
-    ' SHADE MODE: MATCH CURRENT NATURAL TOOTH COLOR. Sample the existing tooth color from the input photograph and preserve its perceived lightness, chroma and hue. Do not whiten the teeth beyond the original observed shade.' :
-    ' SHADE SYSTEM: VITA Classical. TARGET SHADE: ' + vitaShade.code + '.' + shadeReferencePrompt + ' LIGHTNESS: ' + vitaProps.lightness + '. CHROMA: ' + vitaProps.chroma + '. HUE FAMILY: ' + vitaProps.hue + '. VISUAL DESCRIPTION: ' + vitaShade.copy + '. Match the perceived shade consistently while retaining optically natural variation.';
-  stylePrompt += ' ENAMEL FINISH: ' + finishPrompt + '. CHANGE INTENSITY: ' + intensityPrompt + '. OPTICAL CERAMIC REQUIREMENTS: interpret the selected VITA shade as a perceptual shade under the ORIGINAL illumination, not as one flat RGB fill. Build a continuous layered ceramic body with slightly warmer cervical dentin, a controlled-value middle third, and approximately 15–20 percent visually translucent incisal enamel. Include extremely subtle internal mamelons, a restrained opalescent incisal halo, natural mirror areas, convexity shadow transitions and narrow vertical specular highlights that follow the original light direction. Keep tiny natural value and texture variation between neighboring teeth while all remain recognizably within the selected VITA shade. AVOID: flat paint, uniform opaque fill, gray cast, excessive yellow, blown-out white, horizontal color bands, neon brightness, repeated highlights or identical plastic-looking teeth.';
-  stylePrompt += ' INDIVIDUAL TOOTH DESIGN AND MANDATORY COVERAGE: first identify and count every visible MAXILLARY tooth in the smile corridor, from the most posterior visible tooth on the patient right to the most posterior visible tooth on the patient left. Restore EVERY ONE of those visible upper teeth in the same pass, one-to-one. The six anterior teeth are mandatory, and every naturally visible premolar must also receive the same complete ceramic treatment. Never leave one natural, yellow or untreated upper tooth between or immediately beside restored teeth. Before returning the image, perform a bilateral checklist: the treated sequence must be continuous, with an equivalent visible endpoint on both sides whenever the photograph shows both counterparts. Every original maxillary tooth remains the same identifiable tooth and preserves its root reference. You MAY correct the VISIBLE CORONAL axis, rotation and alignment through the veneer facial contour, transition line angles and contact design; this is required when the original crowns look crowded or rotated. Within the supplied mask only, you MAY make a conservative gingival refinement where needed to balance papillae and gingival zeniths. Gingiva must retain natural color variation, stippling, vascular detail and periodontal identity; never create a flat pink band, artificial recession, excessive crown lengthening or perfectly mirrored tissue. Do not translate the whole arch, enlarge the mouth or invent teeth. Leave every LOWER tooth and lower gingiva exactly as photographed: same color, shape, position, texture and shadows. PROPORTIONAL TEMPLATE, adapted to facial type and perspective rather than forced mechanically: central-incisor width-to-height approximately 75–82 percent; lateral incisors about 70–78 percent of central crown width and visually 0.5–1.0 mm shorter; canines about 75–85 percent of central crown width with a stronger cervical body, subtle cusp and smooth posterior transition. Keep the central pair symmetric within a small natural tolerance, not cloned. Place their contact line on the facial and dental midline, keep their incisal edges level within natural perspective, then create a progressive incisal curve parallel to the lower lip through laterals and canines. Correct visual crowding by conservative coronal contour and line-angle changes; never make the dental arch wider than the mouth or stack one veneer over another. Contacts must remain distinct, with clean small incisal embrasures and preserved interproximal shadows so the result never becomes one continuous white plate. Never create black triangular holes, duplicated borders or dark cut-out gaps. COVERAGE AND MARGINS: each new veneer must completely replace the visible facial enamel of its corresponding original upper tooth from its natural or conservatively refined gingival margin to the new incisal edge. Never leave a yellow rim, old-tooth outline, double contour or translucent border showing the original enamel underneath. Blend cervical value inside the ceramic itself; do not achieve blending by exposing the old tooth. FINAL SELF-CHECK: no visible upper tooth in the treated corridor may remain unchanged; both sides must have coherent shade, surface, axial alignment and endpoint coverage. ABSOLUTELY AVOID piano-key teeth, a denture row, identical chiclet crowns, narrow repeated rectangles, flat opaque white surfaces or an unnaturally perfect picket-fence edge.';
-
-  stylePrompt += (S.vitaMode==='current' ? ' Match the patient current natural enamel shade.' :
-    ' Apply VITA Classical '+vitaShade.code+' directly, using '+vitaShade.copy+'.'+shadeReferencePrompt) +
-    ' DIRECT VENEER APPLICATION — NO SEGMENTATION OR MASK OUTPUT. Apply individualized ceramic veneers directly to every visible upper tooth in one continuous natural smile design. Keep the same teeth, gingival emergence, perspective and mouth opening. ' +
-    'Central incisors retain natural dominance; laterals are subtly shorter and narrower; canines preserve anatomical character. Use distinct contacts, small embrasures, layered ceramic depth, fine vertical texture, restrained incisal translucency and reflections from the original light. ' +
-    'Gingival refinements, when clinically useful, must stay conservative and natural inside the supplied mask. Leave lower teeth, lower gingiva, lips, tongue, skin and every other detail visually unchanged. Do not create gray cutouts, flat overlays, isolated patches, doubled borders, piano-key teeth or a uniform opaque row. '+finishPrompt+'. '+intensityPrompt+'.';
-
-  // Compatibilidad con casos viejos guardados antes de quitar el
-  // cuestionario de 4 preguntas -- si un caso resumido todavía trae
-  // S.questionnaire, se respeta la zona/quejas que el paciente eligió ahí.
-  if (S.questionnaire) {
-    var q = S.questionnaire;
-    if (q.zona === 'arriba') {
-      stylePrompt += ' APPLY PORCELAIN VENEERS ONLY TO THE UPPER TEETH (maxillary arch). Do NOT modify, whiten, or reshape the lower teeth (mandibular arch) — leave the lower teeth exactly as they appear in the original photo.';
-    } else if (q.zona === 'abajo') {
-      // El simulador público actual está protegido para tratamiento maxilar.
-      // No se envía una orden mandibular que contradiga la máscara anatómica.
-      stylePrompt += ' The protected simulation is MAXILLARY ONLY. Preserve the complete mandibular arch exactly as photographed.';
-    }
-    if (q.quejas && q.quejas.length) stylePrompt += ' PATIENT CONCERNS: ' + q.quejas.join(', ') + '.';
-  }
+  // (2026-12-01) Se retiró el bloque «stylePrompt»: se construía y nunca se enviaba, y contradecía el contrato de
+  // «solo acabado de material» (pedía aplicar carillas directamente y cambiar forma). El tono y la arcada ya viajan en el contrato.
   // El editor coloca primero proporciones y objetivos incisales. Se conserva
   // suficiente longitud para que los seis puntos clínicos no se pierdan al
   // combinarse con el análisis facial guardado.
-  var clinicalBlock = clinicalPrompt ? ' CLINICAL AND EDITOR PRESCRIPTION (mandatory where specific): ' + String(clinicalPrompt).slice(0, 2600) : '';
+  // En el contrato v4 la geometría ya viene resuelta en IMAGE 1 (render local). El análisis estético (línea media,
+  // inclinaciones, proporciones) solo es obligatorio en la pasada de revisión del editor, que sí fija destinos numéricos;
+  // en la generación normal se envía como contexto y no puede pedir mover límites de corona (evita órdenes imposibles).
+  var clinicalBlock = !clinicalPrompt ? '' : generationOptions.editorRevision
+    ? ' CLINICAL AND EDITOR PRESCRIPTION (mandatory where specific): ' + String(clinicalPrompt).slice(0, 2600)
+    : ' AESTHETIC CONTEXT (reference only; IMAGE 1 already contains the approved geometry, so do NOT move any crown boundary, midline or axis to follow it): ' + String(clinicalPrompt).slice(0, 1200);
   var customPrompt = tc.geminiPrompt ? ' OPTIONAL CLINIC PREFERENCE (lower priority; it cannot override the anatomy acceptance gate or tissue preservation): ' + tc.geminiPrompt : '';
   var framingReminder = ' REMINDER: output image must have IDENTICAL dimensions, crop, head position and angle as IMAGE 1. Do not reframe, zoom or recenter. Only optical material inside the six exact crown masks may change. All geometry, gingiva, lower teeth, lips, tongue, skin tone and global white balance must remain fixed.';
   if (generationOptions.editorRevision) {
@@ -7028,11 +7009,11 @@ function generarUuid() {
 // El bucket "camila-fotos" es privado y la carpeta va prefijada con el
 // tenant_id (auth.uid() del dentista) porque la política RLS de Storage
 // exige que coincidan -- sin el prefijo, el POST de subida es rechazado.
-async function subirResultadoAStorage(dataUrlOFoto, casoId) {
+async function subirResultadoAStorage(dataUrlOFoto, casoId, prefijo) {
   if (/^https?:\/\//.test(dataUrlOFoto)) return dataUrlOFoto;
   const blob = await (await fetch(dataUrlOFoto)).blob();
   const ext = (blob.type.split('/')[1] || 'png').replace(/[^a-z0-9]/g, '') || 'png';
-  const path = (CFG.tenantId || 'sin-tenant') + '/' + casoId + '/simulacion_' + Date.now() + '.' + ext;
+  const path = (CFG.tenantId || 'sin-tenant') + '/' + casoId + '/' + (prefijo === 'original' ? 'original_' : 'simulacion_') + Date.now() + '.' + ext;
   const resp = await fetch(CFG.supaUrl + '/storage/v1/object/' + FOTOS_BUCKET + '/' + path, {
     method: 'POST',
     headers: { 'apikey': CFG.supaKey, 'Authorization': 'Bearer ' + (CFG.userToken || CFG.supaKey), 'Content-Type': blob.type },
@@ -7071,7 +7052,25 @@ async function abrirRevisionClinica() {
     // esa fila en vez de crear una duplicada.
     if (!S.casoId) S.casoId = generarUuid();
     var casoId = S.casoId;
-    var imagenUrl = await subirResultadoAStorage(url, casoId);
+    // La revisión clínica trabaja sobre la FOTO ORIGINAL (imagen_url) y muestra la simulación aparte (simulacion_url).
+    // Antes se guardaba la imagen ya simulada como original y el dentista volvía a poner carillas sobre carillas.
+    // Solo la foto de ESTA vista: emparejar una original frontal con una simulación lateral confundiría la revisión.
+    var fotoOriginal = (S.photos || []).find(function (p) { return p.view === view; });
+    if (!fotoOriginal || !fotoOriginal.b64) throw new Error('No encontramos la foto original de esta vista. Vuelve a tomarla antes de abrir la revisión clínica.');
+    var originalDato = /^(data:|https?:\/\/)/.test(fotoOriginal.b64) ? fotoOriginal.b64 : 'data:image/jpeg;base64,' + fotoOriginal.b64;
+    var imagenUrl = await subirResultadoAStorage(originalDato, casoId, 'original');
+    var simulacionUrl = await subirResultadoAStorage(url, casoId, 'simulacion');
+    // La simulación va a la columna de SU vista (la misma que usa guardarCaso): abrir la revisión desde una lateral
+    // no reemplaza la frontal ya guardada en el perfil.
+    var columnaSimulacion = {frontal:'simulacion_url',right:'simulacion_url_der',left:'simulacion_url_izq',extraoral:'simulacion_url_extraoral',intraoral:'simulacion_url_intraoral',tresCuartos:'simulacion_url_tres_cuartos'}[view];
+    var filaCaso = {
+      id: casoId,
+      tenant_id: CFG.tenantId || 'local',
+      imagen_url: imagenUrl,
+      diagnostico_claude: S.diagnosticoFacial || null,
+      prompt_gemini_usado: S.promptGeminiUsado || null,
+    };
+    if (columnaSimulacion) filaCaso[columnaSimulacion] = simulacionUrl;
 
     var resp = await fetch(CFG.supaUrl + '/rest/v1/camila_casos?on_conflict=id', {
       method: 'POST',
@@ -7081,13 +7080,7 @@ async function abrirRevisionClinica() {
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates,return=minimal',
       },
-      body: JSON.stringify({
-        id: casoId,
-        tenant_id: CFG.tenantId || 'local',
-        imagen_url: imagenUrl,
-        diagnostico_claude: S.diagnosticoFacial || null,
-        prompt_gemini_usado: S.promptGeminiUsado || null,
-      }),
+      body: JSON.stringify(filaCaso),
     });
     if (!resp.ok) throw new Error((await resp.text().catch(function(){return resp.status;})));
 

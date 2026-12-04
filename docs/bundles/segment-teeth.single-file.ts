@@ -122,6 +122,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');

@@ -61,7 +61,6 @@ Deno.serve(async (req) => {
         const update: Record<string, unknown> = {
           stripe_customer_id: session.customer as string,
           stripe_subscription_id: subscription.id,
-          activo: true,
           vence_en: new Date(subscription.current_period_end * 1000).toISOString(),
         };
         if (planKey) {
@@ -85,7 +84,6 @@ Deno.serve(async (req) => {
 
         // Renovación de periodo: se resetea el contador de diagnósticos usados.
         await supabaseAdmin.from('camila_tenants').update({
-          activo: true,
           diagnosticos_usados: 0,
           vence_en: new Date(subscription.current_period_end * 1000).toISOString(),
         }).eq('id', tenantId);
@@ -100,7 +98,6 @@ Deno.serve(async (req) => {
         const planKey = priceId && planDelPrecio(priceId);
         const update: Record<string, unknown> = {
           vence_en: new Date(subscription.current_period_end * 1000).toISOString(),
-          activo: subscription.status === 'active' || subscription.status === 'trialing',
         };
         if (planKey) {
           update.plan = planKey;
@@ -110,11 +107,12 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // `activo` NO se toca aquí: es solo de la suspensión administrativa. Sin suscripción la clínica queda vencida (vence_en).
       case 'customer.subscription.deleted': {
         const subscription = event.data.object as Stripe.Subscription;
         const tenantId = subscription.metadata?.tenant_id;
         if (!tenantId) break;
-        await supabaseAdmin.from('camila_tenants').update({ activo: false }).eq('id', tenantId);
+        await supabaseAdmin.from('camila_tenants').update({ vence_en: new Date().toISOString() }).eq('id', tenantId);
         break;
       }
     }

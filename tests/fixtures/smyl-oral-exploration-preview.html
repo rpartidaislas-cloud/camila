@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · Exploración bucal (datos sintéticos)</title>
+<link rel="stylesheet" href="../../smyl-patient-360.css?v=32">
+<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#f4f7fb}.p360-hc-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px}@media(max-width:720px){.p360-hc-layout{display:block}.p360-hc-index{display:none}}</style></head>
+<body>
+<div id="host" class="p360-hc"><div class="p360-hc-layout"><nav class="p360-hc-index"><h3>Secciones</h3><button type="button" data-hc-goto="background">5 · Antecedentes</button><div class="p360-hc-progress"></div></nav>
+<div class="p360-hc-main"><section class="p360-hc-band" id="p360-hc-background" data-tone="background"><header class="p360-hc-band-h"><div class="p360-hc-title"><span class="p360-hc-num">5</span><div><h3>Antecedentes y exploración</h3><small>Sección de ejemplo</small></div></div></header></section><footer class="p360-hc-footer"></footer></div></div></div>
+<script src="../../smyl-oral-exam-records.js?v=1"></script>
+<script src="../../smyl-oral-exploration.js?v=2"></script>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),sc=q.get('s')||'both';
+  function id(n){return 'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0');}
+  function ev(n,t){return {id:id(n),tooth:t,surface:'whole',conditionCode:'caries',condition:'Caries',state:'active',capture:'touch',supersedes:null,sourceRef:null};}
+  var sites={};['MB','B','DB','ML','L','DL'].forEach(function(s,i){sites[s]={depth:2+(i%4),margin:0,bleeding:i%2===0};});
+  var exam={id:id(900),date:'2026-11-20',status:sc==='draft'?'draft':'closed',teeth:{16:sites,26:sites,36:{MB:{depth:5,margin:null,bleeding:true}}},summary:''};
+  var doc={schema:1,teeth:{},studies:[],findings:{schema:2,events:[ev(1,'16'),ev(2,'26'),ev(3,'36'),ev(4,'46')]}};
+  if(sc==='both'||sc==='draft')doc.periodontogram=exam; if(sc==='none')doc.findings.events=[]; 
+  var data=sc==='noaccess'?{state:'restricted'}:{state:'ready',document:doc,updatedAt:'2026-12-01T16:30:00Z',updatedBy:'u1',studies:[{date:'2026-10-02',fileId:''}]};
+  window.SmylDentalProgress={exploration:function(){return data;}};
+  /* Registros complementarios sintéticos: ?r=none (sin registros) | some (con registros) | fix (con corrección) | error ; ?w=0 sin permiso de escritura */
+  var rs=q.get('r')||'some',canWrite=q.get('w')!=='0',saved=[];
+  var plaqueData={examined:['11','12','13','14','15','16','17','21','22','23','24','25','26','27','31','32','33','34','35','36','37','41','42','43','44','45','46','47'],plaque:{16:['M','V'],26:['D'],36:['L','V'],46:['M'],11:['V'],21:['M','D']}};
+  var rows=[];
+  if(rs==='some'||rs==='fix'){
+    rows.push({id:'r1',kind:'plaque',exam_date:'2026-11-10',data:plaqueData,score:7.14,notes:'Primera valoración',supersedes:null,correction_reason:'',created_at:'2026-11-10T10:00:00Z'});
+    rows.push({id:'r2',kind:'occlusion_tmj',exam_date:'2026-11-10',data:{molar_right:'I',molar_left:'II',overbite_mm:2,overjet_mm:3,midline:'desviada_derecha',midline_mm:1.5,tmj_sounds_right:'chasquido',tmj_pain_left:false,max_opening_mm:44},score:null,notes:'',supersedes:null,correction_reason:'',created_at:'2026-11-10T10:05:00Z'});
+  }
+  if(rs==='fix')rows.push({id:'r3',kind:'plaque',exam_date:'2026-11-10',data:{examined:plaqueData.examined,plaque:{16:['M','V','D'],26:['D'],36:['L','V'],46:['M'],11:['V'],21:['M','D']}},score:8.04,notes:'',supersedes:'r1',correction_reason:'Faltaba la cara distal del 16',created_at:'2026-11-11T10:00:00Z'});
+  function chain(table,result){var c={select:function(){return c;},eq:function(){return c;},order:function(){return c;},limit:function(){return c;},maybeSingle:function(){return c;},then:function(ok,ko){return Promise.resolve(result).then(ok,ko);}};return c;}
+  window.sb={from:function(t){
+    if(t==='smyl_oral_exam_records')return chain(t,rs==='error'?{data:null,error:{code:'XX000',message:'falla'}}:{data:rows,error:null});
+    return chain(t,{data:{document:{soft_tissue:{lips:'Sin alteraciones',tongue:'Papilas normales',palate:''}}},error:null});},
+    rpc:function(name,args){saved.push([name,args]);document.body.dataset.saved=JSON.stringify(saved);return Promise.resolve({data:'new-id',error:null});}};
+  SmylOralExploration.mount({host:document.getElementById('host'),tenant:'t',patient:'p',canRead:sc!=='noaccess',canWrite:canWrite,actor:'me',
+    studyFiles:function(){return [{id:'f1',category:'clinical_photo',created_at:'2026-11-02T10:00:00Z'},{id:'f2',category:'clinical_photo',created_at:'2026-11-03T10:00:00Z'}];},
+    actors:function(){return Promise.resolve({u1:'Dra. Ejemplo'});},go:function(t){document.title='go:'+t;}});
+  if(q.get('open')==='1')document.querySelector('details').open=true;
+  var dlgKind=q.get('dlg');
+  if(dlgKind)setTimeout(function(){var map={plaque:'[data-ex-rec-btn=plaque]',occ:'[data-ex-rec-btn=occlusion_tmj]'};var b=document.querySelector(map[dlgKind.split('-')[0]]);if(b)b.click();
+    if(dlgKind==='plaque-touch'){document.querySelectorAll('[data-tooth="16"][data-face],[data-tooth="11"][data-face="V"],[data-tooth="36"][data-face="L"]').forEach(function(x){x.click();});var a=document.querySelector('[data-absent="18"]');if(a)a.click();}
+    if(dlgKind==='occ-fill'){document.querySelector('select[name=midline]').value='desviada_izquierda';document.querySelector('select[name=midline]').onchange();}},60);
+})();
+</script></body></html>

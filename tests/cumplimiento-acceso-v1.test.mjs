@@ -18,9 +18,9 @@ test('las fotos de pacientes ya no se firman por un año y se renuevan al mostra
     const src = read(f);
     assert.doesNotMatch(src, /31536000/, f);
     assert.match(src, /expiresIn: 604800/, f);
-    assert.match(src, /smyl-photo-url-refresh\.js\?v=1/, f);
+    assert.match(src, /smyl-photo-url-refresh\.js\?v=2/, f);
   }
-  assert.match(read('app.html'), /smyl-photo-url-refresh\.js\?v=1/);
+  assert.match(read('app.html'), /smyl-photo-url-refresh\.js\?v=2/);
   const refresh = read('smyl-photo-url-refresh.js');
   assert.match(refresh, /REFRESH_SECONDS = 3600/);
   assert.match(refresh, /img\.dataset\.smylRefreshed === '1'/, 'solo un intento por imagen');
@@ -42,5 +42,5 @@ test('acceso: contraseña de 10+ con letras y números, cierre por inactividad y
   for (const f of ['smyl-auth-guard.js', 'smyl-photo-url-refresh.js', 'app.html']) assert.equal(read('mobile/www/' + f), read(f), 'copia móvil ' + f);
   const sw = read('sw.js');
   assert.match(sw, /smyl-auth-guard\.js\?v=3/);
-  assert.match(sw, /smyl-photo-url-refresh\.js\?v=1/);
+  assert.match(sw, /smyl-photo-url-refresh\.js\?v=2/);
 });

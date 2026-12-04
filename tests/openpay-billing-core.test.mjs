@@ -72,7 +72,7 @@ test('contratar: crea cliente, guarda tarjeta, suscribe con el plan del servidor
   assert.equal(db.sub.plan_key, 'profesional'); assert.equal(db.customer.card_brand, 'visa');
   const patch = db.patches.at(-1);
   assert.equal(patch.plan, 'profesional'); assert.equal(patch.limite_diagnosticos, LIMITE_DIAGNOSTICOS.profesional);
-  assert.equal(patch.activo, true); assert.equal(patch.diagnosticos_usados, 0);
+  assert.ok(!('activo' in patch), 'el cobro nunca escribe activo (solo la suspensión administrativa lo mueve)'); assert.equal(patch.diagnosticos_usados, 0);
   assert.equal(patch.vence_en, '2026-12-26T23:59:59.000Z', 'fin del día del siguiente cobro (23 dic) + 3 días de gracia');
 });
 
@@ -120,7 +120,7 @@ test('cancelar deja de renovar pero conserva el acceso; reactivar lo revierte', 
   const cancelled = await s.billing.cancel(T);
   assert.equal(cancelled.cancel_at_period_end, true);
   assert.deepEqual(s.calls.find((c) => c[0] === 'PUT')[2], { cancel_at_period_end: true });
-  assert.equal(s.db.patches.at(-1).activo, true, 'sigue activa hasta el final del periodo');
+  assert.ok(s.db.patches.every((x) => !('activo' in x)), 'cancelar no toca activo'); assert.ok(s.db.patches.at(-1).vence_en, 'conserva el acceso de pago hasta vence_en');
   assert.equal((await s.billing.summary(T)).cancel_at_period_end, true);
   const resumed = await s.billing.resume(T);
   assert.equal(resumed.cancel_at_period_end, false);
@@ -147,16 +147,17 @@ test('webhook: ignora clientes ajenos (p. ej. cobros de pacientes de LANA), no d
   assert.equal((await s.billing.handleWebhook({ type: 'charge.succeeded', transaction: { id: 'tx1', customer_id: 'cus1' } })).duplicate, true);
 });
 
-test('cobro fallido: queda en gracia y se apaga cuando vence; cancelada conserva el periodo pagado', async () => {
+test('cobro fallido: queda vencida por vence_en (con gracia) sin tocar activo; cancelada conserva el periodo pagado', async () => {
   const s = setup({ now: '2026-12-24T12:00:00Z' }); await s.billing.subscribe(base);
   s.remote.sub1.status = 'past_due';
   await s.billing.sync(T);
-  assert.equal(s.db.patches.at(-1).activo, true, 'dentro de los 3 días de gracia sigue activa');
+  assert.equal(s.db.patches.at(-1).vence_en, '2026-12-26T23:59:59.000Z', 'próximo cobro + 3 días de gracia');
   const late = setup({ now: '2026-12-30T12:00:00Z' }); await late.billing.subscribe(base);
   late.remote.sub1.status = 'past_due'; await late.billing.sync(T);
-  assert.equal(late.db.patches.at(-1).activo, false, 'vencida la gracia se apaga');
+  assert.equal(late.db.patches.at(-1).vence_en, '2026-12-26T23:59:59.000Z', 'pasada la gracia queda vencida, no suspendida');
   const ended = setup({ now: '2026-12-01T12:00:00Z' }); await ended.billing.subscribe(base);
   ended.remote.sub1.status = 'cancelled'; await ended.billing.sync(T);
-  assert.equal(ended.db.patches.at(-1).activo, true, 'cancelada pero con periodo pagado hasta el 22 de diciembre');
+  assert.equal(ended.db.patches.at(-1).vence_en, '2026-12-22T23:59:59.000Z', 'cancelada pero con periodo pagado hasta el 22 de diciembre');
   assert.equal(ended.db.patches.at(-1).plan, undefined, 'una cancelación no cambia el plan');
+  for (const x of [s, late, ended]) assert.ok(x.db.patches.every((q) => !('activo' in q)), 'ningún cobro escribe activo');
 });

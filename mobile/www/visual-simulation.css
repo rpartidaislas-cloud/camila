@@ -4,3 +4,33 @@
 .smile-design{margin-top:22px}.smile-design label{display:block;margin:12px 0;color:#c7ceda;font-size:13px}.smile-design select,.smile-design textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;margin-top:7px;padding:12px;background:#171926;border:1px solid #48665c;color:#f3fbf8;border-radius:9px;font:14px/1.4 inherit}.smile-design p{font-size:12px;line-height:1.6;color:#a9c6bc}.smile-design [data-summary]{color:#8de5c7}.smile-criteria{margin:14px 0;padding:0 13px;border:1px solid #35564d;border-radius:11px;background:#0c0d18}.smile-criteria summary{padding:13px 0;color:#d9fff4;font-size:13px;font-weight:700;cursor:pointer}.smile-criteria-flow{display:flex;flex-wrap:wrap;gap:7px;padding:0 0 10px}.smile-criteria-flow span{padding:5px 8px;border:1px solid #363d6d;border-radius:999px;color:#9ff2dc;background:#0f1226;font-size:11px}.smile-criteria-flow span:not(:last-child)::after{content:' →';color:#72b9a7}.smile-design .smile-clinical-limit{padding:10px 11px;border-left:3px solid #d7a956;background:#211d14;color:#e1cda8;border-radius:0 8px 8px 0}.alignment-only .vita-guide-card,.alignment-only #vita-construction-options,.alignment-only .vita-advanced,.alignment-only .vita-detail-hint,.alignment-only .vita-quick-copy{display:none!important}@media(max-width:540px){.smile-criteria-flow{gap:5px}.smile-criteria-flow span{font-size:10px}}
 /* El diálogo se centra aunque otra hoja reinicie el margen de <dialog>. */
 .smyl-visual-dialog{margin:auto;inset:0}
+
+/* Simulador fase 2: firma de autorización y calificación «¿Cómo salió?». Texto mínimo 12 px. */
+.sv-sign{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid #353a5d;border-radius:14px;background:#12162b;color:#eef2f7}
+.sv-sign-text{margin:0;font-size:13px;line-height:1.5;color:#dfe5f0}
+.sv-sign-field{display:grid;gap:4px;font-size:13px;color:#c7ceda}
+.sv-sign-field input,.sv-sign-field select{box-sizing:border-box;width:100%;min-height:44px;padding:8px 10px;font:inherit;font-size:14px;color:#eef2f7;background:#0b0e1c;border:1px solid #4a5078;border-radius:10px}
+.sv-sign-hint{margin:0;font-size:12px;color:#aab3c5}
+.sv-sign-canvas{box-sizing:border-box;display:block;width:100%;aspect-ratio:3/1;max-height:200px;background:#fff;border:2px dashed #7b84b4;border-radius:10px;touch-action:none;cursor:crosshair}
+.sv-sign-clear{justify-self:start;min-height:40px;padding:6px 14px;font-size:13px;color:#eef2f7;background:transparent;border:1px solid #4a5078;border-radius:10px;cursor:pointer}
+.sv-sign-error{margin:0;min-height:1em;font-size:13px;color:#ffb4b4}
+.sv-rate{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;font-size:13px;color:#c7ceda}
+.sv-rate button{min-width:44px;min-height:40px;font-size:18px;background:transparent;border:1px solid #4a5078;border-radius:10px;cursor:pointer}
+.sv-rate select{min-height:40px;padding:6px 8px;font-size:13px;color:#eef2f7;background:#0b0e1c;border:1px solid #4a5078;border-radius:10px}
+.smyl-batch .sv-sign{margin:12px 0}
+.sv-case{width:min(560px,94vw)}.sv-case-body{display:grid;gap:14px;margin:16px 0}.sv-case-list{margin:0;padding:0 0 0 20px;display:grid;gap:8px;font-size:15px;color:#dfe5f0}
+.sv-case-question{margin:0;padding:12px 14px;border:1px solid #353a5d;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}.sv-case-question legend{padding:0 6px;font-size:14px;color:#eef2f7}
+.sv-case-choice{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:#eef2f7}.sv-case-choice input,.sv-case-toggle input{width:20px;height:20px;accent-color:#2f74f3;flex-shrink:0}
+.sv-case-toggle{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #3b7bf2;border-radius:12px;background:#131835;cursor:pointer;color:#eef2f7}.sv-case-toggle strong{display:block;font-size:15px}.sv-case-toggle small{display:block;margin-top:4px;font-size:13px;color:#b1c1cd;line-height:1.45}
+.sv-case-suggest{min-height:46px;padding:10px 14px;font:600 14px Inter,system-ui,sans-serif;color:#edf5ff;background:#202541;border:1px solid #40466f;border-radius:10px;cursor:pointer;justify-self:start}
+
+/* Simulador fase 4: veredicto del verificador del resultado. Texto mínimo 12 px. */
+.sv-verdict{margin:14px 0;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.5}
+.sv-verdict strong{display:block;margin-bottom:4px;font-size:15px}
+.sv-verdict ul{margin:6px 0 0;padding:0 0 0 20px;display:grid;gap:4px}
+.sv-verdict-warn{background:#3a3210;border:1px solid #d9b93a;color:#fff3c4}
+.sv-verdict-bad{background:#3b1418;border:1px solid #e0606b;color:#ffd9dc}
+.sv-verdict-note{margin:8px 0;font-size:12px;line-height:1.5;color:#aab3c5}
+.sv-actions .sv-primary{background:#3174f1;color:#fff;border-color:#3174f1}
+.sv-actions .sv-secondary{background:#202541;color:#edf5ff;border-color:#40466f}
+.sv-mark-label{position:absolute;left:8px;top:8px;padding:6px 10px;font:700 13px Inter,system-ui,sans-serif;color:#fff;background:#b3261e;border-radius:8px;box-shadow:0 2px 10px #0008}

@@ -301,7 +301,7 @@
       var src=it.kind==='previsit'?(it.source==='form'?'Formulario previo a la cita':'Entrevista previa con MILA'):'Entrevista con MILA en consultorio';
       var line=ready?(n+' de 7 temas'+(it.alerts&&it.alerts.length?' · <b class="mila-pending-alert">'+it.alerts.length+' alerta'+(it.alerts.length>1?'s':'')+'</b>':'')+(it.consent_at?' · consentimiento '+esc(fmtDate(it.consent_at)):'')):(it.kind==='previsit'?'Enviada '+esc(fmtDate(it.created_at))+(it.appointment?' para la cita del '+esc(it.appointment):'')+' · aún sin responder':'En curso');
       return '<div class="mila-pending-item" data-ready="'+ready+'"><span class="mila-pending-ic" aria-hidden="true">'+(ready?ICON.doc:ICON.phone)+'</span><div><strong>'+esc(ready?(it.kind==='previsit'?'El paciente respondió: '+src:'Borrador de MILA sin guardar'):src)+'</strong><p>'+line+'</p></div>'
-        +(ready?'<button type="button" class="btn btn-primary" data-mila-review="'+esc(it.id)+'">Revisar y llenar historia</button>':'')
+        +(ready?'<button type="button" class="btn btn-primary" data-mila-review="'+esc(it.id)+'">'+(it.kind==='previsit'?'Revisar y validar':'Revisar y llenar historia')+'</button>':'')
         +'<button type="button" class="mila-iv-link" data-mila-discard="'+esc(it.id)+'">'+(ready?'Descartar':'Cancelar envío')+'</button></div>';
     }).join('');
     var article=host.querySelector('.p360-hc')||host;article.insertBefore(box,article.children[1]||null);
@@ -325,6 +325,58 @@
     Object.keys(pendingCache).forEach(function(k){delete pendingCache[k];});
   });
 
+  // ---- Bandeja «Entrevistas por revisar»: las entrevistas previas que los pacientes ya enviaron y nadie ha validado ni descartado.
+  // El servidor decide qué pacientes ve cada persona. Al revisar, se abre la ficha del paciente: ahí «Revisar y validar» abre la historia prellenada y solo al guardarla se aplica.
+  var inbox={items:null,loadedAt:0,dialog:null,loading:false};
+  function inboxBadge(){
+    var n=inbox.items?inbox.items.length:0,b=document.getElementById('mila-inbox-badge');
+    if(b){b.textContent=n>99?'99+':String(n);b.style.display=n?'':'none';}
+  }
+  async function loadInbox(force){
+    if(!window.sb||!window.SUPA_URL||!window.tenantId||inbox.loading)return inbox.items;
+    if(!force&&inbox.items&&Date.now()-inbox.loadedAt<30000)return inbox.items;
+    inbox.loading=true;
+    try{var out=await call({action:'pending_all'});inbox.items=out.items||[];inbox.loadedAt=Date.now();inbox.error='';}
+    catch(e){
+      if(e&&e.status===403){var nav=document.getElementById('nav-mila-inbox');if(nav)nav.style.display='none';inbox.items=[];}
+      else inbox.error=e&&e.message||'No se pudo cargar la bandeja.';
+    }
+    inbox.loading=false;inboxBadge();return inbox.items;
+  }
+  function daysLeft(iso){var ms=Date.parse(iso)-Date.now();return Number.isFinite(ms)?Math.max(0,Math.ceil(ms/86400000)):null;}
+  function renderInbox(){
+    var d=inbox.dialog;if(!d)return;
+    var items=inbox.items||[];
+    d.innerHTML='<header class="mila-iv-head"><div class="mila-iv-title"><span class="mila-iv-kicker">MILA</span><h2 id="mila-inbox-title">Entrevistas por revisar</h2><p class="mila-iv-status">Respuestas que tus pacientes enviaron antes de su cita. Revísalas y valídalas para aplicarlas al expediente.</p></div><button type="button" class="mila-iv-icon-btn" data-inbox-close aria-label="Cerrar" title="Cerrar">&times;</button></header><div class="mila-inbox-body">'
+      +(inbox.error?'<p class="mila-inbox-empty">'+esc(inbox.error)+'</p>':inbox.items===null?'<p class="mila-inbox-empty">Cargando…</p>':!items.length?'<p class="mila-inbox-empty"><strong>Todo al día.</strong><br>No hay entrevistas por revisar.</p>':
+      '<div class="mila-pending">'+items.map(function(it){
+        var cov=it.coverage||{},n=Object.keys(cov).filter(function(k){return cov[k]&&cov[k]!=='not_asked';}).length,left=daysLeft(it.expires_at);
+        var src=it.source==='form'?'Formulario previo a la cita':'Entrevista con MILA';
+        return '<div class="mila-pending-item" data-ready="true"><span class="mila-pending-ic" aria-hidden="true">'+(it.source==='form'?ICON.doc:ICON.mic)+'</span><div><strong>'+esc(it.patient||'Paciente')+'</strong><p>'+esc(src)+' · enviada '+esc(fmtDate(it.submitted_at))+(it.appointment?' · cita del '+esc(it.appointment):'')+(n?' · '+n+' de 7 temas':'')+(it.alerts?' · <b class="mila-pending-alert">'+it.alerts+' alerta'+(it.alerts>1?'s':'')+'</b>':'')+(left!==null&&left<=7?' · <b class="mila-pending-alert">se borra en '+left+(left===1?' día':' días')+'</b>':'')+'</p></div><button type="button" class="btn btn-primary" data-inbox-open="'+esc(it.patient_id)+'">Revisar</button></div>';
+      }).join('')+'</div>')
+      +'</div>';
+    d.querySelectorAll('[data-inbox-close]').forEach(function(b){b.onclick=function(){d.close();};});
+    d.querySelectorAll('[data-inbox-open]').forEach(function(b){b.onclick=function(){d.close();if(typeof window.verPaciente==='function')window.verPaciente(b.dataset.inboxOpen);};});
+  }
+  async function openInbox(){
+    if(!window.sb||!window.SUPA_URL||!window.tenantId)return false;
+    var d=document.getElementById('smyl-mila-inbox');
+    if(!d){d=document.createElement('dialog');d.id='smyl-mila-inbox';d.className='mila-iv mila-inbox';d.setAttribute('aria-labelledby','mila-inbox-title');document.body.append(d);}
+    inbox.dialog=d;inbox.error='';renderInbox();
+    if(!d.open)d.showModal();
+    await loadInbox(true);renderInbox();
+    return true;
+  }
+  var inboxTimer=null;
+  function startInboxWatch(){
+    if(inboxTimer)return;
+    var tick=function(){if(document.visibilityState==='visible')loadInbox(false);};
+    setTimeout(tick,4000);inboxTimer=setInterval(tick,300000);
+  }
+  addEventListener('smyl:mila-pending-changed',function(){loadInbox(true);});
+  addEventListener('smyl:mila-history-saved',function(){setTimeout(function(){loadInbox(true);},800);});
+  startInboxWatch();
+
   window.SmylMilaInterview=Object.freeze({
     open:function(opts){
       opts=opts||{};
@@ -336,7 +388,9 @@
       start(tenant,patient,opts.returnFocus||document.activeElement,false,opts.view||null,opts.patientInfo||null,{appointmentId:opts.appointmentId||'',previsitOnly:!!opts.previsitOnly});return true;
     },
     end:function(){return end(true);},
-    renderPending:renderPending
+    renderPending:renderPending,
+    openInbox:openInbox,
+    inboxCount:function(){return inbox.items?inbox.items.length:0;}
   });
   // Al cambiar de paciente o cerrar la pestaña, la sesión se vacía en el servidor.
   addEventListener('smyl:patient-context-updated',function(e){if(session&&e.detail&&e.detail.patient!==session.patient)end(true,true);});

@@ -47,12 +47,24 @@ test('lo pendiente no crece en silencio', () => {
   assert.ok(pending.length <= MAX_PENDING, `Hay ${pending.length} tablas pendientes (${pending.join(', ')}); el tope es ${MAX_PENDING}.`);
 });
 
+const ALTERNATIVE_SCOPE = {
+  smyl_executive_dashboard: /v_set/,
+  smyl_finance_account_balances: /smyl_can_access_finance_patient/,
+  smyl_appointment_billing: /smyl_can_access_finance_patient/,
+  smyl_inventory_lot_stock: /smyl_inventory_location_visible/,
+  smyl_inventory_last_movements: /smyl_inventory_location_visible/,
+};
+
 test('las lecturas sin alcance siguen envueltas: la última migración que define cada función conserva el filtro', () => {
   for (const fn of WRAPPED_FUNCTIONS) {
     const re = new RegExp(`create\\s+or\\s+replace\\s+function\\s+public\\.${fn}\\s*\\(`, 'i');
     const last = migrations.filter(({ sql }) => re.test(sql)).at(-1);
     assert.ok(last, `${fn}: no se encontró su definición`);
-    assert.match(last.sql, new RegExp(`${fn}_unscoped`), `${fn}: la última definición (${last.file}) ya no es el envoltorio con alcance; otra migración lo pisó`);
+    // Vale el envoltorio (*_unscoped) o una definición completa que filtra por sí misma (20261229110000/20261229120000).
+    const definition = last.sql.slice(last.sql.search(re));
+    const own = ALTERNATIVE_SCOPE[fn];
+    const ok = new RegExp(`${fn}_unscoped`).test(definition) || (own && /^(20261229110000|20261229120000)_/.test(last.file) && own.test(definition));
+    assert.ok(ok, `${fn}: la última definición (${last.file}) ya no es el envoltorio con alcance; otra migración lo pisó`);
   }
 });
 
