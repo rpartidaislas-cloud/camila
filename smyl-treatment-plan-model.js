@@ -9,7 +9,7 @@
   if(!exact(value,['schema','evidence','limitations'])||value.schema!==1||!Array.isArray(value.evidence)||!value.evidence.length||value.evidence.length>64||!Array.isArray(value.limitations)||value.limitations.length>20)return false;
   const ids=new Set();
   for(const item of value.evidence){
-   if(!exact(item,['id','source','tooth','text'])||!/^E([1-9]|[1-5][0-9]|6[0-4])$/.test(item.id)||ids.has(item.id)||!sources.includes(item.source)||!(item.tooth===''||/^[1-4][1-8]$/.test(item.tooth))||!text(item.text,1200,1))return false;
+   if(!exact(item,['id','source','tooth','text'])||!/^E([1-9]|[1-5][0-9]|6[0-4])$/.test(item.id)||ids.has(item.id)||!sources.includes(item.source)||!(item.tooth===''||/^([1-4][1-8]|[5-8][1-5])$/.test(item.tooth))||!text(item.text,1200,1))return false;
    ids.add(item.id);
   }
   return value.limitations.every(v=>text(v,400,1));

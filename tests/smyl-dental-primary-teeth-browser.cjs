@@ -1,4 +1,4 @@
-// Dentición temporal (Fase 3a) con el espacio de trabajo y el registro dental reales; solo se simula la frontera de datos.
+// Dentición temporal (Fases 3a y 3b) con el espacio de trabajo y el registro dental reales; solo se simula la frontera de datos.
 // Runs the patient workspace, dental record, map and periodontal dialog together.
 // Only the authenticated data boundary is simulated. Browser requests stay offline.
 const assert = require('node:assert/strict');
@@ -129,9 +129,10 @@ async function scenario(browser, spec) {
       assert.equal(await page.locator('.cw-map-dentition').isVisible(), false);
       await page.locator('.cw-map-filter[data-label="Vista clínica"]').click();
       assert.equal(await teeth(), 52);
-      // Aviso del plan: aparece solo con hallazgos temporales vigentes.
+      // Fase 3b: ya no hay aviso de «aún no se pueden presupuestar»; los hallazgos temporales entran al plan.
       await page.evaluate(()=>SmylCaseWorkspace.open('plan'));
-      await page.getByText('Las piezas temporales aún no se pueden presupuestar; se habilitará en la siguiente fase.',{exact:true}).waitFor({state:'visible'});
+      assert.equal(await page.getByText('aún no se pueden presupuestar').count(),0);
+      assert.deepEqual(await page.evaluate(()=>Array.from(SmylDentalProgress.findings(tenantId,pacienteActual.id),f=>f.tooth).sort()),['16','55','75']);
       await page.evaluate(()=>SmylCaseWorkspace.open('review'));
       await page.screenshot({path:path.join(output,`dentition-workspace-mixta-${spec.width}.png`),animations:'disabled',fullPage:true});
     } else {

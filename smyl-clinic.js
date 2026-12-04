@@ -346,8 +346,13 @@
     var dialog = el('dialog','clinic-dialog clinic-target-dialog'), title = el('h2','','Piezas y superficies');
     dialog.setAttribute('aria-label','Seleccionar piezas y superficies');
     dialog.append(title,el('p','clinic-privacy','Marca únicamente lo confirmado por el profesional. Sin marca significa sin pieza asociada, no “sano”.'));
-    var map = el('div','dr-map clinic-target-map');dialog.append(map);
-    function draw(){SmylToothMap.render(map,{state:function(tooth){return {selected:teeth.has(tooth),className:teeth.has(tooth)?'pr-proposed':'',label:teeth.has(tooth)?'Seleccionado':'Sin seleccionar'};},onSelect:function(tooth){if(teeth.has(tooth))teeth.delete(tooth);else teeth.add(tooth);draw();}});}
+    var hasPrimary = Array.from(teeth).some(function(t){return /^[5-8]/.test(t);}), hasPermanent = Array.from(teeth).some(function(t){return /^[1-4]/.test(t);});
+    var snap = window.SmylDentalProgress && typeof SmylDentalProgress.map === 'function' ? SmylDentalProgress.map(current.tenant, current.patient, null) : null;
+    var mode = hasPrimary ? (hasPermanent ? 'mixed' : 'primary') : ((snap && snap.dentition) || 'permanent');
+    // Nunca se oculta una pieza ya elegida: si el modo la ocultaría, se pasa a «Mixta».
+    function fit(next){var any=Array.from(teeth);var p=any.some(function(t){return /^[5-8]/.test(t);}),q=any.some(function(t){return /^[1-4]/.test(t);});return (p&&next==='permanent')||(q&&next==='primary')?'mixed':next;}
+    var control = el('div','clinic-target-dentition'), map = el('div','dr-map clinic-target-map');dialog.append(control,map);
+    function draw(){mode=fit(mode);control.replaceChildren(SmylToothMap.dentitionControl({value:mode,onChange:function(next){mode=fit(next);draw();}}));SmylToothMap.render(map,{dentition:mode,state:function(tooth){return {selected:teeth.has(tooth),className:teeth.has(tooth)?'pr-proposed':'',label:teeth.has(tooth)?'Seleccionado':'Sin seleccionar'};},onSelect:function(tooth){if(teeth.has(tooth))teeth.delete(tooth);else teeth.add(tooth);draw();}});}
     draw();
     var surfaceBox=el('fieldset','clinic-surface-picker'),legend=el('legend','','Superficies para las piezas seleccionadas');surfaceBox.append(legend);
     model.surfaces.forEach(function(entry){var label=el('label'),input=el('input');input.type='checkbox';input.value=entry[0];input.checked=surfaces.has(entry[0]);input.onchange=function(){if(input.checked)surfaces.add(input.value);else surfaces.delete(input.value);};label.append(input,document.createTextNode(entry[0]+' · '+entry[1]));surfaceBox.append(label);});
@@ -704,7 +709,7 @@
     add('patient_goal','',doc.reason);
     add('clinical_history','',doc.background);
     add('clinician_assessment','',doc.assessment);
-    doc.treatments.forEach(function(t){add('clinician_assessment',/^[1-4][1-8]$/.test(t.area)?t.area:'',['Tratamiento ya registrado: '+t.name,t.area&&'Zona: '+t.area,t.notes].filter(Boolean).join('\n'));});
+    doc.treatments.forEach(function(t){add('clinician_assessment',/^([1-4][1-8]|[5-8][1-5])$/.test(t.area)?t.area:'',['Tratamiento ya registrado: '+t.name,t.area&&'Zona: '+t.area,t.notes].filter(Boolean).join('\n'));});
     dental.evidence.forEach(function(item){add(item.source,item.tooth,item.text);});
     if (!raw.length) return {error:'Registra el motivo de consulta o confirma al menos una observación antes de usar la IA.'};
     var input={schema:1,evidence:raw.map(function(item,index){return {id:'E'+(index+1),source:item.source,tooth:item.tooth,text:item.text};}),limitations:dental.limitations.slice(0,20)};

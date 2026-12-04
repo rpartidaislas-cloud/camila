@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- QA con datos inventados (Fase 3b): selector de piezas del plan, propuesta y portal del paciente con una pieza temporal (55). Servir desde la raíz del repo. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="/"><title>QA · Plan con pieza temporal</title>
+<link rel="stylesheet" href="smyl-dental-record.css"><link rel="stylesheet" href="smyl-clinic.css"><link rel="stylesheet" href="smyl-proposals.css">
+<link rel="stylesheet" href="my-smyl.css"><link rel="stylesheet" href="my-smyl-presentation.css"><link rel="stylesheet" href="my-smyl-portal.css">
+<style>body{margin:0;background:#f4f7fa;color:#102239;font:14px/1.5 Inter,Arial,sans-serif}main{max-width:1100px;margin:auto;padding:18px}section.qa{background:#fff;border:1px solid #dce4ec;border-radius:16px;padding:18px;margin-bottom:22px}section.qa>h2{margin:0 0 10px;font-size:18px}.proposal-dental-map{width:200px}</style></head>
+<body><main>
+<section class="qa" id="qa-plan" aria-label="Piezas y superficies"><h2>Plan · Piezas y superficies (dentición mixta)</h2>
+<p class="clinic-privacy">Marca únicamente lo confirmado por el profesional. Sin marca significa sin pieza asociada, no “sano”.</p>
+<div id="plan-control" class="clinic-target-dentition"></div><div id="plan-map" class="dr-map clinic-target-map"></div><p id="plan-selected"></p></section>
+<section class="qa" id="qa-proposal" aria-label="Propuesta"><h2>Propuesta para el paciente</h2><div id="proposal"></div></section>
+<section class="qa" id="qa-portal" aria-label="Portal del paciente"><h2>Portal del paciente (mySmyl)</h2><div id="portal"></div></section>
+</main>
+<script src="smyl-clinical-model.js"></script><script src="smyl-proposal-model.js"></script><script src="smyl-tooth-map.js"></script><script src="smyl-proposal-print.js"></script>
+<script src="my-smyl.js"></script><script src="my-smyl-document.js"></script>
+<script>
+  // Selector de piezas: misma lógica que el diálogo del plan (smyl-clinic.js): modo según lo elegido y nunca oculta una pieza marcada.
+  const teeth=new Set(['16','55']);let mode='mixed';
+  const fit=n=>{const a=[...teeth],p=a.some(t=>/^[5-8]/.test(t)),q=a.some(t=>/^[1-4]/.test(t));return(p&&n==='permanent')||(q&&n==='primary')?'mixed':n;};
+  function draw(){mode=fit(mode);const c=document.getElementById('plan-control');c.replaceChildren(SmylToothMap.dentitionControl({value:mode,onChange:n=>{mode=fit(n);draw();}}));
+    SmylToothMap.render(document.getElementById('plan-map'),{dentition:mode,state:t=>({selected:teeth.has(t),className:teeth.has(t)?'pr-proposed':'',label:teeth.has(t)?'Seleccionado':'Sin seleccionar'}),onSelect:t=>{teeth.has(t)?teeth.delete(t):teeth.add(t);draw();}});
+    document.getElementById('plan-selected').textContent='Piezas: '+[...teeth].join(', ');}
+  draw();
+  const item=(id,label,teeth,surfaces,cents)=>({id,treatment_id:null,service_id:null,service_revision:null,service_snapshot:null,teeth,surfaces,label,area:teeth.join(', '),quantity:teeth.length||1,unit_cents:cents,currency:'MXN',phase:'treat'});
+  const proposal={id:'QA-SINTETICO',revision:1,plan_revision:1,status:'approved',patient_name:'Paciente de ejemplo',clinic_name:'Clínica Dental de Ejemplo',professional_name:'Dra. de Ejemplo',
+    document:{schema:2,title:'Tu propuesta de tratamiento',introduction:'',terms:'Importes estimados, sujetos a valoración.',valid_until:'2099-01-01',photos:null,items:[item('q1','Resina en molar temporal',['55'],['O'],60000),item('q2','Resina en molar',['16'],['O'],80000)]}};
+  document.getElementById('proposal').append(SmylProposalPrint.render(proposal,null,true));
+  // mySmyl sólo acepta imágenes blob: del mismo origen; se fabrican dos ilustraciones sintéticas.
+  const blob=c=>URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="'+c+'"/></svg>'],{type:'image/svg+xml'}));
+  MySmylDocument.mount(document.getElementById('portal'),{patient:true,meta:{version:1,approved_at:'2026-12-31T12:00:00Z'},views:[{view:'frontal',original:blob('#e8dfd2'),result:blob('#f4efe6')}],
+    document:{schema:1,title:'Tu plan de tratamiento',summary:'Resumen de ejemplo con datos inventados.',clinic:{name:'Clínica Dental de Ejemplo',professional:'Dra. de Ejemplo'},steps:[{title:'Primera visita',text:'Revisión y limpieza.'}],
+      observations:[{tooth:'55',text:'Caries en el segundo molar temporal.'},{tooth:'16',text:'Caries oclusal.'}]}});
+</script></body></html>

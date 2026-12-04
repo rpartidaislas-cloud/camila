@@ -128,12 +128,8 @@
  window.SmylDentalProgress={periodontal:periodontalContext,findings(tenant,patient){
   // Hallazgos vigentes del profesional (solo lectura), para sugerir servicios en el plan. null si el mapa aún no está listo.
   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
-  // Las piezas temporales aún no se pueden presupuestar (Fase 3a): no se ofrecen como sugerencias del plan ni de seguridad de procedimiento.
-  return (M.activeFindings?.(ctx.doc)||[]).filter(f=>!M.isPrimary(f.tooth)).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
- },primaryFindings(tenant,patient){
-  // Cuántos hallazgos vigentes hay en piezas temporales (para el aviso del plan). null si el mapa aún no está listo.
-  const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
-  return (M.activeFindings?.(ctx.doc)||[]).filter(f=>M.isPrimary(f.tooth)).length;
+  // Incluye las piezas temporales (51-85): alimentan las sugerencias del plan y la seguridad de procedimiento igual que las permanentes.
+  return (M.activeFindings?.(ctx.doc)||[]).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
  },setDentition(tenant,patient,mode){
   // Cambia el modo de dentición del borrador (se guarda con «Guardar observaciones»). Nunca borra hallazgos: si el modo ocultaría
   // una pieza con registros vigentes, no cambia y devuelve cuáles son.
@@ -186,7 +182,7 @@
    for(const tooth of M.allTeeth){
      const note=ctx.doc.teeth[tooth],findings=activeFindings(ctx,tooth),photos=photoItems.filter(i=>i.tooth===tooth),radiographs=rxItems.filter(i=>i.tooth===tooth),surfaces={};
      for(const finding of findings){const surface=finding.surface;surfaces[surface]??={count:0,tone:M.findingTone?.(finding)||'condition'};surfaces[surface].count++;}
-    // Las temporales van aparte (`primaryTeeth`): quien arma el plan lee sólo `teeth` y nunca las ve (Fase 3a).
+    // Las temporales van aparte (`primaryTeeth`) para no mezclarse con `teeth` (sólo permanentes: periodontograma y conteos); el plan las lee de ambos.
     (M.isPrimary(tooth)?primaryTeeth:teeth)[tooth]={
       periodontalSites:Object.keys(ctx.doc.periodontogram?.teeth[tooth]||{}).length,
       manual:!!note||findings.length>0,
@@ -257,13 +253,11 @@
     const rxItems=activeRxReviews(ctx).flatMap(r=>r.document.items||[]);
     const pending=photoItems.filter(i=>i.state==='pending').length+stages.filter(s=>s.state!=='completed').length+rxItems.filter(i=>i.state==='pending').length;
     const evidence=[];
-    // Fase 3a: las piezas temporales aún no se presupuestan; no entran como evidencia del borrador de plan.
     for(const [tooth,note] of Object.entries(ctx.doc.teeth||{})){
-     if(M.isPrimary(tooth))continue;
      const text=[note.observation&&'Observación del dentista: '+note.observation,note.action&&'Acción propuesta por el dentista: '+note.action].filter(Boolean).join('\n');
      if(text.trim())evidence.push({source:'manual_map',tooth,text:text.slice(0,1200)});
     }
-     for(const finding of (M.activeFindings?.(ctx.doc)||[]).filter(item=>!M.isPrimary(item.tooth))){
+     for(const finding of (M.activeFindings?.(ctx.doc)||[])){
       const text=[M.surfaceLabel?.(finding.surface,finding.tooth),finding.condition].filter(Boolean).join(': ');
       if(text)evidence.push({source:'professional_finding',tooth:finding.tooth,text:text.slice(0,1200)});
      }

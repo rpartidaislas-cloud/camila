@@ -34,7 +34,7 @@ test('la cola permite filtrar y buscar sin otra fuente de datos',()=>{
 });
 
 test('web, móvil y PWA publican el tablero comercial',()=>{
-  assert.match(app,/smyl-proposals\.css\?v=25/);
+  assert.match(app,/smyl-proposals\.css\?v=26/);
   assert.match(app,/smyl-proposals\.js\?v=37/);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   assert.equal(app,read('mobile/www/app.html'));

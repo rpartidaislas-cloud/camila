@@ -57,6 +57,6 @@ test('el plan ofrece las sugerencias con un toque y el odontograma expone sus ha
   for (const f of ['smyl-plan-suggestions.js', 'smyl-clinic.js', 'smyl-clinic.css', 'smyl-dental-record.js', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
-  assert.match(read('app.html'), /smyl-plan-suggestions\.js\?v=1[\s\S]{0,300}smyl-clinic\.js\?v=38/, 'el módulo carga antes que el plan');
+  assert.match(read('app.html'), /smyl-plan-suggestions\.js\?v=1[\s\S]{0,300}smyl-clinic\.js\?v=39/, 'el módulo carga antes que el plan');
   assert.match(read('sw.js'), /smyl-plan-suggestions\.js\?v=1/);
 });
