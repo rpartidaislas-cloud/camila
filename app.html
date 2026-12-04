@@ -1099,7 +1099,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-patient-360.css?v=32">
 <link rel="stylesheet" href="smyl-patient-privacy-panel.css?v=5">
 <link rel="stylesheet" href="smyl-mila-interview.css?v=6">
-<link rel="stylesheet" href="smyl-interview-intake.css?v=1">
+<link rel="stylesheet" href="smyl-interview-intake.css?v=3">
 <script defer src="smyl-history-model.js?v=3"></script>
 <script defer src="smyl-history-read.js?v=4"></script>
 <script defer src="smyl-patient-privacy-panel.js?v=6"></script>
@@ -1114,7 +1114,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-patient-360.js?v=54"></script>
 <script defer src="vendor/qrcode-generator-1.4.4.js"></script>
 <script defer src="smyl-mila-interview.js?v=8"></script>
-<script defer src="smyl-interview-intake.js?v=1"></script>
+<script defer src="smyl-interview-intake.js?v=3"></script>
 <link rel="stylesheet" href="smyl-patient-record-stage2.css?v=2">
 <script defer src="smyl-patient-record-stage2.js?v=2"></script>
 <link rel="stylesheet" href="smyl-proposals.css?v=26">
@@ -1530,6 +1530,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
               <p>Encuentra el expediente, revisa el siguiente paso y continúa la atención desde un solo lugar.</p>
             </div>
             <div class="patient-directory-actions">
+              <button class="btn btn-secondary" type="button" onclick="window.SmylIntakeInterview &amp;&amp; window.SmylIntakeInterview.open()" title="Genera un enlace o QR para que una persona llene su entrevista inicial sin tener expediente todavía"><span>Entrevista inicial</span></button>
               <button class="btn btn-secondary" type="button" onclick="window.SmylPatientImport &amp;&amp; window.SmylPatientImport.open()" title="Sube fotos o PDF de un expediente en papel y la IA propone los datos del alta"><span>Importar desde papel</span></button>
             <button class="btn btn-primary" type="button" onclick="abrirModalPaciente()">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
