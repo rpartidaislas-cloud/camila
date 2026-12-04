@@ -115,9 +115,12 @@ function loadShared(file) {
       return 'function ' + name + '(' + typed + ')';
     });
   }
-  const exports = exportedNames(text);
   // "admin as smylAdmin" se exporta con otro nombre: se asigna aparte.
   const aliased = [...text.matchAll(/^export\s+\{([^}]*)\}/gm)].flatMap((m) => m[1].split(',')).map((p) => p.trim().split(/\s+as\s+/)).filter((p) => p[1]);
+  // `import { a } from './otro.ts'; export { a };` solo reexporta un nombre que el otro módulo ya dejó en el nivel superior del
+  // bundle: declararlo otra vez sería `const a` duplicado (BOOT_ERROR al pegarlo en el panel). Se omite de este bloque.
+  const importedHere = new Set(imports.flatMap((line) => ((line.match(SHARED_IMPORT) || [])[1] || '').split(',').map((n) => n.trim()).filter(Boolean)));
+  const exports = exportedNames(text).filter((exported) => !importedHere.has(exported) || aliased.some((p) => p[1] === exported));
   const returns = exports.map((exported) => {
     const alias = aliased.find((p) => p[1] === exported);
     return alias ? `${exported}: ${alias[0]}` : exported;

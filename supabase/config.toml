@@ -162,6 +162,11 @@ verify_jwt = false
 [functions.smyl-platform]
 verify_jwt = false
 
+# Formulario público «Pide una demo» del sitio: lo llama el navegador de cualquier visitante, sin sesión. verify_jwt=false; lo protegen
+# la lista blanca de campos, el honeypot, el tope de 8 KB y el límite por IP (camila_anon_rate_check, falla cerrado).
+[functions.smyl-contacto]
+verify_jwt = false
+
 # Tipo de cambio USD→MXN (FIX de Banxico). Lo llama un trabajo programado, sin sesión: la autentica el encabezado x-cron-secret (SMYL_FX_CRON_SECRET) dentro del handler.
 [functions.fx-update]
 verify_jwt = false
