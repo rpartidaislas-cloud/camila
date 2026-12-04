@@ -465,7 +465,7 @@ Deno.serve(async (req: Request) => {
 
   const key = Deno.env.get("ELEVENLABS_API_KEY");
   const ajustes = ajustesVoz(Deno.env);
-  if (!key || !ajustes.voiceId) return json(CORS, 503, { error: "La voz de MILA no está configurada todavía.", code: "tts_not_configured" });
+  if (!key || !ajustes.voiceId) return json(CORS, 503, { error: "La voz de MILA no está configurada todavía.", code: "tts_not_configured", detalle: !key ? "falta_clave" : "falta_voz" });
 
   // El texto sale a un tercero. (1) Si se refiere a un paciente (paciente_id), ese paciente debe haber autorizado el procesamiento con IA.
   // (2) Si NO trae paciente_id pero nombra a un paciente de la clínica (nombre + primer apellido), se rechaza: el cliente usa entonces la voz del navegador.
@@ -493,7 +493,8 @@ Deno.serve(async (req: Request) => {
   const { data: fila, error: anotarError } = await admin.from("smyl_ai_usage_log").insert({ tenant_id: tenantId, feature: "mila_tts", model: ajustes.model.slice(0, 80), request_id: `u:${user.id}`.slice(0, 120), outcome: "incomplete", input_tokens: texto.length, stop_reason: "pending" }).select("id").single();
   if (anotarError || !fila) {
     console.error("[mila-tts] no se pudo anotar el uso (¿falta la migración 20261221100000?):", anotarError?.message || "sin fila");
-    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured" });
+    // `detalle` solo trae un código corto (nunca texto, claves ni datos): permite saber la causa sin abrir los registros del servidor.
+    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured", detalle: `anotacion_${String(anotarError?.code || "sin_fila").slice(0, 12)}` });
   }
   const cerrar = async (outcome: "ok" | "error", stop: string) => {
     const { error } = await admin.from("smyl_ai_usage_log").update({ outcome, stop_reason: stop.slice(0, 40), duration_ms: Math.max(0, Math.round(Date.now() - inicio)) }).eq("id", fila.id);
@@ -513,7 +514,7 @@ Deno.serve(async (req: Request) => {
   if ([usuarioHora, rafaga, dia, diaFilas, mes].some((r) => r.error)) {
     console.error("[mila-tts] no se pudo comprobar el tope de uso");
     await cerrar("error", "limit_check");
-    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured" });
+    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured", detalle: "conteo_de_topes" });
   }
   const filasDia = diaFilas.data || [];
   const caracteresDia = filasDia.length >= 1000 ? Number.POSITIVE_INFINITY : filasDia.reduce((a: number, f: Json) => a + (Number(f.input_tokens) || 0), 0);
@@ -535,7 +536,7 @@ Deno.serve(async (req: Request) => {
       console.error("[mila-tts] ElevenLabs respondió", resp.status);
       await cerrar("error", `http_${resp.status}`);
       const c = codigoProveedor(resp.status);
-      return json(CORS, c.http, { error: c.error, code: c.code });
+      return json(CORS, c.http, { error: c.error, code: c.code, detalle: `proveedor_${resp.status}` });
     }
     await cerrar("ok", "end_turn");
     const { error: usageError } = await admin.rpc("smyl_consume", {
@@ -548,6 +549,6 @@ Deno.serve(async (req: Request) => {
     return new Response(resp.body, { status: 200, headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Mila-Tts-Chars": String(texto.length) } });
   } catch (e) {
     await cerrar("error", (e as Error)?.name === "AbortError" ? "timeout" : "network");
-    return json(CORS, 502, { error: (e as Error)?.name === "AbortError" ? "La voz tardó demasiado." : "No se pudo contactar al servicio de voz.", code: "tts_provider_error" });
+    return json(CORS, 502, { error: (e as Error)?.name === "AbortError" ? "La voz tardó demasiado." : "No se pudo contactar al servicio de voz.", code: "tts_provider_error", detalle: (e as Error)?.name === "AbortError" ? "timeout" : "red" });
   }
 });

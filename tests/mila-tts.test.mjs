@@ -26,7 +26,7 @@ test("el uso se anota ANTES de llamar al proveedor y se topa por ráfaga, usuari
   assert.match(fn, /request_id: `u:\$\{user\.id\}`/); assert.match(fn, /input_tokens: texto\.length/); assert.match(fn, /\.eq\("outcome", "incomplete"\)\.gte\("created_at", hace1min\)/);
   assert.match(fn, /filasDia\.length >= 1000 \? Number\.POSITIVE_INFINITY/);
   assert.match(fn, /if \(!tope\.permitido\) \{ await cerrar\("error", "limit"\); return json\(CORS, 429/);
-  assert.match(fn, /if \(anotarError \|\| !fila\)[\s\S]{0,240}tts_not_configured/);
+  assert.match(fn, /if \(anotarError \|\| !fila\)[\s\S]{0,460}tts_not_configured/);
   assert.match(fn, /\[usuarioHora, rafaga, dia, diaFilas, mes\]\.some\(\(r\) => r\.error\)[\s\S]{0,260}return json\(CORS, 503/, "si no se puede contar, falla cerrado");
   assert.match(fn, /p_source_type: "mila_tts"/); assert.match(fn, /p_provider: "elevenlabs"/);
   assert.doesNotMatch(fn, /console\.(log|info)\(/);
@@ -58,8 +58,14 @@ test("el orbe usa el módulo de voz con respaldo, corta al escuchar y apagar la 
   assert.match(dock, /window\.SmylMilaVoice\.speak\(String\(text\)\.slice\(0, 400\), \{ patientId: speechPatientId\(\)/);
   assert.equal((dock.match(/SmylMilaVoice\.cancel\(\)/g) || []).length >= 3, true);
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-mila-voice\.js\?v=1[\s\S]*smyl-mila-dock\.js\?v=9/);
-    assert.match(read(`${base}sw.js`), /\/camila\/smyl-mila-voice\.js\?v=1/); assert.match(read(`${base}sw.js`), /-mila-voz-v1';/);
+    assert.match(read(`${base}app.html`), /smyl-mila-voice\.js\?v=2[\s\S]*smyl-mila-dock\.js\?v=9/);
+    assert.match(read(`${base}sw.js`), /\/camila\/smyl-mila-voice\.js\?v=2/); assert.match(read(`${base}sw.js`), /-mila-voz-v2/);
   }
   for (const f of ["smyl-mila-voice.js", "smyl-mila-dock.js", "app.html", "sw.js", "smyl-consumption.js", "consumos.html"]) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
+});
+
+test("las respuestas 503/502 traen un `detalle` corto (sin texto ni claves) para diagnosticar sin abrir los registros", () => {
+  for (const d of ['detalle: !key ? "falta_clave" : "falta_voz"', 'detalle: `anotacion_${String(anotarError?.code || "sin_fila").slice(0, 12)}`', 'detalle: "conteo_de_topes"', 'detalle: `proveedor_${resp.status}`']) assert.ok(fn.includes(d), d);
+  assert.doesNotMatch(fn, /detalle:\s*(texto|body|raw|key)\b(?!\s*\?)/, "el detalle nunca es el texto ni una clave");
+  const ui = read("smyl-mila-voice.js"); assert.match(ui, /\[MILA voz\] se usa la voz del navegador:', e2\.code, e2\.detalle/);
 });
