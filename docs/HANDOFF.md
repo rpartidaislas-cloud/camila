@@ -1,3 +1,13 @@
+## 2026-12-04 — Claude — MILA: ya no dice «soy ChatGPT» y la pausa ya no la traba
+
+- **Identidad:** al saludar (y al reanudar tras una respuesta cortada) se mandaba `response.create` con `instructions` propias; en Realtime eso **reemplaza** las instrucciones de la sesión para ese turno, así que MILA perdía su persona y el nombre del paciente («Soy ChatGPT… Hola, Paciente»). Ahora se agrega un mensaje `role:'system'` (`nudgeRt`) y se pide `response.create` sin instrucciones; la sesión conserva la persona que arma `mila-interview`. Mismo arreglo en el saludo de `mila.html`.
+- **Pausa:** al pausar, el fin de la respuesta (`response.done`) se ignoraba porque llegaba con el micrófono silenciado; `respActive` quedaba en verdadero y al reanudar MILA ya no contestaba. Ahora el fin de respuesta se registra aunque esté en pausa; al pausar se cancela la respuesta en curso y se limpian las banderas; al reanudar se desbloquea el audio (iOS).
+- **Etiqueta del tema:** «Alergias · 3 de 8 temas».
+- **Archivos:** `mila-movil.html`, `mila.html`, copias en `mobile/www/`, `tests/smyl-mila-interview.test.mjs` (2 pruebas nuevas que fallan con el código anterior).
+- **Probado:** pruebas de MILA (28/28); suite completa contra `origin/main` sin fallas nuevas (`smyl-inbox-composer-dialogs-browser` falla igual en main). Revisión: APROBADO.
+- **No probado:** iPhone real ni audio real.
+- **Pendiente (opcional):** al reanudar, MILA espera a que el paciente hable; si se pausó a media pregunta, podría repetirla con `nudgeRt`.
+
 ## 2026-12-04 — Claude — Propuestas: solo en sucursales de quien la guarda (prueba permanente)
 
 - **Pedido:** limitar `p_branch_id` de `smyl_save_proposal_v3` a las sucursales de cada persona.

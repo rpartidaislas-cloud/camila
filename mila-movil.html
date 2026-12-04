@@ -591,6 +591,9 @@
   function chat(role,text){if(!text)return;[ $('chat'),$('live-chat') ].forEach(function(box){var p=document.createElement('p');p.className=role==='mila'?'mila':'patient';p.textContent=text;box.appendChild(p);box.scrollTop=box.scrollHeight;});caption(role,text);
     st.rt.turnQueue=st.rt.turnQueue.then(function(){return call('realtime_turn',{role:role,text:text}).catch(function(){});});}
   function sendRt(ev){var c=st.rt.channel;if(c&&c.readyState==='open')c.send(JSON.stringify(ev));}
+  // Una indicación puntual se agrega como mensaje de sistema y luego se pide la respuesta. NO se usa response.instructions:
+  // eso REEMPLAZA las instrucciones de la sesión en ese turno y el modelo olvida que es MILA (decía «Soy ChatGPT» y «Hola, Paciente»).
+  function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
   function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
   // ---- Orbe en vivo: reacciona a la voz real (MILA = salida, paciente = micrófono) ----
   var ORB={ctx:null,ac:null,inA:null,outA:null,buf:null,raf:0,state:'connecting',lvl:0,lvlIn:0,lvlOut:0,t0:0,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
@@ -665,7 +668,7 @@
     var n=TOPICS.length,cur=st.rt.topic,seg='',rail='';
     for(var i=0;i<n;i++){var cls=i===cur?'now':st.rt.visited[i]?'done':'';seg+='<span class="'+cls+'"></span>';rail+='<li class="'+cls+'"><i aria-hidden="true"></i>'+esc(TOPICS[i][1])+'</li>';}
     $('live-segs').innerHTML=seg;$('live-rail').innerHTML=rail;
-    var done=Object.keys(st.rt.visited).length;$('live-topic').innerHTML=cur>=0?'<b>'+esc(TOPICS[cur][1])+'</b> · '+done+' de '+n:'';
+    var done=Object.keys(st.rt.visited).length;$('live-topic').innerHTML=cur>=0?'<b>'+esc(TOPICS[cur][1])+'</b> · '+done+' de '+n+' temas':'';
   }
   // Subtítulo tipo karaoke: se iluminan las palabras al ritmo aproximado de la voz de MILA.
   function karaoke(now){
@@ -696,7 +699,10 @@
   function closeLive(){$('live').hidden=true;stopOrb();setTimeout(startIdleOrb,0);}
   function renderLiveAlert(){var items=st.pv?[]:alertItems(),b=$('live-alert');b.hidden=!items.length;b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
   $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));if(open)$('live-sheet').scrollTop=$('live-sheet').scrollHeight;};
-  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();if(rt.muted)cutVoice(rt);if(!rt.muted)rt.last=Date.now();rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
+  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();
+    if(rt.muted){cutVoice(rt);if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
+    else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
+    rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
   $('live-end').onclick=function(){finishRealtime();};
   $('live-alert').onclick=function(){$('live-log').click();};
 
@@ -765,10 +771,12 @@
     sendRt({type:'response.create'});
   }
   function onTurnEvent(e){
-    var rt=st.rt;if(!rt.ctl||rt.muted)return;
-    if(e.type==='response.created')rt.respActive=true;
-    else if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared')rt.respActive=false;
-    else if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy(rt);rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    var rt=st.rt;if(!rt.ctl)return;
+    // Se registra si MILA tiene una respuesta en curso aun en pausa: si no, al reanudar creía que seguía hablando y descartaba «sí»/«no».
+    if(e.type==='response.created'){rt.respActive=true;return;}
+    if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){rt.respActive=false;return;}
+    if(rt.muted)return;
+    if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy(rt);rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
     else if(e.type==='conversation.item.input_audio_transcription.delta'){
       rt.heardText+=(e.delta||'');
       // Interrupción de verdad: el paciente ya dijo una frase mientras MILA hablaba.
@@ -792,7 +800,7 @@
     var e;try{e=JSON.parse(message.data);}catch(_){return;}
     onTurnEvent(e);
     if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
-    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;sendRt({type:'response.create',response:{instructions:st.rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente por su nombre, di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.'}});}}
+    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;nudgeRt(st.rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente por su nombre, di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.');}}
     if(e.type==='input_audio_buffer.speech_started'&&!st.rt.muted)setOrb('listening');
     if(e.type==='input_audio_buffer.speech_stopped'&&!st.rt.muted)setOrb('thinking');
     if(e.type==='output_audio_buffer.started'){st.rt.speakingAt=performance.now();st.rt.kn=-1;}
@@ -808,7 +816,7 @@
     if(e.type==='response.output_audio_transcript.done'||e.type==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
     if((e.type==='response.output_text.done'||e.type==='response.text.done')&&st.rt.voice){if(!deadResp(st.rt,e))st.rt.voice.flush();chat('mila',String(e.text||e.transcript||st.rt.partial||'').trim());}
     if(e.type==='response.done'&&st.rt.voice)st.rt.voice.flush();
-    if(e.type==='response.done'&&e.response&&e.response.status==='incomplete'&&!st.rt.resumed){var reason=e.response.status_details&&e.response.status_details.reason;if(reason==='max_output_tokens'){st.rt.resumed=true;sendRt({type:'response.create',response:{instructions:'Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.'}});setTimeout(function(){st.rt.resumed=false;},4000);}}
+    if(e.type==='response.done'&&e.response&&e.response.status==='incomplete'&&!st.rt.resumed){var reason=e.response.status_details&&e.response.status_details.reason;if(reason==='max_output_tokens'){st.rt.resumed=true;nudgeRt('Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.');setTimeout(function(){st.rt.resumed=false;},4000);}}
     if(e.type==='response.done'&&e.response&&e.response.usage){var u=e.response.usage,ui=u.input_token_details||{},uo=u.output_token_details||{},b=st.rt.usage;b.input+=Number(u.input_tokens)||0;b.output+=Number(u.output_tokens)||0;b.cached=(b.cached||0)+(Number(ui.cached_tokens)||0);b.in_audio=(b.in_audio||0)+(Number(ui.audio_tokens)||0);b.in_text=(b.in_text||0)+(Number(ui.text_tokens)||0);b.out_audio=(b.out_audio||0)+(Number(uo.audio_tokens)||0);b.out_text=(b.out_text||0)+(Number(uo.text_tokens)||0);}
     if(e.type==='response.output_item.done'&&e.item&&e.item.type==='function_call')onTool(e.item.name,e.item.arguments,e.item.call_id);
     if(e.type==='response.function_call_arguments.done')onTool(e.name,e.arguments,e.call_id);

@@ -464,3 +464,39 @@ test('pantalla en vivo v3: una composición por dispositivo, subtítulo sin dupl
   assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/, 'las alertas en vivo no se muestran al paciente que contesta solo');
   assert.doesNotMatch(phone, /\w\?\.[A-Za-z_(\[]|\?\?[^.]/, 'sin ?. ni ?? en el cliente');
 });
+
+test('pausa: al reanudar, un «no» corto se contesta (MILA no queda creyendo que sigue hablando)', async () => {
+  const html = read('../mila-movil.html');
+  const block = html.slice(html.indexOf('// MARK:turns'), html.indexOf('// MARK:/turns'));
+  const vm = await import('node:vm');
+  const sent = [];
+  const ctx = { st: { rt: { ctl: true, muted: false } }, sendRt: (e) => sent.push(e.type), performance: { now: () => ctx.now }, now: 0 };
+  vm.createContext(ctx);
+  vm.runInContext(block, ctx);
+  const ev = (e, at) => { if (at != null) ctx.now = at; vm.runInContext('onTurnEvent(' + JSON.stringify(e) + ')', ctx); };
+  ev({ type: 'response.created' });
+  ctx.st.rt.muted = true; // pausa a media respuesta
+  ev({ type: 'response.done' });
+  assert.equal(ctx.st.rt.respActive, false, 'el fin de la respuesta se registra aunque esté en pausa');
+  ctx.st.rt.muted = false; // reanudar
+  ev({ type: 'input_audio_buffer.speech_started' }, 1000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 1300);
+  ev({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'No.' });
+  assert.deepEqual(sent, ['response.create'], 'MILA contesta el «no»');
+  // en pausa no se responde a nada
+  sent.length = 0; ctx.st.rt.muted = true;
+  ev({ type: 'input_audio_buffer.speech_started' }, 5000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 6000);
+  assert.deepEqual(sent, []);
+  // el botón de pausa corta lo que MILA estaba diciendo y al reanudar rehabilita el audio
+  assert.match(html, /if\(rt\.muted\)\{cutVoice\(rt\);if\(rt\.respActive\)\{sendRt\(\{type:'response\.cancel'\}\)/);
+  assert.match(html, /if\(rt\.voice\)rt\.voice\.unlock\(\);/);
+});
+
+test('MILA no pierde su identidad: ninguna indicación puntual reemplaza las instrucciones de la sesión', () => {
+  for (const f of ['../mila-movil.html', '../mila.html']) {
+    const html = read(f);
+    assert.doesNotMatch(html, /response\.create['"],\s*response:\s*\{\s*instructions/, f + ': response.instructions reemplaza la identidad (decía «Soy ChatGPT»)');
+  }
+  assert.match(read('../mila-movil.html'), /function nudgeRt\(text\)\{sendRt\(\{type:'conversation\.item\.create',item:\{type:'message',role:'system'/);
+});
