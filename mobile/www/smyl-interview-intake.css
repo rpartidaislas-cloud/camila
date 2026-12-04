@@ -1,0 +1,42 @@
+/* SMYL · Entrevista inicial por enlace (panel de la clínica). */
+.ii-dialog{position:fixed;inset:0;margin:auto!important;box-sizing:border-box;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);height:fit-content;padding:0;overflow:hidden;border:1px solid var(--smyl-border,#dfe5ea);border-radius:var(--smyl-radius-dialog,18px);background:var(--smyl-surface,#fff);color:var(--smyl-ink,#0b2238);box-shadow:var(--shadow-dialog,0 24px 64px rgba(11,34,56,.24));font-family:var(--smyl-font,inherit)}
+.ii-dialog:not([open]){display:none}
+.ii-dialog::backdrop{background:var(--smyl-backdrop,rgba(11,34,56,.5))}
+.ii-box{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+.ii-head{display:flex;gap:12px;align-items:flex-start;padding:18px 20px 14px;background:linear-gradient(135deg,#09113a,#0e1c5e);color:#fff}
+.ii-titles{flex:1;min-width:0}
+.ii-kicker{font-size:12px;font-weight:700;letter-spacing:.08em;color:#87c1ee}
+.ii-head h2{margin:2px 0 4px;font-size:20px;line-height:1.2;color:#fff}
+.ii-sub{margin:0;font-size:13px;color:#c9d9e6}
+.ii-x{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:24px;line-height:1;cursor:pointer;flex:none}
+.ii-body{padding:16px 20px 20px;overflow:auto;display:grid;gap:12px}
+.ii-card{border:1px solid var(--smyl-border,#dfe5ea);border-radius:14px;padding:14px;background:var(--smyl-surface-subtle,#f5f8fa)}
+.ii-card h3{margin:0 0 8px;font-size:15px}
+.ii-card label{display:block;font-size:13px;font-weight:600;margin:6px 0 4px}
+.ii-card select,.ii-card input[type=text]{width:100%;min-height:44px;box-sizing:border-box;border:1px solid var(--smyl-border,#c4cdd5);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--smyl-surface,#fff);color:inherit}
+.ii-dialog .btn{min-height:44px}
+.ii-go{margin-top:10px}
+.ii-hint{margin:8px 0 0;font-size:13px;color:var(--smyl-text-muted,#5b6b7a);line-height:1.4}
+.ii-warn{margin:0 0 10px;font-size:13px;font-weight:600;color:#8a5200;line-height:1.4}
+.ii-notice{margin:0;font-size:14px;color:#0b6b3a}
+.ii-error{margin:0;padding:10px 12px;border-radius:10px;font-size:14px;color:var(--smyl-danger,#b42318);background:rgba(180,35,24,.08);border:1px solid rgba(180,35,24,.3)}
+.ii-created-grid{display:grid;grid-template-columns:168px 1fr;gap:14px;align-items:start}
+.ii-qr{width:168px;height:168px;background:#fff;border:1px solid var(--smyl-border,#dfe5ea);border-radius:10px;padding:6px;display:grid;place-items:center;font-size:13px}
+.ii-qr svg{width:100%;height:100%;display:block}
+.ii-created-side .btn{width:100%;margin-top:8px}
+.ii-list-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ii-link-btn{min-height:44px;padding:0 10px;border:0;background:transparent;color:var(--smyl-accent,#122dd8);font:inherit;font-weight:600;cursor:pointer}
+.ii-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ii-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px;border:1px solid var(--smyl-border,#dfe5ea);border-radius:12px;background:var(--smyl-surface,#fff)}
+.ii-item-info{flex:1 1 180px;min-width:0;display:grid;gap:2px}
+.ii-item-info strong{overflow-wrap:anywhere;font-size:14px}
+.ii-meta{font-size:12px;color:var(--smyl-text-muted,#5b6b7a);overflow-wrap:anywhere}
+.ii-chip{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;background:#e6ecf5;color:#0b2238;white-space:nowrap}
+.ii-chip[data-status=in_progress]{background:#fff1d6;color:#7a4a00}
+.ii-chip[data-status=submitted],.ii-chip[data-status=accepted]{background:#dcf5e6;color:#0b5a30}
+.ii-chip[data-status=rejected],.ii-chip[data-status=revoked]{background:#fde4e1;color:#9b1c10}
+.ii-chip[data-status=expired]{background:#e9ecef;color:#44505b}
+.ii-revoke{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(180,35,24,.4);background:transparent;color:var(--smyl-danger,#b42318);font:inherit;font-weight:600;cursor:pointer}
+.ii-empty{margin:8px 0;font-size:14px;color:var(--smyl-text-muted,#5b6b7a);line-height:1.5}
+.ii-dialog button:focus-visible,.ii-dialog input:focus-visible,.ii-dialog select:focus-visible{outline:3px solid var(--smyl-accent,#122dd8);outline-offset:2px}
+@media (max-width:520px){.ii-created-grid{grid-template-columns:1fr}.ii-qr{margin:0 auto}}
