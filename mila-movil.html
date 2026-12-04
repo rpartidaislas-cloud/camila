@@ -702,6 +702,10 @@
   // Una indicación puntual se agrega como mensaje de sistema y luego se pide la respuesta. NO se usa response.instructions:
   // eso REEMPLAZA las instrucciones de la sesión en ese turno y el modelo olvida que es MILA (decía «Soy ChatGPT» y «Hola, Paciente»).
   function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
+  // La indicación del saludo repite quién es MILA, por si la sesión todavía no tiene sus instrucciones.
+  function greetRt(){var rt=st.rt;if(rt.greeted)return;rt.greeted=true;clearTimeout(rt.greetT);rt.greetT=0;
+    var n=firstName(st.patient),who='Eres MILA, la asistente del consultorio'+(st.pv&&st.pv.clinic?' de '+st.pv.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. ';
+    nudgeRt(who+(rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente'+(n?' a '+n:'')+', di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda'+(n?' a '+n:' al paciente')+' por su nombre, preséntate como MILA y explica en una frase lo que harás. Luego haz la primera pregunta.'));}
   function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
   // ---- Orbe en vivo: reacciona a la voz real (MILA = salida, paciente = micrófono) ----
   var ORB={ctx:null,ac:null,inA:null,outA:null,buf:null,raf:0,state:'connecting',lvl:0,lvlIn:0,lvlOut:0,t0:0,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
@@ -912,7 +916,9 @@
     var e;try{e=JSON.parse(message.data);}catch(_){return;}
     onTurnEvent(e);
     if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
-    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;nudgeRt(st.rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente por su nombre, di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.');}}
+    // El saludo se pide cuando la sesión ya trae las instrucciones de MILA: session.created puede llegar antes de que se apliquen
+    // y el primer turno salía con la persona genérica («Soy ChatGPT»). Si el evento no las muestra, se espera a session.updated o 1.5 s.
+    if(e.type==='session.created'||e.type==='session.updated'){var ins=e.session&&e.session.instructions;if(typeof ins==='string'&&ins.indexOf('MILA')>=0)greetRt();else if(!st.rt.greeted&&!st.rt.greetT)st.rt.greetT=setTimeout(greetRt,1500);}
     if(e.type==='input_audio_buffer.speech_started'&&!st.rt.muted)setOrb('listening');
     if(e.type==='input_audio_buffer.speech_stopped'&&!st.rt.muted)setOrb('thinking');
     if(e.type==='output_audio_buffer.started'){st.rt.speakingAt=performance.now();st.rt.kn=-1;}
@@ -947,7 +953,7 @@
   // Cierra la entrevista cuando MILA termina de despedirse (con la voz de ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
   function finishWhenQuiet(){var t0=Date.now();(function wait(){var rt=st.rt;if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishRealtime();return;}setTimeout(wait,400);})();}
   function stopRealtime(){
-    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;destroyVoice();
+    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
     try{if(rt.channel)rt.channel.close();}catch(_){}try{if(rt.peer)rt.peer.close();}catch(_){}
     if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
     rt.peer=rt.channel=rt.stream=null;

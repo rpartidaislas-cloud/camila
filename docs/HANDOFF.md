@@ -3,12 +3,27 @@
 - **Qué es:** el commit d45c4a58 («Fusiona origin/main en la rama de sucursales (candados Fase 2A/3)») versionó un symlink `node_modules` (modo 120000) que apunta a `/home/user/camila/node_modules`, ruta que solo existe en el contenedor de desarrollo en la nube. En Windows, git lo deja como un archivo de texto llamado `node_modules`, que impide `npm install` y correr pruebas en local.
 - **Cambio:** `git rm --cached node_modules` (no borra la carpeta ni el enlace local de nadie). En `.gitignore`, `node_modules/` pasa a `node_modules`: un patrón que termina en `/` solo coincide con carpetas, no con un symlink.
 - **Revisado:** `git ls-files -s | awk '$1==120000'` ya no muestra ningún symlink versionado.
+- **Coincidencia:** otra sesión quitó el mismo enlace en `main` (`2b36ff5`, rompía GitHub Pages) con el mismo `.gitignore`; al fusionar quedan iguales. Lo propio de este cambio es el `package.json`.
 - **Archivos:** `.gitignore`, `node_modules` (eliminado del índice), `package.json`, `package-lock.json`, `docs/HANDOFF.md`.
 - **Para la persona en Windows:** después de traer el cambio, si queda un *archivo* `node_modules` (no carpeta), bórralo (`Remove-Item node_modules`) y corre `npm install`.
 - **`package.json` en la raíz (nuevo):** solo para pruebas locales; `npm install` instala versiones fijas de `@electric-sql/pglite` 0.6.1, `jsdom` 31.0.1 y `playwright` 1.63.0 (la misma que fija CI). `npm test` corre `tests/*.test.mjs`. No se copia a `mobile/www/` (`sync-web.js` copia una lista fija) y GitHub Pages no lo compila. CI no cambia (sigue con `npm install --no-save`). `jsdom` 31 pide Node ≥ 22.22.2.
 - **Probado:** en Windows (PowerShell), con pglite instalado, `smyl-proposal-branch-guard-pglite` pasa 2/2 sin omitidos. Aquí, con `npm install`: pruebas PGlite y jsdom con `SMYL_REQUIRE_PGLITE=1` 9/9; suite completa igual a `origin/main` (3686 pruebas, 73 fallas preexistentes, 10 omitidas, mismas fallas).
 - **Ojo (contenedor):** el symlink `node_modules` apuntaba a sí mismo, así que en sesiones anteriores las pruebas PGlite pudieron **omitirse** sin avisar. Si una nota anterior dice «pasa» sin `SMYL_REQUIRE_PGLITE=1`, conviene volver a correrla.
 - **No probado:** `npm install` con este `package.json` en Windows.
+## 2026-12-04 — Claude — Sitio sin publicar desde la mañana: se quita el enlace `node_modules` del repositorio
+
+- **Qué pasó:** el commit `d45c4a58` (rama de sucursales, fusionada en `05c9b43c`) metió por error un enlace simbólico `node_modules` que apunta a `/home/user/camila/node_modules`, una ruta del contenedor de desarrollo. En GitHub Pages, el paso `upload-pages-artifact` falla con «tar: ./node_modules: File removed before we read it». Desde `05c9b43c`, el job `build` de Pages falla en main y el sitio quedó en `dc78fc75`. Por eso no habían llegado a producción los arreglos de MILA (PR 445) ni las pantallas Perla (PR 449).
+- **Cambio:** `git rm --cached node_modules`. `.gitignore` pasa de `node_modules/` a `node_modules`, porque un patrón con `/` no cubre un enlace simbólico.
+- **Para quien trabaje en Windows:** si queda un *archivo* llamado `node_modules`, se borra.
+- **Falta:** confirmar que el job `build`/`deploy` de Pages vuelve a verde tras fusionar. Los jobs de pruebas (`suite`, `criticas`, `navegador`, `cargador-radiografico`) no corren por un bloqueo de facturación de la cuenta; es otro problema.
+
+## 2026-12-04 — Claude — MILA: el saludo ya no sale como «ChatGPT» (segundo arreglo)
+
+- **Qué:** tras el arreglo anterior (quitar `response.instructions`), MILA seguía presentándose como ChatGPT en el primer turno. La indicación de sistema del saludo solo decía «preséntate», sin decir quién es, y se mandaba en el primer `session.created`.
+- **Cambio:** el saludo (`greetRt`) ahora repite «Eres MILA, la asistente del consultorio [de X]. No eres ChatGPT…» con el nombre de pila del paciente. Se manda cuando el evento de sesión ya trae las instrucciones de MILA; si no, espera a `session.updated` o 1.5 s. Sale una sola vez y se cancela al detener la sesión. `mila.html` (asistente de la computadora) también aclara su identidad en el saludo.
+- **Archivos:** `mila-movil.html`, `mila.html`, copias en `mobile/www/`, `tests/smyl-mila-interview.test.mjs` (1 prueba nueva que falla con el código anterior).
+- **Probado:** pruebas de MILA (31/31). Revisión: APROBADO.
+- **No probado:** una conversación real. No pude ver qué trae `session.created` en un dispositivo; si vuelve a pasar, revisar ese evento en el registro del canal.
 
 ## 2026-12-04 — Claude — Bundle de `lana-ia-interruptor` daba BOOT_ERROR; el generador ya no duplica reexportaciones
 
