@@ -1,3 +1,9 @@
+## 2026-12-04 — Claude — Seguridad: alcance por sucursal en cumplimiento, bitácora sanitaria, traslados y vínculos de cotización (CR-05)
+
+- **Migración `20261229130000_smyl_alcance_cumplimiento.sql`** (aditiva, `create or replace`; la aplica Ricardo a mano; sentinel registrado): `smyl_compliance_overview` cuenta esterilización y RPBI solo de las sucursales del usuario (`smyl_actor_in_branch`, filas sin sucursal siguen visibles como en las políticas de 20261214200000), y las notas clínicas/consentimientos solo de pacientes con acceso (`smyl_can_access_patient`) salvo dueño/`branches.all`; visitas por sucursal. `smyl_daily_sanitation_overview` rechaza (42501) una sucursal ajena y, sin sucursal, elige la primera propia. `smyl_professional_travel_conflicts` solo muestra conflictos entre dos sucursales propias. `smyl_appointment_quote_links_for` y `smyl_appointment_quote_candidates` solo para citas con `smyl_can_access_schedule_row`.
+- **Pruebas:** `tests/seguridad-alcance-cumplimiento-pglite.test.mjs` (esquema completo, dos sucursales, asistente y recepción).
+- **Límites:** `smyl_compliance_items` (catálogo de la clínica) sigue a nivel clínica. `smyl_treatment_operations` ya era solo para «Todas las sucursales» (20261214200000). Pendiente: propuestas (`followups`, `shares`), reseñas, derechos de datos, bitácora (CR-07) y funciones `mila-*` (CR-08).
+
 ## 2026-12-04 — Claude — Seguridad: alcance sobre el paciente al guardar plan y propuesta
 
 - **Qué es:** `smyl_save_clinical_plan_v2` y `smyl_save_proposal_v2` validaban el permiso (`clinical.write`/`proposal.write`/aprobar) y que el paciente fuera de la clínica, pero no el **alcance** sobre ese paciente. Un miembro con alcance «propio» o «sus sucursales» podía guardar (y revisar/aprobar, si tenía el permiso) el plan o la propuesta de un paciente que no puede ver. La lectura ya se filtraba con `smyl_can_access_patient(..., 'clinical')` desde `20261027130000`; ahora la escritura exige la misma regla.
