@@ -1,11 +1,14 @@
-## 2026-12-04 — Claude — Repositorio: se quita el symlink `node_modules` versionado por error
+## 2026-12-04 — Claude — Repositorio: se quita el symlink `node_modules` versionado por error y se agrega `package.json` de pruebas
 
 - **Qué es:** el commit d45c4a58 («Fusiona origin/main en la rama de sucursales (candados Fase 2A/3)») versionó un symlink `node_modules` (modo 120000) que apunta a `/home/user/camila/node_modules`, ruta que solo existe en el contenedor de desarrollo en la nube. En Windows, git lo deja como un archivo de texto llamado `node_modules`, que impide `npm install` y correr pruebas en local.
 - **Cambio:** `git rm --cached node_modules` (no borra la carpeta ni el enlace local de nadie). En `.gitignore`, `node_modules/` pasa a `node_modules`: un patrón que termina en `/` solo coincide con carpetas, no con un symlink.
 - **Revisado:** `git ls-files -s | awk '$1==120000'` ya no muestra ningún symlink versionado.
-- **Archivos:** `.gitignore`, `node_modules` (eliminado del índice), `docs/HANDOFF.md`.
+- **Archivos:** `.gitignore`, `node_modules` (eliminado del índice), `package.json`, `package-lock.json`, `docs/HANDOFF.md`.
 - **Para la persona en Windows:** después de traer el cambio, si queda un *archivo* `node_modules` (no carpeta), bórralo (`Remove-Item node_modules`) y corre `npm install`.
-- **No probado:** checkout real en Windows.
+- **`package.json` en la raíz (nuevo):** solo para pruebas locales; `npm install` instala versiones fijas de `@electric-sql/pglite` 0.6.1, `jsdom` 31.0.1 y `playwright` 1.63.0 (la misma que fija CI). `npm test` corre `tests/*.test.mjs`. No se copia a `mobile/www/` (`sync-web.js` copia una lista fija) y GitHub Pages no lo compila. CI no cambia (sigue con `npm install --no-save`). `jsdom` 31 pide Node ≥ 22.22.2.
+- **Probado:** en Windows (PowerShell), con pglite instalado, `smyl-proposal-branch-guard-pglite` pasa 2/2 sin omitidos. Aquí, con `npm install`: pruebas PGlite y jsdom con `SMYL_REQUIRE_PGLITE=1` 9/9; suite completa igual a `origin/main` (3686 pruebas, 73 fallas preexistentes, 10 omitidas, mismas fallas).
+- **Ojo (contenedor):** el symlink `node_modules` apuntaba a sí mismo, así que en sesiones anteriores las pruebas PGlite pudieron **omitirse** sin avisar. Si una nota anterior dice «pasa» sin `SMYL_REQUIRE_PGLITE=1`, conviene volver a correrla.
+- **No probado:** `npm install` con este `package.json` en Windows.
 
 ## 2026-12-04 — Claude — MILA: ya no dice «soy ChatGPT» y la pausa ya no la traba
 
