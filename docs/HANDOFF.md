@@ -1,3 +1,11 @@
+## 2026-12-04 — Claude — Bundle de `lana-ia-interruptor` daba BOOT_ERROR; el generador ya no duplica reexportaciones
+
+- **Problema real:** `docs/bundles/lana-ia-interruptor.single-file.ts` declaraba dos veces `decidirAsistentePublico` y `rolParaInterruptor` en el nivel superior («Identifier … has already been declared»): si se pegó en el panel de Supabase, la función no arranca. Causa: `_shared/ia-interruptor-clinica.ts` importa esos nombres del `.mjs` y los reexporta con `export { … }`; el generador los volvía a declarar.
+- **Arreglo (en el generador, no en la función):** `scripts/bundle-edge-function.mjs` ya no declara en el bloque de un módulo compartido los nombres que ese módulo solo reexporta de otro módulo compartido (siguen disponibles porque el otro módulo ya los dejó en el nivel superior). El código de `supabase/functions/` no cambia; con la CLI (`supabase functions deploy`) nunca hubo problema.
+- **Bundles regenerados:** `lana-ia-interruptor` (el arreglo) y, de paso, `public-appointment-request`, `public-patient-reviews`, `segment-teeth` y `smyl-profile-copy`, que estaban desactualizados respecto a `_shared/limits.ts` (les faltaba `checkLimitClinicaPorHora`, que no usan). Al regenerar los 52 bundles, ningún otro cambió.
+- **Prueba:** `tests/bundles-todos-compilan.test.mjs` compila los 52 bundles tal como se pegan (antes solo había una lista fija de 12) y fija que el generador no redeclare reexportaciones.
+- **Falta (lo hace la persona):** si `lana-ia-interruptor` se desplegó pegando el bundle, volver a pegar `docs/bundles/lana-ia-interruptor.single-file.ts` en el panel (verify_jwt como esté hoy). No verifiqué el estado de producción (sin acceso al proyecto SMYL).
+
 ## 2026-12-04 — Claude — MILA: pantallas Perla (inicio, consentimiento, conversación, terminado y enlace del paciente)
 
 - **Qué:** implementa la propuesta aprobada de UX de MILA en `mila-movil.html`, con el mismo estilo Perla de la entrevista en vivo.

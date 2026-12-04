@@ -191,7 +191,7 @@ return { requireUser, requirePermission };
 })();
 
 // ── _shared/limits.ts ──
-const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto } = (() => {
+const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto } = (() => {
 // Tope de gasto server-side para las Edge Functions que llaman APIs de
 // pago (Anthropic, Gemini, Replicate). Antes el límite de plan
 // (limite_diagnosticos/diagnosticos_usados) solo se checaba en el cliente
@@ -371,6 +371,34 @@ async function checkAndConsumeLimitProspecto(
   return checkAndConsumeLimit(req, tenantIdCliente, cors);
 }
 
+// Tope por HORA por clínica para las llamadas a la IA que no descuentan del plan (análisis, validaciones y la ruta genérica de mensajes).
+// Sin esto, una sesión válida (o el link público de una clínica) podía repetir esas llamadas sin límite: solo se comprobaba que el plan
+// siguiera activo. Es un control de costo, así que falla cerrado si no se puede verificar. El valor se ajusta con CLAUDE_CLINICA_HOURLY_LIMIT.
+const CLINICA_LIMITE_POR_HORA = Number(Deno.env.get('CLAUDE_CLINICA_HOURLY_LIMIT') || '300');
+async function checkLimitClinicaPorHora(
+  tenantId: string | null,
+  cors: Record<string, string>,
+  opciones: { prefijo?: string; limite?: number } = {}
+): Promise<LimitResult> {
+  if (!tenantId) return { allowed: true, response: null };
+  const { data, error } = await admin.rpc('camila_anon_rate_check', {
+    p_ip: (opciones.prefijo || 'claude-clinica') + ':' + tenantId,
+    p_limite: opciones.limite ?? CLINICA_LIMITE_POR_HORA,
+    p_ventana_seg: ANON_VENTANA_SEG,
+  });
+  if (error) {
+    console.error('[limits] error RPC camila_anon_rate_check (clínica):', error.message);
+    return limiteNoVerificable(cors);
+  }
+  if (!data) {
+    return {
+      allowed: false,
+      response: limitDeny(cors, 429, 'Tu clínica alcanzó el límite de análisis por hora. Intenta de nuevo en un rato.'),
+    };
+  }
+  return { allowed: true, response: null };
+}
+
 // Tope por IP para las llamadas de prospecto que NO descuentan del plan
 // (los análisis previos a la imagen). Sin esto, alguien podría spamear
 // análisis con Anthropic gratis usando el link público de una clínica sin
@@ -382,7 +410,7 @@ async function checkLimitPorIpProspecto(
   return checkLimitPorIp(req, PROSPECTO_LIMITE_POR_HORA, cors);
 }
 
-return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto };
+return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto };
 })();
 
 // ── _shared/cors.ts ──
