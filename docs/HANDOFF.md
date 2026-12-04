@@ -1,3 +1,10 @@
+## 2026-12-04 — Claude — Sitio sin publicar desde la mañana: se quita el enlace `node_modules` del repositorio
+
+- **Qué pasó:** el commit `d45c4a58` (rama de sucursales, fusionada en `05c9b43c`) metió por error un enlace simbólico `node_modules` que apunta a `/home/user/camila/node_modules`, una ruta del contenedor de desarrollo. En GitHub Pages, el paso `upload-pages-artifact` falla con «tar: ./node_modules: File removed before we read it». Desde `05c9b43c`, el job `build` de Pages falla en main y el sitio quedó en `dc78fc75`. Por eso no habían llegado a producción los arreglos de MILA (PR 445) ni las pantallas Perla (PR 449).
+- **Cambio:** `git rm --cached node_modules`. `.gitignore` pasa de `node_modules/` a `node_modules`, porque un patrón con `/` no cubre un enlace simbólico.
+- **Para quien trabaje en Windows:** si queda un *archivo* llamado `node_modules`, se borra.
+- **Falta:** confirmar que el job `build`/`deploy` de Pages vuelve a verde tras fusionar. Los jobs de pruebas (`suite`, `criticas`, `navegador`, `cargador-radiografico`) no corren por un bloqueo de facturación de la cuenta; es otro problema.
+
 ## 2026-12-04 — Claude — MILA: el saludo ya no sale como «ChatGPT» (segundo arreglo)
 
 - **Qué:** tras el arreglo anterior (quitar `response.instructions`), MILA seguía presentándose como ChatGPT en el primer turno. La indicación de sistema del saludo solo decía «preséntate», sin decir quién es, y se mandaba en el primer `session.created`.
