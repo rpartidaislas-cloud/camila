@@ -25,7 +25,8 @@
     var key = !recorded ? 'Sin anotaciones registradas' : count ? count + (count === 1 ? ' pieza con hallazgos' : ' piezas con hallazgos') : notes ? notes + (notes === 1 ? ' pieza con notas' : ' piezas con notas') : 'Sin hallazgos vigentes';
     var meta = !recorded ? '' : ev.active.length ? ev.active.length + (ev.active.length === 1 ? ' hallazgo vigente' : ' hallazgos vigentes') : '';
     /* Dentición (Fase 3a): ausente = permanente. Los conteos de arriba ya incluyen piezas temporales (51-85). Sólo se muestra si no es permanente. */
-    var dent = doc && (doc.dentition === 'mixed' || doc.dentition === 'primary') ? doc.dentition : 'permanent';
+    var eff = doc && typeof globalThis !== 'undefined' && globalThis.SmylDentalModel && globalThis.SmylDentalModel.effectiveDentition ? globalThis.SmylDentalModel.effectiveDentition(doc) : doc && doc.dentition;
+    var dent = eff === 'mixed' || eff === 'primary' ? eff : 'permanent';
     var dentLabel = dent === 'mixed' ? 'Dentición mixta' : dent === 'primary' ? 'Dentición temporal' : '';
     if (dentLabel) meta = meta ? dentLabel + ' · ' + meta : dentLabel;
     return { recorded: recorded, status: recorded ? 'registrado' : 'sin iniciar', statusLabel: recorded ? 'Registrado' : 'Sin iniciar', key: key, meta: meta, teethWithFindings: count, dentition: dent };
