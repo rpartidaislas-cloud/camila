@@ -198,3 +198,27 @@ test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no
   assert.match(page, /action:'contact',id:st\.id,device:st\.device,contact:c/);
   assert.match(page, /action:'submit',id:st\.id,device:st\.device,answers:answers/);
 });
+
+test('entrevista-inicial: diseño «Perla» igual al de MILA en el celular, sin cambiar ids ni comportamiento', () => {
+  // la conversación es pantalla completa con la perla dibujada en canvas, pregunta en Fraunces y controles en píldora
+  assert.match(page, /<section class="live" id="v-live" hidden aria-labelledby="live-title">/);
+  assert.match(page, /<canvas id="orb" data-state="connecting" aria-hidden="true"><\/canvas>/);
+  assert.match(page, /@font-face\{font-family:"Fraunces";src:url\("fonts\/fraunces-latin\.woff2"\)/);
+  assert.match(page, /#live-text\[data-who="mila"\]\{font-family:"Fraunces"/);
+  assert.match(page, /p\.setAttribute\('data-who',role==='mila'\?'mila':'patient'\)/);
+  for (const id of ['live-title', 'live-state', 'live-timer', 'live-who', 'live-text', 'live-pause', 'live-end', 'mila-audio']) {
+    assert.match(page, new RegExp(`id="${id}"`), id);
+  }
+  // pausar cambia solo la etiqueta (los íconos se quedan) y la perla se detiene al cerrar la conversación
+  assert.match(page, /function pauseLabel\(t\)\{\$\('live-pause'\)\.querySelector\('\.lbl'\)\.textContent=t;\}/);
+  assert.doesNotMatch(page, /\$\('live-pause'\)\.textContent=|this\.textContent=rt\.muted/);
+  assert.match(page, /clearInterval\(rt\.timer\);rt\.active=false;stopOrb\(\);/);
+  assert.match(page, /setOrb\('connecting'\);startOrb\(\);/);
+  // botón principal perla, sello al terminar y perla en la cabecera
+  assert.match(page, /\.btn-primary\{color:#0a1540;border:0;background:linear-gradient\(180deg,#fffdf8,#efe6d3\)/);
+  assert.match(page, /<div class="seal" aria-hidden="true"><span class="perla"><\/span>/);
+  assert.match(page, /<header class="top">\s*<span class="perla" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(page, /done-mark|class="orb"/);
+  // misma copia en mobile/www
+  assert.equal(read('mobile/www/entrevista-inicial.html'), page);
+});

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#071827">
+  <meta name="theme-color" content="#040a24">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Entrevista inicial · SMYL</title>
@@ -41,8 +41,6 @@
     .notice-box p{font-size:14px;margin:0 0 10px}
     .consent{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;margin:14px 0;min-height:44px}
     .consent input{width:24px;height:24px;flex:none;accent-color:var(--teal);margin-top:2px}
-    .done-mark{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(27,104,247,.18);margin-bottom:10px}
-    .done-mark svg{width:30px;height:30px;fill:none;stroke:var(--blue);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
     .spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--blue);animation:spin 1s linear infinite;margin:6px 0}
     @keyframes spin{to{transform:rotate(360deg)}}
     @media (prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -65,25 +63,134 @@
     .pv-help{font-size:13px;color:var(--muted);margin:6px 0 0}
     /* conversación por voz con MILA */
     .info{color:#ffe2a8;background:rgba(244,189,91,.1);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px}
-    .orb{width:132px;height:132px;border-radius:50%;margin:8px auto 14px;background:radial-gradient(circle at 35% 30%,#fff,#86a9f5 28%,#2b4fc4 62%,#0a1450);box-shadow:0 0 40px rgba(85,170,240,.35);transition:box-shadow .3s,filter .3s}
-    .orb[data-state=mila]{animation:orbpulse 1.1s ease-in-out infinite}
-    .orb[data-state=thinking]{animation:orbpulse 2.2s ease-in-out infinite;opacity:.85}
-    .orb[data-state=listening]{box-shadow:0 0 0 8px rgba(241,230,207,.18),0 0 48px rgba(159,213,255,.5)}
-    .orb[data-state=paused]{filter:grayscale(1) brightness(.6);box-shadow:none}
-    @keyframes orbpulse{50%{transform:scale(1.07)}}
-    @media (prefers-reduced-motion:reduce){.orb{animation:none!important}}
-    .live-state{text-align:center;font-weight:700;margin:0 0 4px}
-    .live-timer{text-align:center;margin:0 0 12px}
-    .live-who{text-align:center;font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--blue);margin:8px 0 0;min-height:1em}
-    .live-text{text-align:center;font-size:18px;line-height:1.4;min-height:5.6em;margin:4px 0 14px}
+    /* ---- «Perla»: el mismo diseño que MILA en el celular (mila-movil.html). Solo estilo: ids y comportamiento no cambian. ---- */
+    @font-face{font-family:"Fraunces";src:url("fonts/fraunces-latin.woff2") format("woff2");font-weight:400 500;font-style:normal;font-display:swap}
+    :root{--navy:#040a24;--soft:#9fb0d0;--pearl:#f1e6cf}
+    html,body{background:#040a24}
+    body{background:radial-gradient(110% 60% at 50% 0%,#15237a 0%,#0a1446 42%,#040a24 100%) no-repeat,#040a24}
+    .perla{position:relative;display:block;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -5px -8px 16px rgba(4,10,36,.55)}
+    .perla::after{content:'';position:absolute;left:27%;right:27%;top:55%;height:12%;border-radius:0 0 50% 50%/0 0 100% 100%;border-bottom:1.5px solid #fff;filter:drop-shadow(0 0 3px rgba(170,215,255,.95))}
+    header.top{display:flex;align-items:center;gap:12px;margin:6px 0 18px}
+    header.top .perla{width:38px;height:38px}
+    .top-id{min-width:0}
+    .kick{font-size:10.5px;font-weight:600;letter-spacing:.18em;color:var(--soft)}
+    .top h1{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:21px;letter-spacing:0}
+    .steps{margin:3px 0 0;font-size:12.5px;color:var(--soft)}
+    .card{background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09);border-radius:22px;padding:20px}
+    h2{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:27px;line-height:1.18;letter-spacing:-.01em;margin-bottom:10px}
+    .muted{color:var(--soft)}
+    .btn{min-height:54px;border-radius:999px;border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04);font-weight:600}
+    .btn-primary{color:#0a1540;border:0;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650;font-size:16px}
+    .btn-primary:disabled{box-shadow:none}
+    .btn+.btn{margin-top:10px}
+    .btn .perla.mini{display:inline-block;width:24px;height:24px;vertical-align:-7px;margin-right:10px}
+    .btn .perla.mini::after{border-bottom-width:1px}
+    a:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.notice-box:focus-visible,.add:focus-visible{outline-color:var(--blue)}
+    .btn-primary:focus-visible{outline-color:var(--pearl)}
+    input[type=text],input[type=tel],input[type=email],input[type=date],textarea,select{border-radius:14px;border-color:rgba(255,255,255,.16);background:rgba(4,10,36,.55)}
+    .consent{padding:14px 16px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);align-items:center;cursor:pointer}
+    .consent:has(input:checked){border-color:rgba(127,216,176,.45);background:rgba(127,216,176,.07)}
+    .consent input{accent-color:#7fd8b0;margin:0}
+    .notice-box{border-color:rgba(255,255,255,.09);background:rgba(4,10,36,.5)}
+    .info{border-radius:16px;background:rgba(241,230,207,.08);border-color:rgba(241,230,207,.3);color:var(--pearl)}
+    .pv-form fieldset{border-radius:20px;border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.035)}
+    .pv-form legend{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:18px}
+    .seg3 span{border-radius:14px;border-color:rgba(255,255,255,.16)}
+    .seg3 input:checked+span{background:rgba(241,230,207,.1);border-color:rgba(241,230,207,.55);color:#fff}
+    .add{border-radius:999px;color:#55aaf0}
+    /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
+    #v-choose{text-align:center}
+    .hero-perla{width:84px;height:84px;margin:4px auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
+    .hero-perla::after{border-bottom-width:2.5px}
+    #v-choose .muted{max-width:340px;margin-left:auto;margin-right:auto}
+    #v-choose .info{text-align:left}
+    #v-vconsent .hero-perla{width:64px;height:64px;margin:0 0 14px}
+    /* terminado: sello de la perla con la palomita */
+    #v-thanks{text-align:center}
+    .seal{position:relative;width:96px;height:96px;margin:6px auto 14px}
+    .seal .perla{width:96px;height:96px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -10px -14px 26px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.35)}
+    .seal .perla::after{border-bottom-width:2.5px}
+    .seal .tick{position:absolute;right:-4px;bottom:2px;width:30px;height:30px;border-radius:50%;background:#f1e6cf;display:grid;place-items:center;box-shadow:0 0 0 4px #040a24}
+    .seal .tick svg{width:16px;height:16px;fill:none;stroke:#0a1540;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    /* conversación en vivo: pantalla completa, perla al centro, pregunta en Fraunces y controles en una píldora */
+    body:has(#v-live:not([hidden])){overflow:hidden}
+    #v-live{position:fixed;inset:0;z-index:20;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"top" "stage" "caption" "controls" "note";padding:calc(14px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:radial-gradient(90% 60% at 50% 34%,#15237a 0%,#0a1446 45%,#040a24 100%);color:var(--text);overflow:hidden}
+    #v-live[hidden]{display:none!important}
+    #v-live>*{min-width:0;min-height:0}
+    .live-top{grid-area:top;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .live-top>div{display:flex;align-items:center;gap:10px;min-width:0}
+    .live-top .perla{width:34px;height:34px}
+    .live-id{display:flex;flex-direction:column;min-width:0}
+    .live-id small{font-size:10.5px;letter-spacing:.16em;font-weight:700;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .live-id strong{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .live-id strong:focus{outline:none}
+    .live-clock{display:flex;align-items:center;gap:8px;flex:none;font-variant-numeric:tabular-nums;font-size:13px;color:#c9d6ee;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);white-space:nowrap}
+    .live-clock i{width:7px;height:7px;border-radius:50%;background:#ff7a86;box-shadow:0 0 0 3px rgba(255,122,134,.18)}
+    .live-clock:has(#live-timer:empty){display:none}
+    .live-stage{grid-area:stage;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
+    .orbwrap{position:relative;flex:none;width:min(78vw,340px,40vh);aspect-ratio:1/1}
+    @supports (width:1cqh){.live-stage{container-type:size}.live-stage .orbwrap{width:min(78vw,340px,40vh,calc(100cqh - 44px))}}
+    .orbwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+    .live-state{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;min-height:20px;font-size:13px;color:var(--soft);text-align:center}
+    .live-state::before{content:'';width:7px;height:7px;border-radius:50%;flex:none;background:#1b68f7;box-shadow:0 0 0 4px rgba(27,104,247,.18)}
+    .live-state[data-state="listening"]::before{background:#9fd5ff;box-shadow:0 0 0 4px rgba(159,213,255,.2)}
+    .live-state[data-state="paused"]::before{background:#7f93a6;box-shadow:none}
+    .live-caption{grid-area:caption;min-height:118px;max-height:30vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:0 6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px);mask-image:linear-gradient(to bottom,transparent 0,#000 22px)}
+    #live-text{margin:auto 0 0;overflow-wrap:anywhere}
+    #live-text[data-who="mila"]{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;line-height:1.22;letter-spacing:-.01em;max-width:22ch;color:#fff}
+    #live-text[data-who="mila"].long{font-size:21px;max-width:28ch}
+    #live-text[data-who="patient"]{font-size:18px;line-height:1.4;font-weight:500;color:#d7e6ff;max-width:28ch}
+    #live-text[data-who="patient"]::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#f1e6cf;margin:0 8px 3px 0;box-shadow:0 0 8px #f1e6cf}
+    .live-controls{grid-area:controls;justify-self:center;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:6px;width:100%;max-width:420px;margin-top:18px;padding:6px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+    .live-btn{min-width:0;min-height:52px;border:0;border-radius:999px;background:transparent;color:#dfe8fb;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;white-space:nowrap;overflow:hidden;cursor:pointer}
+    .live-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .live-btn[aria-pressed="true"]{background:rgba(255,255,255,.10);color:#fff}
+    .live-btn[aria-pressed="true"] .ic-pause,.live-btn:not([aria-pressed="true"]) .ic-play{display:none}
+    .live-btn.danger{background:rgba(255,122,134,.14);color:#ffc4ca}
+    .live-btn:disabled{opacity:.45;cursor:default}
+    .live-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+    .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:12px;color:var(--soft)}
+    @media (max-width:360px){.live-btn{font-size:12.5px;gap:5px;padding:0 6px}.live-btn svg{width:17px;height:17px}.live-clock{font-size:12px;padding:4px 9px}}
+    /* celular horizontal: la perla a la izquierda; pregunta y controles a la derecha */
+    @media (orientation:landscape) and (max-height:520px){
+      #v-live{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top top" "stage caption" "stage controls" "stage note";column-gap:28px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+      .live-stage{gap:6px}.live-stage .orbwrap,.orbwrap{width:min(56vh,280px,calc(100cqh - 30px))}
+      .live-caption{min-height:0;max-height:none;align-items:flex-start;text-align:left;padding-bottom:4px}
+      #live-text[data-who="mila"]{font-size:23px;max-width:26ch}
+      .live-controls{justify-self:start;margin-top:8px;max-width:400px}
+      .live-btn{min-height:46px}
+      .live-note{text-align:left;margin-top:6px}
+    }
+    /* tablet vertical: perla y pregunta en un bloque centrado, letra para leer a distancia */
+    @media (min-width:700px) and (min-height:900px){
+      #v-live{grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "." "stage" "caption" "." "controls" "note";padding:calc(26px + env(safe-area-inset-top)) 40px calc(28px + env(safe-area-inset-bottom))}
+      .live-stage{container-type:normal}.live-stage .orbwrap,.orbwrap{width:min(56vw,36vh,440px)}
+      .live-caption{margin-top:28px;min-height:150px;max-height:32vh}
+      #live-text[data-who="mila"]{font-size:36px}#live-text[data-who="mila"].long{font-size:28px}
+      #live-text[data-who="patient"]{font-size:22px}
+      .live-controls{max-width:500px}.live-btn{min-height:58px;font-size:15px}
+    }
+    /* tablet horizontal y computadora: perla grande a la izquierda, pregunta y controles a la derecha */
+    @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){
+      #v-live{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);grid-template-areas:"top top" "stage ." "stage caption" "stage controls" "stage note";column-gap:56px;padding:calc(24px + env(safe-area-inset-top)) 56px calc(28px + env(safe-area-inset-bottom))}
+      .live-stage .orbwrap,.orbwrap{width:min(38vw,60vh,460px,calc(100cqh - 44px))}
+      .live-caption{min-height:0;max-height:40vh;align-items:flex-start;text-align:left}
+      #live-text[data-who="mila"]{font-size:34px;max-width:20ch}#live-text[data-who="mila"].long{font-size:27px;max-width:26ch}
+      #live-text[data-who="patient"]{font-size:21px}
+      .live-controls{justify-self:start;margin-top:26px;max-width:440px}
+      .live-note{text-align:left;align-self:start}
+    }
   </style>
 </head>
 <body>
 <div class="shell">
   <header class="top">
-    <p class="kick">SMYL · ENTREVISTA INICIAL</p>
-    <h1 id="clinic-title">Tu clínica dental</h1>
-    <p class="steps" id="steps" aria-live="polite"></p>
+    <span class="perla" aria-hidden="true"></span>
+    <div class="top-id">
+      <p class="kick">SMYL · ENTREVISTA INICIAL</p>
+      <h1 id="clinic-title">Tu clínica dental</h1>
+      <p class="steps" id="steps" aria-live="polite"></p>
+    </div>
   </header>
 
   <main id="main" tabindex="-1">
@@ -134,14 +241,16 @@
   </section>
 
   <section class="card" id="v-choose" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="choose-title" tabindex="-1">¿Cómo prefieres contestar?</h2>
     <p class="muted">Son las mismas preguntas de salud. Puedes hablar con MILA, la asistente de tu clínica, o escribir tus respuestas.</p>
     <p class="info" id="choose-error" role="alert" hidden></p>
-    <button type="button" class="btn btn-primary" id="choose-voice">Hablar con MILA</button>
+    <button type="button" class="btn btn-primary" id="choose-voice"><span class="perla mini" aria-hidden="true"></span>Hablar con MILA</button>
     <button type="button" class="btn" id="choose-write">Escribir mis respuestas</button>
   </section>
 
   <section class="card" id="v-vconsent" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
     <p>Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
     <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. Necesitaremos permiso para usar tu micrófono. Puedes terminar cuando quieras y contestar por escrito.</p>
@@ -150,16 +259,21 @@
     <button type="button" class="btn" id="vconsent-write">Mejor escribir</button>
   </section>
 
-  <section class="card" id="v-live" hidden>
-    <h2 id="live-title" tabindex="-1">Conversación con MILA</h2>
-    <div class="orb" id="orb" data-state="connecting" aria-hidden="true"></div>
-    <p class="live-state" id="live-state" role="status" aria-live="polite">Conectando con MILA…</p>
-    <p class="muted live-timer" id="live-timer"></p>
-    <p class="live-who" id="live-who"></p>
-    <p class="live-text" id="live-text"></p>
-    <button type="button" class="btn" id="live-pause" aria-pressed="false" disabled>Pausar</button>
-    <button type="button" class="btn btn-primary" id="live-end" disabled>Terminar y enviar</button>
-    <p class="pv-help" style="text-align:center">Lo que dices aparece escrito aquí. No se guarda el audio.</p>
+  <section class="live" id="v-live" hidden aria-labelledby="live-title">
+    <header class="live-top">
+      <div><span class="perla" aria-hidden="true"></span><span class="live-id"><small>ENTREVISTA</small><strong id="live-title" tabindex="-1"><span class="sr-only">Conversación con </span>MILA</strong></span></div>
+      <span class="live-clock"><i aria-hidden="true"></i><span id="live-timer"></span></span>
+    </header>
+    <div class="live-stage">
+      <div class="orbwrap"><canvas id="orb" data-state="connecting" aria-hidden="true"></canvas></div>
+      <p class="live-state" id="live-state" data-state="connecting" role="status" aria-live="polite">Conectando con MILA…</p>
+    </div>
+    <div class="live-caption"><span class="sr-only" id="live-who"></span><p id="live-text"></p></div>
+    <div class="live-controls">
+      <button type="button" class="live-btn" id="live-pause" aria-pressed="false" disabled><svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><span class="lbl">Pausar</span></button>
+      <button type="button" class="live-btn danger" id="live-end" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="lbl">Terminar y enviar</span></button>
+    </div>
+    <p class="live-note">Lo que dices aparece escrito aquí. No se guarda el audio.</p>
     <audio id="mila-audio" autoplay playsinline></audio>
   </section>
 
@@ -219,7 +333,7 @@
   </section>
 
   <section class="card" id="v-thanks" hidden>
-    <div class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
     <h2 id="thanks-title" tabindex="-1">¡Gracias!</h2>
     <p id="thanks-sub">Tus respuestas se enviaron a tu clínica. Una persona del equipo las revisará.</p>
     <p class="pv-help">Si tienes dolor muy fuerte, hinchazón de cara o fiebre, llama a tu clínica. En una emergencia, marca al 911.</p>
@@ -523,9 +637,55 @@
   }
   newRt();
   function fmtClock(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r;}
-  function setOrb(state){rt.state=state;$('orb').setAttribute('data-state',state);$('live-state').textContent=STATE_TEXT[state]||'';}
+  function setOrb(state){rt.state=state;$('orb').setAttribute('data-state',state);$('live-state').setAttribute('data-state',state);$('live-state').textContent=STATE_TEXT[state]||'';}
+  // ---- la perla de MILA (mismo dibujo que mila-movil.html). No analiza el audio: el movimiento sigue el estado de la conversación, no el audio.
+  function pauseLabel(t){$('live-pause').querySelector('.lbl').textContent=t;}
+  var ORB={raf:0,g:null,size:0,t0:0,lvl:0,reduced:false},SHEEN={c:null};
+  try{ORB.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
+  var PALETTE={connecting:['#1b68f7'],mila:['#1b68f7'],listening:['#55aaf0'],thinking:['#8b7cf6'],paused:['#4f5f86'],idle:['#1b68f7']};
+  function hexA(hex,a){var n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+  function sizeOrb(){var c=$('orb'),dpr=Math.min(window.devicePixelRatio||1,2),s=c.getBoundingClientRect().width||300;c.width=Math.round(s*dpr);c.height=Math.round(s*dpr);ORB.g=c.getContext('2d');if(ORB.g)ORB.g.setTransform(dpr,0,0,dpr,0,0);ORB.size=s;}
+  function startOrb(){stopOrb();if(!$('orb').getContext||!window.requestAnimationFrame)return;sizeOrb();if(!ORB.g)return;ORB.t0=performance.now();ORB.raf=requestAnimationFrame(drawOrb);}
+  function stopOrb(){if(ORB.raf)cancelAnimationFrame(ORB.raf);ORB.raf=0;}
+  function sheenFor(g,S){var cv=g.canvas,c=SHEEN.c||(SHEEN.c=document.createElement('canvas'));if(c.width!==cv.width||c.height!==cv.height){c.width=cv.width;c.height=cv.height;}var sg=c.getContext('2d'),k=cv.width/S;sg.setTransform(k,0,0,k,0,0);return sg;}
+  function paintOrb(g,S,t,state,L,reduced){
+    var cx=S/2,cy=S/2,pal=PALETTE[state]||PALETTE.idle,off=state==='paused',R=S*.33*(1+L*.04+(reduced?0:Math.sin(t*1.1)*.008));
+    g.clearRect(0,0,S,S);
+    var halo=g.createRadialGradient(cx,cy,R*.8,cx,cy,S*.5);halo.addColorStop(0,hexA(pal[0],.30+L*.25));halo.addColorStop(1,hexA(pal[0],0));g.fillStyle=halo;g.fillRect(0,0,S,S);
+    if(state==='listening'){for(var r=0;r<3;r++){var ph=reduced?.35+r*.2:1-((t*.45+r/3)%1);g.beginPath();g.arc(cx,cy,R*(1.04+ph*.42),0,Math.PI*2);g.strokeStyle=hexA('#f1e6cf',(1-ph)*(.35+L*.5));g.lineWidth=1.2;g.stroke();}}
+    var body=g.createRadialGradient(cx-R*.32,cy-R*.38,R*.02,cx,cy+R*.1,R*1.05);
+    if(off){body.addColorStop(0,'#c8cfdf');body.addColorStop(.35,'#58638a');body.addColorStop(1,'#141a3a');}
+    else{body.addColorStop(0,'#ffffff');body.addColorStop(.05,'#e6eeff');body.addColorStop(.28,'#86a9f5');body.addColorStop(.6,'#2b4fc4');body.addColorStop(.88,'#11226f');body.addColorStop(1,'#0a1450');}
+    g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.fillStyle=body;g.fill();
+    var sg=sheenFor(g,S);sg.clearRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    if(sg.createConicGradient){var cg=sg.createConicGradient(reduced?0:t*(state==='thinking'?1.4:.25),cx,cy);['rgba(85,170,240,.9)','rgba(241,230,207,.9)','rgba(139,124,246,.9)','rgba(159,213,255,.9)','rgba(85,170,240,.9)'].forEach(function(c,i){cg.addColorStop(i/4,c);});sg.fillStyle=cg;}
+    else{var lg=sg.createLinearGradient(cx-R,cy-R,cx+R,cy+R);lg.addColorStop(0,'rgba(85,170,240,.9)');lg.addColorStop(.5,'rgba(241,230,207,.9)');lg.addColorStop(1,'rgba(139,124,246,.9)');sg.fillStyle=lg;}
+    sg.beginPath();sg.arc(cx,cy,R,0,Math.PI*2);sg.fill();
+    sg.globalCompositeOperation='destination-in';var fr=sg.createRadialGradient(cx,cy,R*.55,cx,cy,R);fr.addColorStop(0,'rgba(0,0,0,0)');fr.addColorStop(.6,'rgba(0,0,0,.12)');fr.addColorStop(.88,'rgba(0,0,0,.55)');fr.addColorStop(1,'rgba(0,0,0,.95)');sg.fillStyle=fr;sg.fillRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='screen';g.globalAlpha=off?.25:.95;g.drawImage(SHEEN.c,0,0);g.restore();
+    g.save();g.beginPath();g.arc(cx,cy,R*.97,0,Math.PI*2);g.clip();
+    var w=R*.66,base=cy+R*.16,N=64,sag=state==='mila'?R*(.10+.13*L):state==='listening'?R*.05:state==='thinking'?R*.07:off?R*.01:R*(.08+.06*L);
+    var yAt=function(u){var x=2*u-1,env=1-x*x;return base+sag*env+(state==='mila'&&!reduced?Math.sin(u*Math.PI*4-t*9)*R*.010*L*env:0);};
+    var lc=g.createLinearGradient(cx-w,0,cx+w,0);lc.addColorStop(0,'rgba(159,213,255,0)');lc.addColorStop(.25,'rgba(159,213,255,.9)');lc.addColorStop(.5,'rgba(255,255,255,1)');lc.addColorStop(.75,'rgba(241,230,207,.95)');lc.addColorStop(1,'rgba(241,230,207,0)');
+    g.globalCompositeOperation='lighter';g.strokeStyle=lc;g.lineCap='round';
+    [[.16,.10],[.07,.25],[.022,1]].forEach(function(k){g.beginPath();for(var i=0;i<=N;i++){var u=i/N,X=cx-w+2*w*u;if(i)g.lineTo(X,yAt(u));else g.moveTo(X,yAt(u));}g.globalAlpha=k[1]*(off?.35:1);g.lineWidth=R*k[0];g.stroke();});
+    if(state==='thinking'){var u=reduced?.5:(Math.sin(t*2.2)+1)/2,X=cx-w+2*w*u,Y=yAt(u),d=g.createRadialGradient(X,Y,0,X,Y,R*.14);d.addColorStop(0,'rgba(255,255,255,.95)');d.addColorStop(1,'rgba(255,255,255,0)');g.globalAlpha=1;g.fillStyle=d;g.fillRect(X-R*.2,Y-R*.2,R*.4,R*.4);}
+    g.restore();g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    var gl=g.createRadialGradient(cx-R*.38,cy-R*.46,0,cx-R*.38,cy-R*.46,R*.42);gl.addColorStop(0,'rgba(255,255,255,.42)');gl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gl;g.beginPath();g.ellipse(cx-R*.34,cy-R*.46,R*.32,R*.17,-.55,0,Math.PI*2);g.fill();
+    var rim=g.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,'rgba(255,255,255,.7)');rim.addColorStop(1,'rgba(241,230,207,.35)');g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.strokeStyle=rim;g.lineWidth=1.2;g.stroke();
+  }
+  function drawOrb(now){
+    if($('v-live').hidden){ORB.raf=0;return;}
+    var w=$('orb').getBoundingClientRect().width;if(w&&Math.abs(w-ORB.size)>2)sizeOrb();
+    var t=(now-ORB.t0)/1000,s=rt.state||'connecting';
+    var target=s==='mila'?.3+.25*Math.abs(Math.sin(t*7.3))*Math.abs(Math.sin(t*2.1+1)):s==='listening'?.16+.1*Math.abs(Math.sin(t*5.3)):s==='thinking'?.12+.06*Math.sin(t*3):s==='paused'?0:.06;
+    ORB.lvl+=(target-ORB.lvl)*.15;
+    try{paintOrb(ORB.g,ORB.size,t,s,ORB.reduced?ORB.lvl*.5:ORB.lvl,ORB.reduced);}catch(e){ORB.raf=0;return;}
+    ORB.raf=requestAnimationFrame(drawOrb);
+  }
   function caption(role,text){
-    var who=$('live-who');who.textContent=role==='mila'?'MILA':'TÚ';$('live-text').textContent=text;
+    var who=$('live-who');who.textContent=role==='mila'?'MILA':'TÚ';
+    var p=$('live-text');p.setAttribute('data-who',role==='mila'?'mila':'patient');p.classList.toggle('long',String(text||'').length>90);$('live-text').textContent=text;
   }
 
   // La voz de ElevenLabs (si el servidor la activa) se pide con la acción tts. Si falla, smyl-mila-rt-voice.js degrada a la voz
@@ -552,8 +712,8 @@
   function connectVoice(){
     show('v-live',$('live-title'));
     $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
-    $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');$('live-pause').textContent='Pausar';
-    setOrb('connecting');
+    $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');pauseLabel('Pausar');
+    setOrb('connecting');startOrb();
     var p;
     try{p=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}catch(e){p=Promise.reject(e);}
     p.then(function(stream){
@@ -606,7 +766,7 @@
     return {input_tokens:b.input,output_tokens:b.output,cached_input_tokens:b.cached||0,input_audio_tokens:b.in_audio||0,input_text_tokens:b.in_text||0,output_audio_tokens:b.out_audio||0,output_text_tokens:b.out_text||0};
   }
   function stopVoice(){
-    clearInterval(rt.timer);rt.active=false;clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
+    clearInterval(rt.timer);rt.active=false;stopOrb();clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
     try{if(rt.channel)rt.channel.close();}catch(e){}
     try{if(rt.peer)rt.peer.close();}catch(e){}
     if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
@@ -649,7 +809,7 @@
     if(rt.muted){cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
     else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
     rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});
-    this.setAttribute('aria-pressed',String(rt.muted));this.textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');
+    this.setAttribute('aria-pressed',String(rt.muted));pauseLabel(rt.muted?'Reanudar':'Pausar');setOrb(rt.muted?'paused':'idle');
   };
 
   // ---- eventos de la conversación
