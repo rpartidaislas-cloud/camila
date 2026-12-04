@@ -637,12 +637,12 @@
   const note=ctx.mapDentitionNote;
   host.replaceChildren(window.SmylToothMap.dentitionControl({value:mode,disabled:!snapshot.canWrite||!snapshot.ready,onChange:next=>{
    if(!valid(ctx))return;
-   const result=window.SmylDentalProgress?.setDentition?.(ctx.tenant,ctx.patient,next);
+   const result=window.SmylDentalProgress?.setDentition?.(ctx.tenant,ctx.patient,next,ctx.selected?.row?.id||null);
    if(result?.ok){note.textContent='';return;}
-   if(result?.reason==='hidden'){
-    const list=result.teeth.slice(0,6).join(', ')+(result.teeth.length>6?' y '+(result.teeth.length-6)+' más':'');
-    note.textContent='No se cambió a Dentición '+({permanent:'permanente',primary:'temporal'}[next]||'')+': hay registros vigentes en '+(result.teeth.length===1?'la pieza ':'las piezas ')+list+'. Márcalos como resueltos o usa Dentición mixta. Nada se borra.';
-   }else note.textContent='No se pudo cambiar la dentición ahora. Espera a que termine de cargar el mapa.';
+   const list=result?.teeth?(result.teeth.slice(0,6).join(', ')+(result.teeth.length>6?' y '+(result.teeth.length-6)+' más':'')):'',where=result?.teeth?.length===1?'la pieza ':'las piezas ',mode={permanent:'permanente',primary:'temporal'}[next]||'';
+   if(result?.reason==='hidden')note.textContent='No se cambió a Dentición '+mode+': hay registros vigentes en '+where+list+'. Márcalos como resueltos o usa Dentición mixta. Nada se borra.';
+   else if(result?.reason==='evidence')note.textContent='Se mantiene Dentición mixta: hay observaciones de fotografía, radiografía o evidencia clínica en '+where+list+'. Descártalas o corrígelas en su revisión para cambiar a Dentición '+mode+'. Nada se borra.';
+   else note.textContent='No se pudo cambiar la dentición ahora. Espera a que termine de cargar el mapa.';
   }}),note);
  }
  function renderClinicalMap(ctx,snapshot){

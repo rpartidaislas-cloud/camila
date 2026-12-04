@@ -1,3 +1,14 @@
+## 2026-12-04 — Claude — Dentición temporal: pendientes de la Fase 3c
+
+- **Qué es:** los tres pendientes bajos de la revisión de la Fase 3c.
+  1. **«Mixta» forzada por evidencia, con explicación.** `smyl-dental-record.js` v43: `evidenceTeeth(ctx,caseId)` reúne las piezas con observaciones de foto del caso y de radiografía (sin descartar), **marcas de radiografía de estudios activos** (las archivadas no cuentan) y **hallazgos confirmados/corregidos del centro de evidencia**. `map()` fuerza «Mixta» si el modo elegido ocultaría alguna (antes solo contaba fotos y radiografías revisadas). `setDentition(tenant,patient,mode,caseId)` ya no acepta en silencio un modo que el dibujo seguiría mostrando como «Mixta»: devuelve `{ok:false,reason:'evidence',teeth}` (los registros vigentes se siguen informando primero como `'hidden'`). Nada se borra.
+  2. **Mensaje en el expediente.** `smyl-case-workspace.js` v71 envía el caso seleccionado y muestra «Se mantiene Dentición mixta: hay observaciones de fotografía, radiografía o evidencia clínica en las piezas …. Descártalas o corrígelas en su revisión para cambiar…» (con `textContent`).
+  3. **Panorámica.** `smyl-radiograph-review-model.js` v11: `positionIssue` (lado/arcada) se aplica también a temporales (5→1, 6→2, 7→3, 8→4). `automaticPositionIssue` aplica a temporales solo ese chequeo amplio: la distancia esperada desde la línea media está calibrada para permanentes y no se inventaron posiciones de dentición infantil.
+- **Versiones:** `?v=` en `app.html` y `sw.js`, `CACHE_VERSION` `-denticion-avisos-v1`, copias idénticas en `mobile/www/`; pruebas que fijaban versiones actualizadas.
+- **Pruebas:** `tests/smyl-dentition-evidence-followups.test.mjs` (modelo de radiografía + registro dental real en jsdom con centro de evidencia y archivo simulados; falla 4/5 contra `main`). `tests/smyl-evidence-primary-teeth.test.mjs`: el aviso de lado/arcada de temporales ahora es igual al de su permanente equivalente.
+- **Sin servidor:** no hay migración ni Edge Function.
+- **Límites / falta:** no se verificó en navegador real el texto del aviso dentro del expediente (sí por contrato). La IA de radiografía sigue sin proponer temporales y su mapa de piezas (`smyl-radiograph-analysis-client.js`) sigue en 11-48. Sin revisión clínica de los márgenes de lado/arcada en panorámicas infantiles (lo valida el responsable clínico).
+
 ## 2026-12-04 — Claude — Prospectos que se capturan solos: registro → prospecto y formulario «Pide una demo»
 
 - **Qué es:** (1) cada clínica que se registra crea o enlaza un prospecto en `smyl_platform_leads` (origen `registro`, etapa `prueba`) y (2) el sitio tiene un formulario público «Pide una demo» que crea prospectos con origen `sitio`, etapa `nuevo`. La consola de LANA (SMYL · Clínicas → Prospectos) ya los muestra; el contrato de la consola no cambia.
