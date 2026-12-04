@@ -1,3 +1,10 @@
+## 2026-12-04 — Claude — Voz de MILA: las cifras se dicen con palabras en español
+
+- **Por qué:** en la prueba de la entrevista con ElevenLabs, Ricardo notó que los números sonaban raros. Los modelos de voz leen mal las cifras en español.
+- **Cambio:** `numerosAPalabras` / `enteroEnPalabras` en `supabase/functions/_shared/mila-tts-core.mjs`; `limpiarTextoVoz` convierte antes de mandar el texto a ElevenLabs (aplica al orbe y a la entrevista). Cubre fechas `dd/mm/aaaa`, horas `10:30`, dinero `$1,500.50`, porcentajes, decimales, teléfonos (dígito por dígito), rangos `3-4`, enteros hasta 999 999 999, y «uno» → «un/una/veintiún» según el sustantivo siguiente (heurística: puede fallar en palabras raras). No toca `B12`/`3D`. Sin migración; hay que **desplegar `mila-tts` y `mila-interview`**.
+- **Pruebas:** `tests/mila-tts-core.test.mjs` (una nueva).
+- **No resuelto:** las **palabras que se comen** son del modelo de voz (`eleven_flash_v2_5`), no del texto. Prueba sin código: `ELEVENLABS_MODEL=eleven_multilingual_v2` (o `eleven_turbo_v2_5`) como secreto; es más lento pero más fiel. Se cambia para el orbe y la entrevista a la vez.
+
 ## 2026-12-04 — Claude — Voz de MILA con ElevenLabs en la ENTREVISTA en tiempo real (etapa 2, piloto apagado por defecto)
 
 - **Qué es:** en la entrevista del celular (`mila-movil.html`), OpenAI Realtime sigue oyendo, pensando y usando herramientas, pero responde con **texto** (`output_modalities: ["text"]`); el texto se corta en frases y cada frase se dice con la voz de ElevenLabs. Si la voz falla, esa frase se dice con la voz del navegador; si OpenAI rechaza la salida solo de texto, la conversación se abre con la voz de OpenAI de siempre.
