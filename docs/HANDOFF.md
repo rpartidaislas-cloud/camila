@@ -1,3 +1,10 @@
+## 2026-12-04 — Claude — Propuestas: solo en sucursales de quien la guarda (prueba permanente)
+
+- **Pedido:** limitar `p_branch_id` de `smyl_save_proposal_v3` a las sucursales de cada persona.
+- **Hallazgo:** ya lo cubre el candado de sucursales `20261214200000_smyl_branch_locks.sql` (trigger `smyl_branch_guard` en `smyl_proposals`, que revisa la sucursal anterior y la nueva aun dentro de funciones SECURITY DEFINER; dueño/`branches.all` pasan). No se escribió migración nueva.
+- **Prueba:** `tests/smyl-proposal-branch-guard-pglite.test.mjs` (todas las migraciones en PGlite): otra sucursal se rechaza sin dejar propuesta ni versión; no se puede mover ni editar una propuesta de otra sucursal; su sucursal funciona; el dueño cotiza para cualquier sede. También fija que el trigger cubre `smyl_proposals` y que v3 escribe `branch_id` con un `update`.
+- **Límites:** depende de que `20261214200000` esté aplicada en SMYL (verificar con su sentinel).
+
 ## 2026-12-04 — Claude — Seguridad: alcance sobre el paciente al guardar plan y propuesta
 
 - **Qué es:** `smyl_save_clinical_plan_v2` y `smyl_save_proposal_v2` validaban el permiso (`clinical.write`/`proposal.write`/aprobar) y que el paciente fuera de la clínica, pero no el **alcance** sobre ese paciente. Un miembro con alcance «propio» o «sus sucursales» podía guardar (y revisar/aprobar, si tenía el permiso) el plan o la propuesta de un paciente que no puede ver. La lectura ya se filtraba con `smyl_can_access_patient(..., 'clinical')` desde `20261027130000`; ahora la escritura exige la misma regla.
