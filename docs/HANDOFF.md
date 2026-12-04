@@ -1,3 +1,16 @@
+## 2026-12-04 — Claude — MILA: orbe «Perla» y pantalla de entrevista por dispositivo
+
+- **Qué:** la pantalla en vivo de la entrevista con MILA (`mila-movil.html`) cambia el orbe de «cintas de luz» (parecido a Siri) por la **Perla**: esfera de nácar con una línea de luz que sonríe y vibra con la voz real de MILA, se aplana al escuchar (anillos que llegan de afuera), un punto la recorre al anotar y se apaga en pausa. Propuesta visual aprobada por Ricardo (artefacto «MILA en entrevista»).
+- **Composición por dispositivo:** celular vertical (barra de 8 temas, una sola barra de controles), celular horizontal (dos columnas; antes se cortaba el orbe y se enciman textos), tablet vertical (bloque centrado, letra grande), tablet horizontal (temas con palomitas, perla y conversación completa a la vista).
+- **Subtítulos:** la voz de MILA en Fraunces (serif) y la del paciente en Inter; lo que dice el paciente ya no sale dos veces (se quitó `#live-pat`); al escuchar, la pregunta de MILA queda arriba en pequeño.
+- **Alertas en vivo:** ya no se muestran en la entrevista previa que el paciente contesta solo (siguen guardándose y salen en la revisión del doctor); en consultorio sí.
+- **Fuente:** `fonts/fraunces-latin.woff2` alojada en el sitio (licencia `fonts/OFL-Fraunces.txt`), sin cargar Google en el enlace del paciente.
+- **App:** el orbe flotante (`smyl-mila-dock.css?v=6`) toma el mismo aspecto de perla; `CACHE_VERSION` con `-mila-perla-v1`.
+- **Archivos:** `mila-movil.html`, `smyl-mila-dock.css`, `app.html`, `sw.js`, `fonts/`, copias en `mobile/www/`, `tests/smyl-mila-interview.test.mjs`, `tests/smyl-mila-dock.test.mjs`.
+- **Probado:** capturas con Playwright en 360×640, 390×844, 844×390, 820×1180 y 1180×820; pruebas de MILA.
+- **No probado:** dispositivos físicos, audio real, rendimiento del orbe en celulares de gama baja.
+- **Falta:** el ícono del orbe en la pantalla «Platicar con MILA» y el botón de inicio del modo consultorio aún usan el degradado anterior.
+
 ## 2026-12-04 — Claude — Entrevista previa: ventana de 2 h con reanudación y bandeja «Entrevistas por revisar»
 
 - **Pedido de Ricardo:** (1) el paciente tiene 2 horas para contestar y cerrar la ventana NO debe cerrar la entrevista; (2) lo enviado queda «por revisar» para que el doctor lo abra y solo valide.
@@ -14126,3 +14139,6 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - La sección seleccionada queda en `?ir=conexiones&tab=...`; recarga, enlaces directos y atrás/adelante conservan la vista. La preferencia local se guarda aislada por clínica y usuario, sin compartirla entre tenants.
 - Versiones: `smyl-connections.js?v=35`, `smyl-settings-hub.js?v=25`, `smyl-settings-hub.css?v=8`, `smyl-navigation.js?v=38`, `smyl-navigation.css?v=16`; caché `channels-center-v3`. Web y `mobile/www` están sincronizados. Sin cambios de base de datos ni Edge Functions.
 - Verificación: 23/23 pruebas estáticas, QA funcional/visual en 1280/820/390/320 px y test específico de enlaces directos, recarga, historial e aislamiento por clínica. Incluido en la publicación solicitada el 2026-12-02.
+
+## 2026-12-04 · Claude · Ventana «Que firme desde su celular» centrada y más clara
+- `smyl-patient-privacy-panel.css` (v5): el diálogo `.pp-dialog` ahora lleva `margin:auto` (el reset global de márgenes lo dejaba pegado arriba a la izquierda), `max-height` con scroll en pantallas chicas, QR de 240 px con sombra suave, estado «Esperando su firma…» como pastilla con punto que pulsa (sin animación con `prefers-reduced-motion`), «Enviarlo por WhatsApp» a ancho completo y «Copiar enlace / Cerrar» en dos columnas. Sin cambios de JS. Sin SQL ni funciones. Pendiente conocido: `tests/privacidad-expediente.test.mjs` #6 falla desde antes por `smyl-patient-360.js?v=41`.
