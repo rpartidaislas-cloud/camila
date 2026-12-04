@@ -2,13 +2,18 @@
  * Genera enlaces para que una persona NUEVA (sin ficha) conteste sus datos, el aviso de privacidad y la historia clínica
  * desde su celular. El enlace se muestra una sola vez (solo en la respuesta de «create»): el servidor guarda únicamente su
  * huella, así que la lista de enlaces recientes nunca lo trae. El servidor decide quién puede crear, ver y revocar.
- * Todo texto que viene del servidor se pinta con textContent; el QR se arma con DOMParser y nodos del DOM. */
+ * Todo texto que viene del servidor se pinta con textContent; el QR se arma con DOMParser y nodos del DOM.
+ * Fase 2: pestaña «Por revisar». Las entrevistas enviadas se abren (contacto y respuestas), y la persona decide: «Crear paciente
+ * con estas respuestas» (o vincular a un paciente existente sin modificarlo) o «Descartar». Crear el paciente NO escribe historia
+ * clínica: las respuestas se pasan al editor prellenado (SmylPatientHistoryMila.apply) y solo «Guardar historia» crea la versión.
+ * Permiso y alcance por sucursal los decide Postgres (RPC smyl_interview_intake_*); aquí no se decide nada. */
 (function () {
   'use strict';
   var FN = '/functions/v1/smyl-intake-interview';
   var STATUS = { sent: 'Enviado', in_progress: 'En curso', submitted: 'Respondida', accepted: 'Aceptada', rejected: 'Rechazada', expired: 'Vencida', revoked: 'Revocada' };
   var REVOCABLE = { sent: true, in_progress: true };
-  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false };
+  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null };
+  var pendingRelease = {};
   var doc = document;
 
   function el(tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -28,6 +33,23 @@
         return data;
       });
     }, function (err) { if (err && err.status) throw err; throw new Error('No hay conexión con el servidor. Revisa tu internet.'); });
+  }
+  // RPC de revisión: con la sesión de la persona; Postgres valida permiso y alcance. Los errores se traducen a texto fijo.
+  function rpc(name, args) {
+    var sb = window.sb;
+    if (!sb || typeof sb.rpc !== 'function') return Promise.reject(Object.assign(new Error('Tu sesión no está lista. Recarga la página.'), { status: 401 }));
+    return sb.rpc(name, args).then(function (r) {
+      if (r && r.error) {
+        var code = String(r.error.code || ''), e;
+        if (code === '42501') e = Object.assign(new Error('Sin acceso. Tu rol o tu sucursal no permiten esta acción.'), { status: 403 });
+        else if (code === 'P0002') e = Object.assign(new Error('La entrevista ya no existe o no tienes acceso a ella.'), { status: 404 });
+        else if (code === '23514') e = Object.assign(new Error('Esta entrevista cambió de estado. Actualiza la lista.'), { status: 409 });
+        else if (code === 'PGRST202') e = Object.assign(new Error('Esta función aún no está disponible. Pide a quien administra el sistema que termine la actualización.'), { status: 501 });
+        else e = Object.assign(new Error('No se pudo completar. Revisa tu conexión e intenta de nuevo.'), { status: 500 });
+        throw e;
+      }
+      return r ? r.data : null;
+    }, function () { throw Object.assign(new Error('No hay conexión con el servidor. Revisa tu internet.'), { status: 0 }); });
   }
   function fmtDate(iso) {
     var d = new Date(iso); if (isNaN(d.getTime())) return '';
@@ -49,7 +71,7 @@
     if (state.dialog) return state.dialog;
     var d = doc.createElement('dialog');
     d.id = 'smyl-intake-dialog'; d.className = 'ii-dialog'; d.setAttribute('aria-labelledby', 'ii-title');
-    d.addEventListener('close', function () { state.created = null; state.notice = ''; });
+    d.addEventListener('close', function () { state.created = null; state.notice = ''; state.detail = null; state.tab = 'links'; });
     doc.body.appendChild(d); state.dialog = d; return d;
   }
   function button(text, cls, fn, disabled) {
@@ -70,11 +92,18 @@
     if (state.forbidden) {
       body.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol no permite crear enlaces de entrevista inicial. Pídelo a quien administra la clínica.'));
     } else {
-      body.appendChild(renderCreate());
-      if (state.notice) { var n = el('p', 'ii-notice', state.notice); n.setAttribute('role', 'status'); body.appendChild(n); }
-      if (state.error) { var er = el('p', 'ii-error', state.error); er.setAttribute('role', 'alert'); body.appendChild(er); }
-      if (state.created) body.appendChild(renderCreated());
-      body.appendChild(renderList());
+      body.appendChild(renderTabs());
+      if (state.tab === 'review') {
+        if (state.notice) { var rn = el('p', 'ii-notice', state.notice); rn.setAttribute('role', 'status'); body.appendChild(rn); }
+        if (state.error) { var re = el('p', 'ii-error', state.error); re.setAttribute('role', 'alert'); body.appendChild(re); }
+        body.appendChild(state.detail ? renderDetail() : renderReview());
+      } else {
+        body.appendChild(renderCreate());
+        if (state.notice) { var n = el('p', 'ii-notice', state.notice); n.setAttribute('role', 'status'); body.appendChild(n); }
+        if (state.error) { var er = el('p', 'ii-error', state.error); er.setAttribute('role', 'alert'); body.appendChild(er); }
+        if (state.created) body.appendChild(renderCreated());
+        body.appendChild(renderList());
+      }
     }
     root.appendChild(body);
     d.replaceChildren(root);
@@ -153,6 +182,250 @@
     return box;
   }
 
+
+  // ---- Fase 2: por revisar ---------------------------------------------------------------------------------------------------
+  var COV = { yes: 'Sí', no: 'No', unknown: 'No sabe', not_asked: 'Sin responder' };
+  var SEV = { low: 'leve', moderate: 'moderada', high: 'grave' };
+  var GENERO = { femenino: 'Femenino', masculino: 'Masculino', otro: 'Otro' };
+  function arr(v) { return Object.prototype.toString.call(v) === '[object Array]' ? v : []; }
+  function txt(v) { return v == null ? '' : String(v); }
+  function reviewItems() {
+    return (state.items || []).filter(function (it) { return it.status === 'submitted' || (it.status === 'accepted' && it.has_answers === true); });
+  }
+  function renderTabs() {
+    var nav = el('div', 'ii-tabs'); nav.setAttribute('role', 'tablist');
+    var n = reviewItems().length;
+    [['links', 'Enlaces'], ['review', n ? 'Por revisar (' + n + ')' : 'Por revisar']].forEach(function (t) {
+      var b = button(t[1], 'ii-tab', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.detail = null; state.notice = ''; state.error = ''; render(); } });
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(state.tab === t[0])); b.setAttribute('data-ii-tab', t[0]);
+      nav.appendChild(b);
+    });
+    return nav;
+  }
+  function renderReview() {
+    var box = el('section', 'ii-card');
+    var top = el('div', 'ii-list-top'); top.appendChild(el('h3', null, 'Entrevistas por revisar'));
+    top.appendChild(button('Actualizar', 'ii-link-btn', function () { loadList(); }, state.loading));
+    box.appendChild(top);
+    box.appendChild(el('p', 'ii-hint', 'Personas que ya contestaron su entrevista. Revísala y crea su ficha, o descártala. Nada se guarda en su historia clínica hasta que tú lo confirmes.'));
+    if (state.items === null) { box.appendChild(el('p', 'ii-empty', state.loading ? 'Cargando…' : 'No se pudo cargar la lista.')); return box; }
+    var items = reviewItems();
+    if (!items.length) { box.appendChild(el('p', 'ii-empty', 'Todo al día. No hay entrevistas por revisar.')); return box; }
+    var ul = el('ul', 'ii-list');
+    items.forEach(function (it) {
+      var li = el('li', 'ii-item'), info = el('div', 'ii-item-info');
+      var name = it.contact_name || 'Sin nombre';
+      info.appendChild(el('strong', null, name));
+      var parts = [];
+      if (it.branch_name) parts.push(it.branch_name);
+      if (it.submitted_at) parts.push('enviada ' + fmtDate(it.submitted_at));
+      info.appendChild(el('span', 'ii-meta', parts.join(' · ')));
+      li.appendChild(info);
+      if (it.possible_duplicate) { var dup = el('span', 'ii-chip', 'Posible duplicado'); dup.setAttribute('data-status', 'in_progress'); li.appendChild(dup); }
+      var chip = el('span', 'ii-chip', it.status === 'accepted' ? 'Falta la historia' : 'Por revisar'); chip.setAttribute('data-status', String(it.status));
+      li.appendChild(chip);
+      var open = button('Revisar', 'btn btn-primary ii-review', function () { openDetail(it); });
+      open.setAttribute('aria-label', 'Revisar la entrevista de ' + name);
+      li.appendChild(open);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+
+  // Las respuestas guardadas ya vienen ordenadas por sección (mismo formato que el borrador de MILA).
+  function answerSections(a) {
+    var doc = (a && a.document) || {}, cov = (a && a.coverage) || {}, out = [];
+    function add(title, key, lines) { out.push({ title: title, status: COV[cov[key]] || COV.not_asked, lines: lines.filter(function (l) { return l; }) }); }
+    add('Alertas médicas', 'alerts', arr(doc.alerts).map(txt));
+    add('Alergias', 'allergies', arr(doc.allergy_records).map(function (r) { return txt(r && r.substance) + (r && r.reaction ? ' · ' + txt(r.reaction) : '') + (r && SEV[r.severity] ? ' (' + SEV[r.severity] + ')' : ''); }));
+    add('Condiciones médicas', 'conditions', arr(doc.condition_records).map(function (r) { return txt(r && r.name); }));
+    add('Medicamentos', 'medications', arr(doc.medication_records).map(function (r) { return [r && r.name, r && r.dose, r && r.frequency].map(txt).filter(function (x) { return x; }).join(' · '); }));
+    add('Cirugías', 'surgeries', arr(doc.surgery_records).map(function (r) { return txt(r && r.procedure); }));
+    add('Motivo y antecedentes dentales', 'dental', [txt(doc.dental_history)]);
+    add('Hábitos', 'habits', [txt(doc.habits)]);
+    if (doc.emergency_contact) out.push({ title: 'Contacto de emergencia', status: '', lines: [txt(doc.emergency_contact)] });
+    if (doc.notes) out.push({ title: 'Notas de la persona', status: '', lines: [txt(doc.notes)] });
+    return out;
+  }
+  function fact(dl, label, value) {
+    dl.appendChild(el('dt', null, label)); dl.appendChild(el('dd', null, value || 'No indicado'));
+  }
+
+  function openDetail(it) {
+    state.detail = { id: it.id, loading: true, data: null, error: '', busy: false, dups: null, result: null };
+    state.notice = ''; state.error = ''; render();
+    rpc('smyl_interview_intake_get', { p_id: it.id }).then(function (got) {
+      var d = state.detail; if (!d || d.id !== it.id) return;
+      d.loading = false;
+      if (!got || got.ok !== true) d.error = 'Esta entrevista ya no tiene datos para mostrar. Puede que alguien la haya descartado o que haya vencido.';
+      else {
+        d.data = got;
+        if (got.status === 'accepted') d.result = { patient_id: got.linked_patient_id, created: null, already: true };
+      }
+      render(); focusDetail();
+    }, function (e) {
+      var d = state.detail; if (!d || d.id !== it.id) return;
+      d.loading = false; d.error = e.message; render(); focusDetail();
+    });
+  }
+  function focusDetail() { var h = state.dialog && state.dialog.querySelector('[data-ii-focus]'); if (h) h.focus(); }
+  function closeDetail() { state.detail = null; state.notice = ''; state.error = ''; render(); }
+
+  function renderDetail() {
+    var d = state.detail, box = el('section', 'ii-card ii-detail');
+    var back = button('← Volver a la lista', 'ii-link-btn', closeDetail); box.appendChild(back);
+    var h = el('h3', null, d.data && d.data.contact && d.data.contact.nombre ? 'Entrevista de ' + [d.data.contact.nombre, d.data.contact.apellido].filter(function (x) { return x; }).join(' ') : 'Entrevista inicial');
+    h.tabIndex = -1; h.setAttribute('data-ii-focus', ''); box.appendChild(h);
+    if (d.loading) { box.appendChild(el('p', 'ii-empty', 'Cargando…')); return box; }
+    if (d.error && !d.data) { var er = el('p', 'ii-error', d.error); er.setAttribute('role', 'alert'); box.appendChild(er); return box; }
+    var r = d.data, c = r.contact || {};
+    var meta = [];
+    if (r.branch_name) meta.push('Sucursal ' + r.branch_name);
+    if (r.submitted_at) meta.push('enviada ' + fmtDate(r.submitted_at));
+    if (r.privacy_consent_at) meta.push('aceptó el aviso de privacidad el ' + fmtDate(r.privacy_consent_at) + (r.privacy_notice_version ? ' (versión ' + r.privacy_notice_version + ')' : ''));
+    box.appendChild(el('p', 'ii-hint', meta.join(' · ')));
+    if (d.error) { var er2 = el('p', 'ii-error', d.error); er2.setAttribute('role', 'alert'); box.appendChild(er2); }
+
+    var sc = el('section', 'ii-block'); sc.appendChild(el('h4', null, 'Datos de contacto'));
+    var dl = el('dl', 'ii-facts');
+    fact(dl, 'Nombre', [c.nombre, c.apellido].filter(function (x) { return x; }).join(' '));
+    fact(dl, 'Teléfono', c.telefono); fact(dl, 'Correo', c.email);
+    fact(dl, 'Fecha de nacimiento', c.fecha_nacimiento ? fmtDate(c.fecha_nacimiento + 'T12:00:00') : ''); fact(dl, 'Género', GENERO[c.genero] || '');
+    sc.appendChild(dl); box.appendChild(sc);
+
+    var a = r.answers;
+    var sa = el('section', 'ii-block'); sa.appendChild(el('h4', null, 'Respuestas de salud'));
+    if (r.answers_hidden === true) sa.appendChild(el('p', 'ii-empty', 'Sin acceso a las respuestas de salud. Tu rol no permite ver información clínica.'));
+    else if (!a || typeof a !== 'object') sa.appendChild(el('p', 'ii-empty', 'Las respuestas ya no están guardadas.'));
+    else {
+      arr(a.needs_review).forEach(function (t) { var w = el('p', 'ii-warn', txt(t)); sa.appendChild(w); });
+      answerSections(a).forEach(function (sec) {
+        var row = el('div', 'ii-ans'), t = el('strong', null, sec.title);
+        row.appendChild(t); if (sec.status) row.appendChild(el('span', 'ii-ans-st', sec.status));
+        sa.appendChild(row);
+        if (sec.lines.length) { var ul = el('ul', 'ii-ans-list'); sec.lines.forEach(function (l) { ul.appendChild(el('li', null, l)); }); sa.appendChild(ul); }
+      });
+      var fu = arr(a.follow_ups);
+      if (fu.length) { sa.appendChild(el('p', 'ii-hint', 'Falta confirmar en consulta:')); var fl = el('ul', 'ii-ans-list'); fu.forEach(function (t) { fl.appendChild(el('li', null, txt(t))); }); sa.appendChild(fl); }
+    }
+    box.appendChild(sa);
+
+    if (d.result) box.appendChild(renderResult(d));
+    else {
+      if (d.dups) box.appendChild(renderDuplicates(d));
+      var acts = el('div', 'ii-actions');
+      var go = button(d.busy ? 'Creando…' : 'Crear paciente con estas respuestas', 'btn btn-primary', function () { accept(false, null); }, d.busy || !!d.dups);
+      go.setAttribute('data-ii-accept', '');
+      var no = button('Descartar', 'ii-revoke', discard, d.busy); no.setAttribute('data-ii-discard', '');
+      acts.appendChild(go); acts.appendChild(no); box.appendChild(acts);
+      box.appendChild(el('p', 'ii-hint', 'La ficha se crea como prospecto, con los datos de contacto «por verificar». Las respuestas de salud no se guardan en la historia clínica hasta que las revises y pulses «Guardar historia». Descartar borra el contacto y las respuestas.'));
+    }
+    return box;
+  }
+
+  function renderDuplicates(d) {
+    var box = el('div', 'ii-dups'); box.setAttribute('role', 'alert');
+    box.appendChild(el('strong', null, 'Ya existe alguien con el mismo teléfono o correo'));
+    box.appendChild(el('p', 'ii-hint', 'No se creó nada. Si es la misma persona, vincula esta entrevista a su ficha (sus datos no se modifican). Si es otra persona, crea una ficha nueva.'));
+    var ul = el('ul', 'ii-list');
+    d.dups.matches.forEach(function (m) {
+      var li = el('li', 'ii-item'), info = el('div', 'ii-item-info');
+      info.appendChild(el('strong', null, txt(m.nombre) || 'Sin nombre'));
+      li.appendChild(info);
+      var b = button('Vincular a este paciente', 'btn btn-primary', function () { accept(false, m.id); }, d.busy);
+      b.setAttribute('aria-label', 'Vincular a ' + (txt(m.nombre) || 'este paciente')); b.setAttribute('data-ii-link-patient', String(m.id));
+      li.appendChild(b); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    if (d.dups.hidden > 0) box.appendChild(el('p', 'ii-hint', 'Hay ' + (d.dups.hidden === 1 ? 'otro registro parecido' : d.dups.hidden + ' registros parecidos') + ' que tu rol no puede ver: Sin acceso.'));
+    var force = button('Crear de todos modos', 'btn btn-secondary', function () { accept(true, null); }, d.busy); force.setAttribute('data-ii-force', '');
+    box.appendChild(force);
+    return box;
+  }
+
+  function renderResult(d) {
+    var box = el('div', 'ii-result');
+    var hasAnswers = d.data && d.data.answers && typeof d.data.answers === 'object';
+    box.appendChild(el('strong', null, d.result.created === true ? 'Paciente creado' : d.result.created === false ? 'Entrevista vinculada al paciente' : 'Entrevista aceptada'));
+    box.appendChild(el('p', 'ii-hint', hasAnswers
+      ? 'Siguiente paso: abre la historia clínica con estas respuestas ya escritas. Revísalas con la persona y pulsa «Guardar historia»; hasta entonces no se guarda nada en su expediente.'
+      : d.data && d.data.answers_hidden === true ? 'Sin acceso a las respuestas de salud: tu rol no permite abrirlas en la historia clínica.' : 'Esta entrevista ya no conserva respuestas.'));
+    var acts = el('div', 'ii-actions');
+    var ficha = button('Abrir ficha del paciente', hasAnswers ? 'btn btn-secondary' : 'btn btn-primary', function () { openPatient(d, false); }); ficha.setAttribute('data-ii-open-patient', '');
+    acts.appendChild(ficha);
+    if (hasAnswers) {
+      var hist = button('Revisar historia con estas respuestas', 'btn btn-primary', function () { openPatient(d, true); }); hist.setAttribute('data-ii-open-history', '');
+      acts.appendChild(hist);
+      var rel = button('Ya no necesito estas respuestas', 'ii-revoke', release, d.busy); rel.setAttribute('data-ii-release', '');
+      acts.appendChild(rel);
+    }
+    box.appendChild(acts);
+    return box;
+  }
+
+  function accept(force, link) {
+    var d = state.detail; if (!d || d.busy) return;
+    d.busy = true; d.error = ''; state.error = ''; render();
+    rpc('smyl_interview_intake_accept', { p_id: d.id, p_force_new: !!force, p_link_existing: link || null }).then(function (r) {
+      d.busy = false;
+      if (r && r.ok === true && r.patient_id) {
+        d.dups = null; d.result = { patient_id: r.patient_id, created: r.already ? null : !!r.created, already: !!r.already };
+        if (d.data) { d.data.status = 'accepted'; d.data.linked_patient_id = r.patient_id; }
+        state.notice = r.already ? 'Esta entrevista ya estaba aceptada.' : r.created ? 'Paciente creado.' : 'Entrevista vinculada al paciente.';
+        loadList(true);
+      } else if (r && r.ok === false && r.reason === 'duplicates') {
+        d.dups = { matches: arr(r.matches), hidden: Number(r.hidden_matches) || 0 };
+      } else d.error = 'No se pudo crear el paciente. Intenta de nuevo.';
+      render(); focusDetail();
+    }, function (e) { d.busy = false; d.error = e.message; render(); });
+  }
+  function discard() {
+    var d = state.detail; if (!d || d.busy) return;
+    if (!window.confirm('¿Descartar esta entrevista? Se borrarán sus datos de contacto y sus respuestas. No se puede deshacer.')) return;
+    d.busy = true; render();
+    rpc('smyl_interview_intake_reject', { p_id: d.id }).then(function () {
+      state.detail = null; state.notice = 'Entrevista descartada; se borraron sus datos.'; loadList(true);
+    }, function (e) { d.busy = false; d.error = e.message; render(); });
+  }
+  function release() {
+    var d = state.detail; if (!d || d.busy) return;
+    if (!window.confirm('¿Borrar las respuestas guardadas de esta entrevista? El paciente y su historia no cambian. No se puede deshacer.')) return;
+    d.busy = true; render();
+    rpc('smyl_interview_intake_release', { p_id: d.id }).then(function () {
+      state.detail = null; state.notice = 'Se borraron las respuestas guardadas de la entrevista.'; loadList(true);
+    }, function (e) { d.busy = false; d.error = e.message; render(); });
+  }
+
+  // Abre la ficha (y, si se pide, el editor de historia prellenado). Las respuestas viajan en memoria, nunca por la URL ni el almacenamiento.
+  function openPatient(d, withHistory) {
+    var pid = d.result && d.result.patient_id, tenant = window.tenantId;
+    if (!pid) return;
+    var a = d.data && d.data.answers, iid = d.id, consentAt = (d.data && d.data.privacy_consent_at) || null;
+    state.dialog.close();
+    var loaded = typeof window.cargarPacientes === 'function' ? Promise.resolve(window.cargarPacientes()).catch(function () {}) : Promise.resolve();
+    loaded.then(function () {
+      if (typeof window.verPaciente === 'function') window.verPaciente(pid);
+      if (!withHistory || !a) return;
+      var tries = 0;
+      (function tick() {
+        var api = window.SmylPatientHistoryMila;
+        if (api && api.available(tenant, pid)) {
+          if (api.apply(tenant, pid, a, { interviewId: iid, consentAt: consentAt })) { pendingRelease[iid] = true; return; }
+        }
+        if (tries++ < 80) { setTimeout(tick, 150); return; }
+        window.alert('No se pudo abrir el editor de historia. Tu rol quizá no puede editar la historia clínica, o la ficha aún no cargó. La entrevista sigue en «Por revisar».');
+      })();
+    });
+  }
+  // Al guardar la historia con estas respuestas, la copia temporal de la entrevista se borra.
+  addEventListener('smyl:mila-history-saved', function (e) {
+    var id = e && e.detail && e.detail.interviewId;
+    if (!id || !pendingRelease[id]) return;
+    delete pendingRelease[id];
+    rpc('smyl_interview_intake_release', { p_id: id }).then(function () { if (state.dialog && state.dialog.open) loadList(true); }, function () {});
+  });
+
   function create() {
     if (state.busy) return;
     state.error = ''; state.notice = '';
@@ -192,10 +465,11 @@
     return sb.rpc('smyl_my_branches').then(function (r) { state.branches = (r && !r.error && r.data) || []; }, function () { state.branches = []; });
   }
 
-  function open() {
+  function open(opts) {
     if (!window.sb || !window.SUPA_URL || !window.tenantId) return false;
     var d = ensureDialog();
     state.created = null; state.notice = ''; state.error = ''; state.forbidden = false; state.busy = false; state.branchId = '';
+    state.detail = null; state.tab = opts && opts.tab === 'review' ? 'review' : 'links';
     render(); if (!d.open) d.showModal();
     loadBranches().then(function () { render(); loadList(); });
     return true;

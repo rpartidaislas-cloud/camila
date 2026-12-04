@@ -172,6 +172,95 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       page = await ctx.newPage(); await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 403, {ok: false, error: 'Sin permiso'}));
       await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('.ii-empty');
       assert.match(await page.textContent('.ii-body'), /Sin acceso/); await shot(page, label + '-panel-sin-acceso'); await page.close();
+
+      // --- fase 2: por revisar (RPC simuladas en la página; datos sintéticos)
+      const reviewItems = () => [
+        {id: 'i2', branch_id: 'b2', branch_name: 'Norte', status: 'submitted', created_at: '2026-12-01T10:00:00Z', expires_at: '2026-12-08T10:00:00Z', submitted_at: '2026-12-02T12:00:00Z', contact_name: 'Luis Ejemplo', has_answers: true, possible_duplicate: true, linked_patient_id: null},
+        {id: 'i4', branch_id: 'b1', branch_name: 'Centro', status: 'submitted', created_at: '2026-12-01T09:00:00Z', expires_at: '2026-12-08T10:00:00Z', submitted_at: '2026-12-02T09:00:00Z', contact_name: 'Rosa Prueba', has_answers: true, possible_duplicate: false, linked_patient_id: null},
+        {id: 'i5', branch_id: 'b1', branch_name: 'Centro', status: 'accepted', created_at: '2026-11-30T09:00:00Z', expires_at: '2026-12-07T10:00:00Z', submitted_at: '2026-12-01T09:00:00Z', contact_name: 'Marta Aceptada', has_answers: true, possible_duplicate: false, linked_patient_id: 'p-acc'},
+        {id: 'i6', branch_id: 'b1', branch_name: 'Centro', status: 'sent', created_at: '2026-12-04T10:00:00Z', expires_at: '2026-12-11T10:00:00Z', submitted_at: null, contact_name: null, has_answers: false, possible_duplicate: false, linked_patient_id: null}];
+      const mountReview = async (qs, forbid) => {
+        const pg = await ctx.newPage(); const errs = []; pg.on('console', m => { if (m.type() === 'error' && !(forbid && /403/.test(m.text()))) errs.push(m.text()); }); pg.on('pageerror', e => errs.push(String(e)));
+        await pg.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: reviewItems()}));
+        await pg.addInitScript((forbidGet) => {
+          window.__rpcLog = [];
+          const detail = id => ({ok: true, id, status: id === 'i5' ? 'accepted' : 'submitted', branch_name: 'Norte', submitted_at: '2026-12-02T12:00:00Z', privacy_consent_at: '2026-12-02T11:58:00Z', privacy_notice_version: 'smyl-integral-2026-11-v3', linked_patient_id: id === 'i5' ? 'p-acc' : null,
+            contact: {nombre: 'Luis <b>negrita</b>', apellido: 'Ejemplo', telefono: '5512340000', email: 'luis@example.test', fecha_nacimiento: '1990-05-01', genero: 'masculino'},
+            answers: {source: 'form', updated_at: '2026-12-02T12:00:00Z', needs_review: ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'], follow_ups: ['Confirmar dosis de los medicamentos que refirió'],
+              coverage: {alerts: 'yes', allergies: 'yes', conditions: 'no', medications: 'not_asked', surgeries: 'unknown', dental: 'yes', habits: 'not_asked'},
+              document: {alerts: ['<img src=x onerror="window.__xss=1">'], allergy_records: [{substance: 'Penicilina', reaction: 'Ronchas', severity: 'high'}], condition_records: [], medication_records: [], surgery_records: [], dental_history: 'Motivo de consulta: limpieza.', habits: '', emergency_contact: 'Ana · 5599990000', notes: ''}}});
+          window.__rpc = (name, args) => {
+            window.__rpcLog.push({name, args});
+            if (name === 'smyl_interview_intake_get') return forbidGet ? {data: null, error: {code: '42501'}} : {data: detail(args.p_id), error: null};
+            if (name === 'smyl_interview_intake_accept') {
+              if (new URLSearchParams(location.search).get('dup') === '1' && !args.p_force_new && !args.p_link_existing) return {data: {ok: false, reason: 'duplicates', matches: [{id: 'p-exist', nombre: 'Luis Existente'}], hidden_matches: 1}, error: null};
+              if (args.p_link_existing) return {data: {ok: true, patient_id: args.p_link_existing, already: false, created: false, has_answers: true}, error: null};
+              return {data: {ok: true, patient_id: 'p-new', already: false, created: true, has_answers: true}, error: null};
+            }
+            return {data: {ok: true}, error: null};
+          };
+        }, !!forbid);
+        await pg.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html' + qs); await pg.click('#open'); await pg.waitForSelector('.ii-item');
+        return {pg, errs};
+      };
+      {
+        let {pg, errs} = await mountReview('?dup=1');
+        assert.match(await pg.textContent('[data-ii-tab=review]'), /Por revisar \(3\)/, 'cuenta enviadas y aceptadas con respuestas');
+        await pg.click('[data-ii-tab=review]');
+        assert.equal(await pg.locator('.ii-item').count(), 3); assert.match(await pg.textContent('.ii-dialog'), /Posible duplicado/);
+        assert.doesNotMatch(await pg.textContent('.ii-dialog'), /Enviado/, 'los enlaces sin enviar no aparecen en la bandeja');
+        assert.equal(await overflow(pg), 0, 'desborde en bandeja ' + label); await shot(pg, label + '-revisar-lista');
+        await pg.click('.ii-item:has-text("Luis Ejemplo") .ii-review'); await pg.waitForSelector('.ii-detail dl');
+        const txt = await pg.textContent('.ii-detail');
+        assert.match(txt, /Luis <b>negrita<\/b> Ejemplo/, 'el texto del servidor se pinta como texto'); assert.equal(await pg.locator('.ii-detail b').count(), 0);
+        assert.equal(await pg.evaluate(() => window.__xss), undefined, 'ninguna etiqueta del servidor se ejecuta');
+        assert.match(txt, /Penicilina · Ronchas \(grave\)/); assert.match(txt, /Sin responder/); assert.match(txt, /No sabe/); assert.match(txt, /valorar prioridad/); assert.match(txt, /Falta confirmar en consulta/);
+        assert.match(txt, /Crear paciente con estas respuestas/); assert.equal(await pg.locator('[data-ii-discard]').count(), 1);
+        assert.equal(await overflow(pg), 0, 'desborde en detalle ' + label); await shot(pg, label + '-revisar-detalle');
+        // duplicado: no crea; muestra coincidencia y «Sin acceso» para lo que no puede ver
+        await pg.click('[data-ii-accept]'); await pg.waitForSelector('.ii-dups');
+        const dups = await pg.textContent('.ii-dups'); assert.match(dups, /Luis Existente/); assert.match(dups, /Sin acceso/);
+        assert.equal(await pg.isDisabled('[data-ii-accept]'), true); await shot(pg, label + '-revisar-duplicado');
+        await pg.click('[data-ii-link-patient=p-exist]'); await pg.waitForSelector('.ii-result');
+        assert.match(await pg.textContent('.ii-result'), /vinculada al paciente/);
+        const linkCall = await pg.evaluate(() => window.__rpcLog.filter(c => c.name === 'smyl_interview_intake_accept').map(c => c.args));
+        assert.deepEqual(linkCall, [{p_id: 'i2', p_force_new: false, p_link_existing: null}, {p_id: 'i2', p_force_new: false, p_link_existing: 'p-exist'}]);
+        await pg.click('[data-ii-open-history]'); await pg.waitForFunction(() => window.__applied);
+        const ap = await pg.evaluate(() => ({calls: window.__calls, applied: window.__applied, open: document.querySelector('#smyl-intake-dialog').open}));
+        assert.deepEqual(ap.calls, [['cargar'], ['ver', 'p-exist']]); assert.equal(ap.open, false, 'el diálogo se cierra al abrir la ficha');
+        assert.equal(ap.applied.patient, 'p-exist'); assert.equal(ap.applied.meta.interviewId, 'i2'); assert.equal(ap.applied.answers.document.allergy_records[0].substance, 'Penicilina');
+        assert.equal(await pg.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href]).includes('Penicilina')), false, 'las respuestas no van a almacenamiento ni a la URL');
+        // al guardar la historia con ese borrador, se libera la copia temporal
+        await pg.evaluate(() => dispatchEvent(new CustomEvent('smyl:mila-history-saved', {detail: {interviewId: 'i2', patient: 'p-exist'}})));
+        await pg.waitForFunction(() => window.__rpcLog.some(c => c.name === 'smyl_interview_intake_release'));
+        assert.deepEqual(await pg.evaluate(() => window.__rpcLog.filter(c => c.name === 'smyl_interview_intake_release').map(c => c.args)), [{p_id: 'i2'}]);
+        await pg.evaluate(() => dispatchEvent(new CustomEvent('smyl:mila-history-saved', {detail: {interviewId: 'otro', patient: 'p'}})));
+        await pg.waitForTimeout(100); assert.equal(await pg.evaluate(() => window.__rpcLog.filter(c => c.name === 'smyl_interview_intake_release').length), 1, 'solo libera lo que este panel abrió');
+        if (errs.length) problems.push(label + ' revisión: ' + errs.join(' | '));
+        await pg.close();
+        // sin duplicado: crea; descartar pide confirmación
+        ({pg, errs} = await mountReview(''));
+        await pg.click('[data-ii-tab=review]'); await pg.click('.ii-item:has-text("Rosa Prueba") .ii-review'); await pg.waitForSelector('[data-ii-accept]');
+        await pg.click('[data-ii-accept]'); await pg.waitForSelector('.ii-result'); assert.match(await pg.textContent('.ii-result'), /Paciente creado/);
+        await pg.click('[data-ii-open-patient]'); await pg.waitForFunction(() => window.__calls.length === 2);
+        assert.deepEqual(await pg.evaluate(() => window.__calls), [['cargar'], ['ver', 'p-new']]); assert.equal(await pg.evaluate(() => window.__applied), null, 'abrir solo la ficha no abre el editor');
+        await pg.click('#open'); await pg.click('[data-ii-tab=review]'); await pg.click('.ii-item:has-text("Rosa Prueba") .ii-review'); await pg.waitForSelector('[data-ii-discard]');
+        let confirmText = ''; pg.once('dialog', d => { confirmText = d.message(); d.dismiss(); });
+        await pg.click('[data-ii-discard]'); assert.match(confirmText, /Se borrarán/); assert.equal(await pg.evaluate(() => window.__rpcLog.filter(c => c.name === 'smyl_interview_intake_reject').length), 0, 'cancelar no descarta');
+        pg.once('dialog', d => d.accept()); await pg.click('[data-ii-discard]'); await pg.waitForSelector('.ii-notice');
+        assert.deepEqual(await pg.evaluate(() => window.__rpcLog.filter(c => c.name === 'smyl_interview_intake_reject').map(c => c.args)), [{p_id: 'i4'}]);
+        // una entrevista aceptada con respuestas ofrece abrir la historia y borrar la copia
+        await pg.click('.ii-item:has-text("Marta Aceptada") .ii-review'); await pg.waitForSelector('[data-ii-open-history]');
+        assert.equal(await pg.locator('[data-ii-accept]').count(), 0); assert.equal(await pg.locator('[data-ii-release]').count(), 1);
+        if (errs.length) problems.push(label + ' revisión 2: ' + errs.join(' | '));
+        await pg.close();
+        // sin acceso: un bloque sin permiso lo dice
+        ({pg, errs} = await mountReview('', true));
+        await pg.click('[data-ii-tab=review]'); await pg.click('.ii-item .ii-review'); await pg.waitForSelector('.ii-detail .ii-error');
+        assert.match(await pg.textContent('.ii-detail'), /Sin acceso/); assert.equal(await pg.locator('[data-ii-accept]').count(), 0); await shot(pg, label + '-revisar-sin-acceso');
+        if (errs.length) problems.push(label + ' revisión 3: ' + errs.join(' | '));
+        await pg.close();
+      }
       await ctx.close();
     }
   } finally { await browser.close(); srv.close(); }

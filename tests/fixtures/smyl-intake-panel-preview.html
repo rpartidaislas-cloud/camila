@@ -11,7 +11,17 @@
   window.SUPA_URL='https://fake-project.supabase.test';window.SUPA_KEY='fixture';window.tenantId='11111111-1111-4111-8111-111111111111';
   var branches=(new URLSearchParams(location.search).get('branches')||'2')==='1'
     ?[{branch_id:'b1',name:'Centro'}]:[{branch_id:'b1',name:'Centro'},{branch_id:'b2',name:'Norte'}];
-  window.sb={auth:{getSession:function(){return Promise.resolve({data:{session:{access_token:'fixture-jwt'}}});}},rpc:function(){return Promise.resolve({data:branches,error:null});}};
+  window.sb={auth:{getSession:function(){return Promise.resolve({data:{session:{access_token:'fixture-jwt'}}});}},rpc:function(name,args){
+    if(name==='smyl_my_branches')return Promise.resolve({data:branches,error:null});
+    // Las RPC de revisión las simula la prueba de navegador con window.__rpc (datos sintéticos).
+    if(typeof window.__rpc==='function')return Promise.resolve(window.__rpc(name,args));
+    return Promise.resolve({data:null,error:{code:'PGRST202'}});
+  }};
+  // Simulación de la ficha del paciente y del editor de historia prellenado (registran lo que reciben).
+  window.__calls=[];window.__applied=null;
+  window.cargarPacientes=function(){window.__calls.push(['cargar']);return Promise.resolve();};
+  window.verPaciente=function(id){window.__calls.push(['ver',id]);};
+  window.SmylPatientHistoryMila={available:function(){return true;},apply:function(t,p,a,m){window.__applied={tenant:t,patient:p,answers:a,meta:m};return true;}};
 </script>
 <script src="../../vendor/qrcode-generator-1.4.4.js"></script>
 <script src="../../smyl-interview-intake.js"></script>
