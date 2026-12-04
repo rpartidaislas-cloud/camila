@@ -38,9 +38,16 @@
   var TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
 
   function setState(st) { if (!root) return; root.classList.remove('st-idle', 'st-listening', 'st-thinking', 'st-speaking'); root.classList.add('st-' + st); }
-  function willSpeak(text) { return voiceOut && TTS && !!text && !/…$/.test(text); }
+  function willSpeak(text) { return voiceOut && (TTS || !!window.SmylMilaVoice) && !!text && !/…$/.test(text); }
+  // Paciente al que se refiere lo que MILA va a decir (el servidor exige su autorización de IA antes de mandar el texto a la voz externa).
+  function speechPatientId() { try { var p = booking && booking.patient && booking.patient.id ? booking.patient : currentPatient(); return p && p.id ? p.id : null; } catch (_) { return null; } }
   function speak(text) {
     if (!willSpeak(text)) return;
+    // Voz de MILA (ElevenLabs) con respaldo automático a la voz del navegador; el módulo se encarga de ambas.
+    if (window.SmylMilaVoice) {
+      window.SmylMilaVoice.speak(String(text).slice(0, 400), { patientId: speechPatientId(), onstart: function () { speaking = true; setState('speaking'); }, onend: function () { speaking = false; afterSay(); } });
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       var u = new window.SpeechSynthesisUtterance(String(text).slice(0, 400)); u.lang = 'es-MX';
@@ -356,7 +363,7 @@
   function startVoice() {
     if (!SR) return;
     if (listening && recog) { try { recog.stop(); } catch (_) {} return; }
-    try { if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
+    try { if (window.SmylMilaVoice) window.SmylMilaVoice.cancel(); else if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
     clearTimeout(idleTimer); heard = false;
     recog = new SR(); recog.lang = 'es-MX'; recog.interimResults = true; recog.maxAlternatives = 1;
     recog.onstart = function () { listening = true; setState('listening'); setCaption('Te escucho…'); };
@@ -378,7 +385,7 @@
   function setVoice(on) {
     voiceOut = !!on; pref('voice', voiceOut);
     var b = root.querySelector('.mila-voice'); if (b) b.setAttribute('aria-pressed', String(voiceOut));
-    if (!voiceOut && TTS) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    if (!voiceOut) { try { if (window.SmylMilaVoice) window.SmylMilaVoice.cancel(); else if (TTS) window.speechSynthesis.cancel(); } catch (_) {} }
   }
 
   function toggle(force, quiet) {
@@ -395,7 +402,7 @@
       else { setCaption('Escribe lo que necesitas'); showTips(); setTimeout(function () { input.focus(); }, 30); }
     } else {
       stopListening(); confirming = false; booking = null; pending = null;
-      try { if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
+      try { if (window.SmylMilaVoice) window.SmylMilaVoice.cancel(); else if (TTS) window.speechSynthesis.cancel(); } catch (_) {}
     }
   }
   // Sin reconocimiento de voz en este dispositivo: se ofrece escribir, con atajos.
