@@ -82,11 +82,11 @@ test("install es idempotente: no envuelve dos veces", () => {
 
 test("app.html: carga el módulo, inicia tras resolver la clínica y define el selector; móvil y PWA sincronizados", () => {
   const html = read("app.html");
-  assert.match(html, /<script defer src="smyl-branch-scope\.js\?v=4"><\/script>/);
+  assert.match(html, /<script defer src="smyl-branch-scope\.js\?v=5"><\/script>/);
   assert.match(html, /renderSidebar\(\);\s*\n\s*\/\/ Varios consultorios[^\n]*\n\s*if \(window\.SmylBranchScope\) window\.SmylBranchScope\.init\(\);/);
   assert.match(html, /\.sb-branch select/);
   for (const f of ["app.html", "smyl-branch-scope.js", "sw.js"]) assert.equal(read(f), read("mobile/www/" + f), `${f} móvil igual`);
-  assert.match(read("sw.js"), /'\/camila\/smyl-branch-scope\.js\?v=4'/);
+  assert.match(read("sw.js"), /'\/camila\/smyl-branch-scope\.js\?v=5'/);
   assert.match(read("sw.js"), /-branch-scope-v1(?:-|')/);
 });
 
@@ -144,4 +144,78 @@ test("recarga una sola vez con almacenamiento normal y NUNCA en bucle con el alm
   assert.equal(Scope.get(), B, "pero la sede activa sí queda en memoria");
   bloqueado.restaurar();
   Scope._state.installed = false; Scope._state.active = null;
+});
+
+// ── Fase 3: las pantallas usan la sucursal activa ────────────────────────────────────────────────────────────
+async function withScope(rows, saved) {
+  const store = new Map(saved ? [["smyl-active-branch:t1", saved]] : []);
+  const g = globalThis;
+  const prev = { sb: g.sb, tenantId: g.tenantId, localStorage: g.localStorage, location: g.location, document: g.document };
+  delete require.cache[require.resolve("../smyl-branch-scope.js")];
+  g.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
+  g.location = { reload() {} };
+  delete g.document;
+  g.tenantId = "t1";
+  g.sb = { from: (t) => ({ select() { return this; } }), rpc: async () => ({ data: rows, error: null }) };
+  const Fresh = require("../smyl-branch-scope.js");
+  await Fresh.init();
+  const restore = () => { for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete g[k]; else g[k] = v; } };
+  return { Fresh, restore };
+}
+
+test("una cuenta con una sola sucursal sabe cuál es: rotula «Sucursal X» y da de alta con ella", async () => {
+  const { Fresh, restore } = await withScope([{ branch_id: A, name: "Centro", is_default: true, is_primary: true, can_all: false }]);
+  try {
+    assert.equal(Fresh.get(), null, "no filtra nada: la base de datos ya limita lo que ve");
+    assert.equal(Fresh.effectiveId(), A);
+    assert.equal(Fresh.scopeLabel(), "Sucursal Centro");
+    assert.equal(Fresh.isGlobal(), false);
+    await Fresh.whenReady(50);
+  } finally { restore(); }
+});
+
+test("con varias sucursales usa la elegida; el perfil global puede ver «Todas» y entonces no hay sucursal concreta", async () => {
+  let ctx = await withScope(sedes, B);
+  try {
+    assert.equal(ctx.Fresh.effectiveId(), B);
+    assert.equal(ctx.Fresh.scopeLabel(), "Sucursal Norte");
+    assert.equal(ctx.Fresh.isGlobal(), false);
+  } finally { ctx.restore(); }
+  ctx = await withScope(sedes.map((s) => ({ ...s, can_all: true })), "all");
+  try {
+    assert.equal(ctx.Fresh.isAll(), true);
+    assert.equal(ctx.Fresh.effectiveId(), null);
+    assert.equal(ctx.Fresh.scopeLabel(), "Todas las sucursales");
+    assert.equal(ctx.Fresh.isGlobal(), true);
+  } finally { ctx.restore(); }
+});
+
+test("whenReady no deja una pantalla esperando para siempre", async () => {
+  delete require.cache[require.resolve("../smyl-branch-scope.js")];
+  const Fresh = require("../smyl-branch-scope.js");
+  const started = Date.now();
+  await Fresh.whenReady(30);
+  assert.ok(Date.now() - started < 1000);
+  assert.equal(Fresh.scopeLabel(), "", "sin saber la sucursal no se inventa un rótulo");
+});
+
+test("la lista de espera se filtra por la sucursal activa y conserva «Cualquiera»", () => {
+  assert.deepEqual(Scope.scopeRule("smyl_waitlist_entries", A), { type: "or", value: `branch_id.eq.${A},branch_id.is.null` });
+});
+
+test("Inicio, Reportes, Pacientes, Lista de espera y Agenda leen la sucursal de la cuenta", () => {
+  const home = read("smyl-daily-home.js"), reports = read("smyl-reports.js"), clinic = read("smyl-clinic.js"), wait = read("smyl-waitlist.js"), sched = read("smyl-schedule.js");
+  assert.doesNotMatch(home, /Toda la clínica/, "el título del mes ya no dice «Toda la clínica» sin saber");
+  assert.match(home, /monthTitle\(\)/);
+  assert.equal((home.match(/p_branch_id:branchId/g) || []).length, 2, "los dos tableros (mes actual y anterior) piden la sucursal");
+  assert.match(home, /scope\.whenReady\(\)/);
+  assert.match(reports, /isGlobal=!scope\|\|!scope\.isGlobal\|\|scope\.isGlobal\(\)/);
+  assert.match(reports, /\(isGlobal\?'<option value="">Todas las sucursales<\/option>':''\)/, "solo el perfil global ve «Todas las sucursales»");
+  assert.match(reports, /SmylBranchScope\.isGlobal&&!window\.SmylBranchScope\.isGlobal\(\)\)\{var own=document\.getElementById\('reports-treatment'\)/, "el recorrido de toda la clínica no se muestra a una sola sucursal");
+  assert.match(clinic, /scope\.isGlobal\(\) && scope\.effectiveId/);
+  assert.match(clinic, /branch_id\.eq\.' \+ branchId \+ ',branch_id\.is\.null/);
+  assert.match(clinic, /if \(isGlobal\) branch\.append\(new Option\('Sin sucursal', ''\)\)/, "solo el perfil global puede dejar un paciente sin sucursal");
+  assert.match(wait, /function ownBranches\(\)/);
+  assert.match(sched, /fields\.branch_id=scopeBranch/);
+  assert.match(sched, /function ownBranchList\(\)/);
 });
