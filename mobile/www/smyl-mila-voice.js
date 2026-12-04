@@ -36,7 +36,9 @@
     if (err) {
       var body = null;
       if (err.context && typeof err.context.json === 'function') { try { body = await err.context.json(); } catch (e) { /* sin cuerpo */ } }
-      var e2 = new Error((body && body.error) || 'No se pudo generar la voz.'); e2.code = (body && body.code) || (err.name === 'FunctionsFetchError' ? 'red' : 'tts_provider_error'); throw e2;
+      var e2 = new Error((body && body.error) || 'No se pudo generar la voz.'); e2.code = (body && body.code) || (err.name === 'FunctionsFetchError' ? 'red' : 'tts_provider_error'); e2.detalle = body && body.detalle ? String(body.detalle).slice(0, 40) : '';
+      try { if (root.console && root.console.info) root.console.info('[MILA voz] se usa la voz del navegador:', e2.code, e2.detalle); } catch (e4) { /* sin consola */ }
+      throw e2;
     }
     if (!data || typeof data.size !== 'number' || data.size < 200) { var e3 = new Error('Audio vacío.'); e3.code = 'tts_provider_error'; throw e3; }
     return new Blob([data], { type: 'audio/mpeg' });

@@ -1,3 +1,10 @@
+## 2026-12-04 — Claude — Voz de MILA: la función dice la causa cuando no puede hablar (`detalle`) y el cliente la deja en la consola
+
+- **Contexto:** tras desplegar `mila-tts` y aplicar la migración (verificada con el sentinel), la prueba `functions.invoke('mila-tts')` devolvió 503 `tts_not_configured` con «no está disponible por ahora»: ese mensaje lo comparten tres rutas distintas (no se pudo anotar el uso, no se pudo contar el tope, o ElevenLabs respondió 401/403) y no se distinguían sin los registros del servidor.
+- **Cambio:** las respuestas 503/502 de `mila-tts` agregan `detalle` corto (`falta_clave`, `falta_voz`, `anotacion_<código postgres>`, `conteo_de_topes`, `proveedor_<HTTP>`, `timeout`, `red`); nunca texto, claves ni datos. `smyl-mila-voice.js` (v2) lo escribe con `console.info('[MILA voz] se usa la voz del navegador:', código, detalle)` al caer al respaldo. Bundle regenerado. `CACHE_VERSION` `-mila-voz-v2`.
+- **Qué hacer con el `detalle`:** `proveedor_401`/`proveedor_403` → clave rechazada o sin permiso «De texto a voz» o voz no añadida a la cuenta (si se rotó la clave, volver a guardar el secreto `ELEVENLABS_API_KEY`); `proveedor_402`/`429` → créditos o límite de ElevenLabs; `anotacion_*` → falla al escribir `smyl_ai_usage_log` (código Postgres); `conteo_de_topes` → falla al contar.
+- **Pruebas:** `mila-tts.test.mjs` 8 (una nueva). **NO probado:** nada nuevo contra ElevenLabs real.
+
 ## 2026-12-02 — Claude — Consola de plataforma: marca de clínica interna / de prueba
 
 - **Qué cambió:** `camila_tenants.is_internal` (+ `internal_marked_at`) para que la consola del dueño oculte clínicas internas y cuentas de prueba de la cartera. El guardián `camila_proteger_cuota_tenant()` se redefinió (cuerpo de 20261026240000 + las dos columnas): el titular no puede poner ni quitar la marca (INSERT fuerza false; UPDATE conserva). Nueva RPC `smyl_platform_set_tenant_internal(uuid,boolean,text,text)` (solo rol de servicio, audita `clinic_mark_internal`/`clinic_unmark_internal`, no-op sin bitácora). `smyl_platform_clinics()` devuelve `internal` e `internal_marked_at`. El CHECK de `smyl_platform_audit.action` admite las dos acciones nuevas.
