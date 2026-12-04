@@ -1,4 +1,4 @@
-// Dentición temporal en el odontograma (migración 20261229100000, Fase 3a).
+// Dentición temporal en el odontograma (migración 20261230100000, Fase 3a).
 // PGlite: SMYL_PGLITE_DIR=/ruta/con/node_modules node --test tests/smyl-dental-primary-teeth-pglite.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ const owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const patient = '11111111-1111-4111-8111-111111111111';
 const read = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
 const OLD = 'supabase/migrations/20261210100000_smyl_dental_growth_limits.sql';
-const NEW = 'supabase/migrations/20261229100000_smyl_dental_primary_teeth.sql';
+const NEW = 'supabase/migrations/20261230100000_smyl_dental_primary_teeth.sql';
 const ev = (n, tooth, surface = 'O') => ({
   id: `e${n.toString(16).padStart(7, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`,
   tooth, surface, conditionCode: 'caries', condition: 'Caries', state: 'active', capture: 'touch', supersedes: null, sourceRef: null
@@ -35,8 +35,8 @@ test('la migración solo cambia lo previsto: mismo cuerpo, firma, permisos y lí
   assert.doesNotMatch(sql, /smyl_validate_periodontal_exam\(\s*\)\s*returns|create or replace function public\.smyl_validate_periodontal_exam/);
   assert.match(sql, /length\(finding_event->>'condition'\)>180|>1000|jsonb_array_length\(p_document->'findings'->'events'\)>1000/);
   const sentinels = await read('scripts/migration-sentinels.mjs');
-  assert.equal((sentinels.match(/'20261229100000'/g) || []).length, 1);
-  assert.match(sentinels, /'20261229100000': \{ sentinel: `select exists\(.*smyl_save_dental_record.*\[5-8\]\[1-5\].*dentition/);
+  assert.equal((sentinels.match(/'20261230100000'/g) || []).length, 1);
+  assert.match(sentinels, /'20261230100000': \{ sentinel: `select exists\(.*smyl_save_dental_record.*\[5-8\]\[1-5\].*dentition/);
 });
 
 const require = createRequire(import.meta.url);
