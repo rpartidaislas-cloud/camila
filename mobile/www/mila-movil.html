@@ -409,36 +409,40 @@
     if(!res.ok){var e=new Error(data.error||'MILA no respondió.');e.status=res.status;throw e;}
     return data;
   }
-  function store(){try{sessionStorage.setItem('mila-movil',JSON.stringify({id:st.id,device:st.device,guide:GUIDE,patient:st.patient,pv:st.pv||null}));}catch(_){}}
+  // El avance se guarda en el celular (no en el servidor) para poder cerrar la ventana y volver dentro del tiempo de contestación. Se borra al enviar.
+  function store(){var v=JSON.stringify({id:st.id,device:st.device,guide:GUIDE,patient:st.patient,pv:st.pv||null,at:Date.now()});try{sessionStorage.setItem('mila-movil',v);}catch(_){}try{localStorage.setItem('mila-movil',v);}catch(_){}}
+  function loadSaved(){var out=null;['sessionStorage','localStorage'].forEach(function(k){if(out)return;try{var v=JSON.parse(window[k].getItem('mila-movil')||'null');if(v&&v.id&&(!v.at||Date.now()-v.at<48*3600000))out=v;}catch(_){}});return out;}
+  function clearSaved(){['sessionStorage','localStorage'].forEach(function(k){try{window[k].removeItem('mila-movil');}catch(_){}});try{localStorage.removeItem('mila-form-'+st.id);}catch(_){}}
+  function windowText(){var e=st.pv&&st.pv.expires?new Date(st.pv.expires):null;if(!e||isNaN(e.getTime()))return '';var same=e.toDateString()===new Date().toDateString();try{return 'Tienes hasta las '+e.toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'})+(same?'':' del '+e.toLocaleDateString('es-MX',{day:'numeric',month:'long'}))+' para contestar. Puedes cerrar esta ventana y volver a abrir el enlace: continúas donde te quedaste.';}catch(_){return '';}}
   function call(action,extra){var b={action:action,id:st.id,device:st.device};for(var k in extra)b[k]=extra[k];return api(b);}
 
   // ------------------------------------------------------------ vincular
   async function boot(){
     var hash=new URLSearchParams(location.hash.slice(1)),id=hash.get('s')||'',token=hash.get('t')||'';
     if(location.hash)history.replaceState(null,'',location.pathname); // el token no queda en la barra ni en el historial
-    var saved=null;try{saved=JSON.parse(sessionStorage.getItem('mila-movil')||'null');}catch(_){}
+    var saved=loadSaved();
     try{
       if(saved&&saved.id&&saved.device&&(!id||saved.id===id)){
         st.id=saved.id;st.device=saved.device;GUIDE=saved.guide||[];st.pv=saved.pv||null;setPatient(saved.patient||'');if(st.pv)pvHeader();
         var state=await call('state');applyState(state);
         if(st.pv&&state.submitted){showThanks();return;}
-        // Si la página se recargó a mitad de una entrevista por voz, se cierra y se cobra lo usado.
-        if(state.realtime_active){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){}}
-        if(st.pv){if(state.realtime_active)return showThanks();if(!state.verified)return show('v-dob');if(!state.consent)return pvConsent();return pvChoose();}
+        // Si la página se recargó a mitad de una entrevista por voz: en consultorio se cierra y se cobra lo usado; la entrevista previa se SUSPENDE (no se envía) y se puede retomar.
+        if(state.realtime_active&&!st.pv){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){}}
+        if(st.pv){if(state.expires_at)st.pv.expires=state.expires_at;if(!state.verified)return show('v-dob');return afterVerify();}
         if(state.consent)enterMain();else show('v-consent');
         return;
       }
       if(!id||!token){fail('Abre esta página escaneando el código QR que aparece en la computadora.');return;}
       var paired=await api({action:'pair',id:id,token:token});
       st.id=id;st.device=paired.device;GUIDE=paired.guide||[];setPatient(paired.patient);
-      if(paired.kind==='previsit'){st.pv={clinic:paired.clinic,appointment:paired.appointment,mode:paired.mode,voice:paired.voice_available!==false};store();pvHeader();if(paired.submitted)return showThanks();if(paired.needs_dob)return show('v-dob');return pvConsent();}
+      if(paired.kind==='previsit'){st.pv={clinic:paired.clinic,appointment:paired.appointment,mode:paired.mode,voice:paired.voice_available!==false,expires:paired.expires_at};store();pvHeader();if(paired.submitted)return showThanks();if(paired.needs_dob)return show('v-dob');return afterVerify();}
       if(paired.max_segment_seconds)SEGMENT_MS=Math.min(SEGMENT_MS,(paired.max_segment_seconds-10)*1000);
       store();$('confirm-name').textContent=st.patient;show('v-confirm');
     }catch(e){fail(e.message);}
   }
   function setPatient(name){st.patient=name;$('patient').textContent=name||'Paciente';$('avatar').textContent=String(name||'P').trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0);}).join('').toUpperCase()||'P';}
   $('confirm-yes').onclick=function(){show('v-consent');};
-  $('confirm-no').onclick=function(){try{sessionStorage.removeItem('mila-movil');}catch(_){}fail('El código no corresponde a este paciente. En la computadora abre la ficha correcta y pulsa «Nuevo código».');};
+  $('confirm-no').onclick=function(){clearSaved();fail('El código no corresponde a este paciente. En la computadora abre la ficha correcta y pulsa «Nuevo código».');};
   $('consent-check').onchange=function(){$('consent-btn').disabled=!this.checked;};
   $('consent-btn').onclick=async function(){
     this.disabled=true;
@@ -624,7 +628,7 @@
   function destroyVoice(){var rt=st.rt;if(rt.voice){try{rt.voice.destroy();}catch(_){}rt.voice=null;}ORB.synth=false;}
   async function startRealtime(continuar){
     if(!window.RTCPeerConnection||!navigator.mediaDevices){status('Este navegador no permite la entrevista por voz','Usa «Yo pregunto, MILA escucha».',true);return;}
-    var rt=st.rt;$('rec').disabled=true;status('Conectando con MILA…','');
+    var rt=st.rt;rt.cont=!!continuar;$('rec').disabled=true;status('Conectando con MILA…','');
     // La voz de ElevenLabs (si el servidor la activa) necesita un elemento de audio habilitado dentro del toque del usuario.
     destroyVoice();if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(_){rt.voice=null;}}
     try{ORB.ac=new (window.AudioContext||window.webkitAudioContext)();if(ORB.ac.state==='suspended')ORB.ac.resume();}catch(_){ORB.ac=null;}
@@ -706,7 +710,7 @@
     var e;try{e=JSON.parse(message.data);}catch(_){return;}
     onTurnEvent(e);
     if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
-    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;sendRt({type:'response.create',response:{instructions:'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.'}});}}
+    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;sendRt({type:'response.create',response:{instructions:st.rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente por su nombre, di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.'}});}}
     if(e.type==='input_audio_buffer.speech_started'&&!st.rt.muted)setOrb('listening');
     if(e.type==='input_audio_buffer.speech_stopped'&&!st.rt.muted)setOrb('thinking');
     if(e.type==='output_audio_buffer.started'){st.rt.speakingAt=performance.now();st.rt.kn=-1;}
@@ -785,24 +789,35 @@
   function pvConsent(){
     $('v-consent').querySelector('h2').textContent='Antes de empezar';
     $('v-consent').querySelector('p').textContent='Tu clínica te pide responder unas preguntas de salud para preparar tu cita'+(st.pv.appointment?' del '+st.pv.appointment:'')+'.';
-    $('v-consent').querySelector('ul').innerHTML='<li>Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.</li><li>Si platicas con MILA, el audio <strong>no se guarda</strong>; solo el texto de tus respuestas.</li><li>MILA es una asistente: no da diagnósticos ni consejos médicos.</li>';
+    $('v-consent').querySelector('ul').innerHTML=(windowText()?'<li>'+esc(windowText())+'</li>':'')+'<li>Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.</li><li>Si platicas con MILA, el audio <strong>no se guarda</strong>; solo el texto de tus respuestas.</li><li>MILA es una asistente: no da diagnósticos ni consejos médicos.</li>';
     $('consent-check').parentNode.lastChild.textContent=' Acepto responder y que mis respuestas se envíen a mi clínica.';
     show('v-consent');
   }
+  async function afterVerify(){
+    try{
+      var state=await call('state');applyState(state);
+      if(state.submitted)return showThanks();
+      if(state.realtime_active){try{await call('realtime_suspend',{usage:{}});state.resumable=true;}catch(_){}}
+      st.pv.resumable=!!state.resumable;if(state.expires_at)st.pv.expires=state.expires_at;store();
+      if(!state.consent)return pvConsent();
+    }catch(e){fail(e.message);return;}
+    pvChoose();
+  }
   function pvChoose(){
     var m=st.pv.mode;if(m==='form'||(!st.pv.voice&&m!=='voice'))return openForm();if(m==='voice')return pvVoice();
-    $('choose-sub').textContent='Son unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos.';
+    $('choose-sub').textContent=(st.pv.resumable?'Tu conversación con MILA quedó a medias. ':'Son unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos. ')+windowText();
+    var pvv=$('pv-voice').querySelector('strong'),pvs=$('pv-voice').querySelector('small');pvv.textContent=st.pv.resumable?'Continuar con MILA':'Platicar con MILA';pvs.textContent=st.pv.resumable?'Retoma donde te quedaste.':'Te hace las preguntas por voz. Ten a la mano tus recetas.';
     show('v-choose');
   }
-  function pvVoice(){st.mode='history';st.who='ai';show('v-main');$('v-main').hidden=true;startRealtime(false);}
+  function pvVoice(){st.mode='history';st.who='ai';show('v-main');$('v-main').hidden=true;startRealtime(!!(st.pv&&st.pv.resumable));if(st.pv)st.pv.resumable=false;}
   $('pv-voice').onclick=pvVoice;$('pv-form').onclick=function(){openForm();};
   $('dob-form').onsubmit=async function(e){e.preventDefault();var err=$('dob-error');err.hidden=true;
-    try{await call('verify',{dob:$('dob').value});pvConsent();}catch(x){err.textContent=x.message;err.hidden=false;if(x.status===429)fail(x.message);}};
+    try{await call('verify',{dob:$('dob').value});afterVerify();}catch(x){err.textContent=x.message;err.hidden=false;if(x.status===429)fail(x.message);}};
   function showThanks(){
     closeLive();$('dock').hidden=true;
     $('thanks-title').textContent='¡Gracias'+(st.patient&&st.patient!=='Paciente'?', '+st.patient:'')+'!';
     $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.pv&&st.pv.clinic?' a '+st.pv.clinic:'')+'. Tu dentista las revisará '+(st.pv&&st.pv.appointment?'en tu cita del '+st.pv.appointment:'en tu cita')+'.';
-    show('v-thanks');try{sessionStorage.removeItem('mila-movil');}catch(_){}
+    show('v-thanks');clearSaved();
   }
   // ---- formulario
   function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
@@ -829,14 +844,34 @@
       $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
       f.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var rows=f.querySelector('[data-rows="'+b.dataset.add+'"]');if(rows.children.length<10)rows.insertAdjacentHTML('beforeend',rowHtml(b.dataset.add));};});
       f.onsubmit=sendForm;
+      f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
+      restoreDraft();
     }
     show('v-form');window.scrollTo(0,0);
   }
+  // Autoguardado del formulario en este celular (para cerrar la ventana y volver sin perder lo escrito); se borra al enviar.
+  var draftTimer=null;
+  function saveDraft(){try{localStorage.setItem('mila-form-'+st.id,JSON.stringify(collectAnswers()));}catch(_){}}
+  function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);}
+  function setRadio(name,val){if(!val)return;var el=document.querySelector('#pv-form-el [name="'+name+'"][value="'+val+'"]');if(el){el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));}}
+  function fillRows(kind,rows){var box=document.querySelector('[data-rows="'+kind+'"]');if(!box||!rows||!rows.length)return;box.innerHTML='';rows.slice(0,10).forEach(function(r){box.insertAdjacentHTML('beforeend',rowHtml(kind));box.lastElementChild.querySelectorAll('[data-k]').forEach(function(i){i.value=r[i.dataset.k]||'';});});}
+  function restoreDraft(){
+    var d=null;try{d=JSON.parse(localStorage.getItem('mila-form-'+st.id)||'null');}catch(_){}
+    if(!d||typeof d!=='object')return;
+    var f=$('pv-form-el');
+    f.reason.value=d.reason||'';setRadio('pain',d.pain);if(d.pain_level){$('f-pain-level').value=d.pain_level;$('pain-val').textContent=d.pain_level;}
+    $('f-pain-since').value=d.pain_since||'';$('f-pain-trigger').value=d.pain_trigger||'';
+    ['allergies','conditions','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
+    (d.alerts||[]).forEach(function(v){var c=f.querySelector('[name=alerts][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.alerts_status==='no')$('f-alerts-none').checked=true;$('f-alerts-other').value=d.alerts_other||'';
+    $('f-last').value=d.last_visit||'';setRadio('anesthesia_problems',d.anesthesia_problems);$('f-anes').value=d.anesthesia_detail||'';
+    (d.habits||[]).forEach(function(v){var c=f.querySelector('[name=habits][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.habits_none)$('f-habits-none').checked=true;$('f-brush').value=d.brushing||'';setRadio('floss',d.floss);
+    $('f-ec-name').value=d.emergency_name||'';$('f-ec-phone').value=d.emergency_phone||'';f.notes.value=d.notes||'';
+  }
   function radio(name){var c=document.querySelector('#pv-form-el [name="'+name+'"]:checked');return c?c.value:'';}
   function collectRows(kind){return Array.from(document.querySelectorAll('[data-rows="'+kind+'"] .rowx')).map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(i){o[i.dataset.k]=i.value.trim();});return o;});}
-  async function sendForm(e){
-    e.preventDefault();var f=$('pv-form-el'),err=$('form-error');err.hidden=true;
-    var answers={reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
+  function collectAnswers(){var f=$('pv-form-el');return {reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
       allergies_status:radio('allergies_status'),allergies:radio('allergies_status')==='yes'?collectRows('allergies'):[],
       alerts:Array.from(f.querySelectorAll('[name=alerts]:checked')).map(function(c){return c.value;}),alerts_other:$('f-alerts-other').value.trim(),alerts_status:$('f-alerts-none').checked?'no':'',
       conditions_status:radio('conditions_status'),conditions:radio('conditions_status')==='yes'?collectRows('conditions'):[],
@@ -844,7 +879,10 @@
       surgeries_status:radio('surgeries_status'),surgeries:radio('surgeries_status')==='yes'?collectRows('surgeries'):[],
       last_visit:$('f-last').value.trim(),anesthesia_problems:radio('anesthesia_problems'),anesthesia_detail:$('f-anes').value.trim(),
       habits:Array.from(f.querySelectorAll('[name=habits]:checked')).map(function(c){return c.value;}),habits_none:$('f-habits-none').checked,brushing:$('f-brush').value,floss:radio('floss'),
-      emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};
+      emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};}
+  async function sendForm(e){
+    e.preventDefault();var f=$('pv-form-el'),err=$('form-error');err.hidden=true;
+    var answers=collectAnswers();
     var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
     if(missing.length){err.textContent='Por favor responde al menos si tienes alergias y si tomas medicamentos: es lo más importante para tu seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
@@ -934,7 +972,10 @@
     this.disabled=false;
   };
   $('resume-btn').onclick=function(){enterMain();};
-  addEventListener('pagehide',function(){stopRecording(true);if(st.rt.active)stopRealtime();});
+  addEventListener('pagehide',function(){stopRecording(true);
+    if(st.rt.active&&st.pv&&st.id&&st.device){var b=st.rt.usage||{};try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_suspend',id:st.id,device:st.device,usage:{input_tokens:b.input||0,output_tokens:b.output||0}})}).catch(function(){});}catch(_){}}
+    if(st.rt.active)stopRealtime();});
+  addEventListener('pageshow',function(e){if(e.persisted&&st.pv&&st.id)location.reload();});
   boot();
 })();
 </script>

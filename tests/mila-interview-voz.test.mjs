@@ -18,7 +18,7 @@ test('la sesión de OpenAI pide solo texto únicamente en modo ElevenLabs y regr
   assert.match(fn, /\.\.\.\(textOnly \? \{ output_modalities: \["text"\] \} : \{\}\)/);
   assert.match(fn, /\.\.\.\(textOnly \? \{\} : \{ output: \{ voice: REALTIME_VOICE/);
   assert.match(fn, /!resp\.ok && textOnly && \/modalit\/i\.test\(answer\)[\s\S]{0,260}openCall\(true, false\)/);
-  assert.match(fn, /realtime: \{ started_at: startedAt, \.\.\.\(textOnly \? \{ voice: "elevenlabs" \} : \{\}\) \}/, 'se recuerda el modo para autorizar la acción tts');
+  assert.match(fn, /realtime: \{ started_at: startedAt, total_seconds: [^,]+, \.\.\.\(textOnly \? \{ voice: "elevenlabs" \} : \{\}\) \}/, 'se recuerda el modo para autorizar la acción tts');
   assert.match(fn, /voice: textOnly \? "elevenlabs" : "openai"/);
 });
 
