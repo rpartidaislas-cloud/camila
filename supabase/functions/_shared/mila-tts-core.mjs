@@ -10,6 +10,96 @@ const FORMATOS = /^(mp3_(22050_32|44100_32|44100_64|44100_96|44100_128|44100_192
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const esUuid = (v) => typeof v === "string" && UUID.test(v);
 
+// ───────── Números en español hablado ─────────
+// Los modelos de voz leen mal las cifras en español (las dicen en otro idioma, por dígitos o con acentos raros). Antes de mandar el texto, las cifras se escriben con palabras.
+const UNIDADES = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"];
+const DECENAS = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"];
+const CENTENAS = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function hasta999(n) {
+  if (n < 30) return UNIDADES[n];
+  if (n < 100) { const d = Math.floor(n / 10), u = n % 10; return u ? `${DECENAS[d]} y ${UNIDADES[u]}` : DECENAS[d]; }
+  if (n === 100) return "cien";
+  const c = Math.floor(n / 100), r = n % 100; return r ? `${CENTENAS[c]} ${hasta999(r)}` : CENTENAS[c];
+}
+/** Entero 0–999 999 999 en palabras («mil quinientos veinte»). Fuera de rango devuelve los dígitos. */
+export function enteroEnPalabras(n) {
+  n = Math.floor(Number(n));
+  if (!Number.isFinite(n) || n < 0 || n > 999999999) return String(n);
+  if (n < 1000) return hasta999(n);
+  if (n < 1000000) { const m = Math.floor(n / 1000), r = n % 1000; return `${m === 1 ? "mil" : `${hasta999(m)} mil`}${r ? ` ${hasta999(r)}` : ""}`; }
+  const mm = Math.floor(n / 1000000), r = n % 1000000;
+  return `${mm === 1 ? "un millón" : `${enteroEnPalabras(mm)} millones`}${r ? ` ${enteroEnPalabras(r)}` : ""}`;
+}
+// «uno» se vuelve «un/una» delante de un sustantivo («1 año» → «un año», «21 citas» → «veintiuna citas»). Es una heurística por terminación: puede fallar con palabras raras.
+function conGenero(palabras, siguiente) {
+  if (!/(^|\s)(uno|veintiuno)$/.test(palabras) || !siguiente) return palabras;
+  const fem = (/(a|as|ión|iones|dad|dades)$/i.test(siguiente) && !/^(día|días|mapa|mapas|problema|problemas)$/i.test(siguiente)) || /^(vez|luz|cruz|tos|mano|manos|piel|sal)$/i.test(siguiente);
+  return palabras.replace(/veintiuno$/, fem ? "veintiuna" : "veintiún").replace(/(^|\s)uno$/, (m, sp) => `${sp}${fem ? "una" : "un"}`);
+}
+const cifra = (digitos, siguiente) => conGenero(enteroEnPalabras(Number(digitos)), siguiente);
+const sigPalabra = (t, desde) => (/^\s+([\p{L}]+)/u.exec(t.slice(desde)) || [])[1] || "";
+const porDigitos = (d) => String(d).split("").map((x) => UNIDADES[Number(x)]).join(" ");
+function decimalEnPalabras(ent, dec) {
+  return `${enteroEnPalabras(Number(ent))} punto ${dec.length <= 2 ? enteroEnPalabras(Number(dec)) : porDigitos(dec)}`;
+}
+const fechaEnPalabras = (d, m, y) => `${enteroEnPalabras(Number(d))} de ${MESES[Number(m) - 1]}${y ? ` de ${enteroEnPalabras(y.length === 2 ? 2000 + Number(y) : Number(y))}` : ""}`;
+const diaMesValido = (d, m) => Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31;
+const FRACCIONES = { "1/2": ["medio", "media"], "1/3": ["un tercio"], "2/3": ["dos tercios"], "1/4": ["un cuarto"], "3/4": ["tres cuartos"] };
+// ¿Es un teléfono? Con «+»: 8–15 dígitos. Sin «+»: 10 dígitos seguidos, o 7–13 con separadores y al menos un grupo de 3+ dígitos (así «piezas 11 12 13 14» no se confunde).
+function esTelefono(m) {
+  const dig = m.replace(/\D/g, "").length, grupos = m.trim().replace(/^\+/, "").split(/[\s-]+/).filter(Boolean);
+  if (m.trim().startsWith("+")) return dig >= 8 && dig <= 15;
+  if (grupos.length === 1) return dig === 10;
+  return dig >= 7 && dig <= 13 && grupos.some((g) => g.length >= 3);
+}
+
+/** Escribe con palabras las cifras de un texto en español: fechas, horas, dinero, porcentajes, fracciones, decimales, teléfonos, rangos y enteros. */
+export function numerosAPalabras(texto) {
+  let t = String(texto == null ? "" : texto);
+  // Fechas: aaaa-mm-dd, dd/mm/aaaa, dd-mm-aaaa, dd/mm/aa
+  t = t.replace(/(?<![\d/-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d/-])/g, (m, y, mo, d) => (diaMesValido(d, mo) ? fechaEnPalabras(d, mo, y) : m));
+  t = t.replace(/(?<![\d/-])(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})(?![\d/-])/g, (m, d, mo, y) => (diaMesValido(d, mo) ? fechaEnPalabras(d, mo, y) : m));
+  // Fracciones comunes (1/2, 1/4, 3/4…) y día/mes sin año (15/03)
+  t = t.replace(/(?<![\d/.,])(\d+[.,]\d+)\/(\d+)(?![\d/])/g, "$1 sobre $2"); // dosis «2.5/3 mg»: nunca se confunde con una fecha
+  t = t.replace(/(?<![\d/.,])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m, a, b, off, all) => {
+    const f = FRACCIONES[`${a}/${b}`];
+    if (f) { if (f.length === 2) return /(a|as)$/i.test(sigPalabra(all, off + m.length)) ? f[1] : f[0]; return f[0]; }
+    return Number(a) > Number(b) && diaMesValido(a, b) ? fechaEnPalabras(a, b, "") : m;
+  });
+  // Horas: rangos 9:00-10:30 y horas sueltas
+  const hora = (h, mi) => `${enteroEnPalabras(Number(h))} ${Number(mi) === 0 ? "en punto" : (mi[0] === "0" ? `cero ${enteroEnPalabras(Number(mi))}` : enteroEnPalabras(Number(mi)))}`;
+  t = t.replace(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)\s?[-–]\s?([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g, (m, h1, m1, h2, m2) => `${hora(h1, m1)} a ${hora(h2, m2)}`);
+  t = t.replace(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g, (m, h, mi) => hora(h, mi));
+  // Dinero: $1,500.50 / $500 / $1.000 (si ya dice «pesos» no se repite)
+  t = t.replace(/\$\s?(\d{1,3}(?:\.\d{3})+)(?![\d.,])/g, (m, n) => "$" + n.replace(/\./g, ""));
+  t = t.replace(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\d)(\s+(?:pesos|mxn|mn)\b)?/gi, (m, ent, cts, ya) => {
+    const n = Number(ent.replace(/,/g, "")), palabras = conGenero(enteroEnPalabras(n), "peso");
+    if (ya) return `${palabras}${ya}`;
+    const base = `${palabras}${n === 1 ? " peso" : n > 0 && n % 1000000 === 0 ? " de pesos" : " pesos"}`;
+    return cts && Number(cts) > 0 ? `${base} con ${enteroEnPalabras(Number(cts.length === 1 ? cts + "0" : cts))} centavos` : base;
+  });
+  // Porcentajes
+  t = t.replace(/(\d+)(?:\.(\d+))?\s?%/g, (m, n, dec) => `${dec ? decimalEnPalabras(n, dec) : enteroEnPalabras(Number(n))} por ciento`);
+  // Teléfonos: solo los que lo parecen de verdad (ver esTelefono); el resto sigue como cifras normales
+  t = t.replace(/(?<![\d.,])\+?\d[\d\s-]{4,}\d(?!\d|[.,]\d)/g, (m) => (esTelefono(m) ? `${m.trim().startsWith("+") ? "más " : ""}${porDigitos(m.replace(/\D/g, ""))}` : m));
+  // Miles con punto solo cuando es claramente dinero: «1.000 pesos» (con «$» se resuelve antes, en la regla de dinero)
+  t = t.replace(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?=\s+(?:pesos|mxn|mn)\b)/gi, (m, n) => n.replace(/\./g, ""));
+  // Rangos 3-4 y 2.5-3 (solo entre cifras)
+  const oper = (x) => (/[.,]/.test(x) ? decimalEnPalabras(...x.split(/[.,]/)) : cifra(x, ""));
+  t = t.replace(/(?<![\d.,-])(\d+(?:[.,]\d{1,2})?)\s?[-–]\s?(\d+(?:[.,]\d{1,2})?)(?![\d.,-])/g, (m, a, b) => `${oper(a)} a ${oper(b)}`);
+  // Miles con coma: 1,500
+  t = t.replace(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)/g, (m, off, all) => cifra(m.replace(/,/g, ""), sigPalabra(all, off + m.length)));
+  // Decimales con punto o con coma (1 o 2 decimales con coma: 2,5 mg): 3.5 / 2,5
+  t = t.replace(/(?<![\d.,])(\d+)\.(\d+)(?!\d|\.\d)/g, (m, ent, dec) => decimalEnPalabras(ent, dec));
+  t = t.replace(/(?<![\d.,])(\d{1,3}),(\d{1,2})(?![\d,]|\.\d)/g, (m, ent, dec) => decimalEnPalabras(ent, dec));
+  // Negativos «-5»
+  t = t.replace(/(^|\s)[-–−](?=\d)/g, "$1menos ");
+  // Enteros sueltos: pegados a unidades (500mg) sí; pegados a otras letras (3D, B12) no
+  t = t.replace(/(?<![\p{L}\d.,])\d+(?!\d|[.,]\d|(?!(?:mg|mcg|ml|kg|cm|mm|ui|g|l)(?![\p{L}\d]))\p{L})/gu, (m, off, all) => { const pegada = /\p{L}/u.test(all[off + m.length] || "") ? " " : ""; return (m.length > 9 ? porDigitos(m) : cifra(m, sigPalabra(all, off + m.length))) + pegada; });
+  return t;
+}
+
 /** Deja el texto listo para hablarse: sin marcadores de herramientas, enlaces, markdown ni espacios sobrantes; tope de longitud sin cortar a media frase si se puede. */
 export function limpiarTextoVoz(texto) {
   if (typeof texto !== "string") return "";
@@ -20,6 +110,7 @@ export function limpiarTextoVoz(texto) {
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  t = numerosAPalabras(t).replace(/\s+/g, " ").trim();
   if (t.length > TTS_MAX_CHARS) {
     const corte = t.slice(0, TTS_MAX_CHARS);
     const fin = Math.max(corte.lastIndexOf(". "), corte.lastIndexOf("? "), corte.lastIndexOf("! "));

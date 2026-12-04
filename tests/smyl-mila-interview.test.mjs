@@ -167,7 +167,7 @@ test('la función protege la sesión: QR de un solo uso, dispositivo, consentimi
 test('la app carga MILA y la copia móvil está sincronizada', () => {
   const app = read('../app.html');
   assert.match(app, /vendor\/qrcode-generator-1\.4\.4\.js/);
-  assert.match(app, /smyl-mila-interview\.js\?v=7/);
+  assert.match(app, /smyl-mila-interview\.js\?v=8/);
   for (const file of ['app.html', 'mila-movil.html', 'smyl-mila-interview.js', 'smyl-mila-interview.css', 'smyl-history-model.js', 'smyl-history-read.js', 'smyl-patient-360.js', 'smyl-case-workspace.js', 'sw.js', 'vendor/qrcode-generator-1.4.4.js']) {
     assert.equal(read(`../mobile/www/${file}`), read(`../${file}`), `${file} sincronizado`);
   }
@@ -240,7 +240,8 @@ test('ahorro sin perder calidad: ruido, intervenciones breves y cierre por silen
 test('pantalla v2: anillo de temas, karaoke, pantalla de terminado y continuar entrevista', () => {
   const phone = read('../mila-movil.html');
   assert.doesNotMatch(phone, /class="live-badge"/, 'sin la etiqueta MILA arriba');
-  assert.match(phone, /id="ring"/);
+  assert.match(phone, /id="live-segs"/, 'avance de temas en barra de pasos');
+  assert.match(phone, /id="live-rail"/, 'lista de temas en tablet horizontal');
   assert.match(phone, /function detectTopic/);
   assert.match(phone, /function karaoke/);
   assert.match(phone, /id="rt-done"/);
@@ -263,9 +264,10 @@ test('el resumen final no se corta: tope amplio, reanudación y actividad mientr
   assert.match(phone, /if\(ORB\.state==='mila'\|\|ORB\.state==='listening'\|\|ORB\.state==='thinking'\)rt\.last=Date\.now\(\);/);
 });
 
-test('orbe v3: cintas de luz que siguen la voz, sin filtros de desenfoque', () => {
+test('orbe v4 «Perla»: sonrisa de luz que sigue la voz, sin filtros de desenfoque', () => {
   const phone = read('../mila-movil.html');
-  assert.match(phone, /Orbe v3: esfera de vidrio con cintas de luz/);
+  assert.match(phone, /Orbe v4 «Perla»/);
+  assert.doesNotMatch(phone, /filter=|ctx\.filter|g\.filter/, 'sin filtros de canvas (lentos en celular)');
   assert.doesNotMatch(phone, /CANVAS_BLUR/);
   assert.match(phone, /paintOrb\(g,ORB\.size,t,ORB\.state/);
 });
@@ -322,7 +324,7 @@ test('entrevista previa: formulario sin IA, identidad, plantilla y seguimiento',
 
 test('el orbe siempre es circular aunque el subtítulo sea largo', () => {
   const phone = read('../mila-movil.html');
-  assert.match(phone, /\.orbwrap\{position:relative;flex:none;width:min\(78vw,320px,38vh\);height:auto;aspect-ratio:1\/1;/);
+  assert.match(phone, /\.orbwrap\{position:relative;flex:none;width:min\(78vw,340px,40vh\);height:auto;aspect-ratio:1\/1;/);
   assert.match(phone, /Math\.abs\(w-ORB\.size\)>2/, 'el lienzo se ajusta si cambia el tamaño');
 });
 
@@ -446,5 +448,19 @@ test('agilidad de MILA: acuses breves, sin anunciar preguntas y velocidad con re
   const fn = read('../supabase/functions/mila-interview/index.ts');
   assert.match(fn, /OPENAI_MILA_VOICE_SPEED/);
   assert.match(fn, /Math\.min\(1\.25, Math\.max\(0\.8, n\)\)/);
-  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false\)/, 'si rechaza speed reintenta sin él');
+  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false, textOnly\)/, 'si rechaza speed reintenta sin él');
+});
+
+test('pantalla en vivo v3: una composición por dispositivo, subtítulo sin duplicar y fuente propia', () => {
+  const phone = read('../mila-movil.html');
+  assert.match(phone, /@media \(orientation:landscape\) and \(max-height:520px\)\{/, 'celular horizontal en dos columnas');
+  assert.match(phone, /@media \(min-width:700px\) and \(min-height:900px\)\{/, 'tablet vertical');
+  assert.match(phone, /@media \(min-width:1024px\) and \(orientation:landscape\) and \(min-height:600px\)\{/, 'tablet horizontal con temas y conversación');
+  assert.doesNotMatch(phone, /id="live-pat"/, 'lo del paciente ya no se repite en una cápsula');
+  assert.match(phone, /if\(role==='patient'&&ORB\.state!=='listening'\)return;/);
+  assert.match(phone, /src:url\("fonts\/fraunces-latin\.woff2"\)/, 'la fuente se aloja en el sitio, sin Google');
+  assert.doesNotMatch(phone, /fonts\.googleapis|fonts\.gstatic/);
+  assert.ok(fs.existsSync(new URL('../fonts/fraunces-latin.woff2', import.meta.url)) && fs.existsSync(new URL('../fonts/OFL-Fraunces.txt', import.meta.url)), 'fuente y licencia OFL');
+  assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/, 'las alertas en vivo no se muestran al paciente que contesta solo');
+  assert.doesNotMatch(phone, /\w\?\.[A-Za-z_(\[]|\?\?[^.]/, 'sin ?. ni ?? en el cliente');
 });

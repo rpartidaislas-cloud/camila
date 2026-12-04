@@ -183,3 +183,7 @@
 .mila-iv-auto-form .mila-iv-switch input{width:20px;height:20px;accent-color:var(--iv-teal)}
 .mila-iv-auto-form[disabled]{opacity:.65}
 .mila-iv-warn{margin:0;font-size:13px;background:#fff5e6;color:#7a4a0e;border-radius:10px;padding:10px 12px}
+
+.mila-inbox{width:min(640px,calc(100vw - 24px))}
+.mila-inbox-body{padding:4px 20px 20px;max-height:min(70vh,560px);overflow:auto}
+.mila-inbox-empty{margin:24px 0;text-align:center;color:var(--smyl-text-secondary,#40556a);font-size:14px;line-height:1.5}
