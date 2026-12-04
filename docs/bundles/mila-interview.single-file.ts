@@ -269,6 +269,271 @@ function respuestaIAnegada(permiso: PermisoIA): { status: number; body: { error:
 return { permisoIA, respuestaIAnegada };
 })();
 
+// ── _shared/ai-quota.ts ──
+const { TOPES_RADIOGRAFIA_PREDETERMINADOS, leerTopesRadiografia, evaluarTope, inicioDiaUTC, inicioMesUTC } = (() => {
+// Tope de análisis de IA por clínica (auditoría del panel admin, 2026-11-06): sin esto, una sesión (o un script con una
+// sesión robada) podía lanzar análisis de radiografía sin límite y la factura de Anthropic la pagaba SMYL.
+// Los límites son generosos para uso clínico normal y se ajustan con variables de entorno sin publicar código.
+
+interface TopesIA {
+  diario: number;
+  mensual: number;
+}
+
+const TOPES_RADIOGRAFIA_PREDETERMINADOS: TopesIA = { diario: 60, mensual: 600 };
+
+function entero(valor: string | undefined, predeterminado: number): number {
+  const n = Math.floor(Number(valor));
+  return Number.isFinite(n) && n > 0 ? n : predeterminado;
+}
+
+function leerTopesRadiografia(env: { get(name: string): string | undefined }): TopesIA {
+  return {
+    diario: entero(env.get("RADIOGRAPH_DAILY_LIMIT"), TOPES_RADIOGRAFIA_PREDETERMINADOS.diario),
+    mensual: entero(env.get("RADIOGRAPH_MONTHLY_LIMIT"), TOPES_RADIOGRAFIA_PREDETERMINADOS.mensual),
+  };
+}
+
+type ResultadoTope = { permitido: true } | { permitido: false; periodo: "diario" | "mensual"; mensaje: string };
+
+function evaluarTope(usoDiario: number, usoMensual: number, topes: TopesIA): ResultadoTope {
+  if (usoDiario >= topes.diario) {
+    return { permitido: false, periodo: "diario", mensaje: `Tu clínica llegó al límite diario de ${topes.diario} análisis de radiografía. Podrás continuar mañana o pedir que se amplíe el límite.` };
+  }
+  if (usoMensual >= topes.mensual) {
+    return { permitido: false, periodo: "mensual", mensaje: `Tu clínica llegó al límite mensual de ${topes.mensual} análisis de radiografía. Pide que se amplíe el límite para continuar.` };
+  }
+  return { permitido: true };
+}
+
+// Inicio del día/mes en UTC (suficiente para un tope de costo; no es una regla clínica).
+function inicioDiaUTC(ahora: Date): string {
+  return new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate())).toISOString();
+}
+function inicioMesUTC(ahora: Date): string {
+  return new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1)).toISOString();
+}
+
+return { TOPES_RADIOGRAFIA_PREDETERMINADOS, leerTopesRadiografia, evaluarTope, inicioDiaUTC, inicioMesUTC };
+})();
+
+// ── _shared/mila-tts-core.mjs ──
+const { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor } = (() => {
+// Voz de MILA con ElevenLabs (sin Deno ni red). La función mila-tts recibe TEXTO que MILA ya va a decir, lo manda a ElevenLabs y devuelve el audio.
+// Nada se guarda: ni el texto ni el audio. El texto nunca se escribe en logs.
+const TTS_MAX_CHARS = 500;
+const TTS_MODEL_DEFAULT = "eleven_flash_v2_5"; // modelo de baja latencia; se puede cambiar con ELEVENLABS_MODEL
+const TTS_FORMAT_DEFAULT = "mp3_44100_64";
+const TTS_TIMEOUT_MS = 12_000;
+// Topes por defecto (se ajustan con variables de entorno). Se cuentan PETICIONES y CARACTERES por clínica, peticiones por usuario y por hora, y ráfagas simultáneas.
+const TTS_TOPES_PREDETERMINADOS = { usuarioHora: 60, rafaga: 3, diario: 800, diarioCaracteres: 150000, mensual: 15000 };
+const FORMATOS = /^(mp3_(22050_32|44100_32|44100_64|44100_96|44100_128|44100_192)|opus_48000_(32|64|96|128|192)|pcm_(16000|22050|24000|44100))$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const esUuid = (v) => typeof v === "string" && UUID.test(v);
+
+/** Deja el texto listo para hablarse: sin marcadores de herramientas, enlaces, markdown ni espacios sobrantes; tope de longitud sin cortar a media frase si se puede. */
+function limpiarTextoVoz(texto: any) {
+  if (typeof texto !== "string") return "";
+  let t = String(texto)
+    .replace(/\|{2,}[A-Z_]*\s*(\{[\s\S]*?\})?/g, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[*_`#>~]+/g, " ")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length > TTS_MAX_CHARS) {
+    const corte = t.slice(0, TTS_MAX_CHARS);
+    const fin = Math.max(corte.lastIndexOf(". "), corte.lastIndexOf("? "), corte.lastIndexOf("! "));
+    t = (fin > TTS_MAX_CHARS * 0.5 ? corte.slice(0, fin + 1) : corte).trim();
+  }
+  return t;
+}
+
+const num = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) && x >= min && x <= max ? x : d; };
+/** Ajustes desde variables de entorno. `voiceId` vacío = voz no configurada (la función responde 503 y el cliente usa la voz del navegador). */
+function ajustesVoz(env: any) {
+  const g = (k) => (env && typeof env.get === "function" ? env.get(k) : env ? env[k] : "") || "";
+  const voiceId = String(g("ELEVENLABS_VOICE_ID")).trim();
+  const formato = String(g("ELEVENLABS_OUTPUT_FORMAT")).trim();
+  return {
+    voiceId: /^[A-Za-z0-9]{10,40}$/.test(voiceId) ? voiceId : "",
+    model: String(g("ELEVENLABS_MODEL")).trim() || TTS_MODEL_DEFAULT,
+    format: FORMATOS.test(formato) ? formato : TTS_FORMAT_DEFAULT,
+    stability: num(g("ELEVENLABS_STABILITY"), 0.5, 0, 1), similarity: num(g("ELEVENLABS_SIMILARITY"), 0.75, 0, 1), speed: num(g("ELEVENLABS_SPEED"), 1.0, 0.7, 1.2),
+  };
+}
+function urlElevenLabs(a: any) {
+  return `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(a.voiceId)}/stream?output_format=${encodeURIComponent(a.format)}`;
+}
+/** Cuerpo de la petición. `conIdioma` agrega language_code=es (algunos modelos lo rechazan: se reintenta sin él). */
+function cuerpoElevenLabs(texto: any, a: any, conIdioma = true) {
+  const body = { text: texto, model_id: a.model, voice_settings: { stability: a.stability, similarity_boost: a.similarity, speed: a.speed } };
+  if (conIdioma) body.language_code = "es";
+  return body;
+}
+
+function topesTts(env: any) {
+  const g = (k) => (env && typeof env.get === "function" ? env.get(k) : env ? env[k] : "");
+  const n = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : d; };
+  const d = TTS_TOPES_PREDETERMINADOS;
+  return { usuarioHora: n(g("MILA_TTS_USER_HOURLY_LIMIT"), d.usuarioHora), rafaga: n(g("MILA_TTS_BURST_LIMIT"), d.rafaga), diario: n(g("MILA_TTS_DAILY_LIMIT"), d.diario),
+    diarioCaracteres: n(g("MILA_TTS_DAILY_CHARS"), d.diarioCaracteres), mensual: n(g("MILA_TTS_MONTHLY_LIMIT"), d.mensual) };
+}
+/**
+ * medidas: { usuarioHora, rafaga, diario, diarioCaracteres, mensual } (ya incluyen la petición actual, que se anota ANTES de llamar al proveedor).
+ * Se rechaza cuando se SUPERA el tope (la petición actual cuenta). Devuelve { permitido, motivo, mensaje }.
+ */
+function evaluarTopesTts(m: any, topes: any) {
+  const texto = " Sigo respondiendo por texto.";
+  if (m.rafaga > topes.rafaga) return { permitido: false, motivo: "rafaga", mensaje: "MILA está hablando demasiado rápido para tu cuenta." + texto };
+  if (m.usuarioHora > topes.usuarioHora) return { permitido: false, motivo: "usuario", mensaje: "Se alcanzó tu límite de voz por hora." + texto };
+  if (m.diario > topes.diario || m.diarioCaracteres > topes.diarioCaracteres) return { permitido: false, motivo: "diario", mensaje: "Se alcanzó el límite diario de voz de MILA." + texto };
+  if (m.mensual > topes.mensual) return { permitido: false, motivo: "mensual", mensaje: "Se alcanzó el límite mensual de voz de MILA." + texto };
+  return { permitido: true, motivo: "", mensaje: "" };
+}
+
+// ───────── Nombres de pacientes en el texto ─────────
+// El texto sale a un tercero (ElevenLabs). Si MILA va a decir el nombre de un paciente de la clínica, debe venir con su paciente_id (y su autorización de IA).
+const COMUNES = new Set(["Listo", "Hola", "Claro", "Perfecto", "Entendido", "Gracias", "Buenos", "Buenas", "Dias", "Tardes", "Noches", "Cita", "Citas", "Agenda", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre", "Sucursal", "Doctor", "Doctora", "Dra", "Dr", "Mila", "Para", "Quieres", "Confirmo", "Confirmar", "Cancelar", "Cotizacion", "Servicio", "Profesional", "Paciente", "Limpieza", "Consulta"]);
+const sinAcentos = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Palabras con inicial mayúscula (posibles nombres propios), sin acentos y en minúsculas, únicas y máximo 12. */
+function nombresPropios(texto: any) {
+  const out = []; const vistos = new Set();
+  for (const m of String(texto || "").matchAll(/(?<![\p{L}\p{N}])[A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,}(?![\p{L}\p{N}])/gu)) {
+    const w = m[0], k = sinAcentos(w);
+    if (COMUNES.has(w.normalize("NFD").replace(/[̀-ͯ]/g, "")) || vistos.has(k)) continue;
+    vistos.add(k); out.push(k); if (out.length >= 12) break;
+  }
+  return out;
+}
+/** ¿Algún paciente de `filas` ({nombre, apellido}) tiene su nombre y su primer apellido (o todas las palabras de su nombre) en `tokens`? */
+function coincidePaciente(tokens: any, filas: any) {
+  const set = new Set(tokens);
+  for (const f of Array.isArray(filas) ? filas : []) {
+    const nombre = sinAcentos(f && f.nombre).split(/\s+/).filter(Boolean), apellido = sinAcentos(f && f.apellido).split(/\s+/).filter(Boolean);
+    if (!nombre.length || !nombre.every((w) => set.has(w))) continue;
+    if (apellido.length ? set.has(apellido[0]) : nombre.length >= 2) return true;
+  }
+  return false;
+}
+
+/** 1 crédito de IA por cada 500 caracteres (mínimo 1). */
+const creditosTts = (chars) => Math.max(1, Math.ceil((Number(chars) || 1) / 500));
+
+/** Códigos que el cliente entiende para decidir si deja de intentar con ElevenLabs un rato. */
+function codigoProveedor(status: any) {
+  if (status === 401 || status === 403) return { http: 503, code: "tts_not_configured", error: "La voz de MILA no está disponible por ahora." };
+  if (status === 402 || status === 429) return { http: 503, code: "tts_provider_quota", error: "La voz de MILA no está disponible por ahora." };
+  return { http: 502, code: "tts_provider_error", error: "No se pudo generar la voz de MILA." };
+}
+
+return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor };
+})();
+
+// ── _shared/mila-tts-run.ts ──
+const { generarVoz } = (() => {
+// Núcleo compartido de la voz de MILA (ElevenLabs): lo usan `mila-tts` (sesión de profesional) y `mila-interview` (celular vinculado por token).
+// Quien llama ya autenticó y decide: clave de uso (a quién se le cuentan los topes), paciente a proteger y topes. Aquí se anota el uso ANTES de llamar al proveedor,
+// se aplican los topes (falla cerrada) y se devuelve el audio. Nunca se guarda ni se registra el texto.
+
+const SIN_LIMITE = "stop_reason.is.null,stop_reason.neq.limit"; // las peticiones rechazadas por tope no cuentan contra el tope
+
+// deno-lint-ignore no-explicit-any
+type Json = Record<string, any>;
+const json = (cors: Record<string, string>, status: number, body: Json) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+type OpcionesVoz = {
+  // deno-lint-ignore no-explicit-any
+  admin: any; cors: Record<string, string>; tenantId: string; texto: string;
+  /** Clave a la que se cuentan los topes por hora y por ráfaga (`u:<usuario>` o `i:<entrevista>`). */
+  claveUso: string;
+  /** Topes ya resueltos (por defecto los de entorno). */
+  topes?: ReturnType<typeof topesTts>;
+  enforced: boolean;
+  env: { get(k: string): string | undefined };
+};
+
+async function generarVoz(o: OpcionesVoz): Promise<Response> {
+  const { admin, cors: CORS, tenantId, texto, claveUso, enforced: CONSUMABLES_ENFORCED } = o;
+  const key = o.env.get("ELEVENLABS_API_KEY");
+  const ajustes = ajustesVoz(o.env);
+  if (!key || !ajustes.voiceId) return json(CORS, 503, { error: "La voz de MILA no está configurada todavía.", code: "tts_not_configured", detalle: !key ? "falta_clave" : "falta_voz" });
+
+  if (CONSUMABLES_ENFORCED) {
+    const { data: wallet } = await admin.from("smyl_wallets").select("balance_units").eq("tenant_id", tenantId).eq("resource", "ai_credits").maybeSingle();
+    if (!wallet || Number(wallet.balance_units) < creditosTts(texto.length)) return json(CORS, 402, { error: "No hay créditos de IA suficientes para la voz de MILA.", code: "tts_quota" });
+  }
+
+  // Se anota la petición ANTES de llamar al proveedor (outcome 'incomplete' = en curso). request_id lleva el usuario («u:<id>») para el tope por usuario;
+  // input_tokens guarda los CARACTERES (no hay tokens); nunca se guarda el texto.
+  const inicio = Date.now();
+  const { data: fila, error: anotarError } = await admin.from("smyl_ai_usage_log").insert({ tenant_id: tenantId, feature: "mila_tts", model: ajustes.model.slice(0, 80), request_id: claveUso.slice(0, 120), outcome: "incomplete", input_tokens: texto.length, stop_reason: "pending" }).select("id").single();
+  if (anotarError || !fila) {
+    console.error("[mila-tts] no se pudo anotar el uso (¿falta la migración 20261222100000?):", anotarError?.message || "sin fila");
+    // `detalle` solo trae un código corto (nunca texto, claves ni datos): permite saber la causa sin abrir los registros del servidor.
+    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured", detalle: `anotacion_${String(anotarError?.code || "sin_fila").slice(0, 12)}` });
+  }
+  const cerrar = async (outcome: "ok" | "error", stop: string) => {
+    const { error } = await admin.from("smyl_ai_usage_log").update({ outcome, stop_reason: stop.slice(0, 40), duration_ms: Math.max(0, Math.round(Date.now() - inicio)) }).eq("id", fila.id);
+    if (error) console.error("[mila-tts] no se pudo cerrar el registro de uso:", error.message);
+  };
+
+  const ahora = new Date(), hace1h = new Date(ahora.getTime() - 3_600_000).toISOString(), hace1min = new Date(ahora.getTime() - 60_000).toISOString();
+  const base = () => admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("feature", "mila_tts").or(SIN_LIMITE);
+  const [usuarioHora, rafaga, dia, diaFilas, mes] = await Promise.all([
+    base().eq("request_id", claveUso).gte("created_at", hace1h),
+    base().eq("request_id", claveUso).eq("outcome", "incomplete").gte("created_at", hace1min),
+    base().gte("created_at", inicioDiaUTC(ahora)),
+    admin.from("smyl_ai_usage_log").select("input_tokens").eq("tenant_id", tenantId).eq("feature", "mila_tts").or(SIN_LIMITE).gte("created_at", inicioDiaUTC(ahora)).limit(1000),
+    base().gte("created_at", inicioMesUTC(ahora)),
+  ]);
+  // Si no se pueden contar los usos, no se habla (falla cerrada): sin conteo no hay tope.
+  if ([usuarioHora, rafaga, dia, diaFilas, mes].some((r) => r.error)) {
+    console.error("[mila-tts] no se pudo comprobar el tope de uso");
+    await cerrar("error", "limit_check");
+    return json(CORS, 503, { error: "La voz de MILA no está disponible por ahora.", code: "tts_not_configured", detalle: "conteo_de_topes" });
+  }
+  const filasDia = diaFilas.data || [];
+  const caracteresDia = filasDia.length >= 1000 ? Number.POSITIVE_INFINITY : filasDia.reduce((a: number, f: Json) => a + (Number(f.input_tokens) || 0), 0);
+  const tope = evaluarTopesTts({ usuarioHora: usuarioHora.count || 0, rafaga: rafaga.count || 0, diario: dia.count || 0, diarioCaracteres: caracteresDia, mensual: mes.count || 0 }, (o.topes || topesTts(o.env)));
+  if (!tope.permitido) { await cerrar("error", "limit"); return json(CORS, 429, { error: tope.mensaje, code: "tts_quota" }); }
+
+  const pedir = async (conIdioma: boolean) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
+    try {
+      return await fetch(urlElevenLabs(ajustes), { method: "POST", signal: controller.signal, headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify(cuerpoElevenLabs(texto, ajustes, conIdioma)) });
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    let resp = await pedir(true);
+    if (resp.status === 400 || resp.status === 422) resp = await pedir(false); // algunos modelos no aceptan language_code
+    if (!resp.ok || !resp.body) {
+      // Solo estado HTTP: nunca el texto ni el cuerpo de la respuesta.
+      console.error("[mila-tts] ElevenLabs respondió", resp.status);
+      await cerrar("error", `http_${resp.status}`);
+      const c = codigoProveedor(resp.status);
+      return json(CORS, c.http, { error: c.error, code: c.code, detalle: `proveedor_${resp.status}` });
+    }
+    await cerrar("ok", "end_turn");
+    const { error: usageError } = await admin.rpc("smyl_consume", {
+      p_tenant_id: tenantId, p_resource: "ai_credits", p_quantity_units: creditosTts(texto.length), p_idempotency_key: `mila-tts:${fila.id}`,
+      p_source_type: "mila_tts", p_source_id: null, p_provider: "elevenlabs", p_provider_model: ajustes.model,
+      p_metadata: { caracteres: texto.length, formato: ajustes.format }, p_enforce: CONSUMABLES_ENFORCED,
+    });
+    if (usageError) console.error("[mila-tts] no se pudo registrar el consumo:", usageError.message);
+    // octet-stream: supabase-js devuelve un Blob (con audio/mpeg lo leería como texto y dañaría el audio).
+    return new Response(resp.body, { status: 200, headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Mila-Tts-Chars": String(texto.length) } });
+  } catch (e) {
+    await cerrar("error", (e as Error)?.name === "AbortError" ? "timeout" : "network");
+    return json(CORS, 502, { error: (e as Error)?.name === "AbortError" ? "La voz tardó demasiado." : "No se pudo contactar al servicio de voz.", code: "tts_provider_error", detalle: (e as Error)?.name === "AbortError" ? "timeout" : "red" });
+  }
+}
+
+return { generarVoz };
+})();
+
 // ── _shared/lana-contract.mjs ──
 const { SMYL_LANA_CONTRACT_VERSION, normalizeLanaPath, lanaContractHeaders, SMYL_PRODUCT, readLanaContract, decideLanaLink } = (() => {
 const SMYL_LANA_CONTRACT_VERSION = "1.6";
@@ -1044,6 +1309,11 @@ const SESSION_MINUTES = 90;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_SEGMENT_SECONDS = 180;
 const MAX_REALTIME_SECONDS = 45 * 60;
+// Voz de MILA en la conversación en tiempo real. «openai» (por defecto): la voz de OpenAI de siempre. «elevenlabs»: OpenAI escucha y piensa pero responde con TEXTO,
+// y cada frase se convierte en voz con ElevenLabs (acción `tts`). Solo se usa si está activado, ElevenLabs está configurado y el paciente autorizó el uso de IA.
+const REALTIME_VOICE_PROVIDER = (Deno.env.get("MILA_REALTIME_VOICE_PROVIDER") || "openai").toLowerCase() === "elevenlabs" ? "elevenlabs" : "openai";
+// Una entrevista larga dice cientos de frases: el tope por hora de la voz se cuenta por entrevista (no por persona) y es más amplio que el del orbe.
+const TTS_ENTREVISTA_POR_HORA = Math.max(60, Number(Deno.env.get("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400);
 // Entrevista previa (el paciente solo): una conversación de voz, máx. 15 min; el enlace vence 1 día después de la cita o en 7 días.
 const MAX_PREVISIT_REALTIME_SECONDS = 15 * 60;
 const PREVISIT_TEMPLATE = "entrevista_previa_v1";
@@ -1770,7 +2040,7 @@ Deno.serve(async (req: Request) => {
     }
     const knownLines = await knownHistory(row.tenant_id, row.patient_id);
     const previsitClinic = row.kind === "previsit" ? await clinicName(row.tenant_id) : "";
-    const buildSession = (withSpeed: boolean) => ({
+    const buildSession = (withSpeed: boolean, textOnly: boolean) => ({
       type: "realtime",
       model: REALTIME_MODEL,
       instructions: buildInterviewerInstructions(firstName(patient?.nombre), {
@@ -1780,6 +2050,8 @@ Deno.serve(async (req: Request) => {
       }),
       // Sin tope por respuesta: la voz consume muchos tokens y con un límite el resumen final se cortaba a media frase.
       max_output_tokens: "inf",
+      // Con voz de ElevenLabs la respuesta es solo texto: ya no hay voz ni velocidad de OpenAI que configurar.
+      ...(textOnly ? { output_modalities: ["text"] } : {}),
       audio: {
         input: {
           transcription: { model: REALTIME_TRANSCRIBE_MODEL, languages: ["es"] },
@@ -1789,15 +2061,15 @@ Deno.serve(async (req: Request) => {
             ? { type: "semantic_vad", eagerness: VAD_EAGERNESS, create_response: false, interrupt_response: false }
             : { type: "server_vad", threshold: 0.62, prefix_padding_ms: 300, silence_duration_ms: 800, create_response: true, interrupt_response: true },
         },
-        output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) },
+        ...(textOnly ? {} : { output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) } }),
       },
       tools: INTERVIEWER_TOOLS,
       tool_choice: "auto",
     });
-    const openCall = async (withSpeed: boolean) => {
+    const openCall = async (withSpeed: boolean, textOnly: boolean) => {
       const provider = new FormData();
       provider.set("sdp", sdp);
-      provider.set("session", JSON.stringify(buildSession(withSpeed)));
+      provider.set("session", JSON.stringify(buildSession(withSpeed, textOnly)));
       const r = await fetch("https://api.openai.com/v1/realtime/calls", {
         method: "POST",
         headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
@@ -1806,11 +2078,22 @@ Deno.serve(async (req: Request) => {
       return { resp: r, answer: await r.text() };
     };
     try {
-      let { resp, answer } = await openCall(true);
+      // ¿Voz de ElevenLabs? Solo si está activada, configurada y el paciente autorizó la IA (el texto de MILA saldrá a un tercero).
+      let textOnly = false;
+      if (REALTIME_VOICE_PROVIDER === "elevenlabs" && Deno.env.get("ELEVENLABS_API_KEY") && ajustesVoz(Deno.env).voiceId && row.patient_id) {
+        textOnly = (await permisoIA(admin, row.tenant_id, String(row.patient_id))) === "allowed";
+      }
+      let { resp, answer } = await openCall(true, textOnly);
+      // Si el servicio no acepta la salida solo de texto, se abre la conversación con la voz de OpenAI: la entrevista nunca debe fallar por eso.
+      if (!resp.ok && textOnly && /modalit/i.test(answer)) {
+        console.warn("[mila-interview:realtime] salida de texto rechazada; se usa la voz de OpenAI", row.id);
+        textOnly = false;
+        ({ resp, answer } = await openCall(true, false));
+      }
       // Si el servicio no acepta el parámetro de velocidad, se reintenta sin él: la entrevista nunca debe fallar por eso.
       if (!resp.ok && VOICE_SPEED !== 1 && /speed/i.test(answer)) {
         console.warn("[mila-interview:realtime] speed rechazado; reintentando sin velocidad", row.id);
-        ({ resp, answer } = await openCall(false));
+        ({ resp, answer } = await openCall(false, textOnly));
       }
       if (!resp.ok) {
         console.error("[mila-interview:realtime]", row.id, resp.status, answer.slice(0, 400));
@@ -1819,10 +2102,10 @@ Deno.serve(async (req: Request) => {
       const startedAt = new Date().toISOString();
       const { data: fresh } = await admin.from("smyl_mila_interviews").select("result").eq("id", row.id).maybeSingle();
       await admin.from("smyl_mila_interviews").update({
-        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt } },
+        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt, ...(textOnly ? { voice: "elevenlabs" } : {}) } },
         updated_at: startedAt,
       }).eq("id", row.id);
-      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server" });
+      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server", voice: textOnly ? "elevenlabs" : "openai" });
     } catch (error) {
       console.error("[mila-interview:realtime]", row.id, error instanceof Error ? error.message : error);
       return json(502, { error: "No se pudo conectar con el servicio de voz." });
@@ -1836,6 +2119,16 @@ Deno.serve(async (req: Request) => {
     const fullTranscript = `${row.transcript_history ? `${row.transcript_history}\n` : ""}${role}: ${text}`.slice(-MAX_TRANSCRIPT);
     await admin.from("smyl_mila_interviews").update({ transcript_history: fullTranscript, updated_at: new Date().toISOString() }).eq("id", row.id);
     return json(200, { ok: true });
+  }
+
+  // Voz de ElevenLabs para UNA frase que MILA va a decir en la entrevista. Solo con el celular vinculado, consentimiento y una conversación abierta en modo texto;
+  // el paciente es el de la sesión (su autorización de IA se comprobó al abrir la conversación). Los topes se cuentan por entrevista.
+  if (action === "tts") {
+    const rt = result.realtime || {};
+    if (!row.consent_at || !rt.started_at || rt.finished_at || rt.voice !== "elevenlabs") return json(409, { error: "La voz de ElevenLabs no está activa en esta entrevista.", code: "tts_not_active" });
+    const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
+    if (!texto) return json(400, { error: "No hay texto para decir." });
+    return await generarVoz({ admin, cors: CORS, tenantId: row.tenant_id, texto, claveUso: `i:${row.id}`, topes: { ...topesTts(Deno.env), usuarioHora: TTS_ENTREVISTA_POR_HORA }, enforced: CONSUMABLES_ENFORCED, env: Deno.env });
   }
 
   if (action === "realtime_alert") {
