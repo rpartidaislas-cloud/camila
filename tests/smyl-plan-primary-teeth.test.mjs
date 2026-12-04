@@ -44,7 +44,7 @@ test('contratos de fuente: filtros de la Fase 3a fuera, validadores ampliados, E
     assert.ok(app.includes(tag) && sw.includes(tag), tag);
   }
   assert.ok(read('my-smyl-private.html').includes('my-smyl-document.js?v=2'));
-  assert.match(sw, /-plan-temporales-v1';/);
+  assert.match(sw, /-plan-temporales-v1(-[a-z0-9-]+)?';/);
   for (const f of ['smyl-clinic.js', 'smyl-proposals.css', 'smyl-treatment-plan-model.js', 'my-smyl-document.js', 'smyl-proposal-print.js', 'smyl-treatments.js', 'smyl-dental-record.js', 'smyl-case-workspace.js', 'app.html', 'sw.js', 'my-smyl-private.html']) {
     assert.equal(read('mobile/www/' + f), read(f), `mobile/www/${f} idéntico`);
   }

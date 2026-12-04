@@ -49,9 +49,9 @@ test('la migración solo cambia el patrón de pieza: mismo cuerpo, firma, permis
   const sentinels = read('scripts/migration-sentinels.mjs');
   assert.equal((sentinels.match(new RegExp(`'${VERSION}'`, 'g')) || []).length, 1);
   assert.match(sentinels, new RegExp(`'${VERSION}': \\{ sentinel: .*smyl_save_clinical_plan_v2.*smyl_save_proposal_v2.*\\[5-8\\]\\[1-5\\]`));
-  // La versión es la mayor de todas las migraciones numeradas.
-  const todas = readdirSync(new URL('supabase/migrations/', root)).filter((f) => /^\d{14}_/.test(f)).sort();
-  assert.equal(todas.at(-1).slice(0, 14), VERSION);
+  // Ninguna migración posterior redefine estas dos funciones (si no, esta prueba ya no describe la última definición).
+  const posteriores = readdirSync(new URL('supabase/migrations/', root)).filter((f) => /^\d{14}_/.test(f) && f.slice(0, 14) > VERSION);
+  for (const f of posteriores) assert.doesNotMatch(read(`supabase/migrations/${f}`), /create or replace function public\.smyl_save_(clinical_plan|proposal)_v2\(/, f);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
