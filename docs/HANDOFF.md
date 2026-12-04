@@ -8,6 +8,22 @@
 - **Pruebas:** `tests/smyl-leads-captura-pglite.test.mjs`, `tests/smyl-contacto-core.test.mjs` (incluye RPC con origen `sitio` en PGlite). Capturas y envío contra servidor falso con Playwright (1280 y 390 px).
 - **Orden de despliegue (a mano):** (1) aplicar la migración `20261231200000` en el SQL Editor de SMYL; (2) `supabase functions deploy smyl-contacto --project-ref rpxshsiwoxdbuevjjpfw`; (3) publicar la landing. Si la landing sale antes que la función, el formulario muestra el mensaje de error con el correo como alternativa.
 - **Límites / falta:** no probado contra la base ni la función desplegadas. La landing no tiene tema oscuro (se ve igual en ambos esquemas). Falta: aviso por correo al llegar un prospecto, WhatsApp, y un CAPTCHA si el honeypot y el límite por IP no bastan. Los prospectos por IP compartida (clínicas) pueden toparse con el límite de 5/hora.
+## 2026-12-04 — Claude — MILA: ya no dice «soy ChatGPT» y la pausa ya no la traba
+
+- **Identidad:** al saludar (y al reanudar tras una respuesta cortada) se mandaba `response.create` con `instructions` propias; en Realtime eso **reemplaza** las instrucciones de la sesión para ese turno, así que MILA perdía su persona y el nombre del paciente («Soy ChatGPT… Hola, Paciente»). Ahora se agrega un mensaje `role:'system'` (`nudgeRt`) y se pide `response.create` sin instrucciones; la sesión conserva la persona que arma `mila-interview`. Mismo arreglo en el saludo de `mila.html`.
+- **Pausa:** al pausar, el fin de la respuesta (`response.done`) se ignoraba porque llegaba con el micrófono silenciado; `respActive` quedaba en verdadero y al reanudar MILA ya no contestaba. Ahora el fin de respuesta se registra aunque esté en pausa; al pausar se cancela la respuesta en curso y se limpian las banderas; al reanudar se desbloquea el audio (iOS).
+- **Etiqueta del tema:** «Alergias · 3 de 8 temas».
+- **Archivos:** `mila-movil.html`, `mila.html`, copias en `mobile/www/`, `tests/smyl-mila-interview.test.mjs` (2 pruebas nuevas que fallan con el código anterior).
+- **Probado:** pruebas de MILA (28/28); suite completa contra `origin/main` sin fallas nuevas (`smyl-inbox-composer-dialogs-browser` falla igual en main). Revisión: APROBADO.
+- **No probado:** iPhone real ni audio real.
+- **Pendiente (opcional):** al reanudar, MILA espera a que el paciente hable; si se pausó a media pregunta, podría repetirla con `nudgeRt`.
+
+## 2026-12-04 — Claude — Propuestas: solo en sucursales de quien la guarda (prueba permanente)
+
+- **Pedido:** limitar `p_branch_id` de `smyl_save_proposal_v3` a las sucursales de cada persona.
+- **Hallazgo:** ya lo cubre el candado de sucursales `20261214200000_smyl_branch_locks.sql` (trigger `smyl_branch_guard` en `smyl_proposals`, que revisa la sucursal anterior y la nueva aun dentro de funciones SECURITY DEFINER; dueño/`branches.all` pasan). No se escribió migración nueva.
+- **Prueba:** `tests/smyl-proposal-branch-guard-pglite.test.mjs` (todas las migraciones en PGlite): otra sucursal se rechaza sin dejar propuesta ni versión; no se puede mover ni editar una propuesta de otra sucursal; su sucursal funciona; el dueño cotiza para cualquier sede. También fija que el trigger cubre `smyl_proposals` y que v3 escribe `branch_id` con un `update`.
+- **Límites:** depende de que `20261214200000` esté aplicada en SMYL (verificar con su sentinel).
 
 ## 2026-12-04 — Claude — Seguridad: alcance sobre el paciente al guardar plan y propuesta
 
