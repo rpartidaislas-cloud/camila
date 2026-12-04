@@ -1,3 +1,9 @@
+## 2026-12-04 — Claude — Entrevista inicial: botón también en el directorio de pacientes
+
+- **Qué:** además de la opción del menú, «Entrevista inicial» aparece junto a «Importar desde papel» y «Nuevo paciente» en la cabecera del directorio de pacientes, porque ahí se da de alta a un paciente (MILA, papel o manual) y el menú no se veía. Abre el mismo diálogo (`SmylIntakeInterview.open()`).
+- **Archivos:** `app.html`, `sw.js` (sufijo `-entrevista-boton-v1`) y copias en `mobile/www/`. No cambia ningún `.js`/`.css`, así que no se tocan los `?v=`.
+- **No probado:** en el navegador con una clínica real.
+
 ## 2026-12-04 — Claude — Entrevista inicial sin paciente, fase 1 (enlace único + formulario)
 
 - **Qué:** la clínica genera desde el panel («Entrevista inicial (enlace)») un enlace único por persona (con QR, 7 días, un solo uso, por sucursal). La persona abre `entrevista-inicial.html`, acepta el aviso de privacidad, captura nombre/contacto y responde el mismo formulario de MILA, sin que exista aún un paciente. Nada se crea en `patients`: las respuestas quedan en `smyl_interview_intakes`.
