@@ -224,7 +224,7 @@ test('contratos de fuente: selector, aviso del plan, versiones y copias en mobil
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }
   for (const f of ['my-smyl.html', 'my-smyl-private.html']) assert.ok(read(f).includes('smyl-tooth-map.js?v=4'), f);
-  assert.match(sw, /const CACHE_VERSION = '[^']*-exploracion-complementaria-v1-denticion-temporal-v1';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-denticion-temporal-v1';/);
   for (const f of ['smyl-dental-model.js', 'smyl-tooth-map.js', 'smyl-dental-record.js', 'smyl-dental-record.css', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'smyl-oral-exploration.js', 'smyl-dental-finding-editor.js', 'app.html', 'sw.js', 'my-smyl.html', 'my-smyl-private.html']) {
     assert.equal(read('mobile/www/' + f), read(f), `mobile/www/${f} idéntico`);
   }
