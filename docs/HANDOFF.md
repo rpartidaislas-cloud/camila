@@ -1,3 +1,16 @@
+## 2026-12-04 — Claude — MILA: pantallas Perla (inicio, consentimiento, conversación, terminado y enlace del paciente)
+
+- **Qué:** implementa la propuesta aprobada de UX de MILA en `mila-movil.html`, con el mismo estilo Perla de la entrevista en vivo.
+  - **Inicio:** la perla sustituye el cuadro de iniciales y el botón de degradado. Se muestra el saludo de ejemplo con el nombre del paciente («más o menos así»: el modelo redacta el saludo real). Los consejos van como etiquetas, la acción principal es «Empezar con MILA» y «Yo pregunto» queda como enlace. La pestaña «Entrevista» se llama «Historia». La tarjeta «Terminar y enviar» se oculta con MILA solo si no hay nada capturado (ni cobertura, ni mensajes, ni alertas, ni contacto) y el cierre no falló.
+  - **Consentimiento:** mismos textos, en puntos con ícono, con una casilla grande y el botón perla. En la entrevista previa, los puntos llevan viñeta.
+  - **Conversación:** se agrupa por tema, con un separador y ✓ cuando el tema queda atrás. MILA va sin globo y en Fraunces; el paciente, en globo. Las alertas nuevas aparecen en línea (no en la previa) y abajo se ve el estado de MILA. El botón cambia entre «Conversación» y «Orbe».
+  - **Terminado:** la perla con sello, la alerta con título y detalle, los temas en dos columnas, el último intercambio y el botón «Preguntar lo que falta (N temas)».
+  - **Enlace del paciente:** saludo por nombre, hora límite en una nota, «Platicar con MILA» con la perla y una línea de privacidad.
+- **Arreglo de paso:** la detección de tema no reconocía «alérgica», porque la regex no aceptaba el acento, y mandaba «¿alergia a la anestesia?» a «Motivo y dental». Ahora Alergias se revisa antes que «Motivo y dental»; los demás temas siguen en su orden.
+- **Archivos:** `mila-movil.html`, `mobile/www/mila-movil.html`, `tests/smyl-mila-interview.test.mjs` (2 pruebas).
+- **Probado:** capturas con Playwright en 390×844, 844×390, 820×1180, 1180×820 y 360×640, sin desbordes ni errores de consola; pruebas de MILA.
+- **No probado:** iPhone real ni audio real. La regla `body:has()` (ocultar el encabezado en el enlace del paciente) necesita iOS 15.4 o más; antes, solo se ve el encabezado de más.
+
 ## 2026-12-04 — Claude — Prospectos que se capturan solos: registro → prospecto y formulario «Pide una demo»
 
 - **Qué es:** (1) cada clínica que se registra crea o enlaza un prospecto en `smyl_platform_leads` (origen `registro`, etapa `prueba`) y (2) el sitio tiene un formulario público «Pide una demo» que crea prospectos con origen `sitio`, etapa `nuevo`. La consola de LANA (SMYL · Clínicas → Prospectos) ya los muestra; el contrato de la consola no cambia.
