@@ -69,3 +69,39 @@ test("créditos y códigos de error del proveedor", () => {
   assert.equal(codigoProveedor(401).code, "tts_not_configured"); assert.equal(codigoProveedor(402).code, "tts_provider_quota"); assert.equal(codigoProveedor(429).code, "tts_provider_quota"); assert.equal(codigoProveedor(500).code, "tts_provider_error");
   assert.ok(esUuid("11111111-1111-4111-8111-111111111111")); assert.equal(esUuid("x"), false);
 });
+
+test("las cifras se dicen con palabras en español (fechas, horas, dinero, porcentajes, decimales, teléfonos, género de «uno»)", async () => {
+  const { limpiarTextoVoz: l, enteroEnPalabras: e } = await import("../supabase/functions/_shared/mila-tts-core.mjs");
+  assert.equal(l("Tienes cita el 12/03/2026 a las 10:30."), "Tienes cita el doce de marzo de dos mil veintiséis a las diez treinta.");
+  assert.equal(l("a las 9:00 y 9:05"), "a las nueve en punto y nueve cero cinco");
+  assert.equal(l("Cuesta $1,500 pesos o $500.50"), "Cuesta mil quinientos pesos o quinientos pesos con cincuenta centavos");
+  assert.equal(l("Son $1 y $2,000,000."), "Son un peso y dos millones de pesos.");
+  assert.equal(l("Tomas 3.5 mg, 50% más."), "Tomas tres punto cinco mg, cincuenta por ciento más.");
+  assert.equal(l("Tengo 1 año, 1 vez, 21 días, 31 citas."), "Tengo un año, una vez, veintiún días, treinta y una citas.");
+  assert.equal(l("Llama al 55 1234 5678."), "Llama al cinco cinco uno dos tres cuatro cinco seis siete ocho.");
+  assert.equal(l("De 3-4 veces. Tienes 45 años."), "De tres a cuatro veces. Tienes cuarenta y cinco años.");
+  assert.equal(l("B12 y 3D"), "B12 y 3D", "cifras pegadas a letras no se tocan");
+  assert.deepEqual([0, 16, 21, 30, 100, 101, 999, 1000, 2026, 1000000, 2500000].map(e), ["cero", "dieciséis", "veintiuno", "treinta", "cien", "ciento uno", "novecientos noventa y nueve", "mil", "dos mil veintiséis", "un millón", "dos millones quinientos mil"]);
+  assert.equal(e(1e12), String(1e12), "fuera de rango: dígitos");
+});
+
+test("números clínicos: piezas, montos largos, fechas ISO, fracciones, decimal con coma y unidades no cambian de sentido", async () => {
+  const { limpiarTextoVoz: l } = await import("../supabase/functions/_shared/mila-tts-core.mjs");
+  assert.equal(l("Piezas 11 12 13 14 y citas 10 20 30 40."), "Piezas once doce trece catorce y citas diez veinte treinta cuarenta.", "no son teléfonos");
+  assert.equal(l("1500000 pesos y 1000000 de personas."), "un millón quinientos mil pesos y un millón de personas.");
+  assert.equal(l("Fecha 2026-03-15, 15/03 y 15/03/26."), "Fecha quince de marzo de dos mil veintiséis, quince de marzo y quince de marzo de dos mil veintiséis.");
+  assert.equal(l("Tome 1/2 tableta, 1/4 de pastilla y 3/4."), "Tome media tableta, un cuarto de pastilla y tres cuartos.");
+  assert.equal(l("2,5 mg, 1,5 tabletas, 500mg y 10 g."), "dos punto cinco mg, uno punto cinco tabletas, quinientos mg y diez g.");
+  assert.equal(l("Al 55 1234 5678, al 5512345678 o +52 55 1234 5678."), "Al cinco cinco uno dos tres cuatro cinco seis siete ocho, al cinco cinco uno dos tres cuatro cinco seis siete ocho o más cinco dos cinco cinco uno dos tres cuatro cinco seis siete ocho.");
+  assert.equal(l("Hace -5 grados, de 9:00-10:30."), "Hace menos cinco grados, de nueve en punto a diez treinta.");
+  assert.equal(l("3D, B12, 10.5% y 1,500 pesos."), "3D, B12, diez punto cinco por ciento y mil quinientos pesos.");
+  const t0 = Date.now(); for (const x of ["1 ", "1-", "1,", "1.", "12/", "$", "9".repeat(2)]) l(x.repeat(4000)); l("9".repeat(8000)); assert.ok(Date.now() - t0 < 2000, "sin backtracking catastrófico");
+});
+
+test("dosis con fracción, miles con punto y rangos decimales no se confunden con fechas ni se parten", async () => {
+  const { limpiarTextoVoz: l } = await import("../supabase/functions/_shared/mila-tts-core.mjs");
+  assert.equal(l("Dosis 2.5/3 mg y 1.5/2 ml."), "Dosis dos punto cinco sobre tres mg y uno punto cinco sobre dos ml.");
+  assert.equal(l("Cuesta 1.000 pesos, $12.345 y 12.345 pesos."), "Cuesta mil pesos, doce mil trescientos cuarenta y cinco pesos y doce mil trescientos cuarenta y cinco pesos.");
+  assert.equal(l("Hasta 2.5-3 mg, de 3-4 veces, 10-20 mg y 1-2 veces."), "Hasta dos punto cinco a tres mg, de tres a cuatro veces, diez a veinte mg y uno a dos veces.");
+  assert.equal(l("Tel 55-1234-5678 y 15-03-2026."), "Tel cinco cinco uno dos tres cuatro cinco seis siete ocho y quince de marzo de dos mil veintiséis.");
+});
