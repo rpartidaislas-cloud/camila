@@ -52,6 +52,7 @@ export const BRANCH_TABLES = {
   smyl_conversation_branches: { lock: 'trigger', trigger: 'smyl_chat_route_lock', note: 'ruta del chat validada por trigger (20261118150000); la lectura pasa por smyl_chat_visible' },
   smyl_chat_appointment_ticks: { lock: 'exempt', reason: 'Sin acceso directo para usuarios: solo la escriben funciones del chat que ya filtran con smyl_chat_visible.' },
   smyl_chat_pipeline_reopenings: { lock: 'exempt', reason: 'Acceso revocado a todos los roles; solo funciones del chat con visibilidad por sucursal.' },
+  smyl_interview_intakes: { lock: 'exempt', reason: 'Acceso revocado a anon y authenticated; solo las funciones smyl_interview_intake_* la tocan y filtran con smyl_branch_access.' },
   // Inventario (modelo propio con sede central)
   smyl_inventory_locations: { lock: 'policy', note: 'políticas restrictivas de inventario (20261211100000)' },
   smyl_supply_requests: { lock: 'policy', note: 'smyl_inventory_request_access' },
