@@ -143,3 +143,58 @@ test('panel: respuestas de salud ocultas dicen «Sin acceso» y no ofrecen abrir
   assert.match(panel, /d\.data\.answers_hidden === true \? 'Sin acceso a las respuestas de salud/);
   assert.match(panel, /if \(hasAnswers\) \{\s*var hist = button\('Revisar historia con estas respuestas'/);
 });
+
+test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separado y degradación al formulario', () => {
+  for (const a of ['voice_consent', 'realtime', 'realtime_turn', 'realtime_alert', 'realtime_finish', 'tts']) {
+    assert.match(page, new RegExp("action:'" + a + "'"), a);
+  }
+  // la voz se ofrece solo si el servidor la declara disponible y el navegador puede
+  assert.match(page, /v\.available===true&&!st\.voiceBlocked&&window\.RTCPeerConnection&&navigator\.mediaDevices&&navigator\.mediaDevices\.getUserMedia/);
+  assert.match(page, /st\.voice=p\.voice&&typeof p\.voice==='object'\?p\.voice:null/);
+  // el consentimiento de voz es una pantalla aparte, posterior al aviso de privacidad, con el texto acordado
+  assert.match(page, /<section class="card" id="v-vconsent" hidden>/);
+  assert.match(page, /Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz\. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
+  assert.match(page, /BORRADOR pendiente de revisión legal/);
+  assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)return startVoice\(\)/);
+  // la conversación solo arranca tras el consentimiento de voz y el audio nunca se guarda
+  assert.ok(page.indexOf("action:'voice_consent'") < page.indexOf("action:'realtime',"));
+  assert.doesNotMatch(page, /MediaRecorder|AudioContext|localStorage/);
+  // roles del contrato y cierre
+  assert.match(page, /role:role,text:text/);
+  assert.match(page, /chat\('paciente'/);
+  assert.match(page, /chat\('mila'/);
+  assert.match(page, /keepalive:true/);
+  assert.match(page, /addEventListener\('pagehide'/);
+  assert.match(page, /quiet>=limit/);
+  assert.match(page, /limit=rt\.muted\?300000:60000/);
+  assert.match(page, /remaining_seconds/);
+  // degradación: 503/429/409 y fallo del cierre abren el formulario escrito
+  assert.match(page, /st\.voiceBlocked=true;showChoose\(NO_VOICE_MSG\)/);
+  assert.match(page, /No pudimos procesar la conversación\. Contesta el formulario escrito\./);
+  assert.match(page, /smyl-mila-rt-voice\.js\?v=1/);
+  assert.match(page, /TTS_CODES=\{402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'\}/);
+  // lo que viene del servidor o de la conversación se pinta con textContent
+  assert.match(page, /\$\('live-text'\)\.textContent=text/);
+  assert.match(page, /\$\('live-who'\)|var who=\$\('live-who'\);who\.textContent=/);
+  assert.match(page, /var err=\$\('choose-error'\);err\.textContent=msg/);
+  assert.match(page, /var n=\$\('form-voice-note'\);n\.textContent=msg/);
+  // ningún token ni dispositivo en almacenamiento persistente
+  assert.doesNotMatch(page, /localStorage|indexedDB/);
+  assert.doesNotMatch(page.split('\n').filter((l) => /sessionStorage\.setItem/.test(l)).join('\n'), /token|voice/i);
+});
+
+test('entrevista-inicial voz: JavaScript ES5 (sin ?., ??, flechas, let, const ni catch sin variable)', () => {
+  const js = page.slice(page.indexOf('<script>', page.indexOf('smyl-mila-rt-voice')), page.lastIndexOf('</script>'));
+  assert.doesNotMatch(js, /\?\.[a-zA-Z_(\[]|\?\?|=>|\blet\b|\bconst\b|\basync\b|\bawait\b|`/);
+  assert.doesNotMatch(js, /catch\s*\(\s*\)|catch\s*\(\s*_\s*\)/);
+  assert.doesNotMatch(js, /Object\.assign\(\{\},\s*\.\.\./);
+});
+
+test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no cambia el flujo de contacto/consentimiento/envío', () => {
+  assert.equal(read('mobile/www/smyl-mila-rt-voice.js'), read('smyl-mila-rt-voice.js'));
+  assert.match(read('mila-movil.html'), /smyl-mila-rt-voice\.js\?v=1/);
+  assert.match(page, /afterConsent\(\)/);
+  assert.match(page, /action:'contact',id:st\.id,device:st\.device,contact:c/);
+  assert.match(page, /action:'submit',id:st\.id,device:st\.device,answers:answers/);
+});

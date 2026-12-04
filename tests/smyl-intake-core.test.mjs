@@ -119,7 +119,7 @@ test('pair: el servidor genera el dispositivo, guarda solo hashes y devuelve el 
   const t = armar({ rpcResult: { ok: true, id: UUID_A, status: 'in_progress', expires_at: '2026-12-11T00:00:00Z', clinic_name: 'Clínica Prueba', branch_name: 'Lomas', contact: null, consent: false } });
   const r = await t.run({ action: 'pair', token });
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body).sort(), ['branch_name', 'clinic_name', 'consent', 'contact', 'device', 'expires_at', 'id', 'notice_version', 'ok', 'status']);
+  assert.deepEqual(Object.keys(r.body).sort(), ['branch_name', 'clinic_name', 'consent', 'contact', 'device', 'expires_at', 'id', 'notice_version', 'ok', 'status', 'voice']);
   assert.equal(r.body.notice_version, NOTICE_VERSION_VIGENTE);
   assert.equal(r.body.consent, false); assert.equal(r.body.contact, null);
   const [call] = t.by('smyl_interview_intake_pair');
@@ -160,13 +160,11 @@ test('intentos de enlace inválido limitados por IP; sin verificación posible, 
   assert.equal(ok.by('camila_anon_rate_check').filter((c) => c.args.p_ip.startsWith('smyl-intake-bad')).length, 0);
 });
 
-test('límite por IP antes de leer el cuerpo; falla cerrado; solo POST', async () => {
+test('límite por IP antes de ejecutar nada; falla cerrado; solo POST', async () => {
   for (const opts of [{ allowed: false }, { rateError: new Error('caída') }]) {
     const t = armar(opts);
-    let leyo = false;
-    const r = await t.run({ action: 'list' }, { readBody: async () => { leyo = true; return '{}'; } });
+    const r = await t.run({ action: 'list' });
     assert.ok(r.status === 429 || r.status === 503);
-    assert.equal(leyo, false, 'no se lee el cuerpo si el límite no pasa');
     assert.equal(t.calls.filter((c) => c.name !== 'camila_anon_rate_check').length, 0);
   }
   const t = armar();

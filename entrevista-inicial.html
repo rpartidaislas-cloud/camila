@@ -63,6 +63,19 @@
     .rowx{display:grid;gap:6px;padding:10px;border-radius:14px;background:rgba(0,0,0,.18)}
     .add{min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:var(--blue);font:inherit;font-weight:700;width:100%;cursor:pointer}
     .pv-help{font-size:13px;color:var(--muted);margin:6px 0 0}
+    /* conversación por voz con MILA */
+    .info{color:#ffe2a8;background:rgba(244,189,91,.1);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px}
+    .orb{width:132px;height:132px;border-radius:50%;margin:8px auto 14px;background:radial-gradient(circle at 35% 30%,#fff,#86a9f5 28%,#2b4fc4 62%,#0a1450);box-shadow:0 0 40px rgba(85,170,240,.35);transition:box-shadow .3s,filter .3s}
+    .orb[data-state=mila]{animation:orbpulse 1.1s ease-in-out infinite}
+    .orb[data-state=thinking]{animation:orbpulse 2.2s ease-in-out infinite;opacity:.85}
+    .orb[data-state=listening]{box-shadow:0 0 0 8px rgba(241,230,207,.18),0 0 48px rgba(159,213,255,.5)}
+    .orb[data-state=paused]{filter:grayscale(1) brightness(.6);box-shadow:none}
+    @keyframes orbpulse{50%{transform:scale(1.07)}}
+    @media (prefers-reduced-motion:reduce){.orb{animation:none!important}}
+    .live-state{text-align:center;font-weight:700;margin:0 0 4px}
+    .live-timer{text-align:center;margin:0 0 12px}
+    .live-who{text-align:center;font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--blue);margin:8px 0 0;min-height:1em}
+    .live-text{text-align:center;font-size:18px;line-height:1.4;min-height:5.6em;margin:4px 0 14px}
   </style>
 </head>
 <body>
@@ -120,7 +133,38 @@
     <button type="button" class="btn btn-primary" id="notice-go" disabled>Aceptar y continuar</button>
   </section>
 
+  <section class="card" id="v-choose" hidden>
+    <h2 id="choose-title" tabindex="-1">¿Cómo prefieres contestar?</h2>
+    <p class="muted">Son las mismas preguntas de salud. Puedes hablar con MILA, la asistente de tu clínica, o escribir tus respuestas.</p>
+    <p class="info" id="choose-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="choose-voice">Hablar con MILA</button>
+    <button type="button" class="btn" id="choose-write">Escribir mis respuestas</button>
+  </section>
+
+  <section class="card" id="v-vconsent" hidden>
+    <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
+    <p>Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
+    <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. Necesitaremos permiso para usar tu micrófono. Puedes terminar cuando quieras y contestar por escrito.</p>
+    <p class="error" id="vconsent-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
+    <button type="button" class="btn" id="vconsent-write">Mejor escribir</button>
+  </section>
+
+  <section class="card" id="v-live" hidden>
+    <h2 id="live-title" tabindex="-1">Conversación con MILA</h2>
+    <div class="orb" id="orb" data-state="connecting" aria-hidden="true"></div>
+    <p class="live-state" id="live-state" role="status" aria-live="polite">Conectando con MILA…</p>
+    <p class="muted live-timer" id="live-timer"></p>
+    <p class="live-who" id="live-who"></p>
+    <p class="live-text" id="live-text"></p>
+    <button type="button" class="btn" id="live-pause" aria-pressed="false" disabled>Pausar</button>
+    <button type="button" class="btn btn-primary" id="live-end" disabled>Terminar y enviar</button>
+    <p class="pv-help" style="text-align:center">Lo que dices aparece escrito aquí. No se guarda el audio.</p>
+    <audio id="mila-audio" autoplay playsinline></audio>
+  </section>
+
   <section id="v-form" hidden>
+    <p class="info" id="form-voice-note" role="status" hidden></p>
     <p class="muted" style="margin:0 0 10px">Responde lo que sepas. Lo más importante para tu seguridad son las alergias y los medicamentos. Tus respuestas se guardan en este celular mientras llenas el formulario.</p>
     <form class="pv-form" id="pv-form-el" novalidate aria-label="Preguntas de salud"><span id="form-top" tabindex="-1"></span>
       <fieldset><legend>Motivo de tu visita</legend>
@@ -185,15 +229,16 @@
 <style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
 
 <script src="smyl-privacy-notice.js?v=3"></script>
+<script src="smyl-mila-rt-voice.js?v=1"></script>
 <script>
 (function(){
   'use strict';
   var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
-  var st={id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false};
+  var st={id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false,chosenWrite:false};
   var $=function(id){return document.getElementById(id);};
-  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-form','v-thanks'];
-  var STEP_LABEL={'v-welcome':'','v-contact':'Paso 1 de 3 · Tus datos','v-notice':'Paso 2 de 3 · Aviso de privacidad','v-form':'Paso 3 de 3 · Preguntas de salud','v-thanks':'Listo'};
+  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-form','v-thanks'];
+  var STEP_LABEL={'v-welcome':'','v-contact':'Paso 1 de 3 · Tus datos','v-notice':'Paso 2 de 3 · Aviso de privacidad','v-choose':'Paso 3 de 3 · Preguntas de salud','v-vconsent':'Paso 3 de 3 · Hablar con MILA','v-live':'Paso 3 de 3 · Conversación con MILA','v-form':'Paso 3 de 3 · Preguntas de salud','v-thanks':'Listo'};
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
   function show(view,focusEl){
     VIEWS.forEach(function(id){$(id).hidden=id!==view;});
@@ -224,7 +269,7 @@
       return res.json().then(function(d){return d;},function(){return {};}).then(function(data){
         if(!res.ok||!data||data.ok===false){
           var err=new Error(data&&typeof data.error==='string'&&data.error?data.error:'');
-          err.status=res.status;err.server=true;err.fromServer=!!(data&&data.error);
+          err.status=res.status;err.server=true;err.fromServer=!!(data&&data.error);err.data=data||{};
           throw err;
         }
         return data;
@@ -268,6 +313,7 @@
       if(['sent','in_progress'].indexOf(p.status)<0){fail('Enlace no disponible',GENERIC_INVALID);return;}
       st.id=String(p.id||'');st.device=String(p.device||'');st.clinic=String(p.clinic_name||'');st.branch=String(p.branch_name||'');st.expires=String(p.expires_at||'');st.noticeVersion=String(p.notice_version||'');
       st.contactDone=!!p.contact;st.consentDone=!!p.consent;
+      st.voice=p.voice&&typeof p.voice==='object'?p.voice:null;
       if(!st.id||!st.device){fail('Enlace no disponible',GENERIC_INVALID);return;}
       if(p.contact){fillContact(p.contact);}
       store();setClinic();route(true);
@@ -279,7 +325,7 @@
   function route(first){
     if(!st.contactDone)return first?welcome():show('v-contact',$('c-nombre'));
     if(!st.consentDone)return showNotice();
-    openForm();
+    afterConsent();
   }
   function welcome(){
     $('welcome-text').textContent='Tu clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', te pide contestar esta entrevista antes de tu atención.';
@@ -318,7 +364,7 @@
     var b=$('contact-go');b.disabled=true;b.textContent='Guardando…';
     api({action:'contact',id:st.id,device:st.device,contact:c}).then(function(){
       st.contactDone=true;store();b.disabled=false;b.textContent='Continuar';
-      if(st.consentDone)openForm();else showNotice();
+      if(st.consentDone)afterConsent();else showNotice();
     },function(e){handleStepError(e,err,b,'Continuar');});
   };
 
@@ -348,7 +394,7 @@
     sha256Hex(noticeText).then(function(hex){
       return api({action:'consent',id:st.id,device:st.device,notice_version:st.noticeVersion,notice_sha256:hex});
     }).then(function(){
-      st.consentDone=true;store();b.textContent='Aceptar y continuar';openForm();
+      st.consentDone=true;store();b.textContent='Aceptar y continuar';afterConsent();
     },function(e){handleStepError(e,err,b,'Aceptar y continuar');b.disabled=!$('notice-check').checked;});
   };
 
@@ -422,11 +468,283 @@
     if(missing.length){err.textContent='Por favor responde al menos si tienes alergias y si tomas medicamentos: es lo más importante para tu seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
     api({action:'submit',id:st.id,device:st.device,answers:answers}).then(function(){
-      clearTimeout(draftTimer);clearSaved();
-      $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a tu clínica')+'. Una persona del equipo las revisará.';
-      show('v-thanks');
+      showThanks();
     },function(x){handleStepError(x,err,b,'Enviar mis respuestas');if(!err.hidden)err.scrollIntoView({block:'center'});});
   }
+
+  // ---- paso 3 (opción): conversación por voz con MILA (WebRTC con OpenAI Realtime a través del servidor).
+  // El audio nunca se guarda: ni aquí ni en el servidor. Los turnos se mandan como texto (realtime_turn).
+  function canVoice(){
+    var v=st.voice;
+    return !!(v&&v.available===true&&!st.voiceBlocked&&window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  }
+  function afterConsent(){
+    if(canVoice()&&!st.chosenWrite)return showChoose('');
+    openForm();
+  }
+  function showChoose(msg){
+    var err=$('choose-error');err.textContent=msg||'';err.hidden=!msg;
+    $('choose-voice').hidden=!canVoice();
+    show('v-choose',$('choose-title'));
+  }
+  function setFormNote(msg){var n=$('form-voice-note');n.textContent=msg||'';n.hidden=!msg;}
+  function goWrite(){st.chosenWrite=true;openForm();}
+  $('choose-write').onclick=goWrite;
+  $('vconsent-write').onclick=goWrite;
+  $('choose-voice').onclick=function(){
+    // el consentimiento de voz es SEPARADO del aviso de privacidad y se pide una sola vez
+    if(st.voice&&st.voice.consent===true)return startVoice();
+    $('vconsent-error').hidden=true;show('v-vconsent',$('vconsent-title'));
+  };
+  // BORRADOR pendiente de revisión legal: el texto de la pantalla #v-vconsent (consentimiento de voz) lo debe aprobar
+  // el responsable legal / asesor sanitario de la clínica antes de usarse con pacientes reales.
+  $('vconsent-go').onclick=function(){
+    var b=$('vconsent-go'),err=$('vconsent-error');err.hidden=true;b.disabled=true;
+    newRt();prepareVoice(); // dentro del toque del usuario: iOS/Safari solo habilitan el audio así
+    api({action:'voice_consent',id:st.id,device:st.device}).then(function(){
+      b.disabled=false;if(st.voice)st.voice.consent=true;connectVoice();
+    },function(e){
+      b.disabled=false;destroyVoice();
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      if(e&&e.server&&e.status!==400&&e.status!==422){st.voiceBlocked=true;showChoose(NO_VOICE_MSG);return;}
+      err.textContent=userMessage(e);err.hidden=false;
+    });
+  };
+
+  var NO_VOICE_MSG='La conversación con MILA no está disponible por ahora. Puedes contestar el formulario escrito: son las mismas preguntas y tus respuestas llegan igual a tu clínica.';
+  var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando',listening:'Te escucho…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'MILA te escucha'};
+  var NOISE_WORDS={a:1,e:1,o:1,u:1,eh:1,ah:1,uh:1,um:1,hm:1,mm:1,mmm:1,mhm:1,aja:1,ujum:1,ay:1};
+  var TTS_CODES={402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'};
+  var rt=null;
+  function newRt(){
+    rt={active:false,finishing:false,peer:null,channel:null,stream:null,voice:null,wake:null,muted:false,pausedAt:0,last:0,deadline:0,timer:0,state:'',
+      calls:{},usage:{input:0,output:0},ctl:false,respActive:false,pendingReply:false,duringMila:false,interrupted:false,heardText:'',speechAt:0,
+      dead:{},curResp:'',partial:'',heard:'',greeted:false,greetT:0,resumed:false,turnQueue:Promise.resolve()};
+  }
+  newRt();
+  function fmtClock(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r;}
+  function setOrb(state){rt.state=state;$('orb').setAttribute('data-state',state);$('live-state').textContent=STATE_TEXT[state]||'';}
+  function caption(role,text){
+    var who=$('live-who');who.textContent=role==='mila'?'MILA':'TÚ';$('live-text').textContent=text;
+  }
+
+  // La voz de ElevenLabs (si el servidor la activa) se pide con la acción tts. Si falla, smyl-mila-rt-voice.js degrada a la voz
+  // del navegador (o a silencio) y los subtítulos siguen: la conversación no se rompe.
+  function ttsFetch(text,signal){
+    return fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'tts',id:st.id,device:st.device,text:text}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:signal}).then(function(res){
+      if(!res.ok){
+        return res.json().then(function(d){return d;},function(){return {};}).then(function(d){
+          var e=new Error('No se pudo generar la voz.');e.code=(d&&typeof d.code==='string'&&d.code)||TTS_CODES[res.status]||'tts_provider_error';throw e;
+        });
+      }
+      return res.blob().then(function(b){return new Blob([b],{type:'audio/mpeg'});});
+    });
+  }
+  function onVoiceSpeaking(on){if(!rt.active||rt.muted)return;if(on)setOrb('mila');else if(rt.state==='mila')setOrb('idle');}
+  function destroyVoice(){if(rt.voice){try{rt.voice.destroy();}catch(e){}rt.voice=null;}}
+  function prepareVoice(){
+    destroyVoice();
+    if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(e){rt.voice=null;}}
+  }
+  function startVoice(){newRt();prepareVoice();connectVoice();}
+  function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
+
+  function connectVoice(){
+    show('v-live',$('live-title'));
+    $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
+    $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');$('live-pause').textContent='Pausar';
+    setOrb('connecting');
+    var p;
+    try{p=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}catch(e){p=Promise.reject(e);}
+    p.then(function(stream){
+      var pc=new RTCPeerConnection();
+      rt.stream=stream;rt.peer=pc;
+      pc.ontrack=function(ev){$('mila-audio').srcObject=ev.streams[0];};
+      stream.getTracks().forEach(function(t){pc.addTrack(t,stream);});
+      rt.channel=pc.createDataChannel('oai-events');
+      rt.channel.onmessage=onRealtimeEvent;
+      rt.channel.onclose=function(){if(rt.active)finishVoice();};
+      return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return waitIce(pc);}).then(function(){
+        return api({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp});
+      }).then(function(out){
+        return pc.setRemoteDescription({type:'answer',sdp:out.answer_sdp}).then(function(){return out;});
+      });
+    }).then(activateVoice,function(e){stopVoice();voiceStartFailed(e);});
+  }
+  function activateVoice(out){
+    rt.active=true;rt.ctl=out.turn_control==='client';
+    if(out.voice!=='elevenlabs')destroyVoice();
+    var left=Number(out.remaining_seconds);if(!(left>0))left=Number(st.voice&&st.voice.limit_seconds)||0;
+    rt.deadline=Date.now()+left*1000;rt.last=Date.now();rt.pausedAt=0;
+    try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){if(rt.active)rt.wake=w;else{try{w.release();}catch(e){}}},function(){});}catch(e){}
+    $('live-pause').disabled=false;$('live-end').disabled=false;
+    setOrb('idle');
+    rt.timer=setInterval(tick,1000);tick();
+  }
+  function tick(){
+    if(!rt.active)return;
+    var now=Date.now(),left=Math.max(0,Math.round((rt.deadline-now)/1000));
+    $('live-timer').textContent='Tiempo disponible: '+fmtClock(left);
+    if(left<=0){finishVoice();return;}
+    // Cierre automático para no consumir de más: 60 s sin voz o 5 min en pausa.
+    if(rt.state==='mila'||rt.state==='listening'||rt.state==='thinking')rt.last=now;
+    var quiet=now-(rt.muted?rt.pausedAt:rt.last),limit=rt.muted?300000:60000;
+    if(quiet>=limit){finishVoice();return;}
+    if(!rt.muted&&quiet>=45000)$('live-state').textContent='Sin conversación · se cerrará en '+Math.ceil((limit-quiet)/1000)+' s';
+    else if(/se cerrará/.test($('live-state').textContent))$('live-state').textContent=STATE_TEXT[rt.state]||'';
+  }
+  function voiceStartFailed(e){
+    var n=e&&e.name;
+    if(n==='NotAllowedError'||n==='SecurityError'||n==='NotFoundError'||n==='NotReadableError'){showChoose('Necesitamos permiso para usar el micrófono. Permítelo en el navegador o contesta por escrito.');return;}
+    if(e&&e.network){showChoose(e.message);return;}
+    if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+    // 400, 409 (sin consentimiento, conversación abierta o sin tiempo), 429, 502, 503 o fallo de WebRTC: se ofrece el formulario escrito
+    st.voiceBlocked=true;showChoose(NO_VOICE_MSG);
+  }
+  function usageBody(){
+    var b=rt.usage;
+    return {input_tokens:b.input,output_tokens:b.output,cached_input_tokens:b.cached||0,input_audio_tokens:b.in_audio||0,input_text_tokens:b.in_text||0,output_audio_tokens:b.out_audio||0,output_text_tokens:b.out_text||0};
+  }
+  function stopVoice(){
+    clearInterval(rt.timer);rt.active=false;clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
+    try{if(rt.channel)rt.channel.close();}catch(e){}
+    try{if(rt.peer)rt.peer.close();}catch(e){}
+    if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
+    rt.peer=rt.channel=rt.stream=null;
+    if(rt.wake){try{rt.wake.release();}catch(e){}rt.wake=null;}
+    try{$('mila-audio').srcObject=null;}catch(e){}
+  }
+  function showThanks(){
+    clearTimeout(draftTimer);clearSaved();
+    $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a tu clínica')+'. Una persona del equipo las revisará.';
+    show('v-thanks');
+  }
+  function finishVoice(){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;
+    var usage=usageBody(),queue=rt.turnQueue;
+    stopVoice();
+    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
+    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
+      showThanks();
+    },function(e){
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      // 502 {fallback:'form'} u otro fallo: el enlace sigue vigente, se contesta por escrito
+      st.voiceBlocked=true;st.chosenWrite=true;
+      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      openForm();
+    });
+  }
+  // Si cierran la pestaña a media conversación: un solo aviso best-effort; no se reintenta nada.
+  window.addEventListener('pagehide',function(){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;var usage=usageBody();
+    try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_finish',id:st.id,device:st.device,usage:usage}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}).catch(function(){});}catch(e){}
+    stopVoice();
+  });
+  $('live-end').onclick=function(){finishVoice();};
+  $('live-pause').onclick=function(){
+    if(!rt.active||!rt.stream)return;
+    rt.muted=!rt.muted;rt.pausedAt=Date.now();
+    if(rt.muted){cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
+    else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
+    rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});
+    this.setAttribute('aria-pressed',String(rt.muted));this.textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');
+  };
+
+  // ---- eventos de la conversación
+  function sendRt(ev){var c=rt.channel;if(c&&c.readyState==='open')c.send(JSON.stringify(ev));}
+  // Una indicación puntual va como mensaje de sistema y luego se pide la respuesta (response.instructions reemplazaría las de la sesión).
+  function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
+  function greetRt(){
+    if(rt.greeted)return;rt.greeted=true;clearTimeout(rt.greetT);rt.greetT=0;
+    var n=($('c-nombre').value||'').trim().split(/\s+/)[0]||'';
+    nudgeRt('Eres MILA, la asistente del consultorio'+(st.clinic?' de '+st.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. Empieza: saluda'+(n?' a '+n:' a la persona')+', preséntate como MILA y explica en una frase lo que harás. Luego haz la primera pregunta.');
+  }
+  // los roles del contrato del servidor son 'mila' y 'paciente'
+  function chat(role,text){
+    if(!text)return;
+    caption(role,text);
+    rt.turnQueue=rt.turnQueue.then(function(){return api({action:'realtime_turn',id:st.id,device:st.device,role:role,text:text}).catch(function(){});});
+  }
+  function milaBusy(){return rt.respActive||(rt.voice&&!rt.voice.idle());}
+  function cutVoice(){if(rt.voice){rt.voice.cancel();if(rt.curResp)rt.dead[rt.curResp]=1;}} // lo que aún llegue de esa respuesta ya no se dice
+  function deadResp(e){return !!(e&&e.response_id&&rt.dead[e.response_id])||rt.muted;}
+  function realWords(text){
+    return String(text||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zñ0-9\s]/g,' ').split(/\s+/).filter(function(w){return w&&!NOISE_WORDS[w];}).length;
+  }
+  function isRealSpeech(text){return realWords(text)>=3;}
+  function replyNow(){
+    rt.pendingReply=false;rt.interrupted=false;cutVoice();
+    if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+    sendRt({type:'response.create'});
+  }
+  /* Turnos controlados aquí (turn_control='client'): el servidor solo detecta cuándo termina una idea; se decide si lo que dijo la persona
+     interrumpe a MILA o es un «ajá» o una tos que no debe cortarla. */
+  function onTurnEvent(e){
+    if(!rt.ctl)return;
+    if(e.type==='response.created'){rt.respActive=true;return;}
+    if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){rt.respActive=false;return;}
+    if(rt.muted)return;
+    if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy();rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    else if(e.type==='conversation.item.input_audio_transcription.delta'){
+      rt.heardText+=(e.delta||'');
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}}
+    }
+    else if(e.type==='input_audio_buffer.speech_stopped'){
+      if(rt.pendingReply&&!rt.duringMila&&!milaBusy()&&performance.now()-rt.speechAt>=450)replyNow();
+    }
+    else if(e.type==='conversation.item.input_audio_transcription.completed'){
+      var text=(e.transcript||'').trim();
+      if(!rt.pendingReply)return;
+      if(!text){rt.pendingReply=false;return;}
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
+      replyNow();
+    }
+  }
+  function addUsage(u){
+    var ui=u.input_token_details||{},uo=u.output_token_details||{},b=rt.usage;
+    b.input+=Number(u.input_tokens)||0;b.output+=Number(u.output_tokens)||0;b.cached=(b.cached||0)+(Number(ui.cached_tokens)||0);b.in_audio=(b.in_audio||0)+(Number(ui.audio_tokens)||0);b.in_text=(b.in_text||0)+(Number(ui.text_tokens)||0);b.out_audio=(b.out_audio||0)+(Number(uo.audio_tokens)||0);b.out_text=(b.out_text||0)+(Number(uo.text_tokens)||0);
+  }
+  function onRealtimeEvent(message){
+    var e;try{e=JSON.parse(message.data);}catch(x){return;}
+    if(!rt.active)return;
+    onTurnEvent(e);
+    var t=e.type;
+    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(t))rt.last=Date.now();
+    // El saludo se pide cuando la sesión ya trae las instrucciones de MILA (si el evento no las muestra, se espera a session.updated o 1.5 s).
+    if(t==='session.created'||t==='session.updated'){var ins=e.session&&e.session.instructions;if(typeof ins==='string'&&ins.indexOf('MILA')>=0)greetRt();else if(!rt.greeted&&!rt.greetT)rt.greetT=setTimeout(greetRt,1500);}
+    if(t==='input_audio_buffer.speech_started'){rt.heard='';if(!rt.muted)setOrb('listening');}
+    if(t==='input_audio_buffer.speech_stopped'&&!rt.muted)setOrb('thinking');
+    if(t==='output_audio_buffer.started'||t==='response.output_audio.delta'||t==='response.audio.delta')setOrb('mila');
+    if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){if(!rt.muted)setOrb('idle');}
+    if(t==='conversation.item.input_audio_transcription.delta'&&rt.state==='listening'){rt.heard+=(e.delta||'');caption('paciente',rt.heard);}
+    if(t==='response.created'){rt.partial='';if(e.response)rt.curResp=e.response.id||'';}
+    if((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice&&!deadResp(e))rt.voice.push(e.delta||'');
+    if(t==='response.output_audio_transcript.delta'||t==='response.audio_transcript.delta'||((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice)){rt.partial+=(e.delta||'');caption('mila',rt.partial);}
+    if(t==='conversation.item.input_audio_transcription.completed')chat('paciente',(e.transcript||'').trim());
+    if(t==='response.output_audio_transcript.done'||t==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
+    if((t==='response.output_text.done'||t==='response.text.done')&&rt.voice){if(!deadResp(e))rt.voice.flush();chat('mila',String(e.text||e.transcript||rt.partial||'').trim());}
+    if(t==='response.done'&&rt.voice)rt.voice.flush();
+    if(t==='response.done'&&e.response&&e.response.status==='incomplete'&&!rt.resumed){var why=e.response.status_details&&e.response.status_details.reason;if(why==='max_output_tokens'){rt.resumed=true;nudgeRt('Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.');setTimeout(function(){rt.resumed=false;},4000);}}
+    if(t==='response.done'&&e.response&&e.response.usage)addUsage(e.response.usage);
+    if(t==='response.output_item.done'&&e.item&&e.item.type==='function_call')onTool(e.item.name,e.item.arguments,e.item.call_id);
+    if(t==='response.function_call_arguments.done')onTool(e.name,e.arguments,e.call_id);
+  }
+  function onTool(name,argsJson,callId){
+    if(!callId||rt.calls[callId])return;rt.calls[callId]=true;
+    var args={};try{args=typeof argsJson==='string'?JSON.parse(argsJson):(argsJson||{});}catch(x){}
+    var reply=function(output){
+      sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}});
+      if(name==='entrevista_completa'){finishWhenQuiet();return;}
+      sendRt({type:'response.create'});
+    };
+    if(name==='registrar_alerta'){
+      api({action:'realtime_alert',id:st.id,device:st.device,tipo:args.tipo,detalle:args.detalle}).then(function(){reply({ok:true});},function(){reply({ok:false});});
+    }else reply({ok:true});
+  }
+  // Cierra cuando MILA termina de despedirse (con ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
+  function finishWhenQuiet(){var t0=Date.now();(function wait(){if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishVoice();return;}setTimeout(wait,400);})();}
 
   boot();
 })();
