@@ -14,7 +14,6 @@
     body{background:linear-gradient(160deg,#050b29,#080c23 65%,#05091e);min-height:100vh}
     .shell{max-width:560px;margin:auto;padding:16px 16px calc(132px + env(safe-area-inset-bottom))}
     header.top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-    .mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(145deg,var(--teal),var(--blue));display:grid;place-items:center;font-weight:800;color:#050a2c;flex:none}
     .top h1{font-size:17px;margin:0}.top p{font-size:13px;color:var(--muted);margin:2px 0 0}
     .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:12px}
     h2{font-size:20px;margin:0 0 8px}h3{font-size:15px;margin:0 0 8px}
@@ -78,8 +77,7 @@
     .dock.ai .status{display:none}
     .dock.ai .heard{display:none}
     .dock.ai .rec{width:100%;height:60px;border-radius:999px;font-size:17px;display:flex;align-items:center;justify-content:center;gap:12px;background:linear-gradient(120deg,#1b68f7,#55aaf0 55%,#8b7cf6);box-shadow:0 12px 32px rgba(27, 104, 247,.28);color:#03082b}
-    .dock.ai .rec::before{content:'';width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.55) 35%,rgba(255,255,255,0) 70%),conic-gradient(from 0deg,#1b68f7,#8b7cf6,#55aaf0,#1b68f7);animation:orbspin 4s linear infinite}
-    @keyframes orbspin{to{transform:rotate(360deg)}}
+    .dock.ai .rec::before{content:'';border-radius:50%;flex:none}
     .live{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:radial-gradient(120% 70% at 50% 38%,#192a98 0%,#060d2d 55%,#04081b 100%);color:var(--text);overflow:hidden}
     .live::before{content:'';position:absolute;inset:-20%;background:radial-gradient(40% 30% at 30% 30%,rgba(27, 104, 247,.10),transparent 70%),radial-gradient(40% 30% at 70% 60%,rgba(139,124,246,.10),transparent 70%);pointer-events:none}
     .live>*{position:relative}
@@ -108,7 +106,6 @@
     .live-btn:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
     @media (prefers-reduced-motion:reduce){.dock.ai .rec::before{animation:none}.live-caption p{transition:none}}
     /* ---- v2: cabecera, inicio, en vivo y terminado ---- */
-    header.top .mark{width:46px;height:46px;border-radius:15px;font-size:16px;background:linear-gradient(145deg,#54aaeb,#55aaf0)}
     .kick{margin:0;font-size:11.5px;font-weight:800;letter-spacing:.14em;color:var(--teal)}
     header.top h1{font-size:22px;margin:2px 0 0;letter-spacing:-.01em}
     .choices{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid var(--line)}
@@ -120,11 +117,7 @@
     #orb-idle{width:180px;height:180px}
     .hero h2{font-size:25px;margin:6px 0 0;letter-spacing:-.02em}
     .hero p{margin:0;color:var(--muted);font-size:15px}
-    .checks{width:100%;display:grid;gap:10px;margin-top:10px;text-align:left}
-    .chk{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:15px}
-    .chk span{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(27, 104, 247,.14);flex:none}
-    .chk svg,.done-mark svg,.rt-alert svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
-    .chk svg{width:20px;height:20px;stroke:var(--teal);stroke-width:1.8}
+    .rt-alert svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
     #ai-panel{background:transparent;border:0;padding:4px 0}
     .orbwrap{position:relative;flex:none;width:min(78vw,340px,40vh);height:auto;aspect-ratio:1/1;display:grid;place-items:center}
     .orbwrap #orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:1/1}
@@ -148,8 +141,6 @@
     .live-btn.danger{background:transparent;color:#c9d9e6}
     .live-btn.danger .circ{background:linear-gradient(145deg,#ff7a86,#d03f50);border-color:transparent;box-shadow:0 10px 26px rgba(255,107,120,.35)}
     .rt-done{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:6px 0}
-    .done-mark{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.5),transparent 55%),linear-gradient(145deg,#1b68f7,#55aaf0);box-shadow:0 0 60px rgba(27, 104, 247,.4)}
-    .done-mark svg{width:44px;height:44px;stroke:#03082b;stroke-width:3}
     .rt-done h2{font-size:26px;margin:0;letter-spacing:-.02em}
     .rt-done>p{margin:-6px 0 0;color:var(--muted);font-size:15px}
     .rt-alert{width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(255,107,120,.13);border:1px solid rgba(255,107,120,.45);color:#ffd0d4;font-size:14px;font-weight:600;text-align:left}
@@ -157,24 +148,18 @@
     .rt-card{width:100%;text-align:left;padding:14px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
     .rt-card h3{display:flex;justify-content:space-between;margin:0 0 10px;font-size:12.5px;letter-spacing:.08em;color:var(--muted)}
     .rt-card h3 b{color:#87c1ee}
-    .rt-bar{height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:12px}.rt-bar i{display:block;height:100%;background:linear-gradient(90deg,#1b68f7,#55aaf0)}
-    .rt-chips{display:flex;flex-wrap:wrap;gap:6px}
-    .rt-chips span{font-size:12.5px;padding:6px 10px;border-radius:999px;background:rgba(27, 104, 247,.14);color:#87c1ee;font-weight:600}
-    .rt-chips span.no{background:rgba(244,189,91,.14);color:#ffd584}
     .rt-fold{width:100%;text-align:left;border:1px dashed rgba(255,255,255,.14);border-radius:14px;padding:0 14px}
     .rt-fold summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:14px;color:#c9d9e6;list-style:none}
     .rt-fold summary::-webkit-details-marker{display:none}
     .rt-fold summary::after{content:'⌄'}
     .rt-fold[open] summary::after{content:'⌃'}
     .rt-fold .chat{max-height:50vh;padding-bottom:12px}
-    .btn-grad{height:60px;border-radius:999px;border:0;font-size:16.5px;font-weight:800;color:#03082b;background:linear-gradient(120deg,#1b68f7,#55aaf0 55%,#8b7cf6);box-shadow:0 14px 34px rgba(27, 104, 247,.28)}
     .btn-line{height:52px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.16)}
     /* ---- Entrevista previa (el paciente responde solo) ---- */
     .pv-choices{display:grid;gap:12px;margin-top:14px}
     .pv-choice{display:flex;gap:14px;align-items:center;text-align:left;min-height:88px;padding:16px;border-radius:20px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font:inherit;cursor:pointer}
     .pv-choice:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
     .pv-choice .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:none;background:rgba(27, 104, 247,.14)}
-    .pv-choice .ic.orb{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.4) 30%,transparent 60%),conic-gradient(#1b68f7,#a78bfa,#5fb8ff,#1b68f7)}
     .pv-choice svg{width:26px;height:26px;fill:none;stroke:var(--teal);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     .pv-choice strong{display:block;font-size:17px}.pv-choice small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
     .pv-form fieldset{border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 12px;background:rgba(255,255,255,.04)}
@@ -284,11 +269,118 @@
       .live-rail li.done i::after{content:'';width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
       .live-rail li.now{background:rgba(255,255,255,.06);color:var(--text);font-weight:600}.live-rail li.now i{border-color:#f1e6cf;box-shadow:0 0 0 4px rgba(241,230,207,.12)}
     }
+    /* ---- v4 «Perla»: inicio, consentimiento, conversación, terminado y enlace del paciente ---- */
+    body{background:radial-gradient(120% 60% at 50% 0%,#0d1d5a 0%,#060f36 45%,#040a24 100%) no-repeat,#040a24}
+    .perla{position:relative;display:block;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -5px -8px 16px rgba(4,10,36,.55)}
+    .perla::after{content:'';position:absolute;left:27%;right:27%;top:55%;height:12%;border-radius:0 0 50% 50%/0 0 100% 100%;border-bottom:1.5px solid #fff;filter:drop-shadow(0 0 3px rgba(170,215,255,.95))}
+    header.top .perla{width:38px;height:38px}
+    header.top h1{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:21px;letter-spacing:0}
+    .kick{font-size:10.5px;font-weight:600;letter-spacing:.18em;color:#9fb0d0}
+    .tabs{display:flex;gap:22px;padding:0 2px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.09);border-radius:0;margin:4px 0 8px}
+    .tab{min-height:44px;padding:0;border-radius:0;font-size:14px;font-weight:600;color:#9fb0d0;position:relative;background:none!important}
+    .tab[aria-selected="true"]{color:var(--text)}
+    .tab[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#f1e6cf,#55aaf0)}
+    .choices{display:none!important}
+    .who-link{display:block;margin:10px auto 0;min-height:36px;border:0;background:none;color:#9fb0d0;font:inherit;font-size:13.5px;text-decoration:underline;text-decoration-color:rgba(159,176,208,.35);text-underline-offset:4px;cursor:pointer}
+    .dock:not(.ai) #who-me{display:none}
+    #guide-panel .who-link{margin:0 0 10px;padding:0}
+    .hero{gap:0;padding:18px 0 0}
+    .hero-kick{margin:22px 0 6px!important;font-size:12.5px!important;color:#9fb0d0}
+    .quote{font-family:"Fraunces",Georgia,serif;font-size:22px;line-height:1.32;margin:0!important;max-width:320px;color:#fff!important}
+    .quote::before{content:'«';color:#f1e6cf;opacity:.7}.quote::after{content:'»';color:#f1e6cf;opacity:.7}
+    .hero .hero-sub{margin:10px 0 0;font-size:13.5px;max-width:300px}
+    .chips3{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+    .chips3 span{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);font-size:12.5px;color:#cfd9f0}
+    .chips3 svg{width:14px;height:14px;fill:none;stroke:#55aaf0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .dock{background:linear-gradient(to top,#040a24 60%,rgba(4,10,36,0));border-top:0;backdrop-filter:none}
+    .dock.ai .rec,.btn-pearl{color:#0a1540;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650}
+    .dock.ai .rec{height:58px}
+    .dock.ai .rec::before{width:24px;height:24px;animation:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45)}
+    .btn-pearl{height:58px;border-radius:999px;border:0;font-size:16.5px}
+    /* consentimiento */
+    #v-consent{background:none;border:0;padding:12px 2px}
+    #v-consent h2,#v-choose h2{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:28px;letter-spacing:-.01em}
+    #v-consent>p{color:#9fb0d0;font-size:14px;margin:0}
+    #v-consent ul{list-style:none;padding:0!important;margin:20px 0 0;display:flex;flex-direction:column;gap:14px;font-size:14.5px!important;color:#dbe4f7}
+    #v-consent li{display:flex;gap:12px;align-items:flex-start;line-height:1.45}
+    #v-consent li>span{width:34px;height:34px;border-radius:12px;background:rgba(85,170,240,.1);display:grid;place-items:center;flex:none}
+    #v-consent li svg{width:18px;height:18px;fill:none;stroke:#55aaf0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    #v-consent li b{display:block;color:#fff;font-weight:600}
+    #v-consent li.dot>span::after{content:'';width:7px;height:7px;border-radius:50%;background:#f1e6cf}
+    #v-consent .consent{margin:20px 0 18px;padding:14px 16px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);align-items:center;cursor:pointer}
+    #v-consent .consent:has(input:checked){border-color:rgba(127,216,176,.45);background:rgba(127,216,176,.07)}
+    #v-consent .consent input{accent-color:#7fd8b0;margin:0}
+    /* conversación en vivo: guion por temas */
+    .chat{gap:12px;align-content:start}
+    .chat p{box-shadow:none}
+    .chat .mila::before,.chat .patient::before{content:none}
+    .chat .mila{background:none!important;border:0!important;padding:0 0 0 32px;max-width:100%;position:relative;font-family:"Fraunces",Georgia,serif;font-size:16.5px;line-height:1.38;color:#fff}
+    .chat .mila::after{content:'';position:absolute;left:0;top:2px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45)}
+    .chat .patient{max-width:82%;padding:10px 14px;border-radius:18px 18px 4px 18px;background:rgba(85,170,240,.13)!important;border:1px solid rgba(85,170,240,.2)!important;font-size:15px}
+    .chat .sec{display:flex;align-items:center;gap:10px;margin:4px 0 -2px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#9fb0d0;font-weight:600}
+    .chat .sec::before,.chat .sec::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.09)}
+    .chat .sec.ok span::after{content:' ✓';color:#7fd8b0}
+    .chat .flag-line{justify-self:end;margin:-6px 0 0;padding:0;background:none!important;border:0!important;font-size:12px;color:#f4bd5b;max-width:100%}
+    .live-sheet{top:calc(64px + env(safe-area-inset-top));bottom:calc(96px + env(safe-area-inset-bottom));max-height:none;display:flex;flex-direction:column;padding:0;background:rgba(5,12,40,.97);border-color:rgba(255,255,255,.08)}
+    .live-sheet[hidden]{display:none}
+    .sheet-head{padding:14px 16px 10px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .sheet-head p{margin:0;font-size:12.5px;color:#9fb0d0}.sheet-head b{color:var(--text);font-weight:600}
+    .sheet-head .live-segs{margin-top:8px}.sheet-head .live-segs span{flex:1;width:auto}
+    .live-sheet .chat{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+    .sheet-now{display:flex;align-items:center;gap:12px;margin:0 12px 12px;padding:10px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-family:"Fraunces",Georgia,serif;font-size:15px}
+    .sheet-now .perla{width:34px;height:34px}
+    .sheet-now[data-state="listening"] .perla{box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),0 0 0 5px rgba(85,170,240,.15)}
+    @media (orientation:landscape) and (max-height:520px){.live-sheet{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom))}}
+    @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){.live .live-sheet{padding:0;top:auto;bottom:auto}.sheet-head .live-segs{display:none}}
+    /* terminado */
+    .seal{position:relative;width:96px;height:96px;margin:6px auto 0}
+    .seal .perla{width:96px;height:96px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -10px -14px 26px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.35)}
+    .seal .perla::after{border-bottom-width:2.5px}
+    .seal .tick{position:absolute;right:-4px;bottom:2px;width:30px;height:30px;border-radius:50%;background:#f1e6cf;display:grid;place-items:center;box-shadow:0 0 0 4px #040a24}
+    .seal .tick svg{width:16px;height:16px;fill:none;stroke:#0a1540;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .rt-done h2,#v-thanks h2{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:27px}
+    .rt-done>p{font-size:13.5px}
+    .rt-alert{align-items:flex-start;border-radius:20px;padding:14px 16px;background:rgba(244,189,91,.07);border-color:rgba(244,189,91,.35);color:#fff}
+    .rt-alert svg{stroke:#f4bd5b;margin-top:1px}
+    .rt-alert b{display:block;font-size:14px}.rt-alert small{display:block;color:#e9d4ad;font-size:12.5px;font-weight:500;margin-top:2px}
+    .rt-card{border-radius:20px;padding:14px 16px;background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09)}
+    .rt-card h3{font-size:10.5px;letter-spacing:.16em;font-weight:600;color:#9fb0d0;align-items:baseline}
+    .rt-card h3 b{color:var(--text);font-size:13px;letter-spacing:0}
+    .rt-topics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 14px}
+    .rt-topics span{display:flex;align-items:center;gap:8px;font-size:13.5px}
+    .rt-topics i{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(127,216,176,.16)}
+    .rt-topics i::after{content:'';width:7px;height:3.5px;border:2px solid #7fd8b0;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+    .rt-topics .no{color:#9fb0d0}.rt-topics .no i{background:none;border:1.5px dashed rgba(244,189,91,.6)}.rt-topics .no i::after{content:none}
+    .rt-peek .chat{max-height:none;overflow:visible}
+    .rt-peek .chat .mila{font-size:14.5px}.rt-peek .chat .patient{font-size:13.5px;padding:8px 12px}
+    .rt-fold{border:0;padding:0;margin-top:6px}
+    .rt-fold summary{justify-content:center;min-height:40px;color:#55aaf0;font-size:13px}
+    .rt-fold summary::after,.rt-fold[open] summary::after{content:none}
+    .rt-fold .chat{margin-top:8px}
+    .rt-peek .rt-fold .chat{max-height:50vh;overflow:auto}
+    /* enlace del paciente */
+    body:has(#v-choose:not([hidden])) header.top{display:none}
+    #v-choose{background:none;border:0;padding:8px 2px;text-align:center}
+    #v-choose .kick{text-align:center;margin-bottom:22px}
+    #v-choose .perla.big{width:86px;height:86px;margin:0 auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
+    #v-choose .perla.big::after{border-bottom-width:2.5px}
+    #v-choose #choose-sub{font-size:14px;max-width:310px;margin:0 auto;line-height:1.5}
+    .win{display:flex;align-items:flex-start;gap:9px;max-width:340px;margin:16px auto 0;text-align:left;line-height:1.45;padding:10px 14px;border-radius:16px;background:rgba(241,230,207,.08);border:1px solid rgba(241,230,207,.22);font-size:12.5px;color:#f1e6cf}
+    .win svg{width:16px;height:16px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+    .pv-choices{margin-top:22px;text-align:left}
+    .pv-choice{border-radius:22px;background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09)}
+    #pv-voice{border-color:rgba(241,230,207,.35);background:linear-gradient(135deg,rgba(241,230,207,.08),rgba(27,104,247,.08))}
+    .pv-choice .ic.perla{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%)}
+    .pv-choice .ic{background:rgba(85,170,240,.1)}
+    .pv-choice svg{stroke:#55aaf0}
+    .pv-choice .chev{width:18px;height:18px;margin-left:auto;stroke:#9fb0d0;flex:none}
+    .priv{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:26px 4px 0;color:#9fb0d0;font-size:12.5px;line-height:1.5}
+    .priv svg{flex:none;width:16px;height:16px;fill:none;stroke:#f1e6cf;stroke-width:1.8;margin-top:1px}
   </style>
 </head>
 <body>
 <div class="shell">
-  <header class="top"><div class="mark" id="avatar" aria-hidden="true">M</div><div><p class="kick">ENTREVISTA CLÍNICA · MILA</p><h1 id="patient">Conectando…</h1></div></header>
+  <header class="top"><span class="perla" id="avatar" aria-hidden="true"></span><div><p class="kick">ENTREVISTA CLÍNICA · MILA</p><h1 id="patient">Conectando…</h1></div></header>
 
   <section class="card" id="v-loading" aria-live="polite"><p>Vinculando este celular…</p></section>
 
@@ -303,20 +395,20 @@
 
   <section class="card" id="v-consent" hidden>
     <h2>Consentimiento del paciente</h2>
-    <p>Antes de grabar, explica al paciente:</p>
-    <ul class="muted" style="font-size:14px;padding-left:18px">
-      <li>MILA escuchará (y puede hacerle las preguntas) para llenar el borrador de su historia clínica.</li>
-      <li>El audio <strong>no se guarda</strong>; el doctor revisa y confirma todo.</li>
-      <li>Puede pedir que se detenga en cualquier momento.</li>
+    <p>Antes de grabar, léele esto al paciente o deja que lo lea en pantalla.</p>
+    <ul>
+      <li><span><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3z"/><path d="M6 11a6 6 0 0012 0M12 17v4"/></svg></span><div><b>MILA escucha y puede hacerle las preguntas</b>Para llenar el borrador de su historia clínica.</div></li>
+      <li><span><svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 9v3a3 3 0 005 2.2M15 10V6a3 3 0 00-5.7-1.3"/></svg></span><div><b>El audio no se guarda</b>El doctor revisa y confirma todo.</div></li>
+      <li><span><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></span><div><b>Puede pedir que se detenga</b>En cualquier momento.</div></li>
     </ul>
     <label class="consent"><input type="checkbox" id="consent-check"> El paciente aceptó que se grabe la entrevista con este propósito.</label>
-    <button class="btn btn-primary" id="consent-btn" disabled>Continuar</button>
+    <button class="btn btn-pearl" id="consent-btn" disabled>Continuar</button>
   </section>
 
   <div id="v-main" hidden>
     <section class="alerts" id="alerts" hidden role="alert"><h3>⚠ Alerta para la atención</h3><ul id="alerts-list"></ul></section>
     <div class="tabs" role="tablist" aria-label="Modo de MILA">
-      <button class="tab" role="tab" id="tab-history" aria-selected="true" aria-controls="p-history">Entrevista</button>
+      <button class="tab" role="tab" id="tab-history" aria-selected="true" aria-controls="p-history">Historia</button>
       <button class="tab" role="tab" id="tab-exam" aria-selected="false" aria-controls="p-exam">Exploración</button>
     </div>
     <section id="p-history" role="tabpanel" aria-labelledby="tab-history">
@@ -327,26 +419,30 @@
       <section class="card" id="ai-panel">
         <div class="hero" id="ai-hero">
           <canvas id="orb-idle" aria-hidden="true"></canvas>
-          <h2>MILA hará las preguntas</h2>
-          <p>Conversa con el paciente por voz y llena el borrador de su historia clínica.</p>
-          <div class="checks">
-            <div class="chk"><span><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg></span>Volumen alto</div>
-            <div class="chk"><span><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Celular sobre la mesa, cerca del paciente</div>
-            <div class="chk"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>Dura unos 5 minutos</div>
+          <h2 class="sr">MILA hará las preguntas</h2>
+          <p class="hero-kick">MILA empieza más o menos así:</p>
+          <p class="quote" id="hero-quote">Hola. Soy MILA; te haré unas preguntas cortas para tu expediente.</p>
+          <p class="hero-sub">MILA pregunta por voz y llena el borrador; tú lo revisas en la computadora.</p>
+          <div class="chips3">
+            <span><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 010 6"/></svg>Volumen alto</span>
+            <span><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/></svg>Cerca del paciente</span>
+            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Unos 5 min</span>
           </div>
         </div>
         <div class="rt-done" id="rt-done" hidden>
-          <div class="done-mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-          <h2>Entrevista terminada</h2>
+          <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+          <h2>Entrevista lista</h2>
           <p id="rt-done-meta"></p>
-          <div class="rt-alert" id="rt-done-alert" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.4"/></svg><span></span></div>
+          <div class="rt-alert" id="rt-done-alert" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.4"/></svg><span><b></b><small></small></span></div>
           <div class="rt-card" id="rt-done-card"></div>
-          <details class="rt-fold"><summary id="rt-done-fold">Ver conversación</summary><div class="chat" id="chat" aria-live="polite"></div></details>
-          <button class="btn btn-grad" id="rt-send">Enviar a la computadora</button>
-          <button class="btn btn-line" id="rt-continue">Continuar la entrevista</button>
+          <div class="rt-card rt-peek" id="rt-peek"><h3><span>ÚLTIMO EN LA CONVERSACIÓN</span><b id="rt-peek-n"></b></h3><div class="chat" id="rt-peek-chat"></div>
+          <details class="rt-fold"><summary id="rt-done-fold">Ver conversación completa</summary><div class="chat" id="chat" aria-live="polite"></div></details></div>
+          <button class="btn btn-pearl" id="rt-send">Enviar a la computadora</button>
+          <button class="btn btn-line" id="rt-continue">Preguntar lo que falta</button>
         </div>
       </section>
       <section class="card" id="guide-panel" hidden>
+        <button class="who-link" id="who-ai" type="button">Que MILA haga las preguntas</button>
         <h3>Guía de preguntas</h3>
         <p class="muted">Graba la conversación. MILA marca lo cubierto; la sección resaltada es la siguiente por preguntar.</p>
         <ol class="guide" id="guide"></ol>
@@ -378,12 +474,16 @@
   </section>
 
   <section class="card" id="v-choose" hidden>
-    <h2>¿Cómo prefieres responder?</h2>
+    <p class="kick" id="choose-kick">ANTES DE TU CITA</p>
+    <span class="perla big" aria-hidden="true"></span>
+    <h2 id="choose-title">¿Cómo prefieres responder?</h2>
     <p class="muted" id="choose-sub">Son unas preguntas de salud para tu expediente. Toma unos 5 minutos.</p>
+    <span class="win" id="choose-win" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span></span></span>
     <div class="pv-choices">
-      <button class="pv-choice" id="pv-voice"><span class="ic orb" aria-hidden="true"></span><span><strong>Platicar con MILA</strong><small>Te hace las preguntas por voz. Ten a la mano tus recetas.</small></span></button>
-      <button class="pv-choice" id="pv-form"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span><span><strong>Llenar formulario</strong><small>Respondes escribiendo, a tu ritmo.</small></span></button>
+      <button class="pv-choice" id="pv-voice"><span class="ic perla" aria-hidden="true"></span><span><strong>Platicar con MILA</strong><small>Te hace las preguntas por voz. Ten a la mano tus recetas.</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="pv-choice" id="pv-form"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span><span><strong>Llenar formulario</strong><small>Respondes escribiendo, a tu ritmo.</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
+    <p class="priv"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>Tus respuestas van solo a tu clínica. Si platicas con MILA, el audio no se guarda.</span></p>
   </section>
 
   <section id="v-form" hidden>
@@ -434,13 +534,13 @@
       </fieldset>
       <fieldset><legend>¿Algo más que quieras contarnos?</legend><textarea name="notes" maxlength="800"></textarea></fieldset>
       <p class="error" id="form-error" hidden></p>
-      <button class="btn btn-grad" type="submit" id="form-send">Enviar mis respuestas</button>
+      <button class="btn btn-pearl" type="submit" id="form-send">Enviar mis respuestas</button>
       <p class="pv-help" style="text-align:center;margin:10px 0 20px">Tu dentista revisará tus respuestas en tu cita.</p>
     </form>
   </section>
 
   <section class="card" id="v-thanks" hidden>
-    <div class="rt-done"><div class="done-mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="rt-done"><div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
     <h2 id="thanks-title">¡Gracias!</h2><p id="thanks-sub">Tus respuestas se enviaron a tu clínica. Tu dentista las revisará en tu cita.</p>
     <p class="pv-help">Si antes de tu cita tienes dolor muy fuerte, hinchazón de cara o fiebre, llama a tu clínica. En una emergencia, marca al 911.</p></div>
   </section>
@@ -455,6 +555,7 @@
 <div class="dock" id="dock" hidden>
   <div class="dock-inner">
     <button class="rec" id="rec" data-on="false" aria-pressed="false">Iniciar</button>
+    <button class="who-link" id="who-me" type="button">Prefiero hacer yo las preguntas</button>
     <div><div class="status" id="status" aria-live="polite"><strong>Listo</strong>Pulsa el botón para empezar.</div><div class="heard" id="heard"></div></div>
   </div>
 </div>
@@ -464,9 +565,9 @@
   <aside class="live-rail" aria-label="Temas de la entrevista"><h4>Temas de la entrevista</h4><ol id="live-rail"></ol></aside>
   <div class="live-stage"><div class="orbwrap"><canvas id="orb" aria-hidden="true"></canvas></div><div class="live-topic"><span id="live-topic"></span><span class="live-segs" id="live-segs" aria-hidden="true"></span></div><p class="live-state" id="live-state" aria-live="polite">Conectando…</p></div>
   <div class="live-caption" aria-live="polite"><p class="live-ctx" id="live-ctx" hidden></p><span id="live-who" class="sr"></span><p id="live-text"></p></div>
-  <div class="live-sheet" id="live-sheet" hidden><h4>Conversación</h4><div class="chat" id="live-chat"></div></div>
+  <div class="live-sheet" id="live-sheet" hidden><div class="sheet-head"><p id="sheet-topic">Conversación</p><span class="live-segs" id="sheet-segs" aria-hidden="true"></span></div><div class="chat" id="live-chat"></div><div class="sheet-now" id="sheet-now"><span class="perla" aria-hidden="true"></span><span id="sheet-state"></span></div></div>
   <footer class="live-controls">
-    <button class="live-btn" id="live-log" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Conversación</button>
+    <button class="live-btn" id="live-log" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span class="lbl">Conversación</span></button>
     <button class="live-btn" id="live-pause" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg></span><span class="lbl">Pausar</span></button>
     <button class="live-btn danger" id="live-end"><span class="circ"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></span>Terminar</button>
   </footer>
@@ -510,7 +611,7 @@
         var state=await call('state');applyState(state);
         if(st.pv&&state.submitted){showThanks();return;}
         // Si la página se recargó a mitad de una entrevista por voz: en consultorio se cierra y se cobra lo usado; la entrevista previa se SUSPENDE (no se envía) y se puede retomar.
-        if(state.realtime_active&&!st.pv){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){}}
+        if(state.realtime_active&&!st.pv){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){st.rtFinishFailed=true;}}
         if(st.pv){if(state.expires_at)st.pv.expires=state.expires_at;if(!state.verified)return show('v-dob');return afterVerify();}
         if(state.consent)enterMain();else show('v-consent');
         return;
@@ -523,7 +624,8 @@
       store();$('confirm-name').textContent=st.patient;show('v-confirm');
     }catch(e){fail(e.message);}
   }
-  function setPatient(name){st.patient=name;$('patient').textContent=name||'Paciente';$('avatar').textContent=String(name||'P').trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0);}).join('').toUpperCase()||'P';}
+  function setPatient(name){st.patient=name;$('patient').textContent=name||'Paciente';var first=firstName(name);$('hero-quote').textContent=(first?'Hola, '+first+'. ':'Hola. ')+'Soy MILA; te haré unas preguntas cortas para tu expediente.';}
+  function firstName(name){return String(name||'').trim().split(/\s+/)[0]||'';}
   $('confirm-yes').onclick=function(){show('v-consent');};
   $('confirm-no').onclick=function(){clearSaved();fail('El código no corresponde a este paciente. En la computadora abre la ficha correcta y pulsa «Nuevo código».');};
   $('consent-check').onchange=function(){$('consent-btn').disabled=!this.checked;};
@@ -550,13 +652,16 @@
     var rec=$('rec');
     $('dock').classList.toggle('ai',st.mode==='history'&&st.who==='ai'&&!st.rt.active);
     $('dock').hidden=$('v-main').hidden||(st.mode==='history'&&st.who==='ai'&&!!st.rtDone);
-    $('finish-btn').closest('.card').hidden=st.mode==='history'&&st.who==='ai'&&!!st.rtDone;
+    var cov=(st.history&&st.history.coverage)||{},doc=(st.history&&st.history.document)||{},hasData=st.rtFinishFailed||Object.keys(cov).some(function(k){return cov[k]&&cov[k]!=='not_asked';})||!!$('chat').querySelector('p.mila,p.patient')||!!(st.alerts&&st.alerts.length)||!!doc.emergency_contact;
+    // con MILA se envía desde la pantalla de terminado; antes de empezar no hay nada que enviar (si se recargó con datos, sí se muestra)
+    $('finish-btn').closest('.card').hidden=st.mode==='history'&&st.who==='ai'&&(!!st.rtDone||!hasData);
     setTimeout(startIdleOrb,0);
-    if(st.mode==='history'&&st.who==='ai'){rec.textContent=st.rt.active?'Terminar':'Iniciar entrevista con MILA';if(!st.rt.active)status('Listo','MILA saludará al paciente y empezará a preguntar.');}
+    if(st.mode==='history'&&st.who==='ai'){rec.textContent=st.rt.active?'Terminar':'Empezar con MILA';if(!st.rt.active)status('Listo','MILA saludará al paciente y empezará a preguntar.');}
     else{rec.textContent=st.recording?'Detener':'Grabar';if(!st.recording)status('Listo para grabar',st.mode==='history'?'Graba la conversación con el paciente.':'Dicta cada hallazgo en voz alta.');}
   }
   $('tab-history').onclick=function(){setMode('history');};$('tab-exam').onclick=function(){setMode('exam');};
   $('choice-ai').onclick=function(){setWho('ai');};$('choice-me').onclick=function(){setWho('me');};
+  $('who-ai').onclick=function(){setWho('ai');};$('who-me').onclick=function(){setWho('me');};
 
   function renderAll(){renderAlerts();renderGuide('guide',true);renderGuide('coverage',false);renderExam();renderUsage();}
   function alertItems(){
@@ -588,7 +693,10 @@
   function renderUsage(){var total=(st.tokens.input||0)+(st.tokens.output||0);$('usage').textContent=st.seconds||total?'Consumo: '+Math.ceil((st.seconds||0)/60)+' min de MILA · '+total.toLocaleString('es-MX')+' tokens':'';}
 
   // ------------------------------------------------------------ MILA entrevista (voz en tiempo real)
-  function chat(role,text){if(!text)return;[ $('chat'),$('live-chat') ].forEach(function(box){var p=document.createElement('p');p.className=role==='mila'?'mila':'patient';p.textContent=text;box.appendChild(p);box.scrollTop=box.scrollHeight;});caption(role,text);
+  function chat(role,text){if(!text)return;
+    // la conversación se agrupa por tema: un separador cuando MILA pasa a un tema nuevo
+    var sec=-1;if(role==='mila'){detectTopic(text);if(st.rt.topic>=0&&st.rt.topic!==st.rt.secTopic){sec=st.rt.secTopic=st.rt.topic;}}
+    [ $('chat'),$('live-chat') ].forEach(function(box){if(sec>=0){var d=document.createElement('div');d.className='sec';d.dataset.i=String(sec);var t=document.createElement('span');t.textContent=TOPICS[sec][1];d.appendChild(t);box.appendChild(d);}var p=document.createElement('p');p.className=role==='mila'?'mila':'patient';p.textContent=text;box.appendChild(p);box.scrollTop=box.scrollHeight;});caption(role,text);
     st.rt.turnQueue=st.rt.turnQueue.then(function(){return call('realtime_turn',{role:role,text:text}).catch(function(){});});}
   function sendRt(ev){var c=st.rt.channel;if(c&&c.readyState==='open')c.send(JSON.stringify(ev));}
   // Una indicación puntual se agrega como mensaje de sistema y luego se pide la respuesta. NO se usa response.instructions:
@@ -599,7 +707,7 @@
   var ORB={ctx:null,ac:null,inA:null,outA:null,buf:null,raf:0,state:'connecting',lvl:0,lvlIn:0,lvlOut:0,t0:0,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
   var PALETTE={connecting:['#1b68f7','#55aaf0','#8b7cf6'],mila:['#1b68f7','#55aaf0','#8b7cf6'],listening:['#55aaf0','#9fd5ff','#f1e6cf'],thinking:['#8b7cf6','#55aaf0','#1b68f7'],paused:['#4f5f86','#6c7aa0','#8592b3'],idle:['#1b68f7','#55aaf0','#8b7cf6']};
   var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando',listening:'Escuchando al paciente…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'MILA te escucha'};
-  function setOrb(state){if(ORB.state===state)return;ORB.state=state;$('live-state').textContent=STATE_TEXT[state]||'';$('live-state').dataset.state=state;}
+  function setOrb(state){if(ORB.state===state)return;ORB.state=state;$('live-state').textContent=STATE_TEXT[state]||'';$('live-state').dataset.state=state;$('sheet-state').textContent=STATE_TEXT[state]||'';$('sheet-now').dataset.state=state;}
   function analyser(stream){try{var src=ORB.ac.createMediaStreamSource(stream),a=ORB.ac.createAnalyser();a.fftSize=512;a.smoothingTimeConstant=.7;src.connect(a);return a;}catch(_){return null;}}
   function level(a){if(!a)return 0;if(!ORB.buf||ORB.buf.length!==a.fftSize)ORB.buf=new Uint8Array(a.fftSize);a.getByteTimeDomainData(ORB.buf);var sum=0;for(var i=0;i<ORB.buf.length;i++){var v=(ORB.buf[i]-128)/128;sum+=v*v;}return Math.min(1,Math.sqrt(sum/ORB.buf.length)*4.2);}
   function sizeCanvas(c){var dpr=Math.min(window.devicePixelRatio||1,2),size=c.getBoundingClientRect().width||300;c.width=size*dpr;c.height=size*dpr;var g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return {g:g,size:size};}
@@ -659,16 +767,18 @@
     (function loop(now){if($('ai-hero').hidden||$('ai-panel').hidden||$('v-main').hidden||!$('live').hidden){IDLE.raf=0;return;}paintOrb(o.g,o.size,(now-t0)/1000,'idle',.1+.06*Math.sin((now-t0)/900),ORB.reduced);IDLE.raf=requestAnimationFrame(loop);})(t0);
   }
   // Temas de la entrevista (anillo): se detectan por lo que pregunta MILA, sin costo extra.
-  var TOPICS=[['dental','Motivo y dental',/le trae|motivo|dolor|duele|dentista|anestesia|sangr|sensibil/],['allergies','Alergias',/alerg/],['alerts','Alertas médicas',/anticoagul|aspirina|marcapasos|coraz[oó]n|coagula|embaraz|lactan/],['conditions','Condiciones',/diabet|presi[oó]n|asma|tiroid|enfermedad|padecimiento/],['medications','Medicamentos',/medicament|pastilla|tratamiento m[eé]dico|toma algo|dosis/],['surgeries','Cirugías',/oper|cirug|hospital/],['habits','Hábitos',/fuma|alcohol|cepill|hilo dental|aprieta|rechin/],['emergency_contact','Contacto',/emergencia/]];
+  var TOPICS=[['dental','Motivo y dental',/[lt]e trae|motivo|dolor|duele|dentista|anestesia|sangr|sensibil/],['allergies','Alergias',/al[eé]rg/],['alerts','Alertas médicas',/anticoagul|aspirina|marcapasos|coraz[oó]n|coagula|embaraz|lactan/],['conditions','Condiciones',/diabet|presi[oó]n|asma|tiroid|enfermedad|padecimiento/],['medications','Medicamentos',/medicament|pastilla|tratamiento m[eé]dico|toma algo|dosis/],['surgeries','Cirugías',/oper|cirug|hospital/],['habits','Hábitos',/fuma|alcohol|cepill|hilo dental|aprieta|rechin/],['emergency_contact','Contacto',/emergencia/]];
   function detectTopic(text){
     var low=String(text||'').toLowerCase();if(!/\?/.test(low))return;
-    for(var i=0;i<TOPICS.length;i++)if(TOPICS[i][2].test(low)){if(st.rt.topic!==i){st.rt.topic=i;st.rt.visited[i]=true;renderRing();}return;}
+    // Alergias se revisa antes que «Motivo y dental» («¿alergia a la anestesia?» es Alergias); los demás, en su orden
+    for(var j=0;j<TOPICS.length;j++){var i=j<2?1-j:j;if(TOPICS[i][2].test(low)){if(st.rt.topic!==i){st.rt.topic=i;st.rt.visited[i]=true;renderRing();}return;}}
   }
   function renderRing(){
     var n=TOPICS.length,cur=st.rt.topic,seg='',rail='';
     for(var i=0;i<n;i++){var cls=i===cur?'now':st.rt.visited[i]?'done':'';seg+='<span class="'+cls+'"></span>';rail+='<li class="'+cls+'"><i aria-hidden="true"></i>'+esc(TOPICS[i][1])+'</li>';}
-    $('live-segs').innerHTML=seg;$('live-rail').innerHTML=rail;
-    var done=Object.keys(st.rt.visited).length;$('live-topic').innerHTML=cur>=0?'<b>'+esc(TOPICS[cur][1])+'</b> · '+done+' de '+n+' temas':'';
+    $('live-segs').innerHTML=seg;$('sheet-segs').innerHTML=seg;$('live-rail').innerHTML=rail;
+    var done=Object.keys(st.rt.visited).length,lbl=cur>=0?'<b>'+esc(TOPICS[cur][1])+'</b> · '+done+' de '+n+' temas':'';$('live-topic').innerHTML=lbl;$('sheet-topic').innerHTML=lbl||'Conversación';
+    Array.prototype.forEach.call(document.querySelectorAll('.chat .sec'),function(d){var i=+d.dataset.i;d.classList.toggle('ok',i!==cur&&!!st.rt.visited[i]);});
   }
   // Subtítulo tipo karaoke: se iluminan las palabras al ritmo aproximado de la voz de MILA.
   function karaoke(now){
@@ -692,13 +802,15 @@
   }
   function openLive(){
     $('live-patient').textContent=st.patient||'';$('live-kind').textContent=st.pv?'ENTREVISTA PREVIA · MILA':'ENTREVISTA · MILA';$('live-text').textContent='';$('live-who').textContent='';$('live-ctx').hidden=true;st.rt.lastQ='';$('live-chat').innerHTML='';
-    $('live-sheet').hidden=true;$('live-log').setAttribute('aria-pressed','false');$('live-pause').setAttribute('aria-pressed','false');$('live-pause').querySelector('.lbl').textContent='Pausar';
+    $('live-sheet').hidden=true;$('live-log').setAttribute('aria-pressed','false');$('live-log').querySelector('.lbl').textContent='Conversación';st.rt.secTopic=-1;st.rt.flagged={};(st.pv?[]:alertItems()).forEach(function(t){st.rt.flagged[t]=true;});$('live-pause').setAttribute('aria-pressed','false');$('live-pause').querySelector('.lbl').textContent='Pausar';
     st.rt.topic=-1;st.rt.visited={};st.rt.partial='';st.rt.speakingAt=0;renderRing();
     $('live').hidden=false;ORB.state='';setOrb('connecting');startOrb();renderLiveAlert();
   }
   function closeLive(){$('live').hidden=true;stopOrb();setTimeout(startIdleOrb,0);}
-  function renderLiveAlert(){var items=st.pv?[]:alertItems(),b=$('live-alert');b.hidden=!items.length;b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
-  $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));if(open)$('live-sheet').scrollTop=$('live-sheet').scrollHeight;};
+  function renderLiveAlert(){var items=st.pv?[]:alertItems(),b=$('live-alert');b.hidden=!items.length;
+    // cada alerta nueva queda marcada en la conversación, junto a la respuesta que la originó
+    if(!$('live').hidden){var fl=st.rt.flagged||(st.rt.flagged={});items.forEach(function(t){if(fl[t])return;fl[t]=true;[ $('chat'),$('live-chat') ].forEach(function(box){var q=document.createElement('p');q.className='flag-line';q.textContent='⚠ Alerta: '+t;box.appendChild(q);box.scrollTop=box.scrollHeight;});});}b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
+  $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));this.querySelector('.lbl').textContent=open?'Orbe':'Conversación';if(open){var lc=$('live-chat');lc.scrollTop=lc.scrollHeight;}};
   $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();
     if(rt.muted){cutVoice(rt);if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
     else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
@@ -853,7 +965,7 @@
       if(out.history)st.history=out.history;if(out.alerts)st.alerts=out.alerts;if(out.tokens)st.tokens=out.tokens;st.seconds+=out.seconds||0;
       if(st.pv){showThanks();return;}
       st.rtDone={seconds:out.seconds||0,messages:$('chat').children.length};renderAll();showDone();
-    }catch(e){if(st.pv){fail('No se pudieron enviar tus respuestas. Abre de nuevo el enlace o avisa a tu clínica.');return;}status('No se pudo cerrar la entrevista',e.message,true);}
+    }catch(e){if(st.pv){fail('No se pudieron enviar tus respuestas. Abre de nuevo el enlace o avisa a tu clínica.');return;}st.rtFinishFailed=true;updateDock();status('No se pudo cerrar la entrevista',e.message,true);}
     finally{$('rec').disabled=false;}
   }
 
@@ -862,11 +974,16 @@
     $('ai-hero').hidden=true;$('rt-done').hidden=false;
     var m=Math.floor(d.seconds/60),sg=d.seconds%60;
     $('rt-done-meta').textContent=(m?m+' min ':'')+sg+' s · el borrador está listo para revisar';
-    var al=alertItems();$('rt-done-alert').hidden=!al.length;$('rt-done-alert').querySelector('span').textContent=al.length===1?al[0]:al.length+' alertas: '+al.map(function(a){return a.split(':')[0].toLowerCase();}).join(' · ');
+    var al=alertItems();$('rt-done-alert').hidden=!al.length;var a0=al.length===1?String(al[0]):'',cut=a0.indexOf(': ');$('rt-done-alert').querySelector('b').textContent=al.length===1?(cut>0?a0.slice(0,cut):a0):al.length+' alertas';$('rt-done-alert').querySelector('small').textContent=al.length===1?(cut>0?a0.slice(cut+2):''):al.map(function(a){return a.split(':')[0];}).join(' · ');
     var cov=(st.history&&st.history.coverage)||{},doc=(st.history&&st.history.document)||{},items=TOPICS.map(function(tp){var ok=tp[0]==='emergency_contact'?!!doc.emergency_contact:(cov[tp[0]]||'not_asked')!=='not_asked';return {t:tp[1],ok:ok};}),ok=items.filter(function(i){return i.ok;}).length;
-    $('rt-done-card').innerHTML='<h3><span>LO QUE MILA OBTUVO</span><b>'+ok+' de '+items.length+' temas</b></h3><div class="rt-bar"><i style="width:'+Math.round(ok/Math.max(1,items.length)*100)+'%"></i></div><div class="rt-chips">'+items.map(function(i){return '<span'+(i.ok?'':' class="no"')+'>'+esc(i.t)+(i.ok?'':' · falta')+'</span>';}).join('')+'</div>';
-    $('rt-done-fold').textContent='Ver conversación · '+$('chat').children.length+' mensajes';
-    $('rt-continue').hidden=ok>=items.length;$('alerts').hidden=true;$('choice-ai').parentNode.hidden=true;updateDock();
+    $('rt-done-card').innerHTML='<h3><span>LO QUE MILA OBTUVO</span><b>'+ok+' de '+items.length+'</b></h3><div class="rt-topics">'+items.map(function(i){return '<span'+(i.ok?'':' class="no"')+'><i aria-hidden="true"></i>'+esc(i.t)+(i.ok?'':'<span class="sr"> (falta)</span>')+'</span>';}).join('')+'</div>';
+    // el último intercambio a la vista; la conversación completa, al abrir
+    var msgs=Array.prototype.filter.call($('chat').children,function(x){return x.tagName==='P'&&(x.className==='mila'||x.className==='patient');}),lastM=-1;
+    for(var k=msgs.length-1;k>=0;k--)if(msgs[k].className==='mila'){lastM=k;break;}
+    var peek=$('rt-peek-chat');peek.innerHTML='';if(lastM>=0)msgs.slice(lastM,lastM+2).forEach(function(x){peek.appendChild(x.cloneNode(true));});
+    $('rt-peek').hidden=!msgs.length;$('rt-peek-n').textContent=msgs.length+(msgs.length===1?' mensaje':' mensajes');
+    $('rt-done-fold').textContent='Ver conversación completa';
+    var miss=items.length-ok;$('rt-continue').hidden=miss<=0;$('rt-continue').textContent='Preguntar lo que falta ('+miss+(miss===1?' tema)':' temas)');$('alerts').hidden=true;$('choice-ai').parentNode.hidden=true;updateDock();
   }
   $('rt-send').onclick=function(){$('finish-btn').click();};
   $('rt-continue').onclick=function(){$('rt-done').hidden=true;$('ai-hero').hidden=false;$('choice-ai').parentNode.hidden=false;st.rtDone=null;renderAlerts();updateDock();startRealtime(true);};
@@ -879,7 +996,7 @@
   function pvConsent(){
     $('v-consent').querySelector('h2').textContent='Antes de empezar';
     $('v-consent').querySelector('p').textContent='Tu clínica te pide responder unas preguntas de salud para preparar tu cita'+(st.pv.appointment?' del '+st.pv.appointment:'')+'.';
-    $('v-consent').querySelector('ul').innerHTML=(windowText()?'<li>'+esc(windowText())+'</li>':'')+'<li>Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.</li><li>Si platicas con MILA, el audio <strong>no se guarda</strong>; solo el texto de tus respuestas.</li><li>MILA es una asistente: no da diagnósticos ni consejos médicos.</li>';
+    $('v-consent').querySelector('ul').innerHTML=[windowText()].concat(['Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.','Si platicas con MILA, el audio no se guarda; solo el texto de tus respuestas.','MILA es una asistente: no da diagnósticos ni consejos médicos.']).filter(Boolean).map(function(t){return '<li class="dot"><span aria-hidden="true"></span><div>'+esc(t)+'</div></li>';}).join('');
     $('consent-check').parentNode.lastChild.textContent=' Acepto responder y que mis respuestas se envíen a mi clínica.';
     show('v-consent');
   }
@@ -895,7 +1012,9 @@
   }
   function pvChoose(){
     var m=st.pv.mode;if(m==='form'||(!st.pv.voice&&m!=='voice'))return openForm();if(m==='voice')return pvVoice();
-    $('choose-sub').textContent=(st.pv.resumable?'Tu conversación con MILA quedó a medias. ':'Son unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos. ')+windowText();
+    var first=firstName(st.patient);$('choose-title').textContent=first?'Hola, '+first:'Hola';$('choose-kick').textContent=document.querySelector('header.top .kick').textContent;
+    $('choose-sub').textContent=st.pv.resumable?'Tu conversación con MILA quedó a medias. Puedes retomarla donde te quedaste.':'Tu clínica te pide unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos.';
+    var w=windowText();$('choose-win').hidden=!w;$('choose-win').querySelector('span').textContent=w;
     var pvv=$('pv-voice').querySelector('strong'),pvs=$('pv-voice').querySelector('small');pvv.textContent=st.pv.resumable?'Continuar con MILA':'Platicar con MILA';pvs.textContent=st.pv.resumable?'Retoma donde te quedaste.':'Te hace las preguntas por voz. Ten a la mano tus recetas.';
     show('v-choose');
   }

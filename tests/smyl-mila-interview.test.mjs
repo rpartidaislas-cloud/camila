@@ -500,3 +500,47 @@ test('MILA no pierde su identidad: ninguna indicación puntual reemplaza las ins
   }
   assert.match(read('../mila-movil.html'), /function nudgeRt\(text\)\{sendRt\(\{type:'conversation\.item\.create',item:\{type:'message',role:'system'/);
 });
+
+test('pantallas Perla: inicio, conversación por temas, terminado y enlace del paciente', () => {
+  const phone = read('../mila-movil.html');
+  assert.equal(phone, read('../mobile/www/mila-movil.html'), 'copia móvil idéntica');
+  // una sola marca: la perla reemplaza las iniciales y los orbes de degradado
+  assert.match(phone, /<span class="perla" id="avatar"/);
+  assert.doesNotMatch(phone, /conic-gradient/, 'sin el orbe de degradado anterior');
+  assert.doesNotMatch(phone, /\$\('avatar'\)\.textContent/);
+  // inicio: el saludo de ejemplo va por textContent y «Yo pregunto» es un enlace
+  assert.match(phone, /\$\('hero-quote'\)\.textContent=/);
+  assert.match(phone, /id="who-me"/);
+  assert.match(phone, /id="who-ai"/);
+  assert.match(phone, /'Empezar con MILA'/);
+  // conversación agrupada por tema y alertas en línea (no en la previa)
+  assert.match(phone, /d\.className='sec'/);
+  assert.match(phone, /q\.className='flag-line';q\.textContent=/);
+  assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/);
+  // terminado: botón con los temas que faltan; el último intercambio se clona del chat
+  assert.match(phone, /'Preguntar lo que falta \('/);
+  // la tarjeta «Terminar y enviar» solo se oculta con MILA si no hay nada capturado y el cierre no falló
+  assert.match(phone, /hasData=st\.rtFinishFailed\|\|/);
+  assert.match(phone, /catch\(_\)\{st\.rtFinishFailed=true;\}/);
+  assert.match(phone, /var lc=\$\('live-chat'\);lc\.scrollTop=lc\.scrollHeight;/, 'la conversación abre en lo más reciente');
+  assert.match(phone, /id="rt-peek-chat"/);
+  // enlace del paciente: saludo por nombre y hora límite con textContent
+  assert.match(phone, /\$\('choose-title'\)\.textContent=/);
+  assert.match(phone, /\$\('choose-win'\)\.querySelector\('span'\)\.textContent=w/);
+});
+
+test('temas: «alérgica… anestesia» es Alergias, no Motivo y dental', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  const topics = phone.match(/var TOPICS=\[[\s\S]*?\];\n/)[0];
+  const detect = phone.match(/function detectTopic\(text\)\{[\s\S]*?\n  \}\n/)[0];
+  const ctx = { st: { rt: { topic: -1, visited: {} } }, renderRing() {} };
+  vm.runInNewContext(topics + detect + 'this.detectTopic=detectTopic;this.TOPICS=TOPICS;', ctx);
+  const name = (q) => { ctx.detectTopic(q); return ctx.TOPICS[ctx.st.rt.topic][0]; };
+  assert.equal(name('¿Eres alérgica a algún medicamento, como penicilina o anestesia?'), 'allergies');
+  assert.equal(name('¿Qué te trae a tu cita?'), 'dental');
+  assert.equal(name('¿Tomas aspirina de forma diaria?'), 'alerts');
+  assert.equal(name('¿Te duele al tomar frío?'), 'dental');
+  assert.equal(name('¿Le duele cuando toma algo frío?'), 'dental');
+  assert.equal(name('¿Le sangran las encías al cepillarse?'), 'dental');
+});
