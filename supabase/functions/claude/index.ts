@@ -453,7 +453,7 @@ function validTreatmentPlanContext(value: any): boolean {
     if (!exact(item, ["id", "source", "tooth", "text"]) ||
         typeof item.id !== "string" || !/^E([1-9]|[1-5][0-9]|6[0-4])$/.test(item.id) || ids.has(item.id) ||
         !TREATMENT_PLAN_SOURCES.has(item.source) ||
-        typeof item.tooth !== "string" || !(item.tooth === "" || /^[1-4][1-8]$/.test(item.tooth)) ||
+        typeof item.tooth !== "string" || !(item.tooth === "" || /^([1-4][1-8]|[5-8][1-5])$/.test(item.tooth)) ||
         typeof item.text !== "string" || !item.text.trim() || item.text.length > 1200) return false;
     ids.add(item.id);
   }
