@@ -160,14 +160,16 @@ async function loadRecord(document0) {
   return w;
 }
 
-test('plan: los hallazgos temporales no llegan a las sugerencias ni al borrador de plan; el aviso se alimenta de su conteo', { skip: skipDom }, async () => {
+test('plan (Fase 3b): los hallazgos temporales llegan a las sugerencias y al borrador de plan igual que los permanentes', { skip: skipDom }, async () => {
   const w = await loadRecord(doc([ev(1, '16', 'O'), ev(2, '55', 'O'), ev(3, '75', 'O')], { dentition: 'mixed' }, { 64: { observation: 'Caries distal', action: 'Controlar', status: 'pending' }, 26: { observation: 'Nota permanente', action: '', status: 'pending' } }));
   const P_ = w.SmylDentalProgress;
   const found = P_.findings(T, P);
-  assert.deepEqual(found.map(f => f.tooth), ['16'], 'solo permanentes alimentan las sugerencias del plan');
-  assert.equal(P_.primaryFindings(T, P), 2, 'conteo de hallazgos temporales vigentes para el aviso');
-  assert.equal(P_.primaryFindings(T, uid(77)), null);
-  // El resumen del mapa separa las temporales: quien arma el plan lee `teeth` y nunca las ve.
+  assert.deepEqual(Array.from(found, f => f.tooth).sort(), ['16', '55', '75'], 'permanentes y temporales alimentan las sugerencias del plan');
+  assert.equal(P_.primaryFindings, undefined, 'ya no hay aviso de «aún no se pueden presupuestar»');
+  const context = P_.planContext(T, P, uid(900));
+  assert.deepEqual(Array.from(context.evidence).filter(e => e.source === 'professional_finding').map(e => e.tooth).sort(), ['16', '55', '75']);
+  assert.deepEqual(Array.from(context.evidence).filter(e => e.source === 'manual_map').map(e => e.tooth).sort(), ['26', '64'], 'la nota de la 64 también es evidencia del plan');
+  // El resumen del mapa sigue separando las temporales (`teeth` = solo permanentes para periodontograma y conteos).
   const map = P_.map(T, P, null);
   assert.equal(map.dentition, 'mixed');
   assert.deepEqual(Object.keys(map.teeth).sort(), [...M.teeth].sort());
@@ -190,11 +192,10 @@ test('borrador: cambiar de dentición no borra hallazgos y protege piezas con re
   assert.equal(P_.setDentition(T, P, 'mixed').ok, true);
   // Un nuevo hallazgo temporal queda en el borrador y se valida con el modelo.
   P_.addFinding(T, P, { tooth: '84', surface: 'O', conditionCode: 'caries', condition: 'Caries' });
-  assert.equal(P_.primaryFindings(T, P), 2);
   assert.throws(() => P_.addFinding(T, P, { tooth: '56', surface: 'O', conditionCode: 'caries', condition: 'Caries' }));
   assert.throws(() => P_.addFinding(T, P, { tooth: '52', surface: 'O', conditionCode: 'caries', condition: 'Caries' }), /válido|Completa/);
   assert.equal(P_.map(T, P, null).primaryTeeth['84'].findings, 1);
-  assert.equal(P_.findings(T, P).length, 1, 'el borrador temporal tampoco entra a las sugerencias');
+  assert.equal(P_.findings(T, P).length, 3, 'el borrador temporal también entra a las sugerencias');
 });
 
 test('borrador: sin dentición (documento antiguo) se comporta como permanente y cambia a temporal sin borrar', { skip: skipDom }, async () => {
@@ -209,22 +210,21 @@ test('borrador: sin dentición (documento antiguo) se comporta como permanente y
   assert.equal(P_.map(T, P, null).chosenDentition, 'permanent');
 });
 
-test('contratos de fuente: selector, aviso del plan, versiones y copias en mobile/www', () => {
+test('contratos de fuente: selector, plan con temporales, versiones y copias en mobile/www', () => {
   const ws = read('smyl-case-workspace.js');
-  assert.match(ws, /Las piezas temporales aún no se pueden presupuestar; se habilitará en la siguiente fase\./);
-  assert.match(ws, /primaryFindings/);
+  assert.doesNotMatch(ws, /aún no se pueden presupuestar|primaryFindings|primaryNotice/, 'el aviso de la Fase 3a ya no existe');
   assert.match(ws, /dentition:filter==='periodontal'\?'permanent'/, 'el periodontograma solo dibuja permanentes');
   assert.match(ws, /Nada se borra/);
   const rec = read('smyl-dental-record.js');
-  assert.match(rec, /filter\(f=>!M\.isPrimary\(f\.tooth\)\)/);
-  assert.doesNotMatch(read('smyl-clinic.js'), /primaryTeeth/, 'el plan no lee las temporales');
+  assert.doesNotMatch(rec, /filter\(f=>!M\.isPrimary\(f\.tooth\)\)|filter\(item=>!M\.isPrimary/, 'findings() y planContext ya no excluyen temporales');
+  assert.doesNotMatch(rec, /if\(M\.isPrimary\(tooth\)\)continue/);
   const app = read('app.html'), sw = read('sw.js');
-  for (const tag of ['smyl-dental-model.js?v=6', 'smyl-tooth-map.js?v=4', 'smyl-dental-record.js?v=40', 'smyl-dental-record.css?v=7', 'smyl-case-workspace.js?v=69', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
+  for (const tag of ['smyl-dental-model.js?v=6', 'smyl-tooth-map.js?v=4', 'smyl-dental-record.js?v=41', 'smyl-dental-record.css?v=7', 'smyl-case-workspace.js?v=70', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }
   for (const f of ['my-smyl.html', 'my-smyl-private.html']) assert.ok(read(f).includes('smyl-tooth-map.js?v=4'), f);
-  assert.match(sw, /const CACHE_VERSION = '[^']*-denticion-temporal-v1';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']*-denticion-temporal-v1(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-dental-model.js', 'smyl-tooth-map.js', 'smyl-dental-record.js', 'smyl-dental-record.css', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'smyl-oral-exploration.js', 'smyl-dental-finding-editor.js', 'app.html', 'sw.js', 'my-smyl.html', 'my-smyl-private.html']) {
     assert.equal(read('mobile/www/' + f), read(f), `mobile/www/${f} idéntico`);
   }

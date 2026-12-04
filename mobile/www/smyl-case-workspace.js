@@ -181,12 +181,6 @@
   const status=window.SmylOralExploration?.status?.(ctx.tenant,ctx.patient);
   el.textContent=status?.notice||'';el.hidden=!status?.notice;
  }
- // Aviso (no bloquea): las piezas temporales aún no se presupuestan. Sólo aparece si hay hallazgos temporales vigentes.
- function syncPrimaryNotice(ctx){
-  const el=ctx?.primaryNotice;if(!el)return;
-  const count=window.SmylDentalProgress?.primaryFindings?.(ctx.tenant,ctx.patient)||0;
-  el.textContent=count?'Las piezas temporales aún no se pueden presupuestar; se habilitará en la siguiente fase.':'';el.hidden=!count;
- }
  function open(id,focus=true){
   const ctx=active;if(!valid(ctx))return false;
   const requested=id;id=moduleId(id);if(!ctx.modules[id])return false;
@@ -204,7 +198,7 @@
   }
   syncNav(ctx);syncDock(ctx);
   rememberView(ctx);
-  if(id==='plan'){syncExplorationNotice(ctx);syncPrimaryNotice(ctx);}
+  if(id==='plan'){syncExplorationNotice(ctx);}
   return true;
  }
 
@@ -452,7 +446,7 @@
    if(window.SmylDentalProgress?.previewStudy){const preview={study,card,placeholder,image};if(observer){previewEntries.set(card,preview);observer.observe(card);}else if(index<2)loadPreview(preview);}
   });ctx.radiographShelf.append(grid);
  }
- // Las piezas temporales viajan aparte en el resumen (`primaryTeeth`) para que el plan nunca las lea como permanentes.
+ // Las piezas temporales viajan aparte en el resumen (`primaryTeeth`): `teeth` son sólo las permanentes (periodontograma, conteos).
  const toothItem=(snapshot,tooth)=>snapshot?.teeth?.[tooth]||snapshot?.primaryTeeth?.[tooth]||null;
  function toothAnatomy(tooth){
   const id=String(tooth||''),quadrant=Number(id[0]),position=Number(id[1]),types={1:'Incisivo central',2:'Incisivo lateral',3:'Canino',4:'Primer premolar',5:'Segundo premolar',6:'Primer molar',7:'Segundo molar',8:'Tercer molar'};
@@ -805,7 +799,7 @@
   const evaluationFoot=n('footer','cw-evaluation-footer');ctx.evaluationFooterStatus=n('span','cw-evaluation-footer-status','Cargando contexto clínico');ctx.evaluationCta=btn('Continuar a revisión',()=>{if(valid(ctx)&&ctx.evaluationAction)ctx.evaluationAction();},true);ctx.evaluationCta.classList.add('cw-evaluation-cta','cw-dock-mirrored');evaluationFoot.append(ctx.evaluationFooterStatus,ctx.evaluationCta);evaluationFlow.append(evaluationFoot);showEvaluationTask(ctx,resume.task,false);
   const planProgress=n('ul','cw-checklist');ctx.planChecks={};
   for(const [id,label] of [['assessment','Completar valoración'],['treatments','Elegir tratamientos'],['approved','Aprobar plan']]){const item=n('li','',label);item.dataset.label=label;planProgress.append(item);ctx.planChecks[id]=item;}
-  plan.body.prepend(planProgress);ctx.explorationNotice=n('p','p360-ex-notice');ctx.explorationNotice.setAttribute('role','status');ctx.explorationNotice.hidden=true;plan.body.prepend(ctx.explorationNotice);ctx.primaryNotice=n('p','p360-ex-notice cw-primary-notice');ctx.primaryNotice.setAttribute('role','status');ctx.primaryNotice.hidden=true;ctx.explorationNotice.after(ctx.primaryNotice);
+  plan.body.prepend(planProgress);ctx.explorationNotice=n('p','p360-ex-notice');ctx.explorationNotice.setAttribute('role','status');ctx.explorationNotice.hidden=true;plan.body.prepend(ctx.explorationNotice);
   ctx.shareHint=n('p','cw-help');approval.body.append(ctx.shareHint);
   ctx.diagNotes=[plan,approval].map(m=>{const root=n('div','cw-diag-note'),text=n('span',''),button=btn('Completar diagnóstico',()=>{}),wrap=n('div','');root.setAttribute('role','status');root.hidden=true;wrap.append(text);root.append(wrap,button);m.body.prepend(root);return {root,text,button};});
   ctx.approvalSummary=n('section','cw-approval-summary');ctx.approvalSummary.hidden=true;ctx.approvalSummary.setAttribute('aria-label','Decisión del paciente sobre el presupuesto');
@@ -948,8 +942,8 @@
   addEventListener('smyl:patient-summary',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;ctx.summary=d;const parts=[];if(d.alerts)parts.push(d.alerts+' '+(d.alerts===1?'alerta clínica':'alertas clínicas'));if(d.nextAppointment){const when=new Date(d.nextAppointment);parts.push('Próxima cita · '+when.toLocaleDateString('es-MX',{day:'numeric',month:'short'})+' '+when.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}));}copy(ctx.patientStatus,parts.join(' · ')||'Expediente al día');ctx.patientStatus.dataset.alerts=String(!!d.alerts);refresh();});
   addEventListener('smyl:patient-context-updated',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;ctx.contextFingerprint='';refresh();});
   addEventListener('smyl:dental-context-updated',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;ctx.mapFingerprint='';refresh();});
-  addEventListener('smyl:dental-record-loaded',e=>{const ctx=active,d=e.detail;if(valid(ctx)&&d?.tenant===ctx.tenant&&d.patient===ctx.patient){syncExplorationNotice(ctx);syncPrimaryNotice(ctx);}});
-  addEventListener('smyl:dental-context-updated',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;if(d.reason==='saved')syncExplorationNotice(ctx);syncPrimaryNotice(ctx);});
+  addEventListener('smyl:dental-record-loaded',e=>{const ctx=active,d=e.detail;if(valid(ctx)&&d?.tenant===ctx.tenant&&d.patient===ctx.patient){syncExplorationNotice(ctx);}});
+  addEventListener('smyl:dental-context-updated',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;if(d.reason==='saved')syncExplorationNotice(ctx);});
   addEventListener('smyl:periodontal-history',e=>{const ctx=active,d=e.detail;if(valid(ctx)&&d?.tenant===ctx.tenant&&d.patient===ctx.patient)ctx.perioEditor?.update();});
   addEventListener('smyl:dental-finding-preview',e=>{const ctx=active,d=e.detail,candidate=d?.candidate;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient||!candidate?.tooth)return;ctx.selectedTooth=String(candidate.tooth);ctx.mapFingerprint='';renderClinicalMap(ctx,window.SmylDentalProgress?.map?.(ctx.tenant,ctx.patient,ctx.selected?.row?.id));ctx.mapFindingEditor?.preview?.(candidate);if(innerWidth<=1024)requestAnimationFrame(()=>ctx.mapFindingEditorHost?.scrollIntoView({block:'nearest',behavior:'smooth'}));});
   addEventListener('smyl:clinical-photo-status',e=>{const ctx=active,d=e.detail;if(!valid(ctx)||d?.tenant!==ctx.tenant||d.patient!==ctx.patient)return;ctx.clinicalPhotoStatus=d;refresh();});
