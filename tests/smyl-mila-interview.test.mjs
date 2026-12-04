@@ -544,3 +544,23 @@ test('temas: «alérgica… anestesia» es Alergias, no Motivo y dental', async 
   assert.equal(name('¿Le duele cuando toma algo frío?'), 'dental');
   assert.equal(name('¿Le sangran las encías al cepillarse?'), 'dental');
 });
+
+test('saludo: espera a que la sesión tenga las instrucciones de MILA y repite su identidad', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  // session.created puede llegar antes de que OpenAI aplique las instrucciones: solo se saluda si ya dicen MILA; si no, se espera
+  assert.match(phone, /var ins=e\.session&&e\.session\.instructions;if\(typeof ins==='string'&&ins\.indexOf\('MILA'\)>=0\)greetRt\(\);else if\(!st\.rt\.greeted&&!st\.rt\.greetT\)st\.rt\.greetT=setTimeout\(greetRt,1500\);/);
+  assert.match(phone, /rt\.greeted=false;clearTimeout\(rt\.greetT\);rt\.greetT=0;/, 'al detener se cancela el saludo pendiente');
+  const greet = phone.match(/function greetRt\(\)\{[\s\S]*?\n  function waitIce/)[0].replace(/\n  function waitIce$/, '');
+  const sent = [];
+  const ctx = { st: { patient: 'María Fernanda López', pv: null, rt: { greeted: false, cont: false } }, firstName: (n) => String(n || '').trim().split(/\s+/)[0] || '', nudgeRt: (t) => sent.push(t), clearTimeout() {} };
+  vm.runInNewContext(greet + ';this.greetRt=greetRt;', ctx);
+  ctx.greetRt(); ctx.greetRt();
+  assert.equal(sent.length, 1, 'saluda una sola vez');
+  assert.match(sent[0], /^Eres MILA/);
+  assert.match(sent[0], /No eres ChatGPT/);
+  assert.match(sent[0], /saluda a María por su nombre, preséntate como MILA/);
+  // el asistente de la computadora también deja clara su identidad en el saludo
+  assert.match(read('../mila.html'), /Eres MILA, la asistente del consultorio; no eres ChatGPT/);
+  assert.equal(read('../mila.html'), read('../mobile/www/mila.html'));
+});

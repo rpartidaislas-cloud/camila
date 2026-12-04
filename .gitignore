@@ -10,4 +10,4 @@ supabase/.env.local
 output/
 
 # Dependencias locales de pruebas (por ejemplo @electric-sql/pglite para tests/radiograph-pglite-stage1.test.mjs).
-node_modules/
+node_modules
