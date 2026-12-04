@@ -219,7 +219,7 @@ test('contratos de fuente: selector, plan con temporales, versiones y copias en 
   assert.doesNotMatch(rec, /filter\(f=>!M\.isPrimary\(f\.tooth\)\)|filter\(item=>!M\.isPrimary/, 'findings() y planContext ya no excluyen temporales');
   assert.doesNotMatch(rec, /if\(M\.isPrimary\(tooth\)\)continue/);
   const app = read('app.html'), sw = read('sw.js');
-  for (const tag of ['smyl-dental-model.js?v=6', 'smyl-tooth-map.js?v=4', 'smyl-dental-record.js?v=41', 'smyl-dental-record.css?v=7', 'smyl-case-workspace.js?v=70', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
+  for (const tag of ['smyl-dental-model.js?v=7', 'smyl-tooth-map.js?v=4', 'smyl-dental-record.js?v=42', 'smyl-dental-record.css?v=7', 'smyl-case-workspace.js?v=70', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }

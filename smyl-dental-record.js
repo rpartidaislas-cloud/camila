@@ -67,7 +67,7 @@
  function evidenceDecisionState(finding){return finding?.latestDecision?.state||finding?.decision?.state||finding?.initial_state||'pending';}
  function evidenceSource(study,finding){
   const decision=finding?.latestDecision||finding?.decision||null,state=evidenceDecisionState(finding),correction=state==='corrected'&&decision?.correction&&typeof decision.correction==='object'?decision.correction:{},anatomy=correction.anatomy&&typeof correction.anatomy==='object'?correction.anatomy:finding?.anatomy||{},tooth=String(anatomy.fdi||'');
-  return {id:String(finding.id),tooth:M.teeth.includes(tooth)?tooth:'',label:String(correction.label||finding.label||'Observación clínica').slice(0,160),studyId:String(study.id),studyLabel:String(study.display_name||study.label||study.viewLabel||'Fotografía clínica').slice(0,180),modality:String(study.modality||'photograph'),state,date:String(study.acquired_at||study.created_at||'')};
+  return {id:String(finding.id),tooth:M.allTeeth.includes(tooth)?tooth:'',label:String(correction.label||finding.label||'Observación clínica').slice(0,160),studyId:String(study.id),studyLabel:String(study.display_name||study.label||study.viewLabel||'Fotografía clínica').slice(0,180),modality:String(study.modality||'photograph'),state,date:String(study.acquired_at||study.created_at||'')};
  }
  async function loadEvidenceSources(ctx,force=false){
   const service=window.SmylClinicalPhotoService;if(!service?.list)return;
@@ -158,7 +158,7 @@
   const studyItems=studies.map(study=>{
    const review=rxRows.find(row=>row.study_id===study.id),items=review?.document.items||[],workflow=review?.document.workflow?.state||'ready',report=review?.document.analysis?.report;
    const confirmed=items.filter(item=>item.state==='confirmed').length,pending=items.filter(item=>item.state==='pending').length,rejected=items.filter(item=>item.state==='rejected').length,total=confirmed+pending+rejected,reviewedCount=confirmed+rejected;
-   const teeth=[...new Set(items.map(item=>String(item.tooth||'')).filter(tooth=>M.teeth.includes(tooth)))],manualReviewed=Array.isArray(study.marks)&&study.marks.length>0,assistedReviewed=!!review&&pending===0&&workflow==='completed'&&report?.quality!=='unusable',reviewed=manualReviewed||assistedReviewed;
+   const teeth=[...new Set(items.map(item=>String(item.tooth||'')).filter(tooth=>M.allTeeth.includes(tooth)))],manualReviewed=Array.isArray(study.marks)&&study.marks.length>0,assistedReviewed=!!review&&pending===0&&workflow==='completed'&&report?.quality!=='unusable',reviewed=manualReviewed||assistedReviewed;
    const original=study.original&&typeof study.original==='object'?study.original:{},asset=study.asset&&typeof study.asset==='object'?study.asset:{},metadata=study.metadata&&typeof study.metadata==='object'?study.metadata:{};
    const patientFileId=String(study.patientFileId||study.patient_file_id||original.patientFileId||original.patient_file_id||asset.patientFileId||asset.patient_file_id||metadata.patientFileId||metadata.patient_file_id||'');
    const sha256=String(study.sha256||asset.sha256||original.sha256||metadata.sha256||'');
@@ -198,7 +198,12 @@
     };
    }
    const perioExam=ctx.savedDoc.periodontogram||null,perioVisit=perioExam?(ctx.periodontalContext?.getState?.().history||[]).find(visit=>visit.id===perioExam.id):null,periodontal=perioExam?{date:perioExam.date,status:perioExam.status,teeth:Object.keys(perioExam.teeth||{}).length,sites:Object.values(perioExam.teeth||{}).reduce((sum,sites)=>sum+Object.keys(sites||{}).length,0),clinician:perioVisit?.clinician||''}:null;
-   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,dentition:M.effectiveDentition(ctx.doc),chosenDentition:M.dentitionOf(ctx.doc),primaryTeeth,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
+   // Una observación de foto o radiografía (aún sin descartar) en una pieza que el modo ocultaría vuelve «mixta» el dibujo: nada se esconde.
+   let dentition=M.effectiveDentition(ctx.doc);
+   const reviewed=[...photoItems,...rxItems].filter(item=>item.state!=='rejected').map(item=>String(item.tooth||''));
+   if(dentition==='permanent'&&reviewed.some(tooth=>M.isPrimary(tooth)))dentition='mixed';
+   else if(dentition==='primary'&&reviewed.some(tooth=>M.teeth.includes(tooth)))dentition='mixed';
+   return {ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,revision:ctx.revision,dentition,chosenDentition:M.dentitionOf(ctx.doc),primaryTeeth,periodontalConflict:!!ctx.perioConflict,periodontalSaved:!!ctx.savedDoc.periodontogram,periodontal,teeth};
     },findingsForTooth(tenant,patient,tooth){
      const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.allTeeth.includes(id))return null;
      return {tooth:id,ready:ctx.ready&&!ctx.busy,canWrite:ctx.canWrite,findings:findingSnapshot(ctx,id),evidenceSources:(ctx.evidenceSources||[]).filter(source=>source.tooth===id).map(source=>structuredClone(source)),legacy:structuredClone(ctx.doc.teeth[id]||null)};
@@ -209,7 +214,7 @@
     const ctx=active,id=String(findingId||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.evidenceIndex?.has(id))return false;
     return window.SmylEvidenceCenterIntegration?.openFinding?.(tenant,patient,id)||false;
    },toothRadiographContext(tenant,patient,tooth){
-    const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.teeth.includes(id)||ctx.rxLoaded!==true)return null;
+    const ctx=active,id=String(tooth||'');if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!M.allTeeth.includes(id)||ctx.rxLoaded!==true)return null;
     const studies=[];
     for(const study of activeStudies(ctx)){
      const review=activeRxReviews(ctx).find(row=>row.study_id===study.id),items=(review?.document.items||[]).filter(item=>String(item.tooth||'')===id),report=review?.document.analysis?.report;
@@ -374,8 +379,8 @@
    const item=n('article','dr-note');item.append(button('Diente '+id,()=>toothDialog(ctx,id)),n('p','',note.observation||'Sin observación escrita'),n('p','',note.action||'Sin acción propuesta'),n('small','',{'pending':'Pendiente','following':'En seguimiento','done':'Realizado'}[note.status]));ctx.notes.append(item);
   }
    for(const finding of M.activeFindings?.(ctx.doc)||[]){const item=n('article','dr-note dr-structured-note');item.append(button('Pieza '+finding.tooth,()=>toothDialog(ctx,finding.tooth)),n('p','',M.surfaceLabel?.(finding.surface,finding.tooth)+' · '+finding.condition),n('small','',finding.state==='following'?'En seguimiento':'Hallazgo profesional'));ctx.notes.append(item);}
-  for(const tooth of M.teeth)photoNotes(ctx,tooth).forEach(entry=>ctx.notes.append(photoCard(ctx,entry)));
-  for(const tooth of M.teeth)radiographNotes(ctx,tooth).forEach(entry=>ctx.notes.append(radiographCard(ctx,entry)));
+  for(const tooth of M.allTeeth)photoNotes(ctx,tooth).forEach(entry=>ctx.notes.append(photoCard(ctx,entry)));
+  for(const tooth of M.allTeeth)radiographNotes(ctx,tooth).forEach(entry=>ctx.notes.append(radiographCard(ctx,entry)));
  }
  async function imageBlob(ctx,study){
   let blob=ctx.files.get(study.id);
@@ -388,7 +393,7 @@
  function markDialog(ctx,study,mark,refresh){
   if(!ctx.canWrite)return;
   const d=dialog(ctx,'Registrar señal clínica'),note=input('Valoración profesional',mark.note,2000);d.classList.add('dr-mark-dialog');note.e.required=true;note.e.placeholder='Describe únicamente lo observado en esta imagen.';
-  const tooth=n('select');tooth.setAttribute('aria-label','Diente relacionado');tooth.add(new Option('Observación general',''));M.teeth.forEach(t=>tooth.add(new Option('Diente '+t,t)));tooth.value=mark.tooth;
+  const tooth=n('select');tooth.setAttribute('aria-label','Diente relacionado');tooth.add(new Option('Observación general',''));M.teeth.forEach(t=>tooth.add(new Option('Diente '+t,t)));{const group=document.createElement('optgroup');group.label='Dientes temporales';M.primaryTeeth.forEach(t=>group.append(new Option('Diente '+t+' (temporal)',t)));tooth.append(group);}tooth.value=mark.tooth;
   const toothField=n('label','dr-field','Pieza relacionada');toothField.append(tooth);const actions=n('div','dr-dialog-actions');
   actions.append(button('Cancelar',()=>d.close()),button('Agregar al borrador',()=>{
    if(!current(ctx)||!note.e.reportValidity())return;

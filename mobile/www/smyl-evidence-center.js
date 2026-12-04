@@ -1086,8 +1086,8 @@
         regionSelect.value = this.draft.regionPreset || '';
         regionField.append(element('span', '', 'Región relacionada'), regionSelect);
         const toothField = element('label', 'sec-field sec-tooth-field');
-        const toothInput = Object.assign(element('input'), { type: 'text', name: 'tooth', value: this.draft.tooth || '', maxLength: 2, inputMode: 'numeric', placeholder: 'Ej. 16' });
-        toothField.append(element('span', '', 'Pieza FDI'), toothInput);
+        const toothInput = Object.assign(element('input'), { type: 'text', name: 'tooth', value: this.draft.tooth || '', maxLength: 2, inputMode: 'numeric', placeholder: 'Ej. 16 o 55 (temporal)' });
+        toothField.append(element('span', '', 'Pieza FDI · permanente (11-48) o temporal (51-85)'), toothInput);
         const syncTooth = () => { toothField.hidden = regionSelect.value !== 'tooth'; this.draft.regionPreset = regionSelect.value; };
         regionSelect.addEventListener('change', syncTooth);
         toothInput.addEventListener('input', () => { this.draft.tooth = toothInput.value; });
@@ -1133,7 +1133,7 @@
       const tooth = isRadiograph ? '' : String(data.get('tooth') || '').trim();
       const entries = this.draft.files.slice();
       if (!entries.length) { error.textContent = 'Elige al menos un archivo original.'; this.dialog.querySelector('.sec-drop-pick')?.focus?.(); return; }
-      if (preset === 'tooth' && !/^([1-4][1-8])$/.test(tooth)) { error.textContent = 'Escribe una pieza FDI válida, por ejemplo 16, 21, 36 o 48.'; form.elements.tooth?.focus(); return; }
+      if (preset === 'tooth' && !/^([1-4][1-8]|[5-8][1-5])$/.test(tooth)) { error.textContent = 'Escribe una pieza FDI válida, por ejemplo 16, 21, 36 o 48; para un diente temporal, 55, 63, 74 u 85.'; form.elements.tooth?.focus(); return; }
       const region = isRadiograph ? '' : preset === 'tooth' ? `Pieza ${tooth}` : (REGION_LABELS[preset] || '');
       const categoryIds = [...new Set((this.draft.categoryIds || []).map(String).filter(Boolean))];
       error.textContent = '';
