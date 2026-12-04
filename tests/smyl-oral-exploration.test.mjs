@@ -173,7 +173,7 @@ test('aviso informativo: texto exacto, solo cuando falta algo, sin bloquear', ()
   const fn = ws.slice(ws.indexOf('function syncExplorationNotice'), ws.indexOf('function open(id,focus=true)'));
   assert.match(fn, /el\.hidden=!status\?\.notice/);
   assert.doesNotMatch(fn, /disabled|preventDefault|throw|confirm\(/, 'no bloquea nada');
-  assert.match(ws, /if\(id==='plan'\)syncExplorationNotice\(ctx\)/);
+  assert.match(ws, /if\(id==='plan'\)\{syncExplorationNotice\(ctx\);syncPrimaryNotice\(ctx\);\}/);
   assert.match(ws, /role'?,'status'/);
 });
 
@@ -197,9 +197,9 @@ test('cableado: 360 monta la sección tras los antecedentes y Ver usa la captura
 test('versiones, copias en mobile/www y texto mínimo de 12 px', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const t = read(f);
-    for (const tag of ['smyl-oral-exploration.js?v=2', 'smyl-oral-exam-records.js?v=1', 'smyl-patient-360.js?v=54', 'smyl-patient-360.css?v=32', 'smyl-dental-record.js?v=39', 'smyl-case-workspace.js?v=68']) assert.ok(t.includes(tag), `${f}: ${tag}`);
+    for (const tag of ['smyl-oral-exploration.js?v=3', 'smyl-oral-exam-records.js?v=1', 'smyl-patient-360.js?v=54', 'smyl-patient-360.css?v=32', 'smyl-dental-record.js?v=40', 'smyl-case-workspace.js?v=69']) assert.ok(t.includes(tag), `${f}: ${tag}`);
   }
-  assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1-exploracion-complementaria-v1';/);
+  assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1(?:-seguridad-o0-v1)?-exploracion-complementaria-v1(?:-denticion-temporal-v1)?';/);
   const app = read('app.html');
   assert.ok(app.indexOf('smyl-oral-exploration.js') < app.indexOf('smyl-patient-360.js'));
   for (const f of ['smyl-oral-exploration.js', 'smyl-oral-exam-records.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-dental-record.js', 'smyl-case-workspace.js']) assert.equal(read(f), read('mobile/www/' + f), `copia ${f}`);
