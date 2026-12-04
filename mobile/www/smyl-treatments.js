@@ -629,6 +629,8 @@
     var st = ctx && ctx.treatments, box = ctx && ctx.treatmentFindings;
     if (!box || !st || st.unavailable || !st.list) { if (box) box.host.hidden = true; return; }
     var active = activeOf(st);
+    // `map.teeth` son las permanentes y `map.primaryTeeth` las temporales (51-85): ambas cuentan para el plan.
+    if (map && map.teeth) map = Object.assign({}, map, { teeth: Object.assign({}, map.teeth, map.primaryTeeth || {}) });
     if (!active || !map || !map.teeth || !window.SmylDentalProgress || typeof window.SmylDentalProgress.findingsForTooth !== 'function') { box.host.hidden = true; return; }
     var teeth = Object.keys(map.teeth).filter(function (t) { return map.teeth[t] && map.teeth[t].findings > 0; });
     var key = [active.id, map.revision, teeth.map(function (t) { return t + ':' + map.teeth[t].findings; }).join(',')].join('|');
