@@ -9,6 +9,11 @@
 - **Archivos:** `supabase/functions/mila-interview/index.ts`, `mila-movil.html`, `smyl-mila-interview.js` (v8) y `.css` (v6), `app.html`, `sw.js`, copias en `mobile/www/`, `tests/mila-previsita-ventana.test.mjs` (6). Sin migración. **Hay que desplegar `mila-interview`.**
 - **No probado con teléfono real:** reanudar tras cerrar en iOS/Android, `pagehide` con `keepalive`, WhatsApp→Safari. **Límites:** el formulario se guarda solo en ese celular (otro navegador empieza vacío); `status`/`close` siguen sin validar alcance por paciente (CR-08 preexistente); la bandeja no incluye sesiones de consultorio.
 
+## 2026-12-04 — Claude — Seguridad: alcance por sucursal en Inventario y tablero ejecutivo (CR-05)
+
+- **Migración `20261229120000_smyl_alcance_inventario_dashboard.sql`** (aditiva, `create or replace`; la aplica Ricardo a mano; sentinel registrado): `smyl_inventory_lot_stock`, `smyl_inventory_last_movements`, `smyl_inventory_consumption_report` y `smyl_inventory_consumption_totals` ahora filtran por `smyl_inventory_location_visible` (consumo sin ubicación origen solo para dueño/`branches.all`). `smyl_inventory_consumption_report` entrega `cost` solo con `inventory.costs`; sin él, `cost` es nulo y toda la cantidad cuenta como `uncosted_quantity` (la pantalla ya muestra «sin costo»; no se tocó el cliente). `smyl_executive_dashboard` calcula `v_set` (sucursales permitidas): con sucursal pedida exige `smyl_branch_access` (42501 si no); sin sucursal y sin alcance global suma solo sus sucursales; dueño/`branches.all` sin cambio.
+- **Pruebas:** `tests/seguridad-alcance-inventario-pglite.test.mjs` (esquema completo, usuarios de dos sucursales, con y sin `inventory.costs`).
+- **Límites:** el tablero filtra por sucursal, no por profesional/paciente (conteos agregados de agenda de la sucursal). Pendiente del dominio: `smyl_treatment_operations`, cumplimiento/sanitización, conflictos de viaje, vínculos/candidatas de cotización, propuestas, reseñas, derechos de datos, bitácora (CR-07) y funciones `mila-*` (CR-08).
 ## 2026-12-04 — Claude — Voz de MILA: las cifras se dicen con palabras en español
 
 - **Por qué:** en la prueba de la entrevista con ElevenLabs, Ricardo notó que los números sonaban raros. Los modelos de voz leen mal las cifras en español.
