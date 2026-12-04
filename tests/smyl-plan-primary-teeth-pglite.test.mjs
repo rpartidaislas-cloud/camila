@@ -49,9 +49,14 @@ test('la migración solo cambia el patrón de pieza: mismo cuerpo, firma, permis
   const sentinels = read('scripts/migration-sentinels.mjs');
   assert.equal((sentinels.match(new RegExp(`'${VERSION}'`, 'g')) || []).length, 1);
   assert.match(sentinels, new RegExp(`'${VERSION}': \\{ sentinel: .*smyl_save_clinical_plan_v2.*smyl_save_proposal_v2.*\\[5-8\\]\\[1-5\\]`));
-  // Ninguna migración posterior redefine estas dos funciones (si no, esta prueba ya no describe la última definición).
+  // Una migración posterior que redefina estas funciones debe conservar el patrón con temporales (p. ej. 20270102100000, alcance).
   const posteriores = readdirSync(new URL('supabase/migrations/', root)).filter((f) => /^\d{14}_/.test(f) && f.slice(0, 14) > VERSION);
-  for (const f of posteriores) assert.doesNotMatch(read(`supabase/migrations/${f}`), /create or replace function public\.smyl_save_(clinical_plan|proposal)_v2\(/, f);
+  for (const f of posteriores) {
+    const later = read(`supabase/migrations/${f}`);
+    for (const name of ['smyl_save_clinical_plan_v2', 'smyl_save_proposal_v2']) {
+      if (later.includes(`create or replace function public.${name}(`)) assert.equal(block(later, name).split(NEWRE).length - 1, 1, `${f}: ${name} conserva temporales`);
+    }
+  }
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
@@ -92,7 +97,7 @@ alter default privileges in schema public grant all on functions to anon, authen
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;`);
   const first = ['camila_tenants.sql', 'camila_team.sql', 'camila_limits.sql', 'camila_prospecto.sql', 'camila_chat.sql', 'camila_tenant_provisioning.sql', 'stripe_billing.sql'];
   const rest = readdirSync(new URL('supabase/migrations/', root)).filter((f) => /^\d/.test(f)).sort();
-  const previas = rest.filter((f) => !f.startsWith(VERSION + '_'));
+  const previas = rest.filter((f) => f.slice(0, 14) < VERSION);
   for (const f of [...first, ...previas]) await db.exec(read('supabase/migrations/' + f));
 
   const adm = async (s, a) => { await db.exec('reset role'); return db.query(s, a); };
