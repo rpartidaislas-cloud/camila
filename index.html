@@ -285,6 +285,40 @@ footer{background:var(--surface);border-top:1px solid var(--line);padding-block:
 .foot-bottom{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:44px;padding-top:22px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
 @media(max-width:860px){.foot-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.foot-grid{grid-template-columns:1fr}}
+/* ═══ PIDE UNA DEMO (formulario público → Edge Function smyl-contacto) ═══ */
+.demo{padding-block:0 96px;scroll-margin-top:84px}
+.demo-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start}
+.demo-copy .sub{max-width:44ch}
+.demo-points{margin-top:24px;display:flex;flex-direction:column;gap:12px;color:var(--ink-2);font-size:15.5px}
+.demo-points li{display:flex;gap:10px;align-items:flex-start}
+.demo-points .icon{color:var(--success);margin-top:3px}
+.demo-alt{margin-top:24px;font-size:15px;color:var(--ink-2)}
+.demo-alt a{color:var(--primary-ink);font-weight:600;overflow-wrap:anywhere}
+.demo-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-md);padding:32px}
+.demo-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.demo-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.demo-field.full{grid-column:1/-1}
+.demo-field label{font-size:14px;font-weight:600;color:var(--ink)}
+.demo-field label small{font-weight:500;color:var(--ink-3)}
+.demo-field input,.demo-field textarea{width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;line-height:1.4}
+.demo-field textarea{min-height:104px;resize:vertical}
+.demo-field input::placeholder,.demo-field textarea::placeholder{color:var(--ink-3)}
+.demo-field input:hover,.demo-field textarea:hover{border-color:var(--ink-3)}
+.demo-field input:focus-visible,.demo-field textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-color:var(--primary)}
+.demo-hint{grid-column:1/-1;font-size:13.5px;color:var(--ink-3);margin-top:-4px}
+.demo-trap{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
+.demo-actions{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.demo-actions .btn{width:100%}
+.demo-actions .btn[disabled]{opacity:.7;cursor:progress;transform:none}
+.demo-legal{font-size:13px;color:var(--ink-3)}
+.demo-legal a{color:var(--ink-2)}
+.demo-status{grid-column:1/-1;min-height:0;font-size:15px;font-weight:500;border-radius:10px}
+.demo-status:not(:empty){padding:12px 14px}
+.demo-status.ok{background:#E8F7F0;color:#05573D;border:1px solid #A9E0C9}
+.demo-status.err{background:#FDEEEE;color:#9B1C1C;border:1px solid #F3B8B8}
+@media(max-width:860px){.demo-grid{grid-template-columns:1fr;gap:32px}}
+@media(max-width:560px){.demo-card{padding:22px 18px}.demo-form{grid-template-columns:1fr}.demo-field.full{grid-column:auto}}
+
 </style>
 </head>
 <body>
@@ -595,8 +629,62 @@ footer{background:var(--surface);border-top:1px solid var(--line);padding-block:
       <p>Crea tu cuenta, conecta tu WhatsApp y deja que el asistente agende la primera cita por ti.</p>
       <div class="btns">
         <a class="btn btn-grad btn-lg" href="app.html?registro=1">Crear mi cuenta</a>
-        <a class="btn btn-outline btn-lg" href="mailto:contacto@smyldesign.ai">Hablar con nosotros</a>
+        <a class="btn btn-outline btn-lg" href="#demo">Hablar con nosotros</a>
       </div>
+    </div>
+  </div>
+</section>
+<!-- ═══ PIDE UNA DEMO ═══ -->
+<section class="demo" id="demo" aria-labelledby="demo-title">
+  <div class="wrap demo-grid">
+    <div class="demo-copy">
+      <div class="eyebrow">Pide una demo</div>
+      <h2 class="h2" id="demo-title">Te mostramos SMYL con tu clínica.</h2>
+      <p class="sub">Déjanos tus datos y te contactamos para agendar una demostración sin costo ni compromiso.</p>
+      <ul class="demo-points">
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Vemos cómo se vería tu agenda, tus mensajes y tu expediente.</span></li>
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Sin tarjeta y sin instalar nada.</span></li>
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Tus datos solo se usan para contactarte sobre la demo.</span></li>
+      </ul>
+      <p class="demo-alt">¿Prefieres escribirnos? <a href="mailto:contacto@smyldesign.ai">contacto@smyldesign.ai</a></p>
+    </div>
+    <div class="demo-card">
+      <form class="demo-form" id="demo-form" novalidate aria-describedby="demo-status">
+        <div class="demo-field">
+          <label for="demo-nombre">Tu nombre</label>
+          <input id="demo-nombre" name="nombre" type="text" autocomplete="name" maxlength="120" required placeholder="Dra. Ana Pérez">
+        </div>
+        <div class="demo-field">
+          <label for="demo-clinica">Clínica <small>(opcional)</small></label>
+          <input id="demo-clinica" name="clinica" type="text" autocomplete="organization" maxlength="160" placeholder="Nombre de tu clínica">
+        </div>
+        <div class="demo-field">
+          <label for="demo-telefono">Teléfono o WhatsApp</label>
+          <input id="demo-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="55 1234 5678">
+        </div>
+        <div class="demo-field">
+          <label for="demo-email">Correo</label>
+          <input id="demo-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="200" placeholder="tu@clinica.mx">
+        </div>
+        <p class="demo-hint">Basta con un teléfono o un correo.</p>
+        <div class="demo-field full">
+          <label for="demo-ciudad">Ciudad <small>(opcional)</small></label>
+          <input id="demo-ciudad" name="ciudad" type="text" autocomplete="address-level2" maxlength="120" placeholder="Guadalajara">
+        </div>
+        <div class="demo-field full">
+          <label for="demo-mensaje">Mensaje <small>(opcional)</small></label>
+          <textarea id="demo-mensaje" name="mensaje" maxlength="800" placeholder="Cuéntanos qué te gustaría resolver en tu clínica."></textarea>
+        </div>
+        <div class="demo-trap" aria-hidden="true">
+          <label for="demo-website">No llenes este campo</label>
+          <input id="demo-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="demo-actions">
+          <button class="btn btn-grad btn-lg" type="submit" id="demo-submit">Pedir mi demo</button>
+          <p class="demo-legal">Al enviar aceptas que usemos tus datos para contactarte, según nuestro <a href="privacidad.html">aviso de privacidad</a>.</p>
+        </div>
+        <div class="demo-status" id="demo-status" role="status" aria-live="polite" aria-atomic="true"></div>
+      </form>
     </div>
   </div>
 </section>
@@ -620,7 +708,7 @@ footer{background:var(--surface);border-top:1px solid var(--line);padding-block:
       </div>
       <div class="foot-col">
         <h5>Empresa</h5>
-        <a href="mailto:contacto@smyldesign.ai">Contacto</a>
+        <a href="#demo">Contacto</a>
         <a href="app.html">Iniciar sesión</a>
         <a href="app.html?registro=1">Crear cuenta</a>
       </div>
@@ -661,6 +749,32 @@ footer{background:var(--surface);border-top:1px solid var(--line);padding-block:
     if(!e.target.open)return;
     faq.querySelectorAll('details[open]').forEach(function(d){if(d!==e.target)d.open=false});
   },true);
+
+  // Pide una demo: envía el formulario a la Edge Function pública smyl-contacto (sin sesión ni clave).
+  var DEMO_URL='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-contacto';
+  var form=document.getElementById('demo-form'),btn=document.getElementById('demo-submit'),status=document.getElementById('demo-status');
+  function say(kind,text){status.className='demo-status '+kind;status.textContent=text}
+  function val(id){return document.getElementById(id).value.replace(/^\s+|\s+$/g,'')}
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    if(btn.disabled)return;
+    var body={nombre:val('demo-nombre'),clinica:val('demo-clinica'),telefono:val('demo-telefono'),email:val('demo-email'),ciudad:val('demo-ciudad'),mensaje:val('demo-mensaje'),website:document.getElementById('demo-website').value};
+    if(!body.nombre){say('err','Escribe tu nombre.');document.getElementById('demo-nombre').focus();return}
+    if(!body.telefono&&!body.email){say('err','Déjanos un teléfono o un correo para contactarte.');document.getElementById('demo-telefono').focus();return}
+    var label=btn.textContent;
+    btn.disabled=true;btn.textContent='Enviando…';say('','');
+    var fallo='No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos a contacto@smyldesign.ai.';
+    fetch(DEMO_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(d){return{status:r.status,data:d}},function(){return{status:r.status,data:null}})})
+      .then(function(r){
+        if(r.status>=200&&r.status<300&&r.data&&r.data.ok){form.reset();say('ok','¡Gracias! Recibimos tu solicitud y te contactaremos pronto.')}
+        else if(r.status===400&&r.data&&typeof r.data.error==='string'){say('err',r.data.error)}
+        else if(r.status===429){say('err','Has enviado varias solicitudes seguidas. Intenta de nuevo en un rato o escríbenos a contacto@smyldesign.ai.')}
+        else{say('err',fallo)}
+      })
+      .catch(function(){say('err',fallo)})
+      .then(function(){btn.disabled=false;btn.textContent=label});
+  });
 
   // Testimonios: port de "Testimonial Section 3". La sección permanece oculta mientras la lista
   // esté vacía; se llena solo con testimonios reales y autorizados por escrito.
