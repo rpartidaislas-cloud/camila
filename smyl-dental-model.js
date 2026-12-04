@@ -189,7 +189,7 @@
       ids.add(s.id);if(s.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!Number.isFinite(Date.parse(s.date))||new Date(s.date).toISOString().slice(0,10)!==s.date))return false;
       const a=s.asset;if(!a||!['image/png','image/jpeg'].includes(a.mime)||!Number.isInteger(a.bytes)||a.bytes<16||a.bytes>20971520||!/^[a-f0-9]{64}$/.test(a.sha256))return false;
       if(a.path!==`${tenant}/${patient}/${s.id}/${a.sha256}.${a.mime.split('/')[1]}`)return false;
-      const marks=new Set();for(const m of s.marks){if(!m||!uuid(m.id)||marks.has(m.id)||!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.x<0||m.x>1||m.y<0||m.y>1||!text(m.note,2000)||!(m.tooth===''||teeth.includes(m.tooth)))return false;marks.add(m.id);}
+      const marks=new Set();for(const m of s.marks){if(!m||!uuid(m.id)||marks.has(m.id)||!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.x<0||m.x>1||m.y<0||m.y>1||!text(m.note,2000)||!(m.tooth===''||allTeeth.includes(m.tooth)))return false;marks.add(m.id);}
     }return true;
   }
   const hash=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
