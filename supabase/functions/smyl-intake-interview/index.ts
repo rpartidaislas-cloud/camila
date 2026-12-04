@@ -2,12 +2,18 @@
 //   Clínica (cabecera Authorization: Bearer <JWT de la persona>): create {branch_id?} · list {} · revoke {id}.
 //     La sesión se verifica aquí con requireUser + el permiso patients.manage, y las RPC corren CON la sesión de la persona, así que
 //     Postgres vuelve a validar permiso y alcance por sucursal (el navegador no decide nada).
-//   Público (sin sesión; capacidad = token del enlace y luego secreto de dispositivo): pair · contact · consent · submit.
+//   Público (sin sesión; capacidad = token del enlace y luego secreto de dispositivo): pair · contact · consent · submit
+//     y, con voz de MILA (fase 4; apagada salvo SMYL_INTAKE_VOICE_ENABLED=true y OPENAI_API_KEY): voice_consent · realtime ·
+//     realtime_turn · realtime_alert · realtime_finish · tts (voz ElevenLabs). Los segundos de voz los calcula la base, no el celular.
 // verify_jwt=false (supabase/config.toml) porque el flujo público no trae sesión. La lógica vive en _shared/smyl-intake-core.mjs
 // (pura y probada); aquí solo se conecta con Supabase. Nunca se registran token, hash, dispositivo ni datos personales.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { manejarIntake, MAX_INTAKE_BYTES } from "../_shared/smyl-intake-core.mjs";
+import { voiceConfig } from "../_shared/smyl-intake-voice.mjs";
+import { generarVoz } from "../_shared/mila-tts-run.ts";
+import { inicioDiaUTC } from "../_shared/ai-quota.ts";
+import { topesTts } from "../_shared/mila-tts-core.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +25,7 @@ const SB_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.en
 const SB_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SB_ANON_KEY") || "";
 const APP_BASE = Deno.env.get("SMYL_APP_BASE_URL") || "https://app.smyldesign.ai";
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
+const VOICE = voiceConfig((name: string) => Deno.env.get(name));
 
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -97,10 +104,62 @@ Deno.serve(async (req: Request): Promise<Response> => {
     randomToken,
     appBase: APP_BASE,
     now: () => Date.now(),
+    voice: VOICE,
+    fetch: (url: string, init: RequestInit) => fetch(url, init),
+    // Descuenta segundos de MILA del monedero de la clínica (idempotente por conversación). Devuelve false si se agotó.
+    consume: async (c: { tenantId: string; key: string; seconds: number; model: string; metadata: Record<string, unknown> }) => {
+      const { data, error } = await admin.rpc("smyl_consume", {
+        p_tenant_id: c.tenantId,
+        p_resource: "mila_seconds",
+        p_quantity_units: Math.max(1, c.seconds),
+        p_idempotency_key: c.key,
+        p_source_type: "smyl_intake_voice",
+        p_source_id: c.key.slice(0, 120),
+        p_provider: "openai",
+        p_provider_model: c.model,
+        p_metadata: c.metadata,
+        p_enforce: VOICE.consumablesEnforced,
+      });
+      if (error) console.error("[smyl-intake-interview:consume]", error.code);
+      const row = Array.isArray(data) ? data[0] : data;
+      return !(row && row.accepted === false);
+    },
+    // Voz de ElevenLabs de una frase (mismo motor y topes que MILA: anota el uso antes, aplica topes fallando cerrado y consume ai_credits).
+    // Los topes por hora se cuentan por entrevista (claveUso "ii:<id>"); el diario y el mensual, por clínica.
+    tts: (o: { tenantId: string; texto: string; claveUso: string }) =>
+      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, topes: { ...topesTts(Deno.env), usuarioHora: VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
+    // Peticiones de voz de entrevistas iniciales de la clínica en el día UTC (solo las de clave «ii:», no las del personal).
+    ttsUsageToday: async (tenantId: string) => {
+      const { count, error } = await admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId).eq("feature", "mila_tts").like("request_id", "ii:%")
+        .or("stop_reason.is.null,stop_reason.neq.limit").gte("created_at", inicioDiaUTC(new Date()));
+      if (error) throw new Error("conteo");
+      return count || 0;
+    },
+    walletBalance: async (tenantId: string) => {
+      const { data } = await admin.from("smyl_wallets").select("balance_units").eq("tenant_id", tenantId).eq("resource", "mila_seconds").maybeSingle();
+      return data ? Number(data.balance_units) : 0;
+    },
+    // Medición de consumo de IA (la restricción CHECK de feature ya admite 'mila_history_interview'). Sin texto ni datos personales.
+    logUsage: async (u: { tenantId: string; requestId: string; model: string; seconds: number; usage: { input_tokens: number; output_tokens: number }; outcome: string }) => {
+      const { error } = await admin.from("smyl_ai_usage_log").insert({
+        tenant_id: u.tenantId,
+        feature: "mila_history_interview",
+        model: u.model.slice(0, 80),
+        request_id: u.requestId.slice(0, 120),
+        outcome: u.outcome,
+        input_tokens: u.usage.input_tokens,
+        output_tokens: u.usage.output_tokens,
+        duration_ms: u.seconds * 1000,
+      });
+      if (error) console.error("[smyl-intake-interview:usage-log]", error.code);
+    },
   };
 
   try {
     const result = await manejarIntake({ method: req.method, ip: ipDelRequest(req), readBody: () => readBody(req), deps });
+    // La voz de ElevenLabs ya viene como Response (audio o error JSON con sus encabezados).
+    if (result.passthrough instanceof Response) return result.passthrough;
     return send(result.status, result.body);
   } catch (error) {
     console.error("[smyl-intake-interview]", (error as Error)?.message);
