@@ -3,7 +3,8 @@
  'use strict';
  const views=['frontal','left','right','tresCuartos','extraoral','intraoral','intraoralLeft','intraoralRight'];
  const categories={deposit:'Depósito visible',color:'Coloración',wear:'Forma o desgaste',position:'Posición aparente',gap:'Espacio por valorar',soft_tissue:'Tejido visible',other:'Otra observación'};
- const tooth=v=>typeof v==='string'&&/^[1-4][1-8]$/.test(v);
+ // Permanentes 11-48 y temporales 51-55, 61-65, 71-75, 81-85 (igual que el servidor). La IA sigue proponiendo solo permanentes; el profesional puede asignar una temporal.
+ const tooth=v=>typeof v==='string'&&/^([1-4][1-8]|[5-8][1-5])$/.test(v);
  const text=(v,max)=>typeof v==='string'&&v.length<=max&&!!v.trim();
  const fail=()=>{throw new Error('La respuesta no permite una revisión segura. No se añadió nada al mapa.');};
  function parse(value,selected){

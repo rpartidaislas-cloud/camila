@@ -12,7 +12,8 @@
  const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
  const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
  const text=(v,n,min=0)=>typeof v==='string'&&v.length<=n&&v.trim().length>=min;
- const tooth=v=>v===''||(D?.teeth||[]).includes(String(v));
+ // Permanentes y temporales (D.allTeeth); si el modelo dental es anterior, solo permanentes.
+ const tooth=v=>v===''||(D?.allTeeth||D?.teeth||[]).includes(String(v));
  function canonical(v){return Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;}
  const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 

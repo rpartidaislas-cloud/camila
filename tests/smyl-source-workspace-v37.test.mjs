@@ -60,7 +60,7 @@ test('web, móvil y PWA comparten la implementación de la evaluación simplific
   assert.match(app, /smyl-patient-360\.js\?v=41/);
   assert.match(app, /smyl-case-workspace\.css\?v=36/);
   assert.match(app, /smyl-case-workspace\.js\?v=52/);
-  assert.match(app, /smyl-clinical-photo-review\.js\?v=5/);
+  assert.match(app, /smyl-clinical-photo-review\.js\?v=6/);
   assert.match(worker, /evaluation-separation-v79/);
   for (const file of [
     'app.html',
