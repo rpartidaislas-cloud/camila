@@ -1,3 +1,9 @@
+## 2026-12-05 — Claude — Historia clínica en celular (etapa 4)
+
+- `smyl-patient-360.css` v36: en ≤768 px la tira de secciones queda **debajo de la barra superior** (antes `top:0`, tapada por ella), con desplazamiento táctil suave; `smyl-history-tabs.js` v4 desliza la tira hasta la sección activa. SW `historia-celular-v1`.
+- **No hecho:** fijar «Agendar cita» / «Nueva evolución» (`.pro-patient-workbar`, de `smyl-professional-v3`): al apilarse con la tira hace falta verlo en un teléfono real para fijar las alturas. **No probado en un teléfono.**
+- El pago «Otro» de $4,300 (Ricardo Partida, 27/11) es de prueba (la cuenta es de prueba); se deja como está, sin caja asociada.
+
 ## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
 
 - **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.

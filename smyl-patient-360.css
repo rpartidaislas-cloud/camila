@@ -1370,3 +1370,10 @@
 .p360-hc-more-menu button:hover{background:#f4f7fb}
 .p360-hc-more-menu button[hidden]{display:none}
 @media(max-width:760px){.p360-hc-more-menu{left:0;right:auto}}
+
+@media(max-width:768px){
+  .p360-hc-index{top:62px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;box-shadow:0 2px 10px rgba(11,27,46,.08)}
+  .p360-hc-index::-webkit-scrollbar{display:none}
+  .p360-hc-index button{flex:0 0 auto;scroll-snap-align:center;min-height:40px}
+  .p360-hc-band{scroll-margin-top:118px}
+}
