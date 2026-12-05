@@ -25,8 +25,10 @@ end;
 $$;
 
 -- La bitácora ahora también registra la cancelación y su verificación.
+-- Incluye 'email' (20261118100000_smyl_cfdi_email.sql): en SMYL esa migración se aplicó antes que esta, y
+-- reemplazar la regla con una lista sin 'email' bloquearía el registro de envíos de CFDI por correo.
 alter table public.smyl_cfdi_stamp_events drop constraint if exists smyl_cfdi_stamp_events_action_check;
 alter table public.smyl_cfdi_stamp_events add constraint smyl_cfdi_stamp_events_action_check
-  check (action in ('stamp', 'reconcile', 'download', 'cancel', 'cancel_check'));
+  check (action in ('stamp', 'reconcile', 'download', 'cancel', 'cancel_check', 'email'));
 
 commit;

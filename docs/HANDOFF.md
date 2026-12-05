@@ -1,3 +1,9 @@
+## 2026-12-05 — Claude — Migración de cancelación de CFDI: no quitar 'email' de la bitácora
+
+- **Qué es:** la pestaña «Salud» de la consola de LANA mostró 6 migraciones pendientes en SMYL. `20261117170000_smyl_cfdi_cancellation.sql` está pendiente, pero la posterior `20261118100000_smyl_cfdi_email.sql` ya está aplicada; la primera reemplazaba `smyl_cfdi_stamp_events_action_check` con una lista sin `'email'`, lo que al aplicarla fallaría o bloquearía el registro de envíos de CFDI por correo (`facturapi/index.ts` registra `"email"`).
+- **Cambio:** `20261117170000` ahora incluye `'email'` (misma lista que `20261118100000`); da el mismo resultado en cualquier orden. Se editó porque nunca se aplicó en SMYL. Prueba `tests/facturapi-cancelacion.test.mjs:64` actualizada. Revisor: APROBADO; `tests/facturapi-*.test.mjs` 60/60.
+- **Revisión de las otras 5 pendientes** (`20261024090000`, `20261114130000`, `20261220110000`, `20261229110000`, `20261229120000`): ninguna migración posterior redefine sus funciones ni políticas; sus dependencias existen en migraciones anteriores. `20261114130000` no trae `begin/commit` (aplicarla envuelta). Orden sugerido: por fecha.
+- **Falta:** aplicarlas a mano en SMYL tras una consulta de comprobación de dependencias; prueba PGlite que aplique 18100000, inserte `action='email'` y luego 17170000 (sugerida por el revisor). No se revisó la lógica interna de cada función línea por línea.
 ## 2026-12-05 — Claude — Entrevista inicial: vista «Sin terminar» con permiso para llamar
 
 - **Qué:** pestaña «Sin terminar (N)» en el diálogo de entrevistas iniciales del panel, con las entrevistas empezadas y no enviadas (abiertas, no vencidas ni depuradas): sucursal, «Se quedó en» (aviso, sus datos, hablando con MILA, se cortó, resumen sin enviar, preguntas), última actividad y vencimiento.
