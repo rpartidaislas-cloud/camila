@@ -47,7 +47,7 @@ test('despliegue local: proyecto SMYL, sin JWT y sin GitHub Actions', () => {
   assert.deepEqual(DEPLOY_ARGS, ['functions', 'deploy', 'smyl-platform', '--project-ref', 'rpxshsiwoxdbuevjjpfw', '--no-verify-jwt']);
   const src = read('scripts/deploy-smyl-platform.mjs');
   assert.doesNotMatch(src, /lgjdzaqjrmmzyrenevfm/);
-  const gate = src.indexOf('runGate(checks'), deploy = src.indexOf("spawnSync('supabase'");
+  const gate = src.indexOf('runGate(checks'), deploy = src.indexOf('spawnSync(');
   assert.ok(gate > 0 && deploy > gate, 'la compuerta va antes del despliegue');
   assert.doesNotMatch(src, /console\.\w+\([^\n]*\$\{token\}/, 'nunca imprime el token');
   assert.equal(existsSync(new URL('../.github/workflows/smyl-platform-deploy.yml', import.meta.url)), false, 'no se usa GitHub Actions');
@@ -58,4 +58,11 @@ test('verificación: solo el 401 «unauthorized» de la propia función cuenta c
   assert.equal(judgeProbe(401, '{"code":401,"message":"Missing authorization header"}').ok, false, 'el 401 del gateway no cuenta');
   assert.match(judgeProbe(503, '{}').message, /SMYL_PLATFORM_ADMIN_SECRET/);
   assert.equal(judgeProbe(200, '{}').ok, false);
+});
+
+test('token inválido: se detiene con mensaje claro, no reporta migraciones pendientes', async () => {
+  const q = managementQuery('r', 't', async () => ({ ok: false, status: 401 }));
+  await assert.rejects(runGate([{ version: 'a', sql: 'A' }], q), /token no es válido/);
+  const q500 = managementQuery('r', 't', async () => ({ ok: false, status: 500 }));
+  assert.deepEqual(await runGate([{ version: 'a', sql: 'A' }], q500), { ok: false, pending: ['a'] });
 });
