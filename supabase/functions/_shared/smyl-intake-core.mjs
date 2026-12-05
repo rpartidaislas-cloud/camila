@@ -106,7 +106,7 @@ export function validateContact(input, now) {
 }
 
 export function validateNoticeConsent(versionRaw, shaRaw) {
-  if (!isText(versionRaw) || !NOTICE_VERSIONS.includes(versionRaw.trim())) return { ok: false, message: "La versión del aviso de privacidad no es válida. Recarga la página e intenta de nuevo." };
+  if (!isText(versionRaw) || !NOTICE_VERSIONS.includes(versionRaw.trim())) return { ok: false, message: "La versión del aviso de privacidad no es válida. Recargue la página e intente de nuevo." };
   if (!isText(shaRaw) || !HEX64.test(shaRaw.trim().toLowerCase())) return { ok: false, message: "No se pudo registrar la aceptación del aviso de privacidad." };
   return { ok: true, version: versionRaw.trim(), sha256: shaRaw.trim().toLowerCase() };
 }
@@ -233,6 +233,10 @@ async function manejarPublico(action, body, req) {
       const v = validateContact(body.contact, deps.now ? deps.now() : Date.now());
       if (!v.ok) return fail(400, v.message);
       r = await deps.rpc("smyl_interview_intake_contact", { p_id: id, p_device_hash: deviceHash, p_contact: v.contact });
+      if (r && r.ok === true) {
+        // Permiso opcional de seguimiento: solo un `true` exacto autoriza. Si falla, el contacto ya guardado no se pierde.
+        try { await deps.rpc("smyl_interview_intake_followup", { p_id: id, p_device_hash: deviceHash, p_ok: body.followup === true }); } catch (e) { /* sin permiso de seguimiento */ }
+      }
     } else if (action === "consent") {
       const v = validateNoticeConsent(body.notice_version, body.notice_sha256);
       if (!v.ok) return fail(400, v.message);
