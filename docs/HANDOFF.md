@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Ficha del paciente, etapa 3: «Terminar consulta» con lista corta
+
+- **Qué:** en Consulta de hoy, el enlace «Cerrar consulta» pasa a «Terminar consulta» y abre una ventana «Antes de terminar» con 4 filas: nota (firmada / sin firmar / sin nota), procedimientos registrados, cobro (saldo del paciente) y próxima cita. Lo que falta trae su botón (Escribir nota, Ir a la nota, Registrar procedimiento, Cobrar, Agendar), que cierra la ventana y abre el flujo de siempre. «Terminar consulta» llama a `smyl_close_encounter` como antes. No bloquea: se puede terminar aunque falte algo (una nota sin firmar sigue en «Por terminar»).
+- **Datos:** sin migración. Notas y procedimientos salen de `smyl_encounter_overview` (ya validado en el servidor); si el bloque de cobros llega `restricted`, la fila dice «Sin acceso» y no hay botón. El saldo es el mismo `SmylFinance.accountSummary` del Resumen (solo con `finance.read`); sin dato no afirma nada. La próxima cita excluye la de hoy (`arrived`/`in_progress`).
+- **Archivos:** `smyl-encounter-panel.js` v10 (`wrapUpItems` puro y exportado, `openWrapUp`), `smyl-encounter-panel.css` v6, `smyl-patient-360.js` v59 (le pasa al panel las acciones y el saldo), `sw.js` (`-terminar-consulta-v1`), `app.html`, `mobile/www/`. Prueba nueva `tests/smyl-terminar-consulta.test.mjs` (lógica + ventana en Chromium: lista, acciones y cierre).
+- **Ojo:** el cobro es el saldo total del paciente, no solo lo de hoy (los cargos aún no guardan la atención; solo la cita).
+- **No probado:** con datos reales en producción; el «Cerrar consulta» de cada fila del Historial de consultas sigue igual (cierra sin lista).
+
 ## 2026-12-05 — Claude — Ficha del paciente, etapa 2: sin barra encima; un botón principal por pestaña
 
 - **Qué:** se retiró la barra «Agendar cita / Nueva evolución» que `smyl-professional-v3.js` (`patientBar`) metía encima de la ficha. Cada acción queda en su pestaña: «Agendar cita» en la tarjeta «Próxima cita» del Resumen (ahora también cuando ya hay una cita próxima; antes solo sin cita) y «Nueva nota» / «Registrar procedimiento» en Consulta de hoy.
