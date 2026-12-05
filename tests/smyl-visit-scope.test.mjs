@@ -52,7 +52,7 @@ test('el Diagnóstico, la integración y Consulta están conectados al módulo',
   assert.match(integration, /const onlyEncounter = options && options\.encounterId/);
   assert.match(p360, /data-evaluate-visit>Evaluar<\/button>/);
   assert.match(p360, /SmylCaseWorkspace\.open\('evaluation'\)/);
-  assert.match(app, /smyl-visit-scope\.js\?v=1[\s\S]{0,80}smyl-case-workspace\.js\?v=70/);
+  assert.match(app, /smyl-visit-scope\.js\?v=1[\s\S]{0,80}smyl-case-workspace\.js\?v=71/);
   assert.match(sw, /smyl-visit-scope\.js\?v=1/);
   assert.match(sw, /evaluacion-por-visita-v1/);
   // El avance del Diagnóstico no depende del selector: sigue usando encounterScope (la consulta abierta).

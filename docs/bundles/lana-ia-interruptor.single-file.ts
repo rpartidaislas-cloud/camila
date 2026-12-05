@@ -508,7 +508,7 @@ return { ROLES_DE_SISTEMA_ADMIN, rolParaInterruptor, decidirAsistentePublico };
 })();
 
 // ── _shared/ia-interruptor-clinica.ts ──
-const { rolInterruptorDe, asistentePublicoApagado, decidirAsistentePublico, rolParaInterruptor } = (() => {
+const { rolInterruptorDe, asistentePublicoApagado } = (() => {
 // Lectura/escritura del interruptor de la IA de una clínica contra LANA (task-id smyl-ia-interruptor).
 
 
@@ -547,7 +547,7 @@ async function asistentePublicoApagado(tenantId: string): Promise<boolean> {
   return apagada;
 }
 
-return { rolInterruptorDe, asistentePublicoApagado, decidirAsistentePublico, rolParaInterruptor };
+return { rolInterruptorDe, asistentePublicoApagado };
 })();
 
 // ── lana-ia-interruptor/index.ts ──

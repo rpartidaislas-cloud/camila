@@ -57,9 +57,9 @@ test('radiografías: el profesional puede asignar una pieza temporal; el validad
   for (const bad of BAD) assert.equal(RX.validate(rxDoc({ itemTooth: bad }), study), false, bad);
   assert.equal(RX.validate(rxDoc({ aiTooth: '75' }), study), true, 'una observación de IA en 75 llega a revisión');
   assert.throws(() => rxDoc({ aiTooth: '76' }), /diente|FDI/i);
-  // Posición en panorámica: solo se sugiere/valida para permanentes; en temporales no hay ayuda posicional ni aviso falso.
+  // Posición en panorámica: lado y arcada también para temporales (5→1, 6→2, 7→3, 8→4); la distancia a la línea media solo para permanentes.
   assert.equal(RX.positionIssue('panoramic', '16', 0.9, 0.2), 'side', 'permanente: sigue avisando');
-  for (const tooth of PRIMARY) { assert.equal(RX.positionIssue('panoramic', tooth, 0.9, 0.2), ''); assert.equal(RX.automaticPositionIssue('panoramic', tooth, 0.9, 0.2), ''); }
+  for (const tooth of PRIMARY) { const q = String((Number(tooth[0]) - 5) + 1), twin = q + tooth[1]; assert.equal(RX.positionIssue('panoramic', tooth, 0.9, 0.2), RX.positionIssue('panoramic', twin, 0.9, 0.2), tooth); }
 });
 
 test('marcas de radiografía en el registro dental: el modelo acepta temporales y rechaza lo demás', () => {
@@ -137,18 +137,18 @@ test('contratos de fuente: selectores con grupo «Dientes temporales», rutas po
   for (const f of ['smyl-photo-findings.js', 'smyl-evidence-center.js', 'smyl-evidence-center-integration.js']) assert.ok(read(f).includes(NEW), f);
   assert.match(read('smyl-radiograph-review-model.js'), /D\?\.allTeeth\|\|D\?\.teeth/);
   assert.match(read('smyl-dental-model.js'), /allTeeth\.includes\(m\.tooth\)/);
-  // Rutas posicionales (panorámica) y salidas de IA: siguen solo con permanentes, a propósito.
+  // Distancia a la línea media (ubicación automática) y salidas de IA: siguen solo con permanentes, a propósito.
   const rxModel = read('smyl-radiograph-review-model.js');
-  assert.equal((rxModel.match(/\^\[1-4\]\[1-8\]\$/g) || []).length, 2, 'positionIssue y automaticPositionIssue');
+  assert.equal((rxModel.match(/\^\[1-4\]\[1-8\]\$/g) || []).length, 1, 'solo automaticPositionIssue (distancia) queda en permanentes');
   assert.match(read('smyl-radiograph-analysis-client.js'), /\^\[1-4\]\[1-8\]\$/);
   const edge = read('supabase/functions/claude/index.ts');
   assert.equal((edge.match(/pattern: "\^\[1-4\]\[1-8\]\$"/g) || []).length, 2, 'esquemas de la IA de fotos sin cambios');
   assert.ok(edge.includes('/^[1-4][1-8]$/.test(finding.tooth)'), 'validador de salida de IA de fotos sin cambios');
   // Versiones y copias.
   const app = read('app.html'), sw = read('sw.js');
-  for (const tag of ['smyl-dental-model.js?v=7', 'smyl-photo-findings.js?v=2', 'smyl-radiograph-review-model.js?v=10', 'smyl-photo-review.js?v=6', 'smyl-clinical-photo-review.js?v=6',
+  for (const tag of ['smyl-dental-model.js?v=7', 'smyl-photo-findings.js?v=2', 'smyl-radiograph-review-model.js?v=11', 'smyl-photo-review.js?v=6', 'smyl-clinical-photo-review.js?v=6',
     'smyl-evidence-center.js?v=19', 'smyl-evidence-center-integration.js?v=21', 'smyl-radiograph-review.js?v=35', 'smyl-radiograph-review-v2.js?v=7',
-    'smyl-radiograph-validation.js?v=4', 'smyl-dental-record.js?v=42', 'smyl-radiograph-workbench.css?v=27']) {
+    'smyl-radiograph-validation.js?v=4', 'smyl-dental-record.js?v=43', 'smyl-radiograph-workbench.css?v=27']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }

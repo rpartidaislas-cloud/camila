@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#040a24">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Entrevista inicial · SMYL</title>
+  <style>
+    :root{--navy:#071827;--panel:#102a40;--line:rgba(255,255,255,.12);--text:#f5fbff;--muted:#a9bccb;--teal:#1b68f7;--blue:#55aaf0;--warn:#f4bd5b;--danger:#ff6b78}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:var(--navy);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+    body{background:linear-gradient(160deg,#050b29,#080c23 65%,#05091e);min-height:100vh;overflow-x:hidden}
+    [hidden]{display:none!important}
+    .shell{max-width:560px;margin:auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+    header.top{margin-bottom:16px}
+    .kick{margin:0;font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--blue)}
+    .top h1{font-size:18px;margin:2px 0 0;overflow-wrap:anywhere}
+    .steps{margin:8px 0 0;font-size:13px;color:var(--muted)}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:12px;min-width:0}
+    h2{font-size:20px;margin:0 0 8px;overflow-wrap:anywhere}
+    p{line-height:1.45;overflow-wrap:anywhere}
+    .muted{color:var(--muted);font-size:14px}
+    .btn{display:block;min-height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-weight:700;padding:12px 16px;width:100%;cursor:pointer}
+    .btn-primary{background:linear-gradient(135deg,#094fd1,#16588d);border-color:#2870f5}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn+.btn{margin-top:8px}
+    a:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.notice-box:focus-visible,.add:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+    .error{color:#ffb3ba;background:rgba(255,107,120,.12);border:1px solid var(--danger);border-radius:12px;padding:10px 12px;font-size:15px}
+    .field{margin:12px 0}
+    .field label,.pv-form label,.q{display:block;font-size:14px;color:#dbe5f1;margin:10px 0 6px}
+    .field label{margin:0 0 6px}
+    .req{color:var(--warn)}
+    input[type=text],input[type=tel],input[type=email],input[type=date],textarea,select{width:100%;min-height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.25);color:var(--text);font:inherit;font-size:16px;padding:10px 12px;color-scheme:dark}
+    textarea{min-height:76px;resize:vertical}
+    .field-error{color:#ffb3ba;font-size:14px;margin:6px 0 0}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    @media (max-width:430px){.grid2{grid-template-columns:1fr}}
+    .notice-box{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(0,0,0,.22);margin:10px 0}
+    .notice-box p{font-size:14px;margin:0 0 10px}
+    .consent{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;margin:14px 0;min-height:44px}
+    .consent input{width:24px;height:24px;flex:none;accent-color:var(--teal);margin-top:2px}
+    .spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--blue);animation:spin 1s linear infinite;margin:6px 0}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+    /* formulario de historia (mismas preguntas que MILA en el celular) */
+    .pv-form fieldset{border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 12px;background:rgba(255,255,255,.04);min-width:0}
+    .pv-form legend{font-weight:800;font-size:16px;padding:0 6px}
+    .pv-form input[type=range]{width:100%;accent-color:var(--teal);min-height:44px}
+    .seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+    .seg3.two{grid-template-columns:1fr 1fr}
+    .seg3 label{margin:0;position:relative}
+    .seg3 input{position:absolute;opacity:0;pointer-events:none}
+    .seg3 span{display:grid;place-items:center;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.22);font-weight:700;font-size:14px;color:var(--muted)}
+    .seg3 input:checked+span{background:rgba(27,104,247,.22);border-color:var(--blue);color:var(--text)}
+    .seg3 input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
+    .ck{display:flex!important;gap:10px;align-items:center;min-height:44px;margin:4px 0!important}
+    .ck input{width:24px;height:24px;accent-color:var(--teal);flex:none}
+    .rows{display:grid;gap:8px;margin-top:8px}
+    .rowx{display:grid;gap:6px;padding:10px;border-radius:14px;background:rgba(0,0,0,.18)}
+    .add{min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:var(--blue);font:inherit;font-weight:700;width:100%;cursor:pointer}
+    .pv-help{font-size:13px;color:var(--muted);margin:6px 0 0}
+    /* conversación por voz con MILA */
+    .info{color:#ffe2a8;background:rgba(244,189,91,.1);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px}
+    /* ---- «Perla»: el mismo diseño que MILA en el celular (mila-movil.html). Solo estilo: ids y comportamiento no cambian. ---- */
+    @font-face{font-family:"Fraunces";src:url("fonts/fraunces-latin.woff2") format("woff2");font-weight:400 500;font-style:normal;font-display:swap}
+    :root{--navy:#040a24;--soft:#9fb0d0;--pearl:#f1e6cf}
+    html,body{background:#040a24}
+    body{background:radial-gradient(110% 60% at 50% 0%,#15237a 0%,#0a1446 42%,#040a24 100%) no-repeat,#040a24}
+    .perla{position:relative;display:block;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -5px -8px 16px rgba(4,10,36,.55)}
+    .perla::after{content:'';position:absolute;left:27%;right:27%;top:55%;height:12%;border-radius:0 0 50% 50%/0 0 100% 100%;border-bottom:1.5px solid #fff;filter:drop-shadow(0 0 3px rgba(170,215,255,.95))}
+    header.top{display:flex;align-items:center;gap:12px;margin:6px 0 18px}
+    header.top .perla{width:38px;height:38px}
+    .top-id{min-width:0}
+    .kick{font-size:10.5px;font-weight:600;letter-spacing:.18em;color:var(--soft)}
+    .top h1{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:21px;letter-spacing:0}
+    .steps{margin:3px 0 0;font-size:12.5px;color:var(--soft)}
+    .card{background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09);border-radius:22px;padding:20px}
+    h2{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:27px;line-height:1.18;letter-spacing:-.01em;margin-bottom:10px}
+    .muted{color:var(--soft)}
+    .btn{min-height:54px;border-radius:999px;border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04);font-weight:600}
+    .btn-primary{color:#0a1540;border:0;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650;font-size:16px}
+    .btn-primary:disabled{box-shadow:none}
+    .btn+.btn{margin-top:10px}
+    .btn .perla.mini{display:inline-block;width:24px;height:24px;vertical-align:-7px;margin-right:10px}
+    .btn .perla.mini::after{border-bottom-width:1px}
+    a:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.notice-box:focus-visible,.add:focus-visible{outline-color:var(--blue)}
+    .btn-primary:focus-visible{outline-color:var(--pearl)}
+    input[type=text],input[type=tel],input[type=email],input[type=date],textarea,select{border-radius:14px;border-color:rgba(255,255,255,.16);background:rgba(4,10,36,.55)}
+    .consent{padding:14px 16px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);align-items:center;cursor:pointer}
+    .consent:has(input:checked){border-color:rgba(127,216,176,.45);background:rgba(127,216,176,.07)}
+    .consent input{accent-color:#7fd8b0;margin:0}
+    .notice-box{border-color:rgba(255,255,255,.09);background:rgba(4,10,36,.5)}
+    .info{border-radius:16px;background:rgba(241,230,207,.08);border-color:rgba(241,230,207,.3);color:var(--pearl)}
+    .pv-form fieldset{border-radius:20px;border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.035)}
+    .pv-form legend{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:18px}
+    .seg3 span{border-radius:14px;border-color:rgba(255,255,255,.16)}
+    .seg3 input:checked+span{background:rgba(241,230,207,.1);border-color:rgba(241,230,207,.55);color:#fff}
+    .add{border-radius:999px;color:#55aaf0}
+    /* si eligió hablar con MILA, los datos se piden en corto: nombre, apellidos y un teléfono o correo */
+    #contact-form.short .full-only{display:none}
+    h2[tabindex="-1"]:focus{outline:none}
+    /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
+    #v-choose,#v-lost{text-align:center}
+    .hero-perla{width:84px;height:84px;margin:4px auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
+    .hero-perla::after{border-bottom-width:2.5px}
+    #v-choose .muted{max-width:340px;margin-left:auto;margin-right:auto}
+    #v-choose .info{text-align:left}
+    #v-vconsent .hero-perla{width:64px;height:64px;margin:0 0 14px}
+    /* terminado: sello de la perla con la palomita */
+    #v-thanks{text-align:center}
+    .seal{position:relative;width:96px;height:96px;margin:6px auto 14px}
+    .seal .perla{width:96px;height:96px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -10px -14px 26px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.35)}
+    .seal .perla::after{border-bottom-width:2.5px}
+    .seal .tick{position:absolute;right:-4px;bottom:2px;width:30px;height:30px;border-radius:50%;background:#f1e6cf;display:grid;place-items:center;box-shadow:0 0 0 4px #040a24}
+    .seal .tick svg{width:16px;height:16px;fill:none;stroke:#0a1540;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    /* conversación en vivo: pantalla completa, perla al centro, pregunta en Fraunces y controles en una píldora */
+    body:has(#v-live:not([hidden])){overflow:hidden}
+    #v-live{position:fixed;inset:0;z-index:20;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"top" "stage" "caption" "controls" "note";padding:calc(14px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:radial-gradient(90% 60% at 50% 34%,#15237a 0%,#0a1446 45%,#040a24 100%);color:var(--text);overflow:hidden}
+    #v-live[hidden]{display:none!important}
+    #v-live>*{min-width:0;min-height:0}
+    .live-top{grid-area:top;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .live-top>div{display:flex;align-items:center;gap:10px;min-width:0}
+    .live-top .perla{width:34px;height:34px}
+    .live-id{display:flex;flex-direction:column;min-width:0}
+    .live-id small{font-size:10.5px;letter-spacing:.16em;font-weight:700;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .live-id strong{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .live-id strong:focus{outline:none}
+    .live-clock{display:flex;align-items:center;gap:8px;flex:none;font-variant-numeric:tabular-nums;font-size:13px;color:#c9d6ee;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);white-space:nowrap}
+    .live-clock i{width:7px;height:7px;border-radius:50%;background:#ff7a86;box-shadow:0 0 0 3px rgba(255,122,134,.18)}
+    .live-clock:has(#live-timer:empty){display:none}
+    .live-stage{grid-area:stage;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
+    .orbwrap{position:relative;flex:none;width:min(78vw,340px,40vh);aspect-ratio:1/1}
+    @supports (width:1cqh){.live-stage{container-type:size}.live-stage .orbwrap{width:min(78vw,340px,40vh,calc(100cqh - 44px))}}
+    .orbwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+    .live-state{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;min-height:20px;font-size:13px;color:var(--soft);text-align:center}
+    .live-state::before{content:'';width:7px;height:7px;border-radius:50%;flex:none;background:#1b68f7;box-shadow:0 0 0 4px rgba(27,104,247,.18)}
+    .live-state[data-state="listening"]::before{background:#9fd5ff;box-shadow:0 0 0 4px rgba(159,213,255,.2)}
+    .live-state[data-state="paused"]::before{background:#7f93a6;box-shadow:none}
+    .live-caption{grid-area:caption;min-height:118px;max-height:30vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:0 6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px);mask-image:linear-gradient(to bottom,transparent 0,#000 22px)}
+    #live-text{margin:auto 0 0;overflow-wrap:anywhere}
+    #live-text[data-who="mila"]{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;line-height:1.22;letter-spacing:-.01em;max-width:22ch;color:#fff}
+    #live-text[data-who="mila"].long{font-size:21px;max-width:28ch}
+    #live-text[data-who="patient"]{font-size:18px;line-height:1.4;font-weight:500;color:#d7e6ff;max-width:28ch}
+    #live-text[data-who="patient"]::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#f1e6cf;margin:0 8px 3px 0;box-shadow:0 0 8px #f1e6cf}
+    .live-controls{grid-area:controls;justify-self:center;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:6px;width:100%;max-width:420px;margin-top:18px;padding:6px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+    .live-btn{min-width:0;min-height:52px;border:0;border-radius:999px;background:transparent;color:#dfe8fb;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;white-space:nowrap;overflow:hidden;cursor:pointer}
+    .live-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .live-btn[aria-pressed="true"]{background:rgba(255,255,255,.10);color:#fff}
+    .live-btn[aria-pressed="true"] .ic-pause,.live-btn:not([aria-pressed="true"]) .ic-play{display:none}
+    .live-btn.danger{background:rgba(255,122,134,.14);color:#ffc4ca}
+    .live-btn:disabled{opacity:.45;cursor:default}
+    .live-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+    .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:12px;color:var(--soft)}
+    @media (max-width:360px){.live-btn{font-size:12.5px;gap:5px;padding:0 6px}.live-btn svg{width:17px;height:17px}.live-clock{font-size:12px;padding:4px 9px}}
+    /* celular horizontal: la perla a la izquierda; pregunta y controles a la derecha */
+    @media (orientation:landscape) and (max-height:520px){
+      #v-live{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top top" "stage caption" "stage controls" "stage note";column-gap:28px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+      .live-stage{gap:6px}.live-stage .orbwrap,.orbwrap{width:min(56vh,280px,calc(100cqh - 30px))}
+      .live-caption{min-height:0;max-height:none;align-items:flex-start;text-align:left;padding-bottom:4px}
+      #live-text[data-who="mila"]{font-size:23px;max-width:26ch}
+      .live-controls{justify-self:start;margin-top:8px;max-width:400px}
+      .live-btn{min-height:46px}
+      .live-note{text-align:left;margin-top:6px}
+    }
+    /* tablet vertical: perla y pregunta en un bloque centrado, letra para leer a distancia */
+    @media (min-width:700px) and (min-height:900px){
+      #v-live{grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "." "stage" "caption" "." "controls" "note";padding:calc(26px + env(safe-area-inset-top)) 40px calc(28px + env(safe-area-inset-bottom))}
+      .live-stage{container-type:normal}.live-stage .orbwrap,.orbwrap{width:min(56vw,36vh,440px)}
+      .live-caption{margin-top:28px;min-height:150px;max-height:32vh}
+      #live-text[data-who="mila"]{font-size:36px}#live-text[data-who="mila"].long{font-size:28px}
+      #live-text[data-who="patient"]{font-size:22px}
+      .live-controls{max-width:500px}.live-btn{min-height:58px;font-size:15px}
+    }
+    /* tablet horizontal y computadora: perla grande a la izquierda, pregunta y controles a la derecha */
+    @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){
+      #v-live{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);grid-template-areas:"top top" "stage ." "stage caption" "stage controls" "stage note";column-gap:56px;padding:calc(24px + env(safe-area-inset-top)) 56px calc(28px + env(safe-area-inset-bottom))}
+      .live-stage .orbwrap,.orbwrap{width:min(38vw,60vh,460px,calc(100cqh - 44px))}
+      .live-caption{min-height:0;max-height:40vh;align-items:flex-start;text-align:left}
+      #live-text[data-who="mila"]{font-size:34px;max-width:20ch}#live-text[data-who="mila"].long{font-size:27px;max-width:26ch}
+      #live-text[data-who="patient"]{font-size:21px}
+      .live-controls{justify-self:start;margin-top:26px;max-width:440px}
+      .live-note{text-align:left;align-self:start}
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <span class="perla" aria-hidden="true"></span>
+    <div class="top-id">
+      <p class="kick">SMYL · ENTREVISTA INICIAL</p>
+      <h1 id="clinic-title">Tu clínica dental</h1>
+      <p class="steps" id="steps" aria-live="polite"></p>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+  <section class="card" id="v-loading" role="status" aria-live="polite">
+    <div class="spin" aria-hidden="true"></div>
+    <p>Abriendo tu entrevista…</p>
+  </section>
+
+  <section class="card" id="v-error" hidden>
+    <h2 id="error-title">No pudimos abrir la entrevista</h2>
+    <p id="error-msg" role="alert"></p>
+    <button type="button" class="btn" id="error-retry" hidden>Intentar de nuevo</button>
+  </section>
+
+  <section class="card" id="v-welcome" hidden>
+    <h2>Te damos la bienvenida</h2>
+    <p id="welcome-text"></p>
+    <p class="muted" id="welcome-expiry"></p>
+    <p class="muted" id="welcome-steps">Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.</p>
+    <button type="button" class="btn btn-primary" id="welcome-go">Comenzar</button>
+  </section>
+
+  <section class="card" id="v-contact" hidden>
+    <h2>Tus datos</h2>
+    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. Escribe un teléfono o un correo para que la clínica pueda contactarte.</p>
+    <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que tu clínica pueda contactarte. Las preguntas de salud te las hace MILA.</p>
+    <form id="contact-form" novalidate>
+      <div class="grid2">
+        <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
+        <div class="field"><label for="c-apellido">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80"></div>
+      </div>
+      <div class="field"><label for="c-telefono">Teléfono celular</label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
+      <div class="field"><label for="c-email">Correo electrónico</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
+      <div class="field full-only"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
+      <div class="field full-only"><label for="c-genero">Género (opcional)</label>
+        <select id="c-genero"><option value="">Prefiero no decirlo</option><option value="femenino">Femenino</option><option value="masculino">Masculino</option><option value="otro">Otro</option></select></div>
+      <p class="error" id="contact-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary" id="contact-go">Continuar</button>
+    </form>
+  </section>
+
+  <section class="card" id="v-notice" hidden>
+    <h2 id="notice-title">Aviso de privacidad</h2>
+    <p class="muted">Léelo con calma. Aquí se explica quién trata tus datos y para qué.</p>
+    <div class="notice-box" id="notice-box" tabindex="0" role="region" aria-label="Texto del aviso de privacidad"></div>
+    <label class="consent" for="notice-check"><input type="checkbox" id="notice-check"><span>Leí el aviso de privacidad y doy mi consentimiento para que la clínica trate mis datos personales y de salud para las finalidades necesarias que describe.</span></label>
+    <p class="error" id="notice-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="notice-go" disabled>Aceptar y continuar</button>
+  </section>
+
+  <section class="card" id="v-choose" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
+    <h2 id="choose-title" tabindex="-1">¿Cómo prefieres contestar?</h2>
+    <p class="muted">Puedes platicar con MILA, la asistente de tu clínica, y ella te hace las preguntas, o escribir tus respuestas en un formulario. Son las mismas preguntas y llegan igual a tu clínica.</p>
+    <p class="info" id="choose-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="choose-voice"><span class="perla mini" aria-hidden="true"></span>Hablar con MILA</button>
+    <button type="button" class="btn" id="choose-write">Escribir mis respuestas</button>
+  </section>
+
+  <section class="card" id="v-vconsent" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
+    <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
+    <p>Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
+    <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. Necesitaremos permiso para usar tu micrófono. Puedes terminar cuando quieras y contestar por escrito.</p>
+    <p class="error" id="vconsent-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
+    <button type="button" class="btn" id="vconsent-write">Mejor escribir</button>
+  </section>
+
+  <section class="live" id="v-live" hidden aria-labelledby="live-title">
+    <header class="live-top">
+      <div><span class="perla" aria-hidden="true"></span><span class="live-id"><small>ENTREVISTA</small><strong id="live-title" tabindex="-1"><span class="sr-only">Conversación con </span>MILA</strong></span></div>
+      <span class="live-clock"><i aria-hidden="true"></i><span id="live-timer"></span></span>
+    </header>
+    <div class="live-stage">
+      <div class="orbwrap"><canvas id="orb" data-state="connecting" aria-hidden="true"></canvas></div>
+      <p class="live-state" id="live-state" data-state="connecting" role="status" aria-live="polite">Conectando con MILA…</p>
+    </div>
+    <div class="live-caption"><span class="sr-only" id="live-who"></span><p id="live-text"></p></div>
+    <div class="live-controls">
+      <button type="button" class="live-btn" id="live-pause" aria-pressed="false" disabled><svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><span class="lbl">Pausar</span></button>
+      <button type="button" class="live-btn danger" id="live-end" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="lbl">Terminar y enviar</span></button>
+    </div>
+    <p class="live-note">Lo que dices aparece escrito aquí. No se guarda el audio.</p>
+    <audio id="mila-audio" autoplay playsinline></audio>
+  </section>
+
+  <section id="v-form" hidden>
+    <p class="info" id="form-voice-note" role="status" hidden></p>
+    <p class="muted" style="margin:0 0 10px">Responde lo que sepas. Lo más importante para tu seguridad son las alergias y los medicamentos. Tus respuestas se guardan en este celular mientras llenas el formulario.</p>
+    <form class="pv-form" id="pv-form-el" novalidate aria-label="Preguntas de salud"><span id="form-top" tabindex="-1"></span>
+      <fieldset><legend>Motivo de tu visita</legend>
+        <label for="f-reason">¿Qué te trae a consulta?</label><textarea id="f-reason" name="reason" maxlength="300" placeholder="Ej. me duele una muela, limpieza, revisión"></textarea>
+        <span class="q" id="q1">¿Tienes dolor ahora?</span><div role="group" aria-labelledby="q1" class="seg3 two" data-yn="pain"></div>
+        <div id="pain-more" hidden>
+          <label for="f-pain-level">¿Qué tan fuerte? <b id="pain-val">5</b> de 10</label><input type="range" id="f-pain-level" name="pain_level" min="0" max="10" value="5">
+          <label for="f-pain-since">¿Desde cuándo?</label><input type="text" id="f-pain-since" name="pain_since" maxlength="60" placeholder="Ej. hace 3 días">
+          <label for="f-pain-trigger">¿Qué lo empeora?</label><input type="text" id="f-pain-trigger" name="pain_trigger" maxlength="120" placeholder="Ej. lo frío, al morder">
+        </div>
+      </fieldset>
+      <fieldset><legend>Alergias</legend>
+        <span class="q" id="q2">¿Eres alérgico(a) a algún medicamento, anestesia, látex o alimento?</span><div role="group" aria-labelledby="q2" class="seg3" data-ynu="allergies_status"></div>
+        <div class="rows" data-rows="allergies" hidden></div><button type="button" class="add" data-add="allergies" hidden>+ Agregar alergia</button>
+      </fieldset>
+      <fieldset><legend>Para tu seguridad</legend>
+        <p class="pv-help">Marca lo que aplique:</p><div id="alert-opts"></div>
+        <label for="f-alerts-other">Otra condición importante</label><input type="text" id="f-alerts-other" name="alerts_other" maxlength="160">
+        <label class="ck"><input type="checkbox" id="f-alerts-none"> Ninguna de las anteriores</label>
+      </fieldset>
+      <fieldset><legend>Enfermedades</legend>
+        <span class="q" id="q3">¿Tienes alguna enfermedad (diabetes, presión alta, asma, tiroides…)?</span><div role="group" aria-labelledby="q3" class="seg3" data-ynu="conditions_status"></div>
+        <div class="rows" data-rows="conditions" hidden></div><button type="button" class="add" data-add="conditions" hidden>+ Agregar</button>
+      </fieldset>
+      <fieldset><legend>Medicamentos</legend>
+        <span class="q" id="q4">¿Tomas algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
+        <div class="rows" data-rows="medications" hidden></div><button type="button" class="add" data-add="medications" hidden>+ Agregar medicamento</button>
+      </fieldset>
+      <fieldset><legend>Cirugías u hospitalizaciones</legend>
+        <span class="q" id="q5">¿Te han operado u hospitalizado?</span><div role="group" aria-labelledby="q5" class="seg3" data-ynu="surgeries_status"></div>
+        <div class="rows" data-rows="surgeries" hidden></div><button type="button" class="add" data-add="surgeries" hidden>+ Agregar</button>
+      </fieldset>
+      <fieldset><legend>Dientes</legend>
+        <label for="f-last">¿Cuándo fue tu última visita al dentista?</label><input type="text" id="f-last" name="last_visit" maxlength="60" placeholder="Ej. hace un año">
+        <span class="q" id="q6">¿Has tenido problemas con la anestesia dental?</span><div role="group" aria-labelledby="q6" class="seg3 two" data-yn="anesthesia_problems"></div>
+        <input type="text" id="f-anes" name="anesthesia_detail" maxlength="160" placeholder="¿Qué pasó?" hidden style="margin-top:8px">
+      </fieldset>
+      <fieldset><legend>Hábitos</legend>
+        <div id="habit-opts"></div><label class="ck"><input type="checkbox" id="f-habits-none"> Ninguno de los anteriores</label>
+        <label for="f-brush">¿Cuántas veces te cepillas al día?</label><select id="f-brush" name="brushing"><option value="">Elegir</option><option>1 vez al día</option><option>2 veces al día</option><option>3 o más veces al día</option><option>Menos de una vez al día</option></select>
+        <span class="q" id="q7">¿Usas hilo dental?</span><div role="group" aria-labelledby="q7" class="seg3 two" data-yn="floss"></div>
+      </fieldset>
+      <fieldset><legend>Contacto de emergencia</legend>
+        <label for="f-ec-name">Nombre</label><input type="text" id="f-ec-name" name="emergency_name" maxlength="80">
+        <label for="f-ec-phone">Teléfono</label><input type="tel" id="f-ec-phone" name="emergency_phone" maxlength="30">
+      </fieldset>
+      <fieldset><legend>¿Algo más que quieras contarnos?</legend><textarea name="notes" maxlength="800"></textarea></fieldset>
+      <p class="error" id="form-error" role="alert" hidden></p>
+      <button class="btn btn-primary" type="submit" id="form-send">Enviar mis respuestas</button>
+      <p class="pv-help" style="text-align:center;margin:10px 0 20px">Una persona del equipo de tu clínica revisará tus respuestas.</p>
+    </form>
+  </section>
+
+  <section class="card" id="v-lost" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
+    <h2 id="lost-title" tabindex="-1">Se cortó la conversación</h2>
+    <p id="lost-msg"></p>
+    <p class="muted">No se envió nada todavía. Puedes seguir hablando con MILA, enviar lo que llevas o terminar por escrito.</p>
+    <p class="error" id="lost-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="lost-resume"><span class="perla mini" aria-hidden="true"></span>Continuar con MILA</button>
+    <button type="button" class="btn" id="lost-send">Terminar y enviar lo que llevo</button>
+    <button type="button" class="btn" id="lost-write">Mejor escribir mis respuestas</button>
+  </section>
+
+  <section class="card" id="v-thanks" hidden>
+    <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+    <h2 id="thanks-title" tabindex="-1">¡Gracias!</h2>
+    <p id="thanks-sub">Tus respuestas se enviaron a tu clínica. Una persona del equipo las revisará.</p>
+    <p class="pv-help">Si tienes dolor muy fuerte, hinchazón de cara o fiebre, llama a tu clínica. En una emergencia, marca al 911.</p>
+  </section>
+  </main>
+</div>
+<style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
+
+<script src="smyl-privacy-notice.js?v=3"></script>
+<script src="smyl-mila-rt-voice.js?v=1"></script>
+<script>
+(function(){
+  'use strict';
+  var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
+  var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
+  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
+  var $=function(id){return document.getElementById(id);};
+  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-lost','v-form','v-thanks'];
+  // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
+  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-lost':'Conversación con MILA','v-form':'Preguntas de salud'};
+  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-lost':3,'v-form':3};
+  function stepLabel(view){
+    if(view==='v-thanks')return 'Listo';
+    if(!(view in STEP_NUM))return '';
+    var four=st.offeredVoice,n=STEP_NUM[view]+(four?1:0);
+    return 'Paso '+Math.max(1,n)+' de '+(four?4:3)+' · '+STEP_NAME[view];
+  }
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
+  function show(view,focusEl){
+    VIEWS.forEach(function(id){$(id).hidden=id!==view;});
+    $('steps').textContent=stepLabel(view);
+    st.step=view;
+    window.scrollTo(0,0);
+    var f=focusEl||(view==='v-thanks'?$('thanks-title'):$('main'));
+    try{f.focus({preventScroll:true});}catch(e){}
+  }
+  function fail(title,msg,retry){
+    $('error-title').textContent=title||'No pudimos abrir la entrevista';
+    $('error-msg').textContent=msg;
+    $('error-retry').hidden=!retry;
+    $('error-retry').onclick=retry||null;
+    show('v-error');
+  }
+  function setClinic(){
+    $('clinic-title').textContent=st.clinic?(st.clinic+(st.branch?' · '+st.branch:'')):'Tu clínica dental';
+  }
+
+  // ---- red: nunca se envía el token por query; el cuerpo es JSON
+  function api(body){
+    var req;
+    try{
+      req=fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+    }catch(e){return Promise.reject(netError());}
+    return req.then(function(res){
+      return res.json().then(function(d){return d;},function(){return {};}).then(function(data){
+        if(!res.ok||!data||data.ok===false){
+          var err=new Error(data&&typeof data.error==='string'&&data.error?data.error:'');
+          err.status=res.status;err.server=true;err.fromServer=!!(data&&data.error);err.data=data||{};
+          throw err;
+        }
+        return data;
+      });
+    },function(){throw netError();});
+  }
+  function netError(){var e=new Error('No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.');e.network=true;return e;}
+  function isInline(e){return e&&e.server&&(e.status===400||e.status===422||e.status===429);}
+  function userMessage(e){
+    if(e&&e.network)return e.message;
+    if(e&&e.status>=500)return 'El servicio no está disponible por ahora. Intenta de nuevo en unos minutos; lo que escribiste sigue aquí.';
+    return (e&&e.message)||'No se pudo completar. Intenta de nuevo.';
+  }
+  function handleStepError(e,errEl,btn,label){
+    if(btn){btn.disabled=false;btn.textContent=label;}
+    if(isInline(e)||(e&&(e.network||e.status>=500))){errEl.textContent=userMessage(e);errEl.hidden=false;return;}
+    clearSaved();fail('Enlace no disponible',GENERIC_INVALID);
+  }
+
+  // ---- almacenamiento: el token NUNCA se guarda; solo ids de entrevista y dispositivo, por sesión del navegador
+  function store(){try{sessionStorage.setItem('smyl-intake',JSON.stringify({id:st.id,device:st.device,clinic:st.clinic,branch:st.branch,expires:st.expires,noticeVersion:st.noticeVersion,contactDone:st.contactDone,consentDone:st.consentDone}));}catch(e){}}
+  function loadSaved(){try{var v=JSON.parse(sessionStorage.getItem('smyl-intake')||'null');return v&&v.id&&v.device?v:null;}catch(e){return null;}}
+  function clearSaved(){try{sessionStorage.removeItem('smyl-intake');}catch(e){}if(st.id){try{sessionStorage.removeItem('smyl-intake-form-'+st.id);}catch(e){}}}
+
+  function fmtDate(iso){var d=new Date(iso);if(isNaN(d.getTime()))return '';try{return d.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});}catch(e){return d.toDateString();}}
+
+  // ---- arranque: el token viene solo en el fragmento (#t=...) y se quita de la barra
+  function boot(){
+    var hash=new URLSearchParams(location.hash.replace(/^#/,'')),token=hash.get('t')||'';
+    if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+    var saved=loadSaved();
+    if(!token&&saved){
+      st.id=saved.id;st.device=saved.device;st.clinic=saved.clinic||'';st.branch=saved.branch||'';st.expires=saved.expires||'';st.noticeVersion=saved.noticeVersion||'';st.contactDone=!!saved.contactDone;st.consentDone=!!saved.consentDone;
+      setClinic();return route();
+    }
+    if(!token){fail('Falta el enlace','Abre esta página desde el enlace o el código QR que te dio tu clínica.');return;}
+    pair(token);
+  }
+  function pair(token){
+    api({action:'pair',token:token}).then(function(p){
+      if(['sent','in_progress'].indexOf(p.status)<0){fail('Enlace no disponible',GENERIC_INVALID);return;}
+      st.id=String(p.id||'');st.device=String(p.device||'');st.clinic=String(p.clinic_name||'');st.branch=String(p.branch_name||'');st.expires=String(p.expires_at||'');st.noticeVersion=String(p.notice_version||'');
+      st.contactDone=!!p.contact;st.consentDone=!!p.consent;
+      st.voice=p.voice&&typeof p.voice==='object'?p.voice:null;
+      if(!st.id||!st.device){fail('Enlace no disponible',GENERIC_INVALID);return;}
+      if(p.contact){fillContact(p.contact);}
+      store();setClinic();route(true);
+    },function(e){
+      if(e&&(e.network||e.status>=500))fail('No pudimos abrir la entrevista',userMessage(e)+' Si recargas esta página tendrás que abrir de nuevo el enlace.',function(){show('v-loading');pair(token);});
+      else fail('Enlace no disponible',GENERIC_INVALID);
+    });
+  }
+  // Orden: (elegir voz o escrito) → aviso de privacidad → datos → voz o formulario. El servidor acepta aviso y datos en cualquier orden
+  // y no abre la voz sin los dos ni sin el consentimiento de voz. «tap» = venimos de un toque (iOS solo habilita el audio así).
+  function route(first){
+    if(first&&!st.contactDone&&!st.consentDone)return welcome();
+    next(false);
+  }
+  function next(tap){
+    if(!st.mode&&canVoice())return showChoose('');
+    if(!st.consentDone)return showNotice();
+    if(!st.contactDone)return showContact();
+    if(st.mode==='voice'&&canVoice())return voiceStep(tap);
+    openForm();
+  }
+  function showContact(){
+    var voice=st.mode==='voice';
+    $('contact-form').classList.toggle('short',voice);$('contact-voice-note').hidden=!voice;
+    show('v-contact',$('c-nombre'));
+  }
+  function welcome(){
+    $('welcome-text').textContent='Tu clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', te pide contestar esta entrevista antes de tu atención.';
+    var d=fmtDate(st.expires);$('welcome-expiry').textContent=d?'El enlace vence el '+d+' y solo sirve para una persona.':'El enlace solo sirve para una persona.';
+    $('welcome-steps').textContent=canVoice()
+      ?'Primero eliges si quieres hablar con MILA, la asistente de tu clínica, o escribir. Luego lees el aviso de privacidad, nos dejas tus datos de contacto y contestas unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.'
+      :'Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.';
+    show('v-welcome',$('welcome-go'));
+  }
+  $('welcome-go').onclick=function(){next(true);};
+
+  // ---- paso 1: datos personales
+  function fillContact(c){
+    if(!c)return;
+    $('c-nombre').value=c.nombre||'';$('c-apellido').value=c.apellido||'';$('c-telefono').value=c.telefono||'';$('c-email').value=c.email||'';
+    $('c-fecha').value=c.fecha_nacimiento?String(c.fecha_nacimiento).slice(0,10):'';$('c-genero').value=c.genero||'';
+  }
+  function fieldErr(id,msg){var e=$(id+'-err');if(!e)return;e.textContent=msg||'';e.hidden=!msg;$(id).setAttribute('aria-invalid',msg?'true':'false');}
+  function validateContact(){
+    var c={nombre:$('c-nombre').value.trim(),apellido:$('c-apellido').value.trim(),telefono:$('c-telefono').value.trim(),email:$('c-email').value.trim(),fecha_nacimiento:$('c-fecha').value,genero:$('c-genero').value};
+    var bad=null,digits=c.telefono.replace(/\D/g,'');
+    fieldErr('c-nombre',c.nombre?'':'Escribe tu nombre.');if(!c.nombre)bad=bad||'c-nombre';
+    var phoneBad=c.telefono&&digits.length<10,mailBad=c.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email);
+    fieldErr('c-telefono',phoneBad?'Escribe un teléfono de al menos 10 dígitos.':'');if(phoneBad)bad=bad||'c-telefono';
+    fieldErr('c-email',mailBad?'Revisa que el correo esté completo, por ejemplo nombre@correo.com.':'');if(mailBad)bad=bad||'c-email';
+    var none=!c.telefono&&!c.email;
+    if(none){fieldErr('c-telefono','Escribe un teléfono o un correo para que podamos contactarte.');bad=bad||'c-telefono';}
+    var dateBad='';
+    if(c.fecha_nacimiento){var d=new Date(c.fecha_nacimiento+'T00:00:00');if(isNaN(d.getTime())||d.getTime()>Date.now()||d.getFullYear()<1900)dateBad='Revisa la fecha de nacimiento.';}
+    fieldErr('c-fecha',dateBad);if(dateBad)bad=bad||'c-fecha';
+    if(bad){$(bad).focus();return null;}
+    var out={nombre:c.nombre};
+    ['apellido','telefono','email','fecha_nacimiento','genero'].forEach(function(k){if(c[k])out[k]=c[k];});
+    return out;
+  }
+  $('contact-form').onsubmit=function(ev){
+    ev.preventDefault();var err=$('contact-error');err.hidden=true;
+    var c=validateContact();if(!c)return;
+    var b=$('contact-go');b.disabled=true;b.textContent='Guardando…';
+    api({action:'contact',id:st.id,device:st.device,contact:c}).then(function(){
+      st.contactDone=true;store();b.disabled=false;b.textContent='Continuar';
+      next(false);
+    },function(e){handleStepError(e,err,b,'Continuar');});
+  };
+
+  // ---- paso 2: aviso de privacidad (texto existente de smyl-privacy-notice.js; huella SHA-256 del texto mostrado)
+  var noticeText='';
+  function showNotice(){
+    var N=window.SmylPrivacyNotice;
+    if(!N||!window.crypto||!window.crypto.subtle){fail('No se puede continuar','Este navegador no puede verificar el aviso de privacidad. Abre el enlace en una versión actual de Chrome o Safari.');return;}
+    var r=N.render(st.clinic||'',{});
+    noticeText=r.text;st.noticeVersion=r.version;
+    $('notice-title').textContent=r.title;
+    var box=$('notice-box');box.textContent='';
+    r.text.split('\n\n').forEach(function(t){var p=document.createElement('p');p.textContent=t;box.appendChild(p);});
+    $('notice-check').checked=false;$('notice-go').disabled=true;$('notice-error').hidden=true;
+    show('v-notice',$('notice-title'));
+  }
+  $('notice-check').onchange=function(){$('notice-go').disabled=!this.checked;};
+  function sha256Hex(text){
+    return window.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)).then(function(buf){
+      var a=new Uint8Array(buf),h='';for(var i=0;i<a.length;i++)h+=('0'+a[i].toString(16)).slice(-2);return h;
+    });
+  }
+  $('notice-go').onclick=function(){
+    var err=$('notice-error');err.hidden=true;
+    if(!$('notice-check').checked){err.textContent='Marca la casilla para continuar.';err.hidden=false;return;}
+    var b=$('notice-go');b.disabled=true;b.textContent='Guardando…';
+    sha256Hex(noticeText).then(function(hex){
+      return api({action:'consent',id:st.id,device:st.device,notice_version:st.noticeVersion,notice_sha256:hex});
+    }).then(function(){
+      st.consentDone=true;store();b.textContent='Aceptar y continuar';next(false);
+    },function(e){handleStepError(e,err,b,'Aceptar y continuar');b.disabled=!$('notice-check').checked;});
+  };
+
+  // ---- paso 3: formulario de historia (mismas preguntas y misma forma de respuesta que MILA en el celular)
+  var FORM_ALERTS=[['anticoagulante','Tomo anticoagulantes o aspirina diaria'],['marcapasos','Uso marcapasos'],['corazon','Tengo una enfermedad del corazón'],['coagulacion','Tengo problemas de coagulación o sangrado'],['embarazo','Estoy embarazada o lactando'],['bifosfonatos','Tomo bifosfonatos (para huesos/osteoporosis)']];
+  var FORM_HABITS=[['fuma','Fumo'],['alcohol','Tomo alcohol con frecuencia'],['bruxismo','Aprieto o rechino los dientes'],['respiracion_oral','Respiro por la boca'],['unas','Me muerdo las uñas'],['azucar','Consumo dulces o refrescos a diario']];
+  function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
+  function rowHtml(kind){
+    var f={allergies:[['substance','¿A qué?','Ej. penicilina'],['reaction','¿Qué te pasó?','Ej. ronchas'],['severity','sev']],conditions:[['name','Enfermedad','Ej. diabetes'],['since','¿Desde cuándo?','Ej. 2019']],medications:[['name','Medicamento','Nombre'],['dose','Dosis','Ej. 500 mg'],['frequency','¿Cada cuánto?','Ej. cada 12 horas']],surgeries:[['procedure','¿De qué?','Ej. apéndice'],['when','¿Cuándo?','Ej. 2018']]}[kind];
+    return '<div class="rowx">'+f.map(function(x){return x[1]==='sev'?'<select data-k="severity" aria-label="Gravedad"><option value="">¿Qué tan grave fue?</option><option value="low">Leve</option><option value="moderate">Moderada</option><option value="high">Grave (fui a urgencias o me costó respirar)</option></select>':'<input type="text" data-k="'+x[0]+'" placeholder="'+x[1]+(x[2]?' · '+x[2]:'')+'" aria-label="'+x[1]+'" maxlength="160">';}).join('')+'</div>';
+  }
+  var formReady=false,draftTimer=null;
+  function openForm(){
+    if(!formReady){formReady=true;
+      document.querySelectorAll('[data-yn]').forEach(function(el){seg(el,[['yes','Sí'],['no','No']]);});
+      document.querySelectorAll('[data-ynu]').forEach(function(el){seg(el,[['yes','Sí'],['no','No'],['unknown','No sé']]);});
+      $('alert-opts').innerHTML=FORM_ALERTS.map(function(o){return '<label class="ck"><input type="checkbox" name="alerts" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
+      $('habit-opts').innerHTML=FORM_HABITS.map(function(o){return '<label class="ck"><input type="checkbox" name="habits" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
+      var f=$('pv-form-el');
+      f.addEventListener('change',function(e){var t=e.target;
+        if(t.name==='pain')$('pain-more').hidden=t.value!=='yes';
+        if(t.name==='anesthesia_problems')$('f-anes').hidden=t.value!=='yes';
+        if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
+        if(t.id==='f-alerts-none'&&t.checked)f.querySelectorAll('[name=alerts]').forEach(function(c){c.checked=false;});
+        if(t.name==='alerts'&&t.checked)$('f-alerts-none').checked=false;
+        if(t.id==='f-habits-none'&&t.checked)f.querySelectorAll('[name=habits]').forEach(function(c){c.checked=false;});
+        if(t.name==='habits'&&t.checked)$('f-habits-none').checked=false;});
+      $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
+      f.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var rows=f.querySelector('[data-rows="'+b.dataset.add+'"]');if(rows.children.length<10)rows.insertAdjacentHTML('beforeend',rowHtml(b.dataset.add));};});
+      f.onsubmit=sendForm;
+      f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
+      restoreDraft();
+    }
+    show('v-form',$('form-top'));
+  }
+  // El borrador vive solo en sessionStorage (se borra al cerrar la pestaña y al enviar).
+  function saveDraft(){try{sessionStorage.setItem('smyl-intake-form-'+st.id,JSON.stringify(collectAnswers()));}catch(e){}}
+  function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);}
+  function setRadio(name,val){if(!val)return;var el=document.querySelector('#pv-form-el [name="'+name+'"][value="'+val+'"]');if(el){el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));}}
+  function fillRows(kind,rows){var box=document.querySelector('[data-rows="'+kind+'"]');if(!box||!rows||!rows.length)return;box.innerHTML='';rows.slice(0,10).forEach(function(r){box.insertAdjacentHTML('beforeend',rowHtml(kind));box.lastElementChild.querySelectorAll('[data-k]').forEach(function(i){i.value=r[i.dataset.k]||'';});});}
+  function restoreDraft(){
+    var d=null;try{d=JSON.parse(sessionStorage.getItem('smyl-intake-form-'+st.id)||'null');}catch(e){}
+    if(!d||typeof d!=='object')return;
+    var f=$('pv-form-el');
+    f.reason.value=d.reason||'';setRadio('pain',d.pain);if(d.pain_level){$('f-pain-level').value=d.pain_level;$('pain-val').textContent=d.pain_level;}
+    $('f-pain-since').value=d.pain_since||'';$('f-pain-trigger').value=d.pain_trigger||'';
+    ['allergies','conditions','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
+    (d.alerts||[]).forEach(function(v){var c=f.querySelector('[name=alerts][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.alerts_status==='no')$('f-alerts-none').checked=true;$('f-alerts-other').value=d.alerts_other||'';
+    $('f-last').value=d.last_visit||'';setRadio('anesthesia_problems',d.anesthesia_problems);$('f-anes').value=d.anesthesia_detail||'';
+    (d.habits||[]).forEach(function(v){var c=f.querySelector('[name=habits][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.habits_none)$('f-habits-none').checked=true;$('f-brush').value=d.brushing||'';setRadio('floss',d.floss);
+    $('f-ec-name').value=d.emergency_name||'';$('f-ec-phone').value=d.emergency_phone||'';f.notes.value=d.notes||'';
+  }
+  function radio(name){var c=document.querySelector('#pv-form-el [name="'+name+'"]:checked');return c?c.value:'';}
+  function collectRows(kind){return Array.prototype.slice.call(document.querySelectorAll('[data-rows="'+kind+'"] .rowx')).map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(i){o[i.dataset.k]=i.value.trim();});return o;});}
+  function checked(sel){return Array.prototype.slice.call($('pv-form-el').querySelectorAll(sel)).map(function(c){return c.value;});}
+  function collectAnswers(){var f=$('pv-form-el');return {reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
+      allergies_status:radio('allergies_status'),allergies:radio('allergies_status')==='yes'?collectRows('allergies'):[],
+      alerts:checked('[name=alerts]:checked'),alerts_other:$('f-alerts-other').value.trim(),alerts_status:$('f-alerts-none').checked?'no':'',
+      conditions_status:radio('conditions_status'),conditions:radio('conditions_status')==='yes'?collectRows('conditions'):[],
+      medications_status:radio('medications_status'),medications:radio('medications_status')==='yes'?collectRows('medications'):[],
+      surgeries_status:radio('surgeries_status'),surgeries:radio('surgeries_status')==='yes'?collectRows('surgeries'):[],
+      last_visit:$('f-last').value.trim(),anesthesia_problems:radio('anesthesia_problems'),anesthesia_detail:$('f-anes').value.trim(),
+      habits:checked('[name=habits]:checked'),habits_none:$('f-habits-none').checked,brushing:$('f-brush').value,floss:radio('floss'),
+      emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};}
+  function sendForm(e){
+    e.preventDefault();var err=$('form-error');err.hidden=true;
+    var answers=collectAnswers();
+    var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
+    if(missing.length){err.textContent='Por favor responde al menos si tienes alergias y si tomas medicamentos: es lo más importante para tu seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
+    var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
+    api({action:'submit',id:st.id,device:st.device,answers:answers}).then(function(){
+      showThanks();
+    },function(x){handleStepError(x,err,b,'Enviar mis respuestas');if(!err.hidden)err.scrollIntoView({block:'center'});});
+  }
+
+  // ---- paso 3 (opción): conversación por voz con MILA (WebRTC con OpenAI Realtime a través del servidor).
+  // El audio nunca se guarda: ni aquí ni en el servidor. Los turnos se mandan como texto (realtime_turn).
+  function canVoice(){
+    var v=st.voice;
+    return !!(v&&v.available===true&&!st.voiceBlocked&&window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  }
+  function showChoose(msg){
+    if(canVoice())st.offeredVoice=true;
+    var err=$('choose-error');err.textContent=msg||'';err.hidden=!msg;
+    $('choose-voice').hidden=!canVoice();
+    show('v-choose',$('choose-title'));
+  }
+  function setFormNote(msg){var n=$('form-voice-note');n.textContent=msg||'';n.hidden=!msg;}
+  function goWrite(){st.mode='write';next(true);}
+  $('choose-write').onclick=goWrite;
+  $('vconsent-write').onclick=goWrite;
+  $('choose-voice').onclick=function(){st.mode='voice';next(true);};
+  function voiceStep(tap){
+    // el consentimiento de voz es SEPARADO del aviso de privacidad y se pide una sola vez
+    if(st.voice&&st.voice.consent===true&&tap)return startVoice();
+    var given=!!(st.voice&&st.voice.consent===true);
+    $('vconsent-title').textContent=given?'Todo listo para hablar con MILA':'Antes de hablar con MILA';
+    $('vconsent-go').textContent=given?'Hablar con MILA':'Acepto y quiero hablar con MILA';
+    $('vconsent-error').hidden=true;show('v-vconsent',$('vconsent-title'));
+  }
+  // BORRADOR pendiente de revisión legal: el texto de la pantalla #v-vconsent (consentimiento de voz) lo debe aprobar
+  // el responsable legal / asesor sanitario de la clínica antes de usarse con pacientes reales.
+  $('vconsent-go').onclick=function(){
+    var b=$('vconsent-go'),err=$('vconsent-error');err.hidden=true;b.disabled=true;
+    newRt();prepareVoice(); // dentro del toque del usuario: iOS/Safari solo habilitan el audio así
+    if(st.voice&&st.voice.consent===true){b.disabled=false;connectVoice();return;}
+    api({action:'voice_consent',id:st.id,device:st.device}).then(function(){
+      b.disabled=false;if(st.voice)st.voice.consent=true;connectVoice();
+    },function(e){
+      b.disabled=false;destroyVoice();
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      if(e&&e.server&&e.status!==400&&e.status!==422){st.voiceBlocked=true;showChoose(NO_VOICE_MSG);return;}
+      err.textContent=userMessage(e);err.hidden=false;
+    });
+  };
+
+  var NO_VOICE_MSG='La conversación con MILA no está disponible por ahora. Puedes contestar el formulario escrito: son las mismas preguntas y tus respuestas llegan igual a tu clínica.';
+  var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando',listening:'Te escucho…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'MILA te escucha'};
+  var NOISE_WORDS={a:1,e:1,o:1,u:1,eh:1,ah:1,uh:1,um:1,hm:1,mm:1,mmm:1,mhm:1,aja:1,ujum:1,ay:1};
+  var TTS_CODES={402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'};
+  var rt=null;
+  function newRt(){
+    rt={active:false,finishing:false,peer:null,channel:null,stream:null,voice:null,wake:null,muted:false,pausedAt:0,last:0,deadline:0,timer:0,state:'',
+      calls:{},usage:{input:0,output:0},ctl:false,respActive:false,pendingReply:false,duringMila:false,interrupted:false,heardText:'',speechAt:0,
+      dead:{},curResp:'',partial:'',heard:'',greeted:false,greetT:0,resumed:false,turnQueue:Promise.resolve()};
+  }
+  newRt();
+  function fmtClock(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r;}
+  function setOrb(state){rt.state=state;$('orb').setAttribute('data-state',state);$('live-state').setAttribute('data-state',state);$('live-state').textContent=STATE_TEXT[state]||'';}
+  // ---- la perla de MILA (mismo dibujo que mila-movil.html). No analiza el audio: el movimiento sigue el estado de la conversación, no el audio.
+  function pauseLabel(t){$('live-pause').querySelector('.lbl').textContent=t;}
+  var ORB={raf:0,g:null,size:0,t0:0,lvl:0,reduced:false},SHEEN={c:null};
+  try{ORB.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
+  var PALETTE={connecting:['#1b68f7'],mila:['#1b68f7'],listening:['#55aaf0'],thinking:['#8b7cf6'],paused:['#4f5f86'],idle:['#1b68f7']};
+  function hexA(hex,a){var n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+  function sizeOrb(){var c=$('orb'),dpr=Math.min(window.devicePixelRatio||1,2),s=c.getBoundingClientRect().width||300;c.width=Math.round(s*dpr);c.height=Math.round(s*dpr);ORB.g=c.getContext('2d');if(ORB.g)ORB.g.setTransform(dpr,0,0,dpr,0,0);ORB.size=s;}
+  function startOrb(){stopOrb();if(!$('orb').getContext||!window.requestAnimationFrame)return;sizeOrb();if(!ORB.g)return;ORB.t0=performance.now();ORB.raf=requestAnimationFrame(drawOrb);}
+  function stopOrb(){if(ORB.raf)cancelAnimationFrame(ORB.raf);ORB.raf=0;}
+  function sheenFor(g,S){var cv=g.canvas,c=SHEEN.c||(SHEEN.c=document.createElement('canvas'));if(c.width!==cv.width||c.height!==cv.height){c.width=cv.width;c.height=cv.height;}var sg=c.getContext('2d'),k=cv.width/S;sg.setTransform(k,0,0,k,0,0);return sg;}
+  function paintOrb(g,S,t,state,L,reduced){
+    var cx=S/2,cy=S/2,pal=PALETTE[state]||PALETTE.idle,off=state==='paused',R=S*.33*(1+L*.04+(reduced?0:Math.sin(t*1.1)*.008));
+    g.clearRect(0,0,S,S);
+    var halo=g.createRadialGradient(cx,cy,R*.8,cx,cy,S*.5);halo.addColorStop(0,hexA(pal[0],.30+L*.25));halo.addColorStop(1,hexA(pal[0],0));g.fillStyle=halo;g.fillRect(0,0,S,S);
+    if(state==='listening'){for(var r=0;r<3;r++){var ph=reduced?.35+r*.2:1-((t*.45+r/3)%1);g.beginPath();g.arc(cx,cy,R*(1.04+ph*.42),0,Math.PI*2);g.strokeStyle=hexA('#f1e6cf',(1-ph)*(.35+L*.5));g.lineWidth=1.2;g.stroke();}}
+    var body=g.createRadialGradient(cx-R*.32,cy-R*.38,R*.02,cx,cy+R*.1,R*1.05);
+    if(off){body.addColorStop(0,'#c8cfdf');body.addColorStop(.35,'#58638a');body.addColorStop(1,'#141a3a');}
+    else{body.addColorStop(0,'#ffffff');body.addColorStop(.05,'#e6eeff');body.addColorStop(.28,'#86a9f5');body.addColorStop(.6,'#2b4fc4');body.addColorStop(.88,'#11226f');body.addColorStop(1,'#0a1450');}
+    g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.fillStyle=body;g.fill();
+    var sg=sheenFor(g,S);sg.clearRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    if(sg.createConicGradient){var cg=sg.createConicGradient(reduced?0:t*(state==='thinking'?1.4:.25),cx,cy);['rgba(85,170,240,.9)','rgba(241,230,207,.9)','rgba(139,124,246,.9)','rgba(159,213,255,.9)','rgba(85,170,240,.9)'].forEach(function(c,i){cg.addColorStop(i/4,c);});sg.fillStyle=cg;}
+    else{var lg=sg.createLinearGradient(cx-R,cy-R,cx+R,cy+R);lg.addColorStop(0,'rgba(85,170,240,.9)');lg.addColorStop(.5,'rgba(241,230,207,.9)');lg.addColorStop(1,'rgba(139,124,246,.9)');sg.fillStyle=lg;}
+    sg.beginPath();sg.arc(cx,cy,R,0,Math.PI*2);sg.fill();
+    sg.globalCompositeOperation='destination-in';var fr=sg.createRadialGradient(cx,cy,R*.55,cx,cy,R);fr.addColorStop(0,'rgba(0,0,0,0)');fr.addColorStop(.6,'rgba(0,0,0,.12)');fr.addColorStop(.88,'rgba(0,0,0,.55)');fr.addColorStop(1,'rgba(0,0,0,.95)');sg.fillStyle=fr;sg.fillRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='screen';g.globalAlpha=off?.25:.95;g.drawImage(SHEEN.c,0,0);g.restore();
+    g.save();g.beginPath();g.arc(cx,cy,R*.97,0,Math.PI*2);g.clip();
+    var w=R*.66,base=cy+R*.16,N=64,sag=state==='mila'?R*(.10+.13*L):state==='listening'?R*.05:state==='thinking'?R*.07:off?R*.01:R*(.08+.06*L);
+    var yAt=function(u){var x=2*u-1,env=1-x*x;return base+sag*env+(state==='mila'&&!reduced?Math.sin(u*Math.PI*4-t*9)*R*.010*L*env:0);};
+    var lc=g.createLinearGradient(cx-w,0,cx+w,0);lc.addColorStop(0,'rgba(159,213,255,0)');lc.addColorStop(.25,'rgba(159,213,255,.9)');lc.addColorStop(.5,'rgba(255,255,255,1)');lc.addColorStop(.75,'rgba(241,230,207,.95)');lc.addColorStop(1,'rgba(241,230,207,0)');
+    g.globalCompositeOperation='lighter';g.strokeStyle=lc;g.lineCap='round';
+    [[.16,.10],[.07,.25],[.022,1]].forEach(function(k){g.beginPath();for(var i=0;i<=N;i++){var u=i/N,X=cx-w+2*w*u;if(i)g.lineTo(X,yAt(u));else g.moveTo(X,yAt(u));}g.globalAlpha=k[1]*(off?.35:1);g.lineWidth=R*k[0];g.stroke();});
+    if(state==='thinking'){var u=reduced?.5:(Math.sin(t*2.2)+1)/2,X=cx-w+2*w*u,Y=yAt(u),d=g.createRadialGradient(X,Y,0,X,Y,R*.14);d.addColorStop(0,'rgba(255,255,255,.95)');d.addColorStop(1,'rgba(255,255,255,0)');g.globalAlpha=1;g.fillStyle=d;g.fillRect(X-R*.2,Y-R*.2,R*.4,R*.4);}
+    g.restore();g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    var gl=g.createRadialGradient(cx-R*.38,cy-R*.46,0,cx-R*.38,cy-R*.46,R*.42);gl.addColorStop(0,'rgba(255,255,255,.42)');gl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gl;g.beginPath();g.ellipse(cx-R*.34,cy-R*.46,R*.32,R*.17,-.55,0,Math.PI*2);g.fill();
+    var rim=g.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,'rgba(255,255,255,.7)');rim.addColorStop(1,'rgba(241,230,207,.35)');g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.strokeStyle=rim;g.lineWidth=1.2;g.stroke();
+  }
+  function drawOrb(now){
+    if($('v-live').hidden){ORB.raf=0;return;}
+    var w=$('orb').getBoundingClientRect().width;if(w&&Math.abs(w-ORB.size)>2)sizeOrb();
+    var t=(now-ORB.t0)/1000,s=rt.state||'connecting';
+    var target=s==='mila'?.3+.25*Math.abs(Math.sin(t*7.3))*Math.abs(Math.sin(t*2.1+1)):s==='listening'?.16+.1*Math.abs(Math.sin(t*5.3)):s==='thinking'?.12+.06*Math.sin(t*3):s==='paused'?0:.06;
+    ORB.lvl+=(target-ORB.lvl)*.15;
+    try{paintOrb(ORB.g,ORB.size,t,s,ORB.reduced?ORB.lvl*.5:ORB.lvl,ORB.reduced);}catch(e){ORB.raf=0;return;}
+    ORB.raf=requestAnimationFrame(drawOrb);
+  }
+  function caption(role,text){
+    var who=$('live-who');who.textContent=role==='mila'?'MILA':'TÚ';
+    var p=$('live-text');p.setAttribute('data-who',role==='mila'?'mila':'patient');p.classList.toggle('long',String(text||'').length>90);$('live-text').textContent=text;
+  }
+
+  // La voz de ElevenLabs (si el servidor la activa) se pide con la acción tts. Si falla, smyl-mila-rt-voice.js degrada a la voz
+  // del navegador (o a silencio) y los subtítulos siguen: la conversación no se rompe.
+  function ttsFetch(text,signal){
+    return fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'tts',id:st.id,device:st.device,text:text}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:signal}).then(function(res){
+      if(!res.ok){
+        return res.json().then(function(d){return d;},function(){return {};}).then(function(d){
+          var e=new Error('No se pudo generar la voz.');e.code=(d&&typeof d.code==='string'&&d.code)||TTS_CODES[res.status]||'tts_provider_error';throw e;
+        });
+      }
+      return res.blob().then(function(b){return new Blob([b],{type:'audio/mpeg'});});
+    });
+  }
+  function onVoiceSpeaking(on){if(!rt.active||rt.muted)return;if(on)setOrb('mila');else if(rt.state==='mila')setOrb('idle');}
+  function destroyVoice(){if(rt.voice){try{rt.voice.destroy();}catch(e){}rt.voice=null;}}
+  function prepareVoice(){
+    destroyVoice();
+    if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(e){rt.voice=null;}}
+  }
+  function startVoice(){newRt();prepareVoice();connectVoice();}
+  function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
+
+  function connectVoice(){
+    show('v-live',$('live-title'));
+    $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
+    $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');pauseLabel('Pausar');
+    setOrb('connecting');startOrb();
+    var p;
+    try{p=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}catch(e){p=Promise.reject(e);}
+    p.then(function(stream){
+      var pc=new RTCPeerConnection();
+      rt.stream=stream;rt.peer=pc;
+      pc.ontrack=function(ev){$('mila-audio').srcObject=ev.streams[0];};
+      stream.getTracks().forEach(function(t){pc.addTrack(t,stream);});
+      var ch=pc.createDataChannel('oai-events');rt.channel=ch;
+      ch.onmessage=onRealtimeEvent;
+      ch.onclose=function(){if(rt.channel===ch&&rt.active)lostVoice('network');}; // un cierre tardío del canal anterior no corta la nueva
+      pc.onconnectionstatechange=function(){if(rt.peer===pc&&pc.connectionState==='failed')lostVoice('network');};
+      return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return waitIce(pc);}).then(function(){
+        return api({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp,resume:true}); // resume: si quedó abierta una conversación cortada, el servidor la cierra sin enviarla y MILA sigue donde se quedó
+      }).then(function(out){
+        return pc.setRemoteDescription({type:'answer',sdp:out.answer_sdp}).then(function(){return out;});
+      });
+    }).then(activateVoice,function(e){stopVoice();voiceStartFailed(e);});
+  }
+  function activateVoice(out){
+    rt.active=true;rt.ctl=out.turn_control==='client';rt.startedAt=typeof out.started_at==='string'?out.started_at:'';
+    if(out.voice!=='elevenlabs')destroyVoice();
+    var left=Number(out.remaining_seconds);if(!(left>0))left=Number(st.voice&&st.voice.limit_seconds)||0;
+    rt.deadline=Date.now()+left*1000;rt.last=Date.now();rt.pausedAt=0;
+    try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){if(rt.active)rt.wake=w;else{try{w.release();}catch(e){}}},function(){});}catch(e){}
+    $('live-pause').disabled=false;$('live-end').disabled=false;
+    setOrb('idle');
+    rt.timer=setInterval(tick,1000);tick();
+  }
+  function tick(){
+    if(!rt.active)return;
+    var now=Date.now(),left=Math.max(0,Math.round((rt.deadline-now)/1000));
+    $('live-timer').textContent='Tiempo disponible: '+fmtClock(left);
+    if(left<=0){finishVoice();return;}
+    // Sin internet o con la conexión de audio caída 6 s seguidos: se corta SIN enviar y se ofrece continuar.
+    var down=navigator.onLine===false||!!(rt.peer&&/^(disconnected|failed)$/.test(rt.peer.connectionState||''));
+    rt.downFor=down?(rt.downFor||0)+1:0;
+    if(rt.downFor>=6){lostVoice('network');return;}
+    if(down)return;
+    // Para no consumir de más: 60 s sin voz o 5 min en pausa la conversación se detiene (sin enviarse) y se puede continuar.
+    if(rt.state==='mila'||rt.state==='listening'||rt.state==='thinking')rt.last=now;
+    var quiet=now-(rt.muted?rt.pausedAt:rt.last),limit=rt.muted?300000:60000;
+    if(quiet>=limit){lostVoice('quiet');return;}
+    if(!rt.muted&&quiet>=45000)$('live-state').textContent='Sin conversación · se pausará en '+Math.ceil((limit-quiet)/1000)+' s';
+    else if(/se pausará/.test($('live-state').textContent))$('live-state').textContent=STATE_TEXT[rt.state]||'';
+  }
+  function voiceStartFailed(e){
+    var n=e&&e.name;
+    if(n==='NotAllowedError'||n==='SecurityError'||n==='NotFoundError'||n==='NotReadableError'){showChoose('Necesitamos permiso para usar el micrófono. Permítelo en el navegador o contesta por escrito.');return;}
+    if(e&&e.network){showChoose(e.message);return;}
+    if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+    // 400, 409 (sin consentimiento, conversación abierta o sin tiempo), 429, 502, 503 o fallo de WebRTC: se ofrece el formulario escrito
+    st.voiceBlocked=true;showChoose(NO_VOICE_MSG);
+  }
+  function usageBody(){
+    var b=rt.usage;
+    return {input_tokens:b.input,output_tokens:b.output,cached_input_tokens:b.cached||0,input_audio_tokens:b.in_audio||0,input_text_tokens:b.in_text||0,output_audio_tokens:b.out_audio||0,output_text_tokens:b.out_text||0};
+  }
+  function stopVoice(){
+    clearInterval(rt.timer);rt.active=false;stopOrb();clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
+    try{if(rt.channel)rt.channel.close();}catch(e){}
+    try{if(rt.peer)rt.peer.close();}catch(e){}
+    if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
+    rt.peer=rt.channel=rt.stream=null;
+    if(rt.wake){try{rt.wake.release();}catch(e){}rt.wake=null;}
+    try{$('mila-audio').srcObject=null;}catch(e){}
+  }
+  function showThanks(){
+    clearTimeout(draftTimer);clearSaved();
+    $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a tu clínica')+'. Una persona del equipo las revisará.';
+    show('v-thanks');
+  }
+  function finishVoice(){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;
+    var usage=usageBody(),queue=rt.turnQueue;
+    stopVoice();
+    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
+    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
+      showThanks();
+    },function(e){
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      // sin internet: no se envió nada; se puede continuar o enviar cuando vuelva la señal
+      // Sin «Continuar»: el envío pudo llegar y estar interpretándose; abrir otra conversación lo descartaría. Se reintenta enviar o se escribe.
+      if(e&&e.network){st.lostUsage=usage;st.suspendP=null;st.lostSending=true;showLost('network',e.message);return;}
+      // 502 {fallback:'form'} u otro fallo: el enlace sigue vigente, se contesta por escrito
+      st.voiceBlocked=true;
+      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      openForm();
+    });
+  }
+  // Corte (sin internet, audio caído o mucho silencio): se detiene la conversación SIN enviarla. Se avisa al servidor para que la
+  // cierre y guarde lo dicho (realtime_suspend, solo esa conversación: started_at); si no llega, al continuar el servidor la cierra (resume).
+  function lostVoice(reason){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;
+    var usage=usageBody(),queue=rt.turnQueue,started=rt.startedAt;
+    stopVoice();
+    st.lostUsage=usage;st.lostSending=false;
+    st.suspendP=queue.then(function(){return api({action:'realtime_suspend',id:st.id,device:st.device,started_at:started,usage:usage});}).then(function(){},function(){});
+    showLost(reason,'');
+  }
+  function showLost(reason,err){
+    $('lost-title').textContent=reason==='quiet'?'La conversación se pausó':'Se cortó la conversación';
+    $('lost-msg').textContent=reason==='quiet'
+      ?'No se escuchó nada por un rato, así que pausamos a MILA. Lo que alcanzaste a contestar quedó guardado.'
+      :'Parece que se perdió la conexión a internet. Lo que alcanzaste a contestar quedó guardado; cuando tengas señal, continúa con MILA donde se quedaron.';
+    if(st.lostSending)$('lost-msg').textContent='Se perdió la conexión mientras enviábamos tus respuestas. Cuando tengas señal, vuelve a intentar el envío.';
+    $('lost-resume').hidden=!!st.lostSending;
+    var x=$('lost-error');x.textContent=err||'';x.hidden=!err;
+    show('v-lost',$('lost-title'));
+  }
+  // Espera (máx. 5 s) a que el servidor cierre la conversación cortada antes de abrir otra.
+  function afterSuspend(){var p=st.suspendP||Promise.resolve();return Promise.race([p,new Promise(function(r){setTimeout(r,5000);})]);}
+  $('lost-resume').onclick=function(){
+    $('lost-error').hidden=true;
+    newRt();prepareVoice(); // dentro del toque: iOS/Safari solo habilitan el audio así
+    // Se sale de inmediato de esta pantalla: un doble toque o «escribir» durante la espera no deben abrir otra conversación.
+    $('v-loading').querySelector('p').textContent='Conectando con MILA…';show('v-loading');
+    afterSuspend().then(connectVoice);
+  };
+  $('lost-write').onclick=function(){goWrite();};
+  $('lost-send').onclick=function(){
+    var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
+    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
+    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
+      showThanks();
+    },function(e){
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      if(e&&e.network){st.lostSending=true;showLost('network',e.message);return;}
+      // 409: el envío anterior aún se está registrando; se queda aquí para reintentar o escribir
+      if(e&&e.server&&e.status===409){st.lostSending=true;showLost('network',e.message);return;}
+      st.voiceBlocked=true;
+      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      openForm();
+    });
+  };
+  // Si cierran la pestaña a media conversación: un solo aviso best-effort para cerrarla SIN enviarla (al volver a abrir el enlace
+  // se puede continuar); no se reintenta nada.
+  window.addEventListener('pagehide',function(){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;var usage=usageBody();
+    try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_suspend',id:st.id,device:st.device,started_at:rt.startedAt,usage:usage}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}).catch(function(){});}catch(e){}
+    stopVoice();
+  });
+  $('live-end').onclick=function(){finishVoice();};
+  $('live-pause').onclick=function(){
+    if(!rt.active||!rt.stream)return;
+    rt.muted=!rt.muted;rt.pausedAt=Date.now();
+    if(rt.muted){cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
+    else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
+    rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});
+    this.setAttribute('aria-pressed',String(rt.muted));pauseLabel(rt.muted?'Reanudar':'Pausar');setOrb(rt.muted?'paused':'idle');
+  };
+
+  // ---- eventos de la conversación
+  function sendRt(ev){var c=rt.channel;if(c&&c.readyState==='open')c.send(JSON.stringify(ev));}
+  // Una indicación puntual va como mensaje de sistema y luego se pide la respuesta (response.instructions reemplazaría las de la sesión).
+  function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
+  function greetRt(){
+    if(rt.greeted)return;rt.greeted=true;clearTimeout(rt.greetT);rt.greetT=0;
+    var n=($('c-nombre').value||'').trim().split(/\s+/)[0]||'';
+    nudgeRt('Eres MILA, la asistente del consultorio'+(st.clinic?' de '+st.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. Empieza: saluda'+(n?' a '+n:' a la persona')+', preséntate como MILA y explica en una frase lo que harás. Luego haz la primera pregunta.');
+  }
+  // los roles del contrato del servidor son 'mila' y 'paciente'
+  function chat(role,text){
+    if(!text)return;
+    caption(role,text);
+    rt.turnQueue=rt.turnQueue.then(function(){return api({action:'realtime_turn',id:st.id,device:st.device,role:role,text:text}).catch(function(){});});
+  }
+  function milaBusy(){return rt.respActive||(rt.voice&&!rt.voice.idle());}
+  function cutVoice(){if(rt.voice){rt.voice.cancel();if(rt.curResp)rt.dead[rt.curResp]=1;}} // lo que aún llegue de esa respuesta ya no se dice
+  function deadResp(e){return !!(e&&e.response_id&&rt.dead[e.response_id])||rt.muted;}
+  function realWords(text){
+    return String(text||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zñ0-9\s]/g,' ').split(/\s+/).filter(function(w){return w&&!NOISE_WORDS[w];}).length;
+  }
+  function isRealSpeech(text){return realWords(text)>=3;}
+  function replyNow(){
+    rt.pendingReply=false;rt.interrupted=false;cutVoice();
+    if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+    sendRt({type:'response.create'});
+  }
+  /* Turnos controlados aquí (turn_control='client'): el servidor solo detecta cuándo termina una idea; se decide si lo que dijo la persona
+     interrumpe a MILA o es un «ajá» o una tos que no debe cortarla. */
+  function onTurnEvent(e){
+    if(!rt.ctl)return;
+    if(e.type==='response.created'){rt.respActive=true;return;}
+    if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){rt.respActive=false;return;}
+    if(rt.muted)return;
+    if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy();rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    else if(e.type==='conversation.item.input_audio_transcription.delta'){
+      rt.heardText+=(e.delta||'');
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}}
+    }
+    else if(e.type==='input_audio_buffer.speech_stopped'){
+      if(rt.pendingReply&&!rt.duringMila&&!milaBusy()&&performance.now()-rt.speechAt>=450)replyNow();
+    }
+    else if(e.type==='conversation.item.input_audio_transcription.completed'){
+      var text=(e.transcript||'').trim();
+      if(!rt.pendingReply)return;
+      if(!text){rt.pendingReply=false;return;}
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
+      replyNow();
+    }
+  }
+  function addUsage(u){
+    var ui=u.input_token_details||{},uo=u.output_token_details||{},b=rt.usage;
+    b.input+=Number(u.input_tokens)||0;b.output+=Number(u.output_tokens)||0;b.cached=(b.cached||0)+(Number(ui.cached_tokens)||0);b.in_audio=(b.in_audio||0)+(Number(ui.audio_tokens)||0);b.in_text=(b.in_text||0)+(Number(ui.text_tokens)||0);b.out_audio=(b.out_audio||0)+(Number(uo.audio_tokens)||0);b.out_text=(b.out_text||0)+(Number(uo.text_tokens)||0);
+  }
+  function onRealtimeEvent(message){
+    var e;try{e=JSON.parse(message.data);}catch(x){return;}
+    if(!rt.active)return;
+    onTurnEvent(e);
+    var t=e.type;
+    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(t))rt.last=Date.now();
+    // El saludo se pide cuando la sesión ya trae las instrucciones de MILA (si el evento no las muestra, se espera a session.updated o 1.5 s).
+    if(t==='session.created'||t==='session.updated'){var ins=e.session&&e.session.instructions;if(typeof ins==='string'&&ins.indexOf('MILA')>=0)greetRt();else if(!rt.greeted&&!rt.greetT)rt.greetT=setTimeout(greetRt,1500);}
+    if(t==='input_audio_buffer.speech_started'){rt.heard='';if(!rt.muted)setOrb('listening');}
+    if(t==='input_audio_buffer.speech_stopped'&&!rt.muted)setOrb('thinking');
+    if(t==='output_audio_buffer.started'||t==='response.output_audio.delta'||t==='response.audio.delta')setOrb('mila');
+    if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){if(!rt.muted)setOrb('idle');}
+    if(t==='conversation.item.input_audio_transcription.delta'&&rt.state==='listening'){rt.heard+=(e.delta||'');caption('paciente',rt.heard);}
+    if(t==='response.created'){rt.partial='';if(e.response)rt.curResp=e.response.id||'';}
+    if((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice&&!deadResp(e))rt.voice.push(e.delta||'');
+    if(t==='response.output_audio_transcript.delta'||t==='response.audio_transcript.delta'||((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice)){rt.partial+=(e.delta||'');caption('mila',rt.partial);}
+    if(t==='conversation.item.input_audio_transcription.completed')chat('paciente',(e.transcript||'').trim());
+    if(t==='response.output_audio_transcript.done'||t==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
+    if((t==='response.output_text.done'||t==='response.text.done')&&rt.voice){if(!deadResp(e))rt.voice.flush();chat('mila',String(e.text||e.transcript||rt.partial||'').trim());}
+    if(t==='response.done'&&rt.voice)rt.voice.flush();
+    if(t==='response.done'&&e.response&&e.response.status==='incomplete'&&!rt.resumed){var why=e.response.status_details&&e.response.status_details.reason;if(why==='max_output_tokens'){rt.resumed=true;nudgeRt('Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.');setTimeout(function(){rt.resumed=false;},4000);}}
+    if(t==='response.done'&&e.response&&e.response.usage)addUsage(e.response.usage);
+    if(t==='response.output_item.done'&&e.item&&e.item.type==='function_call')onTool(e.item.name,e.item.arguments,e.item.call_id);
+    if(t==='response.function_call_arguments.done')onTool(e.name,e.arguments,e.call_id);
+  }
+  function onTool(name,argsJson,callId){
+    if(!callId||rt.calls[callId])return;rt.calls[callId]=true;
+    var args={};try{args=typeof argsJson==='string'?JSON.parse(argsJson):(argsJson||{});}catch(x){}
+    var reply=function(output){
+      sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}});
+      if(name==='entrevista_completa'){finishWhenQuiet();return;}
+      sendRt({type:'response.create'});
+    };
+    if(name==='registrar_alerta'){
+      api({action:'realtime_alert',id:st.id,device:st.device,tipo:args.tipo,detalle:args.detalle}).then(function(){reply({ok:true});},function(){reply({ok:false});});
+    }else reply({ok:true});
+  }
+  // Cierra cuando MILA termina de despedirse (con ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
+  function finishWhenQuiet(){var t0=Date.now();(function wait(){if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishVoice();return;}setTimeout(wait,400);})();}
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -464,3 +464,103 @@ test('pantalla en vivo v3: una composición por dispositivo, subtítulo sin dupl
   assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/, 'las alertas en vivo no se muestran al paciente que contesta solo');
   assert.doesNotMatch(phone, /\w\?\.[A-Za-z_(\[]|\?\?[^.]/, 'sin ?. ni ?? en el cliente');
 });
+
+test('pausa: al reanudar, un «no» corto se contesta (MILA no queda creyendo que sigue hablando)', async () => {
+  const html = read('../mila-movil.html');
+  const block = html.slice(html.indexOf('// MARK:turns'), html.indexOf('// MARK:/turns'));
+  const vm = await import('node:vm');
+  const sent = [];
+  const ctx = { st: { rt: { ctl: true, muted: false } }, sendRt: (e) => sent.push(e.type), performance: { now: () => ctx.now }, now: 0 };
+  vm.createContext(ctx);
+  vm.runInContext(block, ctx);
+  const ev = (e, at) => { if (at != null) ctx.now = at; vm.runInContext('onTurnEvent(' + JSON.stringify(e) + ')', ctx); };
+  ev({ type: 'response.created' });
+  ctx.st.rt.muted = true; // pausa a media respuesta
+  ev({ type: 'response.done' });
+  assert.equal(ctx.st.rt.respActive, false, 'el fin de la respuesta se registra aunque esté en pausa');
+  ctx.st.rt.muted = false; // reanudar
+  ev({ type: 'input_audio_buffer.speech_started' }, 1000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 1300);
+  ev({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'No.' });
+  assert.deepEqual(sent, ['response.create'], 'MILA contesta el «no»');
+  // en pausa no se responde a nada
+  sent.length = 0; ctx.st.rt.muted = true;
+  ev({ type: 'input_audio_buffer.speech_started' }, 5000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 6000);
+  assert.deepEqual(sent, []);
+  // el botón de pausa corta lo que MILA estaba diciendo y al reanudar rehabilita el audio
+  assert.match(html, /if\(rt\.muted\)\{cutVoice\(rt\);if\(rt\.respActive\)\{sendRt\(\{type:'response\.cancel'\}\)/);
+  assert.match(html, /if\(rt\.voice\)rt\.voice\.unlock\(\);/);
+});
+
+test('MILA no pierde su identidad: ninguna indicación puntual reemplaza las instrucciones de la sesión', () => {
+  for (const f of ['../mila-movil.html', '../mila.html']) {
+    const html = read(f);
+    assert.doesNotMatch(html, /response\.create['"],\s*response:\s*\{\s*instructions/, f + ': response.instructions reemplaza la identidad (decía «Soy ChatGPT»)');
+  }
+  assert.match(read('../mila-movil.html'), /function nudgeRt\(text\)\{sendRt\(\{type:'conversation\.item\.create',item:\{type:'message',role:'system'/);
+});
+
+test('pantallas Perla: inicio, conversación por temas, terminado y enlace del paciente', () => {
+  const phone = read('../mila-movil.html');
+  assert.equal(phone, read('../mobile/www/mila-movil.html'), 'copia móvil idéntica');
+  // una sola marca: la perla reemplaza las iniciales y los orbes de degradado
+  assert.match(phone, /<span class="perla" id="avatar"/);
+  assert.doesNotMatch(phone, /conic-gradient/, 'sin el orbe de degradado anterior');
+  assert.doesNotMatch(phone, /\$\('avatar'\)\.textContent/);
+  // inicio: el saludo de ejemplo va por textContent y «Yo pregunto» es un enlace
+  assert.match(phone, /\$\('hero-quote'\)\.textContent=/);
+  assert.match(phone, /id="who-me"/);
+  assert.match(phone, /id="who-ai"/);
+  assert.match(phone, /'Empezar con MILA'/);
+  // conversación agrupada por tema y alertas en línea (no en la previa)
+  assert.match(phone, /d\.className='sec'/);
+  assert.match(phone, /q\.className='flag-line';q\.textContent=/);
+  assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/);
+  // terminado: botón con los temas que faltan; el último intercambio se clona del chat
+  assert.match(phone, /'Preguntar lo que falta \('/);
+  // la tarjeta «Terminar y enviar» solo se oculta con MILA si no hay nada capturado y el cierre no falló
+  assert.match(phone, /hasData=st\.rtFinishFailed\|\|/);
+  assert.match(phone, /catch\(_\)\{st\.rtFinishFailed=true;\}/);
+  assert.match(phone, /var lc=\$\('live-chat'\);lc\.scrollTop=lc\.scrollHeight;/, 'la conversación abre en lo más reciente');
+  assert.match(phone, /id="rt-peek-chat"/);
+  // enlace del paciente: saludo por nombre y hora límite con textContent
+  assert.match(phone, /\$\('choose-title'\)\.textContent=/);
+  assert.match(phone, /\$\('choose-win'\)\.querySelector\('span'\)\.textContent=w/);
+});
+
+test('temas: «alérgica… anestesia» es Alergias, no Motivo y dental', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  const topics = phone.match(/var TOPICS=\[[\s\S]*?\];\n/)[0];
+  const detect = phone.match(/function detectTopic\(text\)\{[\s\S]*?\n  \}\n/)[0];
+  const ctx = { st: { rt: { topic: -1, visited: {} } }, renderRing() {} };
+  vm.runInNewContext(topics + detect + 'this.detectTopic=detectTopic;this.TOPICS=TOPICS;', ctx);
+  const name = (q) => { ctx.detectTopic(q); return ctx.TOPICS[ctx.st.rt.topic][0]; };
+  assert.equal(name('¿Eres alérgica a algún medicamento, como penicilina o anestesia?'), 'allergies');
+  assert.equal(name('¿Qué te trae a tu cita?'), 'dental');
+  assert.equal(name('¿Tomas aspirina de forma diaria?'), 'alerts');
+  assert.equal(name('¿Te duele al tomar frío?'), 'dental');
+  assert.equal(name('¿Le duele cuando toma algo frío?'), 'dental');
+  assert.equal(name('¿Le sangran las encías al cepillarse?'), 'dental');
+});
+
+test('saludo: espera a que la sesión tenga las instrucciones de MILA y repite su identidad', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  // session.created puede llegar antes de que OpenAI aplique las instrucciones: solo se saluda si ya dicen MILA; si no, se espera
+  assert.match(phone, /var ins=e\.session&&e\.session\.instructions;if\(typeof ins==='string'&&ins\.indexOf\('MILA'\)>=0\)greetRt\(\);else if\(!st\.rt\.greeted&&!st\.rt\.greetT\)st\.rt\.greetT=setTimeout\(greetRt,1500\);/);
+  assert.match(phone, /rt\.greeted=false;clearTimeout\(rt\.greetT\);rt\.greetT=0;/, 'al detener se cancela el saludo pendiente');
+  const greet = phone.match(/function greetRt\(\)\{[\s\S]*?\n  function waitIce/)[0].replace(/\n  function waitIce$/, '');
+  const sent = [];
+  const ctx = { st: { patient: 'María Fernanda López', pv: null, rt: { greeted: false, cont: false } }, firstName: (n) => String(n || '').trim().split(/\s+/)[0] || '', nudgeRt: (t) => sent.push(t), clearTimeout() {} };
+  vm.runInNewContext(greet + ';this.greetRt=greetRt;', ctx);
+  ctx.greetRt(); ctx.greetRt();
+  assert.equal(sent.length, 1, 'saluda una sola vez');
+  assert.match(sent[0], /^Eres MILA/);
+  assert.match(sent[0], /No eres ChatGPT/);
+  assert.match(sent[0], /saluda a María por su nombre, preséntate como MILA/);
+  // el asistente de la computadora también deja clara su identidad en el saludo
+  assert.match(read('../mila.html'), /Eres MILA, la asistente del consultorio; no eres ChatGPT/);
+  assert.equal(read('../mila.html'), read('../mobile/www/mila.html'));
+});

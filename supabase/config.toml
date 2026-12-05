@@ -162,6 +162,18 @@ verify_jwt = false
 [functions.smyl-platform]
 verify_jwt = false
 
+# Formulario público «Pide una demo» del sitio: lo llama el navegador de cualquier visitante, sin sesión. verify_jwt=false; lo protegen
+# la lista blanca de campos, el honeypot, el tope de 8 KB y el límite por IP (camila_anon_rate_check, falla cerrado).
+[functions.smyl-contacto]
+verify_jwt = false
+
+# Entrevista inicial sin paciente: la abre quien recibe el enlace (sin sesión) y también la clínica (con sesión). verify_jwt=false porque el
+# flujo público no trae JWT; las acciones de clínica (create/list/revoke) se autentican dentro con requireUser + patients.manage y las RPC
+# corren con la sesión de la persona (Postgres revalida permiso y sucursal). Las públicas (pair/contact/consent/submit) exigen el token de un
+# solo uso y luego el secreto de dispositivo (solo sus sha256 viven en la base), con límite por IP que falla cerrado.
+[functions.smyl-intake-interview]
+verify_jwt = false
+
 # Tipo de cambio USD→MXN (FIX de Banxico). Lo llama un trabajo programado, sin sesión: la autentica el encabezado x-cron-secret (SMYL_FX_CRON_SECRET) dentro del handler.
 [functions.fx-update]
 verify_jwt = false
