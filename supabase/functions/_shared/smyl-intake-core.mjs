@@ -414,6 +414,8 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
   }
+  // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
+  if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
   // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
   if (body.review === true) {
     // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.

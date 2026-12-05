@@ -289,7 +289,7 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=5/);
+  assert.match(app, /smyl-interview-intake\.js\?v=6/);
 });
 
 test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
@@ -317,8 +317,8 @@ test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pest
   assert.match(panel, /Urgencia en una entrevista inicial: /);
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML/);
   assert.match(app, /id="intake-urgent-badge"/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=5/);
-  assert.match(sw, /-entrevista-urgencia-v1';/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=6/);
+  assert.match(sw, /-entrevista-urgencia-v1(?:-[a-z0-9]+)*';/);
   // la página pública no consulta urgencias
   assert.doesNotMatch(page, /urgent_list|urgent_ack/);
 });
@@ -342,4 +342,17 @@ test('entrevista por voz: urgencia muestra un botón para marcar al 911 (MILA no
   assert.match(voice, /llama primero a registrar_alerta con tipo «urgencia»[^\n]*botón rojo «Llamar al 911»[^\n]*Tú no puedes llamar por ella/);
   assert.match(read('docs/bundles/smyl-intake-interview.single-file.ts'), /botón rojo «Llamar al 911»/);
   assert.equal(read('mobile/www/entrevista-inicial.html'), page);
+});
+
+test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a v=6 en app, sw y copias móviles', () => {
+  assert.match(panel, /a\.stage2 === 'skipped'/);
+  assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
+  assert.match(sw, /-entrevista-etapas-v1';/);
+  assert.match(app, /smyl-interview-intake\.js\?v=6/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=6/);
+  assert.match(page, /id="live-stage-choice"/);
+  assert.match(page, /Seguir \(2 min\)/);
+  assert.match(page, /stage2:'skipped'|b\.stage2='skipped'/);
+  assert.match(page, /Las preguntas de la segunda parte quedaron pendientes\. La clínica las completará con usted\./);
+  assert.match(page, /La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa\./);
 });

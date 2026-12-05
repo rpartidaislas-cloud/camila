@@ -157,7 +157,7 @@ test('realtime: el SDP se reenvía a OpenAI con la clave del servidor y el promp
   assert.equal(init.body.get('sdp'), SDP);
   const session = JSON.parse(init.body.get('session'));
   assert.equal(session.audio.output.voice, 'marin');
-  assert.equal(session.tools.length, 2);
+  assert.deepEqual(session.tools.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2']);
   assert.match(session.instructions, /llamada Marisol/);
   assert.match(session.instructions, /AÚN NO ES PACIENTE/);
   assert.doesNotMatch(session.instructions, /PACIENTE DE SEGUIMIENTO|ESTA ES UNA CONTINUACIÓN|ENTREVISTA PREVIA \(/, 'sin historia conocida ni datos previos a la cita');
@@ -657,12 +657,13 @@ test('entrevista inicial: MILA no promete al doctor, empieza por el motivo, acep
   assert.doesNotMatch(ins, /dentista está presente|atenderá enseguida|el doctor/i, 'la persona aún no es paciente: no hay doctor esperándola');
   assert.match(ins, /AÚN NO es paciente/);
   assert.match(ins, /«Eso lo verá con el equipo de la clínica»/);
-  assert.match(ins, /1\. Motivo de consulta[^\n]*¿Qué le gustaría atender o revisar en la clínica\?/);
+  assert.match(ins, /1\. Motivo de consulta[^\n]*Cuénteme, Ana, ¿qué le molesta o qué le gustaría que le revisemos\?/);
   assert.match(ins, /2\. Alergias/);
   assert.match(ins, /«no sé»[^\n]*Nunca lo tomes como un «no»/);
   assert.match(ins, /confirma con una pregunta cerrada/);
   assert.match(ins, /deletree/);
-  assert.match(ins, /Vamos a la mitad/);
+  assert.doesNotMatch(ins, /Vamos a la mitad/);
+  assert.match(ins, /Ya casi terminamos/);
   assert.equal((ins.match(/ENTREVISTA INICIAL/g) || []).length, 1);
   // La entrevista con paciente (consultorio y previa a la cita) no cambia.
   const consultorio = buildInterviewerInstructions('Ana', {});
@@ -839,4 +840,57 @@ test('realtime_finish review: un reintento tras guardar el resumen devuelve el m
   assert.equal(t2.by('smyl_interview_intake_voice_review').length, 1);
   const t3 = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: false, reason: 'voice_open' } } });
   assert.equal((await t3.run({ action: 'realtime_confirm', ...base, correction: '' })).status, 409);
+});
+
+// ---- Entrevista inicial en dos etapas ---------------------------------------------------------------------------------------------------
+import { INTAKE_TOOLS } from '../supabase/functions/_shared/smyl-intake-voice.mjs';
+import { INTERVIEWER_TOOLS } from '../supabase/functions/_shared/mila-interview-contract.mjs';
+
+test('etapas: el prompt intake trae la pregunta nueva (con y sin nombre) y los encabezados ETAPA 1 y ETAPA 2', () => {
+  const con = buildInstr('Ana', { intake: true });
+  const sin = buildInstr('', { intake: true });
+  assert.match(con, /Cuénteme, Ana, ¿qué le molesta o qué le gustaría que le revisemos\?/);
+  assert.match(sin, /Cuénteme, ¿qué le molesta o qué le gustaría que le revisemos\?/);
+  assert.doesNotMatch(con, /qué le gustaría atender o revisar/);
+  for (const p of [con, sin]) {
+    assert.match(p, /ETAPA 1 \(lo esencial\):/);
+    assert.match(p, /ETAPA 2 \(complementaria\):/);
+    assert.match(p, /¿Alguna vez le cayó mal la anestesia\?/);
+    assert.ok(p.indexOf('ETAPA 2 (') > p.indexOf('Condiciones médicas:'), 'condiciones van en la etapa 1');
+    assert.ok(p.indexOf('Cirugías y hospitalizaciones:') > p.indexOf('ETAPA 2 ('));
+    assert.ok(p.indexOf('Contacto de emergencia:') > p.indexOf('Hábitos:'));
+  }
+  const v = buildVoiceInstructions('Ana', '');
+  assert.match(v, /fin_etapa_1/);
+  assert.match(v, /Ya tengo lo más importante, muchas gracias\. Me faltan unas preguntas más, como 2 minutos\. ¿Seguimos o lo enviamos así\?/);
+  assert.match(v, /decision_etapa_2/);
+});
+
+test('etapas: sin intake el prompt no tiene etapas ni cambia la pregunta (clínica y previa a cita)', () => {
+  for (const o of [{}, { previsit: { clinic: 'X', appointment: 'mañana' } }]) {
+    const p = buildInstr('Ana', o);
+    assert.doesNotMatch(p, /ETAPA 1|ETAPA 2|Cuénteme, Ana|fin_etapa_1/);
+    assert.match(p, /¿Qué le trae hoy a consulta\?/);
+  }
+});
+
+test('etapas: INTAKE_TOOLS suma fin_etapa_1 y decision_etapa_2; INTERVIEWER_TOOLS no cambia', () => {
+  assert.deepEqual(INTERVIEWER_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa']);
+  assert.deepEqual(INTAKE_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2']);
+  const d = INTAKE_TOOLS.find((x) => x.name === 'decision_etapa_2');
+  assert.deepEqual(d.parameters.properties.decision.enum, ['seguir', 'enviar']);
+  assert.deepEqual(INTAKE_TOOLS.find((x) => x.name === 'fin_etapa_1').parameters.properties, {});
+});
+
+test('etapas: realtime_finish agrega stage2 a la historia SOLO con el valor exacto «skipped» (review y envío directo)', async () => {
+  for (const [review, rpcName] of [[true, 'smyl_interview_intake_voice_review'], [undefined, 'smyl_interview_intake_voice_finish']]) {
+    const t = armar(RICA);
+    await t.run({ action: 'realtime_finish', ...base, ...(review ? { review } : {}), stage2: 'skipped' });
+    assert.equal(t.by(rpcName)[0].args.p_history.stage2, 'skipped', rpcName);
+    for (const raro of ['Skipped', 'yes', true, 1, 'skipped ', null, ['skipped']]) {
+      const u = armar(RICA);
+      await u.run({ action: 'realtime_finish', ...base, ...(review ? { review } : {}), stage2: raro });
+      assert.equal(u.by(rpcName)[0].args.p_history.stage2, undefined, String(raro));
+    }
+  }
 });
