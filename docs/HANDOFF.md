@@ -1,3 +1,9 @@
+## 2026-12-05 — Claude — Consola de plataforma, fase 1a: administración de la cuenta de cada clínica
+
+- **Qué:** acciones nuevas (aditivas, contrato versión 1) de `smyl-platform`: `clinic.detail` (equipo, invitaciones, consumo de IA del mes, almacenamiento, cobro, últimas 30 de bitácora y 50 notas; nunca `config` ni pacientes), `clinic.set_expiry`, `clinic.set_plan`, `clinic.set_storage_limit` y `clinic.note_add`. Cambiar plan ajusta `plan` y `limite_diagnosticos`, **no** la suscripción de Openpay (devuelve `billing_mismatch`). No existe tope de IA por clínica.
+- **Archivos:** migración `supabase/migrations/20270107100000_smyl_platform_account_admin.sql` (se aplica a mano; sentinel registrado), `smyl-platform-core.mjs`, bundle `docs/bundles/smyl-platform.single-file.ts`, `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`, pruebas `tests/smyl-platform-account-admin*.test.mjs`.
+- **Falta:** aplicar la migración en SMYL y volver a desplegar `smyl-platform`; la pantalla en LANA.
+
 ## 2026-12-05 — Claude — Mapa plegado del expediente con dentición temporal y mixta
 
 - **Qué:** el mapa de «Mapa dental y radiografías» (`smyl-dental-record.js`, `renderTeeth`) solo dibujaba las 32 permanentes aunque el paciente estuviera en «Temporal» o «Mixta». Ahora usa el mapa compartido `SmylToothMap.render` (el mismo del expediente de caso), así que se ve en modo permanente, temporal o mixto. Se quitó el dibujo antiguo, que duplicaba la geometría.

@@ -74,7 +74,7 @@ return { PLAN_KEYS, PERIODOS, PLANES_SMYL, openpayBase, resolverPlan, planDeOpen
 })();
 
 // ── _shared/smyl-platform-core.mjs ──
-const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar } = (() => {
+const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar } = (() => {
 // SMYL · Consola de la plataforma: núcleo puro (sin Deno ni red) de la Edge Function `smyl-platform`.
 // Contrato: docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md. Lo llama SOLO el servidor de LANA con un secreto compartido; nunca el navegador.
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
@@ -91,6 +91,9 @@ const LEAD_LIMITS = { nombre: 120, clinica: 160, telefono: 30, email: 200, ciuda
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const DAY = 86400000;
+const MAX_EXPIRY_DAYS = 400;
+const MAX_STORAGE_GB = 10240;
+const MAX_NOTE_LENGTH = 2000;
 
 // Comparación de secretos que no se corta en el primer byte distinto.
 function safeEqual(a: any, b: any) {
@@ -260,6 +263,52 @@ async function manejar(req: any) {
         const data = await rpc("smyl_platform_set_tenant_internal", { p_tenant: body.tenant_id.toLowerCase(), p_internal: body.action === "clinic.mark_internal", p_motivo: motivo, p_actor: actor });
         return reply(200, { ok: true, ...(data || {}) });
       }
+      case "clinic.detail": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const data = await rpc("smyl_platform_clinic_detail", { p_tenant: body.tenant_id.toLowerCase() });
+        return reply(200, { clinic: data });
+      }
+      case "clinic.set_expiry": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        // Solo ISO 8601 con hora y zona (Z o ±hh:mm): una fecha sin zona sería ambigua.
+        const raw = typeof body.vence_en === "string" ? body.vence_en.trim() : "";
+        const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i.test(raw) ? Date.parse(raw) : NaN;
+        // V8 acepta «2027-02-31» y lo corre al mes siguiente: se exige que el día exista en el calendario.
+        const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+        const realDay = !!ymd && new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3])).getUTCDate() === +ymd[3];
+        const now = (req.now instanceof Date ? req.now : new Date(req.now)).getTime();
+        if (!realDay || !Number.isFinite(ms) || ms <= now || ms > now + MAX_EXPIRY_DAYS * DAY) return fail(400, "invalid_expiry", "El vencimiento debe ser una fecha ISO 8601 con hora y zona, posterior a ahora y de máximo 400 días.");
+        const data = await rpc("smyl_platform_set_tenant_expiry", { p_tenant: body.tenant_id.toLowerCase(), p_vence_en: new Date(ms).toISOString(), p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.set_plan": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        if (typeof body.plan !== "string" || !PLAN_KEYS.includes(body.plan)) return fail(400, "invalid_plan", "El plan debe ser esencial, profesional o premium.");
+        const data = await rpc("smyl_platform_set_tenant_plan", { p_tenant: body.tenant_id.toLowerCase(), p_plan: body.plan, p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.set_storage_limit": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const gb = body.limit_gb;
+        if (gb !== null && (typeof gb !== "number" || !Number.isFinite(gb) || gb <= 0 || gb > MAX_STORAGE_GB)) return fail(400, "invalid_storage_limit", "El límite debe ser un número de GB mayor que 0 y de máximo 10240, o null para quitarlo.");
+        const bytes = gb === null ? null : Math.round(gb * 1024 ** 3);
+        if (bytes !== null && bytes < 1) return fail(400, "invalid_storage_limit", "El límite debe ser un número de GB mayor que 0 y de máximo 10240, o null para quitarlo.");
+        const data = await rpc("smyl_platform_set_storage_limit", { p_tenant: body.tenant_id.toLowerCase(), p_limit_bytes: bytes, p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.note_add": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const nota = typeof body.nota === "string" ? body.nota.trim() : "";
+        if (nota.length < 1 || nota.length > MAX_NOTE_LENGTH) return fail(400, "invalid_note", "La nota debe tener entre 1 y 2000 caracteres.");
+        const data = await rpc("smyl_platform_note_add", { p_tenant: body.tenant_id.toLowerCase(), p_nota: nota, p_actor: actor });
+        return reply(200, { note: data });
+      }
       case "leads.list": {
         const data = await rpc("smyl_platform_leads_list", {});
         return reply(200, { leads: Array.isArray(data) ? data : [] });
@@ -278,7 +327,7 @@ async function manejar(req: any) {
   }
 }
 
-return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar };
+return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar };
 })();
 
 // ── smyl-platform/index.ts ──
