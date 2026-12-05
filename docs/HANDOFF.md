@@ -1,11 +1,3 @@
-## 2026-12-05 — Claude — Windows: rutas en pruebas y TypeScript en `package.json`
-
-- **Qué pasaba:** después de `.gitattributes`, la suite en Windows quedó en 12 fallas. Cuatro eran de rutas: `scripts/run-critical-tests.mjs` devolvía `tests\…` (y `pruebas-criticas` busca `tests/…`); `simulator-phase4-result-verifier` usaba `URL.pathname` (en Windows da `/C:/…` y JSDOM abría `C:\C:\…`); `smyl-platform-deploy` comparaba rutas con `\` contra el workflow con `/`; `muse-pilot-edge` necesitaba `typescript`, que en el contenedor está global y en Windows no.
-- **Cambio:** `path.posix.join` en el script crítico; `fileURLToPath`/`URL.href` en el simulador; rutas normalizadas a `/` en `smyl-platform-deploy`; `muse-pilot-edge` busca `typescript` en `SMYL_PGLITE_DIR`, en el repo y en la ruta anterior; `typescript` 6.0.2 (la misma versión que pasa en el contenedor) en `package.json`.
-- **Probado:** esas 4 pasan aquí; `run-critical-tests` 256/256. Suite completa sin fallas nuevas (4094 pruebas; quedan las 4 de microtexto y el emoji intermitente).
-- **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
-- **No probado:** en Windows real.
-
 ## 2026-12-05 — Claude — Microtexto a 12 px: la suite queda en 0 fallas
 
 - **Qué es:** las 4 fallas que quedaban en `main` (`smyl-ui-v3`, `smyl-clinical-workspace-v33-wave2` ×2, `smyl-history-versions`) eran texto menor a 12 px en la app. Se llevaron a 12 px; el tope de `smyl-ui-v3` baja de 976 a 968 apariciones.
@@ -14,6 +6,14 @@
 - **Pruebas:** 8 pruebas que fijaban `smyl-proposals.css?v=26` / `smyl-patient-360.css?v=37` exactos pasan a `assertAssetVersionAtLeast` (mínimo igual al de su etapa); `smyl-oral-exploration` y `smyl-plan-primary-teeth` (listas exactas web = móvil) suben el número; `smyl-intake-interview` acepta que `CACHE_VERSION` siga creciendo después de `-entrevista-etapas-v1`.
 - **Resultado:** suite completa 4100 pruebas, 4095 pasan, 0 fallas, 5 omitidas (piden un PostgreSQL local real).
 - **No probado:** revisión visual en navegador de los textos que crecieron (menú lateral, centro de ajustes, mapa del portal, ficha 360, cotizaciones); puede haber renglones que ahora se corten o salten de línea. La suite en Windows.
+
+## 2026-12-05 — Claude — Windows: rutas en pruebas y TypeScript en `package.json`
+
+- **Qué pasaba:** después de `.gitattributes`, la suite en Windows quedó en 12 fallas. Cuatro eran de rutas: `scripts/run-critical-tests.mjs` devolvía `tests\…` (y `pruebas-criticas` busca `tests/…`); `simulator-phase4-result-verifier` usaba `URL.pathname` (en Windows da `/C:/…` y JSDOM abría `C:\C:\…`); `smyl-platform-deploy` comparaba rutas con `\` contra el workflow con `/`; `muse-pilot-edge` necesitaba `typescript`, que en el contenedor está global y en Windows no.
+- **Cambio:** `path.posix.join` en el script crítico; `fileURLToPath`/`URL.href` en el simulador; rutas normalizadas a `/` en `smyl-platform-deploy`; `muse-pilot-edge` busca `typescript` en `SMYL_PGLITE_DIR`, en el repo y en la ruta anterior; `typescript` 6.0.2 (la misma versión que pasa en el contenedor) en `package.json`.
+- **Probado:** esas 4 pasan aquí; `run-critical-tests` 256/256. Suite completa sin fallas nuevas (4094 pruebas; quedan las 4 de microtexto y el emoji intermitente).
+- **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
+- **No probado:** en Windows real.
 
 ## 2026-12-05 — Claude — Entrevista inicial guiada paso a paso, de usted y con botón «Escuchar»
 
