@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { platformVersions, platformChecks, runGate, managementQuery, readMigrations } from '../scripts/smyl-platform-deploy-gate.mjs';
 import { SENTINELAS } from '../supabase/functions/_shared/migration-sentinels.mjs';
@@ -66,7 +66,7 @@ test('los archivos que importa smyl-platform disparan el despliegue', () => {
   const shared = new Set();
   const walk = (file) => {
     for (const m of read(file).matchAll(/from\s+["'](\.\.?\/[^"']+)["']/g)) {
-      const rel = relative(ROOT, fileURLToPath(new URL(m[1], new URL('../' + file, import.meta.url))));
+      const rel = relative(ROOT, fileURLToPath(new URL(m[1], new URL('../' + file, import.meta.url)))).split(sep).join('/');
       if (shared.has(rel)) continue;
       shared.add(rel);
       walk(rel);

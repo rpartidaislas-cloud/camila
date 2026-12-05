@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as RV from '../supabase/functions/_shared/result-verifier.mjs';
 
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
@@ -543,8 +544,8 @@ test('cliente (jsdom): una imagen generada demasiado grande se omite sin bloquea
 });
 
 test('QA: la página con datos sintéticos recorre los cuatro veredictos con el diálogo real', { skip: skipDom }, async () => {
-  const dom = await JSDOM.fromFile(new URL('./fixtures/simulator-verdict-preview.html', import.meta.url).pathname, {
-    url: 'file://' + new URL('./fixtures/simulator-verdict-preview.html', import.meta.url).pathname + '#auto', runScripts: 'dangerously', resources: 'usable',
+  const dom = await JSDOM.fromFile(fileURLToPath(new URL('./fixtures/simulator-verdict-preview.html', import.meta.url)), {
+    url: new URL('./fixtures/simulator-verdict-preview.html', import.meta.url).href + '#auto', runScripts: 'dangerously', resources: 'usable',
     beforeParse(w) { w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; },
   });
   await new Promise((resolver, rechazar) => { const t0 = Date.now(); const t = setInterval(() => { if (dom.window.document.title === 'LISTO') { clearInterval(t); resolver(); } else if (Date.now() - t0 > 15000) { clearInterval(t); rechazar(new Error('la página de QA no terminó')); } }, 25); });

@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Windows: rutas en pruebas y TypeScript en `package.json`
+
+- **Qué pasaba:** después de `.gitattributes`, la suite en Windows quedó en 12 fallas. Cuatro eran de rutas: `scripts/run-critical-tests.mjs` devolvía `tests\…` (y `pruebas-criticas` busca `tests/…`); `simulator-phase4-result-verifier` usaba `URL.pathname` (en Windows da `/C:/…` y JSDOM abría `C:\C:\…`); `smyl-platform-deploy` comparaba rutas con `\` contra el workflow con `/`; `muse-pilot-edge` necesitaba `typescript`, que en el contenedor está global y en Windows no.
+- **Cambio:** `path.posix.join` en el script crítico; `fileURLToPath`/`URL.href` en el simulador; rutas normalizadas a `/` en `smyl-platform-deploy`; `muse-pilot-edge` busca `typescript` en `SMYL_PGLITE_DIR`, en el repo y en la ruta anterior; `typescript` 6.0.2 (la misma versión que pasa en el contenedor) en `package.json`.
+- **Probado:** esas 4 pasan aquí; `run-critical-tests` 256/256. Suite completa sin fallas nuevas (4094 pruebas; quedan las 4 de microtexto y el emoji intermitente).
+- **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
+- **No probado:** en Windows real.
+
 ## 2026-12-05 — Claude — Windows: saltos de línea LF en todas las plataformas (`.gitattributes`)
 
 - **Qué pasaba:** en Windows con `core.autocrlf=true` (el valor por omisión de Git para Windows), git descargaba los archivos con CRLF. Muchas pruebas leen archivos del proyecto y buscan texto con `\n`, así que en la máquina de Ricardo `node --test tests/*.test.mjs` daba 52 fallas contra 4 en Linux.
