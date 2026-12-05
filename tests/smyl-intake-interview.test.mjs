@@ -333,3 +333,13 @@ test('panel: el aviso de urgencia solo se consulta ya dentro de la app (tras el 
   assert.match(panel, /!\(a && a\.data && a\.data\.session\) \|\| !appVisible\(\)/);
   assert.match(panel, /addEventListener\('visibilitychange'/);
 });
+
+test('entrevista por voz: urgencia muestra un botón para marcar al 911 (MILA no llama por la persona)', () => {
+  assert.match(page, /<div class="sos" id="live-sos" role="alert" hidden>/);
+  assert.match(page, /<a class="sos-call" id="sos-call" href="tel:911">Llamar al 911<\/a>/);
+  assert.match(page, /if\(args\.tipo==='urgencia'\)showSos\(\);/);
+  const voice = read('supabase/functions/_shared/smyl-intake-voice.mjs');
+  assert.match(voice, /llama primero a registrar_alerta con tipo «urgencia»[^\n]*botón rojo «Llamar al 911»[^\n]*Tú no puedes llamar por ella/);
+  assert.match(read('docs/bundles/smyl-intake-interview.single-file.ts'), /botón rojo «Llamar al 911»/);
+  assert.equal(read('mobile/www/entrevista-inicial.html'), page);
+});
