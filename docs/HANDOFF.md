@@ -4,6 +4,12 @@
 - **Migración (a mano en el SQL Editor):** `supabase/migrations/20270108100000_smyl_platform_external_actions.sql`: CHECK de bitácora con las 4 acciones nuevas, `smyl_platform_clinic_owner`, `smyl_platform_lead_for_invite` (P0001 = no invitable) y `smyl_platform_log_action` (solo acepta las 4 acciones nuevas). Sentinel registrado.
 - **Archivos:** `smyl-platform-core.mjs`, `smyl-platform/index.ts` (importa `openpay-runtime.ts`, usa `APP_URL`), bundle `docs/bundles/smyl-platform.single-file.ts`, contrato, pruebas `tests/smyl-platform-external-actions*.test.mjs`.
 - **Falta:** aplicar la migración, definir `OPENPAY_*` en los secretos de la función (si no, cancelar/reanudar da 503) y volver a desplegar `smyl-platform`; la pantalla en LANA. No se probó contra Openpay ni Supabase Auth reales (ni el envío de correos).
+## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
+
+- **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.
+- **`smyl-history-tabs.js` v3:** contador de pendientes junto a cada sección del menú; orden por uso (Seguridad, Salud médica, Dental, Hábitos, Antecedentes, Consentimientos, Privacidad, **Contacto y notas al final**); el menú «Más» se cierra al elegir o al hacer clic fuera. Solo presentación. `smyl-patient-360.css` v35, SW `historia-menu-v1`, copias móviles.
+- `tests/smyl-history-roundtrip.test.mjs` abre «Más» antes de pulsar esos botones. Pruebas nuevas en `smyl-history-tabs` y `smyl-history-pendientes`.
+- **No hecho a propósito:** «Confirmar todo sin cambios» (escribiría historia clínica; hay que decidir permisos y texto de la adenda con el responsable clínico). **No probado:** expediente real ni celular.
 
 ## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
 

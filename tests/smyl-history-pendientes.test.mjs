@@ -44,3 +44,19 @@ test('un texto del paciente se escapa en la franja y en las filas agrupadas', ()
   const m = model(true); m.sections[1].rows[0].label = '<img src=x onerror=alert(1)>';
   assert.doesNotMatch(R.render(m), /<img src=x/);
 });
+
+test('arriba quedan «Entrevista con MILA» y «Editar historia»; el resto va en el menú «Más»', () => {
+  const html = R.render(model(true));
+  const head = html.slice(html.indexOf('<div class="p360-hc-actions">'), html.indexOf('</header>'));
+  const menu = head.slice(head.indexOf('<details'));
+  assert.ok(head.indexOf('data-history-edit') < head.indexOf('<details'), 'Editar historia queda a la vista');
+  assert.ok(head.indexOf('data-hc-mila ') < head.indexOf('<details') || head.indexOf('data-hc-mila hidden') < head.indexOf('<details'));
+  for (const hook of ['data-hc-versions', 'data-hc-add="allergy"', 'data-hc-add="medication"', 'data-hc-mila-previsit']) assert.ok(menu.includes(hook), hook + ' está en «Más»');
+  const sinPermiso = R.render(model(false));
+  assert.match(sinPermiso, /data-hc-versions/, 'el historial se ve aunque no pueda escribir');
+  assert.doesNotMatch(sinPermiso, /data-hc-add|data-history-edit/);
+});
+
+test('la fila agrupada declara cuántos pendientes cubre', () => {
+  assert.match(R.render(model(true)), /data-count="2"/);
+});
