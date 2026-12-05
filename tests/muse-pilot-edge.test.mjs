@@ -4,9 +4,12 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import * as core from '../supabase/functions/_shared/muse-core.mjs';
-const require=createRequire(path.resolve(process.env.SMYL_PGLITE_DIR || '../promodesk-calendar-voice/node_modules','loader.cjs'));
-const ts=require('typescript');
+// TypeScript: SMYL_PGLITE_DIR, luego node_modules del repositorio, luego la carpeta hermana anterior.
+const tsPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
+const require=createRequire(import.meta.url);
+const ts=require(require.resolve('typescript',{paths:tsPaths}));
 function load(relative,modules,serve,env=()=>undefined){
   const file=new URL('../supabase/functions/'+relative,import.meta.url);
   const js=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
