@@ -289,7 +289,7 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(read('scripts/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=4/);
+  assert.match(app, /smyl-interview-intake\.js\?v=5/);
 });
 
 test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
@@ -300,4 +300,36 @@ test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo e
   assert.doesNotMatch(html, /un teléfono o un correo/);
   const core = read('supabase/functions/_shared/smyl-intake-core.mjs');
   assert.match(core, /if \(!v\.telefono\) return \{ ok: false, message: "Escribe tu teléfono/);
+});
+
+test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pestaña visible, textContent, tel:, «Ya la contactamos»)', () => {
+  assert.match(panel, /URGENT_EVERY_MS = 60000/);
+  assert.match(panel, /doc\.visibilityState === 'visible'\) pollUrgent\(\)/);
+  assert.match(panel, /rpc\('smyl_interview_intake_urgent_list'/);
+  assert.match(panel, /rpc\('smyl_interview_intake_urgent_ack', \{ p_id: it\.id \}\)/);
+  assert.match(panel, /e\.status === 403 \|\| e\.status === 501\)\) \{ urgentStopped = true/);
+  assert.match(panel, /a\.href = 'tel:' \+ tel/);
+  assert.match(panel, /'Ya la contactamos'/);
+  assert.match(panel, /'Lo que dijo: ' \+ txt\(it\.detalle\)/);
+  assert.match(panel, /La persona mencionó un síntoma que podría ser urgente\. MILA le indicó llamar a la clínica o al 911\. Contáctala lo antes posible\./);
+  assert.match(panel, /bar\.setAttribute\('role', 'alert'\)/);
+  assert.match(panel, /bar\.setAttribute\('aria-live', 'assertive'\)/);
+  assert.match(panel, /Urgencia en una entrevista inicial: /);
+  assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML/);
+  assert.match(app, /id="intake-urgent-badge"/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=5/);
+  assert.match(sw, /-entrevista-urgencia-v1';/);
+  // la página pública no consulta urgencias
+  assert.doesNotMatch(page, /urgent_list|urgent_ack/);
+});
+
+test('migración de urgencias: sentinel registrado', () => {
+  assert.match(read('scripts/migration-sentinels.mjs'), /'20270107110000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*urgent_alert/);
+  assert.ok(fs.existsSync(new URL('../supabase/migrations/20270107110000_smyl_interview_intake_urgent.sql', import.meta.url)));
+});
+
+test('panel: el aviso de urgencia solo se consulta ya dentro de la app (tras el segundo factor) y al volver a la pestaña', () => {
+  assert.match(panel, /function appVisible\(\) \{ var l = doc\.querySelector\('\.layout'\); return !!\(l && l\.classList\.contains\('is-visible'\)\); \}/);
+  assert.match(panel, /!\(a && a\.data && a\.data\.session\) \|\| !appVisible\(\)/);
+  assert.match(panel, /addEventListener\('visibilitychange'/);
 });
