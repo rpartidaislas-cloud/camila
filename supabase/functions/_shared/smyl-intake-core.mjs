@@ -83,7 +83,8 @@ export function validateContact(input, now) {
   if (v.nombre.length < 1) return { ok: false, message: "Escribe tu nombre." };
   if (v.nombre.length > 150) return { ok: false, message: "El nombre admite hasta 150 caracteres." };
   if (v.apellido.length > 150) return { ok: false, message: "El apellido admite hasta 150 caracteres." };
-  if (!v.telefono && !v.email) return { ok: false, message: "Déjanos un teléfono o un correo." };
+  // El teléfono es obligatorio (la clínica contacta por ahí); el correo es opcional.
+  if (!v.telefono) return { ok: false, message: "Escribe tu teléfono para que la clínica pueda contactarte." };
   const lead = validateLead({ nombre: "x", telefono: v.telefono, email: v.email, origen: "sitio", etapa: "nuevo" });
   if (!lead.ok) return { ok: false, message: lead.message };
   if (v.genero && !GENEROS.includes(v.genero)) return { ok: false, message: "El género no es válido." };

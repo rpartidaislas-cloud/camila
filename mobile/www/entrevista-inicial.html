@@ -98,7 +98,7 @@
     .seg3 span{border-radius:14px;border-color:rgba(255,255,255,.16)}
     .seg3 input:checked+span{background:rgba(241,230,207,.1);border-color:rgba(241,230,207,.55);color:#fff}
     .add{border-radius:999px;color:#55aaf0}
-    /* si eligió hablar con MILA, los datos se piden en corto: nombre, apellidos y un teléfono o correo */
+    /* si eligió hablar con MILA, los datos se piden en corto: nombre, apellidos, teléfono y correo opcional */
     #contact-form.short .full-only{display:none}
     h2[tabindex="-1"]:focus{outline:none}
     /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
@@ -224,15 +224,15 @@
 
   <section class="card" id="v-contact" hidden>
     <h2>Tus datos</h2>
-    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. Escribe un teléfono o un correo para que la clínica pueda contactarte.</p>
+    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. La clínica te contactará a tu teléfono; el correo es opcional.</p>
     <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que tu clínica pueda contactarte. Las preguntas de salud te las hace MILA.</p>
     <form id="contact-form" novalidate>
       <div class="grid2">
         <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
         <div class="field"><label for="c-apellido">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80"></div>
       </div>
-      <div class="field"><label for="c-telefono">Teléfono celular</label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
-      <div class="field"><label for="c-email">Correo electrónico</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
+      <div class="field"><label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" required aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
+      <div class="field"><label for="c-email">Correo electrónico (opcional)</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
       <div class="field full-only"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
       <div class="field full-only"><label for="c-genero">Género (opcional)</label>
         <select id="c-genero"><option value="">Prefiero no decirlo</option><option value="femenino">Femenino</option><option value="masculino">Masculino</option><option value="otro">Otro</option></select></div>
@@ -519,11 +519,9 @@
     var c={nombre:$('c-nombre').value.trim(),apellido:$('c-apellido').value.trim(),telefono:$('c-telefono').value.trim(),email:$('c-email').value.trim(),fecha_nacimiento:$('c-fecha').value,genero:$('c-genero').value};
     var bad=null,digits=c.telefono.replace(/\D/g,'');
     fieldErr('c-nombre',c.nombre?'':'Escribe tu nombre.');if(!c.nombre)bad=bad||'c-nombre';
-    var phoneBad=c.telefono&&digits.length<10,mailBad=c.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email);
-    fieldErr('c-telefono',phoneBad?'Escribe un teléfono de al menos 10 dígitos.':'');if(phoneBad)bad=bad||'c-telefono';
+    var phoneBad=!c.telefono||digits.length<10,mailBad=c.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email);
+    fieldErr('c-telefono',phoneBad?(c.telefono?'Escribe un teléfono de al menos 10 dígitos.':'Escribe tu teléfono para que la clínica pueda contactarte.'):'');if(phoneBad)bad=bad||'c-telefono';
     fieldErr('c-email',mailBad?'Revisa que el correo esté completo, por ejemplo nombre@correo.com.':'');if(mailBad)bad=bad||'c-email';
-    var none=!c.telefono&&!c.email;
-    if(none){fieldErr('c-telefono','Escribe un teléfono o un correo para que podamos contactarte.');bad=bad||'c-telefono';}
     var dateBad='';
     if(c.fecha_nacimiento){var d=new Date(c.fecha_nacimiento+'T00:00:00');if(isNaN(d.getTime())||d.getTime()>Date.now()||d.getFullYear()<1900)dateBad='Revisa la fecha de nacimiento.';}
     fieldErr('c-fecha',dateBad);if(dateBad)bad=bad||'c-fecha';
