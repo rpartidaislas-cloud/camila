@@ -11,6 +11,18 @@
   - Revocar el enlace, reabrir un enlace vencido (lo depura) o la purga, cuando se programe, borran un aviso aunque nadie lo haya atendido; revocar no advierte que hay una urgencia pendiente.
   - Cerrar la barra dura hasta recargar (vuelve a salir si esa entrevista reporta una urgencia nueva); si un usuario sin permiso recibe 42501, el sondeo se apaga hasta recargar.
 - **No probado:** Supabase real, MILA real registrando la urgencia, iPhone/Android.
+## 2026-12-05 — Claude — Consola de plataforma, fase 1b: acciones externas (Openpay y correo)
+
+- **Qué:** acciones nuevas de `smyl-platform` (contrato versión 1, aditivo): `clinic.cancel_renewal` / `clinic.resume_renewal` (cancelar = no renueva y conserva acceso hasta el fin del periodo; usa `billing.cancel/resume` de Openpay), `clinic.send_access` (correo de recuperación al titular; devuelve solo el correo enmascarado, nunca el enlace) y `lead.invite` (invitación por Supabase Auth; la clínica y su mes de prueba nacen al ENVIAR la invitación, no al aceptarla; un correo que ya tiene usuario se rechaza con 409 antes de enviar). Las llamadas externas van en `deps.billing` y `deps.auth` (núcleo puro). Si la bitácora falla tras el cambio externo, responde 200 con `audit_logged:false`. **Cambio de correo del titular: no disponible por diseño** (riesgo de tomar la cuenta y llegar a datos de pacientes).
+- **Migración (a mano en el SQL Editor):** `supabase/migrations/20270108100000_smyl_platform_external_actions.sql`: CHECK de bitácora con las 4 acciones nuevas, `smyl_platform_clinic_owner`, `smyl_platform_lead_for_invite` (P0001 = no invitable) y `smyl_platform_log_action` (solo acepta las 4 acciones nuevas). Sentinel registrado.
+- **Archivos:** `smyl-platform-core.mjs`, `smyl-platform/index.ts` (importa `openpay-runtime.ts`, usa `APP_URL`), bundle `docs/bundles/smyl-platform.single-file.ts`, contrato, pruebas `tests/smyl-platform-external-actions*.test.mjs`.
+- **Falta:** aplicar la migración, definir `OPENPAY_*` en los secretos de la función (si no, cancelar/reanudar da 503) y volver a desplegar `smyl-platform`; la pantalla en LANA. No se probó contra Openpay ni Supabase Auth reales (ni el envío de correos).
+## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
+
+- **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.
+- **`smyl-history-tabs.js` v3:** contador de pendientes junto a cada sección del menú; orden por uso (Seguridad, Salud médica, Dental, Hábitos, Antecedentes, Consentimientos, Privacidad, **Contacto y notas al final**); el menú «Más» se cierra al elegir o al hacer clic fuera. Solo presentación. `smyl-patient-360.css` v35, SW `historia-menu-v1`, copias móviles.
+- `tests/smyl-history-roundtrip.test.mjs` abre «Más» antes de pulsar esos botones. Pruebas nuevas en `smyl-history-tabs` y `smyl-history-pendientes`.
+- **No hecho a propósito:** «Confirmar todo sin cambios» (escribiría historia clínica; hay que decidir permisos y texto de la adenda con el responsable clínico). **No probado:** expediente real ni celular.
 
 ## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
 

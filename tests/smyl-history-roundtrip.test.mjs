@@ -21,6 +21,9 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
+// «Historial de cambios», «+ Alergia» y «+ Medicamento» viven en el menú «Más»: se abre antes de pulsarlos.
+const menuMas = (page) => page.evaluate(() => { const d = document.querySelector('.p360-hc-more'); if (d) d.setAttribute('open', ''); });
+
 async function abrir(caso) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }), errores = [];
   page.on('pageerror', (e) => errores.push(e.message));
@@ -114,6 +117,7 @@ probar('IDA Y VUELTA por la pantalla: todos los campos se guardan y reabrir sin 
 probar('"+ Alergia" abre el editor listo y se puede guardar desde el primer paso', async () => {
   const { page, errores } = await abrir('completo');
   try {
+    await menuMas(page);
     await page.click('[data-hc-add="allergy"]');
     assert.ok(await page.locator('[data-history-save]').isVisible(), 'Guardar historia debe verse en el paso 1');
     await page.fill(ultimaFila('allergy') + ' input[name="allergy_substance[]"]', 'Látex');
@@ -158,6 +162,7 @@ probar('sin permiso de escritura no hay botones de edición', async () => {
 probar('el historial de cambios lista las versiones con quién y qué cambió, y se cierra', async () => {
   const { page, errores } = await abrir('completo');
   try {
+    await menuMas(page);
     await page.click('[data-hc-versions]');
     await page.waitForSelector('.p360-hv-item');
     assert.equal(await page.locator('.p360-hv-item').count(), 3);
@@ -176,6 +181,7 @@ probar('quien solo puede leer también ve el historial de cambios', async () => 
   const { page, errores } = await abrir('solo-lectura');
   try {
     assert.equal(await page.locator('[data-history-edit]').count(), 0);
+    await menuMas(page);
     await page.click('[data-hc-versions]');
     await page.waitForSelector('.p360-hv-item');
     assert.equal(await page.locator('.p360-hv-item').count(), 3);
@@ -186,6 +192,7 @@ probar('quien solo puede leer también ve el historial de cambios', async () => 
 probar('con más de 30 versiones muestra las últimas 30 y lo avisa', async () => {
   const { page, errores } = await abrir('muchas');
   try {
+    await menuMas(page);
     await page.click('[data-hc-versions]');
     await page.waitForSelector('.p360-hv-item');
     assert.equal(await page.locator('.p360-hv-item').count(), 30);
@@ -206,6 +213,7 @@ probar('si no se pueden leer las versiones se muestra el motivo, sin romper la f
         return p;
       };
     });
+    await menuMas(page);
     await page.click('[data-hc-versions]');
     await page.waitForSelector('.p360-hv-message');
     assert.match(await page.locator('.p360-hv-message').innerText(), /Tu rol no permite realizar esta acción\./, 'usa el mensaje estándar de la ficha para errores de permiso');
@@ -222,6 +230,7 @@ probar('en pantalla de celular el texto de cada cambio ocupa el ancho disponible
   try {
     await page.goto(fixture + '?caso=completo');
     await page.waitForSelector('.p360-hc-band');
+    await menuMas(page);
     await page.click('[data-hc-versions]');
     await page.waitForSelector('.p360-hv-item');
     const medidas = await page.evaluate(() => {

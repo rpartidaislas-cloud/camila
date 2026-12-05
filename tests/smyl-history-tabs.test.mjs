@@ -49,7 +49,38 @@ test('la historia clínica muestra una sección a la vez y renumera por orden re
 
 test('se publica con versiones, SW y copias móviles', () => {
   const app = readFileSync(new URL('app.html', root), 'utf8'), sw = readFileSync(new URL('sw.js', root), 'utf8');
-  assert.match(app, /smyl-history-tabs\.js\?v=2/);
-  assert.match(sw, /smyl-history-tabs\.js\?v=2/);
+  assert.match(app, /smyl-history-tabs\.js\?v=3/);
+  assert.match(sw, /smyl-history-tabs\.js\?v=3/);
   assert.match(readFileSync(new URL('smyl-patient-360.js', root), 'utf8'), /SmylHistoryTabs\.attach\(host\)/);
+});
+
+test('contacto y notas va al final, el menú cuenta pendientes y «Más» se cierra solo', { skip: !chromium && 'Playwright no está instalado' }, async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage(); page.setDefaultTimeout(5000);
+  try {
+    const row = (state, n) => `<div class="p360-hc-row" data-state="${state}"${n ? ` data-count="${n}"` : ''}></div>`;
+    await page.setContent(`<style>.p360-hc-band.is-tab-hidden{display:none!important}</style>
+      <div id="host"><details class="p360-hc-more" open><summary>Más</summary><div class="p360-hc-more-menu"><button id="item">Historial</button></div></details>
+      <button id="outside">fuera</button>
+      <nav class="p360-hc-index">
+        <button data-hc-goto="admin"><span class="p360-hc-dot"></span>1 · Contacto y notas</button>
+        <button data-hc-goto="safety"><span class="p360-hc-dot"></span>2 · Seguridad</button>
+        <button data-hc-goto="medical"><span class="p360-hc-dot"></span>3 · Salud médica</button><div class="p360-hc-progress"></div></nav>
+      <div class="p360-hc-main">
+        <section class="p360-hc-band" id="p360-hc-admin"><span class="p360-hc-num">1</span>${row('empty')}</section>
+        <section class="p360-hc-band" id="p360-hc-safety"><span class="p360-hc-num">2</span>${row('alert')}</section>
+        <section class="p360-hc-band" id="p360-hc-medical"><span class="p360-hc-num">3</span>${row('pending', 3)}${row('pending')}</section>
+        <footer class="p360-hc-footer"></footer></div></div>`);
+    await page.addScriptTag({ content: tabs });
+    await page.evaluate(() => window.SmylHistoryTabs.attach(document.getElementById('host')));
+    assert.deepEqual(await page.$$eval('.p360-hc-band', (n) => n.map((b) => b.id)), ['p360-hc-safety', 'p360-hc-medical', 'p360-hc-admin']);
+    assert.deepEqual(await page.$$eval('.p360-hc-index button', (n) => n.map((b) => b.lastChild.nodeValue)), ['1 · Seguridad', '2 · Salud médica', '3 · Contacto y notas']);
+    assert.equal(await page.textContent('[data-hc-goto="medical"] .p360-hc-count'), '4', 'cuenta la fila agrupada por su número real');
+    assert.equal(await page.$('[data-hc-goto="safety"] .p360-hc-count'), null, 'sin pendientes no hay contador');
+    await page.click('#item');
+    assert.equal(await page.getAttribute('.p360-hc-more', 'open'), null, 'al elegir una acción el menú se cierra');
+    await page.evaluate(() => document.querySelector('.p360-hc-more').setAttribute('open', ''));
+    await page.click('#outside');
+    assert.equal(await page.getAttribute('.p360-hc-more', 'open'), null, 'un clic fuera lo cierra');
+  } finally { await browser.close(); }
 });
