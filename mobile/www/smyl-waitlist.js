@@ -7,6 +7,15 @@
   var Core = window.SmylWaitlistCore;
   var state = { loaded: false, at: 0, loading: null, entries: [], patients: {}, services: [], branches: [], professionals: [], pairs: [], canManage: false };
   var CACHE_MS = 20000;
+  // Sucursales que se pueden elegir al apuntar a alguien: solo las propias, salvo el perfil «Todas las sucursales».
+  function ownBranches() {
+    var scope = window.SmylBranchScope, active = state.branches.filter(function (b) { return b.active !== false; });
+    if (!scope || !scope.isGlobal || scope.isGlobal() || !scope.branches) return active;
+    var ids = scope.branches().map(function (r) { return r.branch_id; });
+    var mine = active.filter(function (b) { return ids.indexOf(b.id) !== -1; });
+    return mine.length ? mine : active;
+  }
+  function defaultBranch() { var scope = window.SmylBranchScope; return scope && scope.effectiveId ? scope.effectiveId() || '' : ''; }
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -148,7 +157,7 @@
     d.innerHTML = '<form class="wl-form" novalidate><h2>Agregar a la lista de espera</h2><p>Cuando se libere un horario que le acomode, aparecerá aquí para ofrecérselo.</p><div class="wl-grid">' +
       '<div class="wl-field wl-wide" data-wl-patient>' + (patientId ? '<span class="wl-label">Paciente</span><strong>' + esc(patientName(patientId)) + '</strong>' : '<label class="wl-label" for="wl-search">Paciente</label><input id="wl-search" type="search" autocomplete="off" placeholder="Busca por nombre o teléfono"><ul class="wl-results" data-wl-results hidden></ul><small data-wl-picked></small>') + '<input type="hidden" name="patient" value="' + esc(patientId) + '"></div>' +
       '<label class="wl-field wl-wide"><span class="wl-label">Servicio</span><select name="service" required><option value="">Elige un servicio</option>' + services.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === opts.serviceId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="wl-field"><span class="wl-label">Sucursal</span><select name="branch"><option value="">Cualquiera</option>' + state.branches.filter(function (b) { return b.active !== false; }).map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === opts.branchId ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="wl-field"><span class="wl-label">Sucursal</span><select name="branch"><option value="">Cualquiera</option>' + ownBranches().map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === (opts.branchId || defaultBranch()) ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="wl-field"><span class="wl-label">Profesional</span><select name="professional"><option value="">Cualquiera</option>' + state.professionals.filter(function (p) { return p.active !== false; }).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === opts.professionalId ? ' selected' : '') + '>' + esc(p.display_name) + '</option>'; }).join('') + '</select></label>' +
       '<fieldset class="wl-field wl-wide"><legend class="wl-label">Horario que le acomoda</legend><div class="wl-radios"><label><input type="radio" name="daypart" value="any" checked> Cualquiera</label><label><input type="radio" name="daypart" value="morning"> Por la mañana</label><label><input type="radio" name="daypart" value="afternoon"> Por la tarde</label></div></fieldset>' +
       '<label class="wl-field"><span class="wl-label">Hasta el día <em>(opcional)</em></span><input type="date" name="until"></label>' +

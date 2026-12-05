@@ -29,7 +29,7 @@
   const evidenceSummary=n('p','pr-evidence-summary');root.append(evidenceSummary);
   const layout=n('div','pr-review-layout'),mapPanel=n('details','pr-map-panel');mapPanel.open=true;
   const mapSummary=n('summary','','Seleccionar diente'),mapBody=n('div','pr-map-body');mapPanel.append(mapSummary,mapBody);layout.append(mapPanel);
-  mapBody.append(n('p','pr-help','Dentición permanente. Sin marca significa sin evaluar, no sano.'));
+  const mapHelp=n('p','pr-help','Dentición permanente. Sin marca significa sin evaluar, no sano.');mapBody.append(mapHelp);
   const orientation=n('div','pr-orientation');orientation.append(n('span','','Derecha del paciente'),n('span','','Izquierda del paciente'));mapBody.append(orientation);
   const map=n('div','pr-map');mapBody.append(map);
   const legend=n('div','pr-legend');[['pending','Por revisar'],['confirmed','Confirmado por ti'],['empty','Sin evaluar']].forEach(([c,t])=>legend.append(n('span','pr-key pr-key-'+c,t)));mapBody.append(legend);
@@ -57,7 +57,7 @@
    sources.forEach(p=>{const b=button('',()=>photo(p.view)),thumb=n('img'),name=n('span','',SmylCaseModel.label(p.view)),status=n('small','pr-photo-progress');thumb.src=p.url;thumb.alt='';b.setAttribute('aria-label',SmylCaseModel.label(p.view)+' · ver original');b.dataset.view=p.view;b.append(thumb,name,status);choices.append(b);});
   }
   function changed(){if(!valid())return;onChange(doc);render();}
-  function renderMap(){SmylToothMap.render(map,{state:tooth=>{
+  function renderMap(){const mixed=items.some(i=>i.state!=='rejected'&&SmylToothMap.primaryTeeth.includes(i.tooth));mapHelp.textContent=(mixed?'Dentición mixta: los dientes temporales van entre las arcadas. ':'Dentición permanente. ')+'Sin marca significa sin evaluar, no sano.';SmylToothMap.render(map,{dentition:mixed?'mixed':'permanent',state:tooth=>{
    const matches=items.filter(i=>i.tooth===tooth&&i.state!=='rejected'),pending=matches.some(i=>i.state==='pending'),confirmed=matches.some(i=>i.state==='confirmed');
    return {className:(pending?'pr-tooth-pending':confirmed?'pr-tooth-confirmed':'')+(selected===tooth?' pr-tooth-selected':''),label:(matches.length?matches.length+' observaciones · '+(pending?'Por revisar':'Confirmadas'):'Sin evaluar'),selected:selected===tooth,count:matches.length};
   },onSelect:tooth=>select(tooth)});}
@@ -111,7 +111,7 @@
     }editor.append(support);
    }
    const evidenceLinks=n('div','pr-support-links');for(const p of M.evidence(doc,item)){const b=button('Revisar '+SmylCaseModel.label(p.view),()=>{photo(p.view);photoHeader.scrollIntoView({block:'center'});});b.dataset.supportView=p.view;evidenceLinks.append(b);}if(multiEvidence||doc.schema>=2)editor.append(evidenceLinks);
-   const toothLabel=n('label','','Diente confirmado por ti'),tooth=n('select');tooth.id=id+'-tooth';toothLabel.htmlFor=tooth.id;tooth.add(new Option('Seleccionar pieza…',''));SmylToothMap.teeth.forEach(t=>tooth.add(new Option('Diente '+t,t)));tooth.value=item.tooth;
+   const toothLabel=n('label','','Diente confirmado por ti'),tooth=n('select');tooth.id=id+'-tooth';toothLabel.htmlFor=tooth.id;tooth.add(new Option('Seleccionar pieza…',''));SmylToothMap.teeth.forEach(t=>tooth.add(new Option('Diente '+t,t)));{const group=document.createElement('optgroup');group.label='Dientes temporales';SmylToothMap.primaryTeeth.forEach(t=>group.append(new Option('Diente '+t+' (temporal)',t)));tooth.append(group);}tooth.value=item.tooth;
    const textLabel=n('label','','Tu observación'),text=n('textarea');text.id=id+'-text';textLabel.htmlFor=text.id;text.rows=3;text.maxLength=600;text.value=item.text;
    const confirmLabel=n('label','pr-confirm'),check=n('input');check.type='checkbox';confirmLabel.append(check,document.createTextNode('Revisé los originales vinculados, la pieza y el texto. Confirmo esta observación con mi criterio profesional.'));
    const feedback=n('p','pr-feedback');feedback.setAttribute('role','status');

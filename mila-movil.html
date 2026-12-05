@@ -14,7 +14,6 @@
     body{background:linear-gradient(160deg,#050b29,#080c23 65%,#05091e);min-height:100vh}
     .shell{max-width:560px;margin:auto;padding:16px 16px calc(132px + env(safe-area-inset-bottom))}
     header.top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-    .mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(145deg,var(--teal),var(--blue));display:grid;place-items:center;font-weight:800;color:#050a2c;flex:none}
     .top h1{font-size:17px;margin:0}.top p{font-size:13px;color:var(--muted);margin:2px 0 0}
     .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:12px}
     h2{font-size:20px;margin:0 0 8px}h3{font-size:15px;margin:0 0 8px}
@@ -78,8 +77,7 @@
     .dock.ai .status{display:none}
     .dock.ai .heard{display:none}
     .dock.ai .rec{width:100%;height:60px;border-radius:999px;font-size:17px;display:flex;align-items:center;justify-content:center;gap:12px;background:linear-gradient(120deg,#1b68f7,#55aaf0 55%,#8b7cf6);box-shadow:0 12px 32px rgba(27, 104, 247,.28);color:#03082b}
-    .dock.ai .rec::before{content:'';width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.55) 35%,rgba(255,255,255,0) 70%),conic-gradient(from 0deg,#1b68f7,#8b7cf6,#55aaf0,#1b68f7);animation:orbspin 4s linear infinite}
-    @keyframes orbspin{to{transform:rotate(360deg)}}
+    .dock.ai .rec::before{content:'';border-radius:50%;flex:none}
     .live{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:radial-gradient(120% 70% at 50% 38%,#192a98 0%,#060d2d 55%,#04081b 100%);color:var(--text);overflow:hidden}
     .live::before{content:'';position:absolute;inset:-20%;background:radial-gradient(40% 30% at 30% 30%,rgba(27, 104, 247,.10),transparent 70%),radial-gradient(40% 30% at 70% 60%,rgba(139,124,246,.10),transparent 70%);pointer-events:none}
     .live>*{position:relative}
@@ -108,7 +106,6 @@
     .live-btn:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
     @media (prefers-reduced-motion:reduce){.dock.ai .rec::before{animation:none}.live-caption p{transition:none}}
     /* ---- v2: cabecera, inicio, en vivo y terminado ---- */
-    header.top .mark{width:46px;height:46px;border-radius:15px;font-size:16px;background:linear-gradient(145deg,#54aaeb,#55aaf0)}
     .kick{margin:0;font-size:11.5px;font-weight:800;letter-spacing:.14em;color:var(--teal)}
     header.top h1{font-size:22px;margin:2px 0 0;letter-spacing:-.01em}
     .choices{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid var(--line)}
@@ -120,15 +117,10 @@
     #orb-idle{width:180px;height:180px}
     .hero h2{font-size:25px;margin:6px 0 0;letter-spacing:-.02em}
     .hero p{margin:0;color:var(--muted);font-size:15px}
-    .checks{width:100%;display:grid;gap:10px;margin-top:10px;text-align:left}
-    .chk{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:15px}
-    .chk span{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(27, 104, 247,.14);flex:none}
-    .chk svg,.done-mark svg,.rt-alert svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
-    .chk svg{width:20px;height:20px;stroke:var(--teal);stroke-width:1.8}
+    .rt-alert svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
     #ai-panel{background:transparent;border:0;padding:4px 0}
-    .orbwrap{position:relative;flex:none;width:min(78vw,320px,38vh);height:auto;aspect-ratio:1/1;display:grid;place-items:center}
+    .orbwrap{position:relative;flex:none;width:min(78vw,340px,40vh);height:auto;aspect-ratio:1/1;display:grid;place-items:center}
     .orbwrap #orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:1/1}
-    .orbwrap .ring{position:absolute;inset:0;width:100%;height:100%}
     .live-topic{margin:0;font-size:15px;font-weight:700}
     .live-topic small{font-weight:600;color:var(--muted)}
     .live-state{display:flex;align-items:center;justify-content:center;gap:8px}
@@ -140,8 +132,6 @@
     .live-caption p{margin:0;font-size:22px;letter-spacing:-.01em}
     .live-caption p.long{font-size:18px}
     .live-caption .dim{color:rgba(245,251,255,.32)}
-    .live-pat{align-self:center;max-width:94%;font-size:14px;color:#a9c6df;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:8px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .live-pat b{font-size:11px;letter-spacing:.14em;color:#9fc4e8;margin-right:6px}
     .live-controls{display:flex;justify-content:space-around;align-items:flex-start;margin-top:18px}
     .live-btn{min-height:0;border:0;background:transparent;backdrop-filter:none;font-size:12.5px;font-weight:600;color:#c9d9e6;gap:8px;padding:0;width:96px}
     .live-btn .circ{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(10px)}
@@ -151,8 +141,6 @@
     .live-btn.danger{background:transparent;color:#c9d9e6}
     .live-btn.danger .circ{background:linear-gradient(145deg,#ff7a86,#d03f50);border-color:transparent;box-shadow:0 10px 26px rgba(255,107,120,.35)}
     .rt-done{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:6px 0}
-    .done-mark{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.5),transparent 55%),linear-gradient(145deg,#1b68f7,#55aaf0);box-shadow:0 0 60px rgba(27, 104, 247,.4)}
-    .done-mark svg{width:44px;height:44px;stroke:#03082b;stroke-width:3}
     .rt-done h2{font-size:26px;margin:0;letter-spacing:-.02em}
     .rt-done>p{margin:-6px 0 0;color:var(--muted);font-size:15px}
     .rt-alert{width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(255,107,120,.13);border:1px solid rgba(255,107,120,.45);color:#ffd0d4;font-size:14px;font-weight:600;text-align:left}
@@ -160,24 +148,18 @@
     .rt-card{width:100%;text-align:left;padding:14px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
     .rt-card h3{display:flex;justify-content:space-between;margin:0 0 10px;font-size:12.5px;letter-spacing:.08em;color:var(--muted)}
     .rt-card h3 b{color:#87c1ee}
-    .rt-bar{height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:12px}.rt-bar i{display:block;height:100%;background:linear-gradient(90deg,#1b68f7,#55aaf0)}
-    .rt-chips{display:flex;flex-wrap:wrap;gap:6px}
-    .rt-chips span{font-size:12.5px;padding:6px 10px;border-radius:999px;background:rgba(27, 104, 247,.14);color:#87c1ee;font-weight:600}
-    .rt-chips span.no{background:rgba(244,189,91,.14);color:#ffd584}
     .rt-fold{width:100%;text-align:left;border:1px dashed rgba(255,255,255,.14);border-radius:14px;padding:0 14px}
     .rt-fold summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:14px;color:#c9d9e6;list-style:none}
     .rt-fold summary::-webkit-details-marker{display:none}
     .rt-fold summary::after{content:'⌄'}
     .rt-fold[open] summary::after{content:'⌃'}
     .rt-fold .chat{max-height:50vh;padding-bottom:12px}
-    .btn-grad{height:60px;border-radius:999px;border:0;font-size:16.5px;font-weight:800;color:#03082b;background:linear-gradient(120deg,#1b68f7,#55aaf0 55%,#8b7cf6);box-shadow:0 14px 34px rgba(27, 104, 247,.28)}
     .btn-line{height:52px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.16)}
     /* ---- Entrevista previa (el paciente responde solo) ---- */
     .pv-choices{display:grid;gap:12px;margin-top:14px}
     .pv-choice{display:flex;gap:14px;align-items:center;text-align:left;min-height:88px;padding:16px;border-radius:20px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font:inherit;cursor:pointer}
     .pv-choice:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
     .pv-choice .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:none;background:rgba(27, 104, 247,.14)}
-    .pv-choice .ic.orb{border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.4) 30%,transparent 60%),conic-gradient(#1b68f7,#a78bfa,#5fb8ff,#1b68f7)}
     .pv-choice svg{width:26px;height:26px;fill:none;stroke:var(--teal);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     .pv-choice strong{display:block;font-size:17px}.pv-choice small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
     .pv-form fieldset{border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 12px;background:rgba(255,255,255,.04)}
@@ -199,14 +181,206 @@
     .add{min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed rgba(255,255,255,.2);background:transparent;color:var(--teal);font:inherit;font-weight:700;width:100%}
     .pv-form input[type=range]{width:100%;accent-color:var(--teal)}
     .pv-help{font-size:13px;color:var(--muted);margin:6px 0 0}
-
-
-
+    /* ---- v3 «Perla»: una composición por dispositivo (celular vertical y horizontal, tablet vertical y horizontal) ---- */
+    @font-face{font-family:"Fraunces";src:url("fonts/fraunces-latin.woff2") format("woff2");font-weight:400 500;font-style:normal;font-display:swap}
+    .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    .live{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"top" "alert" "stage" "caption" "controls";padding:calc(14px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));background:radial-gradient(90% 60% at 50% 34%,#15237a 0%,#0a1446 45%,#040a24 100%)}
+    .live::before{inset:0;background:radial-gradient(35% 25% at 18% 12%,rgba(139,124,246,.10),transparent 70%),radial-gradient(40% 30% at 85% 85%,rgba(85,170,240,.08),transparent 70%)}
+    .live>*{min-width:0;min-height:0}
+    .live-top{grid-area:top}
+    .live-mono{width:34px;height:34px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff 0,#dce9ff 18%,#5f8ff5 55%,#1a3aa6 100%);box-shadow:0 0 0 1px rgba(255,255,255,.18),0 4px 14px rgba(27,104,247,.4)}
+    .live-id{display:flex;flex-direction:column;min-width:0}
+    .live-id small{font-size:10.5px;letter-spacing:.16em;font-weight:700;color:#9fb0d0}
+    .live-top strong{font-weight:600}
+    .live-timer{display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.10)}
+    .live-timer i{width:7px;height:7px;border-radius:50%;background:#ff7a86;box-shadow:0 0 0 3px rgba(255,122,134,.18)}
+    .live-alert{grid-area:alert}
+    .live-stage{grid-area:stage;gap:14px}
+    /* el orbe se encoge con el espacio que deja un subtítulo largo, para no salirse por arriba */
+    @supports (width:1cqh){.live-stage{container-type:size}.live-stage .orbwrap{width:min(78vw,340px,40vh,calc(100cqh - 92px))}}
+    .live-topic{display:flex;flex-direction:column;align-items:center;gap:9px;font-size:13px;font-weight:400;color:#9fb0d0}
+    .live-topic b{color:var(--text);font-weight:600}
+    .live-topic:empty,.live-topic #live-topic:empty+.live-segs{display:none}
+    .live-segs{display:flex;gap:5px}
+    .live-segs span{width:22px;height:3px;border-radius:3px;background:rgba(255,255,255,.12)}
+    .live-segs span.done{background:linear-gradient(90deg,#1b68f7,#55aaf0)}
+    .live-segs span.now{background:#f1e6cf;box-shadow:0 0 8px rgba(241,230,207,.7)}
+    .live-state{font-size:13px}
+    .live-caption{grid-area:caption;min-height:118px;max-height:30vh;overflow:hidden;justify-content:flex-end;align-items:center;gap:10px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px);mask-image:linear-gradient(to bottom,transparent 0,#000 22px)}
+    .live-caption p{margin:0}
+    #live-text[data-who="mila"]{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;line-height:1.22;letter-spacing:-.01em;max-width:22ch;margin:0 auto}
+    #live-text[data-who="mila"].long{font-size:21px;max-width:28ch}
+    #live-text[data-who="patient"]{font-size:18px;line-height:1.4;font-weight:500;color:#d7e6ff;max-width:28ch;margin:0 auto}
+    #live-text[data-who="patient"]::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#f1e6cf;margin:0 8px 3px 0;box-shadow:0 0 8px #f1e6cf}
+    .live-ctx{font-family:"Fraunces",Georgia,serif;font-weight:400!important;font-size:16px!important;line-height:1.3!important;color:#9fb0d0;max-width:30ch;margin:0 auto!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .live-rail{display:none}
+    .live-sheet h4,.live-rail h4{margin:0 0 12px;font-size:11px;letter-spacing:.16em;color:#9fb0d0;font-weight:700;text-transform:uppercase}
+    .live-sheet .chat .mila{font-family:"Fraunces",Georgia,serif;font-size:15.5px}
+    .live-controls{grid-area:controls;justify-self:center;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:6px;width:100%;max-width:420px;margin-top:20px;padding:6px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+    .live-btn{width:auto;min-width:0;white-space:nowrap;overflow:hidden;min-height:52px;flex-direction:row;gap:8px;padding:0 10px;border-radius:999px;font-size:14px;color:#dfe8fb}
+    .live-btn .circ{width:auto;height:auto;background:transparent!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+    .live-btn svg{width:20px;height:20px;stroke:currentColor}
+    .live-btn[aria-pressed="true"]{background:rgba(255,255,255,.10);color:#fff}
+    .live-btn.danger{background:rgba(255,122,134,.14);color:#ffc4ca}
+    .live-btn.danger:hover{background:rgba(255,122,134,.22)}
+    @media (max-width:360px){.live-btn{font-size:12.5px;gap:5px;padding:0 6px}.live-btn svg{width:17px;height:17px}}
+    /* celular horizontal: la perla a la izquierda; pregunta y controles a la derecha */
+    @media (orientation:landscape) and (max-height:520px){
+      .live{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top top" "stage alert" "stage caption" "stage controls";column-gap:28px;padding:calc(8px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
+      .orbwrap,.live-stage .orbwrap{width:min(56vh,280px,calc(100cqh - 40px))}
+      .live-stage{gap:8px}
+      .live-state{display:none}
+      .live-caption{min-height:0;max-height:none;justify-content:flex-end;align-items:flex-start;text-align:left;padding-bottom:4px}
+      #live-text[data-who="mila"],#live-text[data-who="patient"],.live-ctx{margin:0!important}
+      #live-text[data-who="mila"]{font-size:23px;max-width:26ch}
+      .live-alert{margin-top:6px}
+      .live-controls{justify-self:start;margin-top:8px;max-width:400px}
+      .live-btn{min-height:46px}
+      .live-sheet{left:auto;right:12px;width:min(460px,56vw);bottom:calc(70px + env(safe-area-inset-bottom));max-height:70vh}
+    }
+    /* tablet vertical: la perla y la pregunta en un solo bloque centrado, letra para leer a distancia */
+    @media (min-width:700px) and (min-height:900px){
+      .live{grid-template-rows:auto auto minmax(0,1fr) auto auto minmax(0,1fr) auto;grid-template-areas:"top" "alert" "." "stage" "caption" "." "controls";padding:calc(26px + env(safe-area-inset-top)) 40px calc(32px + env(safe-area-inset-bottom))}
+      .live-stage{container-type:normal}.live-stage .orbwrap,.orbwrap{width:min(56vw,36vh,440px)}
+      .live-caption{margin-top:32px;min-height:150px;max-height:32vh}
+      #live-text[data-who="mila"]{font-size:36px}#live-text[data-who="mila"].long{font-size:28px}
+      #live-text[data-who="patient"]{font-size:22px}.live-ctx{font-size:19px!important}
+      .live-segs span{width:34px}.live-topic{font-size:15px}
+      .live-controls{max-width:500px}.live-btn{min-height:58px;font-size:15px}
+      .live-alert{max-width:640px;justify-self:center}
+    }
+    /* tablet horizontal y escritorio: temas a la izquierda, perla al centro, conversación a la derecha */
+    @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){
+      .live{grid-template-columns:260px minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top top top" "rail stage log" "alert caption log" "alert controls log";column-gap:28px;padding:calc(22px + env(safe-area-inset-top)) 28px calc(26px + env(safe-area-inset-bottom))}
+      .live-rail,.live .live-sheet,.live .live-sheet[hidden]{display:flex!important;flex-direction:column;margin-top:16px;padding:18px;border-radius:22px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.10)}
+      .live-rail{grid-area:rail;overflow:auto}
+      .live .live-sheet{grid-area:log;position:relative;left:auto;right:auto;bottom:auto;max-height:none;min-height:0;box-shadow:none}
+      .live-sheet .chat{overflow:auto;min-height:0}
+      #live-log{display:none}
+      .live-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:340px}
+      .live-alert{align-self:start;margin-top:14px}
+      .live-stage{container-type:size}.orbwrap,.live-stage .orbwrap{width:min(30vw,44vh,400px,calc(100cqh - 70px))}
+      .live-segs{display:none}
+      #live-text[data-who="mila"]{font-size:32px}
+      .live-rail ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+      .live-rail li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;font-size:14px;color:#5d6c92}
+      .live-rail li i{width:20px;height:20px;border-radius:50%;border:1.5px solid rgba(255,255,255,.16);flex:none;display:grid;place-items:center}
+      .live-rail li.done{color:#c5d3f0}.live-rail li.done i{border:0;background:linear-gradient(135deg,#1b68f7,#55aaf0)}
+      .live-rail li.done i::after{content:'';width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+      .live-rail li.now{background:rgba(255,255,255,.06);color:var(--text);font-weight:600}.live-rail li.now i{border-color:#f1e6cf;box-shadow:0 0 0 4px rgba(241,230,207,.12)}
+    }
+    /* ---- v4 «Perla»: inicio, consentimiento, conversación, terminado y enlace del paciente ---- */
+    body{background:radial-gradient(120% 60% at 50% 0%,#0d1d5a 0%,#060f36 45%,#040a24 100%) no-repeat,#040a24}
+    .perla{position:relative;display:block;border-radius:50%;flex:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -5px -8px 16px rgba(4,10,36,.55)}
+    .perla::after{content:'';position:absolute;left:27%;right:27%;top:55%;height:12%;border-radius:0 0 50% 50%/0 0 100% 100%;border-bottom:1.5px solid #fff;filter:drop-shadow(0 0 3px rgba(170,215,255,.95))}
+    header.top .perla{width:38px;height:38px}
+    header.top h1{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:21px;letter-spacing:0}
+    .kick{font-size:10.5px;font-weight:600;letter-spacing:.18em;color:#9fb0d0}
+    .tabs{display:flex;gap:22px;padding:0 2px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.09);border-radius:0;margin:4px 0 8px}
+    .tab{min-height:44px;padding:0;border-radius:0;font-size:14px;font-weight:600;color:#9fb0d0;position:relative;background:none!important}
+    .tab[aria-selected="true"]{color:var(--text)}
+    .tab[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#f1e6cf,#55aaf0)}
+    .choices{display:none!important}
+    .who-link{display:block;margin:10px auto 0;min-height:36px;border:0;background:none;color:#9fb0d0;font:inherit;font-size:13.5px;text-decoration:underline;text-decoration-color:rgba(159,176,208,.35);text-underline-offset:4px;cursor:pointer}
+    .dock:not(.ai) #who-me{display:none}
+    #guide-panel .who-link{margin:0 0 10px;padding:0}
+    .hero{gap:0;padding:18px 0 0}
+    .hero-kick{margin:22px 0 6px!important;font-size:12.5px!important;color:#9fb0d0}
+    .quote{font-family:"Fraunces",Georgia,serif;font-size:22px;line-height:1.32;margin:0!important;max-width:320px;color:#fff!important}
+    .quote::before{content:'«';color:#f1e6cf;opacity:.7}.quote::after{content:'»';color:#f1e6cf;opacity:.7}
+    .hero .hero-sub{margin:10px 0 0;font-size:13.5px;max-width:300px}
+    .chips3{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+    .chips3 span{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);font-size:12.5px;color:#cfd9f0}
+    .chips3 svg{width:14px;height:14px;fill:none;stroke:#55aaf0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .dock{background:linear-gradient(to top,#040a24 60%,rgba(4,10,36,0));border-top:0;backdrop-filter:none}
+    .dock.ai .rec,.btn-pearl{color:#0a1540;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650}
+    .dock.ai .rec{height:58px}
+    .dock.ai .rec::before{width:24px;height:24px;animation:none;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45)}
+    .btn-pearl{height:58px;border-radius:999px;border:0;font-size:16.5px}
+    /* consentimiento */
+    #v-consent{background:none;border:0;padding:12px 2px}
+    #v-consent h2,#v-choose h2{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:28px;letter-spacing:-.01em}
+    #v-consent>p{color:#9fb0d0;font-size:14px;margin:0}
+    #v-consent ul{list-style:none;padding:0!important;margin:20px 0 0;display:flex;flex-direction:column;gap:14px;font-size:14.5px!important;color:#dbe4f7}
+    #v-consent li{display:flex;gap:12px;align-items:flex-start;line-height:1.45}
+    #v-consent li>span{width:34px;height:34px;border-radius:12px;background:rgba(85,170,240,.1);display:grid;place-items:center;flex:none}
+    #v-consent li svg{width:18px;height:18px;fill:none;stroke:#55aaf0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    #v-consent li b{display:block;color:#fff;font-weight:600}
+    #v-consent li.dot>span::after{content:'';width:7px;height:7px;border-radius:50%;background:#f1e6cf}
+    #v-consent .consent{margin:20px 0 18px;padding:14px 16px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);align-items:center;cursor:pointer}
+    #v-consent .consent:has(input:checked){border-color:rgba(127,216,176,.45);background:rgba(127,216,176,.07)}
+    #v-consent .consent input{accent-color:#7fd8b0;margin:0}
+    /* conversación en vivo: guion por temas */
+    .chat{gap:12px;align-content:start}
+    .chat p{box-shadow:none}
+    .chat .mila::before,.chat .patient::before{content:none}
+    .chat .mila{background:none!important;border:0!important;padding:0 0 0 32px;max-width:100%;position:relative;font-family:"Fraunces",Georgia,serif;font-size:16.5px;line-height:1.38;color:#fff}
+    .chat .mila::after{content:'';position:absolute;left:0;top:2px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%);box-shadow:inset 0 0 0 1px rgba(241,230,207,.45)}
+    .chat .patient{max-width:82%;padding:10px 14px;border-radius:18px 18px 4px 18px;background:rgba(85,170,240,.13)!important;border:1px solid rgba(85,170,240,.2)!important;font-size:15px}
+    .chat .sec{display:flex;align-items:center;gap:10px;margin:4px 0 -2px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#9fb0d0;font-weight:600}
+    .chat .sec::before,.chat .sec::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.09)}
+    .chat .sec.ok span::after{content:' ✓';color:#7fd8b0}
+    .chat .flag-line{justify-self:end;margin:-6px 0 0;padding:0;background:none!important;border:0!important;font-size:12px;color:#f4bd5b;max-width:100%}
+    .live-sheet{top:calc(64px + env(safe-area-inset-top));bottom:calc(96px + env(safe-area-inset-bottom));max-height:none;display:flex;flex-direction:column;padding:0;background:rgba(5,12,40,.97);border-color:rgba(255,255,255,.08)}
+    .live-sheet[hidden]{display:none}
+    .sheet-head{padding:14px 16px 10px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .sheet-head p{margin:0;font-size:12.5px;color:#9fb0d0}.sheet-head b{color:var(--text);font-weight:600}
+    .sheet-head .live-segs{margin-top:8px}.sheet-head .live-segs span{flex:1;width:auto}
+    .live-sheet .chat{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+    .sheet-now{display:flex;align-items:center;gap:12px;margin:0 12px 12px;padding:10px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-family:"Fraunces",Georgia,serif;font-size:15px}
+    .sheet-now .perla{width:34px;height:34px}
+    .sheet-now[data-state="listening"] .perla{box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),0 0 0 5px rgba(85,170,240,.15)}
+    @media (orientation:landscape) and (max-height:520px){.live-sheet{top:calc(52px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom))}}
+    @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){.live .live-sheet{padding:0;top:auto;bottom:auto}.sheet-head .live-segs{display:none}}
+    /* terminado */
+    .seal{position:relative;width:96px;height:96px;margin:6px auto 0}
+    .seal .perla{width:96px;height:96px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -10px -14px 26px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.35)}
+    .seal .perla::after{border-bottom-width:2.5px}
+    .seal .tick{position:absolute;right:-4px;bottom:2px;width:30px;height:30px;border-radius:50%;background:#f1e6cf;display:grid;place-items:center;box-shadow:0 0 0 4px #040a24}
+    .seal .tick svg{width:16px;height:16px;fill:none;stroke:#0a1540;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .rt-done h2,#v-thanks h2{font-family:"Fraunces",Georgia,serif;font-weight:400;font-size:27px}
+    .rt-done>p{font-size:13.5px}
+    .rt-alert{align-items:flex-start;border-radius:20px;padding:14px 16px;background:rgba(244,189,91,.07);border-color:rgba(244,189,91,.35);color:#fff}
+    .rt-alert svg{stroke:#f4bd5b;margin-top:1px}
+    .rt-alert b{display:block;font-size:14px}.rt-alert small{display:block;color:#e9d4ad;font-size:12.5px;font-weight:500;margin-top:2px}
+    .rt-card{border-radius:20px;padding:14px 16px;background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09)}
+    .rt-card h3{font-size:10.5px;letter-spacing:.16em;font-weight:600;color:#9fb0d0;align-items:baseline}
+    .rt-card h3 b{color:var(--text);font-size:13px;letter-spacing:0}
+    .rt-topics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 14px}
+    .rt-topics span{display:flex;align-items:center;gap:8px;font-size:13.5px}
+    .rt-topics i{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(127,216,176,.16)}
+    .rt-topics i::after{content:'';width:7px;height:3.5px;border:2px solid #7fd8b0;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+    .rt-topics .no{color:#9fb0d0}.rt-topics .no i{background:none;border:1.5px dashed rgba(244,189,91,.6)}.rt-topics .no i::after{content:none}
+    .rt-peek .chat{max-height:none;overflow:visible}
+    .rt-peek .chat .mila{font-size:14.5px}.rt-peek .chat .patient{font-size:13.5px;padding:8px 12px}
+    .rt-fold{border:0;padding:0;margin-top:6px}
+    .rt-fold summary{justify-content:center;min-height:40px;color:#55aaf0;font-size:13px}
+    .rt-fold summary::after,.rt-fold[open] summary::after{content:none}
+    .rt-fold .chat{margin-top:8px}
+    .rt-peek .rt-fold .chat{max-height:50vh;overflow:auto}
+    /* enlace del paciente */
+    body:has(#v-choose:not([hidden])) header.top{display:none}
+    #v-choose{background:none;border:0;padding:8px 2px;text-align:center}
+    #v-choose .kick{text-align:center;margin-bottom:22px}
+    #v-choose .perla.big{width:86px;height:86px;margin:0 auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
+    #v-choose .perla.big::after{border-bottom-width:2.5px}
+    #v-choose #choose-sub{font-size:14px;max-width:310px;margin:0 auto;line-height:1.5}
+    .win{display:flex;align-items:flex-start;gap:9px;max-width:340px;margin:16px auto 0;text-align:left;line-height:1.45;padding:10px 14px;border-radius:16px;background:rgba(241,230,207,.08);border:1px solid rgba(241,230,207,.22);font-size:12.5px;color:#f1e6cf}
+    .win svg{width:16px;height:16px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+    .pv-choices{margin-top:22px;text-align:left}
+    .pv-choice{border-radius:22px;background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09)}
+    #pv-voice{border-color:rgba(241,230,207,.35);background:linear-gradient(135deg,rgba(241,230,207,.08),rgba(27,104,247,.08))}
+    .pv-choice .ic.perla{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9f0ff 5%,#9db9f7 24%,#3a5fd2 55%,#13277a 84%,#0b1556 100%)}
+    .pv-choice .ic{background:rgba(85,170,240,.1)}
+    .pv-choice svg{stroke:#55aaf0}
+    .pv-choice .chev{width:18px;height:18px;margin-left:auto;stroke:#9fb0d0;flex:none}
+    .priv{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:26px 4px 0;color:#9fb0d0;font-size:12.5px;line-height:1.5}
+    .priv svg{flex:none;width:16px;height:16px;fill:none;stroke:#f1e6cf;stroke-width:1.8;margin-top:1px}
   </style>
 </head>
 <body>
 <div class="shell">
-  <header class="top"><div class="mark" id="avatar" aria-hidden="true">M</div><div><p class="kick">ENTREVISTA CLÍNICA · MILA</p><h1 id="patient">Conectando…</h1></div></header>
+  <header class="top"><span class="perla" id="avatar" aria-hidden="true"></span><div><p class="kick">ENTREVISTA CLÍNICA · MILA</p><h1 id="patient">Conectando…</h1></div></header>
 
   <section class="card" id="v-loading" aria-live="polite"><p>Vinculando este celular…</p></section>
 
@@ -221,20 +395,20 @@
 
   <section class="card" id="v-consent" hidden>
     <h2>Consentimiento del paciente</h2>
-    <p>Antes de grabar, explica al paciente:</p>
-    <ul class="muted" style="font-size:14px;padding-left:18px">
-      <li>MILA escuchará (y puede hacerle las preguntas) para llenar el borrador de su historia clínica.</li>
-      <li>El audio <strong>no se guarda</strong>; el doctor revisa y confirma todo.</li>
-      <li>Puede pedir que se detenga en cualquier momento.</li>
+    <p>Antes de grabar, léele esto al paciente o deja que lo lea en pantalla.</p>
+    <ul>
+      <li><span><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3z"/><path d="M6 11a6 6 0 0012 0M12 17v4"/></svg></span><div><b>MILA escucha y puede hacerle las preguntas</b>Para llenar el borrador de su historia clínica.</div></li>
+      <li><span><svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 9v3a3 3 0 005 2.2M15 10V6a3 3 0 00-5.7-1.3"/></svg></span><div><b>El audio no se guarda</b>El doctor revisa y confirma todo.</div></li>
+      <li><span><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></span><div><b>Puede pedir que se detenga</b>En cualquier momento.</div></li>
     </ul>
     <label class="consent"><input type="checkbox" id="consent-check"> El paciente aceptó que se grabe la entrevista con este propósito.</label>
-    <button class="btn btn-primary" id="consent-btn" disabled>Continuar</button>
+    <button class="btn btn-pearl" id="consent-btn" disabled>Continuar</button>
   </section>
 
   <div id="v-main" hidden>
     <section class="alerts" id="alerts" hidden role="alert"><h3>⚠ Alerta para la atención</h3><ul id="alerts-list"></ul></section>
     <div class="tabs" role="tablist" aria-label="Modo de MILA">
-      <button class="tab" role="tab" id="tab-history" aria-selected="true" aria-controls="p-history">Entrevista</button>
+      <button class="tab" role="tab" id="tab-history" aria-selected="true" aria-controls="p-history">Historia</button>
       <button class="tab" role="tab" id="tab-exam" aria-selected="false" aria-controls="p-exam">Exploración</button>
     </div>
     <section id="p-history" role="tabpanel" aria-labelledby="tab-history">
@@ -245,26 +419,30 @@
       <section class="card" id="ai-panel">
         <div class="hero" id="ai-hero">
           <canvas id="orb-idle" aria-hidden="true"></canvas>
-          <h2>MILA hará las preguntas</h2>
-          <p>Conversa con el paciente por voz y llena el borrador de su historia clínica.</p>
-          <div class="checks">
-            <div class="chk"><span><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg></span>Volumen alto</div>
-            <div class="chk"><span><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Celular sobre la mesa, cerca del paciente</div>
-            <div class="chk"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>Dura unos 5 minutos</div>
+          <h2 class="sr">MILA hará las preguntas</h2>
+          <p class="hero-kick">MILA empieza más o menos así:</p>
+          <p class="quote" id="hero-quote">Hola. Soy MILA; te haré unas preguntas cortas para tu expediente.</p>
+          <p class="hero-sub">MILA pregunta por voz y llena el borrador; tú lo revisas en la computadora.</p>
+          <div class="chips3">
+            <span><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 010 6"/></svg>Volumen alto</span>
+            <span><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/></svg>Cerca del paciente</span>
+            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Unos 5 min</span>
           </div>
         </div>
         <div class="rt-done" id="rt-done" hidden>
-          <div class="done-mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-          <h2>Entrevista terminada</h2>
+          <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+          <h2>Entrevista lista</h2>
           <p id="rt-done-meta"></p>
-          <div class="rt-alert" id="rt-done-alert" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.4"/></svg><span></span></div>
+          <div class="rt-alert" id="rt-done-alert" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.4"/></svg><span><b></b><small></small></span></div>
           <div class="rt-card" id="rt-done-card"></div>
-          <details class="rt-fold"><summary id="rt-done-fold">Ver conversación</summary><div class="chat" id="chat" aria-live="polite"></div></details>
-          <button class="btn btn-grad" id="rt-send">Enviar a la computadora</button>
-          <button class="btn btn-line" id="rt-continue">Continuar la entrevista</button>
+          <div class="rt-card rt-peek" id="rt-peek"><h3><span>ÚLTIMO EN LA CONVERSACIÓN</span><b id="rt-peek-n"></b></h3><div class="chat" id="rt-peek-chat"></div>
+          <details class="rt-fold"><summary id="rt-done-fold">Ver conversación completa</summary><div class="chat" id="chat" aria-live="polite"></div></details></div>
+          <button class="btn btn-pearl" id="rt-send">Enviar a la computadora</button>
+          <button class="btn btn-line" id="rt-continue">Preguntar lo que falta</button>
         </div>
       </section>
       <section class="card" id="guide-panel" hidden>
+        <button class="who-link" id="who-ai" type="button">Que MILA haga las preguntas</button>
         <h3>Guía de preguntas</h3>
         <p class="muted">Graba la conversación. MILA marca lo cubierto; la sección resaltada es la siguiente por preguntar.</p>
         <ol class="guide" id="guide"></ol>
@@ -296,12 +474,16 @@
   </section>
 
   <section class="card" id="v-choose" hidden>
-    <h2>¿Cómo prefieres responder?</h2>
+    <p class="kick" id="choose-kick">ANTES DE TU CITA</p>
+    <span class="perla big" aria-hidden="true"></span>
+    <h2 id="choose-title">¿Cómo prefieres responder?</h2>
     <p class="muted" id="choose-sub">Son unas preguntas de salud para tu expediente. Toma unos 5 minutos.</p>
+    <span class="win" id="choose-win" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span></span></span>
     <div class="pv-choices">
-      <button class="pv-choice" id="pv-voice"><span class="ic orb" aria-hidden="true"></span><span><strong>Platicar con MILA</strong><small>Te hace las preguntas por voz. Ten a la mano tus recetas.</small></span></button>
-      <button class="pv-choice" id="pv-form"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span><span><strong>Llenar formulario</strong><small>Respondes escribiendo, a tu ritmo.</small></span></button>
+      <button class="pv-choice" id="pv-voice"><span class="ic perla" aria-hidden="true"></span><span><strong>Platicar con MILA</strong><small>Te hace las preguntas por voz. Ten a la mano tus recetas.</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="pv-choice" id="pv-form"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span><span><strong>Llenar formulario</strong><small>Respondes escribiendo, a tu ritmo.</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
+    <p class="priv"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>Tus respuestas van solo a tu clínica. Si platicas con MILA, el audio no se guarda.</span></p>
   </section>
 
   <section id="v-form" hidden>
@@ -352,13 +534,13 @@
       </fieldset>
       <fieldset><legend>¿Algo más que quieras contarnos?</legend><textarea name="notes" maxlength="800"></textarea></fieldset>
       <p class="error" id="form-error" hidden></p>
-      <button class="btn btn-grad" type="submit" id="form-send">Enviar mis respuestas</button>
+      <button class="btn btn-pearl" type="submit" id="form-send">Enviar mis respuestas</button>
       <p class="pv-help" style="text-align:center;margin:10px 0 20px">Tu dentista revisará tus respuestas en tu cita.</p>
     </form>
   </section>
 
   <section class="card" id="v-thanks" hidden>
-    <div class="rt-done"><div class="done-mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="rt-done"><div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
     <h2 id="thanks-title">¡Gracias!</h2><p id="thanks-sub">Tus respuestas se enviaron a tu clínica. Tu dentista las revisará en tu cita.</p>
     <p class="pv-help">Si antes de tu cita tienes dolor muy fuerte, hinchazón de cara o fiebre, llama a tu clínica. En una emergencia, marca al 911.</p></div>
   </section>
@@ -373,23 +555,26 @@
 <div class="dock" id="dock" hidden>
   <div class="dock-inner">
     <button class="rec" id="rec" data-on="false" aria-pressed="false">Iniciar</button>
+    <button class="who-link" id="who-me" type="button">Prefiero hacer yo las preguntas</button>
     <div><div class="status" id="status" aria-live="polite"><strong>Listo</strong>Pulsa el botón para empezar.</div><div class="heard" id="heard"></div></div>
   </div>
 </div>
 <section class="live" id="live" hidden aria-label="Entrevista con MILA en curso">
-  <header class="live-top"><div><strong id="live-patient"></strong></div><span class="live-timer" id="live-timer">0:00</span></header>
+  <header class="live-top"><div><span class="live-mono" aria-hidden="true"></span><span class="live-id"><small id="live-kind">ENTREVISTA · MILA</small><strong id="live-patient"></strong></span></div><span class="live-timer"><i aria-hidden="true"></i><span id="live-timer">0:00</span></span></header>
   <button class="live-alert" id="live-alert" hidden></button>
-  <div class="live-stage"><div class="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><svg class="ring" id="ring" viewBox="0 0 300 300" aria-hidden="true"></svg></div><p class="live-topic" id="live-topic"></p><p class="live-state" id="live-state" aria-live="polite">Conectando…</p></div>
-  <div class="live-caption" aria-live="polite"><div class="live-pat" id="live-pat" hidden></div><span id="live-who"></span><p id="live-text"></p></div>
-  <div class="live-sheet" id="live-sheet" hidden><div class="chat" id="live-chat"></div></div>
+  <aside class="live-rail" aria-label="Temas de la entrevista"><h4>Temas de la entrevista</h4><ol id="live-rail"></ol></aside>
+  <div class="live-stage"><div class="orbwrap"><canvas id="orb" aria-hidden="true"></canvas></div><div class="live-topic"><span id="live-topic"></span><span class="live-segs" id="live-segs" aria-hidden="true"></span></div><p class="live-state" id="live-state" aria-live="polite">Conectando…</p></div>
+  <div class="live-caption" aria-live="polite"><p class="live-ctx" id="live-ctx" hidden></p><span id="live-who" class="sr"></span><p id="live-text"></p></div>
+  <div class="live-sheet" id="live-sheet" hidden><div class="sheet-head"><p id="sheet-topic">Conversación</p><span class="live-segs" id="sheet-segs" aria-hidden="true"></span></div><div class="chat" id="live-chat"></div><div class="sheet-now" id="sheet-now"><span class="perla" aria-hidden="true"></span><span id="sheet-state"></span></div></div>
   <footer class="live-controls">
-    <button class="live-btn" id="live-log" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Conversación</button>
+    <button class="live-btn" id="live-log" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span class="lbl">Conversación</span></button>
     <button class="live-btn" id="live-pause" aria-pressed="false"><span class="circ"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg></span><span class="lbl">Pausar</span></button>
     <button class="live-btn danger" id="live-end"><span class="circ"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></span>Terminar</button>
   </footer>
 </section>
 <audio id="mila-audio" autoplay playsinline></audio>
 
+<script src="smyl-mila-rt-voice.js?v=1"></script>
 <script>
 (function(){
   'use strict';
@@ -408,36 +593,41 @@
     if(!res.ok){var e=new Error(data.error||'MILA no respondió.');e.status=res.status;throw e;}
     return data;
   }
-  function store(){try{sessionStorage.setItem('mila-movil',JSON.stringify({id:st.id,device:st.device,guide:GUIDE,patient:st.patient,pv:st.pv||null}));}catch(_){}}
+  // El avance se guarda en el celular (no en el servidor) para poder cerrar la ventana y volver dentro del tiempo de contestación. Se borra al enviar.
+  function store(){var v=JSON.stringify({id:st.id,device:st.device,guide:GUIDE,patient:st.patient,pv:st.pv||null,at:Date.now()});try{sessionStorage.setItem('mila-movil',v);}catch(_){}try{localStorage.setItem('mila-movil',v);}catch(_){}}
+  function loadSaved(){var out=null;['sessionStorage','localStorage'].forEach(function(k){if(out)return;try{var v=JSON.parse(window[k].getItem('mila-movil')||'null');if(v&&v.id&&(!v.at||Date.now()-v.at<48*3600000))out=v;}catch(_){}});return out;}
+  function clearSaved(){['sessionStorage','localStorage'].forEach(function(k){try{window[k].removeItem('mila-movil');}catch(_){}});try{localStorage.removeItem('mila-form-'+st.id);}catch(_){}}
+  function windowText(){var e=st.pv&&st.pv.expires?new Date(st.pv.expires):null;if(!e||isNaN(e.getTime()))return '';var same=e.toDateString()===new Date().toDateString();try{return 'Tienes hasta las '+e.toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'})+(same?'':' del '+e.toLocaleDateString('es-MX',{day:'numeric',month:'long'}))+' para contestar. Puedes cerrar esta ventana y volver a abrir el enlace: continúas donde te quedaste.';}catch(_){return '';}}
   function call(action,extra){var b={action:action,id:st.id,device:st.device};for(var k in extra)b[k]=extra[k];return api(b);}
 
   // ------------------------------------------------------------ vincular
   async function boot(){
     var hash=new URLSearchParams(location.hash.slice(1)),id=hash.get('s')||'',token=hash.get('t')||'';
     if(location.hash)history.replaceState(null,'',location.pathname); // el token no queda en la barra ni en el historial
-    var saved=null;try{saved=JSON.parse(sessionStorage.getItem('mila-movil')||'null');}catch(_){}
+    var saved=loadSaved();
     try{
       if(saved&&saved.id&&saved.device&&(!id||saved.id===id)){
         st.id=saved.id;st.device=saved.device;GUIDE=saved.guide||[];st.pv=saved.pv||null;setPatient(saved.patient||'');if(st.pv)pvHeader();
         var state=await call('state');applyState(state);
         if(st.pv&&state.submitted){showThanks();return;}
-        // Si la página se recargó a mitad de una entrevista por voz, se cierra y se cobra lo usado.
-        if(state.realtime_active){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){}}
-        if(st.pv){if(state.realtime_active)return showThanks();if(!state.verified)return show('v-dob');if(!state.consent)return pvConsent();return pvChoose();}
+        // Si la página se recargó a mitad de una entrevista por voz: en consultorio se cierra y se cobra lo usado; la entrevista previa se SUSPENDE (no se envía) y se puede retomar.
+        if(state.realtime_active&&!st.pv){try{var closed=await call('realtime_finish',{usage:{}});applyState(closed);}catch(_){st.rtFinishFailed=true;}}
+        if(st.pv){if(state.expires_at)st.pv.expires=state.expires_at;if(!state.verified)return show('v-dob');return afterVerify();}
         if(state.consent)enterMain();else show('v-consent');
         return;
       }
       if(!id||!token){fail('Abre esta página escaneando el código QR que aparece en la computadora.');return;}
       var paired=await api({action:'pair',id:id,token:token});
       st.id=id;st.device=paired.device;GUIDE=paired.guide||[];setPatient(paired.patient);
-      if(paired.kind==='previsit'){st.pv={clinic:paired.clinic,appointment:paired.appointment,mode:paired.mode,voice:paired.voice_available!==false};store();pvHeader();if(paired.submitted)return showThanks();if(paired.needs_dob)return show('v-dob');return pvConsent();}
+      if(paired.kind==='previsit'){st.pv={clinic:paired.clinic,appointment:paired.appointment,mode:paired.mode,voice:paired.voice_available!==false,expires:paired.expires_at};store();pvHeader();if(paired.submitted)return showThanks();if(paired.needs_dob)return show('v-dob');return afterVerify();}
       if(paired.max_segment_seconds)SEGMENT_MS=Math.min(SEGMENT_MS,(paired.max_segment_seconds-10)*1000);
       store();$('confirm-name').textContent=st.patient;show('v-confirm');
     }catch(e){fail(e.message);}
   }
-  function setPatient(name){st.patient=name;$('patient').textContent=name||'Paciente';$('avatar').textContent=String(name||'P').trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0);}).join('').toUpperCase()||'P';}
+  function setPatient(name){st.patient=name;$('patient').textContent=name||'Paciente';var first=firstName(name);$('hero-quote').textContent=(first?'Hola, '+first+'. ':'Hola. ')+'Soy MILA; te haré unas preguntas cortas para tu expediente.';}
+  function firstName(name){return String(name||'').trim().split(/\s+/)[0]||'';}
   $('confirm-yes').onclick=function(){show('v-consent');};
-  $('confirm-no').onclick=function(){try{sessionStorage.removeItem('mila-movil');}catch(_){}fail('El código no corresponde a este paciente. En la computadora abre la ficha correcta y pulsa «Nuevo código».');};
+  $('confirm-no').onclick=function(){clearSaved();fail('El código no corresponde a este paciente. En la computadora abre la ficha correcta y pulsa «Nuevo código».');};
   $('consent-check').onchange=function(){$('consent-btn').disabled=!this.checked;};
   $('consent-btn').onclick=async function(){
     this.disabled=true;
@@ -462,13 +652,16 @@
     var rec=$('rec');
     $('dock').classList.toggle('ai',st.mode==='history'&&st.who==='ai'&&!st.rt.active);
     $('dock').hidden=$('v-main').hidden||(st.mode==='history'&&st.who==='ai'&&!!st.rtDone);
-    $('finish-btn').closest('.card').hidden=st.mode==='history'&&st.who==='ai'&&!!st.rtDone;
+    var cov=(st.history&&st.history.coverage)||{},doc=(st.history&&st.history.document)||{},hasData=st.rtFinishFailed||Object.keys(cov).some(function(k){return cov[k]&&cov[k]!=='not_asked';})||!!$('chat').querySelector('p.mila,p.patient')||!!(st.alerts&&st.alerts.length)||!!doc.emergency_contact;
+    // con MILA se envía desde la pantalla de terminado; antes de empezar no hay nada que enviar (si se recargó con datos, sí se muestra)
+    $('finish-btn').closest('.card').hidden=st.mode==='history'&&st.who==='ai'&&(!!st.rtDone||!hasData);
     setTimeout(startIdleOrb,0);
-    if(st.mode==='history'&&st.who==='ai'){rec.textContent=st.rt.active?'Terminar':'Iniciar entrevista con MILA';if(!st.rt.active)status('Listo','MILA saludará al paciente y empezará a preguntar.');}
+    if(st.mode==='history'&&st.who==='ai'){rec.textContent=st.rt.active?'Terminar':'Empezar con MILA';if(!st.rt.active)status('Listo','MILA saludará al paciente y empezará a preguntar.');}
     else{rec.textContent=st.recording?'Detener':'Grabar';if(!st.recording)status('Listo para grabar',st.mode==='history'?'Graba la conversación con el paciente.':'Dicta cada hallazgo en voz alta.');}
   }
   $('tab-history').onclick=function(){setMode('history');};$('tab-exam').onclick=function(){setMode('exam');};
   $('choice-ai').onclick=function(){setWho('ai');};$('choice-me').onclick=function(){setWho('me');};
+  $('who-ai').onclick=function(){setWho('ai');};$('who-me').onclick=function(){setWho('me');};
 
   function renderAll(){renderAlerts();renderGuide('guide',true);renderGuide('coverage',false);renderExam();renderUsage();}
   function alertItems(){
@@ -500,62 +693,70 @@
   function renderUsage(){var total=(st.tokens.input||0)+(st.tokens.output||0);$('usage').textContent=st.seconds||total?'Consumo: '+Math.ceil((st.seconds||0)/60)+' min de MILA · '+total.toLocaleString('es-MX')+' tokens':'';}
 
   // ------------------------------------------------------------ MILA entrevista (voz en tiempo real)
-  function chat(role,text){if(!text)return;[ $('chat'),$('live-chat') ].forEach(function(box){var p=document.createElement('p');p.className=role==='mila'?'mila':'patient';p.textContent=text;box.appendChild(p);box.scrollTop=box.scrollHeight;});caption(role,text);
+  function chat(role,text){if(!text)return;
+    // la conversación se agrupa por tema: un separador cuando MILA pasa a un tema nuevo
+    var sec=-1;if(role==='mila'){detectTopic(text);if(st.rt.topic>=0&&st.rt.topic!==st.rt.secTopic){sec=st.rt.secTopic=st.rt.topic;}}
+    [ $('chat'),$('live-chat') ].forEach(function(box){if(sec>=0){var d=document.createElement('div');d.className='sec';d.dataset.i=String(sec);var t=document.createElement('span');t.textContent=TOPICS[sec][1];d.appendChild(t);box.appendChild(d);}var p=document.createElement('p');p.className=role==='mila'?'mila':'patient';p.textContent=text;box.appendChild(p);box.scrollTop=box.scrollHeight;});caption(role,text);
     st.rt.turnQueue=st.rt.turnQueue.then(function(){return call('realtime_turn',{role:role,text:text}).catch(function(){});});}
   function sendRt(ev){var c=st.rt.channel;if(c&&c.readyState==='open')c.send(JSON.stringify(ev));}
+  // Una indicación puntual se agrega como mensaje de sistema y luego se pide la respuesta. NO se usa response.instructions:
+  // eso REEMPLAZA las instrucciones de la sesión en ese turno y el modelo olvida que es MILA (decía «Soy ChatGPT» y «Hola, Paciente»).
+  function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
+  // La indicación del saludo repite quién es MILA, por si la sesión todavía no tiene sus instrucciones.
+  function greetRt(){var rt=st.rt;if(rt.greeted)return;rt.greeted=true;clearTimeout(rt.greetT);rt.greetT=0;
+    var n=firstName(st.patient),who='Eres MILA, la asistente del consultorio'+(st.pv&&st.pv.clinic?' de '+st.pv.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. ';
+    nudgeRt(who+(rt.cont?'Retomas la entrevista que quedó a medias: saluda brevemente'+(n?' a '+n:'')+', di que continúan donde se quedaron y haz la siguiente pregunta pendiente. No repitas lo que ya preguntaste.':'Empieza: saluda'+(n?' a '+n:' al paciente')+' por su nombre, preséntate como MILA y explica en una frase lo que harás. Luego haz la primera pregunta.'));}
   function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
   // ---- Orbe en vivo: reacciona a la voz real (MILA = salida, paciente = micrófono) ----
   var ORB={ctx:null,ac:null,inA:null,outA:null,buf:null,raf:0,state:'connecting',lvl:0,lvlIn:0,lvlOut:0,t0:0,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
-  var PALETTE={connecting:['#55aaf0','#1b68f7','#8b7cf6'],mila:['#1b68f7','#5fb8ff','#a78bfa'],listening:['#e6f1ff','#7cc8ff','#55aaf0'],thinking:['#a78bfa','#5fb8ff','#1b68f7'],paused:['#6b7f93','#4d6378','#8899aa'],idle:['#1b68f7','#5fb8ff','#a78bfa']};
+  var PALETTE={connecting:['#1b68f7','#55aaf0','#8b7cf6'],mila:['#1b68f7','#55aaf0','#8b7cf6'],listening:['#55aaf0','#9fd5ff','#f1e6cf'],thinking:['#8b7cf6','#55aaf0','#1b68f7'],paused:['#4f5f86','#6c7aa0','#8592b3'],idle:['#1b68f7','#55aaf0','#8b7cf6']};
   var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando',listening:'Escuchando al paciente…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'MILA te escucha'};
-  function setOrb(state){if(ORB.state===state)return;ORB.state=state;$('live-state').textContent=STATE_TEXT[state]||'';$('live-state').dataset.state=state;}
+  function setOrb(state){if(ORB.state===state)return;ORB.state=state;$('live-state').textContent=STATE_TEXT[state]||'';$('live-state').dataset.state=state;$('sheet-state').textContent=STATE_TEXT[state]||'';$('sheet-now').dataset.state=state;}
   function analyser(stream){try{var src=ORB.ac.createMediaStreamSource(stream),a=ORB.ac.createAnalyser();a.fftSize=512;a.smoothingTimeConstant=.7;src.connect(a);return a;}catch(_){return null;}}
   function level(a){if(!a)return 0;if(!ORB.buf||ORB.buf.length!==a.fftSize)ORB.buf=new Uint8Array(a.fftSize);a.getByteTimeDomainData(ORB.buf);var sum=0;for(var i=0;i<ORB.buf.length;i++){var v=(ORB.buf[i]-128)/128;sum+=v*v;}return Math.min(1,Math.sqrt(sum/ORB.buf.length)*4.2);}
   function sizeCanvas(c){var dpr=Math.min(window.devicePixelRatio||1,2),size=c.getBoundingClientRect().width||300;c.width=size*dpr;c.height=size*dpr;var g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return {g:g,size:size};}
   function startOrb(){var o=sizeCanvas($('orb'));ORB.ctx=o.g;ORB.size=o.size;ORB.t0=performance.now();cancelAnimationFrame(ORB.raf);ORB.raf=requestAnimationFrame(drawOrb);}
   function hexA(hex,a){var n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
-  /* Orbe v3: esfera de vidrio con cintas de luz que fluyen y crecen con la voz real (L = nivel 0..1). */
+  /* Orbe v4 «Perla»: esfera de nácar con una sola línea de luz que sonríe cuando MILA habla (L = nivel real de la voz, 0..1). */
+  var SHEEN={c:null};
+  function sheenFor(g,S){var cv=g.canvas,c=SHEEN.c||(SHEEN.c=document.createElement('canvas'));if(c.width!==cv.width||c.height!==cv.height){c.width=cv.width;c.height=cv.height;}var sg=c.getContext('2d'),k=cv.width/S;sg.setTransform(k,0,0,k,0,0);return sg;}
   function paintOrb(g,S,t,state,L,reduced){
-    var cx=S/2,cy=S/2,pal=PALETTE[state]||PALETTE.idle,breath=reduced?0:Math.sin(t*1.2)*.012,R=S*.34*(1+L*.08+breath);
+    var cx=S/2,cy=S/2,pal=PALETTE[state]||PALETTE.idle,off=state==='paused',R=S*.33*(1+L*.04+(reduced?0:Math.sin(t*1.1)*.008));
     g.clearRect(0,0,S,S);
-    // halo exterior que respira con la voz
-    var halo=g.createRadialGradient(cx,cy,R*.7,cx,cy,S*.5);halo.addColorStop(0,hexA(pal[0],.22+L*.35));halo.addColorStop(1,hexA(pal[0],0));g.fillStyle=halo;g.fillRect(0,0,S,S);
-    // ondas cuando habla el paciente
-    if(state==='listening'&&!reduced){for(var r=0;r<3;r++){var ph=((t*.55+r/3)%1);g.beginPath();g.arc(cx,cy,R*(1.03+ph*.4),0,Math.PI*2);g.strokeStyle=hexA('#cfeaff',(1-ph)*.45*(.45+L));g.lineWidth=1.5;g.stroke();}}
-    // cuerpo de vidrio
-    var body=g.createRadialGradient(cx-R*.25,cy-R*.3,R*.05,cx,cy,R);body.addColorStop(0,'#16446a');body.addColorStop(.55,'#0b2740');body.addColorStop(1,'#04111d');
+    // aura que crece con la voz
+    var halo=g.createRadialGradient(cx,cy,R*.8,cx,cy,S*.5);halo.addColorStop(0,hexA(pal[0],.30+L*.25));halo.addColorStop(1,hexA(pal[0],0));g.fillStyle=halo;g.fillRect(0,0,S,S);
+    // al escuchar, anillos de nácar llegan desde afuera: la voz del paciente «entra»
+    if(state==='listening'){for(var r=0;r<3;r++){var ph=reduced?.35+r*.2:1-((t*.45+r/3)%1);g.beginPath();g.arc(cx,cy,R*(1.04+ph*.42),0,Math.PI*2);g.strokeStyle=hexA('#f1e6cf',(1-ph)*(.35+L*.5));g.lineWidth=1.2;g.stroke();}}
+    // cuerpo de nácar
+    var body=g.createRadialGradient(cx-R*.32,cy-R*.38,R*.02,cx,cy+R*.1,R*1.05);
+    if(off){body.addColorStop(0,'#c8cfdf');body.addColorStop(.35,'#58638a');body.addColorStop(1,'#141a3a');}
+    else{body.addColorStop(0,'#ffffff');body.addColorStop(.05,'#e6eeff');body.addColorStop(.28,'#86a9f5');body.addColorStop(.6,'#2b4fc4');body.addColorStop(.88,'#11226f');body.addColorStop(1,'#0a1450');}
     g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.fillStyle=body;g.fill();
-    g.save();g.beginPath();g.arc(cx,cy,R*.985,0,Math.PI*2);g.clip();
-    // giro lento al pensar
-    g.translate(cx,cy);g.rotate(state==='thinking'&&!reduced?t*.9:Math.sin(t*.25)*.12);g.translate(-cx,-cy);
-    g.globalCompositeOperation='lighter';
-    var waves=state==='paused'?1:5,speed=reduced?0:(state==='paused'?.2:1);
-    for(var k=0;k<waves;k++){
-      var col=pal[k%3],amp=R*(state==='paused'?.02:(.08+.5*L)*(1-k*.12)),freq=1.4+k*.35,ph=t*speed*(1.6+k*.45)+k*1.7,thick=R*(.05+.16*L+.03*Math.sin(t*1.3+k));
-      var x0=cx-R*1.05,x1=cx+R*1.05,N=64;
-      // banda (relleno) con borde superior e inferior
-      g.beginPath();
-      for(var i=0;i<=N;i++){var u=i/N,x=x0+(x1-x0)*u,env=Math.pow(Math.sin(Math.PI*u),1.6),y=cy+Math.sin(u*Math.PI*2*freq+ph)*amp*env+Math.sin(u*Math.PI*5+ph*1.3)*amp*.18*env-thick*env;if(i)g.lineTo(x,y);else g.moveTo(x,y);}
-      for(var j=N;j>=0;j--){var u2=j/N,xx=x0+(x1-x0)*u2,env2=Math.pow(Math.sin(Math.PI*u2),1.6),yy=cy+Math.sin(u2*Math.PI*2*freq+ph)*amp*env2+Math.sin(u2*Math.PI*5+ph*1.3)*amp*.18*env2+thick*env2;g.lineTo(xx,yy);}
-      g.closePath();
-      var lg=g.createLinearGradient(x0,0,x1,0);lg.addColorStop(0,hexA(col,0));lg.addColorStop(.5,hexA(col,.42+L*.3));lg.addColorStop(1,hexA(col,0));g.fillStyle=lg;g.fill();
-      // línea central brillante
-      g.beginPath();
-      for(var m=0;m<=N;m++){var u3=m/N,x3=x0+(x1-x0)*u3,env3=Math.pow(Math.sin(Math.PI*u3),1.6),y3=cy+Math.sin(u3*Math.PI*2*freq+ph)*amp*env3+Math.sin(u3*Math.PI*5+ph*1.3)*amp*.18*env3;if(m)g.lineTo(x3,y3);else g.moveTo(x3,y3);}
-      var lc=g.createLinearGradient(x0,0,x1,0);lc.addColorStop(0,'rgba(255,255,255,0)');lc.addColorStop(.5,'rgba(255,255,255,'+(.35+L*.45)+')');lc.addColorStop(1,'rgba(255,255,255,0)');g.strokeStyle=lc;g.lineWidth=1.2+L*1.4;g.stroke();
-    }
-    // núcleo de luz al centro
-    var core=g.createRadialGradient(cx,cy,0,cx,cy,R*(.45+L*.3));core.addColorStop(0,hexA(pal[1],.28+L*.35));core.addColorStop(1,hexA(pal[1],0));g.fillStyle=core;g.fillRect(cx-R,cy-R,R*2,R*2);
-    g.restore();g.globalCompositeOperation='source-over';
-    // borde de luz y brillo de vidrio
-    var rim=g.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,'rgba(255,255,255,.75)');rim.addColorStop(.5,hexA(pal[1],.35));rim.addColorStop(1,hexA(pal[2],.75));
-    g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.strokeStyle=rim;g.lineWidth=1.6;g.stroke();
-    var gl=g.createRadialGradient(cx-R*.4,cy-R*.5,0,cx-R*.4,cy-R*.5,R*.6);gl.addColorStop(0,'rgba(255,255,255,.16)');gl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gl;g.beginPath();g.ellipse(cx-R*.25,cy-R*.42,R*.55,R*.32,-.5,0,Math.PI*2);g.fill();
+    // brillo iridiscente concentrado en el borde (efecto fresnel)
+    var sg=sheenFor(g,S);sg.clearRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    if(sg.createConicGradient){var cg=sg.createConicGradient(reduced?0:t*(state==='thinking'?1.4:.25),cx,cy);['rgba(85,170,240,.9)','rgba(241,230,207,.9)','rgba(139,124,246,.9)','rgba(159,213,255,.9)','rgba(85,170,240,.9)'].forEach(function(c,i){cg.addColorStop(i/4,c);});sg.fillStyle=cg;}
+    else{var lg=sg.createLinearGradient(cx-R,cy-R,cx+R,cy+R);lg.addColorStop(0,'rgba(85,170,240,.9)');lg.addColorStop(.5,'rgba(241,230,207,.9)');lg.addColorStop(1,'rgba(139,124,246,.9)');sg.fillStyle=lg;}
+    sg.beginPath();sg.arc(cx,cy,R,0,Math.PI*2);sg.fill();
+    sg.globalCompositeOperation='destination-in';var fr=sg.createRadialGradient(cx,cy,R*.55,cx,cy,R);fr.addColorStop(0,'rgba(0,0,0,0)');fr.addColorStop(.6,'rgba(0,0,0,.12)');fr.addColorStop(.88,'rgba(0,0,0,.55)');fr.addColorStop(1,'rgba(0,0,0,.95)');sg.fillStyle=fr;sg.fillRect(0,0,S,S);sg.globalCompositeOperation='source-over';
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='screen';g.globalAlpha=off?.25:.95;g.drawImage(SHEEN.c,0,0);g.restore();
+    // la sonrisa de luz: se curva y vibra con la voz de MILA; se aplana al escuchar
+    g.save();g.beginPath();g.arc(cx,cy,R*.97,0,Math.PI*2);g.clip();
+    var w=R*.66,base=cy+R*.16,N=64,sag=state==='mila'?R*(.10+.13*L):state==='listening'?R*.05:state==='thinking'?R*.07:off?R*.01:R*(.08+.06*L);
+    var yAt=function(u){var x=2*u-1,env=1-x*x;return base+sag*env+(state==='mila'&&!reduced?Math.sin(u*Math.PI*4-t*9)*R*.010*L*env:0);};
+    var lc=g.createLinearGradient(cx-w,0,cx+w,0);lc.addColorStop(0,'rgba(159,213,255,0)');lc.addColorStop(.25,'rgba(159,213,255,.9)');lc.addColorStop(.5,'rgba(255,255,255,1)');lc.addColorStop(.75,'rgba(241,230,207,.95)');lc.addColorStop(1,'rgba(241,230,207,0)');
+    g.globalCompositeOperation='lighter';g.strokeStyle=lc;g.lineCap='round';
+    [[.16,.10],[.07,.25],[.022,1]].forEach(function(k){g.beginPath();for(var i=0;i<=N;i++){var u=i/N,X=cx-w+2*w*u;if(i)g.lineTo(X,yAt(u));else g.moveTo(X,yAt(u));}g.globalAlpha=k[1]*(off?.35:1);g.lineWidth=R*k[0];g.stroke();});
+    // anotando: un punto de luz recorre la línea
+    if(state==='thinking'){var u=reduced?.5:(Math.sin(t*2.2)+1)/2,X=cx-w+2*w*u,Y=yAt(u),d=g.createRadialGradient(X,Y,0,X,Y,R*.14);d.addColorStop(0,'rgba(255,255,255,.95)');d.addColorStop(1,'rgba(255,255,255,0)');g.globalAlpha=1;g.fillStyle=d;g.fillRect(X-R*.2,Y-R*.2,R*.4,R*.4);}
+    g.restore();g.globalCompositeOperation='source-over';g.globalAlpha=1;
+    // brillo especular y borde
+    var gl=g.createRadialGradient(cx-R*.38,cy-R*.46,0,cx-R*.38,cy-R*.46,R*.42);gl.addColorStop(0,'rgba(255,255,255,.42)');gl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gl;g.beginPath();g.ellipse(cx-R*.34,cy-R*.46,R*.32,R*.17,-.55,0,Math.PI*2);g.fill();
+    var rim=g.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,'rgba(255,255,255,.7)');rim.addColorStop(1,'rgba(241,230,207,.35)');g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.strokeStyle=rim;g.lineWidth=1.2;g.stroke();
   }
   function drawOrb(now){
     var c=$('orb'),w=c.getBoundingClientRect().width;if(w&&Math.abs(w-ORB.size)>2){var o=sizeCanvas(c);ORB.ctx=o.g;ORB.size=o.size;}
     var g=ORB.ctx,t=(now-ORB.t0)/1000;if(!g)return;
-    ORB.lvlIn+=(level(ORB.inA)-ORB.lvlIn)*.25;ORB.lvlOut+=(level(ORB.outA)-ORB.lvlOut)*.25;
+    ORB.lvlIn+=(level(ORB.inA)-ORB.lvlIn)*.25;ORB.lvlOut+=(((ORB.synth ? 0.3+0.25*Math.abs(Math.sin(t*7.3))*Math.abs(Math.sin(t*2.1+1)) : level(ORB.outA)))-ORB.lvlOut)*.25;
     var target=ORB.state==='mila'?Math.max(ORB.lvlOut,.22):ORB.state==='listening'?Math.max(ORB.lvlIn,.14):ORB.state==='thinking'?.12+.06*Math.sin(t*3):ORB.state==='paused'?0:.06;
     ORB.lvl+=(target-ORB.lvl)*.15;
     paintOrb(g,ORB.size,t,ORB.state,ORB.reduced?ORB.lvl*.5:ORB.lvl,ORB.reduced);
@@ -570,18 +771,18 @@
     (function loop(now){if($('ai-hero').hidden||$('ai-panel').hidden||$('v-main').hidden||!$('live').hidden){IDLE.raf=0;return;}paintOrb(o.g,o.size,(now-t0)/1000,'idle',.1+.06*Math.sin((now-t0)/900),ORB.reduced);IDLE.raf=requestAnimationFrame(loop);})(t0);
   }
   // Temas de la entrevista (anillo): se detectan por lo que pregunta MILA, sin costo extra.
-  var TOPICS=[['dental','Motivo y dental',/le trae|motivo|dolor|duele|dentista|anestesia|sangr|sensibil/],['allergies','Alergias',/alerg/],['alerts','Alertas médicas',/anticoagul|aspirina|marcapasos|coraz[oó]n|coagula|embaraz|lactan/],['conditions','Condiciones',/diabet|presi[oó]n|asma|tiroid|enfermedad|padecimiento/],['medications','Medicamentos',/medicament|pastilla|tratamiento m[eé]dico|toma algo|dosis/],['surgeries','Cirugías',/oper|cirug|hospital/],['habits','Hábitos',/fuma|alcohol|cepill|hilo dental|aprieta|rechin/],['emergency_contact','Contacto',/emergencia/]];
+  var TOPICS=[['dental','Motivo y dental',/[lt]e trae|motivo|dolor|duele|dentista|anestesia|sangr|sensibil/],['allergies','Alergias',/al[eé]rg/],['alerts','Alertas médicas',/anticoagul|aspirina|marcapasos|coraz[oó]n|coagula|embaraz|lactan/],['conditions','Condiciones',/diabet|presi[oó]n|asma|tiroid|enfermedad|padecimiento/],['medications','Medicamentos',/medicament|pastilla|tratamiento m[eé]dico|toma algo|dosis/],['surgeries','Cirugías',/oper|cirug|hospital/],['habits','Hábitos',/fuma|alcohol|cepill|hilo dental|aprieta|rechin/],['emergency_contact','Contacto',/emergencia/]];
   function detectTopic(text){
     var low=String(text||'').toLowerCase();if(!/\?/.test(low))return;
-    for(var i=0;i<TOPICS.length;i++)if(TOPICS[i][2].test(low)){if(st.rt.topic!==i){st.rt.topic=i;st.rt.visited[i]=true;renderRing();}return;}
+    // Alergias se revisa antes que «Motivo y dental» («¿alergia a la anestesia?» es Alergias); los demás, en su orden
+    for(var j=0;j<TOPICS.length;j++){var i=j<2?1-j:j;if(TOPICS[i][2].test(low)){if(st.rt.topic!==i){st.rt.topic=i;st.rt.visited[i]=true;renderRing();}return;}}
   }
   function renderRing(){
-    var n=TOPICS.length,cx=150,cy=150,r=146,gap=.07,cur=st.rt.topic,h='<defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b68f7"/><stop offset="1" stop-color="#55aaf0"/></linearGradient></defs>';
-    for(var i=0;i<n;i++){var a0=-Math.PI/2+i*2*Math.PI/n+gap,a1=-Math.PI/2+(i+1)*2*Math.PI/n-gap,x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1);
-      var now=i===cur,col=now?'#ffffff':st.rt.visited[i]?'url(#rg)':'rgba(255,255,255,.14)';
-      h+='<path d="M'+x0.toFixed(1)+' '+y0.toFixed(1)+' A'+r+' '+r+' 0 0 1 '+x1.toFixed(1)+' '+y1.toFixed(1)+'" fill="none" stroke="'+col+'" stroke-width="'+(now?5:4)+'" stroke-linecap="round"'+(now?' style="filter:drop-shadow(0 0 6px #1b68f7)"':'')+'/>';}
-    $('ring').innerHTML=h;
-    var done=Object.keys(st.rt.visited).length;$('live-topic').innerHTML=cur>=0?esc(TOPICS[cur][1])+' <small>· '+done+' de '+n+'</small>':'';
+    var n=TOPICS.length,cur=st.rt.topic,seg='',rail='';
+    for(var i=0;i<n;i++){var cls=i===cur?'now':st.rt.visited[i]?'done':'';seg+='<span class="'+cls+'"></span>';rail+='<li class="'+cls+'"><i aria-hidden="true"></i>'+esc(TOPICS[i][1])+'</li>';}
+    $('live-segs').innerHTML=seg;$('sheet-segs').innerHTML=seg;$('live-rail').innerHTML=rail;
+    var done=Object.keys(st.rt.visited).length,lbl=cur>=0?'<b>'+esc(TOPICS[cur][1])+'</b> · '+done+' de '+n+' temas':'';$('live-topic').innerHTML=lbl;$('sheet-topic').innerHTML=lbl||'Conversación';
+    Array.prototype.forEach.call(document.querySelectorAll('.chat .sec'),function(d){var i=+d.dataset.i;d.classList.toggle('ok',i!==cur&&!!st.rt.visited[i]);});
   }
   // Subtítulo tipo karaoke: se iluminan las palabras al ritmo aproximado de la voz de MILA.
   function karaoke(now){
@@ -592,30 +793,48 @@
     p.classList.toggle('long',rt.partial.length>90);
   }
   function stopOrb(){cancelAnimationFrame(ORB.raf);ORB.raf=0;ORB.inA=ORB.outA=null;if(ORB.ac){try{ORB.ac.close();}catch(_){}ORB.ac=null;}}
+  // Quién habla: la voz de MILA va en serif; la del paciente, en sans con la pregunta de MILA arriba como contexto.
+  function capWho(role){var p=$('live-text'),ctx=$('live-ctx'),who=$('live-who');who.textContent=role==='mila'?'MILA':'Paciente';who.dataset.who=role;p.dataset.who=role;var q=role==='patient'?(st.rt.lastQ||''):'';ctx.textContent=q;ctx.hidden=!q;}
   function caption(role,text){
-    var p=$('live-text'),who=$('live-who');if(!p)return;
-    if(role==='mila'){detectTopic(text);if(p.dataset.who==='mila'&&st.rt.partial){p.textContent=text;p.classList.toggle('long',text.length>90);return;}}
-    if(role==='patient'){var pat=$('live-pat');pat.innerHTML='<b>PACIENTE</b>'+esc(text);pat.hidden=false;if(ORB.state!=='listening')return;}
+    var p=$('live-text');if(!p)return;
+    if(role==='mila'){detectTopic(text);st.rt.lastQ=text;if(p.dataset.who==='mila'&&st.rt.partial){p.textContent=text;p.classList.toggle('long',text.length>90);return;}}
+    // lo que dijo el paciente ya está en la conversación: solo se muestra en grande mientras habla
+    if(role==='patient'&&ORB.state!=='listening')return;
     p.classList.toggle('long',text.length>90);
-    who.textContent=role==='mila'?'MILA':'Paciente';who.dataset.who=role;p.dataset.who=role;p.textContent=text;
+    capWho(role);p.textContent=text;
     p.classList.add('enter');requestAnimationFrame(function(){requestAnimationFrame(function(){p.classList.remove('enter');});});
   }
   function openLive(){
-    $('live-patient').textContent=st.patient||'';$('live-text').textContent='';$('live-who').textContent='';$('live-chat').innerHTML='';
-    $('live-sheet').hidden=true;$('live-log').setAttribute('aria-pressed','false');$('live-pause').setAttribute('aria-pressed','false');$('live-pause').querySelector('.lbl').textContent='Pausar';
-    $('live-pat').hidden=true;st.rt.topic=-1;st.rt.visited={};st.rt.partial='';st.rt.speakingAt=0;renderRing();
+    $('live-patient').textContent=st.patient||'';$('live-kind').textContent=st.pv?'ENTREVISTA PREVIA · MILA':'ENTREVISTA · MILA';$('live-text').textContent='';$('live-who').textContent='';$('live-ctx').hidden=true;st.rt.lastQ='';$('live-chat').innerHTML='';
+    $('live-sheet').hidden=true;$('live-log').setAttribute('aria-pressed','false');$('live-log').querySelector('.lbl').textContent='Conversación';st.rt.secTopic=-1;st.rt.flagged={};(st.pv?[]:alertItems()).forEach(function(t){st.rt.flagged[t]=true;});$('live-pause').setAttribute('aria-pressed','false');$('live-pause').querySelector('.lbl').textContent='Pausar';
+    st.rt.topic=-1;st.rt.visited={};st.rt.partial='';st.rt.speakingAt=0;renderRing();
     $('live').hidden=false;ORB.state='';setOrb('connecting');startOrb();renderLiveAlert();
   }
   function closeLive(){$('live').hidden=true;stopOrb();setTimeout(startIdleOrb,0);}
-  function renderLiveAlert(){var items=alertItems(),b=$('live-alert');b.hidden=!items.length;b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
-  $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));if(open)$('live-sheet').scrollTop=$('live-sheet').scrollHeight;};
-  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();if(!rt.muted)rt.last=Date.now();rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
+  function renderLiveAlert(){var items=st.pv?[]:alertItems(),b=$('live-alert');b.hidden=!items.length;
+    // cada alerta nueva queda marcada en la conversación, junto a la respuesta que la originó
+    if(!$('live').hidden){var fl=st.rt.flagged||(st.rt.flagged={});items.forEach(function(t){if(fl[t])return;fl[t]=true;[ $('chat'),$('live-chat') ].forEach(function(box){var q=document.createElement('p');q.className='flag-line';q.textContent='⚠ Alerta: '+t;box.appendChild(q);box.scrollTop=box.scrollHeight;});});}b.textContent=items.length?'⚠ '+items[items.length-1]+(items.length>1?' (+'+(items.length-1)+')':''):'';}
+  $('live-log').onclick=function(){var open=$('live-sheet').hidden;$('live-sheet').hidden=!open;this.setAttribute('aria-pressed',String(open));this.querySelector('.lbl').textContent=open?'Orbe':'Conversación';if(open){var lc=$('live-chat');lc.scrollTop=lc.scrollHeight;}};
+  $('live-pause').onclick=function(){var rt=st.rt;if(!rt.stream)return;rt.muted=!rt.muted;rt.pausedAt=Date.now();
+    if(rt.muted){cutVoice(rt);if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
+    else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
+    rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});this.setAttribute('aria-pressed',String(rt.muted));this.querySelector('.lbl').textContent=rt.muted?'Reanudar':'Pausar';setOrb(rt.muted?'paused':'idle');};
   $('live-end').onclick=function(){finishRealtime();};
   $('live-alert').onclick=function(){$('live-log').click();};
 
+  // ---- voz de ElevenLabs en la entrevista: OpenAI responde con texto y cada frase se dice con la voz de MILA (acción tts del servidor).
+  async function ttsFetch(text,signal){
+    var res=await fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'tts',id:st.id,device:st.device,text:text}),signal:signal});
+    if(!res.ok){var d={};try{d=await res.json();}catch(_){}var e=new Error(d.error||'No se pudo generar la voz.');e.code=d.code||'tts_provider_error';e.detalle=d.detalle||'';throw e;}
+    return new Blob([await res.blob()],{type:'audio/mpeg'});
+  }
+  function onVoiceSpeaking(on){var rt=st.rt;ORB.synth=!!on;if(!rt.active||rt.muted)return;if(on)setOrb('mila');else if(ORB.state==='mila')setOrb('idle');}
+  function destroyVoice(){var rt=st.rt;if(rt.voice){try{rt.voice.destroy();}catch(_){}rt.voice=null;}ORB.synth=false;}
   async function startRealtime(continuar){
     if(!window.RTCPeerConnection||!navigator.mediaDevices){status('Este navegador no permite la entrevista por voz','Usa «Yo pregunto, MILA escucha».',true);return;}
-    var rt=st.rt;$('rec').disabled=true;status('Conectando con MILA…','');
+    var rt=st.rt;rt.cont=!!continuar;$('rec').disabled=true;status('Conectando con MILA…','');
+    // La voz de ElevenLabs (si el servidor la activa) necesita un elemento de audio habilitado dentro del toque del usuario.
+    destroyVoice();if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(_){rt.voice=null;}}
     try{ORB.ac=new (window.AudioContext||window.webkitAudioContext)();if(ORB.ac.state==='suspended')ORB.ac.resume();}catch(_){ORB.ac=null;}
     openLive();
     try{
@@ -630,7 +849,8 @@
       var offer=await rt.peer.createOffer();await rt.peer.setLocalDescription(offer);await waitIce(rt.peer);
       var out=await call('realtime',{sdp:rt.peer.localDescription.sdp,continuar:!!continuar});
       await rt.peer.setRemoteDescription({type:'answer',sdp:out.answer_sdp});
-      rt.active=true;rt.started=Date.now();rt.usage={input:0,output:0};rt.calls={};rt.ctl=out.turn_control==='client';rt.respActive=false;rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;rt.heardText='';rt.speechAt=0;
+      if(out.voice!=='elevenlabs')destroyVoice();
+      rt.active=true;rt.started=Date.now();rt.usage={input:0,output:0};rt.calls={};rt.ctl=out.turn_control==='client';rt.respActive=false;rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;rt.heardText='';rt.speechAt=0;rt.dead={};rt.curResp='';
       $('rec').dataset.on='true';$('rec').setAttribute('aria-pressed','true');updateDock();
       try{if(navigator.wakeLock)st.wake=await navigator.wakeLock.request('screen');}catch(_){}
       setOrb('idle');
@@ -651,6 +871,10 @@
   /* Turnos controlados por el celular (turn_control='client'): el servidor solo detecta cuándo termina una idea; aquí se decide
      si lo que dijo el paciente interrumpe a MILA o es un «ajá», un «o» o una tos que no debe cortarla. */
   // MARK:turns
+  // ¿MILA sigue hablando o con respuesta por decir? (con voz de ElevenLabs el texto llega antes que el audio)
+  function milaBusy(rt){return rt.respActive||(rt.voice&&!rt.voice.idle());}
+  function cutVoice(rt){if(rt.voice){rt.voice.cancel();if(rt.curResp){rt.dead=rt.dead||{};rt.dead[rt.curResp]=1;}}} // lo que aún llegue de esa respuesta ya no se dice
+  function deadResp(rt,e){return !!(e&&e.response_id&&rt.dead&&rt.dead[e.response_id])||rt.muted;}
   var NOISE_WORDS={a:1,e:1,o:1,u:1,eh:1,ah:1,uh:1,um:1,hm:1,mm:1,mmm:1,mhm:1,aja:1,ujum:1,ay:1};
   function realWords(text){
     return String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zñ0-9\s]/g,' ').split(/\s+/).filter(function(w){return w&&!NOISE_WORDS[w];}).length;
@@ -658,29 +882,32 @@
   function isRealSpeech(text){return realWords(text)>=3;}
   function replyNow(rt){
     rt.pendingReply=false;rt.interrupted=false;
+    cutVoice(rt);
     if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
     sendRt({type:'response.create'});
   }
   function onTurnEvent(e){
-    var rt=st.rt;if(!rt.ctl||rt.muted)return;
-    if(e.type==='response.created')rt.respActive=true;
-    else if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared')rt.respActive=false;
-    else if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=rt.respActive;rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    var rt=st.rt;if(!rt.ctl)return;
+    // Se registra si MILA tiene una respuesta en curso aun en pausa: si no, al reanudar creía que seguía hablando y descartaba «sí»/«no».
+    if(e.type==='response.created'){rt.respActive=true;return;}
+    if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){rt.respActive=false;return;}
+    if(rt.muted)return;
+    if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy(rt);rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
     else if(e.type==='conversation.item.input_audio_transcription.delta'){
       rt.heardText+=(e.delta||'');
       // Interrupción de verdad: el paciente ya dijo una frase mientras MILA hablaba.
-      if(rt.duringMila&&rt.respActive&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+      if(rt.duringMila&&milaBusy(rt)&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;cutVoice(rt);if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}}
     }
     else if(e.type==='input_audio_buffer.speech_stopped'){
       // Camino rápido: MILA estaba callada y el paciente habló lo suficiente → responde sin esperar la transcripción.
-      if(rt.pendingReply&&!rt.duringMila&&!rt.respActive&&performance.now()-rt.speechAt>=450)replyNow(rt);
+      if(rt.pendingReply&&!rt.duringMila&&!milaBusy(rt)&&performance.now()-rt.speechAt>=450)replyNow(rt);
     }
     else if(e.type==='conversation.item.input_audio_transcription.completed'){
       var text=(e.transcript||'').trim();
       if(!rt.pendingReply)return;
       if(!text){rt.pendingReply=false;return;}
       // MILA sigue hablando y fue un «ajá»/«o»/tos: no se le corta.
-      if(rt.duringMila&&rt.respActive&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
+      if(rt.duringMila&&milaBusy(rt)&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
       replyNow(rt);
     }
   }
@@ -688,20 +915,26 @@
   function onRealtimeEvent(message){
     var e;try{e=JSON.parse(message.data);}catch(_){return;}
     onTurnEvent(e);
-    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
-    if(e.type==='session.created'||e.type==='session.updated'){if(!st.rt.greeted){st.rt.greeted=true;sendRt({type:'response.create',response:{instructions:'Empieza: saluda al paciente por su nombre, preséntate y explica en una frase lo que harás. Luego haz la primera pregunta.'}});}}
+    if(/^(input_audio_buffer\.speech_started|output_audio_buffer\.started|response\.output_audio_transcript\.delta|response\.audio_transcript\.delta|response\.output_text\.delta|response\.text\.delta|conversation\.item\.input_audio_transcription\.completed)$/.test(e.type))st.rt.last=Date.now();
+    // El saludo se pide cuando la sesión ya trae las instrucciones de MILA: session.created puede llegar antes de que se apliquen
+    // y el primer turno salía con la persona genérica («Soy ChatGPT»). Si el evento no las muestra, se espera a session.updated o 1.5 s.
+    if(e.type==='session.created'||e.type==='session.updated'){var ins=e.session&&e.session.instructions;if(typeof ins==='string'&&ins.indexOf('MILA')>=0)greetRt();else if(!st.rt.greeted&&!st.rt.greetT)st.rt.greetT=setTimeout(greetRt,1500);}
     if(e.type==='input_audio_buffer.speech_started'&&!st.rt.muted)setOrb('listening');
     if(e.type==='input_audio_buffer.speech_stopped'&&!st.rt.muted)setOrb('thinking');
     if(e.type==='output_audio_buffer.started'){st.rt.speakingAt=performance.now();st.rt.kn=-1;}
     if(e.type==='output_audio_buffer.started'||e.type==='response.output_audio.delta'||e.type==='response.audio.delta')setOrb('mila');
-    if(e.type==='conversation.item.input_audio_transcription.delta'&&ORB.state==='listening'){st.rt.heard=(st.rt.heard||'')+(e.delta||'');var hp=$('live-text');$('live-who').textContent='Paciente';$('live-who').dataset.who='patient';hp.dataset.who='patient';hp.textContent=st.rt.heard;}
+    if(e.type==='conversation.item.input_audio_transcription.delta'&&ORB.state==='listening'){st.rt.heard=(st.rt.heard||'')+(e.delta||'');var hp=$('live-text');capWho('patient');hp.classList.remove('long');hp.textContent=st.rt.heard;}
     if(e.type==='input_audio_buffer.speech_started')st.rt.heard='';
     if(e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){st.rt.speakingAt=0;var fp=$('live-text');if(st.rt.partial&&fp.dataset.who==='mila')fp.textContent=st.rt.partial;if(!st.rt.muted)setOrb('idle');}
-    if(e.type==='response.output_audio_transcript.delta'||e.type==='response.audio_transcript.delta'){st.rt.partial=(st.rt.partial||'')+(e.delta||'');var tp=$('live-text');if(tp&&!$('live').hidden){$('live-who').textContent='MILA';$('live-who').dataset.who='mila';tp.dataset.who='mila';if(!st.rt.speakingAt){tp.textContent=st.rt.partial;}detectTopic(st.rt.partial);}}
+    if(e.type==='response.created'&&e.response)st.rt.curResp=e.response.id||'';
+    if(e.type==='response.output_text.delta'||e.type==='response.text.delta'){if(st.rt.voice&&!deadResp(st.rt,e))st.rt.voice.push(e.delta||'');}
+    if(e.type==='response.output_audio_transcript.delta'||e.type==='response.audio_transcript.delta'||((e.type==='response.output_text.delta'||e.type==='response.text.delta')&&st.rt.voice)){st.rt.partial=(st.rt.partial||'')+(e.delta||'');var tp=$('live-text');if(tp&&!$('live').hidden){if(tp.dataset.who!=='mila')capWho('mila');if(!st.rt.speakingAt){tp.textContent=st.rt.partial;}detectTopic(st.rt.partial);}}
     if(e.type==='response.created'){st.rt.partial='';st.rt.speakingAt=0;}
     if(e.type==='conversation.item.input_audio_transcription.completed')chat('patient',(e.transcript||'').trim());
     if(e.type==='response.output_audio_transcript.done'||e.type==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
-    if(e.type==='response.done'&&e.response&&e.response.status==='incomplete'&&!st.rt.resumed){var reason=e.response.status_details&&e.response.status_details.reason;if(reason==='max_output_tokens'){st.rt.resumed=true;sendRt({type:'response.create',response:{instructions:'Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.'}});setTimeout(function(){st.rt.resumed=false;},4000);}}
+    if((e.type==='response.output_text.done'||e.type==='response.text.done')&&st.rt.voice){if(!deadResp(st.rt,e))st.rt.voice.flush();chat('mila',String(e.text||e.transcript||st.rt.partial||'').trim());}
+    if(e.type==='response.done'&&st.rt.voice)st.rt.voice.flush();
+    if(e.type==='response.done'&&e.response&&e.response.status==='incomplete'&&!st.rt.resumed){var reason=e.response.status_details&&e.response.status_details.reason;if(reason==='max_output_tokens'){st.rt.resumed=true;nudgeRt('Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.');setTimeout(function(){st.rt.resumed=false;},4000);}}
     if(e.type==='response.done'&&e.response&&e.response.usage){var u=e.response.usage,ui=u.input_token_details||{},uo=u.output_token_details||{},b=st.rt.usage;b.input+=Number(u.input_tokens)||0;b.output+=Number(u.output_tokens)||0;b.cached=(b.cached||0)+(Number(ui.cached_tokens)||0);b.in_audio=(b.in_audio||0)+(Number(ui.audio_tokens)||0);b.in_text=(b.in_text||0)+(Number(ui.text_tokens)||0);b.out_audio=(b.out_audio||0)+(Number(uo.audio_tokens)||0);b.out_text=(b.out_text||0)+(Number(uo.text_tokens)||0);}
     if(e.type==='response.output_item.done'&&e.item&&e.item.type==='function_call')onTool(e.item.name,e.item.arguments,e.item.call_id);
     if(e.type==='response.function_call_arguments.done')onTool(e.name,e.arguments,e.call_id);
@@ -714,11 +947,13 @@
       try{var r=await call('realtime_alert',{tipo:args.tipo,detalle:args.detalle});st.alerts=r.alerts||st.alerts;renderAlerts();renderLiveAlert();if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(_){output={ok:false};}
     }
     sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:callId,output:JSON.stringify(output)}});
-    if(name==='entrevista_completa'){setTimeout(finishRealtime,2500);return;}
+    if(name==='entrevista_completa'){finishWhenQuiet();return;}
     sendRt({type:'response.create'});
   }
+  // Cierra la entrevista cuando MILA termina de despedirse (con la voz de ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
+  function finishWhenQuiet(){var t0=Date.now();(function wait(){var rt=st.rt;if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishRealtime();return;}setTimeout(wait,400);})();}
   function stopRealtime(){
-    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;
+    var rt=st.rt;clearInterval(rt.timer);rt.active=false;rt.greeted=false;clearTimeout(rt.greetT);rt.greetT=0;destroyVoice();
     try{if(rt.channel)rt.channel.close();}catch(_){}try{if(rt.peer)rt.peer.close();}catch(_){}
     if(rt.stream)rt.stream.getTracks().forEach(function(t){t.stop();});
     rt.peer=rt.channel=rt.stream=null;
@@ -736,7 +971,7 @@
       if(out.history)st.history=out.history;if(out.alerts)st.alerts=out.alerts;if(out.tokens)st.tokens=out.tokens;st.seconds+=out.seconds||0;
       if(st.pv){showThanks();return;}
       st.rtDone={seconds:out.seconds||0,messages:$('chat').children.length};renderAll();showDone();
-    }catch(e){if(st.pv){fail('No se pudieron enviar tus respuestas. Abre de nuevo el enlace o avisa a tu clínica.');return;}status('No se pudo cerrar la entrevista',e.message,true);}
+    }catch(e){if(st.pv){fail('No se pudieron enviar tus respuestas. Abre de nuevo el enlace o avisa a tu clínica.');return;}st.rtFinishFailed=true;updateDock();status('No se pudo cerrar la entrevista',e.message,true);}
     finally{$('rec').disabled=false;}
   }
 
@@ -745,11 +980,16 @@
     $('ai-hero').hidden=true;$('rt-done').hidden=false;
     var m=Math.floor(d.seconds/60),sg=d.seconds%60;
     $('rt-done-meta').textContent=(m?m+' min ':'')+sg+' s · el borrador está listo para revisar';
-    var al=alertItems();$('rt-done-alert').hidden=!al.length;$('rt-done-alert').querySelector('span').textContent=al.length===1?al[0]:al.length+' alertas: '+al.map(function(a){return a.split(':')[0].toLowerCase();}).join(' · ');
+    var al=alertItems();$('rt-done-alert').hidden=!al.length;var a0=al.length===1?String(al[0]):'',cut=a0.indexOf(': ');$('rt-done-alert').querySelector('b').textContent=al.length===1?(cut>0?a0.slice(0,cut):a0):al.length+' alertas';$('rt-done-alert').querySelector('small').textContent=al.length===1?(cut>0?a0.slice(cut+2):''):al.map(function(a){return a.split(':')[0];}).join(' · ');
     var cov=(st.history&&st.history.coverage)||{},doc=(st.history&&st.history.document)||{},items=TOPICS.map(function(tp){var ok=tp[0]==='emergency_contact'?!!doc.emergency_contact:(cov[tp[0]]||'not_asked')!=='not_asked';return {t:tp[1],ok:ok};}),ok=items.filter(function(i){return i.ok;}).length;
-    $('rt-done-card').innerHTML='<h3><span>LO QUE MILA OBTUVO</span><b>'+ok+' de '+items.length+' temas</b></h3><div class="rt-bar"><i style="width:'+Math.round(ok/Math.max(1,items.length)*100)+'%"></i></div><div class="rt-chips">'+items.map(function(i){return '<span'+(i.ok?'':' class="no"')+'>'+esc(i.t)+(i.ok?'':' · falta')+'</span>';}).join('')+'</div>';
-    $('rt-done-fold').textContent='Ver conversación · '+$('chat').children.length+' mensajes';
-    $('rt-continue').hidden=ok>=items.length;$('alerts').hidden=true;$('choice-ai').parentNode.hidden=true;updateDock();
+    $('rt-done-card').innerHTML='<h3><span>LO QUE MILA OBTUVO</span><b>'+ok+' de '+items.length+'</b></h3><div class="rt-topics">'+items.map(function(i){return '<span'+(i.ok?'':' class="no"')+'><i aria-hidden="true"></i>'+esc(i.t)+(i.ok?'':'<span class="sr"> (falta)</span>')+'</span>';}).join('')+'</div>';
+    // el último intercambio a la vista; la conversación completa, al abrir
+    var msgs=Array.prototype.filter.call($('chat').children,function(x){return x.tagName==='P'&&(x.className==='mila'||x.className==='patient');}),lastM=-1;
+    for(var k=msgs.length-1;k>=0;k--)if(msgs[k].className==='mila'){lastM=k;break;}
+    var peek=$('rt-peek-chat');peek.innerHTML='';if(lastM>=0)msgs.slice(lastM,lastM+2).forEach(function(x){peek.appendChild(x.cloneNode(true));});
+    $('rt-peek').hidden=!msgs.length;$('rt-peek-n').textContent=msgs.length+(msgs.length===1?' mensaje':' mensajes');
+    $('rt-done-fold').textContent='Ver conversación completa';
+    var miss=items.length-ok;$('rt-continue').hidden=miss<=0;$('rt-continue').textContent='Preguntar lo que falta ('+miss+(miss===1?' tema)':' temas)');$('alerts').hidden=true;$('choice-ai').parentNode.hidden=true;updateDock();
   }
   $('rt-send').onclick=function(){$('finish-btn').click();};
   $('rt-continue').onclick=function(){$('rt-done').hidden=true;$('ai-hero').hidden=false;$('choice-ai').parentNode.hidden=false;st.rtDone=null;renderAlerts();updateDock();startRealtime(true);};
@@ -762,24 +1002,37 @@
   function pvConsent(){
     $('v-consent').querySelector('h2').textContent='Antes de empezar';
     $('v-consent').querySelector('p').textContent='Tu clínica te pide responder unas preguntas de salud para preparar tu cita'+(st.pv.appointment?' del '+st.pv.appointment:'')+'.';
-    $('v-consent').querySelector('ul').innerHTML='<li>Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.</li><li>Si platicas con MILA, el audio <strong>no se guarda</strong>; solo el texto de tus respuestas.</li><li>MILA es una asistente: no da diagnósticos ni consejos médicos.</li>';
+    $('v-consent').querySelector('ul').innerHTML=[windowText()].concat(['Tus respuestas solo las verá tu clínica y tu dentista las revisará contigo.','Si platicas con MILA, el audio no se guarda; solo el texto de tus respuestas.','MILA es una asistente: no da diagnósticos ni consejos médicos.']).filter(Boolean).map(function(t){return '<li class="dot"><span aria-hidden="true"></span><div>'+esc(t)+'</div></li>';}).join('');
     $('consent-check').parentNode.lastChild.textContent=' Acepto responder y que mis respuestas se envíen a mi clínica.';
     show('v-consent');
   }
+  async function afterVerify(){
+    try{
+      var state=await call('state');applyState(state);
+      if(state.submitted)return showThanks();
+      if(state.realtime_active){try{await call('realtime_suspend',{usage:{}});state.resumable=true;}catch(_){}}
+      st.pv.resumable=!!state.resumable;if(state.expires_at)st.pv.expires=state.expires_at;store();
+      if(!state.consent)return pvConsent();
+    }catch(e){fail(e.message);return;}
+    pvChoose();
+  }
   function pvChoose(){
     var m=st.pv.mode;if(m==='form'||(!st.pv.voice&&m!=='voice'))return openForm();if(m==='voice')return pvVoice();
-    $('choose-sub').textContent='Son unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos.';
+    var first=firstName(st.patient);$('choose-title').textContent=first?'Hola, '+first:'Hola';$('choose-kick').textContent=document.querySelector('header.top .kick').textContent;
+    $('choose-sub').textContent=st.pv.resumable?'Tu conversación con MILA quedó a medias. Puedes retomarla donde te quedaste.':'Tu clínica te pide unas preguntas de salud para tu expediente'+(st.pv.appointment?' antes de tu cita del '+st.pv.appointment:'')+'. Toma unos 5 minutos.';
+    var w=windowText();$('choose-win').hidden=!w;$('choose-win').querySelector('span').textContent=w;
+    var pvv=$('pv-voice').querySelector('strong'),pvs=$('pv-voice').querySelector('small');pvv.textContent=st.pv.resumable?'Continuar con MILA':'Platicar con MILA';pvs.textContent=st.pv.resumable?'Retoma donde te quedaste.':'Te hace las preguntas por voz. Ten a la mano tus recetas.';
     show('v-choose');
   }
-  function pvVoice(){st.mode='history';st.who='ai';show('v-main');$('v-main').hidden=true;startRealtime(false);}
+  function pvVoice(){st.mode='history';st.who='ai';show('v-main');$('v-main').hidden=true;startRealtime(!!(st.pv&&st.pv.resumable));if(st.pv)st.pv.resumable=false;}
   $('pv-voice').onclick=pvVoice;$('pv-form').onclick=function(){openForm();};
   $('dob-form').onsubmit=async function(e){e.preventDefault();var err=$('dob-error');err.hidden=true;
-    try{await call('verify',{dob:$('dob').value});pvConsent();}catch(x){err.textContent=x.message;err.hidden=false;if(x.status===429)fail(x.message);}};
+    try{await call('verify',{dob:$('dob').value});afterVerify();}catch(x){err.textContent=x.message;err.hidden=false;if(x.status===429)fail(x.message);}};
   function showThanks(){
     closeLive();$('dock').hidden=true;
     $('thanks-title').textContent='¡Gracias'+(st.patient&&st.patient!=='Paciente'?', '+st.patient:'')+'!';
     $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.pv&&st.pv.clinic?' a '+st.pv.clinic:'')+'. Tu dentista las revisará '+(st.pv&&st.pv.appointment?'en tu cita del '+st.pv.appointment:'en tu cita')+'.';
-    show('v-thanks');try{sessionStorage.removeItem('mila-movil');}catch(_){}
+    show('v-thanks');clearSaved();
   }
   // ---- formulario
   function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
@@ -806,14 +1059,34 @@
       $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
       f.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var rows=f.querySelector('[data-rows="'+b.dataset.add+'"]');if(rows.children.length<10)rows.insertAdjacentHTML('beforeend',rowHtml(b.dataset.add));};});
       f.onsubmit=sendForm;
+      f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
+      restoreDraft();
     }
     show('v-form');window.scrollTo(0,0);
   }
+  // Autoguardado del formulario en este celular (para cerrar la ventana y volver sin perder lo escrito); se borra al enviar.
+  var draftTimer=null;
+  function saveDraft(){try{localStorage.setItem('mila-form-'+st.id,JSON.stringify(collectAnswers()));}catch(_){}}
+  function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);}
+  function setRadio(name,val){if(!val)return;var el=document.querySelector('#pv-form-el [name="'+name+'"][value="'+val+'"]');if(el){el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));}}
+  function fillRows(kind,rows){var box=document.querySelector('[data-rows="'+kind+'"]');if(!box||!rows||!rows.length)return;box.innerHTML='';rows.slice(0,10).forEach(function(r){box.insertAdjacentHTML('beforeend',rowHtml(kind));box.lastElementChild.querySelectorAll('[data-k]').forEach(function(i){i.value=r[i.dataset.k]||'';});});}
+  function restoreDraft(){
+    var d=null;try{d=JSON.parse(localStorage.getItem('mila-form-'+st.id)||'null');}catch(_){}
+    if(!d||typeof d!=='object')return;
+    var f=$('pv-form-el');
+    f.reason.value=d.reason||'';setRadio('pain',d.pain);if(d.pain_level){$('f-pain-level').value=d.pain_level;$('pain-val').textContent=d.pain_level;}
+    $('f-pain-since').value=d.pain_since||'';$('f-pain-trigger').value=d.pain_trigger||'';
+    ['allergies','conditions','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
+    (d.alerts||[]).forEach(function(v){var c=f.querySelector('[name=alerts][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.alerts_status==='no')$('f-alerts-none').checked=true;$('f-alerts-other').value=d.alerts_other||'';
+    $('f-last').value=d.last_visit||'';setRadio('anesthesia_problems',d.anesthesia_problems);$('f-anes').value=d.anesthesia_detail||'';
+    (d.habits||[]).forEach(function(v){var c=f.querySelector('[name=habits][value="'+v+'"]');if(c)c.checked=true;});
+    if(d.habits_none)$('f-habits-none').checked=true;$('f-brush').value=d.brushing||'';setRadio('floss',d.floss);
+    $('f-ec-name').value=d.emergency_name||'';$('f-ec-phone').value=d.emergency_phone||'';f.notes.value=d.notes||'';
+  }
   function radio(name){var c=document.querySelector('#pv-form-el [name="'+name+'"]:checked');return c?c.value:'';}
   function collectRows(kind){return Array.from(document.querySelectorAll('[data-rows="'+kind+'"] .rowx')).map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(i){o[i.dataset.k]=i.value.trim();});return o;});}
-  async function sendForm(e){
-    e.preventDefault();var f=$('pv-form-el'),err=$('form-error');err.hidden=true;
-    var answers={reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
+  function collectAnswers(){var f=$('pv-form-el');return {reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
       allergies_status:radio('allergies_status'),allergies:radio('allergies_status')==='yes'?collectRows('allergies'):[],
       alerts:Array.from(f.querySelectorAll('[name=alerts]:checked')).map(function(c){return c.value;}),alerts_other:$('f-alerts-other').value.trim(),alerts_status:$('f-alerts-none').checked?'no':'',
       conditions_status:radio('conditions_status'),conditions:radio('conditions_status')==='yes'?collectRows('conditions'):[],
@@ -821,7 +1094,10 @@
       surgeries_status:radio('surgeries_status'),surgeries:radio('surgeries_status')==='yes'?collectRows('surgeries'):[],
       last_visit:$('f-last').value.trim(),anesthesia_problems:radio('anesthesia_problems'),anesthesia_detail:$('f-anes').value.trim(),
       habits:Array.from(f.querySelectorAll('[name=habits]:checked')).map(function(c){return c.value;}),habits_none:$('f-habits-none').checked,brushing:$('f-brush').value,floss:radio('floss'),
-      emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};
+      emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};}
+  async function sendForm(e){
+    e.preventDefault();var f=$('pv-form-el'),err=$('form-error');err.hidden=true;
+    var answers=collectAnswers();
     var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
     if(missing.length){err.textContent='Por favor responde al menos si tienes alergias y si tomas medicamentos: es lo más importante para tu seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
@@ -911,7 +1187,10 @@
     this.disabled=false;
   };
   $('resume-btn').onclick=function(){enterMain();};
-  addEventListener('pagehide',function(){stopRecording(true);if(st.rt.active)stopRealtime();});
+  addEventListener('pagehide',function(){stopRecording(true);
+    if(st.rt.active&&st.pv&&st.id&&st.device){var b=st.rt.usage||{};try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_suspend',id:st.id,device:st.device,usage:{input_tokens:b.input||0,output_tokens:b.output||0}})}).catch(function(){});}catch(_){}}
+    if(st.rt.active)stopRealtime();});
+  addEventListener('pageshow',function(e){if(e.persisted&&st.pv&&st.id)location.reload();});
   boot();
 })();
 </script>

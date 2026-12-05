@@ -24,7 +24,7 @@
   if(surface==='O')return 'Oclusal';if(surface==='I')return 'Incisal';
   if(surface==='M')return 'Mesial';if(surface==='D')return 'Distal';
   if(surface==='V')return 'Vestibular';
-  if(surface==='L')return ['1','2'].includes(String(tooth||'')[0])?'Palatina':'Lingual';
+  if(surface==='L')return ['1','2','5','6'].includes(String(tooth||'')[0])?'Palatina':'Lingual';
   return String(surface||'');
  };
  const conditionCatalog=()=>{
@@ -67,7 +67,7 @@
   const updateSurfaces=()=>{
    const center=centerSurface(state.tooth);surfaceButtons.get('O').hidden=center!=='O';surfaceButtons.get('I').hidden=center!=='I';
    surfaceButtons.forEach((control,value)=>{control.setAttribute('aria-pressed',String(value===state.surface));control.disabled=!state.canWrite||!state.ready||state.mode!=='create';});
-   surfaceMap.classList.toggle('dfe-mesial-right',['1','4'].includes(state.tooth[0]));
+   surfaceMap.classList.toggle('dfe-mesial-right',['1','4','5','8'].includes(state.tooth[0]));
    surfaceButtons.get('L').querySelector('small').textContent=surfaceCopy(state.tooth,'L');surfaceButtons.get('L').setAttribute('aria-label',surfaceCopy(state.tooth,'L'));
   };
   const renderEvidence=()=>{
@@ -145,7 +145,7 @@
    const next=value||{},nextTooth=String(next.tooth||''),nextFindings=Array.isArray(next.findings)?next.findings:[],signature=nextFindings.map(item=>item.id).join('|'),toothChanged=nextTooth!==state.tooth,findingChanged=!toothChanged&&signature!==state.findingSignature;
    state.tooth=nextTooth;state.findings=nextFindings;state.findingSignature=signature;state.legacy=next.legacy||null;state.evidenceSources=Array.isArray(next.evidenceSources)?next.evidenceSources.filter(item=>item?.id):[];if(state.mode==='create'&&state.sourceRef&&!state.evidenceSources.some(item=>item.id===state.sourceRef.id))state.sourceRef=null;state.canWrite=next.canWrite!==false;state.ready=next.ready!==false;
    empty.hidden=!!state.tooth;content.hidden=!state.tooth;if(!state.tooth)return;
-   number.textContent=state.tooth;title.textContent='Pieza '+state.tooth;subtitle.textContent=unit(state.tooth)<=3?'Diente anterior · cara incisal':'Diente posterior · cara oclusal';
+   number.textContent=state.tooth;title.textContent='Pieza '+state.tooth;subtitle.textContent=(Number(state.tooth[0])>4?'Diente temporal ':'Diente ')+(unit(state.tooth)<=3?'anterior · cara incisal':'posterior · cara oclusal');
    if(toothChanged||findingChanged)resetComposer();state.surface=validSurface(state.surface)?state.surface:'';if(!state.surface&&state.mode==='create'){clearCondition();conditionSection.hidden=true;}updateSurfaces();renderEvidence();renderHistory();feedback.textContent=state.canWrite?'':'Modo consulta · no puedes modificar el expediente.';
   };
   const preview=candidate=>{

@@ -77,9 +77,20 @@
           await globalThis.SmylSecureFiles.verify(client,bucket,asset.path,asset.blob,asset.sha256);
         }
         await guard();
-        const row = await checked(client.rpc('smyl_save_patient_case', { p_id: attempt.id, p_patient_id: attempt.patient_id || null, p_new_patient: attempt.new_patient || null, p_document: attempt.document }));
+        const send = document => checked(client.rpc('smyl_save_patient_case', { p_id: attempt.id, p_patient_id: attempt.patient_id || null, p_new_patient: attempt.new_patient || null, p_document: document }));
+        let sent = attempt.document, row;
+        try { row = await send(sent); }
+        catch (error) {
+          // Migración 20261219100000 aún sin aplicar: la función rechaza mode:'whitening'. Un solo reintento con el mapeo antiguo.
+          const legacy = M.settingsRejected(error) ? M.legacyDocument(sent) : null;
+          if (!legacy) throw error;
+          if (typeof console !== 'undefined') console.info('[SMYL] guardado de «Aclarar»: la base aún no admite mode:whitening; se reintenta con el formato anterior.');
+          await guard();
+          // El intento conserva el documento que se envió: si la respuesta se pierde, el siguiente reintento manda EL MISMO (la función nueva también lo acepta) y no choca con 40001.
+          sent = legacy; attempt.document = legacy; row = await send(sent);
+        }
         await guard();
-        if (!M.validRow(row, tenant, patient) || row.id !== attempt.id || !M.same(row.document, attempt.document)) M.fail('CASE_INVALID');
+        if (!M.validRow(row, tenant, patient) || row.id !== attempt.id || !M.same(row.document, sent)) M.fail('CASE_INVALID');
         return row;
       },
       async list(patient) {

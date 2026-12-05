@@ -4,9 +4,48 @@ import {
   checkAndConsumeLimitProspecto,
   checkLimitSinConsumir,
   checkLimitPorIpProspecto,
+  checkLimitClinicaPorHora,
 } from "../_shared/limits.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
+import { esUuid, filaGeneracion, parametrosSimulacion, sha256Hex } from "../_shared/simulation-history.mjs";
+import {
+  CASE_ANALYSIS_ACTION,
+  CASE_ANALYSIS_BETA,
+  CASE_ANALYSIS_CAPABILITIES_ACTION,
+  CASE_ANALYSIS_CONSENT_VERSION,
+  CASE_ANALYSIS_CONTRACT,
+  CASE_ANALYSIS_MAX_CONCURRENT,
+  CASE_ANALYSIS_PER_MINUTE,
+  CASE_ANALYSIS_REASON,
+  CASE_ANALYSIS_TIMEOUT_MS,
+  analisisHabilitado,
+  crearLimitadorConcurrencia,
+  cuerpoAnalisis,
+  imagenAnalisisValida,
+  interpretarRespuestaAnalisis,
+  modeloAnalisis,
+  topeDiarioAnalisis,
+} from "../_shared/case-analysis.mjs";
+import {
+  GENERATION_ROW_FILTER,
+  RESULT_VERIFIER_ACTION,
+  RESULT_VERIFIER_BETA,
+  RESULT_VERIFIER_CONSENT_VERSION,
+  RESULT_VERIFIER_CONTRACT,
+  RESULT_VERIFIER_MAX_CONCURRENT,
+  RESULT_VERIFIER_PER_MINUTE,
+  RESULT_VERIFIER_REASON,
+  RESULT_VERIFIER_TIMEOUT_MS,
+  cuerpoVerificacion,
+  entradaVerificacion,
+  imagenVerificacionValida,
+  interpretarRespuestaVerificacion,
+  modeloVerificador,
+  resumenVerificacion,
+  topeDiarioVerificador,
+  verificadorHabilitado,
+} from "../_shared/result-verifier.mjs";
 import { evaluarTope, inicioDiaUTC, inicioMesUTC, leerTopesRadiografia } from "../_shared/ai-quota.ts";
 import {
   RADIOGRAPH_ACTION,
@@ -21,6 +60,11 @@ import {
   usageRow,
 } from "../_shared/radiograph-claude.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+
+// Llamadas de análisis previo en curso por persona (memoria del isolate; se libera en finally).
+const limitadorAnalisis = crearLimitadorConcurrencia(CASE_ANALYSIS_MAX_CONCURRENT);
+// Lo mismo para el verificador del resultado (fase 4): contador propio, no comparte lugares con el análisis.
+const limitadorVerificador = crearLimitadorConcurrencia(RESULT_VERIFIER_MAX_CONCURRENT);
 
 const usageAdmin = createClient(
   Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "",
@@ -409,7 +453,7 @@ function validTreatmentPlanContext(value: any): boolean {
     if (!exact(item, ["id", "source", "tooth", "text"]) ||
         typeof item.id !== "string" || !/^E([1-9]|[1-5][0-9]|6[0-4])$/.test(item.id) || ids.has(item.id) ||
         !TREATMENT_PLAN_SOURCES.has(item.source) ||
-        typeof item.tooth !== "string" || !(item.tooth === "" || /^[1-4][1-8]$/.test(item.tooth)) ||
+        typeof item.tooth !== "string" || !(item.tooth === "" || /^([1-4][1-8]|[5-8][1-5])$/.test(item.tooth)) ||
         typeof item.text !== "string" || !item.text.trim() || item.text.length > 1200) return false;
     ids.add(item.id);
   }
@@ -553,16 +597,45 @@ Deno.serve(async (req: Request) => {
       status: 400, headers: { ...CORS, "Content-Type": "application/json" },
     });
   }
-  const requestId = typeof body?.requestId === "string" && body.requestId.trim()
+  // El análisis previo IGNORA el requestId del cliente: el servidor genera el suyo (si no, repetir el mismo id haría que la bitácora
+  // descartara la fila y el tope diario nunca contara). El cliente toma el id de la respuesta.
+  const requestId = body?.action !== CASE_ANALYSIS_ACTION && body?.action !== RESULT_VERIFIER_ACTION && typeof body?.requestId === "string" && body.requestId.trim()
     ? body.requestId.trim().slice(0, 120)
     : crypto.randomUUID();
+  // Sonda de capacidades: el cliente nuevo pregunta, sin enviar ninguna imagen, si este servidor ya conoce el análisis previo.
+  // Un servidor viejo no conoce la acción y el cliente, al no recibir la respuesta esperada, omite el análisis.
+  if (body?.action === CASE_ANALYSIS_CAPABILITIES_ACTION) {
+    if (!user || tenantHeaderProspecto || !tenantEfectivo) {
+      return new Response(JSON.stringify({ error: "Inicia sesión para continuar.", code: "session_required" }), {
+        status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+      });
+    }
+    // resultVerifier/verifierEnabled: la misma sonda dice si este servidor ya conoce el verificador del resultado (fase 4) y si está encendido.
+    return new Response(JSON.stringify({ caseAnalysis: true, enabled: analisisHabilitado(Deno.env), resultVerifier: true, verifierEnabled: verificadorHabilitado(Deno.env) }), {
+      status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+    });
+  }
   const requestReason = typeof body?.requestReason === "string"
     ? body.requestReason.slice(0, 80)
     : (body?.action || "analysis");
+  // Análisis previo de la foto del simulador (fase 3): solo con sesión. El modo prospecto (sin sesión) no lo usa.
+  if (body?.action === CASE_ANALYSIS_ACTION && (!user || tenantHeaderProspecto || !tenantEfectivo)) {
+    return new Response(JSON.stringify({ error: "Inicia sesión para analizar la foto.", code: "session_required" }), {
+      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+  // Verificador del resultado (fase 4): también solo con sesión.
+  if (body?.action === RESULT_VERIFIER_ACTION && (!user || tenantHeaderProspecto || !tenantEfectivo)) {
+    return new Response(JSON.stringify({ error: "Inicia sesión para verificar el resultado.", code: "session_required" }), {
+      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
   // Simulaciones y análisis de fotos sin expediente (camila_casos no está ligado a un paciente): el consentimiento
   // expreso de IA se captura en pantalla y viaja como body.aiConsent (fecha ISO). Las acciones clínicas ligadas a un
   // paciente revisan su permiso con permisoIA. Con SMYL_REQUIRE_SIM_AI_CONSENT=true se rechaza lo que llegue sin él
   // (activarlo cuando todas las pantallas que llaman esta función ya muestren la casilla).
+  // Autorización de IA del paciente que consultó la fase 1 (se guarda en el historial de la generación).
+  let permisoIASimulacion: string | null = null;
   const accionesDelExpediente = new Set([RADIOGRAPH_ACTION, RADIOGRAPH_MAP_ACTION, TREATMENT_PLAN_ACTION]);
   const consentimientoSimulacion = typeof body?.aiConsent === "string" && !Number.isNaN(Date.parse(body.aiConsent));
   const pacienteDelExpediente = typeof body?.patientId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.patientId) ? body.patientId : null;
@@ -573,11 +646,72 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify(negada.body), { status: negada.status, headers: { ...CORS, "Content-Type": "application/json" } });
     }
   } else if (body?.action !== CLINICAL_PHOTO_ANALYSIS_ACTION) {
-    console.log(JSON.stringify({ event: "simulation_ai_consent", requestId, requestReason, attested: consentimientoSimulacion }));
+    // Simulación ligada a un paciente del expediente (el simulador abierto desde el consultorio): además de la casilla en
+    // pantalla, se consulta su autorización de IA registrada. Si la revocó, se rechaza siempre; si falta o no se puede
+    // verificar, se rechaza solo con SMYL_REQUIRE_SIM_AI_CONSENT=true (despliegue gradual) y, mientras tanto, se registra.
+    if (pacienteDelExpediente && tenantEfectivo) {
+      const permiso = await permisoIA(usageAdmin, tenantEfectivo, pacienteDelExpediente);
+      permisoIASimulacion = permiso;
+      console.log(JSON.stringify({ event: "simulation_patient_ai_permission", requestId, requestReason, permiso }));
+      const negada = respuestaIAnegada(permiso);
+      if (negada && (permiso === "revoked" || Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true")) {
+        return new Response(JSON.stringify(negada.body), { status: negada.status, headers: { ...CORS, "Content-Type": "application/json" } });
+      }
+    }
+    console.log(JSON.stringify({ event: "simulation_ai_consent", requestId, requestReason, attested: consentimientoSimulacion, linkedPatient: !!pacienteDelExpediente }));
     if (!consentimientoSimulacion && Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true") {
       return new Response(JSON.stringify({ error: "Falta confirmar que el paciente autorizó procesar sus fotos con IA.", code: "patient_ai_consent_missing" }), {
         status: 403, headers: { ...CORS, "Content-Type": "application/json" },
       });
+    }
+  }
+  // Autorización FIRMADA en pantalla (smyl_simulation_consents) para simulaciones sin paciente ligado. Se verifica ANTES de
+  // consumir cupo: debe existir, ser de esta clínica y de quien la registró (created_by), tener menos de 24 h, tener menos de 30
+  // usos y, si hay paciente, ser de él o no tener paciente. LÍMITES CONOCIDOS: la firma no se vincula a la foto concreta, y un
+  // patientId declarado con permiso «allowed» evita la firma.
+  // Sin SMYL_REQUIRE_SIM_AI_CONSENT=true solo se registra; con la bandera y sin paciente ligado, la firma es obligatoria.
+  // El modo prospecto (sin sesión) no pasa por aquí.
+  let simulationConsentId: string | null = null;
+  let firmaAgotada = false;
+  let firmaTextVersion: string | null = null;
+  const USOS_MAXIMOS_POR_FIRMA = 30;
+  // La misma verificación aplica al análisis previo (action analyze_smile_case_v1): la foto sale hacia el proveedor igual que en la generación.
+  if ((body?.action === "generate_image" || body?.action === CASE_ANALYSIS_ACTION || body?.action === RESULT_VERIFIER_ACTION) && user && tenantEfectivo) {
+    const consentimientoDeclarado = body?.simulationConsentId;
+    if (typeof consentimientoDeclarado === "string" && esUuid(consentimientoDeclarado)) {
+      try {
+        const { data: firma } = await usageAdmin.from("smyl_simulation_consents")
+          .select("id, patient_id, created_at, created_by, text_version")
+          .eq("id", consentimientoDeclarado).eq("tenant_id", tenantEfectivo).maybeSingle();
+        const vigente = !!firma && firma.created_by === user.id && Date.now() - Date.parse(firma.created_at) < 24 * 60 * 60 * 1000 &&
+          (!pacienteDelExpediente || !firma.patient_id || firma.patient_id === pacienteDelExpediente);
+        let usos = 0;
+        if (vigente) {
+          // Los análisis previos y las verificaciones también llevan consent_id; los 30 usos de la firma cuentan solo generaciones.
+          const { count } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo).eq("consent_id", consentimientoDeclarado)
+            .or(GENERATION_ROW_FILTER);
+          usos = count || 0;
+        }
+        if (vigente && usos >= USOS_MAXIMOS_POR_FIRMA) {
+          firmaAgotada = true;
+          console.warn(JSON.stringify({ event: "simulation_consent_exhausted", requestId, uses: usos }));
+          // Con la bandera apagada solo se registra; con ella, la firma ya no vale.
+          if (Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") !== "true") simulationConsentId = consentimientoDeclarado;
+        } else if (vigente) { simulationConsentId = consentimientoDeclarado; firmaTextVersion = typeof firma?.text_version === "string" ? firma.text_version : null; }
+        else console.warn(JSON.stringify({ event: "simulation_consent_rejected", requestId, found: !!firma }));
+      } catch (e: any) {
+        console.warn("No se pudo verificar la firma del simulador:", e?.message || e);
+      }
+    }
+    console.log(JSON.stringify({ event: "simulation_signed_consent", requestId, linkedPatient: !!pacienteDelExpediente, signed: !!simulationConsentId }));
+    if (!pacienteDelExpediente && !simulationConsentId && Deno.env.get("SMYL_REQUIRE_SIM_AI_CONSENT") === "true") {
+      return new Response(JSON.stringify({
+        error: firmaAgotada
+          ? "Pide una nueva firma al paciente."
+          : "Falta la firma de autorización del paciente. Pídele que firme en pantalla y vuelve a generar la imagen.",
+        code: "patient_ai_consent_missing",
+      }), { status: 403, headers: { ...CORS, "Content-Type": "application/json" } });
     }
   }
   let clinicalPhotoStudyIds: string[] = [];
@@ -865,19 +999,302 @@ Deno.serve(async (req: Request) => {
     // nunca su contador.
     const porIp = await checkLimitPorIpProspecto(req, CORS);
     limitCheck = porIp.allowed ? await checkLimitSinConsumir(tenantEfectivo, CORS) : porIp;
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   } else if (!user) {
     // Anónimo puro (sin sesión y sin link de clínica): el tope estricto por
     // IP aplica a TODAS sus llamadas, igual que antes de este cambio.
     limitCheck = await checkAndConsumeLimit(req, null, CORS);
   } else {
     limitCheck = await checkLimitSinConsumir(tenantEfectivo, CORS);
+    // Las llamadas que no descuentan del plan tampoco eran ilimitadas: tope por hora y por clínica (ver _shared/limits.ts).
+    if (limitCheck.allowed) limitCheck = await checkLimitClinicaPorHora(tenantEfectivo, CORS);
   }
   if (!limitCheck.allowed) return limitCheck.response!;
   marca("después del chequeo de límite");
 
+  // Historial de la generación de imagen (smyl_simulation_generations): UNA fila por solicitud, éxito o error. Nunca bloquea ni rompe
+  // la respuesta: corre aparte (waitUntil) y, si falla, solo avisa en el log. Un reintento con el mismo requestId no duplica la fila.
+  // Solo con sesión: el modo prospecto no tiene actor ni se registra.
+  const paramsSimulacion = parametrosSimulacion(body?.simulationParams);
+  // Fase 3: la generación puede citar el análisis previo que declaró el cliente (misma clínica; no se comprueba que sea de esta misma foto). Si no existe o no se puede verificar, queda en null y se registra.
+  let caseAnalysisRequestIdValido: string | null = null;
+  if (body?.action === "generate_image" && user && tenantEfectivo && !tenantHeaderProspecto &&
+      typeof body?.caseAnalysisRequestId === "string" && body.caseAnalysisRequestId.trim()) {
+    const idAnalisis = body.caseAnalysisRequestId.trim();
+    if (idAnalisis.length > 120) {
+      console.warn(JSON.stringify({ event: "case_analysis_link_rejected", requestId, reason: "too_long" }));
+    } else {
+      try {
+        const { data: filaAnalisis, error: errorAnalisis } = await usageAdmin.from("smyl_simulation_generations")
+          .select("request_id").eq("tenant_id", tenantEfectivo).eq("request_id", idAnalisis)
+          .eq("contract_version", CASE_ANALYSIS_CONTRACT).maybeSingle();
+        if (errorAnalisis) console.warn(JSON.stringify({ event: "case_analysis_link_unverified", requestId, message: errorAnalisis.message }));
+        else if (filaAnalisis) caseAnalysisRequestIdValido = idAnalisis;
+        else console.warn(JSON.stringify({ event: "case_analysis_link_not_found", requestId }));
+      } catch (e: any) {
+        console.warn(JSON.stringify({ event: "case_analysis_link_unverified", requestId, message: e?.message || String(e) }));
+      }
+    }
+  }
+  const registrarGeneracion = (datos: Record<string, unknown>): void => {
+    if ((body?.action !== "generate_image" && body?.action !== CASE_ANALYSIS_ACTION && body?.action !== RESULT_VERIFIER_ACTION) || !user || !tenantEfectivo || tenantHeaderProspecto) return;
+    const tarea = (async () => {
+      try {
+        const textoPrompt = typeof datos.prompt === "string" ? datos.prompt : "";
+        const fila = filaGeneracion({
+          tenantId: tenantEfectivo,
+          actorId: user.id,
+          patientId: pacienteDelExpediente,
+          consentId: simulationConsentId,
+          consentAttestedAt: consentimientoSimulacion ? body.aiConsent : null,
+          patientAiPermission: permisoIASimulacion,
+          requestId,
+          requestReason,
+          contractVersion: simulationContract,
+          analysisRequestId: caseAnalysisRequestIdValido,
+          params: paramsSimulacion,
+          promptSha256: textoPrompt ? await sha256Hex(textoPrompt) : null,
+          ...datos,
+        });
+        const { data, error } = await usageAdmin.from("smyl_simulation_generations")
+          .upsert(fila, { onConflict: "tenant_id,request_id", ignoreDuplicates: true })
+          .select("id");
+        if (error) console.warn("No se registró la generación en el historial:", error.message);
+        else if (!data || data.length === 0) console.log(JSON.stringify({ event: "simulation_history_duplicate", requestId }));
+      } catch (e: any) {
+        console.warn("No se registró la generación en el historial:", e?.message || e);
+      }
+    })();
+    try { (globalThis as any).EdgeRuntime?.waitUntil?.(tarea); } catch { /* sin runtime: la promesa corre igual */ }
+  };
+
   try {
     console.log("Llamada de:", user?.id, "-- tenant:", tenantEfectivo, "-- descuenta:", esGeneracionImagen, "-- request:", requestId);
     console.log("Body keys:", Object.keys(body).join(", "));
+
+    // ── ANÁLISIS PREVIO DE LA FOTO (fase 3) ─────────────────────────────────
+    // Describe lo visible con incertidumbre; las decisiones las toma una tabla fija en el cliente. NO consume el cupo de imágenes
+    // (usa checkLimitSinConsumir, arriba) y NUNCA bloquea la simulación por una falla propia: todo error vuelve 200 con analyzed:false.
+    if (body.action === CASE_ANALYSIS_ACTION) {
+      const respuestaAnalisis = (cuerpo: Record<string, unknown>) => new Response(JSON.stringify({ requestId, ...cuerpo }), {
+        status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+      });
+      // Bandera de apagado: sin llamar al proveedor.
+      if (!analisisHabilitado(Deno.env)) return respuestaAnalisis({ analyzed: false, reason: "disabled" });
+      // Una firma de pantalla solo ampara el análisis si su texto nombra a Anthropic (sim-consent-v2). Con paciente ligado vale su autorización registrada.
+      if (!pacienteDelExpediente && simulationConsentId && firmaTextVersion !== CASE_ANALYSIS_CONSENT_VERSION) {
+        console.warn(JSON.stringify({ event: "case_analysis_consent_version", requestId, textVersion: firmaTextVersion }));
+        return respuestaAnalisis({ analyzed: false, reason: "consent_version" });
+      }
+      const modeloCaso = modeloAnalisis(Deno.env);
+      const imagenValida = imagenAnalisisValida(body.imageBase64, body.mimeType);
+      if (!imagenValida.ok) {
+        return new Response(JSON.stringify({ error: "La imagen para el análisis no es válida.", code: "case_analysis_invalid_image" }), {
+          status: 400, headers: { ...CORS, "Content-Type": "application/json" },
+        });
+      }
+      const imagenCaso = imagenValida.base64 as string;
+      const mimeCaso = imagenValida.mimeType as string;
+      const inicioCaso = performance.now();
+      const bytesCaso = Math.floor(imagenCaso.length * 3 / 4);
+      const bitacoraCaso = (datos: Record<string, unknown>) => registrarGeneracion({
+        requestReason: CASE_ANALYSIS_REASON, contractVersion: CASE_ANALYSIS_CONTRACT, provider: "anthropic", model: modeloCaso,
+        elapsedMs: Math.round(performance.now() - inicioCaso), inputBytes: bytesCaso, ...datos,
+      });
+      // Contra ráfagas simultáneas (la bitácora se escribe aparte y el conteo diario llega con retraso): máximo 3 análisis en curso por persona.
+      const claveActor = String(user!.id);
+      if (!limitadorAnalisis.tomar(claveActor)) {
+        console.warn(JSON.stringify({ event: "case_analysis_busy", requestId, reason: "concurrent" }));
+        return respuestaAnalisis({ analyzed: false, reason: "busy" });
+      }
+      try {
+        // Tope por minuto de la persona y tope diario por clínica (no es el cupo de imágenes). Si no se pueden verificar, no se bloquea:
+        // es un análisis barato; solo se registra.
+        try {
+          const { count: ultimoMinuto, error: errorMinuto } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id)
+            .eq("contract_version", CASE_ANALYSIS_CONTRACT).gte("created_at", new Date(Date.now() - 60000).toISOString());
+          if (errorMinuto) console.warn(JSON.stringify({ event: "case_analysis_minute_unverified", requestId, message: errorMinuto.message }));
+          else if ((ultimoMinuto || 0) >= CASE_ANALYSIS_PER_MINUTE) {
+            console.warn(JSON.stringify({ event: "case_analysis_busy", requestId, reason: "per_minute" }));
+            return respuestaAnalisis({ analyzed: false, reason: "busy" });
+          }
+          const tope = topeDiarioAnalisis(Deno.env);
+          const { count: usadosHoy, error: errorTope } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string)
+            .eq("contract_version", CASE_ANALYSIS_CONTRACT).gte("created_at", inicioDiaUTC(new Date()));
+          if (errorTope) console.warn(JSON.stringify({ event: "case_analysis_cap_unverified", requestId, message: errorTope.message }));
+          else if ((usadosHoy || 0) >= tope) {
+            console.warn(JSON.stringify({ event: "case_analysis_cap_reached", requestId, cap: tope }));
+            return respuestaAnalisis({ analyzed: false, reason: "error", code: "analysis_daily_cap" });
+          }
+        } catch (e: any) {
+          console.warn(JSON.stringify({ event: "case_analysis_cap_unverified", requestId, message: e?.message || String(e) }));
+        }
+        const claveCaso = Deno.env.get("ANTHROPIC_API_KEY");
+        if (!claveCaso) {
+          console.warn(JSON.stringify({ event: "case_analysis_unavailable", requestId, reason: "missing_key" }));
+          return respuestaAnalisis({ analyzed: false, reason: "error" });
+        }
+        try {
+          const respCaso = await fetchConTimeout("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": claveCaso,
+              "anthropic-version": "2023-06-01",
+              "anthropic-beta": CASE_ANALYSIS_BETA,
+            },
+            body: JSON.stringify(cuerpoAnalisis(modeloCaso, mimeCaso, imagenCaso)),
+          }, CASE_ANALYSIS_TIMEOUT_MS);
+          const datosCaso = await respCaso.json().catch(() => null);
+          if (!respCaso.ok) {
+            console.error("Análisis previo — error del proveedor:", respCaso.status, JSON.stringify(datosCaso?.error || {}).slice(0, 300));
+            bitacoraCaso({ outcome: "error", errorCode: `provider_${respCaso.status}`, usage: datosCaso?.usage });
+            return respuestaAnalisis({ analyzed: false, reason: "error" });
+          }
+          const resultadoCaso = interpretarRespuestaAnalisis(datosCaso);
+          const modeloUsado = typeof datosCaso?.model === "string" && datosCaso.model ? datosCaso.model : modeloCaso;
+          if (!resultadoCaso.analyzed) {
+            bitacoraCaso({ outcome: "error", errorCode: resultadoCaso.reason, usage: datosCaso?.usage, model: modeloUsado });
+            return respuestaAnalisis({ analyzed: false, reason: resultadoCaso.reason });
+          }
+          bitacoraCaso({ outcome: "success", usage: datosCaso?.usage, model: modeloUsado, analysis: resultadoCaso.analysis });
+          return respuestaAnalisis({ model: modeloUsado, analysis: resultadoCaso.analysis, analyzed: true });
+        } catch (e: any) {
+          const esTimeoutCaso = e?.name === "AbortError";
+          console.warn("Análisis previo — falló:", e?.message || e);
+          bitacoraCaso({ outcome: "error", errorCode: esTimeoutCaso ? "timeout" : "exception" });
+          return respuestaAnalisis({ analyzed: false, reason: "error" });
+        }
+      } finally {
+        limitadorAnalisis.soltar(claveActor);
+      }
+    }
+
+    // ── VERIFICADOR DEL RESULTADO (fase 4) ──────────────────────────────────
+    // Compara la foto enviada (antes) con la imagen generada (después) y describe lo que ve; el VEREDICTO lo decide el código
+    // (result-verifier.mjs), nunca el modelo. NO consume el cupo de imágenes (usa checkLimitSinConsumir, arriba) y NUNCA bloquea por una falla
+    // propia: todo error vuelve 200 con verified:false y verdict:"no_verificado". No se guarda ninguna imagen: solo el veredicto y los códigos.
+    if (body.action === RESULT_VERIFIER_ACTION) {
+      const respuestaVerificador = (cuerpo: Record<string, unknown>) => new Response(JSON.stringify({ requestId, reasons: [], ...cuerpo }), {
+        status: 200, headers: { ...CORS, "Cache-Control": "no-store", "Content-Type": "application/json" },
+      });
+      const sinVerificar = (reason: string, extra?: Record<string, unknown>) => respuestaVerificador({ verified: false, verdict: "no_verificado", reason, ...(extra || {}) });
+      // Bandera de apagado: sin llamar al proveedor.
+      if (!verificadorHabilitado(Deno.env)) return sinVerificar("disabled");
+      // Igual que el análisis: una firma de pantalla solo ampara el envío si su texto nombra a Anthropic (sim-consent-v2); con paciente ligado vale su autorización registrada. Se comprueba ANTES de llamar al proveedor.
+      if (!pacienteDelExpediente && simulationConsentId && firmaTextVersion !== RESULT_VERIFIER_CONSENT_VERSION) {
+        console.warn(JSON.stringify({ event: "result_verifier_consent_version", requestId, textVersion: firmaTextVersion }));
+        return sinVerificar("consent_version");
+      }
+      const entrada = entradaVerificacion(body);
+      const imagenAntes = imagenVerificacionValida(body.beforeBase64, body.beforeMimeType);
+      const imagenDespues = imagenVerificacionValida(body.afterBase64, body.afterMimeType);
+      if (!entrada.ok || !imagenAntes.ok || !imagenDespues.ok) {
+        console.warn(JSON.stringify({ event: "result_verifier_invalid_input", requestId, input: entrada.ok, before: imagenAntes.ok, after: imagenDespues.ok }));
+        return sinVerificar(entrada.ok ? "invalid_image" : "invalid_input");
+      }
+      const modeloVer = modeloVerificador(Deno.env);
+      const inicioVer = performance.now();
+      const bytesVer = Math.floor(((imagenAntes.base64 as string).length + (imagenDespues.base64 as string).length) * 3 / 4);
+      const idGeneracion = entrada.generationRequestId as string | null;
+      const bitacoraVer = (datos: Record<string, unknown>) => registrarGeneracion({
+        requestReason: RESULT_VERIFIER_REASON, contractVersion: RESULT_VERIFIER_CONTRACT, provider: "anthropic", model: modeloVer,
+        elapsedMs: Math.round(performance.now() - inicioVer), inputBytes: bytesVer, parentRequestId: idGeneracion, ...datos,
+      });
+      // Escribe el veredicto UNA vez en la fila de la generación original, solo si es de esta clínica y de esta misma persona y no tiene veredicto.
+      // Un «no_verificado» no se escribe (no es un veredicto sobre la imagen). Si la migración 20261218100000 falta, solo se avisa en el log.
+      const escribirVeredictoOriginal = (veredicto: string, verificacion: Record<string, unknown>) => {
+        if (!idGeneracion || veredicto === "no_verificado") return;
+        const tarea = (async () => {
+          try {
+            const { data, error } = await usageAdmin.from("smyl_simulation_generations")
+              .update({ verdict: veredicto, verification: verificacion })
+              .eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id).eq("request_id", idGeneracion)
+              .or(GENERATION_ROW_FILTER).is("verdict", null)
+              .select("id");
+            if (error) console.warn(JSON.stringify({ event: "result_verifier_original_unwritten", requestId, message: error.message }));
+            else if (!data || data.length === 0) console.warn(JSON.stringify({ event: "result_verifier_original_not_found", requestId }));
+          } catch (e: any) {
+            console.warn(JSON.stringify({ event: "result_verifier_original_unwritten", requestId, message: e?.message || String(e) }));
+          }
+        })();
+        try { (globalThis as any).EdgeRuntime?.waitUntil?.(tarea); } catch { /* sin runtime: la promesa corre igual */ }
+      };
+      // Contra ráfagas simultáneas: máximo 3 verificaciones en curso por persona y 10 por minuto (filas de la bitácora).
+      const claveVer = String(user!.id);
+      if (!limitadorVerificador.tomar(claveVer)) {
+        console.warn(JSON.stringify({ event: "result_verifier_busy", requestId, reason: "concurrent" }));
+        return sinVerificar("busy");
+      }
+      try {
+        try {
+          const { count: ultimoMinuto, error: errorMinuto } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string).eq("actor_id", user!.id)
+            .eq("contract_version", RESULT_VERIFIER_CONTRACT).gte("created_at", new Date(Date.now() - 60000).toISOString());
+          if (errorMinuto) console.warn(JSON.stringify({ event: "result_verifier_minute_unverified", requestId, message: errorMinuto.message }));
+          else if ((ultimoMinuto || 0) >= RESULT_VERIFIER_PER_MINUTE) {
+            console.warn(JSON.stringify({ event: "result_verifier_busy", requestId, reason: "per_minute" }));
+            return sinVerificar("busy");
+          }
+          // Tope diario por clínica (no es el cupo de imágenes). Si no se puede verificar el conteo, no se bloquea: solo se registra.
+          const topeVer = topeDiarioVerificador(Deno.env);
+          const { count: usadosHoyVer, error: errorTopeVer } = await usageAdmin.from("smyl_simulation_generations")
+            .select("id", { count: "exact", head: true }).eq("tenant_id", tenantEfectivo as string)
+            .eq("contract_version", RESULT_VERIFIER_CONTRACT).gte("created_at", inicioDiaUTC(new Date()));
+          if (errorTopeVer) console.warn(JSON.stringify({ event: "result_verifier_cap_unverified", requestId, message: errorTopeVer.message }));
+          else if ((usadosHoyVer || 0) >= topeVer) {
+            console.warn(JSON.stringify({ event: "result_verifier_cap_reached", requestId, cap: topeVer }));
+            return sinVerificar("error", { code: "verifier_daily_cap" });
+          }
+        } catch (e: any) {
+          console.warn(JSON.stringify({ event: "result_verifier_cap_unverified", requestId, message: e?.message || String(e) }));
+        }
+        const claveAnthropicVer = Deno.env.get("ANTHROPIC_API_KEY");
+        if (!claveAnthropicVer) {
+          console.warn(JSON.stringify({ event: "result_verifier_unavailable", requestId, reason: "missing_key" }));
+          return sinVerificar("error");
+        }
+        try {
+          const respVer = await fetchConTimeout("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": claveAnthropicVer,
+              "anthropic-version": "2023-06-01",
+              "anthropic-beta": RESULT_VERIFIER_BETA,
+            },
+            body: JSON.stringify(cuerpoVerificacion(modeloVer, imagenAntes, imagenDespues)),
+          }, RESULT_VERIFIER_TIMEOUT_MS);
+          const datosVer = await respVer.json().catch(() => null);
+          if (!respVer.ok) {
+            console.error("Verificador del resultado — error del proveedor:", respVer.status, JSON.stringify(datosVer?.error || {}).slice(0, 300));
+            bitacoraVer({ outcome: "error", errorCode: `provider_${respVer.status}`, usage: datosVer?.usage, verdict: "no_verificado" });
+            return sinVerificar("error");
+          }
+          const contexto = { objective: entrada.objective, removeAppliance: entrada.removeAppliance };
+          const resultadoVer = interpretarRespuestaVerificacion(datosVer, contexto);
+          const modeloUsadoVer = typeof datosVer?.model === "string" && datosVer.model ? datosVer.model : modeloVer;
+          if (!resultadoVer.verified) {
+            bitacoraVer({ outcome: "error", errorCode: resultadoVer.reason, usage: datosVer?.usage, model: modeloUsadoVer, verdict: "no_verificado" });
+            return sinVerificar(resultadoVer.reason as string);
+          }
+          bitacoraVer({ outcome: "success", usage: datosVer?.usage, model: modeloUsadoVer, analysis: resultadoVer.checks, verdict: resultadoVer.verdict });
+          escribirVeredictoOriginal(resultadoVer.verdict as string, resumenVerificacion(resultadoVer.checks, { verdict: resultadoVer.verdict, reasons: resultadoVer.reasons }, contexto, requestId));
+          // Banco de pruebas del equipo (banco-simulador.html, simulationParams.bench === true): además se devuelven las señales ya normalizadas (estados, confianzas y conteos; nunca texto del modelo) para calibrar umbrales. Una simulación normal no las recibe.
+          const esBancoVer = body?.simulationParams?.bench === true;
+          return respuestaVerificador({ verified: true, verdict: resultadoVer.verdict, reasons: resultadoVer.reasons, model: modeloUsadoVer, ...(esBancoVer ? { checks: resultadoVer.checks } : {}) });
+        } catch (e: any) {
+          const esTimeoutVer = e?.name === "AbortError";
+          console.warn("Verificador del resultado — falló:", e?.message || e);
+          bitacoraVer({ outcome: "error", errorCode: esTimeoutVer ? "timeout" : "exception", verdict: "no_verificado" });
+          return sinVerificar("error");
+        }
+      } finally {
+        limitadorVerificador.soltar(claveVer);
+      }
+    }
 
     if (body.action === CLINICAL_PHOTO_ANALYSIS_ACTION) {
       const { data: reservation, error: reservationError } = await usageAdmin.rpc("smyl_reserve_clinical_photo_analysis", {
@@ -1015,6 +1432,14 @@ Deno.serve(async (req: Request) => {
           : guideImageBase64
             ? "INPUT IMAGE 1 is the patient smile crop to edit. INPUT IMAGE 2 is an abstract black-background GEOMETRIC VENEER BLUEPRINT for maxillary teeth 13-12-11-21-22-23 only. Its six separate pale silhouettes define the intended crown hierarchy, individual widths, heights and incisal curve. Transfer only that geometry to the corresponding real teeth in IMAGE 1. The blueprint is not a photograph, material sample, segmentation mask or visible overlay. Never render its black background, gray fill, white outlines, control marks, colors, labels or diagram appearance. Use the original photograph for all texture, lighting, tissue and identity information. " + prompt
             : prompt;
+        const datosOpenAI = (extra: Record<string, unknown>): Record<string, unknown> => ({
+          provider: "openai",
+          model: OPENAI_IMAGE_MODEL,
+          quality: OPENAI_IMAGE_QUALITY,
+          prompt: promptOpenAI,
+          inputBytes: imageBytes.byteLength + (guideImageBytes?.byteLength || 0) + (editMaskBytes?.byteLength || 0),
+          ...extra,
+        });
         const form = new FormData();
         form.append("model", OPENAI_IMAGE_MODEL);
         form.append("image[]", new Blob([imageBytes], { type: mimeType }), mimeType === "image/png" ? "patient-smile.png" : "patient-smile.jpg");
@@ -1091,6 +1516,10 @@ Deno.serve(async (req: Request) => {
                 !/insufficient_quota|billing|credit/.test(providerCode + " " + String(data?.error?.message || "").toLowerCase());
               if (!reintentable) {
                 console.warn("OpenAI image edit error:", data?.error?.message || raw || resp.status);
+                registrarGeneracion(datosOpenAI({
+                  outcome: "error", errorCode: `openai_${resp.status}${providerCode ? "_" + providerCode : ""}`,
+                  providerRequestId, elapsedMs: Math.round(performance.now() - imageStartedAt),
+                }));
                 return new Response(JSON.stringify({
                   error: data?.error?.message || "OpenAI no pudo generar la imagen.",
                   requestId,
@@ -1256,6 +1685,10 @@ Deno.serve(async (req: Request) => {
                           });
                         }
                         completado = true;
+                        registrarGeneracion(datosOpenAI({
+                          outcome: "success", providerRequestId, elapsedMs, usage: finalUsage,
+                          outputBytes: Math.floor(finalBase64.length * 3 / 4),
+                        }));
                       }
                     };
 
@@ -1274,6 +1707,10 @@ Deno.serve(async (req: Request) => {
                     if (!completado) throw new Error("OpenAI terminó el stream sin una imagen final.");
                   })().catch((e: any) => {
                     console.warn("OpenAI image stream excepción:", e?.message || e);
+                    registrarGeneracion(datosOpenAI({
+                      outcome: "error", errorCode: e?.name === "AbortError" ? "openai_timeout" : "openai_stream_incomplete",
+                      providerRequestId, elapsedMs: Math.round(performance.now() - imageStartedAt),
+                    }));
                     try {
                       enviar("image_generation.error", {
                         requestId,
@@ -1378,6 +1815,10 @@ Deno.serve(async (req: Request) => {
           }
 
           if (!generatedBase64) {
+            registrarGeneracion(datosOpenAI({
+              outcome: "error", errorCode: "openai_no_image", providerRequestId,
+              elapsedMs: Math.round(performance.now() - imageStartedAt),
+            }));
             return new Response(JSON.stringify({
               error: "OpenAI respondió sin una imagen.", requestId, providerRequestId,
             }), { status: 502, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -1412,6 +1853,10 @@ Deno.serve(async (req: Request) => {
             contract: simulationContract,
             guideLibraryVersion: isPhotographicLibraryContract ? guideLibraryVersion : null,
           };
+          registrarGeneracion(datosOpenAI({
+            outcome: "success", providerRequestId, elapsedMs, usage,
+            outputBytes: Math.floor(generatedBase64.length * 3 / 4),
+          }));
 
           // El JSON con b64_json aumenta el JPEG cerca de 33 % y obliga a
           // Safari/iOS a mantener simultáneamente el texto, el objeto parseado
@@ -1451,6 +1896,10 @@ Deno.serve(async (req: Request) => {
         } catch (e: any) {
           const timeout = e?.name === "AbortError";
           console.warn("OpenAI image edit excepción:", e?.message || e);
+          registrarGeneracion(datosOpenAI({
+            outcome: "error", errorCode: timeout ? "openai_timeout" : "openai_exception",
+            elapsedMs: Math.round(performance.now() - imageStartedAt),
+          }));
           return new Response(JSON.stringify({
             error: timeout
               ? "OpenAI tardó más del límite experimental. No se realizó un segundo intento."
@@ -1472,6 +1921,10 @@ Deno.serve(async (req: Request) => {
       // explícitamente por encima de 1, los modelos alternativos se prueban en
       // orden. Cada intento se corta a los 30s.
       let providerAttempts = 0;
+      let promptGeminiEnviado = "";
+      let ultimoErrorGemini = "gemini_failed";
+      const bytesEntradaGemini = Math.floor(String(imageBase64).length * 3 / 4) +
+        (guideImageBase64 && !isMeasuredMaskOnlyContract ? Math.floor(String(guideImageBase64).length * 3 / 4) : 0);
       for (const model of GEMINI_IMAGE_MODELS.slice(0, GEMINI_IMAGE_MAX_ATTEMPTS)) {
         providerAttempts++;
         console.log(JSON.stringify({
@@ -1494,6 +1947,7 @@ Deno.serve(async (req: Request) => {
           inputParts.push({ text: geminiGuideEnabled
             ? "INPUT IMAGE 1 is the patient smile crop to edit. INPUT IMAGE 2 is a geometric incisal-edge control map only. Follow its curve and labeled target points, but never render any map color, line, dot, label or black background. " + prompt
             : prompt });
+          promptGeminiEnviado = String(inputParts[inputParts.length - 1].text || "");
           const gBody = {
             contents: [{
               parts: inputParts
@@ -1514,6 +1968,7 @@ Deno.serve(async (req: Request) => {
 
           if (!resp.ok) {
             console.warn(`Gemini ${model.name} error:`, data.error?.message);
+            ultimoErrorGemini = `gemini_${resp.status}`;
             continue;
           }
 
@@ -1521,6 +1976,7 @@ Deno.serve(async (req: Request) => {
           const imgPart = parts.find((p: any) => p.inlineData);
           if (!imgPart) {
             console.warn(`Gemini ${model.name}: sin imagen en respuesta`);
+            ultimoErrorGemini = "gemini_no_image";
             continue;
           }
 
@@ -1536,6 +1992,10 @@ Deno.serve(async (req: Request) => {
             elapsedMs,
             usage,
           }));
+          registrarGeneracion({
+            outcome: "success", provider: "gemini", model: model.name, prompt: promptGeminiEnviado, elapsedMs, usage,
+            inputBytes: bytesEntradaGemini, outputBytes: Math.floor(String(imgPart.inlineData.data).length * 3 / 4),
+          });
           return new Response(JSON.stringify({
             imageBase64: imgPart.inlineData.data,
             mimeType: imgPart.inlineData.mimeType || "image/png",
@@ -1556,10 +2016,15 @@ Deno.serve(async (req: Request) => {
 
         } catch (e: any) {
           console.warn(`Gemini ${model.name} excepción:`, e.message);
+          ultimoErrorGemini = e?.name === "AbortError" ? "gemini_timeout" : "gemini_exception";
           continue;
         }
       }
 
+      registrarGeneracion({
+        outcome: "error", errorCode: ultimoErrorGemini, provider: "gemini", model: GEMINI_IMAGE_MODELS[0]?.name,
+        prompt: promptGeminiEnviado || prompt, elapsedMs: Math.round(performance.now() - imageStartedAt), inputBytes: bytesEntradaGemini,
+      });
       return new Response(JSON.stringify({
         error: "Gemini no pudo generar la imagen. Revisa los logs.",
         requestId,
@@ -1818,6 +2283,7 @@ Deno.serve(async (req: Request) => {
     // de un genérico "AbortError" o "signal is aborted".
     const esTimeout = e?.name === "AbortError";
     console.error("Excepción:", e.message);
+    registrarGeneracion({ outcome: "error", errorCode: esTimeout ? "timeout" : "exception", provider: imageProvider });
     await releaseClinicalPhotoReservation();
     const status = Number.isInteger(e?.status) && e.status >= 400 && e.status <= 599 ? e.status : 500;
     return new Response(JSON.stringify({

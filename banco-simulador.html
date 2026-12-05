@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f5f7f9">
+<title>Banco de pruebas del simulador · SMYL (equipo)</title>
+<style>
+  :root{--navy:#14213d;--muted:#5b6575;--line:#d9dee6;--soft:#f5f7f9;--card:#fff;--accent:#1f5fbf;--warn:#9a5b00;--bad:#b42318;--ok:#18794e}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--navy);background:var(--soft)}
+  main{max-width:980px;margin:0 auto;padding:20px 16px 64px}
+  h1{font-size:22px;margin:0 0 4px}
+  h2{font-size:16px;margin:0 0 8px}
+  h4{font-size:14px;margin:14px 0 6px}
+  p{margin:0 0 8px}
+  .bench-meta,.bench-note{color:var(--muted);font-size:13px}
+  .bench-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+  .bench-alert{border-color:#e6c27a;background:#fff8e8}
+  .bench-alert strong{color:var(--warn)}
+  .bench-status{min-height:1.4em;font-size:14px}.bench-status.is-bad{color:var(--bad)}
+  .bench-tabs{display:flex;gap:8px;margin:14px 0 0;flex-wrap:wrap}
+  .bench-tab{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;color:var(--navy);cursor:pointer}
+  .bench-tab[aria-selected=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .bench-btn{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;color:var(--navy);cursor:pointer}
+  .bench-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .bench-btn:disabled{opacity:.5;cursor:not-allowed}
+  .bench-row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:10px 0}
+  .bench-field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+  .bench-field select,.bench-field input[type=file],.bench-expected input,.bench-expected select{min-height:44px;font:inherit;color:var(--navy);padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;max-width:100%}
+  .bench-check{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+  .bench-check input{width:22px;height:22px;margin-top:2px;flex:none}
+  .bench-card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;background:#fff}
+  .bench-card-head{display:flex;gap:12px;align-items:center}
+  .bench-card-head .bench-meta{display:block}
+  .bench-card-head img{border-radius:8px;height:54px;object-fit:cover;background:#e8ecf1}
+  .bench-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  .bench-table th,.bench-table td{padding:7px 8px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+  .bench-table thead th{color:var(--muted);font-weight:600}
+  .bench-table tbody th{font-weight:600}
+  .bench-decision{margin:0;padding-left:18px;font-size:13px}
+  .bench-expected{display:grid;gap:4px;font-size:13px;color:var(--muted);margin:10px 0 6px}
+  .bench-warn{color:var(--warn);font-size:14px}
+  .bench-verdict{font-weight:700;font-size:16px;margin:10px 0 2px}
+  .bench-v-aceptable{color:var(--ok)}.bench-v-requiere_revision{color:var(--warn)}.bench-v-rechazado{color:var(--bad)}
+  .bench-empty{color:var(--muted)}
+  #bench-sign{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;background:#fff}
+  .sv-sign{display:grid;gap:10px;margin:10px 0}
+  .sv-sign-text{margin:0;font-size:13px;color:var(--muted)}
+  .sv-sign-field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+  .sv-sign-field input,.sv-sign-field select{width:100%;min-height:44px;padding:6px 10px;font:inherit;border:1px solid var(--line);border-radius:10px}
+  .sv-sign-hint{margin:0;font-size:12px;color:var(--muted)}
+  .sv-sign-canvas{display:block;width:100%;aspect-ratio:3/1;max-height:200px;background:#fff;border:2px dashed #9aa5b8;border-radius:10px;touch-action:none}
+  .sv-sign-clear{justify-self:start;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--navy);cursor:pointer}
+  .sv-sign-error{margin:0;min-height:1em;font-size:13px;color:var(--bad)}
+  @media(max-width:640px){
+    .bench-table thead{position:absolute;left:-9999px}
+    .bench-table,.bench-table tbody,.bench-table tr,.bench-table th,.bench-table td{display:block}
+    .bench-table tr{border-bottom:1px solid var(--line);padding:6px 0}
+    .bench-table td,.bench-table tbody th{border:0;padding:3px 0;display:flex;justify-content:space-between;gap:12px}
+    .bench-table td::before{content:attr(data-label);color:var(--muted);flex:none}
+    .bench-table td{text-align:right}
+  }
+</style>
+<script src="vendor/supabase-js-2.117.3.js"></script>
+<script defer src="smyl-case-rules.js?v=5"></script>
+<script defer src="smyl-sim-consent.js?v=3"></script>
+<script defer src="banco-simulador.js?v=2"></script>
+</head>
+<body>
+<main id="bench-root">
+  <h1>Banco de pruebas del simulador</h1>
+  <p class="bench-meta">Herramienta interna de calibración, sin enlace en la app: se entra por su dirección. Sirve para calibrar el análisis de la foto y el verificador del resultado con fotos reales. Usa tu sesión de SMYL.</p>
+
+  <section class="bench-box bench-alert" aria-label="Avisos">
+    <p><strong>Esto gasta llamadas de IA (sin descontar cupo de imágenes).</strong> Máximo 30 fotos por sesión.</p>
+    <p class="bench-note">Las fotos no se suben a ningún almacenamiento ni se guardan: viven solo en la memoria de esta pestaña y se pierden al cerrarla. Se envían a inteligencia artificial para analizarlas.</p>
+    <p class="bench-note">Cada foto se reduce a 1280 px de lado largo y se envía completa. El simulador rápido analiza un recorte de la boca (esa función vive dentro de su propia página y no se puede reutilizar aquí), así que los resultados pueden variar un poco.</p>
+  </section>
+
+  <section class="bench-box">
+    <p id="bench-session" class="bench-note" role="status">Comprobando sesión…</p>
+    <label class="bench-check"><input type="checkbox" id="bench-consent"><span>Tengo la autorización de cada persona para enviar su foto a inteligencia artificial (OpenAI y Anthropic, fuera de México)</span></label>
+    <div id="bench-sign" hidden></div>
+  </section>
+
+  <div class="bench-tabs" role="tablist" aria-label="Qué probar">
+    <button type="button" class="bench-tab" id="bench-tab-analysis" role="tab" aria-selected="true">Análisis de fotos</button>
+    <button type="button" class="bench-tab" id="bench-tab-verify" role="tab" aria-selected="false">Par antes/después</button>
+  </div>
+
+  <section class="bench-box" id="bench-panel-analysis" role="tabpanel" aria-labelledby="bench-tab-analysis">
+    <h2>Análisis previo de la foto</h2>
+    <div class="bench-row">
+      <label class="bench-field">Fotos (puedes elegir varias)<input type="file" id="bench-files" accept="image/*" multiple></label>
+      <label class="bench-field">Objetivo para las reglas<select id="bench-objective"></select></label>
+      <button type="button" class="bench-btn bench-primary" id="bench-run-analysis" disabled>Analizar fotos</button>
+    </div>
+    <div id="bench-analysis-results" aria-live="polite"></div>
+  </section>
+
+  <section class="bench-box" id="bench-panel-verify" role="tabpanel" aria-labelledby="bench-tab-verify" hidden>
+    <h2>Verificador del resultado</h2>
+    <p class="bench-note">Elige la foto de antes y la de después (la ilustración generada). Cada par cuenta como dos fotos.</p>
+    <div class="bench-row">
+      <label class="bench-field">Antes<input type="file" id="bench-before" accept="image/*"><span id="bench-before-info" class="bench-meta"></span></label>
+      <label class="bench-field">Después<input type="file" id="bench-after" accept="image/*"><span id="bench-after-info" class="bench-meta"></span></label>
+    </div>
+    <div class="bench-row">
+      <label class="bench-field">Objetivo<select id="bench-verify-objective"></select></label>
+      <label class="bench-check"><input type="checkbox" id="bench-remove-appliance"><span>Se pidió quitar el aparato</span></label>
+      <button type="button" class="bench-btn bench-primary" id="bench-run-verify" disabled>Verificar</button>
+    </div>
+    <div id="bench-verify-results" aria-live="polite"></div>
+  </section>
+
+  <section class="bench-box">
+    <p id="bench-status" class="bench-status" role="status" aria-live="polite"></p>
+    <p id="bench-count" class="bench-meta"></p>
+    <div class="bench-row">
+      <button type="button" class="bench-btn" id="bench-csv" disabled>Descargar resultados (CSV)</button>
+      <button type="button" class="bench-btn" id="bench-clear">Quitar fotos de la memoria</button>
+    </div>
+    <p class="bench-note">El CSV solo lleva estados, códigos y números; las fotos se llaman «foto 1…N», sin nombres de archivo. Lo que escribas en «Lo que esperaba» sí se incluye: no escribas nombres de pacientes.</p>
+  </section>
+</main>
+</body>
+</html>

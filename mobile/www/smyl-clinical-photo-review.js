@@ -5,6 +5,14 @@
   'use strict';
 
   const TEETH = Object.freeze([11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,28,31,32,33,34,35,36,37,38,41,42,43,44,45,46,47,48].map(String));
+  // Temporales (5x-8x): el profesional puede asignarlas; la IA sigue proponiendo solo permanentes.
+  const PRIMARY_TEETH = Object.freeze([55,54,53,52,51,61,62,63,64,65,85,84,83,82,81,71,72,73,74,75].map(String));
+  function addTeethOptions(select) {
+    TEETH.forEach(value => select.append(new Option(`FDI ${value}`, value)));
+    const group = document.createElement('optgroup'); group.label = 'Dientes temporales';
+    PRIMARY_TEETH.forEach(value => group.append(new Option(`FDI ${value} (temporal)`, value)));
+    select.append(group);
+  }
   const CATEGORY_LABELS = Object.freeze({
     quality: 'Calidad de la toma', anatomy: 'Anatomía visible', caries_candidate: 'Cambio visible por comprobar',
     restoration: 'Restauración visible', periodontal_support: 'Soporte periodontal', endodontic: 'Zona endodóntica',
@@ -518,7 +526,7 @@
     const regionLabel = el('label'); regionLabel.append(el('span', '', 'Región o referencia · opcional'));
     const region = el('input'); region.type = 'text'; region.maxLength = 120; region.value = cleanText(anatomy.regionCode, 120); region.placeholder = 'Ej. arcada superior, cuadrante 2 o mucosa vestibular'; regionLabel.append(region);
     const toothLabel = el('label'); toothLabel.append(el('span', '', 'Pieza relacionada · opcional'));
-    const tooth = el('select'); tooth.append(new Option('Sin pieza confirmada', '')); TEETH.forEach(value => tooth.append(new Option(`FDI ${value}`, value))); tooth.value = anatomy.fdi; toothLabel.append(tooth);
+    const tooth = el('select'); tooth.append(new Option('Sin pieza confirmada', '')); addTeethOptions(tooth); tooth.value = anatomy.fdi; toothLabel.append(tooth);
     const noteLabel = el('label'); noteLabel.append(el('span', '', 'Conclusión u observación'));
     const note = el('textarea'); note.rows = 4; note.maxLength = 1000; note.value = cleanText(finding.description, 1000); noteLabel.append(note);
     const verify = el('label', 'scpr-confirm'), check = el('input'); check.type = 'checkbox'; verify.append(check, document.createTextNode('Revisé el original, la localización y el texto. Esta decisión corresponde a mi criterio profesional.'));
@@ -639,7 +647,7 @@
     const regionLabel = el('label'); regionLabel.append(el('span', '', 'Región o referencia · opcional'));
     const region = el('input'); region.type = 'text'; region.maxLength = 120; region.placeholder = 'Ej. arcada superior o mucosa vestibular'; regionLabel.append(region);
     const toothLabel = el('label'); toothLabel.append(el('span', '', 'Pieza relacionada · opcional'));
-    const tooth = el('select'); tooth.append(new Option('Sin pieza confirmada', '')); TEETH.forEach(value => tooth.append(new Option(`FDI ${value}`, value))); toothLabel.append(tooth);
+    const tooth = el('select'); tooth.append(new Option('Sin pieza confirmada', '')); addTeethOptions(tooth); toothLabel.append(tooth);
     const textLabel = el('label'); textLabel.append(el('span', '', 'Observación profesional'));
     const text = el('textarea'); text.rows = 4; text.maxLength = 1000; textLabel.append(text);
     const verify = el('label', 'scpr-confirm'), check = el('input'); check.type = 'checkbox'; verify.append(check, document.createTextNode('Confirmo que esta observación proviene de mi revisión profesional, no de una inferencia automática.'));

@@ -253,6 +253,20 @@
     return true;
   }
   window.SmylPatientHistoryMila=Object.freeze({apply:applyMilaSuggestion,available:function(tenant,patient){var s=state;return !!(current(s)&&s.tenant===tenant&&s.patient===patient&&s.canWrite);}});
+  // Historia clínica → «Exploración bucal» (solo lectura). Va después de los antecedentes; «Ver» lleva a la captura actual (Tratamiento → Diagnóstico) sin moverla.
+  function openExploration(s,target){
+    if(!current(s))return;
+    if(target==='studies'){showSection(s,'files');return;}
+    if(target==='background'){var bg=s.historyHost&&s.historyHost.querySelector('#p360-hc-background');if(bg){if(!bg.hasAttribute('tabindex'))bg.tabIndex=-1;bg.scrollIntoView({behavior:'smooth',block:'start'});bg.focus({preventScroll:true});}return;}
+    var W=window.SmylCaseWorkspace;
+    if(target==='periodontal'&&W&&W.openChairside){W.openChairside('periodontal',s.tenant,s.patient,{isCurrent:function(){return current(s);}}).catch(function(e){notify(s,msg(e),'error');});return;}
+    showSection(s,'treatment');s.root.scrollIntoView({behavior:'smooth',block:'start'});
+    if(W&&W.openDiagnosisTask)W.openDiagnosisTask(s.patient,'findings');
+  }
+  function mountExploration(s,after){
+    if(!window.SmylOralExploration)return;
+    Promise.resolve(after).catch(function(){}).then(function(){if(!current(s)||!s.historyHost.isConnected)return;window.SmylOralExploration.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canRead:!!s.canRead,canWrite:!!s.canWrite,actor:s.actor,studyFiles:function(){return s.files;},actors:function(ids){return historyActors(s,ids);},go:function(t){openExploration(s,t);},isCurrent:function(){return current(s);}});});
+  }
   function historyForm(s,editing,mila){
     var d=Object.assign(defaultHistory(),mila&&editing?mila.document:s.history?s.history.document:{});
     var alerts=arr(d.alerts),allergyRecords=historyRecords(d,'allergy_records'),conditionRecords=historyRecords(d,'condition_records'),medicationRecords=historyRecords(d,'medication_records'),surgeryRecords=historyRecords(d,'surgery_records'),allergies=allergyRecords.map(function(row){return row.substance;}).filter(Boolean),revision=s.history?s.history.revision:0;
@@ -262,7 +276,7 @@
       if(!window.SmylHistoryRead){s.historyHost.textContent='No se pudo cargar la vista de la historia clínica. Recarga la página.';return;}
       s.historyHost.innerHTML=window.SmylHistoryRead.render(H.readModel(d,{updated:updated,revision:revision,canWrite:!!s.canWrite}));
       bindHistoryRead(s);
-      if(window.SmylClinicalBackground)window.SmylClinicalBackground.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});if(window.SmylInformedConsent)window.SmylInformedConsent.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});if(window.SmylPatientPrivacyPanel)window.SmylPatientPrivacyPanel.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,phone:(window.pacienteActual||{}).telefono||'',patientRow:window.pacienteActual,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});
+      var bgMount=window.SmylClinicalBackground?window.SmylClinicalBackground.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}}):null;mountExploration(s,bgMount);if(window.SmylInformedConsent)window.SmylInformedConsent.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});if(window.SmylPatientPrivacyPanel)window.SmylPatientPrivacyPanel.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,phone:(window.pacienteActual||{}).telefono||'',patientRow:window.pacienteActual,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});
       if(s.canWrite&&window.SmylMilaInterview&&window.SmylMilaInterview.renderPending)window.SmylMilaInterview.renderPending(s.historyHost,s.tenant,s.patient);
       if(window.SmylEncounterPanel){var ph=document.createElement('article');ph.className='p360-card';ph.setAttribute('data-p360-proposals','');ph.setAttribute('data-p360-hideable','');ph.hidden=true;s.historyHost.append(ph);window.SmylEncounterPanel.mount(ph,{mode:'proposals',tenant:s.tenant,patient:s.patient,canWrite:s.canWrite,canApprove:s.canApprove,actor:s.actor});}
     }else{
