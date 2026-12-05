@@ -2,10 +2,52 @@
 
 - **Qué es:** las 4 fallas que quedaban en `main` (`smyl-ui-v3`, `smyl-clinical-workspace-v33-wave2` ×2, `smyl-history-versions`) eran texto menor a 12 px en la app. Se llevaron a 12 px; el tope de `smyl-ui-v3` baja de 976 a 968 apariciones.
 - **Líneas cambiadas a 12 px:** `smyl-navigation.css` 460 (10 px), 462 (9 px), 465, 466, 468, 472 (11 px); `smyl-settings-hub.css` 388 (11 px); `my-smyl-presentation.css` 27 `.mp-map .dr-primary-label` (9 px; igual que `smyl-dental-record.css:31`); `smyl-patient-360.css` 1187 `.ps-accepted span` y 1247 `.ps-quad-label` (11 px); `smyl-proposals.css` 430, 432, 439, 442, 465 (11 px).
-- **Versiones:** `smyl-navigation.css` 16→17, `smyl-settings-hub.css` 8→9, `smyl-patient-360.css` 37→38, `smyl-proposals.css` 26→27, `my-smyl-presentation.css` →3 en `app.html`, `sw.js`, `propuesta.html`, `my-smyl.html`, `my-smyl-private.html`; `CACHE_VERSION` + `-microtexto-12px-v2`. Copias idénticas en `mobile/www/` (`propuesta.html` no tiene copia móvil).
+- **Versiones:** `smyl-navigation.css` 16→17, `smyl-settings-hub.css` 8→9, `smyl-patient-360.css` 40→41 (main ya lo había subido a 40 en paralelo), `smyl-proposals.css` 26→27, `my-smyl-presentation.css` →3 en `app.html`, `sw.js`, `propuesta.html`, `my-smyl.html`, `my-smyl-private.html`; `CACHE_VERSION` + `-microtexto-12px-v2`. Copias idénticas en `mobile/www/` (`propuesta.html` no tiene copia móvil).
 - **Pruebas:** 8 pruebas que fijaban `smyl-proposals.css?v=26` / `smyl-patient-360.css?v=37` exactos pasan a `assertAssetVersionAtLeast` (mínimo igual al de su etapa); `smyl-oral-exploration` y `smyl-plan-primary-teeth` (listas exactas web = móvil) suben el número; `smyl-intake-interview` acepta que `CACHE_VERSION` siga creciendo después de `-entrevista-etapas-v1`.
 - **Resultado:** suite completa 4100 pruebas, 4095 pasan, 0 fallas, 5 omitidas (piden un PostgreSQL local real).
 - **No probado:** revisión visual en navegador de los textos que crecieron (menú lateral, centro de ajustes, mapa del portal, ficha 360, cotizaciones); puede haber renglones que ahora se corten o salten de línea. La suite en Windows.
+## 2026-12-05 — Claude — Ficha del paciente, etapa 4 (opción B): Consentimientos en Tratamiento, Privacidad en «Datos del paciente»
+
+- **Decisión de Ricardo (opción B):** odontograma, periodontograma e impresión diagnóstica **se quedan** en Tratamiento → Diagnóstico (diagnosticar y planear siguen en un solo camino guiado). Historia clínica conserva solo la banda de resumen «Exploración bucal» con «Actualizar/Completar exploración» (sin cambios de código: ya era así).
+- **Consentimientos:** ya no se montan en Historia; van al pie de Tratamiento en `.p360-treatment-consents` (se inserta después de `.clinic-layout` y solo se ve en la pestaña Tratamiento).
+- **Privacidad y permisos de datos:** ya no en Historia; van dentro del panel «Datos del paciente» (`.p360-datos-privacy`, al final del panel).
+- **Cómo:** los módulos (`smyl-informed-consent.js`, `smyl-patient-privacy-panel.js`) no cambiaron; `movedBandHost` les da la estructura que esperan (`.p360-hc-index` oculto + `.p360-hc-main`). Se montan en `mountMovedBands` **solo con `clinical.read`**, igual que antes en Historia (mismo alcance; los RPC siguen validando en el servidor). El número de banda se oculta por CSS.
+- **Se pierde:** la línea «Falta la firma del consentimiento de privacidad» del progreso de Historia (vivía en ese índice). La banda de Privacidad sigue mostrando el estado.
+- **Archivos:** `smyl-patient-360.js` v61, `.css` v40, `sw.js` (`-consentimientos-privacidad-v1`), `app.html`, `mobile/www/`. Pruebas: `consentimiento-informado`, `privacidad-expediente` (ubicación nueva) y `tests/qa/ficha-contexto-smoke.cjs` paso 8 (Chromium: no están en Historia, Consentimientos visible solo en Tratamiento, Privacidad en el panel) — «Todo bien».
+- **Lienzo:** actualizado a la opción B (tableros 0, 3 y 4).
+
+## 2026-12-05 — Claude — Ficha del paciente, etapa 4 (revisión antes de mover) y arreglo de «Abrir odontograma»
+
+- **Arreglo:** «Abrir odontograma» del pie de Historia clínica llevaba a `#p360-dental` (el `.dr-record`), que el workspace guarda dentro del desplegable oculto «Agregar estudio radiográfico»: desplazaba a algo invisible. Ahora usa `openExploration(s,'findings')` (Tratamiento → Diagnóstico → hallazgos, igual que la banda «Exploración bucal»). `smyl-patient-360.js` v60, sufijo `-abrir-odontograma-v1`.
+- **Revisión para mover odontograma/periodontograma/diagnóstico a Historia (no se movió nada):**
+  - El plan **no** depende del odontograma de Diagnóstico: elige piezas con su propio diálogo «Piezas y superficies» (`smyl-clinic.js:361-372`, otra instancia de `SmylToothMap.render`), y las sugerencias salen de datos (`SmylDentalProgress.findings`, `smyl-dental-record.js:139` → `SmylPlanSuggestions.suggest`, `smyl-clinic.js:685-688`). Mover dónde se *ve* el odontograma no rompe la selección de piezas.
+  - Lo que sí cuesta: «Diagnóstico» es la etapa 1 de la ruta de Tratamiento (`ROUTE`, `smyl-case-workspace.js:176`) con marcas de hecho/omitido, el botón fijo «Siguiente paso» (`syncDock`), el aviso del plan y la memoria de vista. El editor se monta moviendo nodos (`adopt`, `organizeReview`, `refresh` :823-838). La impresión diagnóstica es el mismo campo `#clinic-assessment` que «Valoración y motivo» del plan.
+  - Opción propuesta a Ricardo: mover la etapa completa (no piezas sueltas) y que Tratamiento empiece en Plan, con la ruta y el pie ajustados; pendiente de su decisión.
+
+## 2026-12-05 — Claude — Ficha del paciente, etapa 3: «Terminar consulta» con lista corta
+
+- **Qué:** en Consulta de hoy, el enlace «Cerrar consulta» pasa a «Terminar consulta» y abre una ventana «Antes de terminar» con 4 filas: nota (firmada / sin firmar / sin nota), procedimientos registrados, cobro (saldo del paciente) y próxima cita. Lo que falta trae su botón (Escribir nota, Ir a la nota, Registrar procedimiento, Cobrar, Agendar), que cierra la ventana y abre el flujo de siempre. «Terminar consulta» llama a `smyl_close_encounter` como antes. No bloquea: se puede terminar aunque falte algo (una nota sin firmar sigue en «Por terminar»).
+- **Datos:** sin migración. Notas y procedimientos salen de `smyl_encounter_overview` (ya validado en el servidor); si el bloque de cobros llega `restricted`, la fila dice «Sin acceso» y no hay botón. El saldo es el mismo `SmylFinance.accountSummary` del Resumen (solo con `finance.read`); sin dato no afirma nada. La próxima cita excluye la de hoy (`arrived`/`in_progress`).
+- **Archivos:** `smyl-encounter-panel.js` v10 (`wrapUpItems` puro y exportado, `openWrapUp`), `smyl-encounter-panel.css` v6, `smyl-patient-360.js` v59 (le pasa al panel las acciones y el saldo), `sw.js` (`-terminar-consulta-v1`), `app.html`, `mobile/www/`. Prueba nueva `tests/smyl-terminar-consulta.test.mjs` (lógica + ventana en Chromium: lista, acciones y cierre).
+- **Ojo:** el cobro es el saldo total del paciente, no solo lo de hoy (los cargos aún no guardan la atención; solo la cita).
+- **No probado:** con datos reales en producción; el «Cerrar consulta» de cada fila del Historial de consultas sigue igual (cierra sin lista).
+
+## 2026-12-05 — Claude — Ficha del paciente, etapa 2: sin barra encima; un botón principal por pestaña
+
+- **Qué:** se retiró la barra «Agendar cita / Nueva evolución» que `smyl-professional-v3.js` (`patientBar`) metía encima de la ficha. Cada acción queda en su pestaña: «Agendar cita» en la tarjeta «Próxima cita» del Resumen (ahora también cuando ya hay una cita próxima; antes solo sin cita) y «Nueva nota» / «Registrar procedimiento» en Consulta de hoy.
+- **Resumen:** junto a la pregunta de la pestaña aparece el botón principal «Empezar consulta» (solo en Resumen y con `clinical.read`); lleva a Consulta. No abre la consulta en la base: se sigue abriendo sola al guardar la primera nota o procedimiento.
+- **Archivos:** `smyl-patient-360.js` v58, `.css` v39, `smyl-professional-v3.js` v18, `sw.js` (sufijo `-ficha-sin-barra-v1`), `app.html`, copias en `mobile/www/`. Pruebas actualizadas: `smyl-patient-datos`, `patient-context-summary`, `professional-management-v3`, `smyl-ficha-orden-visita`, `tests/qa/ficha-contexto-smoke.cjs` (corrida: «Todo bien», escritorio y celular).
+- **Queda:** el CSS de `.pro-patient-workbar` en `smyl-professional-v3.css` ya no se usa (se deja para no subir otra versión; se puede borrar en la próxima etapa que toque ese archivo). `SmylPatient360.newEvolution` sigue exportado sin uso.
+- **No probado:** con un usuario real en producción.
+
+## 2026-12-05 — Claude — Ficha del paciente, etapa 1: orden de la visita
+
+- **Qué:** las pestañas de la ficha quedan en el orden de la visita: Resumen → Consulta → Historia clínica → Tratamiento (antes Consulta iba tercera). Debajo de las pestañas, una línea dice para qué sirve la activa (`TAB_QUESTIONS`, con `textContent`): «¿Qué necesito saber antes de atenderlo?», «¿Qué hago hoy con el paciente?», «¿Qué tiene el paciente?», «¿Qué le vamos a hacer?».
+- **Apertura:** si el paciente tiene una cita hoy (zona horaria de la sucursal predeterminada, `clinicTimezone`) en estado `arrived` o `in_progress`, la ficha abre en Consulta; si no, en Resumen. Ya no pisa la pestaña que otro acceso abrió mientras cargaba (`forAppointment`, `newNote`…): antes `load` siempre forzaba Resumen.
+- **Archivos:** `smyl-patient-360.js` v57, `smyl-patient-360.css` v38, `sw.js` (sufijo `-ficha-orden-visita-v1`), `app.html`, copias en `mobile/www/`. Pruebas: nueva `tests/smyl-ficha-orden-visita.test.mjs`; actualizadas las que fijaban v56/v37 y el orden de pestañas (`smyl-patient-datos`, `smyl-oral-exploration` pasan a `assertAssetVersionAtLeast`).
+- **Diseño completo:** lienzo «Ficha del paciente SMYL» (claude.ai, privado de Ricardo) con los tableros 0–6: orden nuevo, Resumen, Consulta, Historia, Tratamiento, Datos del paciente, celular, cómo abre la ficha y «Terminar consulta».
+- **No probado:** en navegador con un paciente real (solo pruebas de código y la lógica de `arrivedToday`). No se recuerda la última pestaña al salir y volver al paciente (propuesto en el lienzo).
+- **Siguientes etapas:** 2) quitar la barra «Agendar cita / Nueva evolución» y dejar un botón principal por pestaña; 3) «Terminar consulta» con lista corta (nota, procedimiento, cobro, siguiente cita); 4) mover odontograma, periodontograma y diagnóstico a Historia clínica (decisión pendiente de Ricardo y comprobar que el plan sigue eligiendo piezas); consentimientos a Tratamiento y privacidad a Datos del paciente.
 
 ## 2026-12-05 — Claude — Windows: rutas en pruebas y TypeScript en `package.json`
 

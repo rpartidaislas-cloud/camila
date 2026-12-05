@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const require = createRequire(import.meta.url);
@@ -197,7 +198,9 @@ test('cableado: 360 monta la sección tras los antecedentes y Ver usa la captura
 test('versiones, copias en mobile/www y texto mínimo de 12 px', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const t = read(f);
-    for (const tag of ['smyl-oral-exploration.js?v=3', 'smyl-oral-exam-records.js?v=1', 'smyl-patient-360.js?v=56', 'smyl-patient-360.css?v=38', 'smyl-dental-record.js?v=44', 'smyl-case-workspace.js?v=71']) assert.ok(t.includes(tag), `${f}: ${tag}`);
+    assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 61, f);
+    assertAssetVersionAtLeast(t, 'smyl-patient-360.css', 40, f);
+    for (const tag of ['smyl-oral-exploration.js?v=3', 'smyl-oral-exam-records.js?v=1', 'smyl-dental-record.js?v=44', 'smyl-case-workspace.js?v=71']) assert.ok(t.includes(tag), `${f}: ${tag}`);
   }
   assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1(?:-[a-z0-9]+)*';/);
   const app = read('app.html');

@@ -40,14 +40,11 @@ test('los datos del paciente se escriben escapados en el contexto', () => {
   assert.doesNotMatch(block, /\+\s*(?:a|next|last)\.(?:service_id|professional_id|notes|notas)\b/);
 });
 
-test('el encabezado ya no repite teléfono y correo y la barra solo lleva Agendar cita y Nueva evolución', () => {
+test('el encabezado ya no repite teléfono y correo y ya no hay barra de acciones encima de la ficha', () => {
   assert.doesNotMatch(p360, /p360-contact-line|function contactLine|\+ Agregar teléfono o correo|bindContactLink/);
   assert.match(p360, /function contactRow\(label,value\)\{if\(value\|\|!canEditPatient\(\)\)return dataRow\(label,value\);/);
   const bar = read('smyl-professional-v3.js');
-  const items = bar.slice(bar.indexOf('function patientBar()'), bar.indexOf('function treatmentJourney()'));
-  assert.match(items, /\['Agendar cita','calendar'/);
-  assert.match(items, /\['Nueva evolución','note'/);
-  for (const label of ['Cotizar', 'Cobrar', 'Enviar mensaje']) assert.doesNotMatch(items, new RegExp(`\\['${label}','`));
+  assert.doesNotMatch(bar, /function patientBar\(|\['Agendar cita','calendar'|\['Nueva evolución','note'/);
 });
 
 test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
@@ -63,8 +60,8 @@ test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
 test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=56/);
-    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 37);
-    assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=61/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 40);
+    assert.match(read(file), /smyl-professional-v3\.js\?v=18/);
   }
 });

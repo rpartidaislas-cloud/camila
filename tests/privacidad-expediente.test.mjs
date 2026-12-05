@@ -53,9 +53,10 @@ test('los botones de firma solo se ofrecen si falta la firma y el rol puede actu
   assert.match(P.indexButton(6, sin), /6 · Privacidad y datos/);
 });
 
-test('el expediente carga el módulo y lo monta en la historia clínica; la copia móvil es igual', () => {
+test('el expediente carga el módulo y lo monta en «Datos del paciente»; la copia móvil es igual', () => {
   const t = read('smyl-patient-360.js');
-  assert.match(t, /SmylPatientPrivacyPanel\.mount\(\{host:s\.historyHost,tenant:s\.tenant,patient:s\.patient/);
+  assert.match(t, /window\.SmylPatientPrivacyPanel\.mount\(Object\.assign\(opts\(s\.privacyHost\),\{phone:/, 'ficha etapa 4: privacidad en Datos del paciente');
+  assert.match(t, /function mountMovedBands\(s\)\{if\(!s\.canRead\)return;/, 'solo con clinical.read, como antes en Historia');
   for (const f of ['app.html', 'mobile/www/app.html']) { const a = read(f); assert.match(a, /smyl-patient-privacy-panel\.js\?v=6/); assert.match(a, /smyl-patient-privacy-panel\.css\?v=5/); assertAssetVersionAtLeast(a, 'smyl-patient-360.js', 41); }
   for (const f of ['sw.js', 'mobile/www/sw.js']) { const a = read(f); assert.match(a, /\/camila\/smyl-patient-privacy-panel\.js\?v=6/); assert.match(a, /privacy-labels-v1/); }
   for (const f of ['smyl-patient-privacy-panel.js', 'smyl-patient-privacy-panel.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'smyl-consultorio.css']) assert.equal(read(f), read('mobile/www/' + f), f);

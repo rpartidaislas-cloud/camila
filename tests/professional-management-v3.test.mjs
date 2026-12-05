@@ -30,14 +30,13 @@ test('el sistema visual reduce ruido y conserva jerarquía responsive',()=>{
 });
 
 test('el expediente y los tratamientos ofrecen continuidad operativa',()=>{
-  // La barra del paciente solo lleva lo del día a día: cobrar se hace desde el saldo del Resumen y cotizar desde Tratamiento.
-  for(const action of ['Agendar cita','Nueva evolución']) assert.match(shell,new RegExp(action));
-  for(const action of ['Cotizar','Cobrar','Enviar mensaje']) assert.doesNotMatch(shell,new RegExp(`\\['${action}','`));
+  // Ficha, etapa 2: ya no hay barra encima de la ficha; Agendar cita vive en «Próxima cita» del Resumen y Nueva nota en Consulta (smyl-patient-360.js).
+  assert.doesNotMatch(shell,/function patientBar\(/);
+  for(const action of ['Agendar cita','Nueva evolución','Cotizar','Cobrar','Enviar mensaje']) assert.doesNotMatch(shell,new RegExp(`\\['${action}','`));
   for(const step of ['Valoración','Plan','Cotización','Aceptación','Atención','Cierre']) assert.match(shell,new RegExp(step));
   assert.match(shell,/SmylSchedule\.forPatient/);
   assert.match(shell,/SmylProposals\.forPatient/);
   assert.match(shell,/SmylFinance\.forPatient/);
-  assert.match(shell,/SmylPatient360/);
   assert.match(shell,/propuestas:\['Cotizaciones'/);
 });
 
@@ -53,7 +52,7 @@ test('las tareas frecuentes se resuelven por proceso y paciente',()=>{
 
 test('web, móvil y PWA entregan el mismo panel profesional',()=>{
   assert.match(app,/smyl-professional-v3\.css\?v=17/);
-  assert.match(app,/smyl-professional-v3\.js\?v=17/);
+  assert.match(app,/smyl-professional-v3\.js\?v=18/);
   assert.match(app,/smyl-navigation\.js\?v=(?:9|[1-3][0-9])/);
   assert.match(worker,/smyl-v263-lana-connection-recovery/);
   assert.equal(shell,read('../mobile/www/smyl-professional-v3.js'));

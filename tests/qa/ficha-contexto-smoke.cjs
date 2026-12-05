@@ -1,4 +1,4 @@
-// Humo de navegador de la Ficha del paciente: encabezado sin contacto repetido, barra con solo Agendar cita y Nueva evolución,
+// Humo de navegador de la Ficha del paciente: encabezado sin contacto repetido, sin barra de acciones encima,
 // «Contexto del paciente» en el Resumen (saldo, próxima cita, última visita y recorrido de citas) y «Agregar» en Datos del paciente.
 // Usa tests/qa/fake-supabase-agenda.js con un doble de consultas más completo.
 //   NODE_PATH=$(npm root -g) node tests/qa/ficha-contexto-smoke.cjs      (requiere Playwright y Chromium)
@@ -100,7 +100,7 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('1) encabezado y barra:', JSON.stringify(head));
     check(!head.contacto && !head.textoContacto, 'el encabezado no debe repetir el contacto ni ofrecer «Agregar teléfono o correo»');
     check(head.banderas && head.datos, 'el encabezado conserva las banderas y «Datos del paciente»');
-    check(JSON.stringify(head.barra) === JSON.stringify(['Agendar cita', 'Nueva evolución']), 'la barra solo debe tener Agendar cita y Nueva evolución: ' + JSON.stringify(head.barra));
+    check(head.barra.length === 0, 'ya no hay barra de acciones encima de la ficha (etapa 2): ' + JSON.stringify(head.barra));
 
     const cards = await ctxCards(page);
     console.log('2) contexto:', JSON.stringify(cards));
@@ -147,6 +147,32 @@ server.listen(0, '127.0.0.1', async () => {
     const cards = await ctxCards(page);
     console.log('6) sin permiso de Cobros:', cards.map(c => c.kind).join());
     check(cards.map(c => c.kind).join() === 'next,last', 'sin finance.read no debe haber tarjeta de saldo');
+    check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
+    await ctx.close();
+  }
+
+  // ── Etapa 4 (opción B): Consentimientos en Tratamiento y Privacidad en «Datos del paciente», ya no en Historia ──
+  {
+    const { ctx, page, errs } = await open(b, 'dueno', null, P3);
+    await page.waitForTimeout(800);
+    const where = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), vis = (el) => !!el && !el.closest('[hidden]') && el.getClientRects().length > 0;
+      const hist = document.querySelector('[data-p360-panel="history"]');
+      document.querySelector('[data-p360-tab="treatment"]').click(); await wait(300);
+      const c = document.querySelector('.p360-treatment-consents #p360-hc-consents');
+      const enTratamiento = vis(c);
+      document.querySelector('[data-p360-tab="overview"]').click(); await wait(200);
+      const ocultoEnResumen = !vis(document.querySelector('.p360-treatment-consents #p360-hc-consents'));
+      document.querySelector('[data-p360-open-datos]').click(); await wait(500);
+      const privacidad = vis(document.querySelector('dialog.p360-drawer .p360-datos-privacy #p360-hc-privacy'));
+      return { historiaSinConsent: !hist.querySelector('#p360-hc-consents'), historiaSinPrivacidad: !hist.querySelector('#p360-hc-privacy'), enTratamiento, ocultoEnResumen, privacidad };
+    });
+    console.log('8) consentimientos y privacidad:', JSON.stringify(where));
+    check(where.historiaSinConsent && where.historiaSinPrivacidad, 'Historia ya no lleva Consentimientos ni Privacidad');
+    check(where.enTratamiento, 'Consentimientos se ve en Tratamiento');
+    check(where.ocultoEnResumen, 'Consentimientos no se ve fuera de Tratamiento');
+    check(where.privacidad, 'Privacidad se ve en «Datos del paciente»');
+    if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'ficha-datos-privacidad.png') });
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
   }
