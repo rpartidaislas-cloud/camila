@@ -21,6 +21,14 @@
 - **Falta (de Ricardo):** aplicar la migración `20270111100000` en el SQL Editor de SMYL y volver a desplegar `lana-inbox`. La ficha ya muestra bien las alergias sin la migración; la migración evita que el servidor pierda nombres al confirmar.
 - **No probado:** con pacientes reales; la franja en rojo con datos reales (solo en pruebas).
 - **Pendiente anotado:** `supabase/functions/_shared/mila-interview-contract.mjs` (`summarizeKnownHistory`, lo que MILA «ya sabe») todavía lee solo `allergy_records`; reglas `.p360-today-allergy` sin uso en `smyl-encounter-panel.css`.
+
+## 2026-12-05 — Claude — Migración de cancelación de CFDI: no quitar 'email' de la bitácora
+
+- **Qué es:** la pestaña «Salud» de la consola de LANA mostró 6 migraciones pendientes en SMYL. `20261117170000_smyl_cfdi_cancellation.sql` está pendiente, pero la posterior `20261118100000_smyl_cfdi_email.sql` ya está aplicada; la primera reemplazaba `smyl_cfdi_stamp_events_action_check` con una lista sin `'email'`, lo que al aplicarla fallaría o bloquearía el registro de envíos de CFDI por correo (`facturapi/index.ts` registra `"email"`).
+- **Cambio:** `20261117170000` ahora incluye `'email'` (misma lista que `20261118100000`); da el mismo resultado en cualquier orden. Se editó porque nunca se aplicó en SMYL. Prueba `tests/facturapi-cancelacion.test.mjs:64` actualizada. Revisor: APROBADO; `tests/facturapi-*.test.mjs` 60/60.
+- **Revisión de las otras 5 pendientes** (`20261024090000`, `20261114130000`, `20261220110000`, `20261229110000`, `20261229120000`): ninguna migración posterior redefine sus funciones ni políticas; sus dependencias existen en migraciones anteriores. `20261114130000` no trae `begin/commit` (aplicarla envuelta). Orden sugerido: por fecha.
+- **Falta:** aplicarlas a mano en SMYL tras una consulta de comprobación de dependencias; prueba PGlite que aplique 18100000, inserte `action='email'` y luego 17170000 (sugerida por el revisor). No se revisó la lógica interna de cada función línea por línea.
+
 ## 2026-12-05 — Claude — Entrevista inicial: vista «Sin terminar» con permiso para llamar
 
 - **Qué:** pestaña «Sin terminar (N)» en el diálogo de entrevistas iniciales del panel, con las entrevistas empezadas y no enviadas (abiertas, no vencidas ni depuradas): sucursal, «Se quedó en» (aviso, sus datos, hablando con MILA, se cortó, resumen sin enviar, preguntas), última actividad y vencimiento.
@@ -120,6 +128,7 @@
 - **Límites:** el formulario escrito no tiene etapas. La decisión vive en la página: si la persona recarga después de «Enviar así», se pierde la marca (las secciones igual salen «No se preguntó»).
 - **No probado:** MILA real siguiendo las etapas; panel en navegador (solo prueba estática del aviso). La prueba PGlite `smyl-interview-intake-voice-pglite` falló una vez con la suite completa y pasa sola 3/3 (no toca estos archivos).
 - **Siguiente:** entrega 3, guía paso a paso (una cosa por pantalla, prueba de micrófono, turno visible, todo de usted) y botón «Escuchar».
+
 ## 2026-12-05 — Claude — Windows: saltos de línea LF en todas las plataformas (`.gitattributes`)
 
 - **Qué pasaba:** en Windows con `core.autocrlf=true` (el valor por omisión de Git para Windows), git descargaba los archivos con CRLF. Muchas pruebas leen archivos del proyecto y buscan texto con `\n`, así que en la máquina de Ricardo `node --test tests/*.test.mjs` daba 52 fallas contra 4 en Linux.
@@ -156,12 +165,14 @@
   - **Renombre a medias:** «Servicios y planes» sigue en `smyl-command-menu.js:7`, `smyl-professional-v3.js:7`, `smyl-schedule.js:317,665`, `smyl-proposals.js:110`, `smyl-connections.js:707,765,802,809`, `smyl-training-autofill.js:64,102`, `smyl-patient-cases.js:336`.
   - **Intermitentes:** `smyl-inbox-composer-dialogs-browser` (emoji a 390 px, 1 de 3) y `smyl-inbox-typography-browser` test 2 suelto (87 px contra 65 px; dentro de la suite pasa).
 - **No probado:** respaldo real contra Supabase; la suite en Windows.
+
 ## 2026-12-05 — Claude — Historia clínica: «Cambios propuestos» pasa a «Por confirmar»
 
 - **Antes:** el panel de propuestas a antecedentes estaba siempre visible al final de la página, aun vacío, con párrafo largo, la regla de la clínica y un formulario fijo.
 - **Ahora:** `smyl-encounter-panel.js` v9 (`mode:'proposals'`) solo se muestra si hay propuestas o se está proponiendo; título «N cambios por confirmar», explicación plegada en «¿Qué es esto?» (la regla de la clínica, con su botón para quien puede gestionarla, queda dentro). El formulario aparece solo con **Más → Proponer cambio** (`data-hc-propose`, `startProposing`). `smyl-patient-360.js` v56 (`mountProposals`) lo monta como sección del menú («Por confirmar», con contador) y agrega a la franja de resumen «Antecedentes · N cambios por confirmar · Revisar». `smyl-history-tabs.js` v5: ignora secciones ocultas, orden con Exploración junto a Antecedentes, y limpia clases ajenas de los botones del índice (el de «Consentimientos» se veía distinto). `smyl-patient-import.js` v4 (texto «Historia clínica → «Por confirmar»»). SW `por-confirmar-v1`.
 - **No cambia:** permisos, quién confirma, ni las RPC (`smyl_decide_history_proposal`, `smyl_propose_history_change`, `smyl_set_clinical_policy`); todo se sigue validando en el servidor. Sin migraciones.
 - **Pendiente de decisión:** mover la regla de la clínica («exigir siempre a otra persona») a Configuración (hoy no hay otra pantalla con esa política). **No probado:** con propuestas reales del dictado/IA ni en celular.
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 2: salud de migraciones, secretos y errores del navegador (solo lectura)
 
 - **Qué:** `smyl-platform` (contrato v1, aditivo) gana `platform.health` (estado de las migraciones con sentinel + qué secretos de Edge están configurados, sin valores) y `platform.errors {days}` (resumen por clínica de `smyl_client_errors`, sin stack/user_id/user_agent/source; mensajes enmascarados, aun así texto libre del navegador). Si falta la migración, 503 `migration_pending`.
@@ -199,12 +210,14 @@
   - Revocar el enlace, reabrir un enlace vencido (lo depura) o la purga, cuando se programe, borran un aviso aunque nadie lo haya atendido; revocar no advierte que hay una urgencia pendiente.
   - Cerrar la barra dura hasta recargar (vuelve a salir si esa entrevista reporta una urgencia nueva); si un usuario sin permiso recibe 42501, el sondeo se apaga hasta recargar.
 - **No probado:** Supabase real, MILA real registrando la urgencia, iPhone/Android.
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 1b: acciones externas (Openpay y correo)
 
 - **Qué:** acciones nuevas de `smyl-platform` (contrato versión 1, aditivo): `clinic.cancel_renewal` / `clinic.resume_renewal` (cancelar = no renueva y conserva acceso hasta el fin del periodo; usa `billing.cancel/resume` de Openpay), `clinic.send_access` (correo de recuperación al titular; devuelve solo el correo enmascarado, nunca el enlace) y `lead.invite` (invitación por Supabase Auth; la clínica y su mes de prueba nacen al ENVIAR la invitación, no al aceptarla; un correo que ya tiene usuario se rechaza con 409 antes de enviar). Las llamadas externas van en `deps.billing` y `deps.auth` (núcleo puro). Si la bitácora falla tras el cambio externo, responde 200 con `audit_logged:false`. **Cambio de correo del titular: no disponible por diseño** (riesgo de tomar la cuenta y llegar a datos de pacientes).
 - **Migración (a mano en el SQL Editor):** `supabase/migrations/20270108100000_smyl_platform_external_actions.sql`: CHECK de bitácora con las 4 acciones nuevas, `smyl_platform_clinic_owner`, `smyl_platform_lead_for_invite` (P0001 = no invitable) y `smyl_platform_log_action` (solo acepta las 4 acciones nuevas). Sentinel registrado.
 - **Archivos:** `smyl-platform-core.mjs`, `smyl-platform/index.ts` (importa `openpay-runtime.ts`, usa `APP_URL`), bundle `docs/bundles/smyl-platform.single-file.ts`, contrato, pruebas `tests/smyl-platform-external-actions*.test.mjs`.
 - **Falta:** aplicar la migración, definir `OPENPAY_*` en los secretos de la función (si no, cancelar/reanudar da 503) y volver a desplegar `smyl-platform`; la pantalla en LANA. No se probó contra Openpay ni Supabase Auth reales (ni el envío de correos).
+
 ## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
 
 - **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.
@@ -225,6 +238,7 @@
 - **`smyl-history-tabs.js` v1 (nuevo):** se engancha desde `bindHistoryRead` (`smyl-patient-360.js` v53). Renumera por orden real en pantalla y muestra solo la sección elegida en el índice lateral (el clic ya no desplaza la página). Solo presentación: no lee ni guarda datos clínicos. `smyl-patient-360.css` v31 (`.is-tab-hidden`). SW `historia-secciones-v1`; copias en `mobile/www/`.
 - Pruebas: `tests/smyl-history-tabs.test.mjs` (Chromium: una visible, renumeración, aria-current). Suite completa sin fallas nuevas atribuibles; `smyl-settings-hub` y un test de chat a 390 px difieren por rama atrasada/intermitente.
 - **Falta (etapas siguientes):** agrupar los «Aún no se ha confirmado» en una línea con «Confirmar», resumen de alertas arriba, orden por tipo de visita. No probado con un expediente real ni en celular.
+
 ## 2026-12-05 — Claude — Pruebas PGlite: revisión de omisiones y 5 pruebas que se omitían sin `SMYL_PGLITE_DIR`
 
 - **Contexto:** desde la fusión de `05c9b43` (2026-12-03 23:49) hasta que se quitó el symlink `node_modules` (`2b36ff5`), en el contenedor de la nube `node_modules` apuntaba a sí mismo y las pruebas PGlite podían **omitirse** sin avisar. Se revisó si alguna nota de ese periodo dijo «pasa» sobre una prueba que en realidad no corría.
@@ -232,6 +246,7 @@
 - **Hallazgo:** `inventory-accuracy-pglite`, `inventory-costs-scope-pglite`, `inventory-procurement-pglite`, `inventory-purchasing-policy-pglite` y `roles-effective-access-pglite` solo buscaban PGlite en `SMYL_PGLITE_DIR` o en `../.tmp/inventory-tools`; con `npm test` a secas se omitían (también en Windows). Ahora, si no se define la variable y existe `node_modules/@electric-sql/pglite`, la toman de ahí; la variable y la ruta anterior siguen funcionando.
 - **Probado:** esas 5, sin variables: 46/46, 0 omitidas. Suite completa: omitidas 10 → 5 (quedan solo las que piden un PostgreSQL local real); fallas 73 → 72, todas preexistentes (la que desaparece es una prueba de navegador a 390 px que no tiene que ver con este cambio).
 - **Archivos:** esos 5 en `tests/`, `docs/HANDOFF.md`.
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 1a: administración de la cuenta de cada clínica
 
 - **Qué:** acciones nuevas (aditivas, contrato versión 1) de `smyl-platform`: `clinic.detail` (equipo, invitaciones, consumo de IA del mes, almacenamiento, cobro, últimas 30 de bitácora y 50 notas; nunca `config` ni pacientes), `clinic.set_expiry`, `clinic.set_plan`, `clinic.set_storage_limit` y `clinic.note_add`. Cambiar plan ajusta `plan` y `limite_diagnosticos`, **no** la suscripción de Openpay (devuelve `billing_mismatch`). No existe tope de IA por clínica.
@@ -246,6 +261,7 @@
 - **Archivos:** `smyl-dental-record.js` v44 y su copia en `mobile/www/`, `app.html`, `sw.js` (`-mapa-plegado-temporales-v1`), versiones en 16 pruebas, y la prueba nueva `tests/smyl-folded-map-primary-teeth.test.mjs` (jsdom: los tres modos y el modo mixto forzado por una marca en la 75).
 - **Probado:** suite completa sin fallas nuevas frente a `origin/main` (73 en la rama contra 74 en `main`, todas ya existentes).
 - **No probado:** navegador real. El CSS del modo mixto (`.dr-map[data-dentition=mixed]`) ya existía en `smyl-dental-record.css` y no se cambió.
+
 ## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
 
 - **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.
@@ -355,6 +371,7 @@
 - **Probado:** en Windows (PowerShell), con pglite instalado, `smyl-proposal-branch-guard-pglite` pasa 2/2 sin omitidos. Aquí, con `npm install`: pruebas PGlite y jsdom con `SMYL_REQUIRE_PGLITE=1` 9/9; suite completa igual a `origin/main` (3686 pruebas, 73 fallas preexistentes, 10 omitidas, mismas fallas).
 - **Ojo (contenedor):** el symlink `node_modules` apuntaba a sí mismo, así que en sesiones anteriores las pruebas PGlite pudieron **omitirse** sin avisar. Si una nota anterior dice «pasa» sin `SMYL_REQUIRE_PGLITE=1`, conviene volver a correrla.
 - **No probado:** `npm install` con este `package.json` en Windows.
+
 ## 2026-12-04 — Claude — Entrevista inicial sin paciente, fase 2 (bandeja «Por revisar» + crear paciente)
 
 - **Qué:** el diálogo «Entrevista inicial» tiene ahora la pestaña «Por revisar». Cada entrevista enviada se abre para ver contacto y respuestas; «Crear paciente con estas respuestas» da de alta un **prospecto** (`ciclo_vida='prospecto'`, `registro_estado='por_verificar'`) en la sucursal de la entrevista, en una sola transacción e idempotente (doble clic = un solo paciente). Con duplicados (mismo correo o teléfono) se muestran las coincidencias y se puede «Vincular a este paciente» (no modifica su ficha) o «Crear de todos modos». «Descartar» vacía el contenido. No se escribe historia clínica: las respuestas pasan al editor de historia prellenado (`SmylPatientHistoryMila.apply`) y solo «Guardar historia» crea versión.
@@ -436,6 +453,7 @@
 - **Pruebas:** `tests/smyl-leads-captura-pglite.test.mjs`, `tests/smyl-contacto-core.test.mjs` (incluye RPC con origen `sitio` en PGlite). Capturas y envío contra servidor falso con Playwright (1280 y 390 px).
 - **Orden de despliegue (a mano):** (1) aplicar la migración `20261231200000` en el SQL Editor de SMYL; (2) `supabase functions deploy smyl-contacto --project-ref rpxshsiwoxdbuevjjpfw`; (3) publicar la landing. Si la landing sale antes que la función, el formulario muestra el mensaje de error con el correo como alternativa.
 - **Límites / falta:** no probado contra la base ni la función desplegadas. La landing no tiene tema oscuro (se ve igual en ambos esquemas). Falta: aviso por correo al llegar un prospecto, WhatsApp, y un CAPTCHA si el honeypot y el límite por IP no bastan. Los prospectos por IP compartida (clínicas) pueden toparse con el límite de 5/hora.
+
 ## 2026-12-04 — Claude — MILA: ya no dice «soy ChatGPT» y la pausa ya no la traba
 
 - **Identidad:** al saludar (y al reanudar tras una respuesta cortada) se mandaba `response.create` con `instructions` propias; en Realtime eso **reemplaza** las instrucciones de la sesión para ese turno, así que MILA perdía su persona y el nombre del paciente («Soy ChatGPT… Hola, Paciente»). Ahora se agrega un mensaje `role:'system'` (`nudgeRt`) y se pide `response.create` sin instrucciones; la sesión conserva la persona que arma `mila-interview`. Mismo arreglo en el saludo de `mila.html`.
@@ -502,6 +520,7 @@
 - **Migración `20261229120000_smyl_alcance_inventario_dashboard.sql`** (aditiva, `create or replace`; la aplica Ricardo a mano; sentinel registrado): `smyl_inventory_lot_stock`, `smyl_inventory_last_movements`, `smyl_inventory_consumption_report` y `smyl_inventory_consumption_totals` ahora filtran por `smyl_inventory_location_visible` (consumo sin ubicación origen solo para dueño/`branches.all`). `smyl_inventory_consumption_report` entrega `cost` solo con `inventory.costs`; sin él, `cost` es nulo y toda la cantidad cuenta como `uncosted_quantity` (la pantalla ya muestra «sin costo»; no se tocó el cliente). `smyl_executive_dashboard` calcula `v_set` (sucursales permitidas): con sucursal pedida exige `smyl_branch_access` (42501 si no); sin sucursal y sin alcance global suma solo sus sucursales; dueño/`branches.all` sin cambio.
 - **Pruebas:** `tests/seguridad-alcance-inventario-pglite.test.mjs` (esquema completo, usuarios de dos sucursales, con y sin `inventory.costs`).
 - **Límites:** el tablero filtra por sucursal, no por profesional/paciente (conteos agregados de agenda de la sucursal). Pendiente del dominio: `smyl_treatment_operations`, cumplimiento/sanitización, conflictos de viaje, vínculos/candidatas de cotización, propuestas, reseñas, derechos de datos, bitácora (CR-07) y funciones `mila-*` (CR-08).
+
 ## 2026-12-04 — Claude — Voz de MILA: las cifras se dicen con palabras en español
 
 - **Por qué:** en la prueba de la entrevista con ElevenLabs, Ricardo notó que los números sonaban raros. Los modelos de voz leen mal las cifras en español.
@@ -572,6 +591,7 @@
 - **Archivos:** `supabase/migrations/20261228100000_smyl_tenant_internal_flag.sql`, `scripts/migration-sentinels.mjs`, `supabase/functions/_shared/smyl-platform-core.mjs`, `docs/bundles/smyl-platform.single-file.ts`, `tests/smyl-platform-core.test.mjs`, `tests/smyl-tenant-internal-pglite.test.mjs`, contrato.
 - **Orden de despliegue (a mano):** (1) aplicar la migración `20261228100000` en el SQL Editor de SMYL; (2) `supabase functions deploy smyl-platform --project-ref rpxshsiwoxdbuevjjpfw`. Solo cambia `smyl-platform` (la protección es de base de datos). Función nueva con migración sin aplicar: `clinics.list` fallaría en la RPC antigua solo si faltara la columna; por eso va primero la migración. Nota: la migración se aplicó a mano en producción el 2026-12-03 con la versión 20261219100000 en el nombre del archivo; se renombró a 20261228100000 por choque de versión con otra rama (el contenido no cambió, no hay que reaplicarla).
 - **Límites:** la consola de LANA debe leer `internal`/`segment:'internal'` y ofrecer el interruptor para mostrarlas; esa parte no está aquí. El relleno `.invalid` no se probó contra los datos reales.
+
 ## 2026-12-03 — Claude — Seguridad: `esc()` de «vincular chat con paciente» ahora escapa comillas (S4-01)
 
 - **Qué:** `smyl-lana-handoff.js` escapaba `& < >` pero no `"` ni `'`, y se usa dentro de atributos entre comillas (`value="…" data-name="…"`): un nombre de paciente o de perfil de WhatsApp con comillas podía inyectar atributos como `onmouseover`. Ahora escapa también `"` y `'`.
@@ -594,6 +614,7 @@
 - **Pruebas:** `mila-tts-core.test.mjs` (7), `mila-tts.test.mjs` (7), `smyl-mila-voice-browser.cjs` (6: ElevenLabs con audio real WAV simulado, caché, sin configurar, fallo de red, cancelar, interrupción). **NO probado:** llamada real a ElevenLabs (calidad/latencia de la voz, que el modelo `eleven_flash_v2_5` acepte `language_code`/`speed` en tu cuenta), reproducción en iOS Safari (política de autoplay), ni el cálculo de costo (no hay precios de ElevenLabs en `smyl_provider_prices`; el consumo se mide en caracteres y créditos).
 - **Privacidad (pendiente de decisión del responsable):** el texto que MILA dice sale a ElevenLabs. Se filtra por `permisoIA` cuando se pasa `paciente_id`; **mitigación añadida:** si NO trae `paciente_id` pero el texto nombra a un paciente de la clínica (nombre + primer apellido, o todas las palabras del nombre si no hay apellido; hasta 2000 pacientes por consulta, `camila_pacientes` con `tenant_id`), el servidor responde 403 `tts_patient_consent` y el orbe habla con la voz del navegador. **Riesgo residual abierto:** solo nombre de pila, apodos, clínicas con >2000 pacientes (la lista se trunca), y texto que mencione a OTRO paciente distinto del `paciente_id` pasado. La caché de 24 frases del cliente vive en memoria de la pestaña y se vacía al cerrar sesión (SIGNED_OUT). Revisar las condiciones de retención de datos de ElevenLabs y el aviso de privacidad. No se afirma cumplimiento de ninguna norma.
 - **Falta (etapa 2, B = tiempo real):** diseño elegido «B2»: OpenAI sigue oyendo/pensando/usando herramientas pero responde con TEXTO (`output_modalities:["text"]`), y ese texto, frase por frase, va a `mila-tts` → `SmylMilaVoice`. Hay que validar en una prueba piloto: que `gpt-realtime-2.1` acepte salida solo texto, latencia añadida (~0.3–0.6 s/frase estimada, no medida), interrupción (`input_audio_buffer.speech_started` → `SmylMilaVoice.cancel()` + `response.cancel`), y el analizador del orbe (hoy toma el stream WebRTC). Superficies: `mila.html`, `mila-movil.html` (+ `mila-interview` acción `realtime`) y sondaje periodontal. No tocar `finishSession`/cobro. También pendiente: pantalla de ajustes de voz (elegir/volumen), precios de ElevenLabs en `smyl_provider_prices` (requiere ampliar CHECK de provider/metric).
+
 ## 2026-12-03 — Claude — Exploración bucal, Fase 2: registros complementarios (placa, oclusión y ATM, tejidos blandos)
 
 - **Qué es:** debajo de las dos tarjetas (odontograma y periodontograma, sin cambios) y antes de «Estudios de apoyo», una lista compacta «Registros complementarios» con una fila por registro: nombre · último valor · fecha · botón. Filas: **Índice de placa (O'Leary)**, **Oclusión y ATM** (ambas «Registrar» si no hay registros y se puede escribir, «Ver historial» si ya hay) y **Tejidos blandos** (solo lectura: dice si hay datos en `soft_tissue` de los antecedentes y «Ver antecedentes» desplaza a esa banda; no duplica la captura).
@@ -669,6 +690,7 @@
 - **Revisión de código (misma fecha), correcciones:** (a) el alta ahora manda `branch_id` y `professional_id` (selectores en el paso de revisión, sucursal predeterminada preseleccionada) igual que `smyl-clinic.js`: quien tiene alcance por sucursal/propio no podía leer de vuelta (`RETURNING`) a un paciente sin sucursal y la importación fallaba por RLS; si aun así Postgres rechaza el alta se explica («elige una sucursal que tengas asignada»). (b) No se puede cerrar el diálogo mientras la IA lee o se está guardando (antes quedaba el paciente creado sin hojas y un reintento lo duplicaba). (c) El registro de una hoja es idempotente: si el servidor responde «duplicado» y esa fila ya existe en ese paciente, se da por bueno; el botón «Reintentar hojas» se deshabilita mientras corre. (d) Lo leído con confianza baja viene SIN marcar (incluidas las alergias que irían a `alertas_medicas`). (e) Al guardar se consulta siempre `smyl_patient_duplicates` por teléfono/correo (aunque la IA ya haya avisado) y solo se pide decidir por los duplicados nuevos; si esa consulta falla se avisa en la pantalla final. (f) Tras crear al paciente el formulario queda de solo lectura (un reintento no puede perder cambios en silencio). (g) Se liberan las URL de los PDF.
 - **Límites honestos:** el aviso de duplicados respeta el alcance de la persona (un duplicado en otra sucursal no se detecta); «reintento idempotente» cubre la creación del paciente (mismo id) y el registro de hojas, no una edición posterior al alta; sin la migración `20261220100000` la medición falla (la función igual responde) y los topes no se aplican.
 - **Falta (fase 2/3):** lote asíncrono y bandeja «Por revisar», cámara móvil guiada con recorte, antecedentes estructurados vía propuestas de historia, odontograma, saldos/pagos, interruptor de clínica, nota de privacidad en el aviso.
+
 ## 2026-12-02 — Claude — Simulador fase 6: «Aclarar» en la base, espacios, consumo visible y banco de pruebas
 
 - **1. «Aclarar» como lo que es.** Migración `20261219100000_smyl_patient_case_whitening_mode.sql` (a mano; sentinel `prosrc like '%whitening%'`): `create or replace` de `smyl_save_patient_case` con el MISMO cuerpo/firma/grants que `20261122120000` (única definición previa) y solo `'whitening'` añadido a `mode` (prueba PGlite compara el cuerpo texto a texto). Cliente: `smyl-case-model.js` guarda `mode:'whitening'`; `smyl-case-client.js` reintenta UNA vez con el mapeo antiguo (`veneers`+`alignmentStyle:'whitening'`) si la RPC responde «Invalid case settings», con una línea en consola; `M.caseMode/modeLabel` leen ambos formatos como «Aclarar». **Orden de despliegue: migración (SQL Editor) → app** (la app nueva funciona sin la migración gracias al reintento). Pendiente de `reviewer` (cambio de validación en función security definer).
@@ -825,6 +847,7 @@
 - **Límite importante:** el modelo de la conversación principal lo elige la persona al iniciar la sesión (`/model`); un agente no puede cambiar el modelo de la sesión que lo lanza. Para que Opus oriente, hay que **iniciar la sesión en Opus**. Los agentes ya traen su modelo.
 - **Sin verificar en producción:** que los agentes se carguen con el modelo indicado en una sesión nueva (se valida con una prueba de formato, no lanzando los agentes).
 - Pruebas: `tests/claude-agents.test.mjs` (4: los cuatro agentes con su modelo, permisos de herramientas por rol, `CLAUDE.md` documenta reparto y reglas, y las reglas de los agentes coinciden con las del proyecto).
+
 ## 2026-11-30 — Claude — Roles: el menú respeta el rol, ventana de roles arreglada y vista previa
 
 - **Causa de «le quité Agenda y Pacientes y siguen apareciendo»:** (1) Dr. Hernán es **titular** de la cuenta: `smyl_has_permission` da todo a `ct.id = auth.uid()` sin mirar roles (por diseño, para que el propietario no se bloquee); (2) además, **el menú no filtraba por permisos para nadie**: sólo el servidor negaba los datos. Un rol de Finanzas veía Agenda, Pacientes, etc. y las encontraba vacías.
@@ -839,6 +862,7 @@
 - Sin migraciones. Dos columnas desde 1000 px, una en celular. `smyl-professional-v3.css` v17: en celular el pie de derechos reserva 164 px (`!important` por la regla `.contenido{padding-bottom:100px!important}` de app.html) para no tapar la última tarjeta.
 - Pruebas: `smyl-my-account.test.mjs`; Chromium 1440/820/390/320 como propietario-profesional y como recepción. `sw.js` `-mi-cuenta-hub-v1`; copias en `mobile/www/` y `sync-web.js`.
 - Ojo: el nombre de «Mis datos» (perfil personal) puede diferir del de integrante (`smyl_professionals.display_name`); el encabezado usa el de integrante.
+
 ## 2026-11-30 — Claude — Equipo · Pieza A: una sola lista de Personas (interfaz)
 
 - Pedido de Ricardo: «Integrantes» y «Profesionales» competían y confundían. Ahora hay **dos pestañas** (`Personas` y `Roles y permisos`) y **un solo botón «Invitar persona»**: nombre, correo y la casilla «Atiende pacientes» (si se marca pide especialidad, cédula, WhatsApp y sede y asigna el rol Odontólogo; si no, se invita como integrante administrativo). `openPersonDialog` reemplaza a `openProfessionalDialog` y `openMemberDialog`.
@@ -941,6 +965,7 @@ Pedido de Ricardo tras revisar que «Consulta» y «Diagnóstico» se pisan. **N
 - **Orden:** aplicar la migración antes de publicar la interfaz.
 - Diseño de la etapa B (sacar radiografías y eventos del documento a tablas) en `docs/LIMITES_CRECIMIENTO_EXPEDIENTE.md`; no implementada.
 - Pruebas: `smyl-dental-growth-limits.test.mjs` (modelo + PostgreSQL real: 21 y 60 radiografías, 61 rechazada, originales inmutables, 1000 eventos encadenados, 1001 rechazado, id repetido, doble reemplazo, otra pieza, reemplazo inexistente, sólo de alta). `sw.js` `-limites-expediente-v1`; copias en `mobile/www/`.
+
 ## 2026-11-29 — Claude Code — Lo aceptado pasa a la agenda: «Planear las citas del tratamiento»
 
 Desde «Iniciar tratamiento» (Cobros y caja) aparece un paso opcional **Planear las citas del tratamiento** (solo con permiso de agenda y si hay conceptos con servicio del catálogo). Abre un planificador con una cita por cada concepto aceptado y cargado.
@@ -979,6 +1004,7 @@ Desde «Iniciar tratamiento» (Cobros y caja) aparece un paso opcional **Planear
 - **Compatibilidad:** un procedimiento **completo** se guarda igual aunque la migración no esté aplicada (v4 completo pasa la validación anterior). Un guardado **incompleto** antes de aplicarla la rechaza con el mensaje del servidor anterior.
 - Pruebas: `tests/smyl-procedure-draft-pglite.test.mjs` (5, PGlite: guardar a medias con estado decidido por el servidor, rechazo de lo incoherente aunque sea borrador, v3 sigue completo o nada, retomar con claves del servidor intactas y revisión vieja rechazada, la edición genérica sigue sin tocar el bloque, firmar incompleto falla y completo pasa, consentimiento revocado, nota firmada/otro tipo/sin alcance, borrador heredado v2 inválido pasa a v4, conteo de cumplimiento) y 4 de cliente; página QA `tests/fixtures/smyl-procedimiento-borrador-preview.html` (Chromium: lista con «Falta», retomar, completar, guardar con la RPC y los argumentos correctos). Sentinela en `scripts/migration-sentinels.mjs`; `sw.js` `-procedimiento-borrador-v1`.
 - **No incluido:** matriz clínica por tipo de procedimiento (qué es obligatorio para qué), que debe definir el responsable clínico; hoy se conservan exactamente las reglas de siempre (presión en cirugía o ASA II+ con anestesia, consentimiento en cirugía).
+
 ## 2026-11-29 — Claude Code — Cotización: descuento guardado (precio de lista por concepto)
 
 Antes solo se guardaba el precio final por concepto. Ahora cada concepto con descuento guarda también `list_unit_cents` (precio de lista por unidad, entero y siempre mayor que `unit_cents`), y el documento del paciente lo muestra.
@@ -1000,6 +1026,7 @@ Antes solo se guardaba el precio final por concepto. Ahora cada concepto con des
 - **Interacción con Revisión profesional fase 2:** su pantalla liga evidencia a la consulta **abierta**. Como Consultorio ya no abre consultas, una foto subida **antes** de cualquier nota/receta/consumo queda sin consulta hasta que alguien la abra («Abrir consulta de hoy») o se guarde el primer registro. No se perdió nada; la evidencia puede ligarse después. El caso «abrí a mano una consulta sin cita y luego registro un procedimiento con cita» deja la nota en la consulta de la cita, no en la manual.
 - Pruebas: `tests/smyl-consulta-auto-pglite.test.mjs` (6, PGlite: nota con y sin cita, reutilización, cierre de la vieja sin borrarla, receta/consumo, recepción y evidencia que no abren consulta, sin permiso, varias sucursales, atomicidad —un registro que falla no deja consulta—, bandera de contenido sin permisos); pruebas de cliente ajustadas; humo en Chromium del historial. Sentinela en `scripts/migration-sentinels.mjs`; `sw.js` `-consulta-auto-v1`.
 - Orden de aplicación en SMYL (ya aplicadas 100000–160000): **`20261205170000`**.
+
 ## 2026-11-29 — Claude Code — Recordatorio por WhatsApp de cada parcialidad del plan de pagos
 
 Apagado por omisión; se enciende por clínica en Agenda → Mensajes automáticos → «Recordatorio de cada pago del plan» (plantilla aprobada por Meta, datos y «avisar N días antes»: mismo día, 1, 2, 3, 5 o 7; por omisión 2). Usa la plantilla del catálogo `plan_pagos_proximo_v1` («Hola {{1}}, tu próximo pago de {{2}} del plan de tratamiento en {{3}} vence el {{4}}…»). Reusa la tubería de los avisos de cita (LANA, ventana de envío, consentimiento, número de WhatsApp). **Solo avisa: no cobra ni crea cargos.**
@@ -1009,6 +1036,7 @@ Apagado por omisión; se enciende por clínica en Agenda → Mensajes automátic
 - **UI** `smyl-reminders.js?v=11`: sección, fila del resumen («de 6 activos»). Caché `recordatorio-parcialidades-v1`; `mobile/www` sincronizado.
 - **Pruebas:** `tests/smyl-plan-payment-reminders.test.mjs` (8, ejecuta el archivo único con LANA falsa) y `…-ui.test.mjs` (3); sin fallas nuevas frente a `main`.
 - **Orden de despliegue:** 1) SQL del plan de pagos y del seguimiento de cotizaciones si faltan, 2) este SQL, 3) desplegar `appointment-reminders`, 4) recargar la app y encender la sección. **No probado con LANA/Meta reales**; depende de que `plan_pagos_proximo_v1` esté aprobada (Utilidad).
+
 ## 2026-11-29 — Claude — Revisión profesional · Fase 3: evidencia ligada visible en cada Atención
 
 - **Migración nueva, sin aplicar:** `20261206120000_smyl_encounter_evidence_summary.sql` (sólo lectura; requiere `20261206110000`). `smyl_encounter_evidence_summary(p_encounter_id)` devuelve tipo, nombre, fecha y disponibilidad de cada fuente ligada; mismo acceso que `smyl_encounter_overview`.
@@ -1030,6 +1058,7 @@ Apagado por omisión; se enciende por clínica en Agenda → Mensajes automátic
 - Una sola lectura por paciente alimenta las tres vistas y tras cualquier cambio se repintan juntas (no se contradicen).
 - **No cambiado a propósito (ver análisis):** (a) Consultorio **sigue abriendo la consulta** al cargar la visita y las consultas vacías **no se ocultan** — hacerlo sin la bandera de «vacía» en servidor escondería consultas con solo receta/inventario; es la fase B. (b) El informe de datos anteriores **no se movió a Configuración** (no hay pantalla de ajustes clínicos aún): queda dentro del historial plegado, accesible solo con permiso de aprobación. (c) «Editar» sobre un borrador de procedimiento sigue editando solo el texto: el bloque de seguridad no se puede retomar hasta la fase C.
 - Pruebas: aserciones del panel actualizadas a las tres vistas; página QA `tests/fixtures/smyl-consulta-orden-preview.html` con datos sintéticos (Chromium: orden de bloques, borradores primero, alerta de alergias, aviso de propuestas y su lista en Historia clínica, sin errores de consola a 1280 y 390 px).
+
 ## 2026-11-29 — Claude Code — Plan de pagos (mensualidades) sobre los cargos de una cotización aceptada
 
 Un calendario acordado con el paciente, **no cargos nuevos**: nada se cobra solo y los cargos, pagos y recibos siguen siendo los de Cobros y caja.
@@ -1038,6 +1067,7 @@ Un calendario acordado con el paciente, **no cargos nuevos**: nada se cobra solo
 - **UI** `smyl-finance.js?v=98` / `.css?v=67`: sección «Plan de pagos» en la cuenta del paciente (Cargos) con crear/cambiar/quitar, y paso opcional «Plan de pagos» en «Iniciar tratamiento» (el anticipo se precarga con el % de la cotización). Aviso si los cargos del lote cambiaron desde que se armó el plan. Si el SQL aún no está, la pantalla sigue igual (`paymentPlansReady=false`). Caché `plan-de-pagos-v1`; `mobile/www` sincronizado.
 - **Pruebas:** `tests/smyl-payment-plan-model.test.mjs` (6), `…-ui.test.mjs` (4); Playwright 1100/390 px montando el `smyl-finance.js` real con Supabase simulado (crear con vista previa y validación, llamada RPC con los argumentos correctos, estados con un pago de $2,500 sobre $10,000, quitar). Sin fallas nuevas frente a `main`. No probado en la app real.
 - **No incluye** (siguientes pasos posibles): recordatorio automático al paciente de cada parcialidad por WhatsApp (se podría reutilizar la tubería de avisos), mostrar el calendario en el documento de la cotización del paciente, ni cobro automático con tarjeta.
+
 ## 2026-11-29 — Claude — Revisión profesional · Fase 2: evaluación apoyada en Atenciones
 
 - **Migración nueva (Ricardo la aplicó en producción el 29/11):** `20261206110000_smyl_encounter_evidence.sql` — se renombró desde `20261206100000` al fusionar `main`, que trajo otra migración con esa versión (`smyl_quote_auto_followup`); es idempotente, así que volver a aplicarla con el nombre nuevo no cambia nada. (aditiva, idempotente; requiere las de Consulta `20261205120000`+). Tabla `smyl_encounter_evidence_links` (fuente + id, sin copiar binarios; revocable, no se borra; auditada) y RPC `smyl_set_encounter_evidence`. Sólo cambia con la Atención abierta. **No la pude aplicar:** el acceso a la base de producción está denegado desde esta sesión; Ricardo la aplica en el SQL Editor. Sin ella, la pantalla queda como en Fase 1.
@@ -1054,6 +1084,7 @@ Un calendario acordado con el paciente, **no cargos nuevos**: nada se cobra solo
 - **Fecha sugerida** al agregar evidencia: zona horaria de la sucursal (predeterminada o la primera con zona; si no, America/Mexico_City) en vez de UTC. Radiografías siguen con fecha opcional vacía.
 - Pruebas: nueva `tests/smyl-revision-profesional-fase1.test.mjs`; actualizadas dos aserciones que fijaban el texto/fecha anteriores y las versiones. Suite completa: mismas fallas preexistentes que `main` (ninguna nueva). Humo `patient-open-smoke` OK y Chromium 1440/820/390/320 sin desborde horizontal. `sw.js` `-revision-fase1-v1`; copias en `mobile/www/`.
 - **Pendiente (Fase 2, requiere migración y confirmar si las migraciones de Consulta 20261205* están aplicadas en producción):** avance por Atención en lugar de pendientes globales del paciente y vínculo evidencia ↔ atención.
+
 ## 2026-11-29 — Claude Code — Cotizaciones: seguimiento automático por WhatsApp (3, 7 y 15 días)
 
 Apagado por omisión; se enciende por clínica en Agenda → Mensajes automáticos (nueva sección «Seguimiento de cotizaciones»: plantilla aprobada por Meta + datos). Reusa la tubería de los avisos de cita: LANA programa la plantilla; ventana de envío, consentimiento y número de WhatsApp son los mismos de «Cuándo y desde qué número».
@@ -1165,6 +1196,7 @@ Apagado por omisión; se enciende por clínica en Agenda → Mensajes automátic
 - Pruebas: `tests/smyl-consulta-write-guards-pglite.test.mjs` (PGlite, 4 pruebas), `smyl-procedure-safety.test.mjs` actualizado; sentinela en `scripts/migration-sentinels.mjs`.
 - **Antes de aplicar en producción:** correr las 5 consultas de solo lectura del informe para saber cuántas notas/borradores existentes incumplirían el contrato (el trigger solo actúa sobre escrituras nuevas; lo ya guardado no cambia).
 - Siguiente (Fase 1, no iniciada): libro de realizaciones `smyl_procedure_performances` para reemplazar `basis: 'appointments'`.
+
 ## 2026-11-29 — Claude Code — Cotización: simulación del paciente sin subir archivos
 
 En «Comparación de sonrisa» de la cotización aparece «Simulaciones de este paciente» (hasta 5 de `camila_casos` con `paciente_id` del paciente y simulación frontal). «Usar en la cotización» trae la foto original (`foto_frontal`) y la simulación (`simulacion_url`) y las pasa por el mismo `selectPhoto` de siempre (JPEG ≤1600 px, bucket privado `smyl-proposal-photos` al guardar), activa la comparación, vista frontal y la confirmación de «misma persona y vista» porque ambas salen del mismo caso. Solo imágenes `https` o data URL; si falla, se piden a mano. Solo lectura de `camila_casos` con RLS existente; sin SQL. Versiones `smyl-proposals.js?v=36`, `.css?v=24`, caché `cotizacion-simulacion-v1`. Playwright 1100/390 px con Supabase simulado; `tests/smyl-proposal-case-simulation.test.mjs`. **Pendiente de probar en la app real:** que las URLs de `simulacion_url` permitan `fetch` desde la app (CORS del almacenamiento).
@@ -1178,6 +1210,7 @@ En «Comparación de sonrisa» de la cotización aparece «Simulaciones de este 
 - `smyl-case-workspace.js` v61 / `.css` v44, `app.html`, `sw.js` (`evidencia-miniaturas-comparar-cita-v1`) y copias idénticas en `mobile/www/`.
 - Pruebas: nueva `smyl-evidence-stage3-v1.test.mjs` (mutaciones comprobadas) y pines actualizados. Suite completa: sin fallos nuevos frente a la base. Probado en Chromium con maqueta: miniaturas en tira y tarjetas, selección de dos fotos y visor.
 - No incluido: mostrar la cita en la tarjeta/filtrar por cita, ver evidencia dentro de la cita, miniaturas de radiografías del odontograma, y una vista/RPC de solo lectura `smyl_patient_evidence_unified` (propuesta del mapa) para unificar sin mover datos.
+
 ## 2026-11-29 — Claude Code — Plan: aviso «Faltan piezas en N servicios»
 
 Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista indica cuántos servicios cobrados por pieza o superficie siguen sin piezas («Faltan piezas en 3 servicios» / «Falta elegir las piezas de 1 servicio») con un botón «Elegir piezas» que lleva al primero y abre el selector. Se actualiza solo y desaparece cuando todos tienen piezas. Reutiliza `needsTeeth`. Solo `smyl-clinic.js?v=38` / `smyl-clinic.css?v=21`, caché `piezas-pendientes-v1`; sin SQL. Verificado en Playwright (1100 y 390 px) con Supabase simulado; `tests/smyl-clinic-missing-teeth.test.mjs`.
@@ -1464,6 +1497,7 @@ Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista 
 - En escritorio la barra mide 216 px abierta y 64 px al contraerse. La flecha conserva la preferencia del navegador. Las opciones usan texto de 13 px y filas de 38 px con ratón. Negocio y Configuración quedan bajo Gestión. Cuando aparece el selector de consultorio, el encabezado muestra el nombre una sola vez.
 - En tablet táctil las filas tienen al menos 44 px. En celular la navegación inferior y las filas del panel mantienen 52 px, y la cabecera desplegable de Mensajería tiene un mínimo de 44 px. En ventanas bajas el submenú del modo contraído se abre fuera del área de desplazamiento.
 - Se actualizaron la navegación, la plantilla visual, las referencias de la PWA y sus copias en `mobile/www`. El recorrido `tests/smyl-shell-browser.cjs` comprueba los anchos, el espacio disponible, la preferencia tras recargar, el acceso al submenú y los controles táctiles en seis tamaños.
+
 ## 2026-11-22 — Claude Code — Verificación antes del procedimiento y registro de anestesia (sin migración)
 
 - Nuevo `smyl-procedure-safety.js` v1 (UMD, lógica pura probada con `node`) + `smyl-patient-360.js` v38 / `.css` v22 + `smyl-treatments.js` v3. Bloque opcional **«Procedimiento»** dentro del formulario de la nota de evolución (`openNote`): «Esta nota incluye un procedimiento».
@@ -1733,6 +1767,7 @@ Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista 
 - Al abrir y cerrar el teclado o crecer el editor, el historial conserva el último mensaje si estaba al final, o el punto de lectura si se había desplazado. Tocar Enviar mientras se escribe permite seguir redactando.
 - El editor móvil ofrece ampliar y reducir los textos largos. En hilos estrechos, los mensajes consecutivos del mismo autor comparten rótulo y quedan más juntos. Los mensajes del equipo se agrupan cuando se conoce la identidad del remitente.
 - Recursos de chat JS v88 y CSS v75, con referencias en `app.html`, `sw.js` y las copias móviles. Las pruebas de `tests/smyl-inbox-typography-browser.test.mjs` usan conversaciones ficticias para comprobar teclado, foco, envíos consecutivos, expansión del editor y grupos por autor y fecha.
+
 ## 2026-11-20 — Codex — Sucursales y profesionales administrables desde una sola pantalla
 
 - Solicitud de Ricardo: poder agregar y quitar sucursales y profesionales, vincular cada profesional a una o varias sedes y elevar la calidad visual y operativa del módulo.
@@ -1741,6 +1776,7 @@ Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista 
 - La ficha separa el acceso al sistema de la disponibilidad clínica. Un profesional se puede desactivar/reactivar sin borrar su historial y no se permite desactivarlo con citas futuras. Las cuentas, roles y accesos siguen en **Equipo y roles**.
 - Composición responsive: dos columnas amplias en computadora y flujo vertical en tableta/celular; lista de sedes desplazable, acciones táctiles y diálogos sin desbordamiento. Recursos web/móvil sincronizados: `smyl-clinic-admin.js` v22, CSS v18 y caché PWA `branches-team-v2`.
 - Sin migraciones, cambios de backend ni datos reales. Validación: sintaxis y diff limpios; 27 pruebas de módulo aprobadas; recorrido real en Chromium aprobado para administración, permisos de consulta, errores, altas y celular. Capturas revisadas en computadora, tableta y celular. Cambio local, todavía no publicado.
+
 ## 2026-11-19 — Codex — Iconos de atención y marca del canal en el chat
 
 - Solicitud de Ricardo: convertir los cuatro controles marcados en iconos y mostrar el logo junto al nombre de Instagram, WhatsApp o Messenger.
@@ -1775,6 +1811,7 @@ Tras aplicar un plan tipo (o agregar servicios), un aviso ámbar sobre la lista 
 - Causa: la regla global `input,textarea,select{font-size:16px!important}` (evita el zoom de iPhone al tocar un campo) también agrandaba el selector del menú.
 - `smyl-branch-scope.js` v4: el selector se dibuja como una fila del menú (icono de edificio, nombre del consultorio a 13 px, flecha) y el `<select>` nativo va encima, transparente, conservando sus 16 px: se ve pequeño y el iPhone sigue sin hacer zoom. La opción global ahora dice «Todos los consultorios»; en vista global, en lugar del borde ámbar grueso, un punto ámbar sobre el icono. Con el menú colapsado solo queda el icono. Sin cambios de datos ni permisos.
 - `app.html` (estilos `.sb-branch*`), `sw.js` (`?v=4`, registro `selector-consultorio-v1`) y copias idénticas en `mobile/www/`. Prueba del módulo actualizada a v4.
+
 ## 2026-11-19 — Codex — Menú lateral sin cubrir la tarjeta seleccionada en móvil
 
 - Revisión final del chat: cuando el menú no cabe a un costado, se calcula su posición desde el borde completo de la burbuja, no desde el botón. Así la tarjeta de ubicación permanece visible al abrir opciones en pantallas estrechas. Se conserva el límite de pantalla para mensajes más altos que el área disponible.
@@ -1873,6 +1910,7 @@ A pedido del usuario («que se sienta más profesional, sin duplicado»). Solo `
 - **LEGAL — leer `docs/RECETA_REQUISITOS.md`**: los requisitos salen de fuentes secundarias y NO están contrastados con el texto oficial (los sitios oficiales estaban bloqueados). Las listas de controlados y de antibióticos son una red de apoyo, NO una lista legal (pueden fallar). No se imprime ninguna leyenda legal. Sin firma electrónica. Un abogado/asesor sanitario debe validar antes de usarla con pacientes reales.
 - **Para activarla**: aplicar `20261125130000_smyl_prescriptions.sql` (la de la institución, `20261122100000`, ya está aplicada) y que cada doctor tenga perfil de profesional vinculado a su usuario, con cédula, y la sucursal con domicilio.
 - **No incluido**: botón en la ficha del paciente (solo Consultorio), catálogo de medicamentos validado, receta electrónica, folio por profesional, PDF para enviar al paciente.
+
 ## 2026-11-23 — Claude Code — Diseño de sonrisa en la ficha: la simulación se cobra y se descuenta de las carillas
 
 - **Decisión del usuario:** la simulación tiene precio fijo y se descuenta si el paciente acepta carillas.
@@ -1897,6 +1935,7 @@ A pedido del usuario («que se sienta más profesional, sin duplicado»). Solo `
 - **Hoja de impresión (diseño)**: `smyl-prescription-print.js` + `smyl-prescription.css`, media carta vertical, firma autógrafa y sello, todo con `textContent`. Aún NO está cargada en `app.html` ni conectada a datos. `sheetIssues()` avisa qué le falta a la hoja para verse completa; NO es la lista legal. Las leyendas normativas solo salen si se pasan (`legends`); el módulo no inventa ninguna. Vista con datos ficticios: `tests/fixtures/smyl-prescription-preview.html`; verificada en Chromium (1 página de 396×612 pt, XSS no se ejecuta).
 - **Siguiente**: (1) verificar la norma con las fuentes; (2) decidir alcance (¿solo medicamentos no controlados?); (3) tabla de recetas (folio consecutivo, inmutable, anulación con motivo, auditoría), aviso de alergias desde la historia clínica, botón en el Consultorio y marca aparte para antibióticos; (4) revisión de un abogado o asesor sanitario antes de usarla con pacientes reales.
 - Pruebas: `tests/smyl-prescription-print.test.mjs` (6); suite completa sin fallas nuevas frente a `main`.
+
 ## 2026-11-22 — Claude Code — Simulador: arreglos rápidos tras la revisión (guardar, reintentar, saldo, etiquetas, peso)
 
 Hechos a pedido del usuario (aunque lo visual suele ser de Codex). Sin tocar prompts ni backend.
@@ -2044,6 +2083,7 @@ Hechos a pedido del usuario (aunque lo visual suele ser de Codex). Sin tocar pro
 - **Instrucciones de la entrevista** (`buildInterviewerInstructions`, regla «Agilidad»): contesta de inmediato sin pensar en voz alta; acuse de 1–3 palabras y variado; frases de ~15 palabras; no anuncia lo que va a preguntar ni explica por qué; ante un «no»/«ninguna» pasa directo; si el paciente piensa en voz alta («mmm», «déjeme ver») espera sin llenar el silencio. Se conserva «máximo dos frases breves». No toca el resumen final ni las alertas.
 - **Velocidad de la voz** (`audio.output.speed`): por defecto **1.06** (antes 1.0, rango 0.8–1.25); `OPENAI_MILA_VOICE_SPEED=1` la deja como antes. Si OpenAI rechazara el parámetro, `realtime` reintenta sin él (queda en el log `speed rechazado`) para que la entrevista nunca falle por eso.
 - **Requiere volver a desplegar `mila-interview`.** Pruebas: `smyl-mila-interview` 25/25; `deno check` OK. Sin voz real: ajustar 1.06 según el oído (si se siente atropellada, bajar a 1.0–1.03).
+
 ## 2026-11-16 — Claude — Consultorio, etapa 4b: firma del aviso de privacidad (texto modelo PROVISIONAL)
 
 - **El texto es un modelo provisional, no el aviso de la clínica.** Vive en `smyl-privacy-notice.js` (`NOTICE`, versión `modelo-provisional-1`, `provisional:true`). Es genérico: no identifica domicilio del responsable ni medios ARCO concretos. **Debe revisarlo el asesor legal antes de usarse con pacientes.** La pantalla de firma muestra un aviso ámbar al operador y cada firma guarda `provisional=true` y su versión, para distinguir después las hechas con este modelo. Para usar el aviso propio: reemplazar `NOTICE` (texto y `version`) y poner `provisional:false`; las firmas anteriores conservan su texto y su versión. El repo no guarda hoy el texto del aviso de cada clínica (solo la casilla «aviso revisado» de preparación operativa); falta un campo de configuración si se quiere editar desde el panel.
@@ -2070,6 +2110,7 @@ Hechos a pedido del usuario (aunque lo visual suele ser de Codex). Sin tocar pro
 - **Configurable sin tocar código** (secretos de la función): `OPENAI_MILA_TURN_MODE=server` vuelve al esquema anterior (el celular no interviene); `OPENAI_MILA_VAD_EAGERNESS=low|medium|high|auto`. «low» espera más (menos cortes, más lento); «high» responde antes.
 - **Pendiente de validar con voz real** (no hay clave de OpenAI en este entorno): que `semantic_vad` con `create_response:false` siga emitiendo `speech_stopped`, la latencia del turno y si 3 palabras es el umbral correcto. Respaldo: si `speech_stopped` no llega, responde al llegar la transcripción. Comparar con audífonos y con altavoz (el eco es otra causa posible).
 - **Requiere volver a desplegar `mila-interview`.** En el celular solo cambia `mila-movil.html` (caché `mila-turnos-v1`). Pruebas: `smyl-mila-interview` 24/24 (simula 7 casos del control de turnos); suite con las mismas fallas que `main`; `deno check` OK.
+
 ## 2026-11-16 — Claude — Consultorio, etapa 3b: cierre de la visita
 
 - En el recorrido de la visita, el botón **Cerrar la visita** abre una pantalla de cierre. No bloquea nada: se puede terminar con pasos pendientes, que siguen en «Te falta resolver».
@@ -2105,6 +2146,7 @@ Hechos a pedido del usuario (aunque lo visual suele ser de Codex). Sin tocar pro
 En el primer respaldo real (Windows, CLI 2.110.0) la copia de Storage falló con «Unsupported operation»: la CLI interpreta una ruta con letra de unidad (`C:\Users\…`) como URL y no la reconoce como local.
 Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta `storage cp` **desde la carpeta de Storage con destino relativo** (`<bucket>`) y `--workdir` apuntando al repo (donde está el enlace con el proyecto), y aplana
 `<bucket>/<bucket>/…` si la CLI anida el bucket. Pruebas nuevas en `tests/backup-behaviour.test.mjs` (17): el doble de la CLI rechaza rutas con `:` como la real. Guía actualizada.
+
 ## 2026-11-16 — Claude — Consultorio, etapa 2: el recorrido de la visita
 
 - Tocar a un paciente en «En el consultorio», en la búsqueda, o crearlo con «Paciente nuevo» ahora abre su **visita** (antes abría el expediente): nombre y estado de la cita arriba, barra de avance y cuatro pasos. Es una lista, no un candado: todo se puede abrir en cualquier orden.
@@ -2119,6 +2161,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - Pruebas: `tests/smyl-consultorio.test.mjs` ahora 23 (navegador, módulo real contra Supabase simulado; mutaciones comprobadas). Web y `mobile/www` sincronizados: `smyl-consultorio.js?v=2`, `.css?v=2`, `smyl-visit-model.js?v=1`, caché `visita-v1`. Sin migración.
 - **No probado en el panel real** (exige sesión): el salto a la historia y a estudios depende del expediente real, y el formulario de datos del panel real. Probar en el celular con un paciente.
 - Sigue: etapa 3 (historia por preguntas y cierre de la visita) y etapa 4 (código QR y firma del aviso de privacidad).
+
 ## 2026-11-16 — Claude Code — Botón «Enlace de pago» oculto hasta activar el cobro en línea
 
 - `smyl-finance.js` solo muestra **Enlace de pago** si `window.SMYL_ONLINE_PAY===true` (por defecto no). Motivo: `smyl-pay` y la migración de pagos aún no están desplegados, así que el botón fallaría. Para activarlo, tras desplegar y probar en sandbox, definir `window.SMYL_ONLINE_PAY=true` (p. ej. desde la config de la clínica) y subir la versión del script. Versión `smyl-finance.js?v=44`.
@@ -2132,6 +2175,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - **Verificación**: `tests/smyl-pay-core.test.mjs` (10); migración probada en Postgres 16 real (pago, cargo anulado → saldo a favor, idempotencia, permisos cerrados); suite completa sin fallas nuevas frente a `main`. Bundles `appointment-reminders` y `whatsapp-templates` regenerados por el cambio en `lana-contract.mjs`.
 - **Para activar (pendiente de despliegue)**: aplicar la migración en el proyecto SMYL; desplegar `smyl-pay`; en LANA aplicar `20261115130000_pagos_solicitudes` (ya aplicada) y desplegar `pago-publico`, `openpay-*` y `camila-api` (rama `claude/pasarela-pagos-general`, PR 1439). La clínica necesita OpenPay conectado y activo en su tenant de LANA (modo pruebas por defecto; producción solo con `openpay_modo='produccion'`). Aún no probado de punta a punta con OpenPay real.
 - **Fase 2 (no hecho)**: Paynet/OXXO, MSI, envío automático del recibo, reembolsos que actualicen la solicitud, anticipos.
+
 ## 2026-11-16 — Claude — Consultorio, etapa 1: la mesa de trabajo cuando el paciente está presente
 
 - Pantalla nueva `p-consultorio` (`smyl-consultorio.js` + `.css`, módulo puro `smyl-patient-quick.js`), azul noche como el simulador y pensada para el celular: **Paciente nuevo** (solo teléfono; el nombre es opcional y sin él queda «por registrar»), accesos a **Simulador** y **Agenda**, búsqueda de paciente (`smyl_search_patients`) y **En el consultorio** (citas de hoy: en consulta, en sala, por llegar; tocar abre el expediente con `verPaciente`). Tras el alta ofrece abrir el expediente, enviar el enlace de registro (`enviarEnlaceRegistro`) y abrir el simulador. Detecta teléfonos repetidos y reintenta sin `registro_estado` si la columna no existe. Sin migración.
@@ -2156,6 +2200,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - **Seguimiento**: si el paciente ya tiene historia, MILA recibe lo registrado (`summarizeKnownHistory`) y solo confirma «¿sigue igual?» y pregunta lo nuevo.
 - Migración `20261116120000_smyl_mila_previsit.sql` (columnas `kind`, `previsit_mode`, `appointment_*`, `sent_via`, `identity_*`, `submitted_at`). **Requiere aplicar la migración y volver a desplegar `mila-interview`.** Versiones: MILA `v4`, ficha 360 `v28`, historia lectura `v4`, catálogo `v5`, caché `mila-previsit-v1`.
 - Verificación: `tests/smyl-mila-interview.test.mjs` 21/21; suite completa con los mismos 15 fallos que `main`; `deno check` OK; Playwright: paciente (fecha, aviso, elegir, formulario, gracias; y por voz con WebRTC simulado) y computadora (pestaña, envío con plantilla no aprobada, aviso de pendientes). Pendiente: agenda con marca «Historia previa lista».
+
 ## 2026-11-15 — Claude — Agenda, vista Día: las tarjetas caben en su bloque
 
 - Causa medida en navegador con las hojas reales de `app.html`: la vista Día dibuja 1 px por minuto pero la tarjeta medía 72–84 px como mínimo, así que una cita de 60 min desbordaba 12 px sobre la siguiente y una de 30 min, 38 px. Además la regla de `#p-agenda` (padding 10 px) borraba el hueco de 43 px del círculo de iniciales, que tapaba el inicio de la hora ("0 a 11:15 am" en vez de "10:00 a 11:15 am"). Los horarios no se empalmaban: eran citas seguidas.
@@ -2224,6 +2269,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - **Consumo**: segundos de voz medidos por el servidor (inicio→fin, máx. 45 min) en `smyl_consume`; tokens de voz de `response.done` reportados por el celular (marcados `client_reported_openai_response_done`) y tokens de transcripción/interpretación medidos por el servidor, todos en `smyl_ai_usage_log` con `request_id` `<sesión>:<paso>`. Los tokens de la sesión se suman desde ese registro.
 - Sin migraciones nuevas. **Requiere volver a desplegar** `mila-interview` (`supabase functions deploy mila-interview --no-verify-jwt`). Versiones: MILA `v2`, consumo `v9`, caché `mila-voice-interview-v1`. Web y `mobile/www` sincronizados.
 - Verificación: `tests/smyl-mila-interview.test.mjs` 15/15; suite completa con los mismos 15 fallos que `main` (ninguno nuevo); `deno check` OK; Playwright 390 px con WebRTC simulado (confirmar paciente → consentimiento → MILA entrevista → alerta roja → terminar → cobertura) y modo grabación con sondeo de la interpretación. Falta prueba real con OpenAI Realtime y celular físico.
+
 ## 2026-11-15 — Claude — Paciente por registrar, fase 2b: estado «por verificar»
 
 - Lo que la persona envía por el enlace ya no deja la ficha en `completo`: queda `por_verificar`. En Pacientes aparece como **Por verificar** con el botón **Confirmar datos** (pasa a `completo`; usa el permiso normal de editar pacientes). Guardar la ficha con **Editar** también la confirma.
@@ -2240,6 +2286,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - Migración `20261115130000_smyl_mila_interview.sql`. Vendor nuevo: `vendor/qrcode-generator-1.4.4.js` (MIT). Versiones: historia modelo/lectura `v3`, ficha 360 `v27`, workspace `v42`, consumo `v8`, MILA `v1`, caché `mila-interview-qr-v1`. Web y `mobile/www` sincronizados.
 - Verificación: `tests/smyl-mila-interview.test.mjs` 12/12; suite completa sin fallos nuevos (quedan los 7 preexistentes); `deno check` de la función OK; Playwright con micrófono simulado: celular 390 px (vincular → consentimiento → grabar → guía actualizada → exploración → terminar) y diálogo de escritorio (QR, consumo, aplicar historia y hallazgos). Migración aplicada en Supabase SMYL (SQL Editor, verificada con `to_regclass`) y función `mila-interview` desplegada con `--no-verify-jwt` el 15 de noviembre de 2026. Pendiente: publicar la rama en la web.
 - Para Codex: el diseño visual del diálogo (`smyl-mila-interview.css`) y de `mila-movil.html` es una primera versión funcional; puedes pulirlo sin tocar los prompts ni el contrato.
+
 ## 2026-11-15 — Claude — Paciente por registrar, fase 2: la persona completa sus datos por enlace
 
 - En Pacientes, las fichas «Por registrar» tienen **Enviar enlace de registro**: crea un enlace de un solo uso (vence en 7 días) y abre WhatsApp con el mensaje listo; sin teléfono válido lo copia. Renovar el enlace anula el anterior.
@@ -2418,6 +2465,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
 - Cuando la calidad es `unusable`, SMYL muestra **No evaluable por IA** y permite **Continuar sin evaluación de IA**. El original permanece disponible, no se generan señales, no se guarda una revisión falsa y el expediente queda como **Pendiente manual**; el dentista puede volver a comprobar la imagen o subir otra toma.
 - La experiencia responsive/PWA quedó corregida también en el resumen: las acciones ya no se envuelven fuera del diálogo a 390/320 px, mantienen objetivos táctiles de 44 px y no producen desbordamiento. Web y `mobile/www` están sincronizados con cliente `v=12`, revisión `v=21`, CSS `v=16`, expediente `v=24` y caché `radiograph-multiscale-abstention-v16`.
 - No se cambian tablas, migraciones, permisos ni la Edge Function. La mejora queda confinada a preparación de imagen, contrato seguro del cliente y presentación de estados. Suite completa aprobada sin fallos; recorridos Playwright normal y `unusable` aprobados en 1280×820, 820×900, 390×844 y 320×700. Capturas en `artifacts/radiograph-multiscale-abstention-v16/`.
+
 ## 2026-11-10 — Codex — Favicon con identidad SMYL
 
 - La pestaña de `app.html` deja de usar el ícono morado histórico y muestra el
@@ -2426,6 +2474,7 @@ Reproducido con la CLI 2.110.0 real. `create-encrypted-backup.mjs` ahora ejecuta
   evitar que el navegador conserve el ícono anterior en caché.
 - Web y `mobile/www` permanecen sincronizados. No se modificaron el manifiesto,
   los atajos instalables, la lógica de la aplicación ni el backend.
+
 ## 2026-11-10 — Codex — Revisión radiográfica guiada v15
 
 - La revisión asistida deja de mezclar imagen, filtros, señales y cierre en una sola superficie. Ahora sigue tres pasos reales y visibles: **Comprobar imagen**, **Revisar señales** y **Resumen**.
@@ -2817,6 +2866,7 @@ llega sin correo/teléfono/token y con etiqueta de clínica. Guía: `docs/SMYL_S
 
 **Para Codex:** no pegues datos de pacientes en mensajes de error; si lo haces el filtro los enmascara, pero mejor no
 incluirlos. Pendiente de la persona usuaria: pegar el DSN. No cubre Edge Functions ni congelamientos sin excepción.
+
 ## 2026-11-08 — Claude — «Continuar con Google» en el acceso de `app.html`
 
 - Botón «Continuar con Google» arriba del formulario de login (no en registro).
@@ -2962,6 +3012,7 @@ incluirlos. Pendiente de la persona usuaria: pegar el DSN. No cubre Edge Functio
 - Pruebas: +6 del modelo, 6 de la vista (`smyl-history-versions.test.mjs`) y 5 de navegador (diálogo real, solo lectura, >30 versiones, error, celular).
   Comprobado con 4 errores introducidos a propósito. Cachés: `smyl-patient-360.js?v=23`, `.css?v=16`, `smyl-history-model.js?v=2`, `smyl-history-read.js?v=2`.
 - **Pendiente / no incluido:** restaurar una versión anterior (decisión clínica: no se hizo), comparar dos versiones cualesquiera y paginar más allá de 30.
+
 ## 2026-11-07 — Codex — Evaluación clínica enfocada y contexto trazable por revisión
 
 **Objetivo:** simplificar la etapa de Evaluación de Tratamiento, separar con
@@ -3330,6 +3381,7 @@ requiere definir primero la revocación de su configuración en LANA (el 409 sig
   en `face-guide-v7-simulator-ux-v6`.
 - QA integrada tras la fusión: **1,005/1,005** pruebas ejecutadas aprobadas,
   con 18 pruebas condicionales omitidas y 0 fallas (1,023 totales).
+
 ## 2026-11-02 — Claude Code — Política visual v4, etapa 1: personalidad de Datta Able con colores SMYL
 
 - Decisión de Ricardo: la política de imagen sigue la personalidad del repo Datta Able Free (MIT) pero con los
@@ -3805,6 +3857,7 @@ requiere definir primero la revocación de su configuración en LANA (el 409 sig
 - QA: **790/790** pruebas. La fixture específica se revisó a 1785, 1280, 820 y
   390 px: cero empalmes, cero overflow horizontal, todos los selectores dentro
   de su ficha y acciones de al menos 42 px.
+
 ## 2026-10-28 — Claude Code — Radiografía asistida: revisión adversarial final y correcciones
 
 - Cuatro revisiones independientes (SQL, Edge, interfaz, flujo clínico) pidieron cambios; todo corregido en
@@ -4407,6 +4460,7 @@ requiere definir primero la revocación de su configuración en LANA (el 409 sig
 - Nota de contexto: el flujo manual `smyl-buscar-pacientes-migracion.yml` volvió a fallar el 26/10 en 2 segundos, sin pasos ni registro
   (el trabajo ni llega a arrancar). El flujo `smyl-agenda-tiempo-extra-migracion.yml` sí corrió bien el 22/10, lo que indica que el secreto
   `SUPABASE_ACCESS_TOKEN` existe. Falta ver el aviso en la página del trabajo (puede ser un tema de la cuenta de GitHub Actions).
+
 ## 2026-10-26 — Codex — Sincronización bidireccional de Google Calendar
 
 - Se implementó el modelo acordado: SMYL→Google automático y Google→SMYL bajo
@@ -4500,6 +4554,7 @@ requiere definir primero la revocación de su configuración en LANA (el 409 sig
   la preferencia sigue guardándose por clínica.
 - Se conserva lo de PR #48: Inicio pide solo los nombres de los pacientes de hoy (`namesFor`). `app.html`, `sw.js` y `mobile/www/`
   sincronizados; se actualizaron las pruebas que fijaban textos y versiones.
+
 ## 2026-10-25 — Codex — Implementación visual v3.2
 
 - La política v3.2 ya gobierna el shell compartido: azul marino `#0B1B2E`
@@ -4650,6 +4705,7 @@ en vez de agregar nuevas excepciones.
 - `smyl-professional-v3.js` (v5): título y subtítulo de la nueva ruta. `app.html`, `sw.js` y `mobile/www/` sincronizados.
 - Siguen las fases 2 (juntar recordatorios, plantillas, facturación y equipo dentro de sus secciones) y 3 (lo «Próximamente»,
   con migración y contrato con LANA). Rama local `wip/inicio` sin subir, a la espera del usuario.
+
 ## 2026-10-25 — Codex — Auditoría visual, SMYL UI v3 y biblioteca de casos
 
 **Tocado:** auditoría/documentación visual, plantilla CSS compartida, Directorio
@@ -7966,6 +8022,7 @@ novedades informativas y deja de marcar todo como leído al abrir la pantalla.
   aprobado a 1366, 834 y 390 px, sin overflow ni errores de consola.
 - La siguiente etapa es unificar carga, error, desconexión y recuperación en
   los módulos operativos para que el equipo siempre sepa qué puede hacer.
+
 ## 2026-10-13 — Codex: catálogo dental v1 publicado
 
 **Integrado sobre la versión vigente:** se auditó el flujo servicios → agenda →
@@ -10667,6 +10724,7 @@ Las entradas más nuevas van arriba.
   dos tarjetas `Frontal` para el mismo resultado.
 - La prueba visual local por navegador fue bloqueada por la política para URLs
   `file://`; se mantuvieron pruebas de sintaxis, diff y sincronización.
+
 ## 2026-08-10 (6) — Codex (diseño individual por diente y control visual local)
 
 **Tocado:** `simulacion.html`, `mobile/www/simulacion.html`.
@@ -10692,6 +10750,7 @@ Las entradas más nuevas van arriba.
   composición a las coronas superiores detectadas.
 - La validación visual automatizada quedó bloqueada por el sandbox de Windows;
   se realizaron comprobaciones de sintaxis, diff y sincronización.
+
 ## 2026-08-10 (5) — Codex (elimina halo amarillo y refuerza cerámica/anatomía)
 
 **Tocado:** `simulacion.html`, `mobile/www/simulacion.html`.
@@ -10906,6 +10965,7 @@ vence_en from camila_tenants;`). Si ya está en el tope, el fix de arriba
 evita que se vuelva a agotar tan rápido, pero el contador actual hay que
 resetearlo a mano — el consumo de hoy fue casi todo de pruebas, no de
 pacientes reales.
+
 ## 2026-08-09 (4) — Codex (timeout de generación móvil)
 
 **Tocado:** `simulacion.html`, `mobile/www/simulacion.html`.
@@ -12201,6 +12261,7 @@ También pendiente de confirmar en vivo: si la política RLS de `camila_casos`
 (que ya exige `auth.uid()`, ver comentario en `CFG` de simulacion.html)
 realmente limita cada dentista a ver solo sus propios casos vía `tenant_id`,
 o si cualquier cuenta logueada puede leer casos de otro tenant.
+
 ## 2026-08-15 — Etapa 7: proveedor de imagen experimental controlado
 
 **Tocado:** `supabase/functions/claude/index.ts`,
@@ -13307,6 +13368,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 - **Respaldo:** `smyl-cloud` agregado a `scripts/create-encrypted-backup.mjs` y `docs/SMYL_RESPALDOS.md` (12 buckets).
 - **Fuera de este PR (siguientes):** compartir con enlace (PR 2, `cloud.share`), IA que sugiere tipo y paciente con confirmación (PR 3), «Enviar a revisión clínica» (copiar al expediente) y «Guardar en la Nube» desde el chat. La vinculación a **caso** de la maqueta tampoco está (hoy: paciente y cita).
 - **Archivos:** `supabase/migrations/20261116170000_smyl_cloud_v1.sql`, `supabase/functions/_shared/file-security.ts`, `supabase/functions/file-lifecycle-maintenance/index.ts`, `docs/bundles/*`, `smyl-cloud.js`, `smyl-cloud.css`, `smyl-navigation.js`, `smyl-clinic-admin.js`, `app.html`, `sw.js` (caché `…-nube-v1`), copias en `mobile/www/`, `scripts/create-encrypted-backup.mjs`, prueba nueva `tests/smyl-cloud-v1.test.mjs`.
+
 ## 2026-11-16 — Claude Code — Suite de pruebas en verde (281/281)
 - **Versiones fijadas viejas (15 pruebas):** apuntaban a versiones anteriores de `smyl-case-workspace.css`, `smyl-dental-record.js`, `smyl-radiograph-review.js`, `smyl-radiograph-workbench.css`, `smyl-evidence-center(.css|-integration.js)`; se actualizaron a las que publica `app.html`. Sin cambios de código.
 - **Microtexto (`smyl-ui-v3`, `agenda-billing-label`):** los PR #156, #157 y #159 añadieron 5 textos de 11–11,5 px. Se subieron a 12 px: contador de filtros del chat, días de la semana, «Mañana/Tarde» y hora del horario en el calendario del chat (`smyl-inbox.css`), y la etiqueta de entrevista previa en la agenda (`smyl-schedule.css`). La deuda vuelve a 938.
@@ -13332,6 +13394,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 - **Pista de paciente por el nombre del archivo** (sin IA): compara palabras del nombre con nombres/apellidos de pacientes y ofrece hasta 3 botones «Vincular a …» (solo con `cloud.manage` + `clinical.read`). Es solo una pista; no vincula sola. Limitación: la búsqueda `ilike` distingue acentos.
 - **No hecho:** confirmar en lote las de confianza alta (a propósito, para que cada tipo lo confirme una persona), clasificar PDF, IA al subir, «Enviar a revisión clínica» (copiar al expediente), vinculación a caso.
 - **Archivos:** `supabase/functions/cloud-classify/index.ts`, `supabase/functions/_shared/cloud-classify-core.mjs`, `docs/bundles/cloud-classify.single-file.ts`, `supabase/migrations/20261116230000_smyl_cloud_classify.sql`, `supabase/config.toml`, `smyl-cloud.js`, `smyl-cloud.css`, `app.html`, `sw.js` (caché `…-nube-ia-v1`), copias en `mobile/www/`; pruebas `tests/smyl-cloud-classify.test.mjs` (y pines en las de la Nube).
+
 ## 2026-11-16 — Claude Code — Ficha 360 v3: resumen de la conversación con IA y ficha anclada
 - **Resumen de la conversación (pestaña Resumen, arriba):** reutiliza el Copilot existente (`lana-inbox` acción `copilot`, `mode: 'summary'` → `summary`, `next_step`, `open_questions`, `unconfirmed_facts`, `requires_human`). **Sin cambios de backend ni migración.** Se pide solo la primera vez que se abre la ficha de esa conversación en la sesión; después solo con «Actualizar». Si llegan mensajes nuevos (`last_message_at` cambia), avisa «Llegaron mensajes nuevos…». Muestra etiqueta «IA», «revísalo antes de usarlo», «Copiar», esqueleto de carga y error con «Reintentar». Solo con permiso `messages.respond` (el mismo que exige el servidor). Vive en memoria (nunca en el navegador). «Reanudar IA» reutiliza el resumen vigente en lugar de pedir otro.
 - **Ficha anclada (≥ 1440 px):** se vuelve tercera columna (`#p-inbox.context-docked`), sin oscurecer el chat, `role="complementary"` sin `aria-modal` ni trampa de foco (Escape sigue cerrando). Si la dejas abierta, sigue abierta al cambiar de chat (preferencia en memoria; `smyl-inbox.js` no usa `localStorage`). Debajo de 1440 px sigue como cajón.
@@ -13341,6 +13404,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 ## 2026-11-16 — Claude Code — Respaldos: reintento ante cortes de red en Storage
 - **Qué cambia:** `scripts/create-encrypted-backup.mjs` reintenta la descarga de cada bucket hasta 4 veces (vacía lo parcial entre intentos; espera `SMYL_BACKUP_RETRY_WAIT_MS`, 5 s por defecto). Antes un `Transport error` aislado abortaba todo el respaldo.
 - **Archivos:** `scripts/create-encrypted-backup.mjs`, `tests/backup-behaviour.test.mjs` (2 pruebas nuevas), `docs/SMYL_RESPALDOS.md`. Sin cambios de app, Supabase ni permisos.
+
 ## 2026-11-16 — Claude Code — Alertas médicas en la cabecera de la Ficha 360 del chat
 - **Servidor (`lana-inbox`, `clinicalContext`):** devuelve `patient.medical_alerts = { items[{kind:'allergy'|'alert', label, detail, severity}], reviewed, has_history, history_updated_at }`. Combina `camila_pacientes.alertas_medicas` (etiquetas del alta) con la historia clínica vigente `smyl_patient_histories.document` (`allergy_records` o la lista antigua `allergies`, y `alerts`), con la misma lógica que `smyl-history-model.js` (`reviewed` = alertas y alergias con estado «no» o con datos). Deduplica sin acentos ni mayúsculas, alergias de gravedad alta primero, máximo 12. Se arma **después** de `accessiblePatient(..., "clinical")`. **Sin migración. Requiere desplegar `lana-inbox`**; sin desplegar, la banda simplemente no aparece.
 - **Ficha:** banda roja «⚠ N alertas médicas» bajo la identidad (alergias con reacción/gravedad; las de gravedad alta resaltadas). Sin alertas: «Sin alergias ni alertas médicas conocidas» (verde) si la historia está revisada, o «Alergias y alertas médicas sin confirmar» (ámbar) con «Completar historia» → expediente.
@@ -13351,6 +13415,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 - **Síntoma:** al pegar los bundles en el panel de Supabase, `cloud-share` respondía 503 `BOOT_ERROR`. Causa en el **generador de bundles** (`scripts/bundle-edge-function.mjs`), no en la lógica: (1) a los parámetros desestructurados de las funciones de los `.mjs` les agrega `: any` por cada nombre y rompe la sintaxis (`vistaPublica({ nombre, mime: any, … })`); (2) junta los bloques `_shared` en el mismo ámbito y `evaluarTope` existía en `ai-quota.ts` y en mi núcleo de clasificación (declaración duplicada).
 - **Arreglo:** `vistaPublica(datos)` recibe un solo parámetro; `evaluarTope` del núcleo de clasificación pasa a `evaluarTopeClasificacion`. Bundles regenerados. **Regla para los núcleos `.mjs` que vayan a bundle:** sin parámetros desestructurados y sin exportar nombres que ya existan en `_shared/*.ts`.
 - **Prueba nueva** `tests/cloud-bundles-boot.test.mjs`: arranca los 4 bundles (`cloud-share`, `cloud-classify`, `secure-clinical-file`, `file-lifecycle-maintenance`) con un Deno simulado y falla si no compilan o repiten nombres entre bloques. Hay que volver a pegar `cloud-share` y `cloud-classify` en el panel.
+
 ## 2026-11-16 — Claude Code — Ficha 360: guías cuando falta capacitación o paciente vinculado
 - **`lana-inbox` ya está desplegada** en `rpxshsiwoxdbuevjjpfw` (alertas médicas y consentimiento de WhatsApp activos). Se despliega a mano: `supabase functions deploy lana-inbox --project-ref rpxshsiwoxdbuevjjpfw --use-api`.
 - **Resumen sin capacitación:** LANA rechaza Copilot si la capacitación dental no está publicada. En vez del error crudo con «Reintentar», la tarjeta explica que el resumen necesita la capacitación y ofrece «Publicar capacitación» (con `settings.manage`), que abre Configuración → Canales y asistente → pestaña «SMYL Asistente». Detección: `error.code` con «training» o texto con «capacitación».
@@ -13360,6 +13425,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 ## 2026-11-16 — Claude Code — Respaldos: el script muestra el avance de cada fase
 - **Qué cambia:** `scripts/create-encrypted-backup.mjs` imprime en stderr una línea con hora por fase (cada volcado de base, cada bucket `n/11`, empaquetado). Antes pasaba media hora en silencio y no se distinguía un respaldo vivo de uno trabado. Sin datos clínicos en esas líneas; el JSON final sigue en stdout.
 - **Archivos:** `scripts/create-encrypted-backup.mjs`. Sin cambios de app ni Supabase.
+
 ## 2026-11-17 — Claude Code — Resumen de la conversación guardado en el servidor
 - **Migración `20261117013000_smyl_conversation_summaries.sql` (aplicada a mano el 2026-11-16, ver entrada siguiente):** tabla `smyl_conversation_summaries` (PK `tenant_id, lana_conversation_id, includes_clinical`; `summary` jsonb ≤16 KB, `basis_at`, `generated_by`, `generated_by_name`, `generated_at`). RLS activo **sin políticas**, `revoke all` a `anon/authenticated`; solo la usa `lana-inbox` (cliente admin). Solo el último resumen por alcance. Probada en Postgres 16 desechable: doble aplicación, sin acceso de `anon/authenticated`, rechazo de no-objeto, reemplazo por upsert, filas clínica/no clínica separadas, borrado en cascada con la clínica. **Aplicar con el workflow manual `SMYL Chat - resumen guardado (migración)`** (`.github/workflows/smyl-resumen-chat-migracion.yml`), que verifica RLS y permisos y registra la versión.
 - **`lana-inbox` (requiere desplegar):** al responder Copilot `mode: 'summary'` con éxito, sanea y guarda (`includes_clinical` = el Copilot recibió contexto clínico del paciente). Nueva acción GET `conversation_summary` (pasa por `messages.read` + `canAccessConversation`); devuelve el resumen más reciente permitido: el clínico solo con `clinical.read` y alcance clínico sobre el paciente. Si la tabla no existe responde `storage: 'unavailable'` y la ficha sigue igual que antes.
@@ -13369,6 +13435,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 ## 2026-11-16 — Claude Code — Respaldos: aplanar buckets con una carpeta del mismo nombre (EPERM en Windows)
 - **Qué cambia:** al aplanar `<bucket>/<bucket>/…` el script movía hijos sobre la propia carpeta que vaciaba; con `camila-analisis` (tiene dentro una carpeta llamada `camila-analisis`) Windows daba `EPERM`. Ahora aparta la carpeta anidada con un nombre temporal antes de mover.
 - **Archivos:** `scripts/create-encrypted-backup.mjs`, `tests/backup-behaviour.test.mjs` (prueba nueva que falla sin el arreglo).
+
 ## 2026-11-16 — Claude Code — Resumen guardado del chat: activo en producción
 - **`lana-inbox` desplegada** con el resumen guardado (`supabase functions deploy lana-inbox --project-ref rpxshsiwoxdbuevjjpfw --use-api`).
 - **Migración `20261117013000_smyl_conversation_summaries.sql` aplicada a mano** en el SQL Editor de producción (mismo SQL que el archivo, sin comentarios). Verificado: la tabla existe, RLS activo y sin permisos para `anon`/`authenticated`. **Sin registro de versión** en `supabase_migrations.schema_migrations` (igual que `20261116210000_smyl_patient_consents.sql`); registrar ambas con el workflow «SMYL - Registrar historial de migraciones ya aplicadas» cuando Actions vuelva a funcionar. **No volver a aplicarla.**
@@ -13696,6 +13763,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 ## 2026-11-19 — Claude Code — Ficha del paciente: error `insertBefore` en revisión de fotografías
 - `smyl-clinical-photo-review.js` (v5): `mount()` insertaba antes de `.cw-radiograph-shelf`, que está anidada y no es hijo directo de `.cw-evaluation-panel-body` → `NotFoundError` ×6 y el aviso global al abrir un paciente; además `active` no se fijaba y el observer reintentaba. Ahora se inserta antes del hijo directo que contiene la bandeja (o `append`).
 - Caché de `sw.js` termina en `-photo-review-mount-fix-v1`; `mobile/www/` sincronizado. `tests/qa/patient-open-smoke.cjs`: 3 pacientes, 0 `pageerror`.
+
 ## 2026-11-19 — Claude — Equipo: WhatsApp del profesional
 - `smyl-clinic-admin.js?v=17` / `.css?v=13`: en la ficha de cada persona (Equipo → Editar datos) aparece «WhatsApp del profesional» (`smyl_professionals.contact_phone`) y la casilla «Compartir con los pacientes» (`contact_phone_public`). Se leen con respaldo si la base aún no tiene las columnas (migración `20261119120000`).
 - Alcance: solo captura y lectura del número. El envío de avisos al profesional (que atienda el chat) NO está construido; hoy `appointment-reminders` solo usa este número como variable de plantilla cuando es público.
@@ -13779,6 +13847,7 @@ Origen: `docs/AUDITORIA_ROBUSTEZ_SEGURIDAD_ESCALABILIDAD_SMYL_2026-10-26.md` (S5
 - **Límites:** el estado es «enviado / no se envió» al aceptar LANA el mensaje; no hay confirmación de entrega/lectura de Meta (eso requiere el webhook del PR 4). Si cambia el dentista de una cita solo se avisa al nuevo.
 - **Aplicar:** migración `20261120160000_smyl_appointment_notice_log.sql` en el SQL Editor (aditiva; depende de la del PR 1 solo por convención, no por FK). Sin ella el aviso sigue funcionando, solo que no recuerda envíos ni los lista (el registro falla en silencio).
 - **Archivos:** `smyl-appointment-notice.js` (v2), `smyl-schedule.js` (v49), `smyl-inbox.js` (v81), `smyl-inbox-ficha.js` (v12), `smyl-inbox.css` (v69), `app.html`, `sw.js`, copias en `mobile/www/`, `tests/avisos-cita-chat.test.mjs` y versiones ajustadas en pruebas existentes.
+
 ## 2026-11-21 — Claude — Avisos de cita (PR 4): respuestas del paciente («Confirmo mi asistencia» / «Necesito reprogramar»)
 
 - **Qué:** cuando el paciente toca un botón de asistencia, SMYL guarda **solo la decisión** y la marca en la Agenda; **nunca cancela ni mueve la cita**. Migración `20261121100000_smyl_patient_attendance_responses.sql` (sin aplicar): tabla `smyl_appointment_patient_responses` (RLS por cita visible; `unique (tenant_id, provider_event_id)` para idempotencia; guarda el horario de la cita al responder) y RPC `smyl_apply_patient_attendance_response` (solo `service_role`): liga la conversación de LANA con el paciente (`camila_lana_handoffs`) y toma su cita **confirmada más próxima** (de 2 h atrás a 4 días adelante); si hay varias marca `ambiguous`, si el chat tiene varios pacientes o ninguna cita no registra nada.
@@ -13871,6 +13940,7 @@ Revisión completa de cumplimiento hecha en esta sesión; esta entrega cubre los
 - **Acceso**: `smyl-auth-guard.js` — contraseña ≥10 con letras y números, cierre a los 30 min sin actividad, verificación en dos pasos (TOTP) en Mi cuenta y al entrar.
 - **PENDIENTE en producción (requiere autorización del dueño)**: aplicar migraciones `20261119200000` y `20261125120000`; desplegar analizar-foto, claude, segment-teeth, mila-transcribe, mila-realtime-session, mila-clinical-dictation, periodontal-summary, radiograph-analyze, cloud-classify, fiscal-extract, mila-interview (cambió `_shared/privacy-core.mjs`) e invite-staff; en Auth: `password_min_length=10` con letras y dígitos.
 - Siguientes fases del plan: consentimiento informado por procedimiento, firma de notas con reautenticación y cédula, recetas, secciones faltantes de la historia clínica, bloqueo de retención de 5 años, aviso modelo definitivo, perfiles públicos (permiso de publicidad, institución), revisión legal COFEPRIS.
+
 ## 2026-11-22 — Claude — Finanzas v6 · paso 2: «Por cobrar» con filas limpias y «Pagos» por periodo con exportación a Excel
 
 - **Contexto.** Segundo de los 4 pasos que aprobó Ricardo. **Los pasos 3 (Caja con movimientos y cortes anteriores; Facturación) y 4 (saldos calculados en la base de datos) siguen en curso de mi lado**: avisa antes de tocar `smyl-finance.js` / `smyl-finance.css`.
@@ -13923,6 +13993,7 @@ Migraciones nuevas (probadas en PGlite, **no aplicadas** todavía en producción
 Frontend: `smyl-informed-consent.js/.css`, `smyl-clinical-background.js` (bandas en la historia clínica), `smyl-auth-guard.js?v=2` (`reauthenticate`), `smyl-patient-360.js?v=36` (firma con reautenticación, autor y cédula; diagnóstico CIE-10 y pronóstico), `smyl-privacy-notice.js?v=3` (aviso integral v3), `smyl-consultorio.js?v=13`, `smyl-clinic-admin.js?v=26`, `smyl-professional-directory.js?v=14`, `dentista.html`, `privacidad.html`, `aviso-privacidad-cobro.html`, `registro-paciente.html`, `aviso-firma.html`.
 Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 **Pendiente:** dientes temporales en el odontograma (la numeración permanente está fija en ~46 lugares, incluidas validaciones SQL); revisión legal del aviso modelo y de la clasificación COFEPRIS; IP en firmas remotas; cancelación ARCO (bloqueo) y exportación completa del expediente al paciente.
+
 ## 2026-11-23 — Claude Code — Lista de espera (paquete 2 de «Agenda con IA»)
 - **Qué hay:** pacientes que quieren un horario más pronto. Cuando **se libera un hueco** (cancelar o mover una cita en Agenda), SMYL propone a quién ofrecérselo; **una persona decide y envía**. Nada se agenda ni se envía solo. Es la base que la IA usará después (el motor `smyl-waitlist-core.js` es el mismo).
 - **Base de datos** (migración `20261123120000_smyl_waitlist.sql`; copia para pegar: `docs/sql-lista-de-espera-pegar-en-supabase.sql`; aditiva, idempotente, probada dos veces en Postgres 16): tabla `smyl_waitlist_entries` (servicio, sucursal/profesional opcionales, franja mañana/tarde, «hasta el día», urgente, nota, vence a los 60 días); **una entrada activa por paciente y servicio**; lectura con `schedule.read`; escritura solo por RPC (`smyl_waitlist_add` idempotente, `smyl_waitlist_offer`, `smyl_waitlist_set_status`, todas `schedule.manage`); **disparador** `smyl_appointments_waitlist_booked`: si el paciente consigue cita de ese servicio por cualquier vía (chat, Agenda, IA), pasa solo a «agendada». Verificado en PG16: sin permiso/servicio inactivo/paciente de otra clínica/fechas invertidas se rechazan, reanotar no duplica, lo vencido no estorba y el navegador solo puede leer.
@@ -14041,6 +14112,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Front: `smyl-compliance.js` (pantalla `#p-cumplimiento`, Configuración › Cuenta y seguridad › Cumplimiento sanitario), `smyl-compliance-model.js` (reglas puras, UMD), `smyl-compliance.css` (incluye impresión del reporte). Rutas en `smyl-navigation.js` v33 y `smyl-settings-hub.js` v18; caché `-cumplimiento-carpeta-v1`. Copias en `mobile/www/`.
 - Fundamento: NOM-013-SSA2-2015 (testigo biológico cada 2 meses, 8.24), guía de autoverificación COFEPRIS. NOM-229 y protocolos escritos marcados «por confirmar»; radiografías por placa no incluidas en v1.
 - Tests: `tests/compliance-cofepris.test.mjs`, `tests/qa/cumplimiento-smoke.cjs`; se aflojaron aserciones frágiles de `SETTINGS_ROUTES` y pins de versión en otros tests.
+
 ## 2026-11-23 — Claude — Corrección: «La IA no dio una respuesta clara» en «Sugerir todo con IA»
 
 - **Síntoma (primera prueba de Ricardo con la función ya publicada):** la función arrancó y respondió, pero la sugerencia decía «La IA no dio una respuesta clara».
@@ -14182,6 +14254,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - **Agenda → Agenda con IA:** ya no lista servicios; muestra cuántos hay marcados y un botón a Servicios y tarifas.
 - Versiones: `smyl-service-catalog.js` v19, `-stage1.css` v7, `smyl-ai-scheduling.js` v3 / `.css` v2 (+ copias `mobile/www/`). Pruebas: `tests/catalogo-edicion-bloque.test.mjs` y humo `tests/qa/catalogo-edicion-bloque-smoke.cjs` (ampliado: diálogo, IA fiscal, guardado de profesionales/IA y bloque).
 - **Para activar:** aplicar el SQL antes de publicar la web (sin él la casilla de IA no aparece y la tarjeta de Agenda con IA no puede guardar).
+
 ## 2026-11-26 — Codex — Ejecución clínica de procedimientos aceptados (Tratamiento v2)
 - **Problema resuelto:** aceptar un concepto de la propuesta ya no puede confundirse con haberlo realizado. Cada concepto aceptado se materializa como una ejecución clínica trazable con estados `Aceptado`, `En atención`, `Pospuesto`, `Cancelado` o `Completado`.
 - **Regla clínica:** el procedimiento sólo pasa a `Completado` cuando su nota clínica vinculada se firma. La aceptación económica, crear un borrador o pulsar el botón de registro no lo completan.
@@ -14218,6 +14291,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 ## 2026-11-26 — Claude Code — Servicios: «duplicate key … smyl_services_name_idx» al activar un servicio
 - Causa: la base solo admite un servicio ACTIVO por nombre (`unique (tenant_id, lower(name)) where active`). Si la clínica ya tenía un servicio creado a mano (Agenda → horarios y servicios o la puesta en marcha) con el mismo nombre que una plantilla del catálogo, «Activar y configurar» intentaba crear otro y la base lo rechazaba con ese error técnico.
 - Ahora: al activar una plantilla cuyo nombre ya existe sin plantilla, se **reutiliza ese servicio** (se edita y queda ligado a la plantilla, conservando sus citas); un nombre repetido al crear/editar avisa «Ya hay un servicio activo llamado …» sin intentar guardar; y los errores de la base se traducen (también al activar y en bloque). `smyl-service-catalog.js` v20.
+
 ## 2026-11-26 — Claude Code — Plantillas sugeridas por sección (tarjeta + solicitud en bloque)
 - **Qué es:** cada pantalla que manda WhatsApp muestra qué plantillas necesita, cuáles están aprobadas / en revisión / por solicitar, con UN botón «Solicitar las que faltan (N)». Antes el tenant tenía que adivinar entre 60 del catálogo y el aviso de «falta plantilla» era un callejón sin salida.
 - **Módulo nuevo:** `smyl-template-suggest.js` + `.css` (v1). Parte pura (mapa sección → plantillas, `plan`, `essentialsOf`, `essentialProgress`, `sectionsOf`; probada en Node) y parte de pantalla. Mapa: **Agenda** (6 esenciales + 12 recomendadas: recordatorio con botones, confirmación, cita movida, cita cancelada, «no vino» con botón, motivo de no reagendar…), **Finanzas** (5 esenciales: pago recibido, pago pendiente, saldo vencido, factura disponible, datos fiscales pendientes + 5 recomendadas), **Cotizaciones** (2 + 1), **Pacientes** (3 esenciales: aviso de privacidad, entrevista previa, seguimiento post-cita + 10 recomendadas de documentos y tratamientos). **Marketing queda fuera** (requiere consentimiento). Se recomienda `recordatorio_cita_confirmar_v1` (con botones) y no la duplicada `recordatorio_cita_24h_v1`.
@@ -14261,6 +14335,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - La Edge Function `smyl-proposal-share` no cambia: la copia congelada conserva `phase` y usa el mismo renderizador.
 - Pendiente (propuestas acordadas con Ricardo): opciones A/B/C, descuento/IVA/plan de pagos, un solo catálogo de precios entre simulador y cotización, foto/simulación automática del caso.
 - Pruebas: `tests/qa/cotizacion-completa-smoke.cjs`; se actualizaron pins de versión en pruebas de cotizaciones. Falla previa en `main` (no mía): `delegated-proposals-stage3` espera `smyl-case-workspace.js?v=53`.
+
 ## 2026-11-26 · Claude · Plantillas: ventana completa en vez de la confirmación pelada
 - `smyl-template-suggest.js` (v5) / `.css` (v3): «Solicitar (N)» de la franja y la opción de «Más» en Finanzas abren una ventana completa (avance, esenciales y recomendadas con su estado, «Solicitar» por plantilla, «Ir a Plantillas» y «Solicitar las que faltan (N)»). Esa ventana es la confirmación: `SmylTemplates.requestMany(ids, { confirmed: true })` (`smyl-templates.js` v10) ya no muestra la segunda ventana con solo nombres. `api.openFull(sectionId)`.
 - «Puesta en marcha» sigue usando `requestMany(ids)` con su confirmación normal. Sin SQL ni funciones; `mobile/www/` sincronizado.
@@ -14287,6 +14362,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - **Migraciones NUEVAS (SQL Editor, en este orden, ANTES de publicar la pantalla):** `20261127150000_smyl_cash_close_reconciliation.sql` (el cierre acepta `p_reconciliation`; sustituye la de 4 parámetros), `20261127170000_smyl_finance_account_summaries.sql` (saldos por servidor, SECURITY INVOKER), `20261127180000_smyl_finance_deploy_check.sql`. Después: `select * from smyl_finance_deploy_check() where not ok;` (vacío = todo aplicado; solo service_role).
 - `smyl-finance.js?v=81` / `.css?v=59`: llave de intento persistida (sessionStorage, 30 min) y aviso de pago parecido; línea de contexto (todas las sucursales vs sucursal); alertas; corte estructurado por método; modo servidor de «Por cobrar» solo si hay más de 10,000 filas (`window.__smylFinancePageCap` es gancho de pruebas).
 - Pruebas nuevas: `finance-attempts`, `finance-alerts`, `finance-bloque2-contract`; humo `finanzas-pestanas-smoke.cjs` con sección de clínica grande. Pendiente: Bloques 3 (CFDI productivo) y 4 (UX); cerrar la caja abierta desde 2026-11-09.
+
 ## 2026-11-27 — Claude — Auditoría del chat, PR A: pruebas críticas en verde y sin omisiones
 
 - **Contexto:** auditoría integral del Chat/Mensajería (pegada por el usuario). Verificado en código: desvincular conserva la credencial (`lana_desvinculada`), una sola clave de cifrado sin `key_version`, webhook a LANA sin id/firma/idempotencia, no hay interruptor global de IA (solo pausa por conversación), paginación de bandeja restringida sí tiene cursor. Plan: A pruebas, B desvincular/revocar/pausa global, C `key_version`, D webhooks.
@@ -14310,6 +14386,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - `smyl-finance.js?v=83` / `.css?v=60`: diálogo de cancelación real vs sandbox; tarjeta «Pagos» con el periodo del panel (`periodFacts`); `message()` ya no colapsa los permisos en un texto único; caja ajena con nombre del responsable.
 - Doc nueva: `docs/FACTURAPI_PUESTA_EN_PRODUCCION.md` (configuración 4/4, contador, secretos, prueba controlada).
 - Pruebas nuevas: `facturapi-cancelacion-produccion`, `finance-bloque4-ux`; 351 pruebas de finanzas/CFDI verdes y el humo de navegador completo.
+
 ## 2026-11-27 — Claude — Desvincular y pantalla Canales: contenido veraz y diseño
 
 - **Corrección de contenido (importante):** el diálogo de «Desvincular» decía «se pausan los recordatorios por WhatsApp». **Falso**: los recordatorios se programan en LANA (`/inbox/conversations/:id/scheduled`) y, una vez programados, **LANA los envía aunque se desvincule**; SMYL solo deja de programar los nuevos y, sin credencial, ya no puede cancelar los pendientes (`provider_cancel_required`). Ahora el diálogo lo dice en «NO se detiene», cuenta cuántos hay (`smyl_appointment_reminders` con `status='processing'`, `provider_reference` y `scheduled_for` futuro) y el servidor responde `report.scheduled_reminders: "still_scheduled"`. **Posible mejora futura:** cancelar en LANA los recordatorios pendientes antes de borrar la credencial. Redesplegar `lana-connection` para el campo nuevo del reporte.
@@ -14333,6 +14410,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Sin la migración la sección no aparece y el catálogo funciona como antes.
 - Pruebas: `tests/service-requires-quote.test.mjs`, `tests/qa/requiere-presupuesto-smoke.cjs`.
 - Siguiente (acordado): paso 3 (avance del tratamiento: conceptos realizados, ligar desde el procedimiento y aviso al cerrar) y paso 4 (anticipo al aceptar y cargos programados; se muestra antes de implementarlo).
+
 ## 2026-11-27 · Claude · Corte con reporte de Openpay + «Registrar cargo» sin IVA repetido
 - **Migración NUEVA (SQL Editor, antes de publicar la pantalla):** `20261128120000_smyl_cash_close_online_report.sql`. `smyl_cash_online_report` (solo service_role) arma en el servidor el reporte de cobros Openpay de la sucursal del corte (desde la apertura, netos de reembolsos, sin repetirse entre cortes) y `smyl_close_cash_session` (misma firma de 5 parámetros) lo guarda en `close_reconciliation->'online'`. Probada en Postgres 16 local (7 casos).
 - `smyl-finance.js?v=84` / `.css?v=61`: el corte separa los cobros en línea (se reconocen por `receipt.snapshot.provider='openpay'`): ya no entran a «Debe haber» de Tarjetas/Transferencias; el diálogo los muestra como «Cobros en línea · Openpay» (lista, sin conteo) y «Cortes anteriores» los resume.
@@ -14385,6 +14463,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Contrato de conector `docs/muse-pilot.openapi.yaml`, alcance y activación en `docs/MUSE_PILOT.md`, cron optativo posterior al despliegue en `scripts/sql/muse-pilot-workers.sql`. **No se han aplicado migraciones ni desplegado funciones, habilitado clínicas, configurado Muse ni enviado mensajes reales.** No afirmar OAuth/MCP/push de Muse operativo: el piloto proporciona API privada con credencial individual y necesita verificación en la cuenta real. `enviarRespuesta` debe configurarse como escritura sensible con aprobación cada vez.
 - Validación: pruebas reales de permisos en PGlite, handlers con transporte simulado, regresiones de plantillas y navegador real en 1440/768/390 px (capturas locales ignoradas en `output/muse-pilot`). Seguridad cubierta: otra clínica/sucursal, usuario desactivado, pérdida de rol, reasignación, vencimiento/revocación, repetición/concurrencia, firma/replay del webhook y envío incierto.
 - Pendiente externo: usuario debe indicar clínica y doctor/cuenta Muse; después despliegue ordenado de ambos proyectos, secreto HMAC, cron, plantilla aprobada, conexión privada y prueba completa con teléfonos de prueba. La autorización humana del cliente Muse debe probarse antes de habilitar respuestas.
+
 ## 2026-11-27 · Codex · Verificación de cobros y movimientos del turno
 
 - En Cobros y caja, un pago cuya respuesta se perdió queda pendiente de verificación para la clínica y el usuario de esa pestaña. La consulta distingue un pago registrado, una respuesta vacía válida y una consulta fallida. Un reintento explícito conserva el identificador, la llave, la fecha, el importe y las aplicaciones originales.
@@ -14507,6 +14586,7 @@ Documento para el abogado: `docs/COFEPRIS_CLASIFICACION_IA.md`.
 - Se **quitó** el panel de chat con burbujas, el atajo Alt+M y la escucha continua «Mila…» (batería y privacidad; `stripWake` queda en el core sin uso). Las acciones, la IA (`mila-intent`), la cita con confirmación, el diagnóstico guiado y el rescate ante diálogos modales no cambian.
 - **Pendiente de verificar en dispositivo real:** el WebView de la app Capacitor/Android normalmente NO trae `SpeechRecognition`; ahí MILA cae al modo escribir. Para voz nativa haría falta un plugin de Capacitor (p. ej. speech-recognition) en `mobile/` — es infraestructura móvil, no se tocó.
 - Prueba: `tests/qa/mila-dock-smoke.cjs` reescrita (viewport celular, voz simulada), `tests/smyl-mila-dock.test.mjs`.
+
 ## 2026-11-22 — Claude Code — Publicado en producción: cumplimiento fase 2 y recetas
 - Aplicadas y registradas en `schema_migrations`: `20261126100000` a `20261126160000` (retención, firma v2, consentimiento informado, cédula de especialidad, antecedentes/signos vitales, contexto del aviso, perfiles públicos) y, con autorización del dueño, `20261125130000_smyl_prescriptions.sql` (módulo de recetas de la otra sesión, PR #262).
 - El candado de retención (`smyl_patient_last_clinical_activity`, plpgsql) incluye las recetas porque su tabla ya existe.
