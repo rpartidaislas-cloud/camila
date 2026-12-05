@@ -1273,3 +1273,5 @@
 /* Consulta de hoy: acción junto al aviso de alergias sin confirmar */
 .p360-today-allergy-action{margin-left:8px;min-height:36px;padding:4px 12px;border:1px solid #cdd9d1;border-radius:999px;background:#fff;color:#3b4581;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:baseline}
 .p360-today-allergy-action:hover{background:#eef1ff;border-color:#8fa2ee}
+
+.p360-hc-band.is-tab-hidden{display:none!important}

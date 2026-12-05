@@ -1,3 +1,10 @@
+## 2026-12-05 — Claude — Historia clínica: una sección a la vez (etapa 1)
+
+- **Problema:** la historia clínica del paciente apilaba todas las secciones y obligaba a un scroll muy largo; además «Consentimientos» y «Privacidad y datos» salían ambas como «6» porque cada módulo calculaba su número al llegar (async).
+- **`smyl-history-tabs.js` v1 (nuevo):** se engancha desde `bindHistoryRead` (`smyl-patient-360.js` v53). Renumera por orden real en pantalla y muestra solo la sección elegida en el índice lateral (el clic ya no desplaza la página). Solo presentación: no lee ni guarda datos clínicos. `smyl-patient-360.css` v31 (`.is-tab-hidden`). SW `historia-secciones-v1`; copias en `mobile/www/`.
+- Pruebas: `tests/smyl-history-tabs.test.mjs` (Chromium: una visible, renumeración, aria-current). Suite completa sin fallas nuevas atribuibles; `smyl-settings-hub` y un test de chat a 390 px difieren por rama atrasada/intermitente.
+- **Falta (etapas siguientes):** agrupar los «Aún no se ha confirmado» en una línea con «Confirmar», resumen de alertas arriba, orden por tipo de visita. No probado con un expediente real ni en celular.
+
 ## 2026-12-01 — Claude — Seguridad: umbral de «varios entornos de acceso» 4 → 6
 
 - Migración `20261215100000_smyl_security_fingerprint_threshold.sql`: reemplaza `smyl_observe_security_session`; avisa desde 6 huellas distintas en 24 h (antes 4) y severidad alta desde 10 (antes 8). Cuerpo, `security definer`, `revoke`/`grant` idénticos al original. Sentinel `reapply: true`. Revisada por `reviewer`: APROBADO.

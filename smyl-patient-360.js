@@ -226,6 +226,7 @@
     host.querySelectorAll('[data-hc-add]').forEach(function(button){button.onclick=function(){openHistoryEditor(s,0,button.dataset.hcAdd);};});
     function mark(key){buttons.forEach(function(button){if(button.dataset.hcGoto===key)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');});}
     buttons.forEach(function(button){button.onclick=function(){var band=host.querySelector('#p360-hc-'+button.dataset.hcGoto);if(!band)return;var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;mark(button.dataset.hcGoto);band.scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'});band.focus({preventScroll:true});};});
+    if(window.SmylHistoryTabs)window.SmylHistoryTabs.attach(host);
     if(buttons.length)mark(buttons[0].dataset.hcGoto);
     if('IntersectionObserver' in window&&bands.length){var observer=new IntersectionObserver(function(entries){var visible=entries.filter(function(entry){return entry.isIntersecting;}).sort(function(a,b){return a.boundingClientRect.top-b.boundingClientRect.top;})[0];if(visible)mark(visible.target.dataset.tone);},{rootMargin:'-15% 0px -70% 0px'});bands.forEach(function(band){observer.observe(band);});}
   }
