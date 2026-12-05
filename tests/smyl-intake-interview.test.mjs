@@ -286,7 +286,7 @@ test('panel del personal: muestra la corrección de la persona al inicio de «Re
 });
 
 test('migración de revisión: sentinel registrado y archivos del cliente al día', () => {
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
   assert.match(app, /smyl-interview-intake\.js\?v=4/);

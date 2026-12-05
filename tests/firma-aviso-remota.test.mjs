@@ -60,5 +60,5 @@ test('versiones y caché del panel y su copia móvil', () => {
   }
   assert.match(sw, /firma-aviso-remota-v1/);
   assert.match(read('mobile/www/sw.js'), /firma-aviso-remota-v1/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261124100000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261124100000'/);
 });

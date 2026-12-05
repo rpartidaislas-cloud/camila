@@ -1,11 +1,11 @@
-// Las claves de scripts/migration-sentinels.mjs deben ser únicas: con una clave repetida, JavaScript se queda con la última y la
+// Las claves de migration-sentinels.mjs deben ser únicas: con una clave repetida, JavaScript se queda con la última y la
 // primera comprobación desaparece en silencio. Y no debe haber dos archivos de migración con la misma versión.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 test('migration-sentinels.mjs no repite versiones', () => {
-  const fuente = readFileSync(new URL('../scripts/migration-sentinels.mjs', import.meta.url), 'utf8');
+  const fuente = readFileSync(new URL('../supabase/functions/_shared/migration-sentinels.mjs', import.meta.url), 'utf8');
   const claves = [...fuente.matchAll(/^\s+'(\d{14})':\s*\{/gm)].map((m) => m[1]);
   assert.ok(claves.length > 20, 'se leyeron las entradas');
   const repetidas = claves.filter((k, i) => claves.indexOf(k) !== i);

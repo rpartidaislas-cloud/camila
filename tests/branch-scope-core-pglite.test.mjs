@@ -57,7 +57,7 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
   `);
   await exec(sql);
   await exec(sql); // idempotente
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261214100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const T = uuid(), recep1 = uuid(), recep2 = uuid(), global = uuid(), multi = uuid(), doctor = uuid(), manager = uuid();

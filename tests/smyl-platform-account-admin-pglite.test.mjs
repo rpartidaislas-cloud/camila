@@ -58,7 +58,7 @@ test('PostgreSQL: cuenta de la clínica (vencimiento, plan, almacenamiento, nota
   await exec(migration);
   await exec(migration); // idempotente
   await exec('grant all on all tables in schema public, auth to service_role; alter role service_role bypassrls');
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20270107100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const A = uuid(), B = uuid(), staff = uuid(), staff2 = uuid(), ghost = uuid();

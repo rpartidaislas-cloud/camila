@@ -47,7 +47,7 @@ test('la migración solo agrega la comprobación de alcance a cada función', ()
   assert.match(sql, /revoke all on function public\.smyl_save_proposal_v2\(uuid,uuid,uuid,integer,integer,jsonb,boolean\) from public,anon;/);
   assert.match(sql, /grant execute on function public\.smyl_save_proposal_v2\(uuid,uuid,uuid,integer,integer,jsonb,boolean\) to authenticated;/);
   assert.deepEqual([...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]), ['smyl_save_clinical_plan_v2', 'smyl_save_proposal_v2']);
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((sentinels.match(new RegExp(`'${VERSION}'`, 'g')) || []).length, 1);
   assert.match(sentinels, new RegExp(`'${VERSION}': \\{ sentinel: .*smyl_save_clinical_plan_v2.*smyl_save_proposal_v2.*smyl_can_access_patient`));
 });
