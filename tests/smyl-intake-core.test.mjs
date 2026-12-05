@@ -197,30 +197,32 @@ test('contact: valida y normaliza; manda solo la lista blanca', async () => {
 
 test('validateContact: casos válidos e inválidos', () => {
   assert.equal(validateContact({ nombre: 'Luis', telefono: '5512345678' }, NOW).ok, true);
-  assert.equal(validateContact({ nombre: 'Luis', email: 'a@b.mx' }, NOW).ok, true);
-  assert.deepEqual(validateContact({ nombre: ' Luis ', email: ' A@B.mx ', genero: '', apellido: '', fecha_nacimiento: null }, NOW).contact, { nombre: 'Luis', email: 'a@b.mx' });
-  assert.equal(validateContact({ nombre: 'N'.repeat(150), email: 'a@b.mx' }, NOW).ok, true, '150 caracteres sí');
+  assert.equal(validateContact({ nombre: 'Luis', telefono: '5512345678', email: 'a@b.mx' }, NOW).ok, true);
+  assert.equal(validateContact({ nombre: 'Luis', telefono: '5512345678' }, NOW).ok, true, 'el correo es opcional');
+  assert.equal(validateContact({ nombre: 'Luis', email: 'a@b.mx' }, NOW).ok, false, 'el teléfono es obligatorio');
+  assert.deepEqual(validateContact({ nombre: ' Luis ', telefono: '5512345678', email: ' A@B.mx ', genero: '', apellido: '', fecha_nacimiento: null }, NOW).contact, { nombre: 'Luis', telefono: '5512345678', email: 'a@b.mx' });
+  assert.equal(validateContact({ nombre: 'N'.repeat(150), telefono: '5512345678', email: 'a@b.mx' }, NOW).ok, true, '150 caracteres sí');
   const casos = [
-    [null, /no son válidos/], [[], /no son válidos/], [{ telefono: '5512345678' }, /nombre/], [{ nombre: '  ', email: 'a@b.mx' }, /nombre/],
-    [{ nombre: 'N'.repeat(151), email: 'a@b.mx' }, /150/], [{ nombre: 'Ana', apellido: 'A'.repeat(151), email: 'a@b.mx' }, /150/],
-    [{ nombre: 'Ana' }, /teléfono o un correo/], [{ nombre: 'Ana', email: 'no-es-correo' }, /correo/], [{ nombre: 'Ana', telefono: '123' }, /teléfono/],
-    [{ nombre: 'Ana', telefono: 'abc1234567' }, /teléfono/], [{ nombre: 'Ana', email: 'a@b.mx', genero: 'robot' }, /género/],
-    [{ nombre: 'Ana', email: 'a@b.mx', fecha_nacimiento: '2026-12-05' }, /fecha/], [{ nombre: 'Ana', email: 'a@b.mx', fecha_nacimiento: '1899-12-31' }, /fecha/],
-    [{ nombre: 'Ana', email: 'a@b.mx', fecha_nacimiento: '2020-02-30' }, /fecha/], [{ nombre: 'Ana', email: 'a@b.mx', fecha_nacimiento: '17/05/1990' }, /fecha/],
-    [{ nombre: 'Ana', email: 'a@b.mx', rol: 'admin' }, /no son válidos/], [{ nombre: 'Ana', email: 'a@b.mx', branch_id: UUID_A }, /no son válidos/],
-    [{ nombre: 5, email: 'a@b.mx' }, /texto/], [{ nombre: { x: 1 }, email: 'a@b.mx' }, /texto/],
+    [null, /no son válidos/], [[], /no son válidos/], [{ telefono: '5512345678' }, /nombre/], [{ nombre: '  ', telefono: '5512345678', email: 'a@b.mx' }, /nombre/],
+    [{ nombre: 'N'.repeat(151), telefono: '5512345678', email: 'a@b.mx' }, /150/], [{ nombre: 'Ana', apellido: 'A'.repeat(151), telefono: '5512345678', email: 'a@b.mx' }, /150/],
+    [{ nombre: 'Ana' }, /teléfono/], [{ nombre: 'Ana', email: 'a@b.mx' }, /Escribe tu teléfono/], [{ nombre: 'Ana', telefono: '5512345678', email: 'no-es-correo' }, /correo/], [{ nombre: 'Ana', telefono: '123' }, /teléfono/],
+    [{ nombre: 'Ana', telefono: 'abc1234567' }, /teléfono/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', genero: 'robot' }, /género/],
+    [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '2026-12-05' }, /fecha/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '1899-12-31' }, /fecha/],
+    [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '2020-02-30' }, /fecha/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '17/05/1990' }, /fecha/],
+    [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', rol: 'admin' }, /no son válidos/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', branch_id: UUID_A }, /no son válidos/],
+    [{ nombre: 5, telefono: '5512345678', email: 'a@b.mx' }, /texto/], [{ nombre: { x: 1 }, telefono: '5512345678', email: 'a@b.mx' }, /texto/],
   ];
   for (const [input, re] of casos) {
     const v = validateContact(input, NOW);
     assert.equal(v.ok, false, JSON.stringify(input)); assert.match(v.message, re, JSON.stringify(input));
   }
-  assert.equal(validateContact({ nombre: 'Ana', email: 'a@b.mx', fecha_nacimiento: '2026-12-04' }, NOW).ok, true, 'hoy es válido');
+  assert.equal(validateContact({ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '2026-12-04' }, NOW).ok, true, 'hoy es válido');
 });
 
 test('contact con datos inválidos: 400 sin tocar la base', async () => {
   const t = armar();
   const r = await t.run({ action: 'contact', id: UUID_A, device, contact: { nombre: 'Ana' } });
-  assert.equal(r.status, 400); assert.match(r.body.error, /teléfono o un correo/);
+  assert.equal(r.status, 400); assert.match(r.body.error, /teléfono/);
   assert.equal(t.by('smyl_interview_intake_contact').length, 0);
 });
 

@@ -118,7 +118,7 @@ test('panel fase 2: «Por revisar» usa las RPC de revisión, textContent y el e
   assert.match(panel, /Sin acceso a las respuestas/);
   assert.match(panel, /Sin responder/);
   // las respuestas se aplican con el flujo existente: solo «Guardar historia» crea versión
-  assert.match(panel, /api\.apply\(tenant, pid, a, \{ interviewId: iid, consentAt: consentAt \}\)/);
+  assert.match(panel, /api\.apply\(tenant, pid, a2, \{ interviewId: iid, consentAt: consentAt \}\)/);
   assert.match(panel, /api\.available\(tenant, pid\)/);
   assert.match(panel, /addEventListener\('smyl:mila-history-saved'/);
   assert.match(panel, /pendingRelease\[id\]/);
@@ -156,7 +156,9 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz\. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
   assert.match(page, /BORRADOR pendiente de revisión legal/);
   assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
-  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)return startVoice\(\)/);
+  // ya consentida, la voz arranca directo solo si venimos de un toque (iOS habilita el audio así); si no, un botón «Hablar con MILA»
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true&&tap\)return startVoice\(\)/);
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)\{b\.disabled=false;connectVoice\(\);return;\}/);
   // la conversación solo arranca tras el consentimiento de voz y el audio nunca se guarda
   assert.ok(page.indexOf("action:'voice_consent'") < page.indexOf("action:'realtime',"));
   assert.doesNotMatch(page, /MediaRecorder|AudioContext|localStorage/);
@@ -194,7 +196,11 @@ test('entrevista-inicial voz: JavaScript ES5 (sin ?., ??, flechas, let, const ni
 test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no cambia el flujo de contacto/consentimiento/envío', () => {
   assert.equal(read('mobile/www/smyl-mila-rt-voice.js'), read('smyl-mila-rt-voice.js'));
   assert.match(read('mila-movil.html'), /smyl-mila-rt-voice\.js\?v=1/);
-  assert.match(page, /afterConsent\(\)/);
+  // orden: (elegir voz o escrito) → aviso → datos → voz o formulario; la voz nunca antes del aviso y los datos
+  const nx = page.slice(page.indexOf('function next(tap){'), page.indexOf('function showContact(){'));
+  assert.ok(nx.indexOf('showChoose') < nx.indexOf('showNotice') && nx.indexOf('showNotice') < nx.indexOf('showContact') && nx.indexOf('showContact') < nx.indexOf('voiceStep'), nx);
+  assert.match(page, /\$\('choose-voice'\)\.onclick=function\(\)\{st\.mode='voice';next\(true\);\};/);
+  assert.match(page, /#contact-form\.short \.full-only\{display:none\}/);
   assert.match(page, /action:'contact',id:st\.id,device:st\.device,contact:c/);
   assert.match(page, /action:'submit',id:st\.id,device:st\.device,answers:answers/);
 });
@@ -221,4 +227,77 @@ test('entrevista-inicial: diseño «Perla» igual al de MILA en el celular, sin 
   assert.doesNotMatch(page, /done-mark|class="orb"/);
   // misma copia en mobile/www
   assert.equal(read('mobile/www/entrevista-inicial.html'), page);
+});
+
+test('entrevista-inicial voz: un corte (sin internet, audio caído, silencio o cerrar la pestaña) NO envía; se puede continuar', () => {
+  assert.match(page, /ch\.onclose=function\(\)\{if\(rt\.channel===ch&&rt\.active\)lostVoice\('network'\);\};/);
+  assert.match(page, /pc\.connectionState==='failed'\)lostVoice\('network'\)/);
+  assert.match(page, /if\(rt\.downFor>=6\)\{lostVoice\('network'\);return;\}/);
+  assert.match(page, /if\(quiet>=limit\)\{lostVoice\('quiet'\);return;\}/);
+  assert.doesNotMatch(page, /onclose=function\(\)\{if\(rt\.active\)finishVoice/);
+  assert.doesNotMatch(page, /quiet>=limit\)\{finishVoice/);
+  // al cerrar la pestaña se suspende (no se envía) solo ESA conversación
+  const ph = page.slice(page.indexOf("addEventListener('pagehide'"));
+  assert.match(ph.slice(0, 600), /action:'realtime_suspend',id:st\.id,device:st\.device,started_at:rt\.startedAt/);
+  assert.doesNotMatch(ph.slice(0, 600), /realtime_finish/);
+  // continuar siempre pide al servidor cerrar la conversación cortada y seguir donde se quedó
+  assert.match(page, /sdp:pc\.localDescription\.sdp,resume:true\}/);
+  assert.match(page, /action:'realtime_suspend',id:st\.id,device:st\.device,started_at:started,usage:usage/);
+  assert.match(page, /<section class="card" id="v-lost" hidden>/);
+  for (const id of ['lost-resume', 'lost-send', 'lost-write']) assert.match(page, new RegExp(`id="${id}"`));
+  // el tope de tiempo del enlace sí termina y envía
+  assert.match(page, /if\(left<=0\)\{finishVoice\(\);return;\}/);
+});
+
+test('entrevista-inicial voz: el resumen escrito se revisa antes de enviar (review:true → v-review → realtime_confirm)', () => {
+  // vista y textos
+  assert.match(page, /<section class="card" id="v-review" hidden>/);
+  assert.match(page, /<h2 id="review-title" tabindex="-1">Revisa tus respuestas<\/h2>/);
+  assert.match(page, /Esto es lo que MILA entendió\. Si algo está mal o falta, escríbelo abajo\. Todavía no se ha enviado\./);
+  assert.match(page, /<label for="review-note">¿Algo que corregir o agregar\? \(opcional\)<\/label>\s*<textarea id="review-note" maxlength="1000"><\/textarea>/);
+  assert.match(page, /id="review-error" role="alert" hidden/);
+  assert.match(page, /<button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica<\/button>/);
+  // pasos
+  assert.match(page, /VIEWS=\[[^\]]*'v-lost','v-review','v-form'/);
+  assert.match(page, /'v-review':'Revisa tus respuestas'/);
+  assert.match(page, /'v-review':3/);
+  // finishVoice y «Terminar y enviar lo que llevo» piden el resumen; un servidor viejo (sin resumen) sigue llevando a «Gracias»
+  assert.equal((page.match(/action:'realtime_finish',id:st\.id,device:st\.device,usage:usage,review:true\}/g) || []).length, 2);
+  assert.doesNotMatch(page, /action:'realtime_finish',id:st\.id,device:st\.device,usage:usage\}/);
+  assert.equal((page.match(/if\(out&&out\.review&&out\.review\.sections\)showReview\(out\.review\);else showThanks\(\);/g) || []).length, 2);
+  // envío: un solo envío a la vez, con la nota, y errores sin perder lo escrito
+  assert.match(page, /\$\('review-send'\)\.onclick=function\(\)\{[\s\S]*?if\(btn\.disabled\)return;[\s\S]*?btn\.disabled=true;/);
+  assert.match(page, /action:'realtime_confirm',id:st\.id,device:st\.device,correction:\$\('review-note'\)\.value/);
+  const send = page.slice(page.indexOf("$('review-send').onclick"), page.indexOf('function finishVoice'));
+  assert.match(send, /status===404\)\{clearSaved\(\);fail\('Enlace no disponible',GENERIC_INVALID\)/);
+  assert.match(send, /status===409\)\{st\.voiceBlocked=true;setFormNote\([^)]*\);openForm\(\)/);
+  assert.match(send, /btn\.disabled=false;btn\.textContent='Enviar a la clínica';\s*err\.textContent=userMessage\(e\);err\.hidden=false;/);
+  // el texto del servidor va como texto
+  const show = page.slice(page.indexOf('function showReview'), page.indexOf("$('review-send').onclick"));
+  assert.match(show, /\.textContent=String\(sec\.title/);
+  assert.doesNotMatch(show, /innerHTML/);
+  // volver a abrir el enlace con un resumen pendiente lo muestra directo
+  assert.match(page, /if\(p\.review&&p\.review\.sections&&p\.review\.sections\.length\)\{showReview\(p\.review\);return;\}\s*route\(true\);/);
+  assert.doesNotMatch(page, /`/);
+});
+
+test('panel del personal: muestra la corrección de la persona al inicio de «Respuestas de salud» con textContent', () => {
+  assert.match(panel, /if \(a\.patient_correction\) sa\.appendChild\(el\('p', 'ii-warn', 'Corrección de la persona: ' \+ txt\(a\.patient_correction\)\)\);\n\s*arr\(a\.needs_review\)/);
+});
+
+test('migración de revisión: sentinel registrado y archivos del cliente al día', () => {
+  assert.match(read('scripts/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
+  assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
+  assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
+  assert.match(app, /smyl-interview-intake\.js\?v=4/);
+});
+
+test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
+  const html = page;
+  assert.match(html, /<label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">\*<\/span><\/label><input type="tel" id="c-telefono"[^>]* required/);
+  assert.match(html, /<label for="c-email">Correo electrónico \(opcional\)<\/label>/);
+  assert.match(html, /var phoneBad=!c\.telefono\|\|digits\.length<10,/);
+  assert.doesNotMatch(html, /un teléfono o un correo/);
+  const core = read('supabase/functions/_shared/smyl-intake-core.mjs');
+  assert.match(core, /if \(!v\.telefono\) return \{ ok: false, message: "Escribe tu teléfono/);
 });

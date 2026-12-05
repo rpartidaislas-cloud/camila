@@ -20,6 +20,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
 import { generarVoz } from "../_shared/mila-tts-run.ts";
 import { limpiarTextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
@@ -622,7 +623,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre,apellido")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       const negada = respuestaIAnegada(await permisoIA(admin, tenantId, patientId));
       if (negada) return json(negada.status, negada.body);
       await purgeExpired();
@@ -647,7 +648,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       if (mode !== "form" && !OPENAI_API_KEY) return json(503, { error: "MILA no está configurada todavía; usa el formulario." });
       await purgeExpired();
       const appt = await nextAppointment(tenantId, patientId, field("appointment_id"));
@@ -686,6 +687,7 @@ Deno.serve(async (req: Request) => {
     if (action === "pending") {
       const patientId = field("patient_id");
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
+      if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(403, { error: "Sin acceso a este paciente." });
       const { data: rows } = await admin.from("smyl_mila_interviews")
         .select("id,kind,previsit_mode,appointment_label,sent_via,created_by,consent_at,submitted_at,result,expires_at,created_at")
         .eq("tenant_id", tenantId).eq("patient_id", patientId).neq("status", "closed")
