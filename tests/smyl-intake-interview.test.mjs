@@ -228,3 +228,23 @@ test('entrevista-inicial: diseño «Perla» igual al de MILA en el celular, sin 
   // misma copia en mobile/www
   assert.equal(read('mobile/www/entrevista-inicial.html'), page);
 });
+
+test('entrevista-inicial voz: un corte (sin internet, audio caído, silencio o cerrar la pestaña) NO envía; se puede continuar', () => {
+  assert.match(page, /ch\.onclose=function\(\)\{if\(rt\.channel===ch&&rt\.active\)lostVoice\('network'\);\};/);
+  assert.match(page, /pc\.connectionState==='failed'\)lostVoice\('network'\)/);
+  assert.match(page, /if\(rt\.downFor>=6\)\{lostVoice\('network'\);return;\}/);
+  assert.match(page, /if\(quiet>=limit\)\{lostVoice\('quiet'\);return;\}/);
+  assert.doesNotMatch(page, /onclose=function\(\)\{if\(rt\.active\)finishVoice/);
+  assert.doesNotMatch(page, /quiet>=limit\)\{finishVoice/);
+  // al cerrar la pestaña se suspende (no se envía) solo ESA conversación
+  const ph = page.slice(page.indexOf("addEventListener('pagehide'"));
+  assert.match(ph.slice(0, 600), /action:'realtime_suspend',id:st\.id,device:st\.device,started_at:rt\.startedAt/);
+  assert.doesNotMatch(ph.slice(0, 600), /realtime_finish/);
+  // continuar siempre pide al servidor cerrar la conversación cortada y seguir donde se quedó
+  assert.match(page, /sdp:pc\.localDescription\.sdp,resume:true\}/);
+  assert.match(page, /action:'realtime_suspend',id:st\.id,device:st\.device,started_at:started,usage:usage/);
+  assert.match(page, /<section class="card" id="v-lost" hidden>/);
+  for (const id of ['lost-resume', 'lost-send', 'lost-write']) assert.match(page, new RegExp(`id="${id}"`));
+  // el tope de tiempo del enlace sí termina y envía
+  assert.match(page, /if\(left<=0\)\{finishVoice\(\);return;\}/);
+});

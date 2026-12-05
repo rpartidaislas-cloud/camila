@@ -54,6 +54,7 @@ function publicServer(page, log, opts = {}) {
       return json(route, 200, {ok: true, answer_sdp: 'v=0\r\ns=fake\r\n', started_at: '2026-12-04T18:00:00Z', remaining_seconds: 300, turn_control: 'client', voice: 'openai'});
     }
     if (b.action === 'realtime_turn' || b.action === 'realtime_alert') return json(route, 200, {ok: true});
+    if (b.action === 'realtime_suspend') return json(route, 200, {ok: true, suspended: true});
     if (b.action === 'realtime_finish') {
       if (opts.finishStatus === 502) return json(route, 502, {ok: false, fallback: 'form'});
       if (opts.finishStatus) return json(route, opts.finishStatus, {ok: false, error: 'x'});
@@ -263,11 +264,42 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-error:not([hidden])'); assert.match(await pg.textContent('#error-msg'), /no es válido o ya no está disponible/); await pg.close();
 
-        // cerrar la pestaña a media conversación: un solo realtime_finish con keepalive
+        // cerrar la pestaña a media conversación: un solo realtime_suspend con keepalive (no se envía; se puede continuar al volver)
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
         await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
         await pg.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await pg.waitForTimeout(300);
-        assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 1); await pg.close();
+        assert.equal(vlog.filter(l => l.body.action === 'realtime_suspend').length, 1); assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 0);
+        assert.equal(vlog.find(l => l.body.action === 'realtime_suspend').body.started_at, '2026-12-04T18:00:00Z'); await pg.close();
+
+        // se cae la conexión a media conversación: NO se envía; pantalla para continuar, enviar lo que lleva o escribir
+        for (const how of ['canal', 'offline']) {
+          ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+          assert.equal(vlog.find(l => l.body.action === 'realtime').body.resume, true, 'siempre pide continuar una conversación cortada');
+          await pg.evaluate(() => window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Me duele una muela desde ayer'}));
+          if (how === 'canal') await pg.evaluate(() => window.__dc.onclose());
+          else { await pg.context().setOffline(true); }
+          await pg.waitForSelector('#v-lost:not([hidden])', {timeout: 12000});
+          if (how === 'offline') await pg.context().setOffline(false);
+          assert.match(await pg.textContent('#lost-msg'), /se perdió la conexión/);
+          assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 0, 'un corte no envía la entrevista');
+          if (how === 'canal') {
+            await pg.waitForTimeout(200);
+            assert.equal(vlog.filter(l => l.body.action === 'realtime_suspend').length, 1);
+            assert.equal(await overflow(pg), 0, 'desborde en conversación cortada ' + label); await shot(pg, label + '-voz-5-cortada');
+            // continuar: otra conversación con resume
+            await pg.click('#lost-resume'); await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+            assert.equal(vlog.filter(l => l.body.action === 'realtime').length, 2); assert.equal(vlog.filter(l => l.body.action === 'realtime')[1].body.resume, true);
+            // otro corte y ahora «Terminar y enviar lo que llevo»
+            await pg.evaluate(() => window.__dc.onclose()); await pg.waitForSelector('#v-lost:not([hidden])');
+            await pg.click('#lost-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
+            assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 1);
+          } else {
+            await pg.click('#lost-write'); await pg.waitForSelector('#v-form:not([hidden])');
+          }
+          if (ve.length) problems.push(label + ' voz cortada ' + how + ': ' + ve.join(' | '));
+          await pg.close();
+        }
       }
 
       // --- errores: enlace inválido (genérico), servidor caído, sin red, sin token

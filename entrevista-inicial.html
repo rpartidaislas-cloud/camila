@@ -102,7 +102,7 @@
     #contact-form.short .full-only{display:none}
     h2[tabindex="-1"]:focus{outline:none}
     /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
-    #v-choose{text-align:center}
+    #v-choose,#v-lost{text-align:center}
     .hero-perla{width:84px;height:84px;margin:4px auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
     .hero-perla::after{border-bottom-width:2.5px}
     #v-choose .muted{max-width:340px;margin-left:auto;margin-right:auto}
@@ -336,6 +336,17 @@
     </form>
   </section>
 
+  <section class="card" id="v-lost" hidden>
+    <span class="perla hero-perla" aria-hidden="true"></span>
+    <h2 id="lost-title" tabindex="-1">Se cortó la conversación</h2>
+    <p id="lost-msg"></p>
+    <p class="muted">No se envió nada todavía. Puedes seguir hablando con MILA, enviar lo que llevas o terminar por escrito.</p>
+    <p class="error" id="lost-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="lost-resume"><span class="perla mini" aria-hidden="true"></span>Continuar con MILA</button>
+    <button type="button" class="btn" id="lost-send">Terminar y enviar lo que llevo</button>
+    <button type="button" class="btn" id="lost-write">Mejor escribir mis respuestas</button>
+  </section>
+
   <section class="card" id="v-thanks" hidden>
     <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
     <h2 id="thanks-title" tabindex="-1">¡Gracias!</h2>
@@ -355,10 +366,10 @@
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
   var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
   var $=function(id){return document.getElementById(id);};
-  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-form','v-thanks'];
+  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-lost','v-form','v-thanks'];
   // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
-  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-form':'Preguntas de salud'};
-  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-form':3};
+  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-lost':'Conversación con MILA','v-form':'Preguntas de salud'};
+  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-lost':3,'v-form':3};
   function stepLabel(view){
     if(view==='v-thanks')return 'Listo';
     if(!(view in STEP_NUM))return '';
@@ -751,18 +762,19 @@
       rt.stream=stream;rt.peer=pc;
       pc.ontrack=function(ev){$('mila-audio').srcObject=ev.streams[0];};
       stream.getTracks().forEach(function(t){pc.addTrack(t,stream);});
-      rt.channel=pc.createDataChannel('oai-events');
-      rt.channel.onmessage=onRealtimeEvent;
-      rt.channel.onclose=function(){if(rt.active)finishVoice();};
+      var ch=pc.createDataChannel('oai-events');rt.channel=ch;
+      ch.onmessage=onRealtimeEvent;
+      ch.onclose=function(){if(rt.channel===ch&&rt.active)lostVoice('network');}; // un cierre tardío del canal anterior no corta la nueva
+      pc.onconnectionstatechange=function(){if(rt.peer===pc&&pc.connectionState==='failed')lostVoice('network');};
       return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return waitIce(pc);}).then(function(){
-        return api({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp});
+        return api({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp,resume:true}); // resume: si quedó abierta una conversación cortada, el servidor la cierra sin enviarla y MILA sigue donde se quedó
       }).then(function(out){
         return pc.setRemoteDescription({type:'answer',sdp:out.answer_sdp}).then(function(){return out;});
       });
     }).then(activateVoice,function(e){stopVoice();voiceStartFailed(e);});
   }
   function activateVoice(out){
-    rt.active=true;rt.ctl=out.turn_control==='client';
+    rt.active=true;rt.ctl=out.turn_control==='client';rt.startedAt=typeof out.started_at==='string'?out.started_at:'';
     if(out.voice!=='elevenlabs')destroyVoice();
     var left=Number(out.remaining_seconds);if(!(left>0))left=Number(st.voice&&st.voice.limit_seconds)||0;
     rt.deadline=Date.now()+left*1000;rt.last=Date.now();rt.pausedAt=0;
@@ -776,12 +788,17 @@
     var now=Date.now(),left=Math.max(0,Math.round((rt.deadline-now)/1000));
     $('live-timer').textContent='Tiempo disponible: '+fmtClock(left);
     if(left<=0){finishVoice();return;}
-    // Cierre automático para no consumir de más: 60 s sin voz o 5 min en pausa.
+    // Sin internet o con la conexión de audio caída 6 s seguidos: se corta SIN enviar y se ofrece continuar.
+    var down=navigator.onLine===false||!!(rt.peer&&/^(disconnected|failed)$/.test(rt.peer.connectionState||''));
+    rt.downFor=down?(rt.downFor||0)+1:0;
+    if(rt.downFor>=6){lostVoice('network');return;}
+    if(down)return;
+    // Para no consumir de más: 60 s sin voz o 5 min en pausa la conversación se detiene (sin enviarse) y se puede continuar.
     if(rt.state==='mila'||rt.state==='listening'||rt.state==='thinking')rt.last=now;
     var quiet=now-(rt.muted?rt.pausedAt:rt.last),limit=rt.muted?300000:60000;
-    if(quiet>=limit){finishVoice();return;}
-    if(!rt.muted&&quiet>=45000)$('live-state').textContent='Sin conversación · se cerrará en '+Math.ceil((limit-quiet)/1000)+' s';
-    else if(/se cerrará/.test($('live-state').textContent))$('live-state').textContent=STATE_TEXT[rt.state]||'';
+    if(quiet>=limit){lostVoice('quiet');return;}
+    if(!rt.muted&&quiet>=45000)$('live-state').textContent='Sin conversación · se pausará en '+Math.ceil((limit-quiet)/1000)+' s';
+    else if(/se pausará/.test($('live-state').textContent))$('live-state').textContent=STATE_TEXT[rt.state]||'';
   }
   function voiceStartFailed(e){
     var n=e&&e.name;
@@ -819,17 +836,67 @@
       showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      // sin internet: no se envió nada; se puede continuar o enviar cuando vuelva la señal
+      // Sin «Continuar»: el envío pudo llegar y estar interpretándose; abrir otra conversación lo descartaría. Se reintenta enviar o se escribe.
+      if(e&&e.network){st.lostUsage=usage;st.suspendP=null;st.lostSending=true;showLost('network',e.message);return;}
       // 502 {fallback:'form'} u otro fallo: el enlace sigue vigente, se contesta por escrito
       st.voiceBlocked=true;
       setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
       openForm();
     });
   }
-  // Si cierran la pestaña a media conversación: un solo aviso best-effort; no se reintenta nada.
+  // Corte (sin internet, audio caído o mucho silencio): se detiene la conversación SIN enviarla. Se avisa al servidor para que la
+  // cierre y guarde lo dicho (realtime_suspend, solo esa conversación: started_at); si no llega, al continuar el servidor la cierra (resume).
+  function lostVoice(reason){
+    if(!rt.active||rt.finishing)return;
+    rt.finishing=true;
+    var usage=usageBody(),queue=rt.turnQueue,started=rt.startedAt;
+    stopVoice();
+    st.lostUsage=usage;st.lostSending=false;
+    st.suspendP=queue.then(function(){return api({action:'realtime_suspend',id:st.id,device:st.device,started_at:started,usage:usage});}).then(function(){},function(){});
+    showLost(reason,'');
+  }
+  function showLost(reason,err){
+    $('lost-title').textContent=reason==='quiet'?'La conversación se pausó':'Se cortó la conversación';
+    $('lost-msg').textContent=reason==='quiet'
+      ?'No se escuchó nada por un rato, así que pausamos a MILA. Lo que alcanzaste a contestar quedó guardado.'
+      :'Parece que se perdió la conexión a internet. Lo que alcanzaste a contestar quedó guardado; cuando tengas señal, continúa con MILA donde se quedaron.';
+    if(st.lostSending)$('lost-msg').textContent='Se perdió la conexión mientras enviábamos tus respuestas. Cuando tengas señal, vuelve a intentar el envío.';
+    $('lost-resume').hidden=!!st.lostSending;
+    var x=$('lost-error');x.textContent=err||'';x.hidden=!err;
+    show('v-lost',$('lost-title'));
+  }
+  // Espera (máx. 5 s) a que el servidor cierre la conversación cortada antes de abrir otra.
+  function afterSuspend(){var p=st.suspendP||Promise.resolve();return Promise.race([p,new Promise(function(r){setTimeout(r,5000);})]);}
+  $('lost-resume').onclick=function(){
+    $('lost-error').hidden=true;
+    newRt();prepareVoice(); // dentro del toque: iOS/Safari solo habilitan el audio así
+    // Se sale de inmediato de esta pantalla: un doble toque o «escribir» durante la espera no deben abrir otra conversación.
+    $('v-loading').querySelector('p').textContent='Conectando con MILA…';show('v-loading');
+    afterSuspend().then(connectVoice);
+  };
+  $('lost-write').onclick=function(){goWrite();};
+  $('lost-send').onclick=function(){
+    var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
+    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
+    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
+      showThanks();
+    },function(e){
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      if(e&&e.network){st.lostSending=true;showLost('network',e.message);return;}
+      // 409: el envío anterior aún se está registrando; se queda aquí para reintentar o escribir
+      if(e&&e.server&&e.status===409){st.lostSending=true;showLost('network',e.message);return;}
+      st.voiceBlocked=true;
+      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      openForm();
+    });
+  };
+  // Si cierran la pestaña a media conversación: un solo aviso best-effort para cerrarla SIN enviarla (al volver a abrir el enlace
+  // se puede continuar); no se reintenta nada.
   window.addEventListener('pagehide',function(){
     if(!rt.active||rt.finishing)return;
     rt.finishing=true;var usage=usageBody();
-    try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_finish',id:st.id,device:st.device,usage:usage}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}).catch(function(){});}catch(e){}
+    try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_suspend',id:st.id,device:st.device,started_at:rt.startedAt,usage:usage}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}).catch(function(){});}catch(e){}
     stopVoice();
   });
   $('live-end').onclick=function(){finishVoice();};
