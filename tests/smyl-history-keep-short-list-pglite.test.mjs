@@ -12,7 +12,7 @@ const phase1 = read('supabase/migrations/20261205110000_smyl_procedure_performan
 const phase2 = read('supabase/migrations/20261205120000_smyl_encounters.sql');
 const proposals = read('supabase/migrations/20261205150000_smyl_history_proposals.sql');
 const migration = read('supabase/migrations/20261205190000_smyl_clinical_policy.sql');
-const keepShort = read('supabase/migrations/20270110100000_smyl_history_keep_short_list.sql');
+const keepShort = read('supabase/migrations/20270111100000_smyl_history_keep_short_list.sql');
 const require = createRequire(import.meta.url);
 let pgliteEntry;
 try { pgliteEntry = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [resolve(process.env.SMYL_PGLITE_DIR)] : []), resolve('.')] }); }

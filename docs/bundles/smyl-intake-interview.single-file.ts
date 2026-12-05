@@ -349,6 +349,7 @@ const SENTINELAS = {
   '20270107100000': { sentinel: `select (${proc('smyl_platform_set_tenant_expiry')} and ${proc('smyl_platform_set_tenant_plan')} and ${proc('smyl_platform_set_storage_limit')} and ${proc('smyl_platform_note_add')} and ${proc('smyl_platform_clinic_detail')} and to_regclass('public.smyl_platform_notes') is not null and exists(select 1 from pg_constraint c where c.conname = 'smyl_platform_audit_action_check' and c.conrelid = 'public.smyl_platform_audit'::regclass and pg_get_constraintdef(c.oid) like '%clinic_set_plan%') and exists(select 1 from pg_trigger where tgname = 'smyl_platform_notes_no_change' and not tgisinternal) and exists(select 1 from pg_trigger where tgname = 'smyl_platform_notes_no_truncate' and not tgisinternal)) as ok` },
   '20270108100000': { sentinel: `select (${proc('smyl_platform_clinic_owner')} and ${proc('smyl_platform_lead_for_invite')} and ${proc('smyl_platform_log_action')} and exists(select 1 from pg_constraint c where c.conname = 'smyl_platform_audit_action_check' and c.conrelid = 'public.smyl_platform_audit'::regclass and pg_get_constraintdef(c.oid) like '%lead_invite%')) as ok` },
   '20270109100000': { sentinel: `select (${proc('smyl_platform_check_sentinels')} and ${proc('smyl_platform_client_errors_summary')}) as ok` },
+  '20270110100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_ok_at') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_done_at') and ${proc('smyl_interview_intake_followup')} and ${proc('smyl_interview_intake_unfinished_list')} and ${proc('smyl_interview_intake_followup_done')}) as ok` },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
 };
@@ -1825,7 +1826,7 @@ function validateContact(input: any, now: any) {
 }
 
 function validateNoticeConsent(versionRaw: any, shaRaw: any) {
-  if (!isText(versionRaw) || !NOTICE_VERSIONS.includes(versionRaw.trim())) return { ok: false, message: "La versión del aviso de privacidad no es válida. Recarga la página e intenta de nuevo." };
+  if (!isText(versionRaw) || !NOTICE_VERSIONS.includes(versionRaw.trim())) return { ok: false, message: "La versión del aviso de privacidad no es válida. Recargue la página e intente de nuevo." };
   if (!isText(shaRaw) || !HEX64.test(shaRaw.trim().toLowerCase())) return { ok: false, message: "No se pudo registrar la aceptación del aviso de privacidad." };
   return { ok: true, version: versionRaw.trim(), sha256: shaRaw.trim().toLowerCase() };
 }
@@ -1952,6 +1953,10 @@ async function manejarPublico(action: any, body: any, req: any) {
       const v = validateContact(body.contact, deps.now ? deps.now() : Date.now());
       if (!v.ok) return fail(400, v.message);
       r = await deps.rpc("smyl_interview_intake_contact", { p_id: id, p_device_hash: deviceHash, p_contact: v.contact });
+      if (r && r.ok === true) {
+        // Permiso opcional de seguimiento: solo un `true` exacto autoriza. Si falla, el contacto ya guardado no se pierde.
+        try { await deps.rpc("smyl_interview_intake_followup", { p_id: id, p_device_hash: deviceHash, p_ok: body.followup === true }); } catch (e) { /* sin permiso de seguimiento */ }
+      }
     } else if (action === "consent") {
       const v = validateNoticeConsent(body.notice_version, body.notice_sha256);
       if (!v.ok) return fail(400, v.message);
