@@ -156,7 +156,9 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz\. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
   assert.match(page, /BORRADOR pendiente de revisión legal/);
   assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
-  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)return startVoice\(\)/);
+  // ya consentida, la voz arranca directo solo si venimos de un toque (iOS habilita el audio así); si no, un botón «Hablar con MILA»
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true&&tap\)return startVoice\(\)/);
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)\{b\.disabled=false;connectVoice\(\);return;\}/);
   // la conversación solo arranca tras el consentimiento de voz y el audio nunca se guarda
   assert.ok(page.indexOf("action:'voice_consent'") < page.indexOf("action:'realtime',"));
   assert.doesNotMatch(page, /MediaRecorder|AudioContext|localStorage/);
@@ -194,7 +196,11 @@ test('entrevista-inicial voz: JavaScript ES5 (sin ?., ??, flechas, let, const ni
 test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no cambia el flujo de contacto/consentimiento/envío', () => {
   assert.equal(read('mobile/www/smyl-mila-rt-voice.js'), read('smyl-mila-rt-voice.js'));
   assert.match(read('mila-movil.html'), /smyl-mila-rt-voice\.js\?v=1/);
-  assert.match(page, /afterConsent\(\)/);
+  // orden: (elegir voz o escrito) → aviso → datos → voz o formulario; la voz nunca antes del aviso y los datos
+  const nx = page.slice(page.indexOf('function next(tap){'), page.indexOf('function showContact(){'));
+  assert.ok(nx.indexOf('showChoose') < nx.indexOf('showNotice') && nx.indexOf('showNotice') < nx.indexOf('showContact') && nx.indexOf('showContact') < nx.indexOf('voiceStep'), nx);
+  assert.match(page, /\$\('choose-voice'\)\.onclick=function\(\)\{st\.mode='voice';next\(true\);\};/);
+  assert.match(page, /#contact-form\.short \.full-only\{display:none\}/);
   assert.match(page, /action:'contact',id:st\.id,device:st\.device,contact:c/);
   assert.match(page, /action:'submit',id:st\.id,device:st\.device,answers:answers/);
 });

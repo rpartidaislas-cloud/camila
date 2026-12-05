@@ -98,6 +98,9 @@
     .seg3 span{border-radius:14px;border-color:rgba(255,255,255,.16)}
     .seg3 input:checked+span{background:rgba(241,230,207,.1);border-color:rgba(241,230,207,.55);color:#fff}
     .add{border-radius:999px;color:#55aaf0}
+    /* si eligió hablar con MILA, los datos se piden en corto: nombre, apellidos y un teléfono o correo */
+    #contact-form.short .full-only{display:none}
+    h2[tabindex="-1"]:focus{outline:none}
     /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
     #v-choose{text-align:center}
     .hero-perla{width:84px;height:84px;margin:4px auto 18px;box-shadow:inset 0 0 0 1px rgba(241,230,207,.45),inset -9px -13px 24px rgba(4,10,36,.55),0 18px 50px rgba(27,104,247,.3)}
@@ -209,13 +212,14 @@
     <h2>Te damos la bienvenida</h2>
     <p id="welcome-text"></p>
     <p class="muted" id="welcome-expiry"></p>
-    <p class="muted">Son tres pasos cortos: tus datos, el aviso de privacidad y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.</p>
+    <p class="muted" id="welcome-steps">Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.</p>
     <button type="button" class="btn btn-primary" id="welcome-go">Comenzar</button>
   </section>
 
   <section class="card" id="v-contact" hidden>
     <h2>Tus datos</h2>
     <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. Escribe un teléfono o un correo para que la clínica pueda contactarte.</p>
+    <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que tu clínica pueda contactarte. Las preguntas de salud te las hace MILA.</p>
     <form id="contact-form" novalidate>
       <div class="grid2">
         <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
@@ -223,8 +227,8 @@
       </div>
       <div class="field"><label for="c-telefono">Teléfono celular</label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
       <div class="field"><label for="c-email">Correo electrónico</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
-      <div class="field"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
-      <div class="field"><label for="c-genero">Género (opcional)</label>
+      <div class="field full-only"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
+      <div class="field full-only"><label for="c-genero">Género (opcional)</label>
         <select id="c-genero"><option value="">Prefiero no decirlo</option><option value="femenino">Femenino</option><option value="masculino">Masculino</option><option value="otro">Otro</option></select></div>
       <p class="error" id="contact-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary" id="contact-go">Continuar</button>
@@ -243,7 +247,7 @@
   <section class="card" id="v-choose" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="choose-title" tabindex="-1">¿Cómo prefieres contestar?</h2>
-    <p class="muted">Son las mismas preguntas de salud. Puedes hablar con MILA, la asistente de tu clínica, o escribir tus respuestas.</p>
+    <p class="muted">Puedes platicar con MILA, la asistente de tu clínica, y ella te hace las preguntas, o escribir tus respuestas en un formulario. Son las mismas preguntas y llegan igual a tu clínica.</p>
     <p class="info" id="choose-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="choose-voice"><span class="perla mini" aria-hidden="true"></span>Hablar con MILA</button>
     <button type="button" class="btn" id="choose-write">Escribir mis respuestas</button>
@@ -349,14 +353,22 @@
   'use strict';
   var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
-  var st={id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false,chosenWrite:false};
+  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
   var $=function(id){return document.getElementById(id);};
   var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-form','v-thanks'];
-  var STEP_LABEL={'v-welcome':'','v-contact':'Paso 1 de 3 · Tus datos','v-notice':'Paso 2 de 3 · Aviso de privacidad','v-choose':'Paso 3 de 3 · Preguntas de salud','v-vconsent':'Paso 3 de 3 · Hablar con MILA','v-live':'Paso 3 de 3 · Conversación con MILA','v-form':'Paso 3 de 3 · Preguntas de salud','v-thanks':'Listo'};
+  // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
+  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-form':'Preguntas de salud'};
+  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-form':3};
+  function stepLabel(view){
+    if(view==='v-thanks')return 'Listo';
+    if(!(view in STEP_NUM))return '';
+    var four=st.offeredVoice,n=STEP_NUM[view]+(four?1:0);
+    return 'Paso '+Math.max(1,n)+' de '+(four?4:3)+' · '+STEP_NAME[view];
+  }
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
   function show(view,focusEl){
     VIEWS.forEach(function(id){$(id).hidden=id!==view;});
-    $('steps').textContent=STEP_LABEL[view]||'';
+    $('steps').textContent=stepLabel(view);
     st.step=view;
     window.scrollTo(0,0);
     var f=focusEl||(view==='v-thanks'?$('thanks-title'):$('main'));
@@ -436,17 +448,33 @@
       else fail('Enlace no disponible',GENERIC_INVALID);
     });
   }
+  // Orden: (elegir voz o escrito) → aviso de privacidad → datos → voz o formulario. El servidor acepta aviso y datos en cualquier orden
+  // y no abre la voz sin los dos ni sin el consentimiento de voz. «tap» = venimos de un toque (iOS solo habilita el audio así).
   function route(first){
-    if(!st.contactDone)return first?welcome():show('v-contact',$('c-nombre'));
+    if(first&&!st.contactDone&&!st.consentDone)return welcome();
+    next(false);
+  }
+  function next(tap){
+    if(!st.mode&&canVoice())return showChoose('');
     if(!st.consentDone)return showNotice();
-    afterConsent();
+    if(!st.contactDone)return showContact();
+    if(st.mode==='voice'&&canVoice())return voiceStep(tap);
+    openForm();
+  }
+  function showContact(){
+    var voice=st.mode==='voice';
+    $('contact-form').classList.toggle('short',voice);$('contact-voice-note').hidden=!voice;
+    show('v-contact',$('c-nombre'));
   }
   function welcome(){
     $('welcome-text').textContent='Tu clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', te pide contestar esta entrevista antes de tu atención.';
     var d=fmtDate(st.expires);$('welcome-expiry').textContent=d?'El enlace vence el '+d+' y solo sirve para una persona.':'El enlace solo sirve para una persona.';
+    $('welcome-steps').textContent=canVoice()
+      ?'Primero eliges si quieres hablar con MILA, la asistente de tu clínica, o escribir. Luego lees el aviso de privacidad, nos dejas tus datos de contacto y contestas unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.'
+      :'Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.';
     show('v-welcome',$('welcome-go'));
   }
-  $('welcome-go').onclick=function(){show('v-contact',$('c-nombre'));};
+  $('welcome-go').onclick=function(){next(true);};
 
   // ---- paso 1: datos personales
   function fillContact(c){
@@ -478,7 +506,7 @@
     var b=$('contact-go');b.disabled=true;b.textContent='Guardando…';
     api({action:'contact',id:st.id,device:st.device,contact:c}).then(function(){
       st.contactDone=true;store();b.disabled=false;b.textContent='Continuar';
-      if(st.consentDone)afterConsent();else showNotice();
+      next(false);
     },function(e){handleStepError(e,err,b,'Continuar');});
   };
 
@@ -508,7 +536,7 @@
     sha256Hex(noticeText).then(function(hex){
       return api({action:'consent',id:st.id,device:st.device,notice_version:st.noticeVersion,notice_sha256:hex});
     }).then(function(){
-      st.consentDone=true;store();b.textContent='Aceptar y continuar';afterConsent();
+      st.consentDone=true;store();b.textContent='Aceptar y continuar';next(false);
     },function(e){handleStepError(e,err,b,'Aceptar y continuar');b.disabled=!$('notice-check').checked;});
   };
 
@@ -592,29 +620,31 @@
     var v=st.voice;
     return !!(v&&v.available===true&&!st.voiceBlocked&&window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
   }
-  function afterConsent(){
-    if(canVoice()&&!st.chosenWrite)return showChoose('');
-    openForm();
-  }
   function showChoose(msg){
+    if(canVoice())st.offeredVoice=true;
     var err=$('choose-error');err.textContent=msg||'';err.hidden=!msg;
     $('choose-voice').hidden=!canVoice();
     show('v-choose',$('choose-title'));
   }
   function setFormNote(msg){var n=$('form-voice-note');n.textContent=msg||'';n.hidden=!msg;}
-  function goWrite(){st.chosenWrite=true;openForm();}
+  function goWrite(){st.mode='write';next(true);}
   $('choose-write').onclick=goWrite;
   $('vconsent-write').onclick=goWrite;
-  $('choose-voice').onclick=function(){
+  $('choose-voice').onclick=function(){st.mode='voice';next(true);};
+  function voiceStep(tap){
     // el consentimiento de voz es SEPARADO del aviso de privacidad y se pide una sola vez
-    if(st.voice&&st.voice.consent===true)return startVoice();
+    if(st.voice&&st.voice.consent===true&&tap)return startVoice();
+    var given=!!(st.voice&&st.voice.consent===true);
+    $('vconsent-title').textContent=given?'Todo listo para hablar con MILA':'Antes de hablar con MILA';
+    $('vconsent-go').textContent=given?'Hablar con MILA':'Acepto y quiero hablar con MILA';
     $('vconsent-error').hidden=true;show('v-vconsent',$('vconsent-title'));
-  };
+  }
   // BORRADOR pendiente de revisión legal: el texto de la pantalla #v-vconsent (consentimiento de voz) lo debe aprobar
   // el responsable legal / asesor sanitario de la clínica antes de usarse con pacientes reales.
   $('vconsent-go').onclick=function(){
     var b=$('vconsent-go'),err=$('vconsent-error');err.hidden=true;b.disabled=true;
     newRt();prepareVoice(); // dentro del toque del usuario: iOS/Safari solo habilitan el audio así
+    if(st.voice&&st.voice.consent===true){b.disabled=false;connectVoice();return;}
     api({action:'voice_consent',id:st.id,device:st.device}).then(function(){
       b.disabled=false;if(st.voice)st.voice.consent=true;connectVoice();
     },function(e){
@@ -790,7 +820,7 @@
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
       // 502 {fallback:'form'} u otro fallo: el enlace sigue vigente, se contesta por escrito
-      st.voiceBlocked=true;st.chosenWrite=true;
+      st.voiceBlocked=true;
       setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
       openForm();
     });
