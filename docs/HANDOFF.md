@@ -52,7 +52,7 @@
 - **Alternativa sin CLI:** pegar `docs/bundles/smyl-platform.single-file.ts` en el panel (como hasta ahora).
 - **Seguridad:** el token solo se lee del entorno y nunca se imprime; los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado (solo SQL del repositorio).
 - **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, argumentos del despliegue, verificación, que no exista el workflow).
-- **No probado:** la corrida real del script (no hay acceso a SMYL desde la sesión) ni la CLI en Windows.
+- **Desplegado (2026-12-05):** Ricardo corrió el script en Windows y `smyl-platform` quedó desplegada en SMYL (fases 1a, 1b y 2 activas). No se vio la salida detallada desde la sesión.
 
 ## 2026-12-05 — Claude — Suite de pruebas: de 72 fallas a 4 (todas de microtexto); respaldo con el bucket del asistente
 
