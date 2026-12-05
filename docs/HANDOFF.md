@@ -1,3 +1,9 @@
+## 2026-12-05 — Claude — SMYL: 6 migraciones pendientes aplicadas en producción
+
+- **Aplicadas a mano por Ricardo** en el SQL Editor de SMYL, en orden: `20261024090000_smyl_consumables_checkout`, `20261114130000_smyl_proposal_followups` (envuelta en `begin/commit`), `20261117170000_smyl_cfdi_cancellation` (versión corregida en #479, conserva `'email'`), `20261220110000_smyl_fx_auto_update`, `20261229110000_smyl_alcance_finanzas`, `20261229120000_smyl_alcance_inventario_dashboard`.
+- **Antes:** consulta de comprobación de dependencias, todo `true` y 0 acciones de bitácora CFDI fuera de la lista.
+- **Verificado:** pestaña «Salud» de la consola de LANA → Comprobadas 75, Aplicadas 75, Pendientes 0, Con error 0.
+- **Sigue pendiente:** 13 secretos de SMYL sin configurar (Google Calendar, Stripe consumibles, Facturapi, Claude, LANA webhook, Meta, radiografías, Banxico/FX); sin ellos esas funciones no operan. No se probó en navegador que finanzas/inventario/tablero ya respeten la sucursal con un usuario de sucursal.
 ## 2026-12-05 — Claude — Consulta: lista del protocolo con MILA (lista general)
 
 - **Qué es:** en Consulta › «Consulta de hoy», «Protocolo de hoy»: 8 pasos en 3 grupos (Antes: alergias revisadas, presión arterial, pieza y zona confirmadas · Durante: anestesia o «Sin anestesia», lo que se hizo, materiales · Al terminar: indicaciones, próxima cita) y «Revisar y guardar». Barra «n de 8 pasos»; «No aplica» en los pasos opcionales. Diseño aprobado en el lienzo (tablero 7).
