@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Ficha del paciente, etapa 4 (revisión antes de mover) y arreglo de «Abrir odontograma»
+
+- **Arreglo:** «Abrir odontograma» del pie de Historia clínica llevaba a `#p360-dental` (el `.dr-record`), que el workspace guarda dentro del desplegable oculto «Agregar estudio radiográfico»: desplazaba a algo invisible. Ahora usa `openExploration(s,'findings')` (Tratamiento → Diagnóstico → hallazgos, igual que la banda «Exploración bucal»). `smyl-patient-360.js` v60, sufijo `-abrir-odontograma-v1`.
+- **Revisión para mover odontograma/periodontograma/diagnóstico a Historia (no se movió nada):**
+  - El plan **no** depende del odontograma de Diagnóstico: elige piezas con su propio diálogo «Piezas y superficies» (`smyl-clinic.js:361-372`, otra instancia de `SmylToothMap.render`), y las sugerencias salen de datos (`SmylDentalProgress.findings`, `smyl-dental-record.js:139` → `SmylPlanSuggestions.suggest`, `smyl-clinic.js:685-688`). Mover dónde se *ve* el odontograma no rompe la selección de piezas.
+  - Lo que sí cuesta: «Diagnóstico» es la etapa 1 de la ruta de Tratamiento (`ROUTE`, `smyl-case-workspace.js:176`) con marcas de hecho/omitido, el botón fijo «Siguiente paso» (`syncDock`), el aviso del plan y la memoria de vista. El editor se monta moviendo nodos (`adopt`, `organizeReview`, `refresh` :823-838). La impresión diagnóstica es el mismo campo `#clinic-assessment` que «Valoración y motivo» del plan.
+  - Opción propuesta a Ricardo: mover la etapa completa (no piezas sueltas) y que Tratamiento empiece en Plan, con la ruta y el pie ajustados; pendiente de su decisión.
+
 ## 2026-12-05 — Claude — Ficha del paciente, etapa 3: «Terminar consulta» con lista corta
 
 - **Qué:** en Consulta de hoy, el enlace «Cerrar consulta» pasa a «Terminar consulta» y abre una ventana «Antes de terminar» con 4 filas: nota (firmada / sin firmar / sin nota), procedimientos registrados, cobro (saldo del paciente) y próxima cita. Lo que falta trae su botón (Escribir nota, Ir a la nota, Registrar procedimiento, Cobrar, Agendar), que cierra la ventana y abre el flujo de siempre. «Terminar consulta» llama a `smyl_close_encounter` como antes. No bloquea: se puede terminar aunque falte algo (una nota sin firmar sigue en «Por terminar»).

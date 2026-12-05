@@ -42,3 +42,7 @@ test('la ficha abre en Consulta solo si el paciente ya llegó hoy', () => {
 test('no pisa la pestaña que otro acceso ya abrió mientras cargaba', () => {
   assert.match(js, /if\(s\.tab==='overview'\)showSection\(s,arrivedToday\(s\)\?'visits':'overview'\);/);
 });
+
+test('«Abrir odontograma» de Historia lleva al odontograma visible (Tratamiento → Diagnóstico → hallazgos), no a un bloque oculto', () => {
+  assert.match(js, /if\(button\.dataset\.recordLink==='p360-dental'\)\{openExploration\(s,'findings'\);return;\}/);
+});

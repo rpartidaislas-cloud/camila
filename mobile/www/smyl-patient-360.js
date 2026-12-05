@@ -311,7 +311,7 @@
       form.onsubmit=function(e){e.preventDefault();if(validateHistoryEditor(form))saveHistory(s,new FormData(form));};
     }
     s.historyHost.querySelectorAll('[data-record-tab]').forEach(function(button){button.onclick=function(){showSection(s,button.dataset.recordTab);};});
-    s.historyHost.querySelectorAll('[data-record-link]').forEach(function(button){button.onclick=function(){showSection(s,'treatment');setTimeout(function(){var target=document.getElementById(button.dataset.recordLink);if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},0);};});
+    s.historyHost.querySelectorAll('[data-record-link]').forEach(function(button){button.onclick=function(){if(button.dataset.recordLink==='p360-dental'){openExploration(s,'findings');return;}showSection(s,'treatment');setTimeout(function(){var target=document.getElementById(button.dataset.recordLink);if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},0);};});
   }
   async function saveHistory(s,f){
     var doc=H.buildDocument(f);
