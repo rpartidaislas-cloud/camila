@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Pruebas PGlite: revisión de omisiones y 5 pruebas que se omitían sin `SMYL_PGLITE_DIR`
+
+- **Contexto:** desde la fusión de `05c9b43` (2026-12-03 23:49) hasta que se quitó el symlink `node_modules` (`2b36ff5`), en el contenedor de la nube `node_modules` apuntaba a sí mismo y las pruebas PGlite podían **omitirse** sin avisar. Se revisó si alguna nota de ese periodo dijo «pasa» sobre una prueba que en realidad no corría.
+- **Resultado:** sobre `main` actual (`08f50f4`), las 64 pruebas que usan PGlite corren con `SMYL_REQUIRE_PGLITE=1`: **0 fallas y 0 omitidas**. Lo que las notas afirmaban se cumple hoy, aunque no se puede saber si en su momento corrieron o se omitieron.
+- **Hallazgo:** `inventory-accuracy-pglite`, `inventory-costs-scope-pglite`, `inventory-procurement-pglite`, `inventory-purchasing-policy-pglite` y `roles-effective-access-pglite` solo buscaban PGlite en `SMYL_PGLITE_DIR` o en `../.tmp/inventory-tools`; con `npm test` a secas se omitían (también en Windows). Ahora, si no se define la variable y existe `node_modules/@electric-sql/pglite`, la toman de ahí; la variable y la ruta anterior siguen funcionando.
+- **Probado:** esas 5, sin variables: 46/46, 0 omitidas. Suite completa: omitidas 10 → 5 (quedan solo las que piden un PostgreSQL local real); fallas 73 → 72, todas preexistentes (la que desaparece es una prueba de navegador a 390 px que no tiene que ver con este cambio).
+- **Archivos:** esos 5 en `tests/`, `docs/HANDOFF.md`.
+
 ## 2026-12-04 — Claude — Entrevista inicial con el diseño «Perla» de MILA
 
 - **Qué:** `entrevista-inicial.html` (entrevista para personas que aún no son pacientes) ahora se ve como MILA en el celular. Cambia la perla en la cabecera, los títulos en Fraunces, el botón principal perla y la pantalla «¿Cómo prefieres contestar?» con la perla. Al terminar aparece el sello. La conversación con MILA ocupa toda la pantalla: perla animada en canvas (mismo `paintOrb` que `mila-movil.html`), la pregunta de MILA en Fraunces, la respuesta de la persona con punto perla, el tiempo en una píldora y Pausar / Terminar y enviar en una píldora de vidrio. Tiene acomodo para celular vertical y horizontal, tablet vertical y tablet horizontal o computadora.
