@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -41,8 +42,8 @@ test('el contacto vive solo en Datos del paciente (con Agregar si falta) y la fi
 
 test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=56/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=37/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 57, file);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 38, file);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
     assert.match(read(file), /smyl-professional-v3\.css\?v=17/);
   }
@@ -53,7 +54,7 @@ test('web, móvil y PWA publican Datos del paciente', () => {
 
 test('organización v2: pestañas clínicas en orden de consulta y lo administrativo fuera de ellas', () => {
   const tabs = [...p360.matchAll(/data-p360-tab="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[2]);
-  assert.deepEqual(tabs, ['Resumen', 'Historia clínica', 'Consulta', 'Tratamiento']);
+  assert.deepEqual(tabs, ['Resumen', 'Consulta', 'Historia clínica', 'Tratamiento']);
   assert.match(p360, /visits:\['notes','appointments','files'\]/, 'evoluciones, citas e imágenes y estudios viven en Consulta');
   assert.match(p360, /<dialog class="p360-drawer"/, 'datos del paciente en panel lateral');
   assert.match(p360, /function renderFlags\(s\)/);

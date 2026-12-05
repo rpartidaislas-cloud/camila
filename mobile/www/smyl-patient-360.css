@@ -1382,3 +1382,7 @@
 .p360-hc-band[data-tone="proposals"] .p360-enc-props{margin:0;padding:16px 20px}
 .p360-enc-why{margin:8px 0;font-size:13px}.p360-enc-why summary{cursor:pointer;color:var(--smyl-ui-ink-secondary,#526174)}
 .p360-hc-chip-go{margin-left:4px;padding:0 6px;border:0;background:none;color:#7a5200;font:700 13px/1.2 inherit;text-decoration:underline;cursor:pointer}
+
+/* Pregunta de la pestaña activa: dice en una línea para qué sirve. */
+.p360-tab-question{margin:-8px 0 16px;color:#526173;font-size:14px;font-weight:500;line-height:1.4}
+.p360-tab-question:empty{display:none}

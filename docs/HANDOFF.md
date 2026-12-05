@@ -1,3 +1,12 @@
+## 2026-12-05 — Claude — Ficha del paciente, etapa 1: orden de la visita
+
+- **Qué:** las pestañas de la ficha quedan en el orden de la visita: Resumen → Consulta → Historia clínica → Tratamiento (antes Consulta iba tercera). Debajo de las pestañas, una línea dice para qué sirve la activa (`TAB_QUESTIONS`, con `textContent`): «¿Qué necesito saber antes de atenderlo?», «¿Qué hago hoy con el paciente?», «¿Qué tiene el paciente?», «¿Qué le vamos a hacer?».
+- **Apertura:** si el paciente tiene una cita hoy (zona horaria de la sucursal predeterminada, `clinicTimezone`) en estado `arrived` o `in_progress`, la ficha abre en Consulta; si no, en Resumen. Ya no pisa la pestaña que otro acceso abrió mientras cargaba (`forAppointment`, `newNote`…): antes `load` siempre forzaba Resumen.
+- **Archivos:** `smyl-patient-360.js` v57, `smyl-patient-360.css` v38, `sw.js` (sufijo `-ficha-orden-visita-v1`), `app.html`, copias en `mobile/www/`. Pruebas: nueva `tests/smyl-ficha-orden-visita.test.mjs`; actualizadas las que fijaban v56/v37 y el orden de pestañas (`smyl-patient-datos`, `smyl-oral-exploration` pasan a `assertAssetVersionAtLeast`).
+- **Diseño completo:** lienzo «Ficha del paciente SMYL» (claude.ai, privado de Ricardo) con los tableros 0–6: orden nuevo, Resumen, Consulta, Historia, Tratamiento, Datos del paciente, celular, cómo abre la ficha y «Terminar consulta».
+- **No probado:** en navegador con un paciente real (solo pruebas de código y la lógica de `arrivedToday`). No se recuerda la última pestaña al salir y volver al paciente (propuesto en el lienzo).
+- **Siguientes etapas:** 2) quitar la barra «Agendar cita / Nueva evolución» y dejar un botón principal por pestaña; 3) «Terminar consulta» con lista corta (nota, procedimiento, cobro, siguiente cita); 4) mover odontograma, periodontograma y diagnóstico a Historia clínica (decisión pendiente de Ricardo y comprobar que el plan sigue eligiendo piezas); consentimientos a Tratamiento y privacidad a Datos del paciente.
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue automático de `smyl-platform`
 
 - **Qué:** workflow `.github/workflows/smyl-platform-deploy.yml`. Se dispara al fusionar en `main` un cambio en `smyl-platform`, en lo que importa de `_shared` (core, sentinelas, Openpay); también a mano (`workflow_dispatch`).
