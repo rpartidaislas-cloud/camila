@@ -137,6 +137,17 @@ export function validateLead(input) {
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
+// Correo enmascarado para respuestas y bitácora: «r***@d***.com». Nunca se guarda ni se devuelve el correo completo.
+export function maskEmail(email) {
+  const v = typeof email === "string" ? email.trim() : "";
+  const at = v.lastIndexOf("@");
+  if (at < 1 || at === v.length - 1) return "***";
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  const tld = dot > 0 && dot < domain.length - 1 ? domain.slice(dot) : "";
+  return `${local[0]}***@${domain[0]}***${tld}`;
+}
+
 // Códigos de PostgreSQL → respuesta fija. Nunca se devuelve el texto del error de la base.
 export function mapDbError(error) {
   const code = String(error?.code || "");
@@ -147,7 +158,7 @@ export function mapDbError(error) {
   return fail(500, "internal_error", "No se pudo completar la solicitud.");
 }
 
-// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data> } }
+// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } } } }
 export async function manejar(req) {
   if (req.method !== "POST") return fail(405, "method_not_allowed", "Método no permitido.");
   if (typeof req.secret !== "string" || req.secret.length < MIN_SECRET_LENGTH) return fail(503, "not_configured", "La consola de la plataforma no está configurada.");
@@ -242,6 +253,78 @@ export async function manejar(req) {
         if (!v.ok) return fail(400, "invalid_lead", v.message);
         const data = await rpc("smyl_platform_lead_save", { p_lead: v.lead, p_actor: actor });
         return reply(200, { lead: data });
+      }
+      case "clinic.cancel_renewal":
+      case "clinic.resume_renewal": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const billing = req.deps.billing;
+        if (!billing || billing.configured !== true) return fail(503, "billing_not_configured", "El cobro con Openpay no está configurado.");
+        const tenant = body.tenant_id.toLowerCase();
+        const cancel = body.action === "clinic.cancel_renewal";
+        await rpc("smyl_platform_clinic_owner", { p_tenant: tenant }); // P0002 → 404 antes de tocar Openpay
+        let result;
+        try { result = cancel ? await billing.cancel(tenant) : await billing.resume(tenant); }
+        catch (error) {
+          if (error?.code === "sin_suscripcion") return fail(404, "no_subscription", "La clínica no tiene suscripción activa.");
+          return fail(502, "billing_error", "No se pudo completar la operación con el cobro. Intenta de nuevo.");
+        }
+        const flag = typeof result?.cancel_at_period_end === "boolean" ? result.cancel_at_period_end : cancel;
+        const out = { ok: true, cancel_at_period_end: flag };
+        for (const k of ["status", "period_end_date", "next_charge_date"]) if (result && result[k] !== undefined && result[k] !== null) out[k] = result[k];
+        // El cobro ya cambió: si la bitácora falla no se devuelve error (reintentar repetiría la operación), se avisa.
+        try { await rpc("smyl_platform_log_action", { p_action: cancel ? "clinic_cancel_renewal" : "clinic_resume_renewal", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { cancel_at_period_end: flag } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "clinic.send_access": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const tenant = body.tenant_id.toLowerCase();
+        const owner = await rpc("smyl_platform_clinic_owner", { p_tenant: tenant });
+        const email = typeof owner?.email === "string" ? owner.email.trim() : "";
+        if (!email || email.toLowerCase().endsWith(".invalid")) return fail(409, "no_owner_email", "La clínica no tiene un correo del titular al que enviar el acceso.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        try { await req.deps.auth.sendRecovery(email); }
+        catch { return fail(502, "auth_error", "No se pudo enviar el correo de acceso. Intenta de nuevo."); }
+        const sent_to = maskEmail(email);
+        const out = { ok: true, sent_to };
+        try { await rpc("smyl_platform_log_action", { p_action: "clinic_send_access", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { sent_to } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "lead.invite": {
+        if (typeof body.lead_id !== "string" || !UUID.test(body.lead_id)) return fail(400, "invalid_request", "El identificador del prospecto no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const leadId = body.lead_id.toLowerCase();
+        let lead;
+        try { lead = await rpc("smyl_platform_lead_for_invite", { p_lead: leadId }); }
+        catch (error) {
+          // P0001: el prospecto existe pero no se puede invitar (ya tiene clínica, descartado/convertido, o sin correo válido).
+          if (error?.code === "P0001") return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+          // 23505: el correo ya tiene usuario en SMYL (titular, personal o invitación de personal sin aceptar).
+          if (error?.code === "23505") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          throw error;
+        }
+        const email = typeof lead?.email === "string" ? lead.email.trim() : "";
+        if (!email) return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        let invited;
+        try { invited = await req.deps.auth.inviteUser(email, { nombre: String(lead.clinica || lead.nombre || "").trim() }); }
+        catch (error) {
+          if (error?.code === "already_registered") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          return fail(502, "auth_error", "No se pudo enviar la invitación. Intenta de nuevo.");
+        }
+        let tenantId = typeof invited?.user_id === "string" && UUID.test(invited.user_id) ? invited.user_id.toLowerCase() : null;
+        // Solo es clínica si el alta realmente creó camila_tenants con ese id; si no, no se reporta ni se audita como clínica.
+        if (tenantId) { try { await rpc("smyl_platform_clinic_owner", { p_tenant: tenantId }); } catch { tenantId = null; } }
+        const out = { ok: true, tenant_id: tenantId };
+        try { await rpc("smyl_platform_log_action", { p_action: "lead_invite", p_tenant: tenantId, p_lead: leadId, p_motivo: motivo, p_actor: actor, p_after: { invited: true } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
       }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
