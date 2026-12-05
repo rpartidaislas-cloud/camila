@@ -1,3 +1,8 @@
+## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
+
+- **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.
+- **No hay que aplicar nada ni desplegar.**
+
 ## 2026-12-05 — Claude — Entrevista inicial: teléfono obligatorio, correo opcional
 
 - **Qué:** en «Tus datos» el teléfono ahora es obligatorio (asterisco, `required`) y el correo dice «(opcional)». Antes bastaba uno de los dos y no se veía cuál era obligatorio.
@@ -61,6 +66,12 @@
 - **Archivos:** `entrevista-inicial.html` y su copia en `mobile/www/`, `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs` (el nuevo orden, elegir escribir al inicio, datos cortos por voz y reanudación).
 - **No probado:** voz real en iPhone/Android; que el personal reciba bien una entrevista por voz con solo nombre, apellidos y teléfono (el servidor lo acepta igual que antes).
 - **Sigue pendiente (si se quiere):** que MILA pida también nombre y teléfono hablando (requiere migración y cambio en `smyl-intake-interview`).
+
+## 2026-12-04 — Claude — Seguridad: alcance por sucursal en cumplimiento, bitácora sanitaria, traslados y vínculos de cotización (CR-05)
+
+- **Migración `20261229130000_smyl_alcance_cumplimiento.sql`** (aditiva, `create or replace`; la aplica Ricardo a mano; sentinel registrado): `smyl_compliance_overview` cuenta esterilización y RPBI solo de las sucursales del usuario (`smyl_actor_in_branch`, filas sin sucursal siguen visibles como en las políticas de 20261214200000), y las notas clínicas/consentimientos solo de pacientes con acceso (`smyl_can_access_patient`) salvo dueño/`branches.all`; visitas por sucursal. `smyl_daily_sanitation_overview` rechaza (42501) una sucursal ajena y, sin sucursal, elige la primera propia. `smyl_professional_travel_conflicts` solo muestra conflictos entre dos sucursales propias. `smyl_appointment_quote_links_for` y `smyl_appointment_quote_candidates` solo para citas con `smyl_can_access_schedule_row`.
+- **Pruebas:** `tests/seguridad-alcance-cumplimiento-pglite.test.mjs` (esquema completo, dos sucursales, asistente y recepción).
+- **Límites:** `smyl_compliance_items` (catálogo de la clínica) sigue a nivel clínica. `smyl_treatment_operations` ya era solo para «Todas las sucursales» (20261214200000). Pendiente: propuestas (`followups`, `shares`), reseñas, derechos de datos, bitácora (CR-07) y funciones `mila-*` (CR-08).
 
 ## 2026-12-04 — Claude — Entrevista inicial con el diseño «Perla» de MILA
 
