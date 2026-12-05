@@ -4,6 +4,12 @@
 - **No hecho:** fijar «Agendar cita» / «Nueva evolución» (`.pro-patient-workbar`, de `smyl-professional-v3`): al apilarse con la tira hace falta verlo en un teléfono real para fijar las alturas. **No probado en un teléfono.**
 - El pago «Otro» de $4,300 (Ricardo Partida, 27/11) es de prueba (la cuenta es de prueba); se deja como está, sin caja asociada.
 
+## 2026-12-05 — Claude — Consola de plataforma, fase 1b: acciones externas (Openpay y correo)
+
+- **Qué:** acciones nuevas de `smyl-platform` (contrato versión 1, aditivo): `clinic.cancel_renewal` / `clinic.resume_renewal` (cancelar = no renueva y conserva acceso hasta el fin del periodo; usa `billing.cancel/resume` de Openpay), `clinic.send_access` (correo de recuperación al titular; devuelve solo el correo enmascarado, nunca el enlace) y `lead.invite` (invitación por Supabase Auth; la clínica y su mes de prueba nacen al ENVIAR la invitación, no al aceptarla; un correo que ya tiene usuario se rechaza con 409 antes de enviar). Las llamadas externas van en `deps.billing` y `deps.auth` (núcleo puro). Si la bitácora falla tras el cambio externo, responde 200 con `audit_logged:false`. **Cambio de correo del titular: no disponible por diseño** (riesgo de tomar la cuenta y llegar a datos de pacientes).
+- **Migración (a mano en el SQL Editor):** `supabase/migrations/20270108100000_smyl_platform_external_actions.sql`: CHECK de bitácora con las 4 acciones nuevas, `smyl_platform_clinic_owner`, `smyl_platform_lead_for_invite` (P0001 = no invitable) y `smyl_platform_log_action` (solo acepta las 4 acciones nuevas). Sentinel registrado.
+- **Archivos:** `smyl-platform-core.mjs`, `smyl-platform/index.ts` (importa `openpay-runtime.ts`, usa `APP_URL`), bundle `docs/bundles/smyl-platform.single-file.ts`, contrato, pruebas `tests/smyl-platform-external-actions*.test.mjs`.
+- **Falta:** aplicar la migración, definir `OPENPAY_*` en los secretos de la función (si no, cancelar/reanudar da 503) y volver a desplegar `smyl-platform`; la pantalla en LANA. No se probó contra Openpay ni Supabase Auth reales (ni el envío de correos).
 ## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
 
 - **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.
