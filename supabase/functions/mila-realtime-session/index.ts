@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
@@ -135,7 +136,8 @@ Deno.serve(async (req: Request) => {
   if (pacienteId !== null && !isUuid(pacienteId)) return json(400, { error: "paciente_id inválido." });
   if (pacienteId) {
     const { data: paciente } = await admin.from("camila_pacientes").select("id").eq("id", pacienteId).eq("tenant_id", tenantId).maybeSingle();
-    if (!paciente) return json(404, { error: "El paciente no pertenece a tu clínica." });
+    // El service role no aplica la RLS: el alcance por paciente se valida en el servidor.
+    if (!paciente || !await actorCanAccessPatient(admin, tenantId, user.id, pacienteId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
     const negada = respuestaIAnegada(await permisoIA(admin, tenantId, pacienteId));
     if (negada) return json(negada.status, negada.body);
   }
