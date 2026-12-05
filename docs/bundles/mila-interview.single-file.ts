@@ -221,6 +221,57 @@ const corsHeaders = corsPublic;
 return { makeCors, corsPublic, corsHeaders };
 })();
 
+// ── _shared/patient-scope.ts ──
+const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+// Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
+// Un valor que declara el navegador no decide la regla: la base la resuelve con
+// smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
+// Falla cerrado: ante cualquier error o respuesta que no sea `true`, el acceso se niega.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// Dominios válidos en la base: patients, schedule, clinical, messages, finance (otro valor se niega).
+async function actorCanAccessPatient(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  patientId: string,
+  domain = "clinical",
+): Promise<boolean> {
+  if (!tenantId || !actorId || !patientId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_can_access_patient_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_patient: patientId,
+      p_domain: domain,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Conserva solo las filas cuyo paciente puede ver quien llama. `idOf` lee el id del paciente de la fila.
+async function filterAccessiblePatients<T>(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  rows: T[],
+  idOf: (row: T) => string,
+  domain = "clinical",
+): Promise<T[]> {
+  const checks = await Promise.all(
+    rows.map((row) => actorCanAccessPatient(admin, tenantId, actorId, idOf(row), domain)),
+  );
+  return rows.filter((_row, i) => checks[i]);
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients };
+})();
+
 // ── _shared/privacy-core.mjs ──
 const { MENSAJE_IA_NO_PERMITIDA, MENSAJE_IA_SIN_AUTORIZACION, MENSAJE_IA_NO_VERIFICABLE, decidirIA } = (() => {
 // Permiso del paciente para que sus datos pasen por herramientas de IA de proveedores externos (finalidad 'ai_processing').
@@ -1952,7 +2003,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre,apellido")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       const negada = respuestaIAnegada(await permisoIA(admin, tenantId, patientId));
       if (negada) return json(negada.status, negada.body);
       await purgeExpired();
@@ -1977,7 +2028,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       if (mode !== "form" && !OPENAI_API_KEY) return json(503, { error: "MILA no está configurada todavía; usa el formulario." });
       await purgeExpired();
       const appt = await nextAppointment(tenantId, patientId, field("appointment_id"));
@@ -2016,6 +2067,7 @@ Deno.serve(async (req: Request) => {
     if (action === "pending") {
       const patientId = field("patient_id");
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
+      if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(403, { error: "Sin acceso a este paciente." });
       const { data: rows } = await admin.from("smyl_mila_interviews")
         .select("id,kind,previsit_mode,appointment_label,sent_via,created_by,consent_at,submitted_at,result,expires_at,created_at")
         .eq("tenant_id", tenantId).eq("patient_id", patientId).neq("status", "closed")

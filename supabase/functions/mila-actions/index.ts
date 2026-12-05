@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorCanAccessPatient, filterAccessiblePatients } from "../_shared/patient-scope.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
@@ -25,8 +26,10 @@ async function hasPermission(tenantId: string, userId: string, permission: strin
   return !error && data === true;
 }
 
-async function getPatient(tenantId: string, patientId: string) {
+async function getPatient(tenantId: string, userId: string, patientId: string, domain: string) {
   if (!isUuid(patientId)) return null;
+  // El service role se salta la RLS: el alcance por paciente/sucursal se valida aquí, en el servidor.
+  if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, domain)) return null;
   const { data } = await admin.from("camila_pacientes")
     .select("id,nombre,apellido,telefono,email")
     .eq("tenant_id", tenantId)
@@ -74,7 +77,7 @@ async function prepareAppointment(tenantId: string, userId: string, sessionId: s
     throw new Error("No tienes permiso para administrar la agenda.");
   }
   const patientId = cleanText(args.paciente_id, 50);
-  const patient = await getPatient(tenantId, patientId);
+  const patient = await getPatient(tenantId, userId, patientId, "schedule");
   if (!patient) throw new Error("No encontré ese paciente en tu clínica.");
   const branchId = cleanText(args.sucursal_id, 50);
   const professionalId = cleanText(args.profesional_id, 50);
@@ -133,7 +136,7 @@ async function prepareQuote(tenantId: string, userId: string, sessionId: string 
     throw new Error("No tienes permiso para crear propuestas.");
   }
   const patientId = cleanText(args.paciente_id, 50);
-  const patient = await getPatient(tenantId, patientId);
+  const patient = await getPatient(tenantId, userId, patientId, "patients");
   if (!patient) throw new Error("No encontré ese paciente en tu clínica.");
   const requested = Array.isArray(args.partidas) ? args.partidas : [];
   if (!requested.length || requested.length > 20) throw new Error("Incluye entre 1 y 20 partidas.");
@@ -337,9 +340,11 @@ Deno.serve(async (req: Request) => {
         .select("id,nombre,apellido,telefono")
         .eq("tenant_id", tenantId)
         .or(`nombre.ilike.%${query}%,apellido.ilike.%${query}%,telefono.ilike.%${query}%`)
-        .limit(5);
+        .limit(25);
       if (error) throw new Error("No se pudo buscar pacientes.");
-      result = { ok: true, patients: data || [] };
+      // Solo los pacientes que esta persona puede ver por su alcance (el service role no aplica la RLS).
+      const visibles = await filterAccessiblePatients(admin, tenantId, user.id, data || [], (row: { id: string }) => row.id, "patients");
+      result = { ok: true, patients: visibles.slice(0, 5) };
     } else if (action === "buscar_opciones_clinica") {
       result = await getClinicOptions(tenantId, user.id, args);
     } else if (action === "preparar_cita") {
