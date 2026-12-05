@@ -1,3 +1,17 @@
+## 2026-12-05 — Claude — Entrevista inicial: aviso de urgencia a la clínica dentro de SMYL
+
+- **Qué:** cuando MILA registra una alerta `urgencia` (dolor en el pecho, hinchazón grande, sangrado que no para…), la clínica la ve **de inmediato** en SMYL, aunque la persona no envíe la entrevista: barra roja fija («⚠ Urgencia en una entrevista inicial: nombre · teléfono — Ver»), contador rojo en el menú «Entrevista inicial» y pestaña «Urgencias» con nombre, teléfono (`tel:`), sucursal, hora y «Lo que dijo: …», y el botón «Ya la contactamos».
+- **Quién lo ve:** quien tiene `patients.manage` y acceso a la sucursal del enlace (igual que «Por revisar»). Decisión de Ricardo: solo dentro de la app (SMYL no tiene correo ni push; WhatsApp requiere una plantilla nueva aprobada por Meta).
+- **Servidor:** migración `20270107100000_smyl_interview_intake_urgent.sql` (**aplicar a mano**): columnas `urgent_alert`, `urgent_ack_at`, `urgent_ack_by`; reemplaza `smyl_interview_intake_voice_alert` (de `20270104100000`) y `smyl_interview_intake_voice_wipe` (de `20270106100000`); nuevas `smyl_interview_intake_urgent_list()` y `smyl_interview_intake_urgent_ack(p_id)` (solo `authenticated`, con permiso y sucursal). La primera urgencia abre el aviso; una nueva después de «Ya la contactamos» lo reabre; se captura aunque ya haya 20 alertas. El ack queda en `smyl_audit_events` (sin nombre, teléfono ni síntoma). **No hay que redesplegar** la función de la entrevista.
+- **Cliente:** `smyl-interview-intake.js` (`?v=5`) consulta cada 60 s con la pestaña visible, al volver a ella, y solo ya dentro de la app (no durante el login ni el segundo factor); se detiene sin error si el usuario no tiene permiso o la migración aún no está aplicada. `app.html`, `sw.js` (`-entrevista-urgencia-v1`) y copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-interview-intake-urgent-pglite.test.mjs` (nueva), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
+- **Límites:**
+  - Solo avisa a quien tenga SMYL abierto.
+  - **Privacidad (responsable clínico/legal):** el aviso muestra nombre, teléfono y el síntoma **antes** de que la persona envíe la entrevista (antes eso solo se veía tras el envío).
+  - Revocar el enlace, reabrir un enlace vencido (lo depura) o la purga, cuando se programe, borran un aviso aunque nadie lo haya atendido; revocar no advierte que hay una urgencia pendiente.
+  - Cerrar la barra dura hasta recargar (vuelve a salir si esa entrevista reporta una urgencia nueva); si un usuario sin permiso recibe 42501, el sondeo se apaga hasta recargar.
+- **No probado:** Supabase real, MILA real registrando la urgencia, iPhone/Android.
+
 ## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
 
 - **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.

@@ -12,7 +12,7 @@
   var FN = '/functions/v1/smyl-intake-interview';
   var STATUS = { sent: 'Enviado', in_progress: 'En curso', submitted: 'Respondida', accepted: 'Aceptada', rejected: 'Rechazada', expired: 'Vencida', revoked: 'Revocada' };
   var REVOCABLE = { sent: true, in_progress: true };
-  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null };
+  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null, urgent: [], urgentBusy: {}, urgentError: '' };
   var pendingRelease = {};
   var doc = document;
 
@@ -93,7 +93,11 @@
       body.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol no permite crear enlaces de entrevista inicial. Pídelo a quien administra la clínica.'));
     } else {
       body.appendChild(renderTabs());
-      if (state.tab === 'review') {
+      if (state.tab === 'urgent' && !state.urgent.length) state.tab = 'links';
+      if (state.tab === 'urgent') {
+        if (state.urgentError) { var ue = el('p', 'ii-error', state.urgentError); ue.setAttribute('role', 'alert'); body.appendChild(ue); }
+        body.appendChild(renderUrgent());
+      } else if (state.tab === 'review') {
         if (state.notice) { var rn = el('p', 'ii-notice', state.notice); rn.setAttribute('role', 'status'); body.appendChild(rn); }
         if (state.error) { var re = el('p', 'ii-error', state.error); re.setAttribute('role', 'alert'); body.appendChild(re); }
         body.appendChild(state.detail ? renderDetail() : renderReview());
@@ -195,13 +199,120 @@
   function renderTabs() {
     var nav = el('div', 'ii-tabs'); nav.setAttribute('role', 'tablist');
     var n = reviewItems().length;
-    [['links', 'Enlaces'], ['review', n ? 'Por revisar (' + n + ')' : 'Por revisar']].forEach(function (t) {
+    var tabs = [['links', 'Enlaces'], ['review', n ? 'Por revisar (' + n + ')' : 'Por revisar']];
+    if (state.urgent.length) tabs.unshift(['urgent', 'Urgencias (' + state.urgent.length + ')']);
+    tabs.forEach(function (t) {
       var b = button(t[1], 'ii-tab', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.detail = null; state.notice = ''; state.error = ''; render(); } });
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(state.tab === t[0])); b.setAttribute('data-ii-tab', t[0]);
       nav.appendChild(b);
     });
     return nav;
   }
+  // ---- Urgencias: personas que dijeron un síntoma urgente durante la entrevista (aunque no la hayan enviado) -------------------
+  function urgentName(it) {
+    return [txt(it.nombre), txt(it.apellido)].filter(function (x) { return x; }).join(' ') || 'Persona sin nombre';
+  }
+  function fmtDateTime(iso) {
+    var d = new Date(iso); if (isNaN(d.getTime())) return '';
+    try { return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return d.toString(); }
+  }
+  function safeTel(v) { var t = txt(v).replace(/[^0-9+]/g, ''); return t.length >= 7 ? t : ''; }
+  function renderUrgent() {
+    var box = el('section', 'ii-card');
+    box.appendChild(el('h3', null, 'Urgencias en entrevistas iniciales'));
+    box.appendChild(el('p', 'ii-hint', 'La persona mencionó un síntoma que podría ser urgente. MILA le indicó llamar a la clínica o al 911. Contáctala lo antes posible.'));
+    var ul = el('ul', 'ii-list');
+    state.urgent.forEach(function (it) {
+      var li = el('li', 'ii-item'), info = el('div', 'ii-item-info');
+      var name = urgentName(it);
+      info.appendChild(el('strong', null, name));
+      var tel = safeTel(it.telefono), line = el('span', 'ii-meta');
+      if (it.telefono) {
+        if (tel) { var a = el('a', null, txt(it.telefono)); a.href = 'tel:' + tel; line.appendChild(a); }
+        else line.appendChild(doc.createTextNode(txt(it.telefono)));
+      } else line.appendChild(doc.createTextNode('Sin teléfono'));
+      var parts = [];
+      if (it.branch_name) parts.push(it.branch_name);
+      if (it.at) parts.push(fmtDateTime(it.at));
+      if (parts.length) line.appendChild(doc.createTextNode(' · ' + parts.join(' · ')));
+      info.appendChild(line);
+      if (it.detalle) info.appendChild(el('span', 'ii-meta', 'Lo que dijo: ' + txt(it.detalle)));
+      li.appendChild(info);
+      var busy = !!state.urgentBusy[it.id];
+      var ok = button(busy ? 'Guardando…' : 'Ya la contactamos', 'btn btn-primary ii-review', function () { ackUrgent(it); }, busy);
+      ok.setAttribute('aria-label', 'Ya contactamos a ' + name);
+      li.appendChild(ok);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+  function ackUrgent(it) {
+    if (state.urgentBusy[it.id]) return;
+    state.urgentBusy[it.id] = true; state.urgentError = ''; render();
+    rpc('smyl_interview_intake_urgent_ack', { p_id: it.id }).then(function () {
+      delete state.urgentBusy[it.id];
+      state.urgent = state.urgent.filter(function (x) { return x.id !== it.id; });
+      refreshUrgentUi(); render();
+    }, function (e) { delete state.urgentBusy[it.id]; state.urgentError = e.message; render(); });
+  }
+
+  // ---- Aviso de urgencia fuera del diálogo: distintivo en el menú, barra roja y consulta cada 60 s mientras la pestaña está visible ----
+  var URGENT_EVERY_MS = 60000, URGENT_FIRST_MS = 5000;
+  var urgentTimer = null, urgentStopped = false, urgentRunning = false;
+  var dismissed = [];
+  function dismissedIds() { return dismissed; }
+  function dismissUrgent() {
+    // Se recuerda id + hora: si esa entrevista reporta una urgencia NUEVA, la barra vuelve a salir.
+    dismissed = dismissed.concat(state.urgent.map(function (x) { return x.id + '|' + x.at; })).slice(-200);
+    refreshUrgentUi();
+  }
+  function refreshUrgentUi() {
+    var n = state.urgent.length, badge = doc.getElementById('intake-urgent-badge');
+    if (badge) { badge.textContent = String(n); badge.style.display = n ? '' : 'none'; badge.setAttribute('aria-label', n + (n === 1 ? ' urgencia sin atender' : ' urgencias sin atender')); }
+    var bar = doc.getElementById('smyl-urgent-bar');
+    var seen = dismissedIds();
+    var fresh = state.urgent.filter(function (x) { return seen.indexOf(x.id + '|' + x.at) < 0; });
+    if (!fresh.length) { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); return; }
+    if (!bar) {
+      bar = el('div'); bar.id = 'smyl-urgent-bar'; bar.setAttribute('role', 'alert'); bar.setAttribute('aria-live', 'assertive');
+      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483000;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#b42318;color:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+      doc.body.appendChild(bar);
+    }
+    var first = fresh[0], tel = txt(first.telefono);
+    var msg = '⚠ Urgencia en una entrevista inicial: ' + urgentName(first) + (tel ? ' · ' + tel : '') + (fresh.length > 1 ? ' (y ' + (fresh.length - 1) + ' más)' : '') + ' — ';
+    var t = el('span', null, msg); t.style.flex = '1 1 240px';
+    var see = button('Ver', 'ii-link-btn', function () { open({ tab: 'urgent' }); });
+    var close = button('Cerrar aviso', 'ii-link-btn', dismissUrgent);
+    [see, close].forEach(function (b) { b.style.cssText = 'color:#fff;background:transparent;border:1px solid #fff;border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer;font:inherit'; });
+    bar.replaceChildren(t, see, close);
+  }
+  function appVisible() { var l = doc.querySelector('.layout'); return !!(l && l.classList.contains('is-visible')); }
+  function pollUrgent() {
+    if (urgentStopped || urgentRunning) return Promise.resolve();
+    var sb = window.sb;
+    if (!sb || typeof sb.rpc !== 'function' || !sb.auth || typeof sb.auth.getSession !== 'function') return Promise.resolve();
+    urgentRunning = true;
+    return sb.auth.getSession().then(function (a) {
+      // Sin sesión o antes de entrar a la app (p. ej. esperando el segundo factor): no se consulta y no se muestra nada.
+      if (!(a && a.data && a.data.session) || !appVisible()) { state.urgent = []; refreshUrgentUi(); return; }
+      return rpc('smyl_interview_intake_urgent_list', {}).then(function (rows) {
+        state.urgent = arr(rows); refreshUrgentUi();
+        if (state.dialog && state.dialog.open) render();
+      }, function (e) {
+        if (e && (e.status === 403 || e.status === 501)) { urgentStopped = true; if (urgentTimer) clearInterval(urgentTimer); urgentTimer = null; }
+      });
+    }).then(function () { urgentRunning = false; }, function () { urgentRunning = false; });
+  }
+  function startUrgentPolling() {
+    if (urgentTimer) return;
+    setTimeout(function () { if (doc.visibilityState === 'visible') pollUrgent(); }, URGENT_FIRST_MS);
+    urgentTimer = setInterval(function () { if (doc.visibilityState === 'visible') pollUrgent(); }, URGENT_EVERY_MS);
+    // Al volver a la pestaña se consulta enseguida (no hasta el siguiente minuto).
+    doc.addEventListener('visibilitychange', function () { if (doc.visibilityState === 'visible') pollUrgent(); });
+  }
+  startUrgentPolling();
+
   function renderReview() {
     var box = el('section', 'ii-card');
     var top = el('div', 'ii-list-top'); top.appendChild(el('h3', null, 'Entrevistas por revisar'));
@@ -472,7 +583,9 @@
     if (!window.sb || !window.SUPA_URL || !window.tenantId) return false;
     var d = ensureDialog();
     state.created = null; state.notice = ''; state.error = ''; state.forbidden = false; state.busy = false; state.branchId = '';
-    state.detail = null; state.tab = opts && opts.tab === 'review' ? 'review' : 'links';
+    state.detail = null; state.tab = opts && opts.tab === 'review' ? 'review' : (opts && opts.tab === 'urgent' && state.urgent.length ? 'urgent' : 'links');
+    state.urgentError = '';
+    pollUrgent();
     render(); if (!d.open) d.showModal();
     loadBranches().then(function () { render(); loadList(); });
     return true;
