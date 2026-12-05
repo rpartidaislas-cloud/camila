@@ -1,4 +1,4 @@
-// Entrevista inicial sin paciente: aviso URGENTE inmediato a la clínica (migración 20270107100000) contra Postgres real en memoria (PGlite).
+// Entrevista inicial sin paciente: aviso URGENTE inmediato a la clínica (migración 20270107110000) contra Postgres real en memoria (PGlite).
 // La primera «urgencia» fija urgent_alert; la lista llega con nombre/teléfono/detalle a patients.manage con alcance, aunque no se haya enviado;
 // ack, permisos, borrado al revocar/vencer/depurar (no al enviar) y contrato estático.
 import test from 'node:test';
@@ -23,7 +23,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
 const LINK = 900, DAILY = 86400; // tope diario muy alto, salvo en la prueba del tope diario
 
-const migration = read('supabase/migrations/20270107100000_smyl_interview_intake_urgent.sql');
+const migration = read('supabase/migrations/20270107110000_smyl_interview_intake_urgent.sql');
 
 test('contrato de código: aditiva, sin borrar datos, security definer con search_path fijo y permisos', () => {
   const code = migration.replace(/--.*$/gm, '');
@@ -78,7 +78,7 @@ test('PostgreSQL: aviso de urgencia inmediato', { skip: pglite ? false : 'Define
   await exec(migration);
   await exec(migration); // idempotente
   const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20270107100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20270107110000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const T = uuid(), T2 = uuid(), recep = uuid(), recepT2 = uuid(), roleRecep = uuid(), roleT2 = uuid(), b1 = uuid(), bT2 = uuid();
   await q('insert into auth.users(id) values($1),($2),($3),($4)', [T, T2, recep, recepT2]);

@@ -324,8 +324,8 @@ test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pest
 });
 
 test('migración de urgencias: sentinel registrado', () => {
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20270107100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*urgent_alert/);
-  assert.ok(fs.existsSync(new URL('../supabase/migrations/20270107100000_smyl_interview_intake_urgent.sql', import.meta.url)));
+  assert.match(read('scripts/migration-sentinels.mjs'), /'20270107110000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*urgent_alert/);
+  assert.ok(fs.existsSync(new URL('../supabase/migrations/20270107110000_smyl_interview_intake_urgent.sql', import.meta.url)));
 });
 
 test('panel: el aviso de urgencia solo se consulta ya dentro de la app (tras el segundo factor) y al volver a la pestaña', () => {

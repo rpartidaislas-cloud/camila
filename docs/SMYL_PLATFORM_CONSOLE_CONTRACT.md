@@ -58,6 +58,45 @@ Respuesta: `{ "ok": true, "changed": true, "activo": false }`. Si la clínica ya
 ```
 Respuesta: `{ "ok": true, "changed": true, "internal": true }` (`unmark_internal` → `internal: false`). Si ya estaba en ese estado: `changed: false` y sin bitácora. `motivo` de 3 a 500 caracteres; mismas validaciones y errores que suspender (clínica inexistente → 404 `not_found`). La marca solo la cambia la consola: una clínica no puede cambiarla (el guardián de la tabla la protege del navegador). Marcar no suspende ni afecta el acceso de la clínica. La migración 20261228100000 marcó automáticamente solo los correos que terminan en `.invalid` (cuentas de prueba automatizadas); el resto lo decide el dueño.
 
+### `clinic.detail`
+```json
+{ "action": "clinic.detail", "tenant_id": "uuid" }
+```
+Respuesta: `{ "clinic": { id, nombre, email, plan, activo, vence_en, internal, created_at, diagnosticos: { usados, limite }, team: [...], invitations: [...], ai_usage: {...}, storage: {...}, billing: [...], audit: [...], notes: [...] } }`. Clínica inexistente → 404 `not_found`.
+- `team`: `{ nombre, email, rol, activo, last_sign_in_at }`, titular primero y luego por nombre (sin identificadores de usuario).
+- `invitations`: solo pendientes y vigentes: `{ email, display_name, member_kind, invited_at, expires_at }`.
+- `ai_usage`: del **mes en curso en UTC**: `{ month_start, by_feature: [{ feature, requests, errors, cost_usd }] (por costo descendente), total_requests, total_cost_usd, previous_month_cost_usd }`. `errors` cuenta `outcome = 'error'`. El costo es **estimado**. **No existe tope de IA por clínica**: esto solo mide el consumo.
+- `storage`: `{ used_bytes, limit_bytes }` (`limit_bytes: null` = sin límite).
+- `billing`: todas las suscripciones de la clínica (producción y sandbox): `{ environment, status, plan_key, periodo, next_charge_date, period_end_date, cancel_at_period_end }`.
+- `audit`: las últimas 30 filas de la bitácora de la clínica `{ created_at, actor, action, motivo, before, after }`. Incluye también las filas de prospecto ligadas a la clínica (`lead_create`/`lead_update`), cuyo `before`/`after` trae los campos del prospecto (nombre, teléfono, correo, notas): son datos de la clínica como cliente, no de pacientes. `notes`: las últimas 50 `{ id, created_at, actor, nota }`.
+- Nunca incluye `config`, datos de pacientes ni identificadores de personas.
+
+### `clinic.set_expiry`
+```json
+{ "action": "clinic.set_expiry", "tenant_id": "uuid", "vence_en": "2027-02-01T00:00:00Z", "motivo": "Cortesía por migración" }
+```
+`vence_en`: cadena ISO 8601 **con hora y zona** (`Z` o `±hh:mm`), posterior a ahora y de máximo 400 días; si no → 400 `invalid_expiry`. Respuesta: `{ "ok": true, "changed": true, "vence_en": "..." }`. Mismo valor → `changed: false` y sin bitácora. `motivo` 3 a 500 (`invalid_motivo`). Clínica inexistente → 404.
+**El cobro manda:** si la clínica tiene suscripción de Openpay `active`, `past_due` o `cancelled`, cada evento o sincronización de cobro vuelve a escribir `vence_en` (próximo cobro + gracia, o fin del periodo pagado) y **no** deja fila en esta bitácora. Una cortesía con `clinic.set_expiry` solo dura en clínicas sin suscripción de pago; la consola debe avisarlo cuando `billing` tenga una de producción en esos estados.
+
+### `clinic.set_plan`
+```json
+{ "action": "clinic.set_plan", "tenant_id": "uuid", "plan": "profesional", "motivo": "Cambio solicitado por la clínica" }
+```
+`plan`: `esencial`, `profesional` o `premium` (si no → 400 `invalid_plan`). Actualiza `plan` y `limite_diagnosticos` (esencial 15, profesional 40, premium 100). **No** cambia `diagnosticos_usados` y **NO cambia la suscripción de Openpay**: el cobro no se modifica. Respuesta: `{ "ok": true, "changed", "plan", "limite_diagnosticos", "billing_plan_key", "billing_mismatch" }`; `billing_plan_key` es el plan de la suscripción de producción `active`/`past_due` (o `null`) y `billing_mismatch` es `true` si existe y no coincide con el plan asignado (la consola debe avisarlo). Mismo plan y límite → `changed: false` y sin bitácora.
+**El cobro manda:** con una suscripción de Openpay `active` o `past_due`, cada evento o sincronización de cobro vuelve a escribir `plan` y `limite_diagnosticos` con el plan cobrado, sin fila en esta bitácora. Por eso un `billing_mismatch: true` se revertirá en el siguiente evento: para un cambio duradero hay que cambiar la suscripción.
+
+### `clinic.set_storage_limit`
+```json
+{ "action": "clinic.set_storage_limit", "tenant_id": "uuid", "limit_gb": 50, "motivo": "Plan ampliado" }
+```
+`limit_gb`: número mayor que 0 y de máximo 10240 (bytes = `round(gb * 1024^3)`), o `null` para quitar el límite; omitirlo es error (400 `invalid_storage_limit`). Respuesta: `{ "ok": true, "changed", "limit_bytes" }`. Mismo valor → `changed: false` y sin bitácora.
+
+### `clinic.note_add`
+```json
+{ "action": "clinic.note_add", "tenant_id": "uuid", "nota": "Llamó para pedir factura." }
+```
+`nota`: 1 a 2000 caracteres tras recortar espacios (400 `invalid_note`). Respuesta: `{ "note": { id, created_at, actor, nota } }`. Las notas son internas de SMYL, solo de agregado (no se editan ni se borran) y no las ve la clínica.
+
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.
 
@@ -83,7 +122,7 @@ Una suscripción `sandbox`, `cancelled` o `unknown` no cuenta como pago. `totals
 `mrr_mxn` = suma, sobre las clínicas del segmento `active`, del precio **de catálogo** (`_shared/openpay-plans.mjs`): mensual = precio mensual; anual = total anual / 12. Es una **estimación**: aún no se guarda historial de cobros, así que no incluye descuentos, impuestos, cobros reales ni cancelaciones a fin de periodo. `mrr_unpriced` cuenta las activas cuyo plan no está en el catálogo.
 
 ## Bitácora (`smyl_platform_audit`)
-Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `clinic_mark_internal`, `clinic_unmark_internal`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para suspender/reactivar y `{is_internal}` para marcar/desmarcar; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; no hay acción para consultarla en la versión 1.
+Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `clinic_mark_internal`, `clinic_unmark_internal`, `clinic_set_expiry`, `clinic_set_plan`, `clinic_set_storage_limit`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para suspender/reactivar, `{is_internal}` para marcar/desmarcar, `{vence_en}`, `{plan, limite_diagnosticos}` y `{limit_bytes}` para las acciones de cuenta; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; `clinic.detail` devuelve las últimas 30 filas de la clínica.
 
 ## Versionado
 `X-SMYL-Platform-Version` fija el contrato. Se pueden **agregar** campos y acciones dentro de la versión 1 (el cliente debe ignorar lo que no conozca); cualquier cambio incompatible sube a la versión 2, y SMYL rechaza versiones que no entiende con 400.

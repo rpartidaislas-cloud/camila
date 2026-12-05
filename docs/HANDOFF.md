@@ -2,7 +2,7 @@
 
 - **Qué:** cuando MILA registra una alerta `urgencia` (dolor en el pecho, hinchazón grande, sangrado que no para…), la clínica la ve **de inmediato** en SMYL, aunque la persona no envíe la entrevista: barra roja fija («⚠ Urgencia en una entrevista inicial: nombre · teléfono — Ver»), contador rojo en el menú «Entrevista inicial» y pestaña «Urgencias» con nombre, teléfono (`tel:`), sucursal, hora y «Lo que dijo: …», y el botón «Ya la contactamos».
 - **Quién lo ve:** quien tiene `patients.manage` y acceso a la sucursal del enlace (igual que «Por revisar»). Decisión de Ricardo: solo dentro de la app (SMYL no tiene correo ni push; WhatsApp requiere una plantilla nueva aprobada por Meta).
-- **Servidor:** migración `20270107100000_smyl_interview_intake_urgent.sql` (**aplicar a mano**): columnas `urgent_alert`, `urgent_ack_at`, `urgent_ack_by`; reemplaza `smyl_interview_intake_voice_alert` (de `20270104100000`) y `smyl_interview_intake_voice_wipe` (de `20270106100000`); nuevas `smyl_interview_intake_urgent_list()` y `smyl_interview_intake_urgent_ack(p_id)` (solo `authenticated`, con permiso y sucursal). La primera urgencia abre el aviso; una nueva después de «Ya la contactamos» lo reabre; se captura aunque ya haya 20 alertas. El ack queda en `smyl_audit_events` (sin nombre, teléfono ni síntoma). **No hay que redesplegar** la función de la entrevista.
+- **Servidor:** migración `20270107110000_smyl_interview_intake_urgent.sql` (**aplicar a mano**; renombrada de `20270107100000` porque main ya usa ese número para la consola de plataforma): columnas `urgent_alert`, `urgent_ack_at`, `urgent_ack_by`; reemplaza `smyl_interview_intake_voice_alert` (de `20270104100000`) y `smyl_interview_intake_voice_wipe` (de `20270106100000`); nuevas `smyl_interview_intake_urgent_list()` y `smyl_interview_intake_urgent_ack(p_id)` (solo `authenticated`, con permiso y sucursal). La primera urgencia abre el aviso; una nueva después de «Ya la contactamos» lo reabre; se captura aunque ya haya 20 alertas. El ack queda en `smyl_audit_events` (sin nombre, teléfono ni síntoma). **No hay que redesplegar** la función de la entrevista.
 - **Cliente:** `smyl-interview-intake.js` (`?v=5`) consulta cada 60 s con la pestaña visible, al volver a ella, y solo ya dentro de la app (no durante el login ni el segundo factor); se detiene sin error si el usuario no tiene permiso o la migración aún no está aplicada. `app.html`, `sw.js` (`-entrevista-urgencia-v1`) y copias en `mobile/www/`.
 - **Pruebas:** `tests/smyl-interview-intake-urgent-pglite.test.mjs` (nueva), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
 - **Límites:**
@@ -12,6 +12,40 @@
   - Cerrar la barra dura hasta recargar (vuelve a salir si esa entrevista reporta una urgencia nueva); si un usuario sin permiso recibe 42501, el sondeo se apaga hasta recargar.
 - **No probado:** Supabase real, MILA real registrando la urgencia, iPhone/Android.
 
+## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
+
+- **`smyl-history-read.js` v5:** varias filas «Aún no se ha confirmado con el paciente» de una sección se muestran como una sola («Por confirmar con el paciente · N por confirmar») con el botón **Confirmar con el paciente**, que abre el editor que ya existe en esa sección (no hay camino nuevo de escritura: el guardado versionado es el de siempre). Franja de resumen arriba con Alergias, Alertas médicas y pendientes, y «Ver pendientes» salta a la primera sección con pendientes (`smyl-history-tabs.js` v2). El modelo (`smyl-history-model.js`) no cambió.
+- `smyl-patient-360.css` v34; SW `historia-pendientes-v1`; copias en `mobile/www/`. Sin migraciones.
+- Pruebas: `tests/smyl-history-pendientes.test.mjs` y ampliación de `smyl-history-tabs`. Cuatro pruebas de versiones antiguas de ficha 360 ya fallaban en `main`.
+- **No probado:** con un expediente real ni en celular. **Falta:** orden por tipo de visita, contador por sección en el menú, menú «Más» en los botones de arriba, «Confirmar todo sin cambios».
+
+## 2026-12-05 — Claude — Historia clínica: una sección a la vez (etapa 1)
+
+- **Problema:** la historia clínica del paciente apilaba todas las secciones y obligaba a un scroll muy largo; además «Consentimientos» y «Privacidad y datos» salían ambas como «6» porque cada módulo calculaba su número al llegar (async).
+- **`smyl-history-tabs.js` v1 (nuevo):** se engancha desde `bindHistoryRead` (`smyl-patient-360.js` v53). Renumera por orden real en pantalla y muestra solo la sección elegida en el índice lateral (el clic ya no desplaza la página). Solo presentación: no lee ni guarda datos clínicos. `smyl-patient-360.css` v31 (`.is-tab-hidden`). SW `historia-secciones-v1`; copias en `mobile/www/`.
+- Pruebas: `tests/smyl-history-tabs.test.mjs` (Chromium: una visible, renumeración, aria-current). Suite completa sin fallas nuevas atribuibles; `smyl-settings-hub` y un test de chat a 390 px difieren por rama atrasada/intermitente.
+- **Falta (etapas siguientes):** agrupar los «Aún no se ha confirmado» en una línea con «Confirmar», resumen de alertas arriba, orden por tipo de visita. No probado con un expediente real ni en celular.
+## 2026-12-05 — Claude — Pruebas PGlite: revisión de omisiones y 5 pruebas que se omitían sin `SMYL_PGLITE_DIR`
+
+- **Contexto:** desde la fusión de `05c9b43` (2026-12-03 23:49) hasta que se quitó el symlink `node_modules` (`2b36ff5`), en el contenedor de la nube `node_modules` apuntaba a sí mismo y las pruebas PGlite podían **omitirse** sin avisar. Se revisó si alguna nota de ese periodo dijo «pasa» sobre una prueba que en realidad no corría.
+- **Resultado:** sobre `main` actual (`08f50f4`), las 64 pruebas que usan PGlite corren con `SMYL_REQUIRE_PGLITE=1`: **0 fallas y 0 omitidas**. Lo que las notas afirmaban se cumple hoy, aunque no se puede saber si en su momento corrieron o se omitieron.
+- **Hallazgo:** `inventory-accuracy-pglite`, `inventory-costs-scope-pglite`, `inventory-procurement-pglite`, `inventory-purchasing-policy-pglite` y `roles-effective-access-pglite` solo buscaban PGlite en `SMYL_PGLITE_DIR` o en `../.tmp/inventory-tools`; con `npm test` a secas se omitían (también en Windows). Ahora, si no se define la variable y existe `node_modules/@electric-sql/pglite`, la toman de ahí; la variable y la ruta anterior siguen funcionando.
+- **Probado:** esas 5, sin variables: 46/46, 0 omitidas. Suite completa: omitidas 10 → 5 (quedan solo las que piden un PostgreSQL local real); fallas 73 → 72, todas preexistentes (la que desaparece es una prueba de navegador a 390 px que no tiene que ver con este cambio).
+- **Archivos:** esos 5 en `tests/`, `docs/HANDOFF.md`.
+## 2026-12-05 — Claude — Consola de plataforma, fase 1a: administración de la cuenta de cada clínica
+
+- **Qué:** acciones nuevas (aditivas, contrato versión 1) de `smyl-platform`: `clinic.detail` (equipo, invitaciones, consumo de IA del mes, almacenamiento, cobro, últimas 30 de bitácora y 50 notas; nunca `config` ni pacientes), `clinic.set_expiry`, `clinic.set_plan`, `clinic.set_storage_limit` y `clinic.note_add`. Cambiar plan ajusta `plan` y `limite_diagnosticos`, **no** la suscripción de Openpay (devuelve `billing_mismatch`). No existe tope de IA por clínica.
+- **Archivos:** migración `supabase/migrations/20270107100000_smyl_platform_account_admin.sql` (se aplica a mano; sentinel registrado), `smyl-platform-core.mjs`, bundle `docs/bundles/smyl-platform.single-file.ts`, `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`, pruebas `tests/smyl-platform-account-admin*.test.mjs`.
+- **Falta:** aplicar la migración en SMYL y volver a desplegar `smyl-platform`; la pantalla en LANA.
+
+## 2026-12-05 — Claude — Mapa plegado del expediente con dentición temporal y mixta
+
+- **Qué:** el mapa de «Mapa dental y radiografías» (`smyl-dental-record.js`, `renderTeeth`) solo dibujaba las 32 permanentes aunque el paciente estuviera en «Temporal» o «Mixta». Ahora usa el mapa compartido `SmylToothMap.render` (el mismo del expediente de caso), así que se ve en modo permanente, temporal o mixto. Se quitó el dibujo antiguo, que duplicaba la geometría.
+- **Regla única:** nueva `drawnDentition(ctx,caseId)`. Usa el modo elegido, o «mixta» si ese modo ocultaría una pieza con registros o con evidencia. La usan el mapa y `SmylDentalProgress.map()`. El mapa se vuelve a dibujar cuando carga la evidencia clínica. El texto de ayuda dice la dentición dibujada.
+- **Se conserva:** colores por estado, contador de hallazgos (`dr-finding-count`), etiqueta accesible (ahora dice «temporal» en esas piezas), tocar la pieza abre su ficha y se desactiva mientras no está listo.
+- **Archivos:** `smyl-dental-record.js` v44 y su copia en `mobile/www/`, `app.html`, `sw.js` (`-mapa-plegado-temporales-v1`), versiones en 16 pruebas, y la prueba nueva `tests/smyl-folded-map-primary-teeth.test.mjs` (jsdom: los tres modos y el modo mixto forzado por una marca en la 75).
+- **Probado:** suite completa sin fallas nuevas frente a `origin/main` (73 en la rama contra 74 en `main`, todas ya existentes).
+- **No probado:** navegador real. El CSS del modo mixto (`.dr-map[data-dentition=mixed]`) ya existía en `smyl-dental-record.css` y no se cambió.
 ## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
 
 - **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.
