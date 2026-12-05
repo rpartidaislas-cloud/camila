@@ -151,6 +151,32 @@ server.listen(0, '127.0.0.1', async () => {
     await ctx.close();
   }
 
+  // ── Etapa 4 (opción B): Consentimientos en Tratamiento y Privacidad en «Datos del paciente», ya no en Historia ──
+  {
+    const { ctx, page, errs } = await open(b, 'dueno', null, P3);
+    await page.waitForTimeout(800);
+    const where = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), vis = (el) => !!el && !el.closest('[hidden]') && el.getClientRects().length > 0;
+      const hist = document.querySelector('[data-p360-panel="history"]');
+      document.querySelector('[data-p360-tab="treatment"]').click(); await wait(300);
+      const c = document.querySelector('.p360-treatment-consents #p360-hc-consents');
+      const enTratamiento = vis(c);
+      document.querySelector('[data-p360-tab="overview"]').click(); await wait(200);
+      const ocultoEnResumen = !vis(document.querySelector('.p360-treatment-consents #p360-hc-consents'));
+      document.querySelector('[data-p360-open-datos]').click(); await wait(500);
+      const privacidad = vis(document.querySelector('dialog.p360-drawer .p360-datos-privacy #p360-hc-privacy'));
+      return { historiaSinConsent: !hist.querySelector('#p360-hc-consents'), historiaSinPrivacidad: !hist.querySelector('#p360-hc-privacy'), enTratamiento, ocultoEnResumen, privacidad };
+    });
+    console.log('8) consentimientos y privacidad:', JSON.stringify(where));
+    check(where.historiaSinConsent && where.historiaSinPrivacidad, 'Historia ya no lleva Consentimientos ni Privacidad');
+    check(where.enTratamiento, 'Consentimientos se ve en Tratamiento');
+    check(where.ocultoEnResumen, 'Consentimientos no se ve fuera de Tratamiento');
+    check(where.privacidad, 'Privacidad se ve en «Datos del paciente»');
+    if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'ficha-datos-privacidad.png') });
+    check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
+    await ctx.close();
+  }
+
   // ── Celular ──
   {
     const { ctx, page, errs } = await open(b, 'dueno', { width: 390, height: 844 }, P3);

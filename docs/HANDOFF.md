@@ -1,3 +1,13 @@
+## 2026-12-05 — Claude — Ficha del paciente, etapa 4 (opción B): Consentimientos en Tratamiento, Privacidad en «Datos del paciente»
+
+- **Decisión de Ricardo (opción B):** odontograma, periodontograma e impresión diagnóstica **se quedan** en Tratamiento → Diagnóstico (diagnosticar y planear siguen en un solo camino guiado). Historia clínica conserva solo la banda de resumen «Exploración bucal» con «Actualizar/Completar exploración» (sin cambios de código: ya era así).
+- **Consentimientos:** ya no se montan en Historia; van al pie de Tratamiento en `.p360-treatment-consents` (se inserta después de `.clinic-layout` y solo se ve en la pestaña Tratamiento).
+- **Privacidad y permisos de datos:** ya no en Historia; van dentro del panel «Datos del paciente» (`.p360-datos-privacy`, al final del panel).
+- **Cómo:** los módulos (`smyl-informed-consent.js`, `smyl-patient-privacy-panel.js`) no cambiaron; `movedBandHost` les da la estructura que esperan (`.p360-hc-index` oculto + `.p360-hc-main`). Se montan en `mountMovedBands` **solo con `clinical.read`**, igual que antes en Historia (mismo alcance; los RPC siguen validando en el servidor). El número de banda se oculta por CSS.
+- **Se pierde:** la línea «Falta la firma del consentimiento de privacidad» del progreso de Historia (vivía en ese índice). La banda de Privacidad sigue mostrando el estado.
+- **Archivos:** `smyl-patient-360.js` v61, `.css` v40, `sw.js` (`-consentimientos-privacidad-v1`), `app.html`, `mobile/www/`. Pruebas: `consentimiento-informado`, `privacidad-expediente` (ubicación nueva) y `tests/qa/ficha-contexto-smoke.cjs` paso 8 (Chromium: no están en Historia, Consentimientos visible solo en Tratamiento, Privacidad en el panel) — «Todo bien».
+- **Lienzo:** actualizado a la opción B (tableros 0, 3 y 4).
+
 ## 2026-12-05 — Claude — Ficha del paciente, etapa 4 (revisión antes de mover) y arreglo de «Abrir odontograma»
 
 - **Arreglo:** «Abrir odontograma» del pie de Historia clínica llevaba a `#p360-dental` (el `.dr-record`), que el workspace guarda dentro del desplegable oculto «Agregar estudio radiográfico»: desplazaba a algo invisible. Ahora usa `openExploration(s,'findings')` (Tratamiento → Diagnóstico → hallazgos, igual que la banda «Exploración bucal»). `smyl-patient-360.js` v60, sufijo `-abrir-odontograma-v1`.

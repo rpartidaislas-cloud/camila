@@ -1389,3 +1389,9 @@
 .p360-tab-question{margin:0;color:#526173;font-size:14px;font-weight:500;line-height:1.4}
 .p360-tab-primary{min-height:44px}
 .p360-tab-question:empty{display:none}
+
+/* Etapa 4 (opción B): Consentimientos al pie de Tratamiento y Privacidad dentro de «Datos del paciente»; sin número de banda (no hay índice). */
+.p360-moved-bands .p360-hc-num{display:none}
+.p360-treatment-consents{margin:24px 0 96px}
+.p360-datos-privacy{margin-top:16px}
+.p360-datos-privacy .p360-hc-band{margin-bottom:0}

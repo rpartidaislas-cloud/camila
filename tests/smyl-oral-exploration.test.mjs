@@ -198,8 +198,8 @@ test('cableado: 360 monta la sección tras los antecedentes y Ver usa la captura
 test('versiones, copias en mobile/www y texto mínimo de 12 px', () => {
   for (const f of ['app.html', 'sw.js', 'mobile/www/app.html', 'mobile/www/sw.js']) {
     const t = read(f);
-    assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 60, f);
-    assertAssetVersionAtLeast(t, 'smyl-patient-360.css', 39, f);
+    assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 61, f);
+    assertAssetVersionAtLeast(t, 'smyl-patient-360.css', 40, f);
     for (const tag of ['smyl-oral-exploration.js?v=3', 'smyl-oral-exam-records.js?v=1', 'smyl-dental-record.js?v=44', 'smyl-case-workspace.js?v=71']) assert.ok(t.includes(tag), `${f}: ${tag}`);
   }
   assert.match(read('sw.js'), /const CACHE_VERSION = '[^']*-exploracion-bucal-v1(?:-[a-z0-9]+)*';/);
