@@ -34,5 +34,5 @@ test('el corte (servidor y pantalla) incluye lo cobrado con la caja cerrada', ()
   const ui = read('smyl-finance.js');
   assert.match(ui, /Igual que el servidor: el reporte arranca en el cierre de la caja anterior/);
   assert.equal(ui, read('mobile/www/smyl-finance.js'));
-  assert.match(read('scripts/migration-sentinels.mjs'), /20261202100000/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /20261202100000/);
 });

@@ -109,7 +109,7 @@ test('el trigger valida el alta, protege el borrador, revisa el consentimiento a
   await db.exec(`alter table public.smyl_clinical_notes alter column status set default 'draft'`);
   await db.exec(migration);
   await db.exec(migration); // idempotente
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await db.query(SENTINELAS['20261205100000'].sentinel)).rows[0].ok, true);
 
   const as = (uid) => db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid}', false); set role authenticated;`);

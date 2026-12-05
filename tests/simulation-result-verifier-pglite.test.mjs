@@ -85,7 +85,7 @@ test('la migración aplica dos veces: columnas nuevas, función de costo con col
 }));
 
 test('el sentinel de la migración da true después de aplicarla y false antes', { skip }, async () => {
-  const mod = await import('../scripts/migration-sentinels.mjs');
+  const mod = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   const entry = Object.values(mod).find((v) => v && typeof v === 'object' && v['20261218100000']);
   assert.ok(entry, 'sentinel registrado para 20261218100000');
   const sql = entry['20261218100000'].sentinel;

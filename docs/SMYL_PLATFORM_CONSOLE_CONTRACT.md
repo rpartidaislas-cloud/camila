@@ -18,7 +18,7 @@ Datos de pacientes, contenido clínico, chats, secretos ni valores de configurac
 | `X-SMYL-Platform-Actor` | quién actúa en LANA (1 a 200 caracteres, p. ej. correo). Se guarda en la bitácora |
 | `Content-Type` | `application/json` |
 
-Respuestas: método distinto de POST → 405; secreto sin configurar en SMYL → 503 `not_configured`; secreto incorrecto → 401 `unauthorized` (comparación en tiempo constante). El cuerpo se lee **solo después** de validar método, secreto, versión y actor; tope de 32 KB contados en **bytes** (también por `Content-Length`; al pasarse, 413 `too_large`). Toda respuesta incluye `contract_version`. Los errores son `{ "error": "<texto en español>", "code": "<código>", "contract_version": 1 }`; nunca se devuelve el texto de un error interno de la base. Códigos: `invalid_json`, `invalid_request`, `invalid_motivo`, `invalid_lead`, `invalid_actor`, `unknown_action`, `not_found` (404), `duplicate` (409), `too_large` (413), `internal_error` (500).
+Respuestas: método distinto de POST → 405; secreto sin configurar en SMYL → 503 `not_configured`; secreto incorrecto → 401 `unauthorized` (comparación en tiempo constante). El cuerpo se lee **solo después** de validar método, secreto, versión y actor; tope de 32 KB contados en **bytes** (también por `Content-Length`; al pasarse, 413 `too_large`). Toda respuesta incluye `contract_version`. Los errores son `{ "error": "<texto en español>", "code": "<código>", "contract_version": 1 }`; nunca se devuelve el texto de un error interno de la base. Códigos: `invalid_json`, `invalid_request`, `invalid_days`, `migration_pending` (503), `invalid_motivo`, `invalid_lead`, `invalid_actor`, `unknown_action`, `not_found` (404), `duplicate` (409), `too_large` (413), `internal_error` (500).
 
 ## Acciones
 Cuerpo: `{ "action": "...", ... }`.
@@ -123,6 +123,33 @@ No existe ninguna acción para cambiar el correo de la cuenta del titular. Quien
 
 ### Variables de entorno de la función (fase 1b)
 `OPENPAY_MERCHANT_ID`, `OPENPAY_PRIVATE_KEY`, `OPENPAY_PUBLIC_KEY`, `OPENPAY_ENV` (las mismas de `openpay-billing`; sin ellas, cancelar/reanudar → 503 `billing_not_configured`) y `APP_URL` (opcional; por defecto `https://app.smyldesign.ai`) para los enlaces de los correos. Los correos salen por el SMTP configurado en Supabase Auth. Requiere la migración `20270108100000`.
+
+### `platform.health` (fase 2, solo lectura)
+```json
+{ "action": "platform.health" }
+```
+```json
+{ "migrations": { "checked": 80, "applied": 78, "pending": 1, "errors": 1, "invalid": 0,
+    "items": [{ "version": "20270109100000", "status": "applied", "reapply": false }] },
+  "secrets": [{ "name": "OPENAI_API_KEY", "area": "ia", "configured": true }],
+  "notes": ["Solo se comprueban las migraciones con sentinel registrado; las demás no se pueden verificar desde aquí."] }
+```
+- `migrations`: SMYL ejecuta las consultas de comprobación («sentinelas») de `supabase/functions/_shared/migration-sentinels.mjs` (solo las entradas con `sentinel`, ordenadas por versión) mediante `smyl_platform_check_sentinels`. `status`: `applied`, `pending` (la comprobación dio falso), `error` (la comprobación falló, p. ej. depende de algo que no existe; no se devuelve el mensaje) o `invalid` (la consulta fue rechazada sin ejecutarse). `reapply: true` indica una migración que se puede volver a aplicar sin riesgo (en esta lista siempre es `false` porque solo se comprueban las que tienen sentinel). **Limitación:** las migraciones sin sentinel (o solo `reapply`) no se verifican; no significa que estén aplicadas ni pendientes.
+- **Por qué es razonablemente seguro (protecciones, todas juntas):** solo el rol de servicio puede llamar la función; el SQL lo pone el código desplegado (`_shared/migration-sentinels.mjs`), no la petición, que no trae SQL; la función es `security invoker`, así que no puede hacer nada que el rol de servicio no pudiera hacer ya; corre en una transacción de solo lectura (un `SELECT` que llame a algo que escribe falla); y se rechaza sin ejecutar (`invalid`) todo texto que no empiece por `SELECT`, contenga `;` o comentarios (`--`, `/*`), supere 4000 caracteres o mencione funciones de configuración de sesión, espera, bloqueos, notificaciones, lectura de archivos, `dblink`, `lo_`, `net.`, `http`, `vault`, `auth.`, `txid`, `copy`, `pg_reload`, `pg_rotate`, identificadores entre comillas o `U&"…"`, funciones que ejecutan SQL recibido como texto (`*xml*`, `ts_stat`, `ts_rewrite`, `crosstab`, `connectby`), `$$`, `||` o `chr(`. La lista es por texto: reduce el riesgo, no lo elimina. Nunca se devuelve el mensaje de error, solo el SQLSTATE internamente. **Límites:** no impide leer datos (por eso solo el rol de servicio y solo SQL del repositorio) y **no hay tiempo máximo por comprobación**: depende del tiempo máximo del rol y de PostgREST.
+- `secrets`: lista estática de credenciales de las Edge Functions con `name`, `area` y `configured` (`true`/`false`; `null` si el despliegue no puede comprobarlo). **Nunca se devuelve ningún valor.** Los secretos de Edge Functions son del **proyecto** (comunes a todas las funciones), por lo que lo que ve `smyl-platform` es lo mismo que ven las demás. Regla de la lista: credenciales de proveedores y secretos propios (claves API, tokens, contraseñas, cifrado, webhooks, crons). Incluye la llave de cifrado anterior `SMYL_LANA_ENCRYPTION_KEY_PREVIOUS`. Se excluyen `SUPABASE_*`/`SB_*` (los pone la plataforma) y la configuración no secreta: límites (`*_LIMIT`), modelos, voces, banderas, tiempos máximos, URLs y hosts permitidos (`APP_URL`, `*_URL`, `*_HOSTS`), versiones y precios de planes. La lista se construyó con las lecturas `Deno.env.get` de `supabase/functions/**` y hay que actualizarla (`PLATFORM_SECRETS` en el núcleo) cuando una función nueva use un secreto.
+- Requiere la migración `20270109100000`; si falta, `platform.health` y `platform.errors` responden 503 `migration_pending` («La migración 20270109100000 no está aplicada.»).
+
+### `platform.errors` (fase 2, solo lectura)
+```json
+{ "action": "platform.errors", "days": 7 }
+```
+`days`: entero de 1 a 30 (por defecto 7; otro valor → 400 `invalid_days`). Respuesta:
+```json
+{ "since": "2026-12-02T10:00:00Z", "total": 12, "unknown_tenant": 2,
+  "clinics": [{ "tenant_id": "uuid", "nombre": "Clínica A", "total": 10, "users": 3, "last_at": "2026-12-05T09:00:00Z",
+                "top": [{ "message": "TypeError: x is undefined", "count": 6 }] }] }
+```
+Resumen de los errores de JavaScript del navegador (`smyl_client_errors`) por clínica: ordenado por `total` descendente, máximo 100 clínicas, `top` con los 3 mensajes más frecuentes, `users` = usuarios distintos, `unknown_tenant` = errores sin clínica. **Nunca** devuelve `stack`, `user_id`, `user_agent` ni `source`. `total` incluye los de `unknown_tenant`. Los `message` son **texto libre del navegador**: se enmascaran (valores entre comillas → `"…"`, correos → `[correo]`, UUID → `[id]`, números de 4 o más dígitos → `[n]`), se agrupan por el mensaje ya enmascarado y se recortan a 160 caracteres, pero **no se garantiza que estén libres de datos personales**. LANA debe mostrarlos con `textContent` (nunca como HTML). Con `days` fuera de rango la base responde `22023` → 400 `invalid_request`. Si falta la migración, 503 `migration_pending`.
 
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.

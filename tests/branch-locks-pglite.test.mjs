@@ -93,7 +93,7 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
   await exec(sql);
   await exec(sql); // idempotente: la segunda vez no vuelve a renombrar
 
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261214100000'].sentinel)).rows[0].ok, true, 'el centinela de la Fase 1 sigue vigente');
   assert.equal((await q(SENTINELAS['20261214200000'].sentinel)).rows[0].ok, true, 'el centinela de la Fase 2A reconoce la migración aplicada');
 

@@ -46,15 +46,15 @@ test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consu
   const mig = read("supabase/migrations/20261220100000_smyl_patient_import_usage.sql");
   assert.match(mig, /begin;[\s\S]*commit;/); assert.match(mig, /drop constraint if exists smyl_ai_usage_log_feature_check/);
   for (const f of ["radiograph_analysis", "radiograph_toothmap", "clinical_photo_analysis", "mila_history_interview", "mila_exam_dictation", "cloud_classify", "fiscal_extract", "compliance_assistant", "patient_import"]) assert.ok(mig.includes(`'${f}'`), f);
-  assert.match(read("scripts/migration-sentinels.mjs"), /'20261220100000': \{ sentinel: .*patient_import/);
+  assert.match(read("supabase/functions/_shared/migration-sentinels.mjs"), /'20261220100000': \{ sentinel: .*patient_import/);
   assert.match(read("smyl-consumption.js"), /patient_import:'Pacientes · Importar expediente físico'/);
 });
 
 test("la pantalla está cargada en app.html y sw.js con paridad en mobile/www y sin cambiar versiones a medias", () => {
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`), sw = read(`${base}sw.js`);
-    assert.match(app, /smyl-patient-import\.css\?v=2/); assert.match(app, /smyl-patient-import\.js\?v=3/); assert.match(app, /Importar desde papel/);
-    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=3/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-propuestas-v1(?:-exploracion-bucal-v1)?(?:-[a-z0-9]+)*';/);
+    assert.match(app, /smyl-patient-import\.css\?v=2/); assert.match(app, /smyl-patient-import\.js\?v=4/); assert.match(app, /Importar desde papel/);
+    assert.match(sw, /\/camila\/smyl-patient-import\.js\?v=4/); assert.match(sw, /\/camila\/smyl-patient-import\.css\?v=2/); assert.match(sw, /importar-propuestas-v1(?:-exploracion-bucal-v1)?(?:-[a-z0-9]+)*';/);
   }
   for (const f of ["smyl-patient-import.js", "smyl-patient-import.css", "smyl-consumption.js", "consumos.html", "app.html", "sw.js"]) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
 });

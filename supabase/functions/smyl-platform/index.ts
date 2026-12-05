@@ -14,6 +14,8 @@ const APP_URL = Deno.env.get("APP_URL") || "https://app.smyldesign.ai";
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 
 const deps = {
+  // Solo dice si un secreto está configurado; nunca expone su valor.
+  env: { has: (name: string) => Boolean((Deno.env.get(name) || "").trim()) },
   rpc: async (name: string, args: Record<string, unknown>) => {
     const { data, error } = await admin.rpc(name, args);
     if (error) {

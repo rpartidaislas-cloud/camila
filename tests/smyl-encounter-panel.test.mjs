@@ -41,10 +41,10 @@ test('el panel pinta con textContent, no con HTML, y se publica en web, móvil y
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /window\.SmylEncounterPanel\.mount\(th,Object\.assign\(\{mode:'today'/);
   assert.match(p360, /window\.SmylEncounterPanel\.mount\(hh,Object\.assign\(\{mode:'history'\},base\)\)/);
-  assert.match(p360, /window\.SmylEncounterPanel\.mount\(ph,\{mode:'proposals'/, 'las propuestas viven en Historia clínica');
+  assert.match(p360, /window\.SmylEncounterPanel\.mount\(band,\{mode:'proposals'/, 'las propuestas viven en Historia clínica, como sección «Por confirmar»');
   assert.match(read('smyl-patient-360.js'), /encounterId:window\.SmylEncounterPanel&&window\.SmylEncounterPanel\.openEncounterId\(s\.tenant,s\.patient\)\|\|null/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-encounter-panel\.js\?v=8/); assert.match(read(file), /smyl-encounter-panel\.css\?v=5/); assert.match(read(file), /smyl-patient-360\.js\?v=55/);
+    assert.match(read(file), /smyl-encounter-panel\.js\?v=9/); assert.match(read(file), /smyl-encounter-panel\.css\?v=5/); assert.match(read(file), /smyl-patient-360\.js\?v=56/);
   }
   assert.ok(read('app.html').indexOf('smyl-encounter-panel.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-atenciones-panel-v1(?:-|')/);

@@ -67,7 +67,7 @@ test('PostgreSQL: bandeja por revisar y crear paciente', { skip: pglite ? false 
   await exec(phase1);
   await exec(migration);
   await exec(migration); // idempotente
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20270103100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const T = uuid(), T2 = uuid(), recep1 = uuid(), recep2 = uuid(), sinPermiso = uuid(), global = uuid(), soloContacto = uuid();

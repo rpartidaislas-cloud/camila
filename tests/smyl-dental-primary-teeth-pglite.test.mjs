@@ -34,7 +34,7 @@ test('la migración solo cambia lo previsto: mismo cuerpo, firma, permisos y lí
   assert.match(sql, /security definer set search_path = pg_catalog, public/);
   assert.doesNotMatch(sql, /smyl_validate_periodontal_exam\(\s*\)\s*returns|create or replace function public\.smyl_validate_periodontal_exam/);
   assert.match(sql, /length\(finding_event->>'condition'\)>180|>1000|jsonb_array_length\(p_document->'findings'->'events'\)>1000/);
-  const sentinels = await read('scripts/migration-sentinels.mjs');
+  const sentinels = await read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((sentinels.match(/'20261230100000'/g) || []).length, 1);
   assert.match(sentinels, /'20261230100000': \{ sentinel: `select exists\(.*smyl_save_dental_record.*\[5-8\]\[1-5\].*dentition/);
 });
