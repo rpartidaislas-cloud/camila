@@ -52,7 +52,7 @@
 - **Alternativa sin CLI:** pegar `docs/bundles/smyl-platform.single-file.ts` en el panel (como hasta ahora).
 - **Seguridad:** el token solo se lee del entorno y nunca se imprime; los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado (solo SQL del repositorio).
 - **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, argumentos del despliegue, verificación, que no exista el workflow).
-- **Desplegado (2026-12-05):** Ricardo corrió el script en Windows y `smyl-platform` quedó desplegada en SMYL (fases 1a, 1b y 2 activas). No se vio la salida detallada desde la sesión.
+- **Desplegado (2026-12-05):** Ricardo corrió el script en Windows: las 6 migraciones `aplicada`, despliegue OK y verificación 401 OK (fases 1a, 1b y 2 activas). Un primer intento con un token de ejemplo marcaba todo «PENDIENTE»; ahora un 401/403 de la API de gestión detiene con «El token no es válido…». En Windows la CLI se llama con un solo comando (sin el aviso DEP0190).
 
 ## 2026-12-05 — Claude — Suite de pruebas: de 72 fallas a 4 (todas de microtexto); respaldo con el bucket del asistente
 

@@ -39,7 +39,11 @@ export async function runGate(checks, query) {
   const pending = [];
   for (const c of checks) {
     let rows;
-    try { rows = await query(c.sql); } catch { pending.push(c.version); continue; }
+    try { rows = await query(c.sql); } catch (e) {
+      // Un token inválido o sin acceso no es «migración pendiente»: se detiene todo con un mensaje claro.
+      if (e && e.auth) throw new Error('El token no es válido o no tiene acceso al proyecto SMYL (HTTP ' + e.status + '). Crea uno en Supabase → Account → Access Tokens. No se desplegó nada.');
+      pending.push(c.version); continue;
+    }
     if (!(Array.isArray(rows) && rows[0] && rows[0].ok === true)) pending.push(c.version);
   }
   return { ok: pending.length === 0, pending };
@@ -52,7 +56,7 @@ export function managementQuery(projectRef, token, fetchImpl = fetch) {
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ query: sql }),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, auth: res.status === 401 || res.status === 403 });
     return res.json();
   };
 }

@@ -49,7 +49,10 @@ async function main() {
   if (!ok) { console.error(`Faltan migraciones (${pending.join(', ')}). Aplícalas en el SQL Editor y vuelve a correr. No se desplegó nada.`); process.exit(1); }
 
   console.log('2/3 Desplegando smyl-platform…');
-  const r = spawnSync('supabase', DEPLOY_ARGS, { stdio: 'inherit', shell: process.platform === 'win32' });
+  // En Windows la CLI suele ser supabase.cmd y necesita shell; se pasa un solo comando (argumentos fijos, sin datos externos).
+  const r = process.platform === 'win32'
+    ? spawnSync(['supabase', ...DEPLOY_ARGS].join(' '), { stdio: 'inherit', shell: true })
+    : spawnSync('supabase', DEPLOY_ARGS, { stdio: 'inherit' });
   if (r.status !== 0) { console.error('La CLI de Supabase falló; revisa el mensaje de arriba (¿`supabase login`?).'); process.exit(1); }
 
   console.log('3/3 Verificando…');
