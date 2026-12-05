@@ -1,3 +1,10 @@
+## 2026-12-05 — Claude — Entrevista inicial: teléfono obligatorio, correo opcional
+
+- **Qué:** en «Tus datos» el teléfono ahora es obligatorio (asterisco, `required`) y el correo dice «(opcional)». Antes bastaba uno de los dos y no se veía cuál era obligatorio.
+- **Servidor:** `validateContact` en `supabase/functions/_shared/smyl-intake-core.mjs` exige el teléfono («Escribe tu teléfono para que la clínica pueda contactarte.»); el correo sigue validándose si viene. **Redesplegar `smyl-intake-interview`.** Sin migración: la RPC de contacto sigue aceptando «teléfono o correo» (solo la llama la función).
+- **Archivos:** `entrevista-inicial.html` y su copia en `mobile/www/`, `smyl-intake-core.mjs`, bundle `docs/bundles/smyl-intake-interview.single-file.ts`, `tests/smyl-intake-core.test.mjs`, `tests/smyl-intake-interview.test.mjs`.
+- **No cambia:** el formulario de contacto del sitio (`smyl-contacto-core.mjs`) sigue aceptando teléfono o correo.
+
 ## 2026-12-05 — Claude — Entrevista inicial por voz: resumen escrito antes de enviar
 
 - **Qué:** cuando MILA termina, ya no se envía directo. El servidor interpreta la conversación y guarda un **borrador** (`voice_review`); la persona ve «Revisa tus respuestas» (lo que MILA entendió, por secciones, sin citas ni alertas), puede escribir una nota opcional («¿Algo que corregir o agregar?», máx. 1000) y toca «Enviar a la clínica». Solo entonces se envía. Si cierra antes, al abrir de nuevo el enlace vuelve al resumen. MILA se despide anunciando el resumen.

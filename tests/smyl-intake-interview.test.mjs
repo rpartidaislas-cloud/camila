@@ -291,3 +291,13 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(sw, /-entrevista-resumen-v1';/);
   assert.match(app, /smyl-interview-intake\.js\?v=4/);
 });
+
+test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
+  const html = page;
+  assert.match(html, /<label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">\*<\/span><\/label><input type="tel" id="c-telefono"[^>]* required/);
+  assert.match(html, /<label for="c-email">Correo electrónico \(opcional\)<\/label>/);
+  assert.match(html, /var phoneBad=!c\.telefono\|\|digits\.length<10,/);
+  assert.doesNotMatch(html, /un teléfono o un correo/);
+  const core = read('supabase/functions/_shared/smyl-intake-core.mjs');
+  assert.match(core, /if \(!v\.telefono\) return \{ ok: false, message: "Escribe tu teléfono/);
+});
