@@ -97,6 +97,33 @@ Respuesta: `{ "clinic": { id, nombre, email, plan, activo, vence_en, internal, c
 ```
 `nota`: 1 a 2000 caracteres tras recortar espacios (400 `invalid_note`). Respuesta: `{ "note": { id, created_at, actor, nota } }`. Las notas son internas de SMYL, solo de agregado (no se editan ni se borran) y no las ve la clínica.
 
+### `clinic.cancel_renewal` / `clinic.resume_renewal`
+```json
+{ "action": "clinic.cancel_renewal", "tenant_id": "uuid", "motivo": "La clínica pidió no renovar" }
+```
+**Efecto real:** cancelar pone `cancel_at_period_end: true` en la suscripción de Openpay: **no cobra de nuevo y la clínica conserva el acceso hasta el fin del periodo ya pagado** (no corta el acceso hoy). `clinic.resume_renewal` lo revierte (`false`) mientras la suscripción no haya terminado. Es la misma lógica que usa el dueño de la clínica en su pantalla de cobro. `motivo` 3 a 500 (`invalid_motivo`).
+Respuesta 200: `{ "ok": true, "cancel_at_period_end": true, "status"?, "period_end_date"?, "next_charge_date"? }` (los opcionales solo si Openpay/SMYL los devuelven). Si la bitácora fallara después del cambio, responde 200 con `"audit_logged": false` (no se repite el cobro).
+Errores: 404 `not_found` (clínica inexistente; no se toca Openpay); 503 `billing_not_configured` (faltan las variables `OPENPAY_*`); 404 `no_subscription` («La clínica no tiene suscripción activa.»); 502 `billing_error` con mensaje fijo (nunca el texto de Openpay). **Un 502 puede significar que el cambio SÍ se aplicó en Openpay** y falló la sincronización posterior (en ese caso no queda bitácora): reintentar es seguro porque la operación es idempotente, o confirmar con `clinic.detail`; reanudar una suscripción ya terminada también da 502 `billing_error`.
+
+### `clinic.send_access`
+```json
+{ "action": "clinic.send_access", "tenant_id": "uuid", "motivo": "El titular no recuerda su contraseña" }
+```
+**Efecto real:** Supabase Auth envía al **correo del titular** (el de su cuenta, no el de contacto de la clínica) el correo normal de recuperación de contraseña; el enlace lleva a `APP_URL/app.html?recovery=1`. **No** da acceso a la consola ni a la cuenta: el enlace solo lo recibe el titular y **nunca se devuelve en la respuesta**. Respuesta: `{ "ok": true, "sent_to": "r***@d***.com" }` (correo enmascarado). Errores: 404 `not_found`; 409 `no_owner_email` (sin correo o terminado en `.invalid`); 502 `auth_error` (mensaje fijo).
+
+### `lead.invite`
+```json
+{ "action": "lead.invite", "lead_id": "uuid", "motivo": "Demo exitosa" }
+```
+**Efecto real:** se envía por Supabase Auth una **invitación** al correo del prospecto (enlace a `APP_URL/app.html?invite=1`, donde crea su contraseña). **La clínica se crea al ENVIAR la invitación, no al aceptarla:** Supabase crea el usuario en ese momento y el alta normal (plan profesional, **1 mes de prueba que empieza a contar desde el envío**) crea la clínica; el prospecto se liga a ella y pasa a etapa `prueba`. Si la persona nunca acepta, queda una clínica en prueba sin uso que sí cuenta en la cartera (se puede suspender o marcar como interna). Se manda como nombre el campo `clinica` (o `nombre` si está vacío); el alta usa ese mismo valor como nombre de la clínica y del titular. Un correo que ya tiene usuario en SMYL (titular, personal o una invitación de personal sin aceptar) se rechaza **antes** de enviar nada: 409 `email_registered`. Respuesta: `{ "ok": true, "tenant_id": "<id de la clínica creada, o null si no se pudo confirmar>" }`.
+Errores: 404 `not_found`; 409 `lead_not_invitable` (ya tiene clínica, etapa `descartado` o `convertido`, sin correo o correo `.invalid`; la base lo señala con el código `P0001`); 409 `email_registered` (ese correo ya tiene cuenta); 502 `auth_error` (fijo).
+
+### Cambio de correo del titular: NO disponible por diseño
+No existe ninguna acción para cambiar el correo de la cuenta del titular. Quien controla ese correo puede recuperar la contraseña y entrar a la clínica, y por tanto a los datos de sus pacientes; esta API no debe poder usarse para tomar una cuenta. Si el titular perdió su correo, se resuelve fuera de la consola, con verificación de identidad y a mano.
+
+### Variables de entorno de la función (fase 1b)
+`OPENPAY_MERCHANT_ID`, `OPENPAY_PRIVATE_KEY`, `OPENPAY_PUBLIC_KEY`, `OPENPAY_ENV` (las mismas de `openpay-billing`; sin ellas, cancelar/reanudar → 503 `billing_not_configured`) y `APP_URL` (opcional; por defecto `https://app.smyldesign.ai`) para los enlaces de los correos. Los correos salen por el SMTP configurado en Supabase Auth. Requiere la migración `20270108100000`.
+
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.
 
@@ -122,7 +149,7 @@ Una suscripción `sandbox`, `cancelled` o `unknown` no cuenta como pago. `totals
 `mrr_mxn` = suma, sobre las clínicas del segmento `active`, del precio **de catálogo** (`_shared/openpay-plans.mjs`): mensual = precio mensual; anual = total anual / 12. Es una **estimación**: aún no se guarda historial de cobros, así que no incluye descuentos, impuestos, cobros reales ni cancelaciones a fin de periodo. `mrr_unpriced` cuenta las activas cuyo plan no está en el catálogo.
 
 ## Bitácora (`smyl_platform_audit`)
-Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `clinic_mark_internal`, `clinic_unmark_internal`, `clinic_set_expiry`, `clinic_set_plan`, `clinic_set_storage_limit`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para suspender/reactivar, `{is_internal}` para marcar/desmarcar, `{vence_en}`, `{plan, limite_diagnosticos}` y `{limit_bytes}` para las acciones de cuenta; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; `clinic.detail` devuelve las últimas 30 filas de la clínica.
+Solo de agregado (un trigger bloquea UPDATE, DELETE y TRUNCATE). Cada fila: fecha, `actor` (el encabezado), acción (`clinic_suspend`, `clinic_reactivate`, `clinic_mark_internal`, `clinic_unmark_internal`, `clinic_set_expiry`, `clinic_set_plan`, `clinic_set_storage_limit`, `clinic_cancel_renewal`, `clinic_resume_renewal`, `clinic_send_access`, `lead_invite`, `lead_create`, `lead_update`), `tenant_id`/`lead_id`, `motivo`, y `before`/`after` (solo `{activo}` para suspender/reactivar, `{is_internal}` para marcar/desmarcar, `{vence_en}`, `{plan, limite_diagnosticos}` `{limit_bytes}` para las acciones de cuenta, `{cancel_at_period_end}`, `{sent_to}` (correo enmascarado; nunca el completo) y `{invited: true}` para las acciones externas; solo los campos de la lista blanca para prospectos). No se escribe nada si no cambió nada (tampoco al guardar un prospecto con los mismos valores: devuelve el existente sin tocar `updated_at`). Solo el rol de servicio la lee; `clinic.detail` devuelve las últimas 30 filas de la clínica.
 
 ## Versionado
 `X-SMYL-Platform-Version` fija el contrato. Se pueden **agregar** campos y acciones dentro de la versión 1 (el cliente debe ignorar lo que no conozca); cualquier cambio incompatible sube a la versión 2, y SMYL rechaza versiones que no entiende con 400.

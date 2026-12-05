@@ -74,7 +74,7 @@ return { PLAN_KEYS, PERIODOS, PLANES_SMYL, openpayBase, resolverPlan, planDeOpen
 })();
 
 // ── _shared/smyl-platform-core.mjs ──
-const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar } = (() => {
+const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar } = (() => {
 // SMYL · Consola de la plataforma: núcleo puro (sin Deno ni red) de la Edge Function `smyl-platform`.
 // Contrato: docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md. Lo llama SOLO el servidor de LANA con un secreto compartido; nunca el navegador.
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
@@ -213,6 +213,17 @@ function validateLead(input: any) {
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
+// Correo enmascarado para respuestas y bitácora: «r***@d***.com». Nunca se guarda ni se devuelve el correo completo.
+function maskEmail(email: any) {
+  const v = typeof email === "string" ? email.trim() : "";
+  const at = v.lastIndexOf("@");
+  if (at < 1 || at === v.length - 1) return "***";
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  const tld = dot > 0 && dot < domain.length - 1 ? domain.slice(dot) : "";
+  return `${local[0]}***@${domain[0]}***${tld}`;
+}
+
 // Códigos de PostgreSQL → respuesta fija. Nunca se devuelve el texto del error de la base.
 function mapDbError(error: any) {
   const code = String(error?.code || "");
@@ -223,7 +234,7 @@ function mapDbError(error: any) {
   return fail(500, "internal_error", "No se pudo completar la solicitud.");
 }
 
-// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data> } }
+// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } } } }
 async function manejar(req: any) {
   if (req.method !== "POST") return fail(405, "method_not_allowed", "Método no permitido.");
   if (typeof req.secret !== "string" || req.secret.length < MIN_SECRET_LENGTH) return fail(503, "not_configured", "La consola de la plataforma no está configurada.");
@@ -319,6 +330,78 @@ async function manejar(req: any) {
         const data = await rpc("smyl_platform_lead_save", { p_lead: v.lead, p_actor: actor });
         return reply(200, { lead: data });
       }
+      case "clinic.cancel_renewal":
+      case "clinic.resume_renewal": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const billing = req.deps.billing;
+        if (!billing || billing.configured !== true) return fail(503, "billing_not_configured", "El cobro con Openpay no está configurado.");
+        const tenant = body.tenant_id.toLowerCase();
+        const cancel = body.action === "clinic.cancel_renewal";
+        await rpc("smyl_platform_clinic_owner", { p_tenant: tenant }); // P0002 → 404 antes de tocar Openpay
+        let result;
+        try { result = cancel ? await billing.cancel(tenant) : await billing.resume(tenant); }
+        catch (error) {
+          if (error?.code === "sin_suscripcion") return fail(404, "no_subscription", "La clínica no tiene suscripción activa.");
+          return fail(502, "billing_error", "No se pudo completar la operación con el cobro. Intenta de nuevo.");
+        }
+        const flag = typeof result?.cancel_at_period_end === "boolean" ? result.cancel_at_period_end : cancel;
+        const out = { ok: true, cancel_at_period_end: flag };
+        for (const k of ["status", "period_end_date", "next_charge_date"]) if (result && result[k] !== undefined && result[k] !== null) out[k] = result[k];
+        // El cobro ya cambió: si la bitácora falla no se devuelve error (reintentar repetiría la operación), se avisa.
+        try { await rpc("smyl_platform_log_action", { p_action: cancel ? "clinic_cancel_renewal" : "clinic_resume_renewal", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { cancel_at_period_end: flag } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "clinic.send_access": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const tenant = body.tenant_id.toLowerCase();
+        const owner = await rpc("smyl_platform_clinic_owner", { p_tenant: tenant });
+        const email = typeof owner?.email === "string" ? owner.email.trim() : "";
+        if (!email || email.toLowerCase().endsWith(".invalid")) return fail(409, "no_owner_email", "La clínica no tiene un correo del titular al que enviar el acceso.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        try { await req.deps.auth.sendRecovery(email); }
+        catch { return fail(502, "auth_error", "No se pudo enviar el correo de acceso. Intenta de nuevo."); }
+        const sent_to = maskEmail(email);
+        const out = { ok: true, sent_to };
+        try { await rpc("smyl_platform_log_action", { p_action: "clinic_send_access", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { sent_to } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "lead.invite": {
+        if (typeof body.lead_id !== "string" || !UUID.test(body.lead_id)) return fail(400, "invalid_request", "El identificador del prospecto no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const leadId = body.lead_id.toLowerCase();
+        let lead;
+        try { lead = await rpc("smyl_platform_lead_for_invite", { p_lead: leadId }); }
+        catch (error) {
+          // P0001: el prospecto existe pero no se puede invitar (ya tiene clínica, descartado/convertido, o sin correo válido).
+          if (error?.code === "P0001") return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+          // 23505: el correo ya tiene usuario en SMYL (titular, personal o invitación de personal sin aceptar).
+          if (error?.code === "23505") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          throw error;
+        }
+        const email = typeof lead?.email === "string" ? lead.email.trim() : "";
+        if (!email) return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        let invited;
+        try { invited = await req.deps.auth.inviteUser(email, { nombre: String(lead.clinica || lead.nombre || "").trim() }); }
+        catch (error) {
+          if (error?.code === "already_registered") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          return fail(502, "auth_error", "No se pudo enviar la invitación. Intenta de nuevo.");
+        }
+        let tenantId = typeof invited?.user_id === "string" && UUID.test(invited.user_id) ? invited.user_id.toLowerCase() : null;
+        // Solo es clínica si el alta realmente creó camila_tenants con ese id; si no, no se reporta ni se audita como clínica.
+        if (tenantId) { try { await rpc("smyl_platform_clinic_owner", { p_tenant: tenantId }); } catch { tenantId = null; } }
+        const out = { ok: true, tenant_id: tenantId };
+        try { await rpc("smyl_platform_log_action", { p_action: "lead_invite", p_tenant: tenantId, p_lead: leadId, p_motivo: motivo, p_actor: actor, p_after: { invited: true } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
     }
@@ -327,7 +410,318 @@ async function manejar(req: any) {
   }
 }
 
-return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar };
+return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar };
+})();
+
+// ── _shared/openpay-billing-core.mjs ──
+const { LIMITE_DIAGNOSTICOS, DIAS_GRACIA, BillingError, createBilling } = (() => {
+// SMYL · Lógica de suscripciones con Openpay (sin Deno ni red propia: todo entra por `deps`, para probarla con Node).
+//
+// deps = {
+//   op(method, path, body) -> Promise<{ status:number, data:object }>   // llamada a la API de Openpay con la llave privada del servidor
+//   store: {                                                             // base de datos (service role)
+//     planId(planKey, periodo) -> openpay_plan_id | null
+//     planFilas() -> [{plan_key, periodo, openpay_plan_id}]
+//     customer(tenantId) -> {openpay_customer_id, card_id, card_brand, card_last4} | null
+//     saveCustomer(tenantId, row)
+//     subscription(tenantId) -> {openpay_subscription_id, plan_key, periodo, status, ...} | null
+//     saveSubscription(tenantId, row)
+//     tenantByCustomer(openpayCustomerId) -> tenantId | null
+//     recordEvent(key, type, tenantId) -> boolean   // true si es nuevo (idempotencia del webhook)
+//     applyToTenant(tenantId, patch)
+//   },
+//   now() -> Date
+// }
+// Los parámetros son objetos simples, sin desestructurar en la firma (el empaquetador del panel de Supabase anota tipos).
+
+// Límites de diagnósticos vigentes en el servidor mientras no existan los entitlements nuevos (tokens, GB, timbres).
+const LIMITE_DIAGNOSTICOS = { esencial: 15, profesional: 40, premium: 100 };
+const DIAS_GRACIA = 3;
+
+const ERRORES_TARJETA = {
+  3001: 'El banco rechazó la tarjeta. Prueba con otra.',
+  3002: 'La tarjeta está vencida.',
+  3003: 'La tarjeta no tiene fondos suficientes.',
+  3004: 'La tarjeta fue reportada como perdida o robada.',
+  3005: 'El banco la marcó como sospechosa. Usa otra tarjeta.',
+  3006: 'La operación no está permitida para esta tarjeta.',
+  3009: 'La tarjeta fue reportada como perdida.',
+  3010: 'El banco restringió la tarjeta.',
+  3011: 'El banco pidió retener la tarjeta.',
+  2004: 'El número de tarjeta no es válido.',
+  2005: 'La fecha de vencimiento no es válida.',
+  2006: 'Falta el código de seguridad de la tarjeta.',
+};
+
+class BillingError extends Error {
+  constructor(message, code, http) { super(message); this.code = code || 'billing_error'; this.http = http || 400; }
+}
+
+function errorDeOpenpay(response: any, fallback: any) {
+  const data = response && response.data ? response.data : {};
+  const mapped = ERRORES_TARJETA[Number(data.error_code)];
+  return new BillingError(mapped || fallback, 'openpay_' + (data.error_code || response.status), mapped ? 402 : 502);
+}
+
+function fechaDia(value: any) {
+  if (!value) return null;
+  const text = String(value).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+function createBilling(deps: any) {
+  const op = deps.op, store = deps.store, now = deps.now || function () { return new Date(); };
+
+  async function ensureCustomer(input: any) {
+    const current = await store.customer(input.tenantId);
+    if (current && current.openpay_customer_id) return current;
+    const created = await op('POST', '/customers', {
+      name: String(input.name || 'Clínica').slice(0, 100), last_name: 'SMYL',
+      email: input.email, external_id: input.tenantId, requires_account: false,
+    });
+    if (created.status >= 300 || !created.data.id) throw errorDeOpenpay(created, 'No se pudo crear tu cuenta de pago.');
+    const row = { openpay_customer_id: created.data.id, card_id: null, card_brand: null, card_last4: null };
+    await store.saveCustomer(input.tenantId, row);
+    return row;
+  }
+
+  async function addCard(customerId: any, tokenId: any, deviceSessionId: any) {
+    const card = await op('POST', '/customers/' + customerId + '/cards', { token_id: tokenId, device_session_id: deviceSessionId });
+    if (card.status >= 300 || !card.data.id) throw errorDeOpenpay(card, 'No se pudo guardar la tarjeta.');
+    const number = String(card.data.card_number || '');
+    return { card_id: card.data.id, card_brand: card.data.brand || null, card_last4: number.slice(-4) || null };
+  }
+
+  // Estado de la suscripción en Openpay → fila de SMYL.
+  function filaDeSuscripcion(remote: any, keep: any) {
+    const plan = keep && keep.plan_key ? { plan_key: keep.plan_key, periodo: keep.periodo } : null;
+    return {
+      openpay_subscription_id: remote.id,
+      plan_key: plan ? plan.plan_key : null, periodo: plan ? plan.periodo : null,
+      status: estadoSuscripcion(remote.status),
+      cancel_at_period_end: Boolean(remote.cancel_at_period_end),
+      next_charge_date: fechaDia(remote.charge_date),
+      period_end_date: fechaDia(remote.period_end_date),
+    };
+  }
+
+  async function applyAccess(tenantId: any, row: any, resetUsage: any) {
+    const patch = {};
+    if (row.plan_key && PLAN_KEYS.indexOf(row.plan_key) >= 0 && row.status !== 'cancelled') {
+      patch.plan = row.plan_key;
+      patch.limite_diagnosticos = LIMITE_DIAGNOSTICOS[row.plan_key];
+    }
+    const hasta = row.next_charge_date ? vencimientoConGracia(row.next_charge_date + 'T23:59:59Z', DIAS_GRACIA) : null;
+    // El cobro NUNCA escribe `activo`: ese interruptor es solo de la suspensión administrativa (la decide el dueño de la
+    // plataforma). Una clínica sin pago queda «vencida» por `vence_en` y conserva el acceso a sus datos para consultar,
+    // exportar y renovar; un pago tampoco puede deshacer una suspensión administrativa.
+    if (row.status === 'active') {
+      if (hasta) patch.vence_en = hasta;
+      if (resetUsage) patch.diagnosticos_usados = 0;
+    } else if (row.status === 'past_due') {
+      // Cobro fallido: el acceso de pago dura hasta el próximo cobro + gracia; pasada la gracia la clínica queda vencida.
+      if (hasta) patch.vence_en = hasta;
+    } else if (row.status === 'cancelled') {
+      // Cancelada: conserva el acceso de pago hasta el final del periodo ya pagado.
+      if (row.period_end_date) patch.vence_en = new Date(row.period_end_date + 'T23:59:59Z').toISOString();
+    }
+    if (Object.keys(patch).length) await store.applyToTenant(tenantId, patch);
+    return patch;
+  }
+
+  const api = {
+    // Contrata o cambia de plan. El plan_id sale del servidor; el navegador solo manda plan_key + periodo + token de tarjeta.
+    async subscribe(input) {
+      const plan = resolverPlan(input.planKey, input.periodo);
+      if (!plan) throw new BillingError('Plan no válido.', 'plan_invalido', 400);
+      const planId = await store.planId(plan.plan_key, plan.periodo);
+      if (!planId) throw new BillingError('Este plan todavía no está disponible para contratar.', 'plan_no_configurado', 503);
+      if (!input.tokenId || !input.deviceSessionId) throw new BillingError('Faltan los datos de la tarjeta.', 'tarjeta_incompleta', 400);
+
+      const previous = await store.subscription(input.tenantId);
+      if (previous && previous.status === 'active' && previous.plan_key === plan.plan_key && previous.periodo === plan.periodo && !previous.cancel_at_period_end) {
+        throw new BillingError('Ya tienes este plan activo.', 'ya_contratado', 409);
+      }
+      const customer = await ensureCustomer(input);
+      const card = await addCard(customer.openpay_customer_id, input.tokenId, input.deviceSessionId);
+      await store.saveCustomer(input.tenantId, { openpay_customer_id: customer.openpay_customer_id, card_id: card.card_id, card_brand: card.card_brand, card_last4: card.card_last4 });
+
+      // La suscripción nueva cobra de inmediato; si el banco la rechaza, no cambia nada.
+      const created = await op('POST', '/customers/' + customer.openpay_customer_id + '/subscriptions', { plan_id: planId, card_id: card.card_id });
+      if (created.status >= 300 || !created.data.id) throw errorDeOpenpay(created, 'No se pudo cobrar el plan. Intenta de nuevo.');
+
+      // Al cambiar de plan se cancela la suscripción anterior (sin prorrata: el plan nuevo cobra completo desde hoy).
+      if (previous && previous.openpay_subscription_id && previous.status !== 'cancelled') {
+        await op('DELETE', '/customers/' + customer.openpay_customer_id + '/subscriptions/' + previous.openpay_subscription_id);
+      }
+      const row = filaDeSuscripcion(created.data, { plan_key: plan.plan_key, periodo: plan.periodo });
+      await store.saveSubscription(input.tenantId, row);
+      await applyAccess(input.tenantId, row, true);
+      return { ok: true, plan_key: plan.plan_key, periodo: plan.periodo, status: row.status, next_charge_date: row.next_charge_date, card_last4: card.card_last4 };
+    },
+
+    // Reconsulta Openpay (fuente de verdad) y deja a la clínica con el estado correcto.
+    async sync(tenantId) {
+      const current = await store.subscription(tenantId);
+      const customer = await store.customer(tenantId);
+      if (!current || !customer) return { ok: true, status: 'none' };
+      const remote = await op('GET', '/customers/' + customer.openpay_customer_id + '/subscriptions/' + current.openpay_subscription_id);
+      if (remote.status >= 300 || !remote.data.id) throw new BillingError('No se pudo consultar tu suscripción.', 'consulta_fallida', 502);
+      const row = filaDeSuscripcion(remote.data, current);
+      await store.saveSubscription(tenantId, row);
+      await applyAccess(tenantId, row, false);
+      return { ok: true, status: row.status, cancel_at_period_end: row.cancel_at_period_end, next_charge_date: row.next_charge_date };
+    },
+
+    // Cancelar = dejar de renovar; el acceso sigue hasta el final del periodo ya pagado.
+    async cancel(tenantId) {
+      const current = await store.subscription(tenantId), customer = await store.customer(tenantId);
+      if (!current || !customer || current.status === 'cancelled') throw new BillingError('No tienes una suscripción activa.', 'sin_suscripcion', 404);
+      const done = await op('PUT', '/customers/' + customer.openpay_customer_id + '/subscriptions/' + current.openpay_subscription_id, { cancel_at_period_end: true });
+      if (done.status >= 300) throw errorDeOpenpay(done, 'No se pudo cancelar. Intenta de nuevo.');
+      return api.sync(tenantId);
+    },
+
+    async resume(tenantId) {
+      const current = await store.subscription(tenantId), customer = await store.customer(tenantId);
+      if (!current || !customer || current.status === 'cancelled') throw new BillingError('Esta suscripción ya terminó: elige un plan para contratar de nuevo.', 'terminada', 409);
+      const done = await op('PUT', '/customers/' + customer.openpay_customer_id + '/subscriptions/' + current.openpay_subscription_id, { cancel_at_period_end: false });
+      if (done.status >= 300) throw errorDeOpenpay(done, 'No se pudo reactivar. Intenta de nuevo.');
+      return api.sync(tenantId);
+    },
+
+    async changeCard(input) {
+      const current = await store.subscription(input.tenantId), customer = await store.customer(input.tenantId);
+      if (!current || !customer) throw new BillingError('Aún no tienes una suscripción.', 'sin_suscripcion', 404);
+      if (!input.tokenId || !input.deviceSessionId) throw new BillingError('Faltan los datos de la tarjeta.', 'tarjeta_incompleta', 400);
+      const card = await addCard(customer.openpay_customer_id, input.tokenId, input.deviceSessionId);
+      const done = await op('PUT', '/customers/' + customer.openpay_customer_id + '/subscriptions/' + current.openpay_subscription_id, { card_id: card.card_id });
+      if (done.status >= 300) throw errorDeOpenpay(done, 'No se pudo cambiar la tarjeta.');
+      await store.saveCustomer(input.tenantId, { openpay_customer_id: customer.openpay_customer_id, card_id: card.card_id, card_brand: card.card_brand, card_last4: card.card_last4 });
+      return { ok: true, card_last4: card.card_last4, card_brand: card.card_brand };
+    },
+
+    // Aviso de Openpay: nunca se confía en el contenido; solo identifica a la clínica y se reconsulta la API.
+    async handleWebhook(event) {
+      const type = String(event && event.type || '').slice(0, 80);
+      if (type === 'verification') return { ok: true, verification: true };
+      const tx = event && event.transaction ? event.transaction : {};
+      const customerId = String(tx.customer_id || '');
+      const eventKey = type + ':' + String(tx.id || (event && event.event_date) || '');
+      if (!customerId) return { ok: true, ignored: 'sin_cliente' };
+      const tenantId = await store.tenantByCustomer(customerId);
+      if (!tenantId) return { ok: true, ignored: 'cliente_desconocido' }; // p. ej. cobros de pacientes de LANA en el mismo comercio
+      const isNew = await store.recordEvent(eventKey, type, tenantId);
+      if (!isNew) return { ok: true, duplicate: true };
+      return api.sync(tenantId);
+    },
+
+    async summary(tenantId) {
+      const sub = await store.subscription(tenantId), customer = await store.customer(tenantId);
+      if (!sub) return { has_subscription: false };
+      return {
+        has_subscription: true, plan_key: sub.plan_key, periodo: sub.periodo, status: sub.status,
+        cancel_at_period_end: Boolean(sub.cancel_at_period_end), next_charge_date: sub.next_charge_date,
+        card_brand: customer ? customer.card_brand : null, card_last4: customer ? customer.card_last4 : null,
+      };
+    },
+  };
+  return api;
+}
+
+return { LIMITE_DIAGNOSTICOS, DIAS_GRACIA, BillingError, createBilling };
+})();
+
+// ── _shared/openpay-runtime.ts ──
+const { OPENPAY_ENV, OPENPAY_PUBLIC_KEY, OPENPAY_MERCHANT_ID, openpayConfigured, billing, billingAdmin, billingStore } = (() => {
+// SMYL · Piezas de Deno para las suscripciones con Openpay: llamada a la API y acceso a la base (rol de servicio).
+// La lógica de cobro vive en openpay-billing-core.mjs (pura, con pruebas); aquí solo se conecta a Openpay y a Supabase.
+//
+// Secrets de la función (Project Settings → Edge Functions → Secrets):
+//   OPENPAY_MERCHANT_ID, OPENPAY_PRIVATE_KEY (sk_…, SOLO servidor), OPENPAY_PUBLIC_KEY (pk_…, se entrega al navegador),
+//   OPENPAY_ENV = sandbox | production, y para el aviso de pagos OPENPAY_WEBHOOK_USER / OPENPAY_WEBHOOK_PASSWORD.
+
+const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
+const SB_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
+const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
+
+const OPENPAY_ENV = Deno.env.get("OPENPAY_ENV") === "production" ? "production" : "sandbox";
+const MERCHANT = Deno.env.get("OPENPAY_MERCHANT_ID") || "";
+const PRIVATE_KEY = Deno.env.get("OPENPAY_PRIVATE_KEY") || "";
+const OPENPAY_PUBLIC_KEY = Deno.env.get("OPENPAY_PUBLIC_KEY") || "";
+const OPENPAY_MERCHANT_ID = MERCHANT;
+
+function openpayConfigured(): boolean {
+  return Boolean(MERCHANT && PRIVATE_KEY && OPENPAY_PUBLIC_KEY);
+}
+
+// deno-lint-ignore no-explicit-any
+type Json = Record<string, any>;
+
+async function op(method: string, path: string, body?: unknown): Promise<{ status: number; data: Json }> {
+  const response = await fetch(`${openpayBase(OPENPAY_ENV)}/${MERCHANT}${path}`, {
+    method,
+    headers: { Authorization: "Basic " + btoa(PRIVATE_KEY + ":"), "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  });
+  const raw = await response.text();
+  let data: Json = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+  return { status: response.status, data };
+}
+
+const store = {
+  async planId(planKey: string, periodo: string): Promise<string | null> {
+    const { data } = await admin.from("smyl_billing_plans").select("openpay_plan_id")
+      .eq("plan_key", planKey).eq("periodo", periodo).eq("environment", OPENPAY_ENV).maybeSingle();
+    return data?.openpay_plan_id || null;
+  },
+  async planFilas(): Promise<Json[]> {
+    const { data } = await admin.from("smyl_billing_plans").select("plan_key,periodo,openpay_plan_id").eq("environment", OPENPAY_ENV);
+    return data || [];
+  },
+  async customer(tenantId: string): Promise<Json | null> {
+    const { data } = await admin.from("smyl_billing_customers").select("openpay_customer_id,card_id,card_brand,card_last4")
+      .eq("tenant_id", tenantId).eq("environment", OPENPAY_ENV).maybeSingle();
+    return data || null;
+  },
+  async saveCustomer(tenantId: string, row: Json): Promise<void> {
+    const { error } = await admin.from("smyl_billing_customers").upsert(
+      { tenant_id: tenantId, environment: OPENPAY_ENV, ...row, updated_at: new Date().toISOString() }, { onConflict: "tenant_id,environment" });
+    if (error) throw new Error("No se pudo guardar tu cuenta de pago.");
+  },
+  async subscription(tenantId: string): Promise<Json | null> {
+    const { data } = await admin.from("smyl_billing_subscriptions")
+      .select("openpay_subscription_id,plan_key,periodo,status,cancel_at_period_end,next_charge_date,period_end_date")
+      .eq("tenant_id", tenantId).eq("environment", OPENPAY_ENV).maybeSingle();
+    return data || null;
+  },
+  async saveSubscription(tenantId: string, row: Json): Promise<void> {
+    const { error } = await admin.from("smyl_billing_subscriptions").upsert(
+      { tenant_id: tenantId, environment: OPENPAY_ENV, ...row, updated_at: new Date().toISOString() }, { onConflict: "tenant_id,environment" });
+    if (error) throw new Error("No se pudo guardar tu suscripción.");
+  },
+  async tenantByCustomer(openpayCustomerId: string): Promise<string | null> {
+    const { data } = await admin.from("smyl_billing_customers").select("tenant_id")
+      .eq("environment", OPENPAY_ENV).eq("openpay_customer_id", openpayCustomerId).maybeSingle();
+    return data?.tenant_id || null;
+  },
+  async recordEvent(key: string, type: string, tenantId: string | null): Promise<boolean> {
+    const { error } = await admin.from("smyl_billing_events").insert({ event_key: key, environment: OPENPAY_ENV, event_type: type, tenant_id: tenantId });
+    if (!error) return true;
+    if ((error as Json).code === "23505") return false; // ya procesado
+    throw new Error("No se pudo registrar el aviso de pago.");
+  },
+  async applyToTenant(tenantId: string, patch: Json): Promise<void> {
+    const { error } = await admin.from("camila_tenants").update(patch).eq("id", tenantId);
+    if (error) throw new Error("No se pudo actualizar tu plan.");
+  },
+};
+
+const billing = createBilling({ op, store, now: () => new Date() });
+
+return { OPENPAY_ENV, OPENPAY_PUBLIC_KEY, OPENPAY_MERCHANT_ID, openpayConfigured, billing, billingAdmin: admin, billingStore: store };
 })();
 
 // ── smyl-platform/index.ts ──
@@ -340,6 +734,7 @@ return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
 const SECRET = (Deno.env.get("SMYL_PLATFORM_ADMIN_SECRET") || "").trim();
+const APP_URL = Deno.env.get("APP_URL") || "https://app.smyldesign.ai";
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 
 const deps = {
@@ -350,6 +745,32 @@ const deps = {
       throw Object.assign(new Error("db_error"), { code: error.code });
     }
     return data;
+  },
+  // Cobro: la autorización la da el secreto de la consola; billing.cancel/resume no revisan dueño.
+  billing: {
+    configured: openpayConfigured(),
+    cancel: (tenantId: string) => billing.cancel(tenantId),
+    resume: (tenantId: string) => billing.resume(tenantId),
+  },
+  // Correo de Supabase Auth. Nunca se registran correos ni enlaces: solo códigos.
+  auth: {
+    sendRecovery: async (email: string) => {
+      const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo: `${APP_URL}/app.html?recovery=1` });
+      if (error) {
+        console.error("[smyl-platform] sendRecovery", (error as { code?: string }).code || (error as { status?: number }).status);
+        throw new Error("auth_error");
+      }
+    },
+    inviteUser: async (email: string, meta: { nombre: string }) => {
+      const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { nombre: meta.nombre }, redirectTo: `${APP_URL}/app.html?invite=1` });
+      if (error) {
+        const e = error as { code?: string; status?: number; message?: string };
+        console.error("[smyl-platform] inviteUser", e.code || e.status);
+        if (e.code === "email_exists" || /already been registered/i.test(e.message || "")) throw Object.assign(new Error("already_registered"), { code: "already_registered" });
+        throw new Error("auth_error");
+      }
+      return { user_id: data?.user?.id || null };
+    },
   },
 };
 
