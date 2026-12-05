@@ -6,6 +6,15 @@
 - **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
 - **No probado:** en Windows real.
 
+## 2026-12-05 — Claude — Microtexto a 12 px: la suite queda en 0 fallas
+
+- **Qué es:** las 4 fallas que quedaban en `main` (`smyl-ui-v3`, `smyl-clinical-workspace-v33-wave2` ×2, `smyl-history-versions`) eran texto menor a 12 px en la app. Se llevaron a 12 px; el tope de `smyl-ui-v3` baja de 976 a 968 apariciones.
+- **Líneas cambiadas a 12 px:** `smyl-navigation.css` 460 (10 px), 462 (9 px), 465, 466, 468, 472 (11 px); `smyl-settings-hub.css` 388 (11 px); `my-smyl-presentation.css` 27 `.mp-map .dr-primary-label` (9 px; igual que `smyl-dental-record.css:31`); `smyl-patient-360.css` 1187 `.ps-accepted span` y 1247 `.ps-quad-label` (11 px); `smyl-proposals.css` 430, 432, 439, 442, 465 (11 px).
+- **Versiones:** `smyl-navigation.css` 16→17, `smyl-settings-hub.css` 8→9, `smyl-patient-360.css` 37→38, `smyl-proposals.css` 26→27, `my-smyl-presentation.css` →3 en `app.html`, `sw.js`, `propuesta.html`, `my-smyl.html`, `my-smyl-private.html`; `CACHE_VERSION` + `-microtexto-12px-v2`. Copias idénticas en `mobile/www/` (`propuesta.html` no tiene copia móvil).
+- **Pruebas:** 8 pruebas que fijaban `smyl-proposals.css?v=26` / `smyl-patient-360.css?v=37` exactos pasan a `assertAssetVersionAtLeast` (mínimo igual al de su etapa); `smyl-oral-exploration` y `smyl-plan-primary-teeth` (listas exactas web = móvil) suben el número; `smyl-intake-interview` acepta que `CACHE_VERSION` siga creciendo después de `-entrevista-etapas-v1`.
+- **Resultado:** suite completa 4100 pruebas, 4095 pasan, 0 fallas, 5 omitidas (piden un PostgreSQL local real).
+- **No probado:** revisión visual en navegador de los textos que crecieron (menú lateral, centro de ajustes, mapa del portal, ficha 360, cotizaciones); puede haber renglones que ahora se corten o salten de línea. La suite en Windows.
+
 ## 2026-12-05 — Claude — Entrevista inicial guiada paso a paso, de usted y con botón «Escuchar»
 
 - **Qué:** `entrevista-inicial.html` (+ copia en `mobile/www`) más guiada para personas con poca experiencia en el celular:

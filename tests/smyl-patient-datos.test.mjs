@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -42,7 +43,7 @@ test('el contacto vive solo en Datos del paciente (con Agregar si falta) y la fi
 test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-patient-360\.js\?v=56/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=37/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 37);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
     assert.match(read(file), /smyl-professional-v3\.css\?v=17/);
   }

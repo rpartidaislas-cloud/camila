@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const p360 = read('smyl-patient-360.js');
@@ -63,7 +64,7 @@ test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-patient-360\.js\?v=56/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=37/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 37);
     assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
   }
 });

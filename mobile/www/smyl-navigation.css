@@ -457,19 +457,19 @@ button.connections-tool-card:hover{border-color:#7692c5;background:#f3f5f8}
 .connections-hero-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,400px);align-items:center;gap:20px}
 .connections-shell .connections-hero-copy h1{margin:3px 0 5px;font-size:28px;font-weight:650;line-height:1.15;letter-spacing:-.65px;color:var(--channels-ink,#0b1b2e)}
 .connections-shell .connections-hero-copy>p:not(.pro-eyebrow){max-width:650px;margin:0;color:var(--channels-muted,#657887);font-size:14px;line-height:1.45}
-.connections-shell .connections-hero-copy .pro-eyebrow{margin-bottom:4px;font-size:10px}
+.connections-shell .connections-hero-copy .pro-eyebrow{margin-bottom:4px;font-size:12px}
 .connections-shell .connections-status-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(135px,.85fr);grid-template-areas:"label meta" "status meta" "summary meta";gap:2px 14px;width:100%;min-height:0;padding:10px 13px;border:1px solid var(--channels-border,#cad6df);border-left:3px solid #a58b52;border-radius:11px;background:#fff;box-shadow:0 5px 20px rgba(11,27,46,.055)}
-.connections-shell .connections-status-card .connections-status-label{grid-area:label;margin:0;font-size:9px}
+.connections-shell .connections-status-card .connections-status-label{grid-area:label;margin:0;font-size:12px}
 .connections-shell .connections-status-card .connections-status-row{grid-area:status}
 .connections-shell .connections-status-card .connections-status-row strong{font-size:14px}
-.connections-shell .connections-status-card>p{grid-area:summary;margin:2px 0 0;font-size:11px;line-height:1.3}
-.connections-status-meta{grid-area:meta;display:flex;flex-direction:column;justify-content:center;gap:4px;margin:0;padding-left:13px;border-left:1px solid #d9e2e8;color:#687a86;font-size:11px;line-height:1.3}
+.connections-shell .connections-status-card>p{grid-area:summary;margin:2px 0 0;font-size:12px;line-height:1.3}
+.connections-status-meta{grid-area:meta;display:flex;flex-direction:column;justify-content:center;gap:4px;margin:0;padding-left:13px;border-left:1px solid #d9e2e8;color:#687a86;font-size:12px;line-height:1.3}
 .connections-status-meta>span{font-weight:700;color:#35566a}
-.connections-shell .connections-status-card .connections-status-meta small{display:inline;margin:0;font-size:11px}
+.connections-shell .connections-status-card .connections-status-meta small{display:inline;margin:0;font-size:12px}
 .connections-workspace{margin-top:16px;grid-template-columns:240px minmax(0,1fr);gap:22px}
 .connections-mobile-picker{display:none}
 .connections-workspace .connections-tabs{top:12px;padding:9px;border-radius:13px}
-.connections-tab-group-label{padding:13px 9px 5px;font-size:11px;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+.connections-tab-group-label{padding:13px 9px 5px;font-size:12px;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
 .connections-workspace .connections-tabs button>strong{font-size:14px}
 .connections-channel-ready{display:none;align-items:center;gap:9px;margin:0 0 16px;padding:11px 13px;border:1px solid #a9ccbb;border-radius:10px;background:#edf7f2;color:#087a55}
 .connections-channel-ready>span{display:grid;flex:0 0 24px;width:24px;height:24px;place-items:center;border-radius:50%;background:#087a55;color:#fff;font-size:13px}
