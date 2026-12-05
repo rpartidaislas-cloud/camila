@@ -6,7 +6,7 @@ import test from 'node:test';
 const T = createRequire(import.meta.url)('../smyl-plan-templates.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const sql = read('supabase/migrations/20261204100000_smyl_plan_templates.sql');
-const lifecycle = read('supabase/migrations/20261206100000_smyl_plan_template_lifecycle.sql');
+const lifecycle = read('supabase/migrations/20261206100500_smyl_plan_template_lifecycle.sql');
 const svc = (id, o = {}) => ({ id, name: id, active: true, pricing_mode: 'fixed', reference_price: 1000, ...o });
 
 test('un plan de la clínica apunta a servicios concretos y calcula su total con el catálogo vigente', () => {

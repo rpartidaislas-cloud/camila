@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const require=createRequire(import.meta.url);
 const model=require('../smyl-service-catalog-model.js');
 const root=resolve(import.meta.dirname,'..');
@@ -45,7 +46,8 @@ test('ships additive versioning, RLS, offline assets and mobile parity',()=>{
   for(const name of ['smyl-service-catalog-model.js','smyl-service-catalog.js','smyl-service-catalog.css']){
     assert.equal(readFileSync(resolve(root,name),'utf8'),readFileSync(resolve(root,'mobile/www',name),'utf8'));
     const version=name==='smyl-service-catalog.js'?'21':name==='smyl-service-catalog.css'?'6':'4';
-    assert.match(worker,new RegExp(name.replaceAll('.','\\.')+'\\?v='+version));
+    if(name==='smyl-service-catalog.js')assertAssetVersionAtLeast(worker,name,Number(version));
+    else assert.match(worker,new RegExp(name.replaceAll('.','\\.')+'\\?v='+version));
   }
 });
 

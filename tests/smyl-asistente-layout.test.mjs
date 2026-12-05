@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const conn = read("smyl-connections.js");
@@ -58,9 +59,9 @@ test("pasos en una fila a todo el ancho y formulario en tarjeta; en celular los 
 test("copia móvil y versiones de caché", () => {
   for (const f of ["smyl-connections.js", "smyl-navigation.js", "smyl-navigation.css", "smyl-ia-interruptor.js"]) assert.equal(read(`mobile/www/${f}`), read(f), f);
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-navigation\.js\?v=37/);
-    assert.match(read(`${base}app.html`), /smyl-navigation\.css\?v=15/);
-    assert.match(read(`${base}sw.js`), /smyl-navigation\.js\?v=37/);
-    assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=34&media=1/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-navigation.js', 37);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-navigation.css', 15);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-navigation.js', 37);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-connections.js', 34); assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=\d+&media=1/);
   }
 });

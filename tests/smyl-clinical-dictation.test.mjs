@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const dictation = require('../smyl-dental-dictation.js');
@@ -110,8 +111,9 @@ test('la interfaz conserva accesibilidad, móvil y movimiento reducido', () => {
 
 test('web, PWA y móvil incluyen la misma integración', () => {
   for (const asset of ['smyl-dental-dictation.css?v=2', 'smyl-dental-dictation.js?v=2', 'smyl-dental-record.js?v=44', 'smyl-case-workspace.css?v=36', 'smyl-case-workspace.js?v=52']) {
-    assert.match(app, new RegExp(asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    assert.match(worker, new RegExp(asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const [name, version] = asset.split('?v=');
+    assertAssetVersionAtLeast(app, name, Number(version));
+    assertAssetVersionAtLeast(worker, name, Number(version));
   }
   assert.match(worker, /clinical-dictation-v1/);
   for (const file of ['app.html','sw.js','smyl-dental-dictation.js','smyl-dental-dictation.css','smyl-dental-record.js','smyl-case-workspace.js','smyl-case-workspace.css']) {

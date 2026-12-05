@@ -81,7 +81,7 @@ test('aceptada: «Iniciar tratamiento» crea cargos y guía a anticipo y primera
 test('el cobro guiado ofrece agendar como siguiente paso, sin hacerlo solo',()=>{
   assert.match(finance,/function paymentSuccess\(payment,receipt,snapshot,after\)/);
   assert.match(finance,/after==='schedule'\?'<button type="button" class="btn btn-primary" data-success-schedule>Siguiente: agendar primera cita/);
-  assert.match(finance,/receipt,snapshot,options\.after\);/);
+  assert.match(finance,/paymentSuccess\(payment,[^;]*,snapshot,options\.after\)/);
 });
 test('una cotización ya convertida no duplica cargos al reabrir el recorrido',()=>{
   assert.match(finance,/if\(existing&&options\.guided&&existing\.proposal_id===proposalId\)\{treatmentSteps\(selected,existing,true\);return;\}/);

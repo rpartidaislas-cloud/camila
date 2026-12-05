@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read=(path)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const patient=read('smyl-patient-360.js');
@@ -34,8 +35,8 @@ test('no duplica la evolución y conserva firma y adenda como controles clínico
 });
 
 test('web, móvil y PWA distribuyen el seguimiento clínico',()=>{
-  assert.match(app,/smyl-patient-360\.css\?v=23/);
-  assert.match(app,/smyl-patient-360\.js\?v=41/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 23);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
   assert.match(app,/smyl-schedule\.js\?v=(?:1[1-9]|[2-9][0-9])/);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   assert.match(css,/\.p360-dialog\{overflow:auto;overscroll-behavior:contain\}/);

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const conn = read("smyl-connections.js");
@@ -44,8 +45,8 @@ test("estilos de las tarjetas: a todo el ancho, estado marcado, foco visible y u
   assert.match(css, /@media\(max-width:760px\)\{\.connections-training \.assistant-levels-grid\{grid-template-columns:minmax\(0,1fr\)\}\}/);
   for (const f of ["smyl-connections.js", "smyl-navigation.css"]) assert.equal(read(`mobile/www/${f}`), read(f), f);
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-connections\.js\?v=34&media=1/);
-    assert.match(read(`${base}app.html`), /smyl-navigation\.css\?v=15/);
-    assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=34&media=1/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-connections.js', 34); assert.match(read(`${base}app.html`), /smyl-connections\.js\?v=\d+&media=1/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-navigation.css', 15);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-connections.js', 34); assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=\d+&media=1/);
   }
 });

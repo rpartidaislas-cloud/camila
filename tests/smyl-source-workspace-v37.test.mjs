@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -57,9 +58,9 @@ test('la nueva superficie concentra mapa, inspector y contexto con respuesta mó
 });
 
 test('web, móvil y PWA comparten la implementación de la evaluación simplificada', () => {
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
-  assert.match(app, /smyl-case-workspace\.css\?v=36/);
-  assert.match(app, /smyl-case-workspace\.js\?v=52/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(app, /smyl-clinical-photo-review\.js\?v=6/);
   assert.match(worker, /evaluation-separation-v79/);
   for (const file of [

@@ -67,7 +67,7 @@ test('el cobro cotidiano parte del paciente y decide la operación sin mezclar m
   assert.match(finance, /openCharge\(id,\{due:'0',mode:'pay'\}\)/);
   assert.match(finance, /openProposalCharge\(null,id\)/);
   assert.match(finance, /openPayment\(id,\{mode:'advance'\}\)/);
-  assert.match(finance, /allocationMode==='debt'\?' checked':''/);
+  assert.match(finance, /allocationMode==='debt'&&\(!focusedChargeId\|\|c\.id===focusedChargeId\)\?' checked':''/);
   assert.doesNotMatch(finance, /Paso 1 de 2|Paso 2 de 2/, 'el cobro guiado es de un solo paso (maqueta aprobada)');
   assert.match(finance, /function financeGuideIcon\(type\)/);
   assert.match(finance, /data-guide-change/);

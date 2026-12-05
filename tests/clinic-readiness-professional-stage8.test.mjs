@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -36,8 +37,8 @@ test('web, móvil y PWA publican la etapa ocho sincronizada', () => {
   assert.equal(app, read('../mobile/www/app.html'));
   assert.equal(script, read('../mobile/www/smyl-clinic-admin.js'));
   assert.equal(styles, read('../mobile/www/smyl-clinic-admin.css'));
-  assert.match(app, /smyl-clinic-admin\.js\?v=27/);
-  assert.match(app, /smyl-clinic-admin\.css\?v=21/);
+  assertAssetVersionAtLeast(app, 'smyl-clinic-admin.js', 27);
+  assertAssetVersionAtLeast(app, 'smyl-clinic-admin.css', 21);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.match(read('./fixtures/smyl-clinic-readiness-stage8-preview.html'), /Preparación operativa/);
 });

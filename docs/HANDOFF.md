@@ -1,3 +1,20 @@
+## 2026-12-05 — Claude — Suite de pruebas: de 72 fallas a 4 (todas de microtexto); respaldo con el bucket del asistente
+
+- **Qué es:** `node --test tests/*.test.mjs` tenía 72 fallas en `main`. Se clasificaron una por una con su commit de origen; ninguna prueba se borró, omitió ni aflojó para salir en verde.
+- **Versiones fijas (39):** las pruebas exigían un `?v=N` exacto que otra etapa ya había subido. Ahora usan `tests/helpers/asset-version.mjs` (`assertAssetVersionAtLeast`: el recurso debe estar y con versión ≥ la de la etapa; `assetIndex` para orden de carga). Las comparaciones web = móvil siguen exactas. Ya no hace falta tocar estas pruebas al subir una versión.
+- **Pruebas atrasadas (≈25):** el código cambió a propósito y la prueba no se actualizó (renombres «Servicios y planes» → «Servicios y plantillas» 1e7a41a5, «Canales e IA» → «Canales»/«Centro de canales» 23f7a01d, aceptación parcial 248b2754, cobro de servicio a1950b1c/d9e0a16d/9c529d1a, ejecución de procedimientos 6d404c69, chip «Todos» b675ed93, preview 12 px 35bb2d5b, migración renombrada 9f4aa57e). Cada aserción nueva se verificó contra el código.
+- **Falsos positivos/negativos corregidos:** `smyl-orthodontics-v1` marcaba «fuga SOAP» por la palabra `objectives` (campo propio de ortodoncia); ahora usa límites de palabra (no había fuga). Su comprobación de orden de carga pasaba vacía (buscaba `smyl-treatments.js?v=3`, hoy v9); ahora exige que los tres recursos existan y en orden.
+- **Entorno:** `muse-pilot*` buscan PGlite también en `node_modules` del repo y Chromium en `chromium.executablePath()`; `smyl-inbox-typography-browser` test 7 espera a que la altura se asiente (carrera con la transición de 0.01 ms).
+- **Respaldo (bug real):** el bucket `smyl-assistant-media` (migración `20261122210000`) no estaba en `BUCKETS` de `scripts/create-encrypted-backup.mjs`, que aborta ante buckets no listados salvo `SMYL_BACKUP_ALLOW_UNLISTED=1`. Agregado; `backup-behaviour` 16/16.
+- **Marca:** el pie «Mensajería con LANA · Proveedor de tecnología de Meta» se queda (decisión de Ricardo); `smyl-branding-isolation` lo permite solo con esas dos frases exactas en `app.html`, con prueba que lo fija.
+- **Resultado:** 4030 pruebas, 4020 pasan, 5 omitidas (piden un PostgreSQL local real), 4 fallas + 1 intermitente.
+- **Lo que queda (no son pruebas, son la app):**
+  - **Microtexto < 12 px** (fallan `smyl-ui-v3`, `smyl-clinical-workspace-v33-wave2` ×2, `smyl-history-versions`): `smyl-navigation.css:460-472`, `smyl-settings-hub.css:388` (23f7a01d), `my-smyl-presentation.css:27` (9 px) y `smyl-proposals.css:9` (4af248a3), `smyl-patient-360.css:1187,1247` y `smyl-proposals.css:430-465` (6d404c69, a68c9aac, 248b2754, ec7e5772). No se subió el tope: hay que llevar esas líneas a 12 px (cambio visual; pendiente de decisión).
+  - **Sentinel desalineado:** `scripts/migration-sentinels.mjs:58` usa la clave `20261206100000` para el ciclo de vida de planes tipo, que hoy es `20261206100500`; `20261206100000_smyl_quote_auto_followup.sql` no tiene sentinel.
+  - **Renombre a medias:** «Servicios y planes» sigue en `smyl-command-menu.js:7`, `smyl-professional-v3.js:7`, `smyl-schedule.js:317,665`, `smyl-proposals.js:110`, `smyl-connections.js:707,765,802,809`, `smyl-training-autofill.js:64,102`, `smyl-patient-cases.js:336`.
+  - **Intermitentes:** `smyl-inbox-composer-dialogs-browser` (emoji a 390 px, 1 de 3) y `smyl-inbox-typography-browser` test 2 suelto (87 px contra 65 px; dentro de la suite pasa).
+- **No probado:** respaldo real contra Supabase; la suite en Windows.
+
 ## 2026-12-05 — Claude — Historia clínica: una sección a la vez (etapa 1)
 
 - **Problema:** la historia clínica del paciente apilaba todas las secciones y obligaba a un scroll muy largo; además «Consentimientos» y «Privacidad y datos» salían ambas como «6» porque cada módulo calculaba su número al llegar (async).

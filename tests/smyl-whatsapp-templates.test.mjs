@@ -100,7 +100,7 @@ test('la pantalla consulta el estado en Meta por la función whatsapp-templates 
 });
 
 test('Mensajería es desplegable y reúne chat, correo, masivos, plantillas y campañas', () => {
-  assert.match(nav, /var MESSAGING = \[\s*\['Chat', 'inbox', 'messages'\],\s*\['Correo', 'correo', 'email'\],\s*\['Mensajes masivos', 'mensajes-masivos', 'broadcast'\],\s*\['Plantillas WhatsApp', 'plantillas', 'templates'\],\s*\['Campañas', 'campanas', 'campaign'\]\s*\]/);
+  assert.match(nav, /var MESSAGING = \[\s*\['Chat', 'inbox', 'messages'\],\s*\['Canales', 'conexiones', 'channels'\],\s*\['Correo', 'correo', 'email'\],\s*\['Mensajes masivos', 'mensajes-masivos', 'broadcast'\],\s*\['Plantillas WhatsApp', 'plantillas', 'templates'\],\s*\['Campañas', 'campanas', 'campaign'\]\s*\]/);
   // La ruta sigue registrada (oculta) para que ningún módulo vuelva a agregar su botón suelto.
   assert.match(nav, /\['Plantillas de WhatsApp', 'plantillas', 'templates'\]/);
   // En escritorio el grupo arranca cerrado y se abre solo al entrar a una de sus pantallas (maqueta 2026-11-08).

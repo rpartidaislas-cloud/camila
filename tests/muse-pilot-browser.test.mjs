@@ -1,14 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {readFileSync,mkdirSync} from 'node:fs';
+import {readFileSync,mkdirSync,existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const require=createRequire(path.resolve(process.env.SMYL_PGLITE_DIR || '../promodesk-calendar-voice/node_modules','loader.cjs'));
-const {chromium}=require('playwright');
+const base=createRequire(import.meta.url);
+// Busca el módulo en SMYL_PGLITE_DIR, luego en el propio repositorio y al final en la ruta anterior (carpeta hermana).
+const searchPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
+function load(name){
+  for(const dir of searchPaths){try{return base(base.resolve(name,{paths:[dir]}));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}}
+  throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+}
+const {chromium}=load('playwright');
+const bundledChromium=()=>{try{const p=chromium.executablePath();return p&&existsSync(p)?p:'';}catch{return '';}};
 const root=new URL('../',import.meta.url);
 test('Muse settings: desktop, tablet and mobile; personal consent and credential clearing',async t=>{
-  const browser=await chromium.launch({executablePath:process.env.SMYL_CHROMIUM || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
+  const browser=await chromium.launch({executablePath:process.env.SMYL_CHROMIUM || bundledChromium() || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
   t.after(()=>browser.close());
   mkdirSync(new URL('../output/muse-pilot',import.meta.url),{recursive:true});
   for(const [name,width,height] of [['desktop',1440,1000],['tablet',768,1024],['mobile',390,844]]){

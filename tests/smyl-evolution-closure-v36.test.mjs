@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -16,7 +17,7 @@ test('el seguimiento reutiliza notas, citas y odontograma existentes', () => {
   assert.match(patient, /notes:\{total:s\.notes\.length,signed:signed\.length,drafts:drafts\.length/);
   assert.match(patient, /appointments:\{total:s\.appointments\.length,completed:completed\.length/);
   assert.match(dental, /teeth:\{total:new Set\(\[\.\.\.Object\.keys\(ctx\.doc\.teeth\|\|\{\}\),\.\.\.findingTeeth\]\)\.size,pending:/);
-  assert.match(workspace, /renderEvolution\(ctx,progress,dental,clinical\)/);
+  assert.match(workspace, /renderEvolution\(ctx,progress,dental,clinical(?:,activeTreatment)?\)/);
 });
 
 test('el resumen longitudinal no expone el contenido SOAP', () => {
@@ -52,10 +53,10 @@ test('la política visual cubre escritorio y móvil sin saturar el flujo', () =>
 });
 
 test('web, móvil y PWA publican la etapa 3.6', () => {
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
   assert.match(app, /smyl-dental-record\.js\?v=44/);
-  assert.match(app, /smyl-case-workspace\.css\?v=36/);
-  assert.match(app, /smyl-case-workspace\.js\?v=52/);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(worker, /evolution-closure-v36/);
   for (const file of ['app.html', 'sw.js', 'smyl-patient-360.js', 'smyl-dental-record.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css']) assert.equal(read('../' + file), read('../mobile/www/' + file));
 });

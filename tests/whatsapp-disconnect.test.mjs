@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const channels = read('supabase/functions/lana-channels/index.ts');
@@ -37,8 +38,8 @@ test('Messenger e Instagram no mandan la confirmación de WhatsApp', () => {
 });
 
 test('las versiones nuevas viajan en la app y en la PWA', () => {
-  assert.match(app, /smyl-connections\.js\?v=34&media=1/);
+  assertAssetVersionAtLeast(app, 'smyl-connections.js', 34); assert.match(app, /smyl-connections\.js\?v=\d+&media=1/);
   assert.match(app, /smyl-connections\.css\?v=24/);
-  assert.match(sw, /smyl-connections\.js\?v=34&media=1/);
+  assertAssetVersionAtLeast(sw, 'smyl-connections.js', 34); assert.match(sw, /smyl-connections\.js\?v=\d+&media=1/);
   assert.match(sw, /whatsapp-desconectar-v1/);
 });
