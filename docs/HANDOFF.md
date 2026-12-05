@@ -1,3 +1,17 @@
+## 2026-12-05 — Claude — Consola de plataforma, fase 1a: administración de la cuenta de cada clínica
+
+- **Qué:** acciones nuevas (aditivas, contrato versión 1) de `smyl-platform`: `clinic.detail` (equipo, invitaciones, consumo de IA del mes, almacenamiento, cobro, últimas 30 de bitácora y 50 notas; nunca `config` ni pacientes), `clinic.set_expiry`, `clinic.set_plan`, `clinic.set_storage_limit` y `clinic.note_add`. Cambiar plan ajusta `plan` y `limite_diagnosticos`, **no** la suscripción de Openpay (devuelve `billing_mismatch`). No existe tope de IA por clínica.
+- **Archivos:** migración `supabase/migrations/20270107100000_smyl_platform_account_admin.sql` (se aplica a mano; sentinel registrado), `smyl-platform-core.mjs`, bundle `docs/bundles/smyl-platform.single-file.ts`, `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`, pruebas `tests/smyl-platform-account-admin*.test.mjs`.
+- **Falta:** aplicar la migración en SMYL y volver a desplegar `smyl-platform`; la pantalla en LANA.
+
+## 2026-12-05 — Claude — Mapa plegado del expediente con dentición temporal y mixta
+
+- **Qué:** el mapa de «Mapa dental y radiografías» (`smyl-dental-record.js`, `renderTeeth`) solo dibujaba las 32 permanentes aunque el paciente estuviera en «Temporal» o «Mixta». Ahora usa el mapa compartido `SmylToothMap.render` (el mismo del expediente de caso), así que se ve en modo permanente, temporal o mixto. Se quitó el dibujo antiguo, que duplicaba la geometría.
+- **Regla única:** nueva `drawnDentition(ctx,caseId)`. Usa el modo elegido, o «mixta» si ese modo ocultaría una pieza con registros o con evidencia. La usan el mapa y `SmylDentalProgress.map()`. El mapa se vuelve a dibujar cuando carga la evidencia clínica. El texto de ayuda dice la dentición dibujada.
+- **Se conserva:** colores por estado, contador de hallazgos (`dr-finding-count`), etiqueta accesible (ahora dice «temporal» en esas piezas), tocar la pieza abre su ficha y se desactiva mientras no está listo.
+- **Archivos:** `smyl-dental-record.js` v44 y su copia en `mobile/www/`, `app.html`, `sw.js` (`-mapa-plegado-temporales-v1`), versiones en 16 pruebas, y la prueba nueva `tests/smyl-folded-map-primary-teeth.test.mjs` (jsdom: los tres modos y el modo mixto forzado por una marca en la 75).
+- **Probado:** suite completa sin fallas nuevas frente a `origin/main` (73 en la rama contra 74 en `main`, todas ya existentes).
+- **No probado:** navegador real. El CSS del modo mixto (`.dr-map[data-dentition=mixed]`) ya existía en `smyl-dental-record.css` y no se cambió.
 ## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
 
 - **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.
