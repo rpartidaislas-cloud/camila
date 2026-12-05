@@ -42,14 +42,17 @@
 - **En cada copia Windows ya descargada,** después de `git pull` hay que volver a escribir los archivos una vez: con `git status` limpio, `git rm --cached -r -q .` y luego `git reset --hard`.
 - **No probado:** en Windows real.
 
-## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue automático de `smyl-platform`
+## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue de `smyl-platform` sin GitHub Actions
 
-- **Qué:** workflow `.github/workflows/smyl-platform-deploy.yml`. Se dispara al fusionar en `main` un cambio en `smyl-platform`, en lo que importa de `_shared` (core, sentinelas, Openpay); también a mano (`workflow_dispatch`).
-- **Compuerta:** `scripts/smyl-platform-deploy-gate.mjs` corre por la API de gestión el sentinel de CADA migración cuyo SQL menciona `smyl_platform_` (por contenido: incluye 20261228100000 y 20261231200000, que no llevan ese nombre); si alguna no está aplicada (o no tiene sentinel) no despliega y lo dice en el registro. Las migraciones se siguen aplicando a mano: si se fusiona antes de aplicar, el despliegue falla sin tocar nada y hay que volver a correrlo a mano después de aplicar.
-- **Verificación:** POST sin secreto debe responder 401 `unauthorized` de la propia función (distingue el 401 del gateway); 503 = falta `SMYL_PLATFORM_ADMIN_SECRET`.
-- **Secretos:** solo `SUPABASE_ACCESS_TOKEN` (ya existía en el repositorio). El secreto de la consola nunca pasa por GitHub. Los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado: solo corre SQL del repositorio. CLI `latest`, como los demás despliegues.
-- **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, workflow y que todo lo que importa la función dispare el despliegue).
-- **No probado:** la corrida real en GitHub Actions (se verá en la primera fusión). El bundle manual sigue como respaldo.
+- **Decisión del dueño: no usar GitHub Actions** (además está bloqueado por facturación desde 2026-11-16). Se quitó `.github/workflows/smyl-platform-deploy.yml` (llegó a fusionarse en el PR 470; su única corrida no arrancó por el bloqueo).
+- **Qué:** `scripts/deploy-smyl-platform.mjs`, para correr desde la PC con la CLI de Supabase: `SUPABASE_ACCESS_TOKEN=sbp_… node scripts/deploy-smyl-platform.mjs` (en PowerShell `$env:SUPABASE_ACCESS_TOKEN="sbp_…"; node scripts/deploy-smyl-platform.mjs`).
+  1. Compuerta `scripts/smyl-platform-deploy-gate.mjs`: corre por la API de gestión el sentinel de CADA migración cuyo SQL menciona `smyl_platform_` (por contenido: incluye 20261228100000 y 20261231200000). Si falta alguna (o no tiene sentinel), no despliega.
+  2. `supabase functions deploy smyl-platform --project-ref rpxshsiwoxdbuevjjpfw --no-verify-jwt`.
+  3. Exige 401 `unauthorized` de la propia función sin secreto (distingue el 401 del gateway); 503 = falta `SMYL_PLATFORM_ADMIN_SECRET`.
+- **Alternativa sin CLI:** pegar `docs/bundles/smyl-platform.single-file.ts` en el panel (como hasta ahora).
+- **Seguridad:** el token solo se lee del entorno y nunca se imprime; los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado (solo SQL del repositorio).
+- **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, argumentos del despliegue, verificación, que no exista el workflow).
+- **No probado:** la corrida real del script (no hay acceso a SMYL desde la sesión) ni la CLI en Windows.
 
 ## 2026-12-05 — Claude — Suite de pruebas: de 72 fallas a 4 (todas de microtexto); respaldo con el bucket del asistente
 

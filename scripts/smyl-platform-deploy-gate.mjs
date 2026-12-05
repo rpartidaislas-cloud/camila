@@ -1,14 +1,15 @@
-// SMYL · Compuerta del despliegue automático de la Edge Function smyl-platform.
+// SMYL · Compuerta del despliegue de la Edge Function smyl-platform (la usa scripts/deploy-smyl-platform.mjs).
 // Antes de desplegar comprueba, en la base de SMYL, que TODAS las migraciones de la consola ya están aplicadas, usando su
 // sentinel de supabase/functions/_shared/migration-sentinels.mjs. Si falta alguna, no se despliega: el código nuevo podría llamar
 // funciones de la base que todavía no existen. «Migración de la consola» = toda migración cuyo SQL menciona `smyl_platform_`
 // (se elige por contenido, no por nombre: p. ej. 20261228100000_smyl_tenant_internal_flag define smyl_platform_set_tenant_internal).
 //
-// Uso (GitHub Actions): SUPABASE_ACCESS_TOKEN=… PROJECT_REF=… node scripts/smyl-platform-deploy-gate.mjs
+// Uso suelto: SUPABASE_ACCESS_TOKEN=… PROJECT_REF=… node scripts/smyl-platform-deploy-gate.mjs
 // Ejecuta solo los sentinel del repositorio (SELECT de catálogo, revisados en cada PR); no lo hace cumplir la API.
 // Nunca imprime el token.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { SENTINELAS } from '../supabase/functions/_shared/migration-sentinels.mjs';
 
 const MIGRATION = /^(\d{14})_[a-z0-9_]+\.sql$/;
@@ -70,6 +71,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const norm = (f) => { const r = resolve(f); return process.platform === 'win32' ? r.toLowerCase() : r; };
+if (process.argv[1] && norm(fileURLToPath(import.meta.url)) === norm(process.argv[1])) {
   main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1); });
 }
