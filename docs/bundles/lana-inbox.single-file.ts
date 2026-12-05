@@ -1412,7 +1412,8 @@ function historyText(value: unknown, max = 120): string {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-// Misma lógica que smyl-history-model.js: registros con detalle y, si no hay, las listas antiguas.
+// Misma lógica que smyl-history-model.js: registros con detalle y, además, los nombres de la lista antigua que no estén en ellos
+// (una alergia nunca se esconde porque las dos listas no coincidan).
 function historyAllergies(document: Record<string, unknown>): Array<{ substance: string; reaction: string; severity: string }> {
   const rows = Array.isArray(document.allergy_records)
     ? document.allergy_records.filter((row) => row && typeof row === "object").map((row) => {
@@ -1420,9 +1421,12 @@ function historyAllergies(document: Record<string, unknown>): Array<{ substance:
       return { substance: historyText(record.substance), reaction: historyText(record.reaction), severity: historyText(record.severity, 20) };
     }).filter((row) => row.substance || row.reaction)
     : [];
-  if (rows.length) return rows;
-  return (Array.isArray(document.allergies) ? document.allergies : [])
-    .map((value) => ({ substance: historyText(value), reaction: "", severity: "" })).filter((row) => row.substance);
+  const seen = new Set(rows.map((row) => row.substance.toLowerCase()));
+  for (const value of Array.isArray(document.allergies) ? document.allergies : []) {
+    const substance = typeof value === "string" ? historyText(value) : "";
+    if (substance && !seen.has(substance.toLowerCase())) { seen.add(substance.toLowerCase()); rows.push({ substance, reaction: "", severity: "" }); }
+  }
+  return rows;
 }
 
 function historyReviewed(document: Record<string, unknown>, key: string, count: number): boolean {

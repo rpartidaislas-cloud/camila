@@ -29,14 +29,31 @@
   /* Registros con detalle. Si el documento solo trae las listas antiguas (allergies, conditions, ...) se reconstruyen desde ellas. */
   function records(d,key,legacy){
     var rows=arr(d[key]).filter(function(row){return row&&typeof row==='object';}).map(function(row){var copy={};Object.keys(row).forEach(function(name){copy[name]=String(row[name]||'').trim();});return copy;}).filter(function(row){return Object.keys(row).some(function(name){return row[name];});});
-    if(rows.length)return rows;
+    if(rows.length)return withLegacy(d,key,rows);
     if(key==='allergy_records')return arr(d.allergies).map(function(value){return {substance:text(value),reaction:'',severity:''};}).filter(function(row){return row.substance;});
     if(key==='condition_records')return arr(d.conditions).map(function(value,index){return {name:text(value),diagnosed_at:index===0?String(d.conditions_since||''):'',status:''};}).filter(function(row){return row.name;});
     if(key==='medication_records')return arr(d.medications).map(function(value,index){return {name:text(value),dose:'',frequency:'',changed_at:index===0?String(d.medications_changed_at||''):''};}).filter(function(row){return row.name;});
     if(key==='surgery_records'&&text(d.surgeries))return [{procedure:text(d.surgeries),date:String(d.surgery_date||'')}];
     return arr(legacy);
   }
+  /* Si un documento trae la lista corta con un nombre que no está en los registros (un guardado viejo o externo), ese nombre se
+   * agrega como registro sin detalle: una alergia nunca se esconde porque las dos listas no coinciden. */
+  var LEGACY={allergy_records:['allergies','substance'],condition_records:['conditions','name'],medication_records:['medications','name']};
+  function withLegacy(d,key,rows){
+    var spec=LEGACY[key];if(!spec)return rows;
+    var seen={};rows.forEach(function(row){seen[text(row[spec[1]]).toLowerCase()]=true;});
+    arr(d[spec[0]]).forEach(function(value){if(typeof value!=='string')return;var name=text(value),k=name.toLowerCase();if(name&&!seen[k]){seen[k]=true;var row={};row[spec[1]]=name;rows.push(row);}});
+    return rows;
+  }
   function recordsOf(d,kind){return records(d,RECORD_KINDS[kind].records);}
+  /* Franja de seguridad: la única lectura de alergias y alertas que usa la ficha (encabezado, Resumen, Consulta y conteos). */
+  function safetyBand(d){
+    d=d||{};var allergies=recordsOf(d,'allergy').map(function(row){return {name:text(row.substance),high:row.severity==='high'};}).filter(function(x){return x.name;});
+    var alerts=arr(d.alerts).map(text).filter(Boolean),st=status(d,'allergies_status',allergies.length);
+    var tone=allergies.length||alerts.length?'alert':st==='no'?'clear':'unknown';
+    var allergyText=allergies.length?'Alergias: '+allergies.map(function(x){return x.name+(x.high?' (grave)':'');}).join(', '):st==='no'?'Sin alergias referidas':'Alergias sin confirmar: pregunta antes de empezar';
+    return {tone:tone,allergies:allergies,alerts:alerts,allergyText:allergyText,confirmed:!!allergies.length||st==='no',count:allergies.length+alerts.length};
+  }
 
   var SEVERITY={low:'Baja',moderate:'Moderada',high:'Alta'},CONDITION_STATUS={active:'Activa',controlled:'Controlada',resolved:'Resuelta',unknown:'Por confirmar'};
   function severityLabel(value){return SEVERITY[value]||'';}
@@ -234,8 +251,11 @@
       var rows=existing.slice();
       incoming.forEach(function(row){
         if(rows.length>=MAX_RECORDS)return;
-        if(rows.some(function(old){return same(old[spec.primary],row[spec.primary]);}))return;
-        var clean={};spec.fields.forEach(function(field){clean[field]=text(row[field]);});rows.push(clean);added.push(block[2]+': '+clean[spec.primary]);
+        var clean={};spec.fields.forEach(function(field){clean[field]=text(row[field]);});
+        var at=rows.findIndex(function(old){return same(old[spec.primary],row[spec.primary]);});
+        /* Un registro que solo trae el nombre (p. ej. de la lista antigua) se completa con el detalle que llega; uno con detalle no se toca. */
+        if(at>=0){var old=rows[at],bare=spec.fields.every(function(field){return field===spec.primary||!text(old[field]);}),rich=spec.fields.some(function(field){return field!==spec.primary&&clean[field];});if(bare&&rich){clean[spec.primary]=text(old[spec.primary]);rows[at]=clean;added.push(block[2]+': '+clean[spec.primary]+' (detalle)');}return;}
+        rows.push(clean);added.push(block[2]+': '+clean[spec.primary]);
       });
       out[spec.records]=rows;
       var mine=String(base[block[1]]||'pending'),theirs=String(s[block[1]]||'pending');
@@ -261,7 +281,7 @@
     return {document:out,added:added};
   }
 
-  return {RECORD_KINDS:RECORD_KINDS,MAX_RECORDS:MAX_RECORDS,inputName:inputName,arr:arr,csv:csv,date:date,defaultHistory:defaultHistory,records:records,recordsOf:recordsOf,
+  return {RECORD_KINDS:RECORD_KINDS,MAX_RECORDS:MAX_RECORDS,inputName:inputName,arr:arr,csv:csv,date:date,defaultHistory:defaultHistory,records:records,recordsOf:recordsOf,safetyBand:safetyBand,
     severityLabel:severityLabel,conditionStatusLabel:conditionStatusLabel,summaries:summaries,status:status,statusText:statusText,needsDetail:needsDetail,reviewed:reviewed,
     pendingLabels:pendingLabels,coverage:coverage,missing:missing,conciseValue:conciseValue,formRecords:formRecords,formStatus:formStatus,buildDocument:buildDocument,readModel:readModel,diff:diff,versionEntries:versionEntries,VERSION_LIMIT:VERSION_LIMIT,mergeSuggestion:mergeSuggestion};
 });

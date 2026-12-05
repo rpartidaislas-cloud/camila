@@ -1271,8 +1271,15 @@
 .p360-missing{color:#7a4b00!important;font-weight:650}
 
 /* Consulta de hoy: acción junto al aviso de alergias sin confirmar */
-.p360-today-allergy-action{margin-left:8px;min-height:36px;padding:4px 12px;border:1px solid #cdd9d1;border-radius:999px;background:#fff;color:#3b4581;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:baseline}
-.p360-today-allergy-action:hover{background:#eef1ff;border-color:#8fa2ee}
+/* Franja de seguridad: alergias y alertas debajo del nombre, en las cuatro pestañas. */
+.p360-safety{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:12px 0 4px;padding:10px 16px;border-radius:10px;border:1px solid transparent;font-size:14px;line-height:1.4}
+.p360-safety[data-tone="alert"]{background:#fef2f2;border-color:#f3c7c2;color:#8f1c13}
+.p360-safety[data-tone="unknown"]{background:#fffbeb;border-color:#f1dca6;color:#7a5000}
+.p360-safety[data-tone="clear"]{background:#f1f7f3;border-color:#d5e6db;color:#1f5a3a}
+.p360-safety-allergy{font-weight:700}
+.p360-safety-alert{font-weight:600}
+.p360-safety-action{min-height:36px;padding:4px 12px;border:1px solid #e3cf9b;border-radius:999px;background:#fff;color:#3b4581;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.p360-safety-action:hover{background:#eef1ff;border-color:#8fa2ee}
 
 /* Historia clínica → Exploración bucal (solo lectura): dos tarjetas idénticas, color neutro, sin imágenes del diagrama. */
 .p360-hc-band[data-tone="exploration"]{--rail:#6b7a8c}
