@@ -299,6 +299,7 @@
     if (r.answers_hidden === true) sa.appendChild(el('p', 'ii-empty', 'Sin acceso a las respuestas de salud. Tu rol no permite ver información clínica.'));
     else if (!a || typeof a !== 'object') sa.appendChild(el('p', 'ii-empty', 'Las respuestas ya no están guardadas.'));
     else {
+      if (a.patient_correction) sa.appendChild(el('p', 'ii-warn', 'Corrección de la persona: ' + txt(a.patient_correction)));
       arr(a.needs_review).forEach(function (t) { var w = el('p', 'ii-warn', txt(t)); sa.appendChild(w); });
       answerSections(a).forEach(function (sec) {
         var row = el('div', 'ii-ans'), t = el('strong', null, sec.title);
@@ -411,7 +412,9 @@
       (function tick() {
         var api = window.SmylPatientHistoryMila;
         if (api && api.available(tenant, pid)) {
-          if (api.apply(tenant, pid, a, { interviewId: iid, consentAt: consentAt })) { pendingRelease[iid] = true; return; }
+          // La nota de la persona va primero en «Verifica» del editor: al guardar la historia se borran las respuestas y no debe perderse.
+          var a2 = a.patient_correction ? Object.assign({}, a, { needs_review: ['Corrección de la persona: ' + txt(a.patient_correction)].concat(arr(a.needs_review)) }) : a;
+          if (api.apply(tenant, pid, a2, { interviewId: iid, consentAt: consentAt })) { pendingRelease[iid] = true; return; }
         }
         if (tries++ < 80) { setTimeout(tick, 150); return; }
         window.alert('No se pudo abrir el editor de historia. Tu rol quizá no puede editar la historia clínica, o la ficha aún no cargó. La entrevista sigue en «Por revisar».');

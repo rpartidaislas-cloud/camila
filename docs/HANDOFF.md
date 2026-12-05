@@ -12,6 +12,80 @@
 - **Archivos:** `smyl-dental-record.js` v44 y su copia en `mobile/www/`, `app.html`, `sw.js` (`-mapa-plegado-temporales-v1`), versiones en 16 pruebas, y la prueba nueva `tests/smyl-folded-map-primary-teeth.test.mjs` (jsdom: los tres modos y el modo mixto forzado por una marca en la 75).
 - **Probado:** suite completa sin fallas nuevas frente a `origin/main` (73 en la rama contra 74 en `main`, todas ya existentes).
 - **No probado:** navegador real. El CSS del modo mixto (`.dr-map[data-dentition=mixed]`) ya existía en `smyl-dental-record.css` y no se cambió.
+## 2026-12-05 — Claude — Restaurar la migración 20261229130000 (alcance por sucursal en cumplimiento)
+
+- **Qué:** el PR 459 (CR-08) borró por error, al resolver un merge, `supabase/migrations/20261229130000_smyl_alcance_cumplimiento.sql`, su prueba `tests/seguridad-alcance-cumplimiento-pglite.test.mjs`, su sentinela y su entrada de HANDOFF (todo entró en el PR 458). Ricardo comprobó en el SQL Editor que la migración **ya está aplicada** en SMYL (`smyl_compliance_overview` usa `smyl_is_global_actor`). Se restauran los archivos tal como estaban en el PR 458, sin cambios.
+- **No hay que aplicar nada ni desplegar.**
+
+## 2026-12-05 — Claude — Entrevista inicial: teléfono obligatorio, correo opcional
+
+- **Qué:** en «Tus datos» el teléfono ahora es obligatorio (asterisco, `required`) y el correo dice «(opcional)». Antes bastaba uno de los dos y no se veía cuál era obligatorio.
+- **Servidor:** `validateContact` en `supabase/functions/_shared/smyl-intake-core.mjs` exige el teléfono («Escribe tu teléfono para que la clínica pueda contactarte.»); el correo sigue validándose si viene. **Redesplegar `smyl-intake-interview`.** Sin migración: la RPC de contacto sigue aceptando «teléfono o correo» (solo la llama la función).
+- **Archivos:** `entrevista-inicial.html` y su copia en `mobile/www/`, `smyl-intake-core.mjs`, bundle `docs/bundles/smyl-intake-interview.single-file.ts`, `tests/smyl-intake-core.test.mjs`, `tests/smyl-intake-interview.test.mjs`.
+- **No cambia:** el formulario de contacto del sitio (`smyl-contacto-core.mjs`) sigue aceptando teléfono o correo.
+
+## 2026-12-05 — Claude — Entrevista inicial por voz: resumen escrito antes de enviar
+
+- **Qué:** cuando MILA termina, ya no se envía directo. El servidor interpreta la conversación y guarda un **borrador** (`voice_review`); la persona ve «Revisa tus respuestas» (lo que MILA entendió, por secciones, sin citas ni alertas), puede escribir una nota opcional («¿Algo que corregir o agregar?», máx. 1000) y toca «Enviar a la clínica». Solo entonces se envía. Si cierra antes, al abrir de nuevo el enlace vuelve al resumen. MILA se despide anunciando el resumen.
+- **La nota no reescribe la interpretación:** queda en `answers.patient_correction`; el equipo la ve como «Corrección de la persona» arriba de las respuestas y, al crear la ficha, como primer punto de «Verifica» en el editor de historia (si no, se perdía al guardar la historia).
+- **Servidor:** migración `20270106100000_smyl_interview_intake_voice_review.sql` (**aplicar a mano, ANTES de desplegar**): columna `voice_review`; `voice_review`, `voice_review_get`, `voice_confirm` (solo `service_role`; `confirm` rechaza con `voice_open` si hay una conversación abierta); reemplaza `voice_wipe`, `guard` y `purge` (copiadas de `20270104100000`, solo agregan `voice_review`). `smyl-intake-interview` (**redesplegar**): `realtime_finish` con `review:true`, acción `realtime_confirm`, `pair` devuelve el resumen pendiente. Clientes viejos sin `review` siguen enviando directo.
+- **Orden de despliegue:** primero la migración. Si la función llega antes, `realtime_finish` cobra e interpreta y luego falla al llamar la RPC que no existe.
+- **Archivos:** la migración, `scripts/migration-sentinels.mjs`, `supabase/functions/_shared/smyl-intake-core.mjs`, `smyl-intake-voice.mjs`, `mila-interview-contract.mjs` (solo la despedida de la entrevista inicial; las demás idénticas), bundles `smyl-intake-interview` y `mila-interview`, `entrevista-inicial.html`, `smyl-interview-intake.js` (`?v=4`), `app.html`, `sw.js` (`CACHE_VERSION` `-entrevista-resumen-v1`) y sus copias en `mobile/www/`; pruebas `tests/smyl-interview-intake-voice-review-pglite.test.mjs` (nueva), `smyl-intake-voice.test.mjs`, `smyl-intake-interview.test.mjs`, `smyl-intake-interview-browser.cjs`.
+- **Límites:**
+  - **Privacidad (responsable clínico/legal):** el borrador con respuestas de salud se guarda hasta que la persona envía o vence el enlace (7 días); quien tenga el enlace puede volver a abrirlo y ver el resumen.
+  - Si una conversación nueva falla al interpretarse, se conserva el borrador anterior (la persona solo puede enviar algo que ya vio).
+  - Recargar la misma pestaña lleva al formulario; el resumen reaparece al abrir de nuevo el enlace.
+  - Las alertas no se muestran a la persona en su resumen (sí al equipo).
+  - Si la persona tiene una conversación de MILA abierta y elige el formulario, ese envío no cobra la conversación abierta (hueco que ya existía con el formulario).
+- **No probado:** OpenAI y Supabase reales, la función desplegada, voz en iPhone/Android.
+
+## 2026-12-05 — Claude — Seguridad: alcance por paciente en las funciones Edge de MILA (CR-08)
+
+- **Qué:** `mila-actions`, `mila-clinical-dictation`, `mila-transcribe`, `mila-realtime-session` y `mila-interview` usan service role (sin RLS) y solo comprobaban que el paciente fuera de la clínica. Ahora validan el alcance en el servidor con `smyl_actor_can_access_patient_explicit` (el mismo criterio de `periodontal-summary`) mediante el helper nuevo `supabase/functions/_shared/patient-scope.ts` (falla cerrado). `buscar_paciente` trae hasta 25 y devuelve solo los visibles (máx. 5); `preparar_cita` valida dominio `schedule`, `preparar_cotizacion` dominio `patients`; dictado, transcripción, `create` y `previsit_create` dominio `clinical` (404 «no pertenece a tu clínica»); `pending` responde 403 «Sin acceso a este paciente».
+- **Despliegue (a mano):** no hay migración. Hay que redesplegar `mila-actions`, `mila-clinical-dictation`, `mila-transcribe`, `mila-realtime-session` y `mila-interview` (CLI, o pegar los bundles de `docs/bundles/` — regenerados — en el panel; `mila-clinical-dictation` no tiene bundle). `mila-realtime-session` también valida el alcance (dominio `clinical`, 404). `mila-tts` recibe `paciente_id` pero solo consulta el consentimiento de IA (no lee datos clínicos): queda sin validar alcance, riesgo bajo.
+- **Pruebas:** `tests/seguridad-mila-alcance-edge.test.mjs` (helper con cliente falso: falla cerrado; contrato de cada punto de entrada y de los bundles). La base real del criterio no se probó aquí (la función ya existe en producción desde 20261217100000).
+- **Límites:** `previsit_overview` y las acciones por id de sesión de `mila-interview` siguen validando solo clínica (los ids son secretos; `previsit_overview` solo devuelve marcas). Un usuario con alcance `branches` solo ve pacientes con alguna cita en su sucursal (semántica del helper): un paciente nuevo sin citas queda fuera hasta tener una. `approve_note`/`discard_note` sin propiedad (CR-09) siguen pendientes.
+
+## 2026-12-05 — Claude — Entrevista inicial por voz: MILA ya no promete al doctor; empieza por el motivo
+
+- **Error corregido:** las indicaciones de MILA para la entrevista inicial se armaban sobre las del consultorio y conservaban «el dentista está presente», «Eso lo revisará el doctor en un momento» y, al despedirse, «el doctor lo atenderá enseguida». A una persona que aún no es paciente le prometía algo falso. Ahora `buildInterviewerInstructions(nombre, { intake: true })` dice que nadie del equipo está presente, responde «Eso lo verá con el equipo de la clínica» y se despide diciendo que el equipo revisará y se pondrá en contacto.
+- **Cómo pregunta ahora (solo entrevista inicial):** empieza por el motivo («¿Qué le gustaría atender o revisar en la clínica?») y luego alergias, alertas, etc.; acepta «no sé» / «prefiero no decirlo» sin insistir y sin tomarlo como «no» (el intérprete ya lo guarda como `unknown`); confirma con pregunta cerrada alergias, anticoagulantes y medicamentos y pide deletrear un medicamento que no entendió; avisa «Vamos a la mitad» / «Ya casi terminamos».
+- **Sin cambios** en la entrevista con paciente (consultorio y previa a la cita): su texto sale idéntico byte a byte (comparado antes y después en 6 combinaciones de opciones).
+- **Archivos:** `supabase/functions/_shared/mila-interview-contract.mjs`, `smyl-intake-voice.mjs`, bundles `docs/bundles/smyl-intake-interview.single-file.ts` y `mila-interview.single-file.ts` (este último solo por el código compartido; su comportamiento no cambia, redesplegarlo es opcional), `tests/smyl-intake-voice.test.mjs`.
+- **Desplegar:** redesplegar `smyl-intake-interview` (el mismo despliegue que pide la entrada de abajo). Sin migración.
+- **No probado:** cómo se comporta el modelo real con estas indicaciones (orden, confirmaciones, aviso de avance); revisarlo en una prueba de voz real. Las preguntas clínicas de la guía no cambiaron; su revisión sigue con el responsable clínico.
+
+## 2026-12-05 — Claude — Entrevista inicial por voz: un corte ya no envía; se puede continuar con MILA
+
+- **Problema:** si se perdía la conexión (canal de audio cerrado, sin internet), había 60 s de silencio o se cerraba la pestaña, la página llamaba a `realtime_finish`, que **interpreta y envía**. El enlace quedaba usado con una entrevista a medias. Además, al volver a abrir el enlace, `voice_start` borraba lo dicho.
+- **Ahora:** ante un corte, la conversación se **suspende sin enviar** y aparece «Se cortó la conversación» (o «se pausó» si fue por silencio) con tres opciones: «Continuar con MILA» (retoma donde se quedaron: MILA recibe el final de lo ya dicho, hasta 6000 caracteres, como transcripción delimitada y no como instrucciones), «Terminar y enviar lo que llevo» y «Mejor escribir mis respuestas». Solo envían: «Terminar y enviar», que se acabe el tiempo del enlace y que MILA dé la entrevista por completa. Cerrar la pestaña manda un aviso `realtime_suspend` (no envía); al abrir de nuevo el enlace y elegir voz, MILA continúa.
+- **Servidor:** migración nueva `supabase/migrations/20270105100000_smyl_interview_intake_voice_resume.sql` (**aplicar a mano** en el SQL Editor de SMYL): `smyl_interview_intake_voice_suspend` (solo cierra la conversación cuyo `started_at` coincide), `voice_turn` guarda `last_at`, `voice_start` con `p_resume` (cierra una conversación abierta como suspendida cobrando hasta la última línea + 30 s; conserva transcripción y alertas si estaba suspendida; devuelve `voice_busy` si un envío se está interpretando, para no borrarlo). Solo `service_role`. `smyl-intake-interview` (**redesplegar**): acción `realtime_suspend`, `resume` en `realtime`. Sentinel registrado.
+- **Archivos:** la migración, `scripts/migration-sentinels.mjs`, `supabase/functions/_shared/smyl-intake-core.mjs`, `smyl-intake-voice.mjs`, `docs/bundles/smyl-intake-interview.single-file.ts`, `entrevista-inicial.html` y su copia en `mobile/www/`, pruebas `tests/smyl-interview-intake-voice-resume-pglite.test.mjs` (nueva), `smyl-intake-voice.test.mjs`, `smyl-intake-interview.test.mjs`, `smyl-intake-interview-browser.cjs` (corte por canal y sin conexión, continuar, enviar lo que llevo, escribir).
+- **Límites conocidos (revisión):**
+  - Cobro al retomar: si el celular no avisó del corte, se cuenta hasta la última línea registrada + 30 s. Esas líneas las manda el navegador, así que un cliente que no las mande paga como máximo 30 s por conversación retomada (lo frena el límite de 6 inicios por hora por IP). Es la contrapartida de no cobrar el tiempo muerto.
+  - «Terminar y enviar lo que llevo» tras un corte **sin conexión** (el aviso de suspensión no llegó) cobra desde el inicio hasta el envío, con tope.
+  - **Privacidad (para el responsable clínico/legal):** una conversación suspendida conserva la transcripción hasta que se envía, falla, o vence el enlace (7 días por defecto; la borra la guarda/purga). Antes, cerrar la pestaña enviaba y borraba enseguida. El texto de consentimiento no promete un plazo.
+  - Recargar la misma pestaña lleva al formulario; para retomar por voz se abre de nuevo el enlace. Si el navegador restaura la página desde caché tras `pagehide`, puede quedar la pantalla de voz sin conversación.
+- **No probado:** OpenAI real, Supabase real, función desplegada, `keepalive` en iPhone/Android, cortes reales de red en el teléfono.
+
+## 2026-12-05 — Claude — Entrevista inicial: elegir voz o escrito desde el principio
+
+- **Qué:** en `entrevista-inicial.html`, si la voz está disponible, la persona elige primero «Hablar con MILA» o «Escribir mis respuestas». Antes llenaba sus datos a mano y solo al final se le preguntaba.
+  - **Nuevo orden con voz (4 pasos):** bienvenida → cómo quieres contestar → aviso de privacidad → tus datos → conversación con MILA o formulario.
+  - **Si eligió voz:** los datos se piden en corto (nombre, apellidos y un teléfono o correo); MILA hace las preguntas de salud. Fecha de nacimiento y género no se piden en este camino.
+  - **Si eligió escribir:** datos completos y formulario, como antes.
+  - **Sin voz (3 pasos):** aviso → datos → formulario. Ahora el aviso va antes de pedir datos.
+- **Sin cambios de servidor ni migración:** el servidor ya aceptaba aviso y datos en cualquier orden, y sigue sin abrir la voz sin aviso, datos y consentimiento de voz (separado, igual que antes).
+- **iOS:** el audio solo se habilita dentro de un toque. Si el consentimiento de voz ya estaba dado y se llega desde un paso que espera al servidor, se muestra «Todo listo para hablar con MILA» con un botón, en vez de arrancar solo.
+- **Archivos:** `entrevista-inicial.html` y su copia en `mobile/www/`, `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs` (el nuevo orden, elegir escribir al inicio, datos cortos por voz y reanudación).
+- **No probado:** voz real en iPhone/Android; que el personal reciba bien una entrevista por voz con solo nombre, apellidos y teléfono (el servidor lo acepta igual que antes).
+- **Sigue pendiente (si se quiere):** que MILA pida también nombre y teléfono hablando (requiere migración y cambio en `smyl-intake-interview`).
+
+## 2026-12-04 — Claude — Seguridad: alcance por sucursal en cumplimiento, bitácora sanitaria, traslados y vínculos de cotización (CR-05)
+
+- **Migración `20261229130000_smyl_alcance_cumplimiento.sql`** (aditiva, `create or replace`; la aplica Ricardo a mano; sentinel registrado): `smyl_compliance_overview` cuenta esterilización y RPBI solo de las sucursales del usuario (`smyl_actor_in_branch`, filas sin sucursal siguen visibles como en las políticas de 20261214200000), y las notas clínicas/consentimientos solo de pacientes con acceso (`smyl_can_access_patient`) salvo dueño/`branches.all`; visitas por sucursal. `smyl_daily_sanitation_overview` rechaza (42501) una sucursal ajena y, sin sucursal, elige la primera propia. `smyl_professional_travel_conflicts` solo muestra conflictos entre dos sucursales propias. `smyl_appointment_quote_links_for` y `smyl_appointment_quote_candidates` solo para citas con `smyl_can_access_schedule_row`.
+- **Pruebas:** `tests/seguridad-alcance-cumplimiento-pglite.test.mjs` (esquema completo, dos sucursales, asistente y recepción).
+- **Límites:** `smyl_compliance_items` (catálogo de la clínica) sigue a nivel clínica. `smyl_treatment_operations` ya era solo para «Todas las sucursales» (20261214200000). Pendiente: propuestas (`followups`, `shares`), reseñas, derechos de datos, bitácora (CR-07) y funciones `mila-*` (CR-08).
 
 ## 2026-12-04 — Claude — Entrevista inicial con el diseño «Perla» de MILA
 

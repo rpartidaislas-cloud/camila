@@ -221,6 +221,57 @@ const corsHeaders = corsPublic;
 return { makeCors, corsPublic, corsHeaders };
 })();
 
+// ── _shared/patient-scope.ts ──
+const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+// Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
+// Un valor que declara el navegador no decide la regla: la base la resuelve con
+// smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
+// Falla cerrado: ante cualquier error o respuesta que no sea `true`, el acceso se niega.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// Dominios válidos en la base: patients, schedule, clinical, messages, finance (otro valor se niega).
+async function actorCanAccessPatient(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  patientId: string,
+  domain = "clinical",
+): Promise<boolean> {
+  if (!tenantId || !actorId || !patientId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_can_access_patient_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_patient: patientId,
+      p_domain: domain,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Conserva solo las filas cuyo paciente puede ver quien llama. `idOf` lee el id del paciente de la fila.
+async function filterAccessiblePatients<T>(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  rows: T[],
+  idOf: (row: T) => string,
+  domain = "clinical",
+): Promise<T[]> {
+  const checks = await Promise.all(
+    rows.map((row) => actorCanAccessPatient(admin, tenantId, actorId, idOf(row), domain)),
+  );
+  return rows.filter((_row, i) => checks[i]);
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients };
+})();
+
 // ── _shared/privacy-core.mjs ──
 const { MENSAJE_IA_NO_PERMITIDA, MENSAJE_IA_SIN_AUTORIZACION, MENSAJE_IA_NO_VERIFICABLE, decidirIA } = (() => {
 // Permiso del paciente para que sus datos pasen por herramientas de IA de proveedores externos (finalidad 'ai_processing').
@@ -1187,8 +1238,11 @@ function buildInterviewerInstructions(patientFirstName: any, opts = {}) {
   const cont = opts && opts.continuation;
   const known = (opts && Array.isArray(opts.known) ? opts.known : []).filter(Boolean).slice(0, 20);
   const pre = opts && opts.previsit;
-  const sections = INTERVIEW_GUIDE.map((s, i) => `${i + 1}. ${s.title}: ${s.questions.join(' ')}`).join('\n');
-  return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
+  // intake: entrevista inicial de alguien que AÚN NO es paciente (sin cita, sin dentista presente). Empieza por el motivo de la visita.
+  const intake = !!(opts && opts.intake);
+  const guide = intake ? INTERVIEW_GUIDE.filter((s) => s.key === 'dental').concat(INTERVIEW_GUIDE.filter((s) => s.key !== 'dental')) : INTERVIEW_GUIDE;
+  const sections = guide.map((s, i) => `${i + 1}. ${s.title}: ${(intake && s.key === 'dental' ? s.questions.map((q) => q.replace('¿Qué le trae hoy a consulta?', '¿Qué le gustaría atender o revisar en la clínica?')) : s.questions).join(' ')}`).join('\n');
+  return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${intake ? 'La persona responde SOLA desde su celular y AÚN NO es paciente de la clínica: no tiene cita y nadie del equipo está presente. El equipo de la clínica revisará todo después.' : pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
 
 Cómo hablas:
 - Tu voz es la de una mujer latinoamericana: acento mexicano natural y cálido, sin sonar a doblaje ni a español de España. Entonación amable y cercana, ritmo pausado y claro, como una asistente de consultorio en México.
@@ -1203,12 +1257,12 @@ Cómo hablas:
 - Si la persona habla en otro idioma, responde en ese idioma.
 
 Lo que NUNCA haces:
-- No das diagnósticos, consejos médicos, opiniones sobre tratamientos, precios ni indicaciones de medicamentos. Si te preguntan algo así, responde: «Eso lo revisará el doctor en un momento» y sigue.
+- No das diagnósticos, consejos médicos, opiniones sobre tratamientos, precios ni indicaciones de medicamentos. Si te preguntan algo así, responde: ${intake ? '«Eso lo verá con el equipo de la clínica»' : '«Eso lo revisará el doctor en un momento»'} y sigue.
 - No inventas datos ni asumes respuestas. No comentas ni juzgas lo que te cuentan.
 - No pides datos que no estén en la guía (ni dirección, ni datos de pago, ni identificaciones).
 
 Orden de la entrevista:
-0. Saluda${name ? ` a ${name} por su nombre` : ''}, explica en una frase que harás unas preguntas de salud para su expediente y que el doctor lo revisará.
+0. Saluda${name ? ` a ${name} por su nombre` : ''}, explica en una frase que harás unas preguntas de salud para su expediente y que ${intake ? 'el equipo de la clínica lo revisará' : 'el doctor lo revisará'}.
 ${sections}
 
 Reglas de la entrevista:
@@ -1216,7 +1270,7 @@ Reglas de la entrevista:
 - En cuanto escuches una alergia grave, anticoagulante, marcapasos o enfermedad del corazón, embarazo u otra condición de riesgo, llama a la función registrar_alerta y continúa con naturalidad.
 - Si el paciente quiere detenerse, respétalo y despídete.
 - Al terminar, haz un RESUMEN breve en voz alta de lo que entendiste (alergias, medicamentos, enfermedades, cirugías, motivo de consulta, hábitos) y pregunta «¿Es correcto o quiere corregir algo?». Corrige lo que te indique.
-- Después despídete diciendo ${pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
+- Después despídete diciendo ${intake ? 'que en un momento verá en la pantalla un resumen escrito de lo que entendiste, para que lo revise y lo envíe a la clínica, y que el equipo lo revisará y se pondrá en contacto' : pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
 
 ENTREVISTA PREVIA (el paciente está solo):
 - Si menciona un síntoma que podría ser urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, fiebre alta con hinchazón, sangrado que no se detiene, dolor intenso que no cede), dile con calma que no espere a su cita: que llame al consultorio${pre.clinic ? ` (${pre.clinic})` : ''} o, si es grave, al 911. Llama a registrar_alerta con tipo «urgencia». Después pregunta si quiere continuar.
@@ -1949,7 +2003,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre,apellido")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       const negada = respuestaIAnegada(await permisoIA(admin, tenantId, patientId));
       if (negada) return json(negada.status, negada.body);
       await purgeExpired();
@@ -1974,7 +2028,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       if (mode !== "form" && !OPENAI_API_KEY) return json(503, { error: "MILA no está configurada todavía; usa el formulario." });
       await purgeExpired();
       const appt = await nextAppointment(tenantId, patientId, field("appointment_id"));
@@ -2013,6 +2067,7 @@ Deno.serve(async (req: Request) => {
     if (action === "pending") {
       const patientId = field("patient_id");
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
+      if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(403, { error: "Sin acceso a este paciente." });
       const { data: rows } = await admin.from("smyl_mila_interviews")
         .select("id,kind,previsit_mode,appointment_label,sent_via,created_by,consent_at,submitted_at,result,expires_at,created_at")
         .eq("tenant_id", tenantId).eq("patient_id", patientId).neq("status", "closed")
