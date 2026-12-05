@@ -137,8 +137,8 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=9/);
-    assert.match(read(file), /smyl-patient-360\.js\?v=62/);
+    assert.match(read(file), /smyl-procedure-safety\.js\?v=10/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=63/);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
   assert.ok(read('app.html').indexOf('smyl-procedure-safety.js') < read('app.html').indexOf('smyl-patient-360.js'));

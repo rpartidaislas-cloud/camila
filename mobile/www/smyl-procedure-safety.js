@@ -314,6 +314,16 @@
       st.tooth = String(pst.tooth || ''); st.siteAt = pst.at || null; st.consentId = pb.informed_consent_id || null;
       if (pb.anesthesia) { st.agent = pb.anesthesia.agent || 'none'; st.carts = Math.max(1, Math.min(MAX_CARTRIDGES, Number(pb.anesthesia.cartridges) || 1)); st.anesthesiaAt = pb.anesthesia.at || null; }
     }
+    // Lista del protocolo (smyl-protocol-checklist.js): datos para revisar en esta misma pantalla. Se ignora si se retoma una nota.
+    var pf = !o.note && o.prefill && typeof o.prefill === 'object' ? o.prefill : null;
+    if (pf) {
+      if (['none', 'anesthesia', 'surgery'].indexOf(pf.type) >= 0) st.type = pf.type;
+      if (pf.tooth) st.tooth = String(pf.tooth).slice(0, 60);
+      if (pf.agent && agent(pf.agent)) st.agent = pf.agent;
+      if (pf.cartridges) st.carts = Math.max(1, Math.min(MAX_CARTRIDGES, Math.floor(Number(pf.cartridges)) || 1));
+      st.siteAt = pf.siteConfirmed === true && pf.siteAt ? String(pf.siteAt) : null;
+      st.anesthesiaAt = pf.anesthesiaAt ? String(pf.anesthesiaAt) : null;
+    }
     var dialog = document.createElement('dialog');
     dialog.className = 'ps-dialog';
     dialog.setAttribute('aria-labelledby', 'ps-title');
@@ -329,6 +339,13 @@
       if (prev.bp) { q('sys').value = prev.bp.systolic; q('dia').value = prev.bp.diastolic; }
       if (prev.anesthesia && prev.anesthesia.weight_kg != null) q('weight').value = prev.anesthesia.weight_kg;
       q('did').value = String(st.note.document.plan || '');
+    }
+    if (pf) {
+      q('site').checked = pf.siteConfirmed === true && !!String(st.tooth || '').trim();
+      q('allergy').checked = pf.allergiesReviewed === true;
+      if (pf.systolic != null && pf.systolic !== '') q('sys').value = pf.systolic;
+      if (pf.diastolic != null && pf.diastolic !== '') q('dia').value = pf.diastolic;
+      if (pf.did) q('did').value = String(pf.did).slice(0, 2000);
     }
     function currentValues() {
       return { type: st.type, tooth: st.tooth, siteConfirmed: q('site').checked, siteAt: st.siteAt, allergiesReviewed: q('allergy').checked, consentVerified: !!st.consentId, consentId: st.consentId,

@@ -177,6 +177,22 @@ server.listen(0, '127.0.0.1', async () => {
     await ctx.close();
   }
 
+  // ── Consulta: lista del protocolo ──
+  {
+    const { ctx, page, errs } = await open(b, 'dueno', { width: 1440, height: 1000 }, P3);
+    await page.click('[data-p360-tab="visits"]'); await page.waitForTimeout(400);
+    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), cuenta: h && h.querySelector('.pc-count') ? h.querySelector('.pc-count').textContent : '', mila: !!(h && [...h.querySelectorAll('button')].some((x) => /Hablar con MILA/.test(x.textContent))) }; });
+    console.log('9) protocolo:', JSON.stringify(lista));
+    check(lista.hay && lista.mila && /^\d de 8 pasos$/.test(lista.cuenta), 'Consulta debe mostrar la lista del protocolo con «Hablar con MILA»');
+    if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo.png'), fullPage: true });
+    await page.evaluate(() => [...document.querySelectorAll('[data-p360-protocol] button')].find((x) => x.textContent === 'Revisar y guardar').click());
+    await page.waitForSelector('dialog.ps-dialog[open]', { timeout: 4000 });
+    check(true, '');
+    console.log('9b) «Revisar y guardar» abre el registro de procedimiento');
+    check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
+    await ctx.close();
+  }
+
   // ── Celular ──
   {
     const { ctx, page, errs } = await open(b, 'dueno', { width: 390, height: 844 }, P3);
