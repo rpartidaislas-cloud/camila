@@ -40,7 +40,7 @@ test('contratos de fuente: filtros de la Fase 3a fuera, validadores ampliados, E
   assert.match(read('smyl-proposal-print.js'), /dentition:hasPrimary/);
   assert.match(read('smyl-proposals.css'), /\.proposal-dental-map\[data-dentition=mixed\],\.proposal-dental-map\[data-dentition=primary\]\{width:min\(100%,360px\)\}/, 'el mapa mixto/temporal de la propuesta es más ancho');
   const sw = read('sw.js'), app = read('app.html');
-  for (const tag of ['smyl-clinic.js?v=39', 'smyl-treatment-plan-model.js?v=2', 'my-smyl-document.js?v=2', 'smyl-proposal-print.js?v=11', 'smyl-proposals.css?v=26', 'smyl-treatments.js?v=9']) {
+  for (const tag of ['smyl-clinic.js?v=39', 'smyl-treatment-plan-model.js?v=2', 'my-smyl-document.js?v=2', 'smyl-proposal-print.js?v=11', 'smyl-proposals.css?v=27', 'smyl-treatments.js?v=9']) {
     assert.ok(app.includes(tag) && sw.includes(tag), tag);
   }
   assert.ok(read('my-smyl-private.html').includes('my-smyl-document.js?v=2'));

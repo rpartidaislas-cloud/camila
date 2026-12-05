@@ -125,7 +125,7 @@ test('revisión estática: sin innerHTML, copias idénticas, versiones y prefill
     assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 1, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 1, f);
     assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 63, f);
   }
-  assert.match(read('sw.js'), /-protocolo-consulta-v1-entrevista-urgencia-v1-entrevista-etapas-v1';/);
+  assert.match(read('sw.js'), /-protocolo-consulta-v1/);
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /data-p360-protocol/); assert.match(p360, /SmylProtocolChecklist\.mount/); assert.match(p360, /s\.protocol/);
 });

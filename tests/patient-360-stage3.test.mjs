@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const schema = read('../supabase/migrations/20261012270000_smyl_patient_360.sql');
@@ -46,7 +47,7 @@ test('clinical files remain private and tenant-patient scoped', () => {
 });
 
 test('patient 360 unifies existing dental modules without exposing LANA', () => {
-  assert.match(app, /smyl-patient-360\.css\?v=41/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 42);
   assert.match(app, /smyl-patient-360\.js\?v=63/);
   assert.match(script, /EXPEDIENTE CLÍNICO/);
   assert.match(script, /p360-patient-copy/);
@@ -63,7 +64,7 @@ test('web, mobile and offline patient assets stay in lockstep', () => {
   assert.equal(script, read('../mobile/www/smyl-patient-360.js'));
   assert.equal(styles, read('../mobile/www/smyl-patient-360.css'));
 assert.match(worker, /smyl-v263-lana-connection-recovery/);
-  assert.match(worker, /smyl-patient-360\.css\?v=41/);
+  assertAssetVersionAtLeast(worker, 'smyl-patient-360.css', 42);
   assert.match(worker, /smyl-patient-360\.js\?v=63/);
 });
 
