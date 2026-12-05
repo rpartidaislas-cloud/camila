@@ -9,14 +9,25 @@
   function state(value,list){return list.indexOf(value)>=0?value:list[list.length-1];}
   function rowHtml(row){
     var lines=Array.isArray(row.lines)&&row.lines.length?row.lines:[row.text||''],kind=state(row.state,STATES);
-    return '<div class="p360-hc-row" data-state="'+kind+'"><dt>'+esc(row.label)+'</dt><dd class="p360-hc-v">'+lines.map(function(line){return '<span>'+esc(line)+'</span>';}).join('')+'</dd><dd class="p360-hc-st">'+(row.badge?'<b>'+esc(row.badge)+'</b>':'')+'</dd></div>';
+    return '<div class="p360-hc-row" data-state="'+kind+'"'+(row.count?' data-count="'+Number(row.count)+'"':'')+'><dt>'+esc(row.label)+'</dt><dd class="p360-hc-v">'+lines.map(function(line){return '<span>'+esc(line)+'</span>';}).join('')+'</dd><dd class="p360-hc-st">'+(row.badge?'<b>'+esc(row.badge)+'</b>':'')+(row.action||'')+'</dd></div>';
+  }
+  /* Varias filas «Aún no se ha confirmado» se muestran como una sola línea con un botón que abre el editor de la sección. */
+  var UNCONFIRMED='Aún no se ha confirmado con el paciente';
+  function groupPending(section,canWrite){
+    var plain=section.rows.filter(function(row){return row.state==='pending'&&row.text===UNCONFIRMED;});
+    if(plain.length<2)return section.rows;
+    var summary={label:'Por confirmar con el paciente',lines:[plain.map(function(row){return row.label;}).join(', ')],state:'pending',count:plain.length,badge:plain.length+' por confirmar',
+      action:canWrite?'<button type="button" class="p360-hc-edit p360-hc-confirm" data-hc-edit="'+esc(section.key)+'" data-hc-step="'+Number(section.step||0)+'">Confirmar con el paciente</button>':''};
+    var out=[],placed=false;
+    section.rows.forEach(function(row){if(plain.indexOf(row)<0){out.push(row);return;}if(!placed){out.push(summary);placed=true;}});
+    return out;
   }
   function bandHtml(section,index,canWrite){
     var id='p360-hc-'+esc(section.key);
     return '<section class="p360-hc-band" id="'+id+'" data-tone="'+esc(section.key)+'" data-state="'+state(section.state,['alert','pending','ok','neutral'])+'" tabindex="-1" aria-labelledby="'+id+'-t">'
       +'<header class="p360-hc-band-h"><div class="p360-hc-title"><span class="p360-hc-num" aria-hidden="true">'+(index+1)+'</span><div><h3 id="'+id+'-t">'+esc(section.title)+'</h3><small>'+esc(section.copy)+'</small></div></div>'
       +(canWrite?'<button type="button" class="p360-hc-edit" data-hc-edit="'+esc(section.key)+'" data-hc-step="'+Number(section.step||0)+'" aria-label="Editar sección '+esc(section.title)+'">Editar sección</button>':'')+'</header>'
-      +'<dl class="p360-hc-rows">'+section.rows.map(rowHtml).join('')+'</dl></section>';
+      +'<dl class="p360-hc-rows">'+groupPending(section,canWrite).map(rowHtml).join('')+'</dl></section>';
   }
   function indexHtml(model){
     var cov=model.coverage||{done:0,total:0,pending:[]},percent=cov.total?Math.round(cov.done/cov.total*100):0;
@@ -25,11 +36,25 @@
       +'<div class="p360-hc-progress"><strong>'+Number(cov.done)+' de '+Number(cov.total)+'</strong> confirmadas<div class="p360-hc-bar" role="presentation"><i style="width:'+percent+'%"></i></div>'
       +(cov.pending&&cov.pending.length?'<span class="p360-hc-missing">Falta: '+cov.pending.map(esc).join(', ')+'</span>':'<span class="p360-hc-complete">Todo confirmado</span>')+'</div></nav>';
   }
+  function chip(label,row){
+    var n=row&&Array.isArray(row.lines)?row.lines.length:0,kind=row&&row.state==='alert'?'alert':row&&row.state==='ok'?'ok':'pending';
+    var text=kind==='alert'?String(n||1):kind==='ok'?'Ninguna':'Sin confirmar';
+    return '<li data-state="'+kind+'"><span>'+esc(label)+'</span><b>'+esc(text)+'</b></li>';
+  }
+  function summaryHtml(model){
+    var safety=(model.sections||[]).filter(function(section){return section.key==='safety';})[0],rows=safety?safety.rows:[];
+    var cov=model.coverage||{done:0,total:0,pending:[]},pending=cov.pending||[];
+    var first=(model.sections||[]).filter(function(section){return section.key!=='safety'&&section.state==='pending';})[0]||(safety&&safety.state==='pending'?safety:null);
+    return '<aside class="p360-hc-summary" aria-label="Resumen para atender"><ul>'+chip('Alergias',rows[0])+chip('Alertas médicas',rows[1])
+      +'<li data-state="'+(pending.length?'pending':'ok')+'"><span>Historia</span><b>'+(pending.length?pending.length+' por confirmar':'Todo confirmado')+'</b></li></ul>'
+      +(pending.length&&first?'<button type="button" class="btn btn-secondary" data-hc-jump="'+esc(first.key)+'">Ver pendientes</button>':'')+'</aside>';
+  }
   function render(model){
     var canWrite=!!model.canWrite;
     return '<article class="p360-hc"><header class="p360-hc-header"><div><h2>Historia clínica</h2><p>Información médica y dental confirmada para la atención. Actualizada el '+esc(model.updated)+' · versión '+Number(model.revision||0)+'</p></div>'
-      +'<div class="p360-hc-actions"><button type="button" class="btn btn-secondary" data-hc-versions>Historial de cambios</button>'+(canWrite?'<button type="button" class="btn btn-secondary" data-hc-add="allergy">+ Alergia</button><button type="button" class="btn btn-secondary" data-hc-add="medication">+ Medicamento</button><button type="button" class="btn btn-secondary p360-hc-mila" data-hc-mila-previsit hidden>Enviar antes de la cita</button><button type="button" class="btn btn-secondary p360-hc-mila" data-hc-mila hidden><span aria-hidden="true">●</span> Entrevista con MILA</button><button type="button" class="btn btn-primary" data-history-edit>Editar historia</button>':'')+'</div></header>'
-      +'<div class="p360-hc-layout">'+indexHtml(model)+'<div class="p360-hc-main">'+model.sections.map(function(section,index){return bandHtml(section,index,canWrite);}).join('')
+      +'<div class="p360-hc-actions">'+(canWrite?'<button type="button" class="btn btn-secondary p360-hc-mila" data-hc-mila hidden><span aria-hidden="true">●</span> Entrevista con MILA</button><button type="button" class="btn btn-primary" data-history-edit>Editar historia</button>':'')
+      +'<details class="p360-hc-more"><summary class="btn btn-secondary" aria-label="Más acciones de la historia clínica">Más</summary><div class="p360-hc-more-menu"><button type="button" data-hc-versions>Historial de cambios</button>'+(canWrite?'<button type="button" data-hc-add="allergy">+ Alergia</button><button type="button" data-hc-add="medication">+ Medicamento</button><button type="button" class="p360-hc-mila" data-hc-mila-previsit hidden>Enviar antes de la cita</button>':'')+'</div></details></div></header>'
+      +summaryHtml(model)+'<div class="p360-hc-layout">'+indexHtml(model)+'<div class="p360-hc-main">'+model.sections.map(function(section,index){return bandHtml(section,index,canWrite);}).join('')
       +'<footer class="p360-hc-footer"><p>La información se conserva versionada dentro del expediente.</p><div class="p360-history-links"><button type="button" data-record-tab="notes">Ver evoluciones</button><button type="button" data-record-link="p360-dental">Abrir odontograma</button></div></footer></div></div></article>';
   }
   /* Historial de cambios: lista de versiones, de la más reciente a la más antigua, con quién y qué cambió. */
