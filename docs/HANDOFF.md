@@ -5,6 +5,26 @@
 - **Archivos:** `smyl-platform-core.mjs`, `smyl-platform/index.ts` (importa `openpay-runtime.ts`, usa `APP_URL`), bundle `docs/bundles/smyl-platform.single-file.ts`, contrato, pruebas `tests/smyl-platform-external-actions*.test.mjs`.
 - **Falta:** aplicar la migración, definir `OPENPAY_*` en los secretos de la función (si no, cancelar/reanudar da 503) y volver a desplegar `smyl-platform`; la pantalla en LANA. No se probó contra Openpay ni Supabase Auth reales (ni el envío de correos).
 
+## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
+
+- **`smyl-history-read.js` v5:** varias filas «Aún no se ha confirmado con el paciente» de una sección se muestran como una sola («Por confirmar con el paciente · N por confirmar») con el botón **Confirmar con el paciente**, que abre el editor que ya existe en esa sección (no hay camino nuevo de escritura: el guardado versionado es el de siempre). Franja de resumen arriba con Alergias, Alertas médicas y pendientes, y «Ver pendientes» salta a la primera sección con pendientes (`smyl-history-tabs.js` v2). El modelo (`smyl-history-model.js`) no cambió.
+- `smyl-patient-360.css` v34; SW `historia-pendientes-v1`; copias en `mobile/www/`. Sin migraciones.
+- Pruebas: `tests/smyl-history-pendientes.test.mjs` y ampliación de `smyl-history-tabs`. Cuatro pruebas de versiones antiguas de ficha 360 ya fallaban en `main`.
+- **No probado:** con un expediente real ni en celular. **Falta:** orden por tipo de visita, contador por sección en el menú, menú «Más» en los botones de arriba, «Confirmar todo sin cambios».
+
+## 2026-12-05 — Claude — Historia clínica: una sección a la vez (etapa 1)
+
+- **Problema:** la historia clínica del paciente apilaba todas las secciones y obligaba a un scroll muy largo; además «Consentimientos» y «Privacidad y datos» salían ambas como «6» porque cada módulo calculaba su número al llegar (async).
+- **`smyl-history-tabs.js` v1 (nuevo):** se engancha desde `bindHistoryRead` (`smyl-patient-360.js` v53). Renumera por orden real en pantalla y muestra solo la sección elegida en el índice lateral (el clic ya no desplaza la página). Solo presentación: no lee ni guarda datos clínicos. `smyl-patient-360.css` v31 (`.is-tab-hidden`). SW `historia-secciones-v1`; copias en `mobile/www/`.
+- Pruebas: `tests/smyl-history-tabs.test.mjs` (Chromium: una visible, renumeración, aria-current). Suite completa sin fallas nuevas atribuibles; `smyl-settings-hub` y un test de chat a 390 px difieren por rama atrasada/intermitente.
+- **Falta (etapas siguientes):** agrupar los «Aún no se ha confirmado» en una línea con «Confirmar», resumen de alertas arriba, orden por tipo de visita. No probado con un expediente real ni en celular.
+## 2026-12-05 — Claude — Pruebas PGlite: revisión de omisiones y 5 pruebas que se omitían sin `SMYL_PGLITE_DIR`
+
+- **Contexto:** desde la fusión de `05c9b43` (2026-12-03 23:49) hasta que se quitó el symlink `node_modules` (`2b36ff5`), en el contenedor de la nube `node_modules` apuntaba a sí mismo y las pruebas PGlite podían **omitirse** sin avisar. Se revisó si alguna nota de ese periodo dijo «pasa» sobre una prueba que en realidad no corría.
+- **Resultado:** sobre `main` actual (`08f50f4`), las 64 pruebas que usan PGlite corren con `SMYL_REQUIRE_PGLITE=1`: **0 fallas y 0 omitidas**. Lo que las notas afirmaban se cumple hoy, aunque no se puede saber si en su momento corrieron o se omitieron.
+- **Hallazgo:** `inventory-accuracy-pglite`, `inventory-costs-scope-pglite`, `inventory-procurement-pglite`, `inventory-purchasing-policy-pglite` y `roles-effective-access-pglite` solo buscaban PGlite en `SMYL_PGLITE_DIR` o en `../.tmp/inventory-tools`; con `npm test` a secas se omitían (también en Windows). Ahora, si no se define la variable y existe `node_modules/@electric-sql/pglite`, la toman de ahí; la variable y la ruta anterior siguen funcionando.
+- **Probado:** esas 5, sin variables: 46/46, 0 omitidas. Suite completa: omitidas 10 → 5 (quedan solo las que piden un PostgreSQL local real); fallas 73 → 72, todas preexistentes (la que desaparece es una prueba de navegador a 390 px que no tiene que ver con este cambio).
+- **Archivos:** esos 5 en `tests/`, `docs/HANDOFF.md`.
 ## 2026-12-05 — Claude — Consola de plataforma, fase 1a: administración de la cuenta de cada clínica
 
 - **Qué:** acciones nuevas (aditivas, contrato versión 1) de `smyl-platform`: `clinic.detail` (equipo, invitaciones, consumo de IA del mes, almacenamiento, cobro, últimas 30 de bitácora y 50 notas; nunca `config` ni pacientes), `clinic.set_expiry`, `clinic.set_plan`, `clinic.set_storage_limit` y `clinic.note_add`. Cambiar plan ajusta `plan` y `limite_diagnosticos`, **no** la suscripción de Openpay (devuelve `billing_mismatch`). No existe tope de IA por clínica.
