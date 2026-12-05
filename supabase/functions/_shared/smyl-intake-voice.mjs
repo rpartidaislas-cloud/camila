@@ -74,7 +74,7 @@ export function buildVoiceInstructions(nombre, resumeTranscript) {
 ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Es su primer contacto: no tienes expediente ni datos previos de ella; no menciones citas, tratamientos ni a otras personas.
 - Habla con ella sola desde su celular; el equipo de la clínica revisará lo que cuente después.
-- Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), dile con calma que llame al consultorio o, si es grave, al 911, y llama a registrar_alerta con tipo «urgencia».
+- Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), llama primero a registrar_alerta con tipo «urgencia» (eso le muestra en su pantalla un botón rojo «Llamar al 911») y luego dile con calma que llame al consultorio o, si es grave, que toque ese botón rojo para llamar al 911. Tú no puedes llamar por ella. Después pregunta si quiere continuar.
 - No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».
 - Empieza por el motivo: qué le gustaría atender. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».

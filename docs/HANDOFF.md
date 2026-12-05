@@ -4,6 +4,15 @@
 - **Ahora:** `smyl-encounter-panel.js` v9 (`mode:'proposals'`) solo se muestra si hay propuestas o se está proponiendo; título «N cambios por confirmar», explicación plegada en «¿Qué es esto?» (la regla de la clínica, con su botón para quien puede gestionarla, queda dentro). El formulario aparece solo con **Más → Proponer cambio** (`data-hc-propose`, `startProposing`). `smyl-patient-360.js` v56 (`mountProposals`) lo monta como sección del menú («Por confirmar», con contador) y agrega a la franja de resumen «Antecedentes · N cambios por confirmar · Revisar». `smyl-history-tabs.js` v5: ignora secciones ocultas, orden con Exploración junto a Antecedentes, y limpia clases ajenas de los botones del índice (el de «Consentimientos» se veía distinto). `smyl-patient-import.js` v4 (texto «Historia clínica → «Por confirmar»»). SW `por-confirmar-v1`.
 - **No cambia:** permisos, quién confirma, ni las RPC (`smyl_decide_history_proposal`, `smyl_propose_history_change`, `smyl_set_clinical_policy`); todo se sigue validando en el servidor. Sin migraciones.
 - **Pendiente de decisión:** mover la regla de la clínica («exigir siempre a otra persona») a Configuración (hoy no hay otra pantalla con esa política). **No probado:** con propuestas reales del dictado/IA ni en celular.
+## 2026-12-05 — Claude — Entrevista inicial: botón «Llamar al 911» cuando MILA detecta una urgencia
+
+- **Qué:** cuando MILA registra una alerta `urgencia` durante la entrevista por voz, la pantalla de la persona muestra arriba un recuadro rojo con un botón grande «Llamar al 911» (`tel:911`, abre el marcador del celular; la persona toca para llamar) y «Seguir con la entrevista» para cerrarlo. Una alerta de otro tipo no lo muestra.
+- **MILA no llama por la persona:** un navegador no puede iniciar una llamada sin un toque, y una llamada automática al 911 desde el servidor no es viable (el operador necesita hablar con alguien). Decisión de Ricardo: mostrar el botón solo cuando se necesite.
+- **Indicaciones de MILA** (`smyl-intake-voice.mjs`): ante un síntoma urgente llama primero a `registrar_alerta` (para que salga el botón), luego dice que llame al consultorio o, si es grave, que toque el botón rojo; «Tú no puedes llamar por ella»; después pregunta si quiere continuar. El aviso a la clínica en SMYL sigue igual.
+- **Archivos:** `entrevista-inicial.html` (+ copia en `mobile/www`), `supabase/functions/_shared/smyl-intake-voice.mjs`, bundle `docs/bundles/smyl-intake-interview.single-file.ts` (regenerado; también recoge cambios previos de `smyl-platform-core.mjs` que ya estaban en main sin regenerar), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; hay que redesplegar `smyl-intake-interview`.
+- **Límites:** no hay botón «Llamar a la clínica» porque la página del paciente no recibe el teléfono de la sucursal (requiere cambio de servidor). En computadora `tel:` no marca. El formulario escrito no detecta urgencias (solo muestra el texto fijo de 911).
+- **No probado:** MILA real registrando la urgencia, llamada real desde iPhone/Android.
 
 ## 2026-12-05 — Claude — Historia clínica en celular (etapa 4)
 

@@ -214,6 +214,13 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.evaluate(() => window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Soy alérgica a la penicilina'}));
         await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'registrar_alerta', arguments: JSON.stringify({tipo: 'alergia', detalle: 'penicilina'}), call_id: 'c1'}}));
         await pg.waitForFunction(() => window.__sent.some(m => m.item && m.item.type === 'function_call_output'));
+        assert.equal(await pg.isVisible('#live-sos'), false, 'una alergia no muestra el botón del 911');
+        await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'registrar_alerta', arguments: JSON.stringify({tipo: 'urgencia', detalle: 'dolor en el pecho'}), call_id: 'c2'}}));
+        await pg.waitForSelector('#live-sos:not([hidden])');
+        assert.equal(await pg.getAttribute('#sos-call', 'href'), 'tel:911');
+        assert.equal(await overflow(pg), 0, 'desborde con el aviso del 911 ' + label);
+        await shot(pg, label + '-voz-911');
+        await pg.click('#sos-close'); assert.equal(await pg.isVisible('#live-sos'), false);
         await pg.evaluate(() => window.__ev({type: 'response.done', response: {status: 'completed', usage: {input_tokens: 10, output_tokens: 5}}}));
         await shot(pg, label + '-voz-3-conversacion');
         await pg.click('#live-pause'); assert.equal(await pg.getAttribute('#live-pause', 'aria-pressed'), 'true'); await pg.click('#live-pause');
@@ -230,7 +237,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.click('#review-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
         const acts = vlog.map(l => l.body); const turns = acts.filter(b => b.action === 'realtime_turn');
         assert.deepEqual(turns.map(t => t.role), ['mila', 'paciente']); assert.match(turns[1].text, /penicilina/);
-        assert.deepEqual(acts.filter(b => b.action === 'realtime_alert').map(b => [b.tipo, b.detalle]), [['alergia', 'penicilina']]);
+        assert.deepEqual(acts.filter(b => b.action === 'realtime_alert').map(b => [b.tipo, b.detalle]), [['alergia', 'penicilina'], ['urgencia', 'dolor en el pecho']]);
         const fin = acts.filter(b => b.action === 'realtime_finish'); assert.equal(fin.length, 1); assert.equal(fin[0].usage.input_tokens, 10); assert.strictEqual(fin[0].review, true, 'pide el resumen antes de enviar');
         const conf = acts.filter(b => b.action === 'realtime_confirm'); assert.equal(conf.length, 1); assert.deepEqual([conf[0].id, conf[0].device, conf[0].correction], ['iv-1', 'dev-1', 'También soy alérgica al látex']);
         assert.equal(acts.filter(b => b.action === 'submit').length, 0, 'por voz no se envía el formulario');
