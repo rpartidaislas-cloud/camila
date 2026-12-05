@@ -14,6 +14,16 @@
   - **Renombre a medias:** «Servicios y planes» sigue en `smyl-command-menu.js:7`, `smyl-professional-v3.js:7`, `smyl-schedule.js:317,665`, `smyl-proposals.js:110`, `smyl-connections.js:707,765,802,809`, `smyl-training-autofill.js:64,102`, `smyl-patient-cases.js:336`.
   - **Intermitentes:** `smyl-inbox-composer-dialogs-browser` (emoji a 390 px, 1 de 3) y `smyl-inbox-typography-browser` test 2 suelto (87 px contra 65 px; dentro de la suite pasa).
 - **No probado:** respaldo real contra Supabase; la suite en Windows.
+## 2026-12-05 — Claude — Entrevista inicial: botón «Llamar al 911» cuando MILA detecta una urgencia
+
+- **Qué:** cuando MILA registra una alerta `urgencia` durante la entrevista por voz, la pantalla de la persona muestra arriba un recuadro rojo con un botón grande «Llamar al 911» (`tel:911`, abre el marcador del celular; la persona toca para llamar) y «Seguir con la entrevista» para cerrarlo. Una alerta de otro tipo no lo muestra.
+- **MILA no llama por la persona:** un navegador no puede iniciar una llamada sin un toque, y una llamada automática al 911 desde el servidor no es viable (el operador necesita hablar con alguien). Decisión de Ricardo: mostrar el botón solo cuando se necesite.
+- **Indicaciones de MILA** (`smyl-intake-voice.mjs`): ante un síntoma urgente llama primero a `registrar_alerta` (para que salga el botón), luego dice que llame al consultorio o, si es grave, que toque el botón rojo; «Tú no puedes llamar por ella»; después pregunta si quiere continuar. El aviso a la clínica en SMYL sigue igual.
+- **Archivos:** `entrevista-inicial.html` (+ copia en `mobile/www`), `supabase/functions/_shared/smyl-intake-voice.mjs`, bundle `docs/bundles/smyl-intake-interview.single-file.ts` (regenerado; también recoge cambios previos de `smyl-platform-core.mjs` que ya estaban en main sin regenerar), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; hay que redesplegar `smyl-intake-interview`.
+- **Límites:** no hay botón «Llamar a la clínica» porque la página del paciente no recibe el teléfono de la sucursal (requiere cambio de servidor). En computadora `tel:` no marca. El formulario escrito no detecta urgencias (solo muestra el texto fijo de 911).
+- **No probado:** MILA real registrando la urgencia, llamada real desde iPhone/Android.
+
 ## 2026-12-05 — Claude — Historia clínica en celular (etapa 4)
 
 - `smyl-patient-360.css` v36: en ≤768 px la tira de secciones queda **debajo de la barra superior** (antes `top:0`, tapada por ella), con desplazamiento táctil suave; `smyl-history-tabs.js` v4 desliza la tira hasta la sección activa. SW `historia-celular-v1`.
