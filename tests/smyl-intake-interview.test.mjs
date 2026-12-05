@@ -118,7 +118,7 @@ test('panel fase 2: «Por revisar» usa las RPC de revisión, textContent y el e
   assert.match(panel, /Sin acceso a las respuestas/);
   assert.match(panel, /Sin responder/);
   // las respuestas se aplican con el flujo existente: solo «Guardar historia» crea versión
-  assert.match(panel, /api\.apply\(tenant, pid, a, \{ interviewId: iid, consentAt: consentAt \}\)/);
+  assert.match(panel, /api\.apply\(tenant, pid, a2, \{ interviewId: iid, consentAt: consentAt \}\)/);
   assert.match(panel, /api\.available\(tenant, pid\)/);
   assert.match(panel, /addEventListener\('smyl:mila-history-saved'/);
   assert.match(panel, /pendingRelease\[id\]/);
@@ -247,4 +247,47 @@ test('entrevista-inicial voz: un corte (sin internet, audio caído, silencio o c
   for (const id of ['lost-resume', 'lost-send', 'lost-write']) assert.match(page, new RegExp(`id="${id}"`));
   // el tope de tiempo del enlace sí termina y envía
   assert.match(page, /if\(left<=0\)\{finishVoice\(\);return;\}/);
+});
+
+test('entrevista-inicial voz: el resumen escrito se revisa antes de enviar (review:true → v-review → realtime_confirm)', () => {
+  // vista y textos
+  assert.match(page, /<section class="card" id="v-review" hidden>/);
+  assert.match(page, /<h2 id="review-title" tabindex="-1">Revisa tus respuestas<\/h2>/);
+  assert.match(page, /Esto es lo que MILA entendió\. Si algo está mal o falta, escríbelo abajo\. Todavía no se ha enviado\./);
+  assert.match(page, /<label for="review-note">¿Algo que corregir o agregar\? \(opcional\)<\/label>\s*<textarea id="review-note" maxlength="1000"><\/textarea>/);
+  assert.match(page, /id="review-error" role="alert" hidden/);
+  assert.match(page, /<button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica<\/button>/);
+  // pasos
+  assert.match(page, /VIEWS=\[[^\]]*'v-lost','v-review','v-form'/);
+  assert.match(page, /'v-review':'Revisa tus respuestas'/);
+  assert.match(page, /'v-review':3/);
+  // finishVoice y «Terminar y enviar lo que llevo» piden el resumen; un servidor viejo (sin resumen) sigue llevando a «Gracias»
+  assert.equal((page.match(/action:'realtime_finish',id:st\.id,device:st\.device,usage:usage,review:true\}/g) || []).length, 2);
+  assert.doesNotMatch(page, /action:'realtime_finish',id:st\.id,device:st\.device,usage:usage\}/);
+  assert.equal((page.match(/if\(out&&out\.review&&out\.review\.sections\)showReview\(out\.review\);else showThanks\(\);/g) || []).length, 2);
+  // envío: un solo envío a la vez, con la nota, y errores sin perder lo escrito
+  assert.match(page, /\$\('review-send'\)\.onclick=function\(\)\{[\s\S]*?if\(btn\.disabled\)return;[\s\S]*?btn\.disabled=true;/);
+  assert.match(page, /action:'realtime_confirm',id:st\.id,device:st\.device,correction:\$\('review-note'\)\.value/);
+  const send = page.slice(page.indexOf("$('review-send').onclick"), page.indexOf('function finishVoice'));
+  assert.match(send, /status===404\)\{clearSaved\(\);fail\('Enlace no disponible',GENERIC_INVALID\)/);
+  assert.match(send, /status===409\)\{st\.voiceBlocked=true;setFormNote\([^)]*\);openForm\(\)/);
+  assert.match(send, /btn\.disabled=false;btn\.textContent='Enviar a la clínica';\s*err\.textContent=userMessage\(e\);err\.hidden=false;/);
+  // el texto del servidor va como texto
+  const show = page.slice(page.indexOf('function showReview'), page.indexOf("$('review-send').onclick"));
+  assert.match(show, /\.textContent=String\(sec\.title/);
+  assert.doesNotMatch(show, /innerHTML/);
+  // volver a abrir el enlace con un resumen pendiente lo muestra directo
+  assert.match(page, /if\(p\.review&&p\.review\.sections&&p\.review\.sections\.length\)\{showReview\(p\.review\);return;\}\s*route\(true\);/);
+  assert.doesNotMatch(page, /`/);
+});
+
+test('panel del personal: muestra la corrección de la persona al inicio de «Respuestas de salud» con textContent', () => {
+  assert.match(panel, /if \(a\.patient_correction\) sa\.appendChild\(el\('p', 'ii-warn', 'Corrección de la persona: ' \+ txt\(a\.patient_correction\)\)\);\n\s*arr\(a\.needs_review\)/);
+});
+
+test('migración de revisión: sentinel registrado y archivos del cliente al día', () => {
+  assert.match(read('scripts/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
+  assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
+  assert.match(sw, /-entrevista-resumen-v1';/);
+  assert.match(app, /smyl-interview-intake\.js\?v=4/);
 });

@@ -11,7 +11,7 @@ import { buildFromForm, ALERT_TYPES } from "./mila-interview-contract.mjs";
 import { limpiarTextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
-  voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretTranscript,
+  voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretTranscript, reviewSections,
 } from "./smyl-intake-voice.mjs";
 
 export const MAX_INTAKE_BYTES = 64 * 1024;
@@ -35,11 +35,12 @@ const GENEROS = ["femenino", "masculino", "otro"];
 const CONTACT_KEYS = ["nombre", "apellido", "telefono", "email", "fecha_nacimiento", "genero"];
 const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
-const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_suspend", "tts"];
+const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts"];
 
 const MSG_LINK = "Este enlace ya no es válido. Pide a tu clínica que te envíe uno nuevo.";
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puedes contestar con el formulario.";
 const MSG_VOICE_FALLBACK = "No pudimos registrar tu conversación con MILA. Contesta el formulario y listo.";
+const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelve a abrir tu enlace o contesta el formulario.";
 const MSG_BUSY = "No pudimos procesar tu solicitud en este momento. Intenta de nuevo en unos minutos.";
 
 const reply = (status, body) => ({ status, body });
@@ -204,7 +205,14 @@ async function manejarPublico(action, body, req) {
       const device = deps.randomToken(32);
       const r = await deps.rpc("smyl_interview_intake_pair", { p_token_hash: await deps.sha256(body.token.trim()), p_device_hash: await deps.sha256(device) });
       if (!r || r.ok !== true) return await enlaceInvalido();
+      // Si la persona cerró la página antes de enviar, el resumen pendiente se le vuelve a mostrar. Si esto falla, el emparejamiento sigue.
+      let review = null;
+      try {
+        const g = await deps.rpc("smyl_interview_intake_voice_review_get", { p_id: r.id, p_device_hash: await deps.sha256(device) });
+        if (g && g.ok === true && g.review && typeof g.review === "object") review = { sections: reviewSections(g.review) };
+      } catch { review = null; }
       return reply(200, {
+        ...(review ? { review } : {}),
         ok: true, id: r.id, device, clinic_name: r.clinic_name || "", branch_name: r.branch_name || "", status: r.status, expires_at: r.expires_at,
         notice_version: NOTICE_VERSION_VIGENTE, contact: r.contact && typeof r.contact === "object" ? r.contact : null, consent: r.consent === true,
         // Estado de la voz, sin datos personales: available = interruptor global + IA configurada.
@@ -374,6 +382,18 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     return reply(200, { ok: true, answer_sdp: call.answer, started_at: s.started_at, remaining_seconds: Number(s.remaining_seconds) || 0, turn_control: "client", voice });
   }
 
+  // realtime_confirm: la persona revisó el resumen y lo envía a la clínica, con una nota opcional. Sin cobro ni IA.
+  if (action === "realtime_confirm") {
+    const correction = body.correction === undefined || body.correction === null ? "" : body.correction;
+    if (!isText(correction)) return fail(400, "La nota no es válida.");
+    if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
+    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
+    if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
+    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tienes una conversación con MILA abierta. Termínala o espera unos minutos y vuelve a abrir tu enlace.");
+    if (!r || r.ok !== true) return await enlaceInvalido();
+    return reply(200, { ok: true, submitted: true });
+  }
+
   // realtime_finish: cierra (la base calcula los segundos), cobra, interpreta y guarda; si la IA falla, el enlace sigue abierto para el formulario.
   const e = await deps.rpc("smyl_interview_intake_voice_end", { p_id: id, p_device_hash: deviceHash, ...lim });
   if (e && e.ok === false && e.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
@@ -392,6 +412,20 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
+  }
+  // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
+  if (body.review === true) {
+    // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.
+    if (e.already === true && !history && !String(e.transcript || "")) {
+      let g = null;
+      try { g = await deps.rpc("smyl_interview_intake_voice_review_get", { p_id: id, p_device_hash: deviceHash }); } catch { g = null; }
+      if (g && g.ok === true && g.review && typeof g.review === "object") return reply(200, { ok: true, review: { sections: reviewSections(g.review) }, seconds });
+    }
+    const w = await deps.rpc("smyl_interview_intake_voice_review", { p_id: id, p_device_hash: deviceHash, p_history: history });
+    if (w && w.ok === false && w.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
+    if (!w || w.ok !== true) return await enlaceInvalido();
+    if (w.reviewing !== true) return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    return reply(200, { ok: true, review: { sections: reviewSections(history) }, seconds });
   }
   const f = await deps.rpc("smyl_interview_intake_voice_finish", { p_id: id, p_device_hash: deviceHash, p_history: history });
   if (f && f.ok === false && f.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");

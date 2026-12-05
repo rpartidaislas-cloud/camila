@@ -22,6 +22,12 @@ function serve() {
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 const FN = '**/functions/v1/smyl-intake-interview';
 
+// Resumen que el servidor devuelve tras la conversación (sin citas ni alertas); contiene texto con HTML para comprobar textContent.
+const REVIEW_SECTIONS = [
+  {title: 'Alergias', status: '', lines: ['Penicilina · Urticaria (moderada)', '<b>negrita</b>']},
+  {title: 'Medicamentos', status: 'No lo sabe', lines: []},
+  {title: 'Cirugías', status: 'No', lines: []},
+];
 // Servidor falso público: token 'tok-ok' válido; 'tok-resume' ya con contacto y consentimiento; otros: inválido.
 function publicServer(page, log, opts = {}) {
   const st = {contact: null, consent: null, submitted: null};
@@ -30,10 +36,10 @@ function publicServer(page, log, opts = {}) {
     const b = req.postDataJSON();
     if (opts.down) return json(route, 503, {ok: false, error: 'Servicio no disponible'});
     if (b.action === 'pair') {
-      if (b.token === 'tok-ok' || b.token === 'tok-resume') {
-        const resume = b.token === 'tok-resume';
+      if (b.token === 'tok-ok' || b.token === 'tok-resume' || b.token === 'tok-review') {
+        const resume = b.token !== 'tok-ok';
         return json(route, 200, {ok: true, id: 'iv-1', device: 'dev-1', clinic_name: 'Clínica Demo', branch_name: 'Centro', status: 'sent', expires_at: '2026-12-11T18:00:00Z', notice_version: 'smyl-integral-2026-11-v3',
-          contact: resume ? {nombre: 'Ana', apellido: 'Prueba', telefono: '5512345678', email: '', fecha_nacimiento: '1990-05-01', genero: 'femenino'} : null, consent: resume, ...(opts.voice ? {voice: opts.voice} : {})});
+          contact: resume ? {nombre: 'Ana', apellido: 'Prueba', telefono: '5512345678', email: '', fecha_nacimiento: '1990-05-01', genero: 'femenino'} : null, consent: resume, ...(opts.voice ? {voice: opts.voice} : {}), ...(b.token === 'tok-review' ? {review: {sections: REVIEW_SECTIONS}} : {})});
       }
       return json(route, 404, {ok: false, error: 'detalle interno que no debe verse'});
     }
@@ -58,7 +64,13 @@ function publicServer(page, log, opts = {}) {
     if (b.action === 'realtime_finish') {
       if (opts.finishStatus === 502) return json(route, 502, {ok: false, fallback: 'form'});
       if (opts.finishStatus) return json(route, opts.finishStatus, {ok: false, error: 'x'});
+      if (b.review === true && !opts.oldServer) return json(route, 200, {ok: true, review: {sections: REVIEW_SECTIONS}, seconds: 42});
       return json(route, 200, {ok: true, submitted: true, seconds: 42});
+    }
+    if (b.action === 'realtime_confirm') {
+      if (opts.confirmStatus === 'network') return route.abort('failed');
+      if (opts.confirmStatus) return json(route, opts.confirmStatus, {ok: false, error: 'No hay respuestas por enviar.'});
+      st.confirmed = b; return json(route, 200, {ok: true, submitted: true});
     }
     return json(route, 400, {ok: false, error: 'Acción desconocida'});
   }).then(() => st);
@@ -205,11 +217,22 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.evaluate(() => window.__ev({type: 'response.done', response: {status: 'completed', usage: {input_tokens: 10, output_tokens: 5}}}));
         await shot(pg, label + '-voz-3-conversacion');
         await pg.click('#live-pause'); assert.equal(await pg.getAttribute('#live-pause', 'aria-pressed'), 'true'); await pg.click('#live-pause');
-        await pg.click('#live-end'); await pg.waitForSelector('#v-thanks:not([hidden])');
+        await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
+        assert.equal(await pg.isVisible('#v-thanks'), false, 'todavía no se envía: primero se revisa');
+        assert.equal(vlog.filter(l => l.body.action === 'realtime_confirm').length, 0);
+        assert.equal(await pg.textContent('#review-title'), 'Revisa tus respuestas');
+        const rvText = await pg.textContent('#review-list');
+        assert.match(rvText, /Alergias/); assert.match(rvText, /Penicilina · Urticaria \(moderada\)/); assert.match(rvText, /No lo sabe/); assert.match(rvText, /<b>negrita<\/b>/, 'el texto del servidor va como texto, no como HTML');
+        assert.equal(await pg.locator('#review-list b').count(), 0);
+        assert.equal(await pg.getAttribute('#review-note', 'maxlength'), '1000');
+        assert.equal(await overflow(pg), 0, 'desborde en revisión ' + label); await shot(pg, label + '-voz-3b-revision');
+        await pg.fill('#review-note', 'También soy alérgica al látex');
+        await pg.click('#review-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
         const acts = vlog.map(l => l.body); const turns = acts.filter(b => b.action === 'realtime_turn');
         assert.deepEqual(turns.map(t => t.role), ['mila', 'paciente']); assert.match(turns[1].text, /penicilina/);
         assert.deepEqual(acts.filter(b => b.action === 'realtime_alert').map(b => [b.tipo, b.detalle]), [['alergia', 'penicilina']]);
-        const fin = acts.filter(b => b.action === 'realtime_finish'); assert.equal(fin.length, 1); assert.equal(fin[0].usage.input_tokens, 10);
+        const fin = acts.filter(b => b.action === 'realtime_finish'); assert.equal(fin.length, 1); assert.equal(fin[0].usage.input_tokens, 10); assert.strictEqual(fin[0].review, true, 'pide el resumen antes de enviar');
+        const conf = acts.filter(b => b.action === 'realtime_confirm'); assert.equal(conf.length, 1); assert.deepEqual([conf[0].id, conf[0].device, conf[0].correction], ['iv-1', 'dev-1', 'También soy alérgica al látex']);
         assert.equal(acts.filter(b => b.action === 'submit').length, 0, 'por voz no se envía el formulario');
         assert.ok(await pg.evaluate(() => window.__dcClosed && window.__pcClosed), 'se cierra la conexión');
         assert.equal(await overflow(pg), 0, 'desborde en gracias por voz ' + label); await shot(pg, label + '-voz-4-gracias');
@@ -252,6 +275,32 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#choose-error:not([hidden])');
         assert.match(await pg.textContent('#choose-error'), /permiso para usar el micrófono/); assert.equal(await pg.isVisible('#choose-voice'), true); await pg.close();
 
+        // servidor viejo (responde sin resumen): se muestra «gracias» como antes
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), oldServer: true}));
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await pg.waitForSelector('#v-thanks:not([hidden])'); await pg.close();
+        // revisión: sin internet al enviar → error en línea, botón de nuevo disponible y no se pierde la nota; sin doble envío
+        ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 'network'}));
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await pg.waitForSelector('#v-review:not([hidden])'); await pg.fill('#review-note', 'nota'); await pg.click('#review-send');
+        await pg.waitForSelector('#review-error:not([hidden])'); assert.match(await pg.textContent('#review-error'), /conexión/);
+        assert.equal(await pg.isDisabled('#review-send'), false); assert.equal(await pg.inputValue('#review-note'), 'nota'); assert.equal(await pg.isVisible('#v-thanks'), false); await pg.close();
+        // revisión: 409 (ya no hay resumen) → formulario escrito con aviso; 404 → enlace no disponible
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 409}));
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await pg.waitForSelector('#v-review:not([hidden])'); await pg.click('#review-send'); await pg.waitForSelector('#v-form:not([hidden])');
+        assert.match(await pg.textContent('#form-voice-note'), /Contesta el formulario escrito/); await pg.close();
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 404}));
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await pg.waitForSelector('#v-review:not([hidden])'); await pg.click('#review-send'); await pg.waitForSelector('#v-error:not([hidden])'); await pg.close();
+        // cerró la página antes de enviar: al abrir el enlace otra vez, el pair trae el resumen y se muestra directo
+        ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-review'); await pg.waitForSelector('#v-review:not([hidden])');
+        assert.match(await pg.textContent('#review-list'), /Penicilina/); assert.equal(await pg.isVisible('#v-choose'), false);
+        await pg.click('#review-send'); await pg.waitForSelector('#v-thanks:not([hidden])'); assert.equal(vlog.filter(l => l.body.action === 'realtime_confirm').length, 1);
+        if (ve.length) problems.push(label + ' revisión: ' + ve.join(' | '));
+        await pg.close();
+
         // finish 502 con fallback: se abre el formulario con el mensaje; 404: enlace consumido
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), finishStatus: 502}));
         await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
@@ -292,8 +341,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
             assert.equal(vlog.filter(l => l.body.action === 'realtime').length, 2); assert.equal(vlog.filter(l => l.body.action === 'realtime')[1].body.resume, true);
             // otro corte y ahora «Terminar y enviar lo que llevo»
             await pg.evaluate(() => window.__dc.onclose()); await pg.waitForSelector('#v-lost:not([hidden])');
-            await pg.click('#lost-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
+            await pg.click('#lost-send'); await pg.waitForSelector('#v-review:not([hidden])');
             assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 1);
+            assert.strictEqual(vlog.find(l => l.body.action === 'realtime_finish').body.review, true);
+            await pg.click('#review-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
+            assert.equal(vlog.find(l => l.body.action === 'realtime_confirm').body.correction, '');
           } else {
             await pg.click('#lost-write'); await pg.waitForSelector('#v-form:not([hidden])');
           }
