@@ -153,15 +153,20 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /st\.voice=p\.voice&&typeof p\.voice==='object'\?p\.voice:null/);
   // el consentimiento de voz es una pantalla aparte, posterior al aviso de privacidad, con el texto acordado
   assert.match(page, /<section class="card" id="v-vconsent" hidden>/);
-  assert.match(page, /Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz\. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
+  assert.match(page, /Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz\. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
   assert.match(page, /BORRADOR pendiente de revisión legal/);
   assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
   // ya consentida, la voz arranca directo solo si venimos de un toque (iOS habilita el audio así); si no, un botón «Hablar con MILA»
-  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true&&tap\)return startVoice\(\)/);
-  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)\{b\.disabled=false;connectVoice\(\);return;\}/);
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true&&tap\)return showMicTest\(\)/);
+  assert.match(page, /if\(st\.voice&&st\.voice\.consent===true\)\{b\.disabled=false;showMicTest\(\);return;\}/);
+  // entre el consentimiento y la conversación hay una prueba de micrófono; al retomar tras un corte no se muestra
+  assert.match(page, /<section class="card" id="v-mictest" hidden>/);
+  assert.match(page, /function micBegin\(\)\{[^}]*stopMicTest\(\);newRt\(\);prepareVoice\(\);[^}]*connectVoice\(\);/);
+  assert.match(page, /\$\('lost-resume'\)\.onclick=function\(\)\{[\s\S]*?afterSuspend\(\)\.then\(connectVoice\)/);
+  assert.doesNotMatch(page.slice(page.indexOf("$('lost-resume')"), page.indexOf("$('lost-write')")), /showMicTest/);
   // la conversación solo arranca tras el consentimiento de voz y el audio nunca se guarda
   assert.ok(page.indexOf("action:'voice_consent'") < page.indexOf("action:'realtime',"));
-  assert.doesNotMatch(page, /MediaRecorder|AudioContext|localStorage/);
+  assert.doesNotMatch(page, /MediaRecorder|createScriptProcessor|createMediaStreamDestination|localStorage/); // AudioContext solo mide el nivel en la prueba de micrófono
   // roles del contrato y cierre
   assert.match(page, /role:role,text:text/);
   assert.match(page, /chat\('paciente'/);
@@ -173,7 +178,7 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /remaining_seconds/);
   // degradación: 503/429/409 y fallo del cierre abren el formulario escrito
   assert.match(page, /st\.voiceBlocked=true;showChoose\(NO_VOICE_MSG\)/);
-  assert.match(page, /No pudimos procesar la conversación\. Contesta el formulario escrito\./);
+  assert.match(page, /No pudimos procesar la conversación\. Conteste el formulario escrito\./);
   assert.match(page, /smyl-mila-rt-voice\.js\?v=1/);
   assert.match(page, /TTS_CODES=\{402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'\}/);
   // lo que viene del servidor o de la conversación se pinta con textContent
@@ -252,14 +257,14 @@ test('entrevista-inicial voz: un corte (sin internet, audio caído, silencio o c
 test('entrevista-inicial voz: el resumen escrito se revisa antes de enviar (review:true → v-review → realtime_confirm)', () => {
   // vista y textos
   assert.match(page, /<section class="card" id="v-review" hidden>/);
-  assert.match(page, /<h2 id="review-title" tabindex="-1">Revisa tus respuestas<\/h2>/);
-  assert.match(page, /Esto es lo que MILA entendió\. Si algo está mal o falta, escríbelo abajo\. Todavía no se ha enviado\./);
+  assert.match(page, /<h2 id="review-title" tabindex="-1">Ya terminamos<\/h2>/);
+  assert.match(page, /Esto es lo que MILA entendió\. Revise que esté bien y toque «Enviar a la clínica»\. Si algo está mal o falta, escríbalo abajo\. Todavía no se ha enviado\./);
   assert.match(page, /<label for="review-note">¿Algo que corregir o agregar\? \(opcional\)<\/label>\s*<textarea id="review-note" maxlength="1000"><\/textarea>/);
   assert.match(page, /id="review-error" role="alert" hidden/);
   assert.match(page, /<button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica<\/button>/);
   // pasos
   assert.match(page, /VIEWS=\[[^\]]*'v-lost','v-review','v-form'/);
-  assert.match(page, /'v-review':'Revisa tus respuestas'/);
+  assert.match(page, /'v-review':'Preguntas de salud'/);
   assert.match(page, /'v-review':3/);
   // finishVoice y «Terminar y enviar lo que llevo» piden el resumen; un servidor viejo (sin resumen) sigue llevando a «Gracias»
   assert.equal((page.match(/action:'realtime_finish',id:st\.id,device:st\.device,usage:usage,review:true\}/g) || []).length, 2);
@@ -299,7 +304,7 @@ test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo e
   assert.match(html, /var phoneBad=!c\.telefono\|\|digits\.length<10,/);
   assert.doesNotMatch(html, /un teléfono o un correo/);
   const core = read('supabase/functions/_shared/smyl-intake-core.mjs');
-  assert.match(core, /if \(!v\.telefono\) return \{ ok: false, message: "Escribe tu teléfono/);
+  assert.match(core, /if \(!v\.telefono\) return \{ ok: false, message: "Escriba su teléfono/);
 });
 
 test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pestaña visible, textContent, tel:, «Ya la contactamos»)', () => {

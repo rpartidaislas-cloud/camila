@@ -96,26 +96,35 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.match(await page.textContent('#clinic-title'), /Clínica Demo · Centro/);
       assert.match(await page.textContent('#welcome-expiry'), /vence el/);
       assert.equal(await overflow(page), 0, 'desborde en bienvenida ' + label); await shot(page, label + '-1-bienvenida');
-      assert.match(await page.textContent('#welcome-steps'), /aviso de privacidad, tus datos/);
+      assert.deepEqual(await page.locator('#welcome-list li').allTextContents(), ['Leer el aviso de privacidad', 'Dejar sus datos de contacto', 'Contestar unas preguntas de salud']);
+      assert.match(await page.textContent('#welcome-steps'), /unos 5 minutos.*no es una cita ni crea una cuenta/); assert.equal((await page.textContent('#welcome-go')).trim(), 'Empezar'); assert.equal(await page.isVisible('#stepper'), false, 'sin indicador en la bienvenida');
       await page.click('#welcome-go'); await page.waitForSelector('#v-notice:not([hidden])');
-      assert.match(await page.textContent('#steps'), /Paso 1 de 3 · Aviso de privacidad/);
+      assert.equal(await page.textContent('#steps'), 'Paso 1 de 3 · Aviso de privacidad'); assert.equal(await page.evaluate(() => document.getElementById('stepfill').style.width), '33%');
+      assert.equal(await page.evaluate(() => document.getElementById('notice-details').open), false, 'el aviso completo empieza cerrado'); assert.equal(await page.isVisible('#notice-box'), false);
+      assert.match(await page.textContent('#notice-brief'), /En pocas palabras[\s\S]*Sus respuestas son para el equipo de su clínica\.[\s\S]*Se usan para preparar su atención dental\.[\s\S]*Puede dejar de contestar cuando quiera\./);
+      assert.equal(await page.isVisible('#notice-brief'), true); assert.equal((await page.textContent('#notice-go')).trim(), 'Sí, estoy de acuerdo');
+      await page.click('#notice-details summary'); assert.equal(await page.isVisible('#notice-box'), true, '«Leer el aviso completo» lo abre'); await page.click('#notice-details summary');
       assert.equal(await page.isDisabled('#notice-go'), true);
-      assert.match(await page.textContent('#notice-box'), /Clínica Demo/);
+      assert.match(await page.locator('#notice-box').textContent(), /Clínica Demo/);
       assert.equal(await overflow(page), 0, 'desborde en aviso ' + label); await shot(page, label + '-3-aviso');
       await page.check('#notice-check'); await page.click('#notice-go'); await page.waitForSelector('#v-contact:not([hidden])');
+      assert.equal(await page.textContent('#steps'), 'Paso 2 de 3 · Sus datos');
       assert.equal(st.consent.notice_version, 'smyl-integral-2026-11-v3');
       const expected = await page.evaluate(() => { const t = window.SmylPrivacyNotice.render('Clínica Demo', {}).text; return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('')); });
       assert.equal(st.consent.notice_sha256, expected, 'huella SHA-256 del texto mostrado');
       // datos completos (escrito): validación mínima
       assert.equal(await page.isVisible('#c-fecha'), true); assert.equal(await page.isVisible('#contact-voice-note'), false);
-      await page.click('#contact-go'); assert.match(await page.textContent('#c-nombre-err'), /nombre/);
+      assert.equal(await page.getAttribute('#c-nombre', 'placeholder'), 'Ej. María'); assert.equal(await page.getAttribute('#c-telefono', 'placeholder'), 'Ej. 55 1234 5678');
+      assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('c-nombre')).fontSize) >= 18 && document.getElementById('c-nombre').offsetHeight >= 56), 'campos grandes');
+      await page.click('#contact-go'); assert.equal(await page.textContent('#c-nombre-err'), 'Escriba su nombre.');
       assert.equal(log.filter(l => l.body.action === 'contact').length, 0);
       await page.fill('#c-nombre', 'Ana'); await page.fill('#c-apellido', 'Prueba'); await page.fill('#c-telefono', '5512345678'); await page.fill('#c-email', 'ana@example.com'); await page.fill('#c-fecha', '1990-05-01'); await page.selectOption('#c-genero', 'femenino');
       assert.equal(await overflow(page), 0, 'desborde en datos ' + label); await shot(page, label + '-2-datos');
       await page.click('#contact-go'); await page.waitForSelector('#v-form:not([hidden])');
+      assert.equal(await page.textContent('#steps'), 'Paso 3 de 3 · Preguntas de salud');
       assert.equal(st.contact.nombre, 'Ana'); assert.equal(st.contact.genero, 'femenino');
       // formulario: error si faltan alergias y medicamentos
-      await page.click('#form-send'); assert.match(await page.textContent('#form-error'), /alergias/);
+      await page.click('#form-send'); assert.match(await page.textContent('#form-error'), /Por favor responda al menos si tiene alergias/);
       assert.equal(log.filter(l => l.body.action === 'submit').length, 0);
       await page.fill('#f-reason', 'Limpieza'); await page.click('label:has([name=allergies_status][value=yes])');
       await page.fill('[data-rows=allergies] [data-k=substance]', 'Penicilina'); await page.click('label:has([name=medications_status][value=no])');
@@ -127,6 +136,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.evaluate(() => localStorage.length), 0, 'nada en localStorage');
       assert.ok(!(await page.evaluate(() => JSON.stringify(sessionStorage))).includes('tok-ok'), 'el token no se guarda');
       await page.click('#form-send'); await page.waitForSelector('#v-thanks:not([hidden])');
+      assert.equal(await page.textContent('#thanks-title'), 'Listo, ya se envió'); assert.match(await page.textContent('#v-thanks'), /Ya puede cerrar esta página\./); assert.match(await page.textContent('#v-thanks'), /marque al 911/); assert.equal(await page.isVisible('#stepper'), false);
       assert.equal(st.submitted.allergies[0].substance, 'Penicilina'); assert.deepEqual(st.submitted.alerts, ['marcapasos']); assert.equal(st.submitted.medications_status, 'no');
       assert.deepEqual(Object.keys(st.submitted).sort(), ['alerts','alerts_other','alerts_status','allergies','allergies_status','anesthesia_detail','anesthesia_problems','brushing','conditions','conditions_status','emergency_name','emergency_phone','floss','habits','habits_none','last_visit','medications','medications_status','notes','pain','pain_level','pain_since','pain_trigger','reason','surgeries','surgeries_status'].sort());
       assert.equal(await overflow(page), 0); await shot(page, label + '-5-gracias');
@@ -155,6 +165,32 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         };
         window.__ev = ev => window.__dc.onmessage({data: JSON.stringify(ev)});
       };
+      // Micrófono y AudioContext simulados: nivel alto salvo window.__MICLEVEL='silent'; window.__MIC='deny' niega el permiso.
+      const FAKE_AUDIO = () => {
+        window.__ac = {opened: 0, closed: 0}; window.__gum = {calls: 0, stopped: 0};
+        window.AudioContext = class {
+          constructor() { window.__ac.opened++; } resume() {}
+          createMediaStreamSource() { return {connect() {}}; }
+          createAnalyser() { return {fftSize: 1024, getByteTimeDomainData(a) { const loud = window.__MICLEVEL !== 'silent'; for (let i = 0; i < a.length; i++) a[i] = loud ? (i % 2 ? 200 : 56) : 128; }}; }
+          close() { window.__ac.closed++; }
+        };
+        const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md);
+        md.getUserMedia = async c => {
+          window.__gum.calls++;
+          if (window.__MIC === 'deny') { const e = new Error('denied'); e.name = 'NotAllowedError'; throw e; }
+          const s = await orig(c); s.getTracks().forEach(t => { const stop = t.stop.bind(t); t.stop = () => { window.__gum.stopped++; stop(); }; }); return s;
+        };
+      };
+      // «Escuchar»: voz del navegador simulada (window.__VOICES) y registro de lo que se pronuncia.
+      const FAKE_SPEECH = () => {
+        window.__spoken = []; window.__cancels = 0;
+        window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+        Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {getVoices: () => window.__VOICES || [], addEventListener() {}, cancel() { window.__cancels++; }, speak(u) { window.__spoken.push(u.text); window.__lastUtt = u; }}});
+      };
+      const passMic = async pg => {
+        await pg.waitForSelector('#v-mictest:not([hidden])'); await pg.click('#mic-start');
+        await pg.waitForFunction(() => !document.getElementById('mic-go').disabled); await pg.click('#mic-go');
+      };
       const VOICE = {available: true, consent: false, used_seconds: 0, active: false, limit_seconds: 600};
       // sin voz: bienvenida → aviso → datos (completos) → formulario
       const toNotice = async (pg, token) => {
@@ -166,21 +202,22 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       const toVoice = async (pg, pick, opts) => {
         await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])'); await pg.click('#welcome-go');
         await pg.waitForSelector('#v-choose:not([hidden])');
-        if (opts && opts.shoot) { assert.match(await pg.textContent('#steps'), /Paso 1 de 4/); assert.equal(await overflow(pg), 0, 'desborde en elegir ' + label); await shot(pg, label + '-voz-1-elegir'); }
+        if (opts && opts.shoot) { assert.equal(await pg.textContent('#steps'), 'Paso 1 de 4 · Cómo contestar'); assert.equal(await pg.evaluate(() => document.getElementById('stepfill').style.width), '25%'); assert.equal(await overflow(pg), 0, 'desborde en elegir ' + label); await shot(pg, label + '-voz-1-elegir'); }
         await pg.click(pick || '#choose-voice');
-        await pg.waitForSelector('#v-notice:not([hidden])'); assert.match(await pg.textContent('#steps'), /Paso 2 de 4/);
+        await pg.waitForSelector('#v-notice:not([hidden])'); assert.equal(await pg.textContent('#steps'), 'Paso 2 de 4 · Aviso de privacidad');
         await pg.check('#notice-check'); await pg.click('#notice-go');
         await pg.waitForSelector('#v-contact:not([hidden])');
         const short = (pick || '#choose-voice') === '#choose-voice';
         assert.equal(await pg.isVisible('#c-fecha'), !short); assert.equal(await pg.isVisible('#contact-voice-note'), short);
         if (opts && opts.shoot) { assert.equal(await overflow(pg), 0, 'desborde en datos cortos ' + label); await shot(pg, label + '-voz-1b-datos'); }
-        assert.equal(await pg.isVisible('#c-apellido'), true);
+        assert.equal(await pg.isVisible('#c-apellido'), true); assert.equal(await pg.textContent('#steps'), 'Paso 3 de 4 · Sus datos');
         await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-apellido', 'Prueba'); await pg.fill('#c-telefono', '5512345678'); await pg.click('#contact-go');
       };
       const voicePage = async (opts, rtc = true) => {
         const pg = await ctx.newPage(); const ve = [];
         pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|50\d|40\d/.test(m.text())) ve.push(m.text()); }); pg.on('pageerror', e => ve.push(String(e)));
         if (rtc) await pg.addInitScript(FAKE_RTC); else await pg.addInitScript(() => { delete window.RTCPeerConnection; });
+        await pg.addInitScript(FAKE_AUDIO);
         const vlog = []; const vst = await publicServer(pg, vlog, opts);
         return {pg, ve, vlog, vst};
       };
@@ -198,16 +235,32 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await toVoice(pg, '#choose-voice', {shoot: true}); await pg.waitForSelector('#v-vconsent:not([hidden])');
         assert.deepEqual(vlog.map(l => l.body.action), ['pair', 'consent', 'contact'], 'aviso y datos antes de cualquier acción de voz');
         assert.deepEqual(Object.keys(vlog.find(l => l.body.action === 'contact').body.contact).sort(), ['apellido', 'nombre', 'telefono'], 'por voz solo nombre, apellidos y teléfono');
-        assert.match(await pg.textContent('#v-vconsent'), /Tu voz se procesa con inteligencia artificial de proveedores externos.*No se guarda el audio\./);
-        assert.equal(vlog.filter(l => l.body.action === 'voice_consent').length, 0, 'la voz no arranca sin aceptar');
+        assert.match(await pg.textContent('#v-vconsent'), /Su voz se procesa con inteligencia artificial de proveedores externos.*No se guarda el audio\./);
+        assert.equal(vlog.filter(l => l.body.action === 'voice_consent').length, 0, 'la voz no arranca sin aceptar'); assert.equal(await pg.textContent('#steps'), 'Paso 4 de 4 · Preguntas de salud'); assert.equal(await pg.evaluate(() => document.getElementById('stepfill').style.width), '100%');
         assert.equal(await overflow(pg), 0, 'desborde en consentimiento de voz ' + label); await shot(pg, label + '-voz-2-consentimiento');
-        await pg.click('#vconsent-go'); await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+        await pg.click('#vconsent-go'); await pg.waitForSelector('#v-mictest:not([hidden])');
+        assert.equal(vlog.filter(l => l.body.action === 'realtime').length, 0, 'la prueba de micrófono va antes de la conversación'); assert.equal(await pg.evaluate(() => window.__gum.calls), 0, 'no se pide el micrófono hasta tocar «Probar el micrófono»');
+        assert.equal(await pg.textContent('#steps'), 'Paso 4 de 4 · Preguntas de salud');
+        assert.match(await pg.textContent('#v-mictest'), /Le va a salir un mensaje pidiendo usar el micrófono\. Toque «Permitir»\./);
+        assert.match(await pg.textContent('.fakeprompt'), /Bloquear.*Permitir/); assert.equal(await pg.isVisible('#mic-write'), true); assert.equal(await pg.isVisible('#mic-go'), false);
+        assert.equal(await overflow(pg), 0, 'desborde en prueba de micrófono ' + label); await shot(pg, label + '-voz-2b-microfono');
+        await pg.click('#mic-start'); await pg.waitForFunction(() => document.getElementById('mic-say').textContent === '¡Le escuchamos bien!');
+        assert.equal(await pg.isDisabled('#mic-go'), false); assert.equal((await pg.textContent('#mic-go')).trim(), 'Empezar la entrevista');
+        assert.equal(await overflow(pg), 0, 'desborde en micrófono listo ' + label); await shot(pg, label + '-voz-2c-microfono-ok');
+        await pg.click('#mic-go'); await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+        assert.ok(await pg.evaluate(() => window.__ac.closed >= 1 && window.__gum.stopped >= 1), 'la prueba apaga las pistas y cierra el AudioContext');
         assert.deepEqual(vlog.map(l => l.body.action).slice(-2), ['voice_consent', 'realtime']);
+        assert.equal(await pg.textContent('#live-state'), 'Ahora hable usted'); assert.equal(await pg.textContent('#live-stageline'), 'Etapa 1 de 2');
+        assert.ok(await pg.evaluate(() => parseFloat(getComputedStyle(document.getElementById('live-state')).fontSize) >= 20), 'letrero de turno grande');
+        assert.equal(await pg.locator('#v-live .listen').count(), 0, 'sin «Escuchar» en la conversación');
         assert.match(vlog[vlog.length - 1].body.sdp, /^v=0/); assert.equal((await pg.evaluate(() => window.__answer)).type, 'answer');
         assert.match(await pg.textContent('#live-timer'), /Tiempo disponible: [45]:\d\d/);
         assert.equal(await overflow(pg), 0, 'desborde en conversación ' + label);
         await pg.evaluate(() => window.__ev({type: 'session.created', session: {instructions: 'Eres MILA'}}));
         await pg.waitForFunction(() => window.__sent.some(m => m.type === 'conversation.item.create'));
+        await pg.evaluate(() => window.__ev({type: 'output_audio_buffer.started'})); assert.equal(await pg.textContent('#live-state'), 'MILA está hablando…');
+        await pg.evaluate(() => window.__ev({type: 'input_audio_buffer.speech_started'})); assert.equal(await pg.textContent('#live-state'), 'Le escucho…');
+        await pg.evaluate(() => window.__ev({type: 'input_audio_buffer.speech_stopped'})); assert.equal(await pg.textContent('#live-state'), 'MILA está pensando…');
         await pg.evaluate(() => window.__ev({type: 'response.created', response: {id: 'r1'}}));
         await pg.evaluate(() => window.__ev({type: 'response.output_audio_transcript.done', transcript: 'Hola Ana, soy MILA. ¿Tienes alergias?'}));
         assert.match(await pg.textContent('#live-text'), /soy MILA/); assert.equal(await pg.textContent('#live-who'), 'MILA');
@@ -227,7 +280,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
         assert.equal(await pg.isVisible('#v-thanks'), false, 'todavía no se envía: primero se revisa');
         assert.equal(vlog.filter(l => l.body.action === 'realtime_confirm').length, 0);
-        assert.equal(await pg.textContent('#review-title'), 'Revisa tus respuestas');
+        assert.equal(await pg.textContent('#review-title'), 'Ya terminamos'); assert.match(await pg.textContent('#v-review'), /Revise que esté bien y toque «Enviar a la clínica»\./); assert.equal(await pg.textContent('#steps'), 'Paso 4 de 4 · Preguntas de salud');
         const rvText = await pg.textContent('#review-list');
         assert.match(rvText, /Alergias/); assert.match(rvText, /Penicilina · Urticaria \(moderada\)/); assert.match(rvText, /No lo sabe/); assert.match(rvText, /<b>negrita<\/b>/, 'el texto del servidor va como texto, no como HTML');
         assert.equal(await pg.locator('#review-list b').count(), 0);
@@ -249,7 +302,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
 
         // dos etapas: fin_etapa_1 muestra «Seguir» / «Enviar así»; tocar «Enviar así» manda el nudge, oculta y el cierre lleva stage2:'skipped'
         const toLive = async (pg, vlog) => {
-          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#v-live:not([hidden])');
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForSelector('#v-live:not([hidden])');
           await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
           await pg.evaluate(() => window.__ev({type: 'session.created', session: {instructions: 'Eres MILA'}}));
         };
@@ -283,6 +336,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.waitForSelector('#live-stage-choice:not([hidden])');
         await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'decision_etapa_2', arguments: JSON.stringify({decision: 'seguir'}), call_id: 'e2'}}));
         await pg.waitForSelector('#live-stage-choice', {state: 'hidden'});
+        assert.equal(await pg.textContent('#live-stageline'), 'Etapa 2 de 2');
         assert.equal((await nudges(pg)).filter(t => /tocó/.test(t)).length, 0, 'por voz no hay nudge');
         await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
         assert.equal(vlog.filter(l => l.body.action === 'realtime_finish')[0].body.stage2, undefined);
@@ -296,22 +350,83 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         assert.match(await pg.textContent('#steps'), /Paso 4 de 4 · Preguntas de salud/);
         assert.equal(vlog.filter(l => /^(voice_consent|realtime)/.test(l.body.action)).length, 0); await pg.close();
 
+        // «Escuchar»: solo con una voz LOCAL en español; lee título y párrafos de la tarjeta (en el aviso, nunca el texto completo); show() cancela
+        const LOCAL = [{localService: false, lang: 'es-MX', name: 'En red'}, {localService: true, lang: 'en-US', name: 'Inglés'}, {localService: true, lang: 'es_MX', name: 'Local'}];
+        const spokenNow = pg => pg.evaluate(() => window.__spoken.slice());
+        ({pg, ve, vlog} = await voicePage({voice: VOICE}));
+        await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, LOCAL);
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+        assert.deepEqual(await pg.locator('#welcome-list li').allTextContents().then(a => a.length), 4, 'con voz son 4 pasos en la bienvenida');
+        assert.equal(await pg.isVisible('#v-welcome .listen'), true); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar'); assert.equal(await pg.locator('#v-welcome .listen svg').count(), 1);
+        await pg.click('#v-welcome .listen');
+        let sp = await spokenNow(pg); assert.ok(sp.includes('Le damos la bienvenida'), 'lee el título'); assert.ok(sp.includes('Leer el aviso de privacidad'), 'lee la lista de pasos'); assert.ok(sp.some(t => /Toma unos 5 minutos/.test(t)));
+        assert.equal(await pg.evaluate(() => [window.__lastUtt.voice.name, window.__lastUtt.voice.localService, window.__lastUtt.rate, window.__lastUtt.lang].join('|')), 'Local|true|0.95|es_MX'.replace('es_MX', 'es_MX'));
+        assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Detener'); assert.equal(await pg.getAttribute('#v-welcome .listen', 'aria-pressed'), 'true');
+        await pg.click('#v-welcome .listen'); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar'); assert.ok(await pg.evaluate(() => window.__cancels) >= 1, 'Detener cancela');
+        const c0 = await pg.evaluate(() => window.__cancels);
+        await pg.click('#v-welcome .listen'); await pg.click('#welcome-go'); await pg.waitForSelector('#v-choose:not([hidden])');
+        assert.ok(await pg.evaluate(() => window.__cancels) > c0, 'cambiar de pantalla cancela la lectura'); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar');
+        assert.equal(await pg.isVisible('#v-choose .listen'), true);
+        await pg.click('#choose-write'); await pg.waitForSelector('#v-notice:not([hidden])');
+        await pg.evaluate(() => { window.__spoken.length = 0; }); await pg.click('#v-notice .listen'); sp = await spokenNow(pg);
+        assert.ok(sp.includes('En pocas palabras')); assert.ok(sp.includes('Sus respuestas son para el equipo de su clínica.')); assert.ok(sp.some(t => /^Leí el aviso de privacidad y doy mi consentimiento/.test(t)));
+        const firstNotice = await pg.evaluate(() => document.querySelector('#notice-box p').textContent.trim());
+        assert.ok(firstNotice.length > 20 && !sp.some(t => t.includes(firstNotice.slice(0, 40))), 'no lee el aviso completo');
+        await pg.click('#v-notice .listen');
+        await pg.check('#notice-check'); await pg.click('#notice-go'); await pg.waitForSelector('#v-contact:not([hidden])');
+        await pg.evaluate(() => { window.__spoken.length = 0; }); await pg.click('#v-contact .listen'); sp = await spokenNow(pg); assert.ok(sp.includes('Sus datos'));
+        assert.equal(await pg.isVisible('#v-contact .listen'), true); assert.equal(await overflow(pg), 0, 'desborde con «Escuchar» ' + label); await shot(pg, label + '-escuchar');
+        await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-telefono', '5512345678'); await pg.click('#contact-go'); await pg.waitForSelector('#v-form:not([hidden])');
+        assert.equal(await pg.locator('#v-form .listen').count(), 0, 'sin «Escuchar» en el formulario'); await pg.close();
+        // sin voces locales en español (solo en red, o ninguna) o sin speechSynthesis: el botón no aparece
+        for (const voices of [[{localService: false, lang: 'es-MX', name: 'En red'}, {localService: true, lang: 'en-US', name: 'x'}], []]) {
+          ({pg, ve} = await voicePage({voice: VOICE}));
+          await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, voices);
+          await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+          assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin voz local en español se oculta'); await pg.close();
+        }
+        ({pg, ve} = await voicePage({voice: VOICE}));
+        await pg.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: undefined}); delete window.SpeechSynthesisUtterance; });
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+        assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin speechSynthesis se oculta'); await pg.close();
+        // las voces llegan tarde (voiceschanged): el botón aparece cuando ya hay una voz local
+        ({pg, ve} = await voicePage({voice: VOICE}));
+        await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(() => { window.__VOICES = []; const h = []; window.speechSynthesis.addEventListener = (t, f) => { if (t === 'voiceschanged') h.push(f); }; window.__late = () => { window.__VOICES = [{localService: true, lang: 'es-US', name: 'Tarde'}]; h.forEach(f => f()); }; });
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+        assert.equal(await pg.isVisible('#v-welcome .listen'), false); await pg.evaluate(() => window.__late()); assert.equal(await pg.isVisible('#v-welcome .listen'), true); await pg.close();
+        // resumen final: lee título, instrucciones y secciones, no la nota ni el aviso
+        ({pg, ve} = await voicePage({voice: VOICE}));
+        await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, LOCAL);
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-review'); await pg.waitForSelector('#v-review:not([hidden])');
+        await pg.click('#v-review .listen'); sp = await spokenNow(pg);
+        assert.ok(sp.includes('Ya terminamos')); assert.ok(sp.includes('Alergias')); assert.ok(sp.includes('Penicilina · Urticaria (moderada)')); assert.ok(sp.includes('No lo sabe')); assert.ok(!sp.some(t => /Algo que corregir/.test(t)));
+        assert.equal(await overflow(pg), 0, 'desborde en revisión con «Escuchar» ' + label); await pg.close();
+        // celular horizontal: la conversación cabe sin desborde y el letrero de turno queda dentro de la pantalla
+        if (label === '390') {
+          ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+          await pg.setViewportSize({width: 844, height: 390}); await pg.waitForTimeout(300);
+          assert.equal(await overflow(pg), 0, 'desborde en horizontal');
+          const bb = await pg.locator('#live-state').boundingBox(); assert.ok(bb.y >= 0 && bb.y + bb.height <= 390, 'letrero de turno visible en horizontal');
+          const cb = await pg.locator('.live-controls').boundingBox(); assert.ok(cb.y + cb.height <= 390 + 1, 'controles visibles en horizontal'); await shot(pg, label + '-voz-3c-horizontal'); await pg.close();
+        }
+
         // consentimiento de voz ya dado: no se pide otra vez (un toque para empezar, por el audio de iOS)
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
         await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); assert.equal(await pg.textContent('#vconsent-go'), 'Hablar con MILA');
-        await pg.click('#vconsent-go'); await pg.waitForSelector('#v-live:not([hidden])');
+        await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForSelector('#v-live:not([hidden])');
         await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
         assert.equal(vlog.filter(l => l.body.action === 'voice_consent').length, 0); await pg.close();
         // ya con aviso y datos (vuelve a abrir el enlace): elegir voz arranca directo
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
-        await pg.goto(base + '/entrevista-inicial.html#t=tok-resume'); await pg.waitForSelector('#v-choose:not([hidden])'); await pg.click('#choose-voice');
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-resume'); await pg.waitForSelector('#v-choose:not([hidden])'); await pg.click('#choose-voice'); await passMic(pg);
         await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
         assert.equal(vlog.filter(l => l.body.action === 'voice_consent').length, 0); await pg.close();
 
         // sin tiempo / límite / interruptor (409, 429, 503): se ofrece el formulario escrito con un mensaje amable
         for (const code of [503, 429, 409]) {
           ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), realtimeStatus: code}));
-          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#choose-error:not([hidden])');
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForSelector('#choose-error:not([hidden])');
           const m = await pg.textContent('#choose-error'); assert.match(m, /no está disponible por ahora.*formulario escrito/); assert.ok(!m.includes('detalle interno'));
           assert.equal(await pg.isVisible('#choose-voice'), false, 'sin botón de voz tras ' + code);
           if (code === 503) { assert.equal(await overflow(pg), 0, 'desborde en aviso de voz no disponible ' + label); await shot(pg, label + '-voz-503'); }
@@ -319,29 +434,57 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
           if (ve.length) problems.push(label + ' voz ' + code + ': ' + ve.join(' | '));
           await pg.close();
         }
-        // micrófono rechazado: vuelve a elegir y la voz sigue disponible
+        // micrófono rechazado en la prueba: se explica cómo activarlo, se puede reintentar o escribir; al salir todo queda apagado
         ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
-        await pg.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('x'), {name: 'NotAllowedError'})); });
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#choose-error:not([hidden])');
+        await pg.addInitScript(() => { window.__MIC = 'deny'; });
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#v-mictest:not([hidden])'); await pg.click('#mic-start');
+        await pg.waitForSelector('#mic-denied:not([hidden])');
+        assert.match(await pg.textContent('#mic-denied'), /Toque el candado junto a la dirección de la página y permita el micrófono\./);
+        assert.equal(await pg.isVisible('#mic-retry'), true); assert.equal(await pg.isVisible('#mic-write'), true); assert.equal(await pg.isVisible('#mic-go'), false);
+        assert.equal((await pg.textContent('#mic-retry')).trim(), 'Intentar de nuevo'); assert.equal((await pg.textContent('#mic-write')).trim(), 'Prefiero escribir');
+        assert.equal(await overflow(pg), 0, 'desborde con permiso negado ' + label); await shot(pg, label + '-voz-2d-microfono-negado');
+        // «Intentar de nuevo» tras permitirlo
+        await pg.evaluate(() => { window.__MIC = 'ok'; }); await pg.click('#mic-retry'); await pg.waitForFunction(() => !document.getElementById('mic-go').disabled);
+        await pg.click('#mic-write'); await pg.waitForSelector('#v-form:not([hidden])');
+        assert.ok(await pg.evaluate(() => window.__ac.closed >= 1 && window.__gum.stopped >= 1), 'salir de la prueba apaga el micrófono y el AudioContext');
+        assert.equal(await pg.textContent('#steps'), 'Paso 4 de 4 · Preguntas de salud');
+        await pg.close();
+        // el permiso se concede en la prueba pero falla al abrir la conversación: se vuelve a elegir y la voz sigue disponible
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#v-mictest:not([hidden])'); await pg.click('#mic-start');
+        await pg.waitForFunction(() => !document.getElementById('mic-go').disabled); await pg.evaluate(() => { window.__MIC = 'deny'; }); await pg.click('#mic-go'); await pg.waitForSelector('#choose-error:not([hidden])');
         assert.match(await pg.textContent('#choose-error'), /permiso para usar el micrófono/); assert.equal(await pg.isVisible('#choose-voice'), true); await pg.close();
+
+        // sin oírse: «No me escucha» aparece a los ~8 s con consejos y «Empezar de todos modos»
+        if (label === '390') {
+          ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+          await pg.addInitScript(() => { window.__MICLEVEL = 'silent'; });
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#v-mictest:not([hidden])'); await pg.click('#mic-start');
+          await pg.waitForSelector('#mic-go'); assert.equal(await pg.isDisabled('#mic-go'), true); assert.equal(await pg.isVisible('#mic-nohear'), false, 'todavía no');
+          await pg.waitForSelector('#mic-nohear:not([hidden])', {timeout: 12000});
+          await pg.click('#mic-nohear'); assert.match(await pg.textContent('#mic-tips'), /Suba el volumen.*acerque el celular/);
+          assert.equal(await pg.isDisabled('#mic-go'), true, 'no se habilita sin oírse'); assert.equal(await pg.isVisible('#mic-anyway'), true); assert.equal(await overflow(pg), 0, 'desborde con consejos del micrófono');
+          await pg.click('#mic-anyway'); await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+          assert.equal(await pg.isVisible('#v-mictest'), false); await pg.close();
+        }
 
         // servidor viejo (responde sin resumen): se muestra «gracias» como antes
         ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), oldServer: true}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-thanks:not([hidden])'); await pg.close();
         // revisión: sin internet al enviar → error en línea, botón de nuevo disponible y no se pierde la nota; sin doble envío
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 'network'}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-review:not([hidden])'); await pg.fill('#review-note', 'nota'); await pg.click('#review-send');
         await pg.waitForSelector('#review-error:not([hidden])'); assert.match(await pg.textContent('#review-error'), /conexión/);
         assert.equal(await pg.isDisabled('#review-send'), false); assert.equal(await pg.inputValue('#review-note'), 'nota'); assert.equal(await pg.isVisible('#v-thanks'), false); await pg.close();
         // revisión: 409 (ya no hay resumen) → formulario escrito con aviso; 404 → enlace no disponible
         ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 409}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-review:not([hidden])'); await pg.click('#review-send'); await pg.waitForSelector('#v-form:not([hidden])');
-        assert.match(await pg.textContent('#form-voice-note'), /Contesta el formulario escrito/); await pg.close();
+        assert.match(await pg.textContent('#form-voice-note'), /Conteste el formulario escrito/); await pg.close();
         ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), confirmStatus: 404}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-review:not([hidden])'); await pg.click('#review-send'); await pg.waitForSelector('#v-error:not([hidden])'); await pg.close();
         // cerró la página antes de enviar: al abrir el enlace otra vez, el pair trae el resumen y se muestra directo
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
@@ -353,19 +496,19 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
 
         // finish 502 con fallback: se abre el formulario con el mensaje; 404: enlace consumido
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), finishStatus: 502}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
-        await pg.waitForSelector('#v-form:not([hidden])'); assert.match(await pg.textContent('#form-voice-note'), /No pudimos procesar la conversación\. Contesta el formulario escrito\./);
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await pg.waitForSelector('#v-form:not([hidden])'); assert.match(await pg.textContent('#form-voice-note'), /No pudimos procesar la conversación\. Conteste el formulario escrito\./);
         assert.equal(await overflow(pg), 0, 'desborde en formulario tras fallback ' + label); await shot(pg, label + '-voz-502');
         await pg.fill('#f-reason', 'Limpieza'); await pg.click('label:has([name=allergies_status][value=no])'); await pg.click('label:has([name=medications_status][value=no])'); await pg.click('#form-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
         if (ve.length) problems.push(label + ' voz 502: ' + ve.join(' | '));
         await pg.close();
         ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), finishStatus: 404}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled); await pg.click('#live-end');
         await pg.waitForSelector('#v-error:not([hidden])'); assert.match(await pg.textContent('#error-msg'), /no es válido o ya no está disponible/); await pg.close();
 
         // cerrar la pestaña a media conversación: un solo realtime_suspend con keepalive (no se envía; se puede continuar al volver)
         ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
-        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+        await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
         await pg.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await pg.waitForTimeout(300);
         assert.equal(vlog.filter(l => l.body.action === 'realtime_suspend').length, 1); assert.equal(vlog.filter(l => l.body.action === 'realtime_finish').length, 0);
         assert.equal(vlog.find(l => l.body.action === 'realtime_suspend').body.started_at, '2026-12-04T18:00:00Z'); await pg.close();
@@ -373,7 +516,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         // se cae la conexión a media conversación: NO se envía; pantalla para continuar, enviar lo que lleva o escribir
         for (const how of ['canal', 'offline']) {
           ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
-          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
           assert.equal(vlog.find(l => l.body.action === 'realtime').body.resume, true, 'siempre pide continuar una conversación cortada');
           await pg.evaluate(() => window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Me duele una muela desde ayer'}));
           if (how === 'canal') await pg.evaluate(() => window.__dc.onclose());
@@ -387,8 +530,10 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
             assert.equal(vlog.filter(l => l.body.action === 'realtime_suspend').length, 1);
             assert.equal(await overflow(pg), 0, 'desborde en conversación cortada ' + label); await shot(pg, label + '-voz-5-cortada');
             // continuar: otra conversación con resume
+            const openedBefore = await pg.evaluate(() => window.__ac.opened);
             await pg.click('#lost-resume'); await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
             assert.equal(vlog.filter(l => l.body.action === 'realtime').length, 2); assert.equal(vlog.filter(l => l.body.action === 'realtime')[1].body.resume, true);
+            assert.equal(await pg.isVisible('#v-mictest'), false, 'al retomar no se muestra la prueba de micrófono'); assert.equal(await pg.evaluate(() => window.__ac.opened), openedBefore, 'al retomar no se vuelve a medir el micrófono');
             // otro corte y ahora «Terminar y enviar lo que llevo»
             await pg.evaluate(() => window.__dc.onclose()); await pg.waitForSelector('#v-lost:not([hidden])');
             await pg.click('#lost-send'); await pg.waitForSelector('#v-review:not([hidden])');

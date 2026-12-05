@@ -1,3 +1,18 @@
+## 2026-12-05 — Claude — Entrevista inicial guiada paso a paso, de usted y con botón «Escuchar»
+
+- **Qué:** `entrevista-inicial.html` (+ copia en `mobile/www`) más guiada para personas con poca experiencia en el celular:
+  - Todo de usted (página, formulario, errores del cliente y 20 mensajes públicos de `smyl-intake-core.mjs`; los del panel del personal no cambian).
+  - «Paso N de 4» con barra (Cómo contestar, Aviso de privacidad, Sus datos, Preguntas de salud; 3 pasos si no hay voz). Bienvenida con la lista de pasos y un solo botón «Empezar».
+  - Aviso: recuadro «En pocas palabras» (3 frases) y el texto completo dentro de un `<details>` «Leer el aviso completo»; botón «Sí, estoy de acuerdo». El texto de `#notice-box` y su hash de consentimiento NO cambian.
+  - Prueba de micrófono nueva (`#v-mictest`) antes de hablar con MILA: dibujo del aviso «Permitir», medidor de nivel, «¡Le escuchamos bien!», «No me escucha» con consejos a los 8 s, permiso negado con instrucciones; «Prefiero escribir» siempre. Al retomar tras un corte no aparece.
+  - Conversación: letrero grande de turno («Ahora hable usted» / «MILA está hablando…») y «Etapa 1 de 2» / «Etapa 2 de 2».
+  - Final: «Ya terminamos… Revise que esté bien…» y «Listo, ya se envió. Ya puede cerrar esta página.».
+  - Botón «Escuchar» en cada tarjeta: lee título y párrafos visibles con la voz del navegador, SOLO con voces locales (`localService`) en español; si no hay, se oculta. No lee el aviso completo. No aparece en la conversación ni en el formulario.
+- **Archivos:** `entrevista-inicial.html`, `mobile/www/entrevista-inicial.html`, `supabase/functions/_shared/smyl-intake-core.mjs`, bundle `smyl-intake-interview`, pruebas `smyl-intake-interview`, `smyl-intake-core`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview` (mensajes de usted).
+- **Revisión legal pendiente:** el aviso completo queda plegado y la casilla «Leí el aviso…» se puede marcar sin abrirlo; las frases de «En pocas palabras» son borrador. No se afirma cumplimiento de ninguna NOM.
+- **No probado:** voces locales reales en iOS/Android, micrófono físico (umbral rms > 0.04 en 3 lecturas, calibrado con audio simulado), lectores de pantalla reales.
+
 ## 2026-12-05 — Claude — Entrevista inicial: pregunta inicial más cercana y entrevista en dos etapas
 
 - **Pregunta inicial** (decisión de Ricardo, opción A): «Cuénteme, {nombre}, ¿qué le molesta o qué le gustaría que le revisemos?» (sin nombre: «Cuénteme, ¿qué…»).
