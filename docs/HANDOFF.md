@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Ficha del paciente, etapa 2: sin barra encima; un botón principal por pestaña
+
+- **Qué:** se retiró la barra «Agendar cita / Nueva evolución» que `smyl-professional-v3.js` (`patientBar`) metía encima de la ficha. Cada acción queda en su pestaña: «Agendar cita» en la tarjeta «Próxima cita» del Resumen (ahora también cuando ya hay una cita próxima; antes solo sin cita) y «Nueva nota» / «Registrar procedimiento» en Consulta de hoy.
+- **Resumen:** junto a la pregunta de la pestaña aparece el botón principal «Empezar consulta» (solo en Resumen y con `clinical.read`); lleva a Consulta. No abre la consulta en la base: se sigue abriendo sola al guardar la primera nota o procedimiento.
+- **Archivos:** `smyl-patient-360.js` v58, `.css` v39, `smyl-professional-v3.js` v18, `sw.js` (sufijo `-ficha-sin-barra-v1`), `app.html`, copias en `mobile/www/`. Pruebas actualizadas: `smyl-patient-datos`, `patient-context-summary`, `professional-management-v3`, `smyl-ficha-orden-visita`, `tests/qa/ficha-contexto-smoke.cjs` (corrida: «Todo bien», escritorio y celular).
+- **Queda:** el CSS de `.pro-patient-workbar` en `smyl-professional-v3.css` ya no se usa (se deja para no subir otra versión; se puede borrar en la próxima etapa que toque ese archivo). `SmylPatient360.newEvolution` sigue exportado sin uso.
+- **No probado:** con un usuario real en producción.
+
 ## 2026-12-05 — Claude — Ficha del paciente, etapa 1: orden de la visita
 
 - **Qué:** las pestañas de la ficha quedan en el orden de la visita: Resumen → Consulta → Historia clínica → Tratamiento (antes Consulta iba tercera). Debajo de las pestañas, una línea dice para qué sirve la activa (`TAB_QUESTIONS`, con `textContent`): «¿Qué necesito saber antes de atenderlo?», «¿Qué hago hoy con el paciente?», «¿Qué tiene el paciente?», «¿Qué le vamos a hacer?».

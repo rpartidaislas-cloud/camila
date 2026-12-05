@@ -1,4 +1,4 @@
-// Humo de navegador de la Ficha del paciente: encabezado sin contacto repetido, barra con solo Agendar cita y Nueva evolución,
+// Humo de navegador de la Ficha del paciente: encabezado sin contacto repetido, sin barra de acciones encima,
 // «Contexto del paciente» en el Resumen (saldo, próxima cita, última visita y recorrido de citas) y «Agregar» en Datos del paciente.
 // Usa tests/qa/fake-supabase-agenda.js con un doble de consultas más completo.
 //   NODE_PATH=$(npm root -g) node tests/qa/ficha-contexto-smoke.cjs      (requiere Playwright y Chromium)
@@ -100,7 +100,7 @@ server.listen(0, '127.0.0.1', async () => {
     console.log('1) encabezado y barra:', JSON.stringify(head));
     check(!head.contacto && !head.textoContacto, 'el encabezado no debe repetir el contacto ni ofrecer «Agregar teléfono o correo»');
     check(head.banderas && head.datos, 'el encabezado conserva las banderas y «Datos del paciente»');
-    check(JSON.stringify(head.barra) === JSON.stringify(['Agendar cita', 'Nueva evolución']), 'la barra solo debe tener Agendar cita y Nueva evolución: ' + JSON.stringify(head.barra));
+    check(head.barra.length === 0, 'ya no hay barra de acciones encima de la ficha (etapa 2): ' + JSON.stringify(head.barra));
 
     const cards = await ctxCards(page);
     console.log('2) contexto:', JSON.stringify(cards));
