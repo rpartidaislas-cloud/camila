@@ -1,3 +1,10 @@
+## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
+
+- **`smyl-history-read.js` v5:** varias filas «Aún no se ha confirmado con el paciente» de una sección se muestran como una sola («Por confirmar con el paciente · N por confirmar») con el botón **Confirmar con el paciente**, que abre el editor que ya existe en esa sección (no hay camino nuevo de escritura: el guardado versionado es el de siempre). Franja de resumen arriba con Alergias, Alertas médicas y pendientes, y «Ver pendientes» salta a la primera sección con pendientes (`smyl-history-tabs.js` v2). El modelo (`smyl-history-model.js`) no cambió.
+- `smyl-patient-360.css` v34; SW `historia-pendientes-v1`; copias en `mobile/www/`. Sin migraciones.
+- Pruebas: `tests/smyl-history-pendientes.test.mjs` y ampliación de `smyl-history-tabs`. Cuatro pruebas de versiones antiguas de ficha 360 ya fallaban en `main`.
+- **No probado:** con un expediente real ni en celular. **Falta:** orden por tipo de visita, contador por sección en el menú, menú «Más» en los botones de arriba, «Confirmar todo sin cambios».
+
 ## 2026-12-05 — Claude — Historia clínica: una sección a la vez (etapa 1)
 
 - **Problema:** la historia clínica del paciente apilaba todas las secciones y obligaba a un scroll muy largo; además «Consentimientos» y «Privacidad y datos» salían ambas como «6» porque cada módulo calculaba su número al llegar (async).

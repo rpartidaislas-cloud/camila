@@ -40,12 +40,16 @@ test('la historia clínica muestra una sección a la vez y renumera por orden re
   assert.deepEqual(await visible(), ['p360-hc-privacy']);
   assert.equal(await page.getAttribute('[data-hc-goto="privacy"]', 'aria-current'), 'true');
   assert.equal(await page.getAttribute('[data-hc-goto="safety"]', 'aria-current'), null);
+  // «Ver pendientes» (fuera del índice) cambia de sección igual.
+  await page.evaluate(() => { const b = document.createElement('button'); b.dataset.hcJump = 'medical'; b.id = 'jump'; document.getElementById('host').prepend(b); });
+  await page.click('#jump');
+  assert.deepEqual(await visible(), ['p360-hc-medical']);
   } finally { await browser.close(); }
 });
 
 test('se publica con versiones, SW y copias móviles', () => {
   const app = readFileSync(new URL('app.html', root), 'utf8'), sw = readFileSync(new URL('sw.js', root), 'utf8');
-  assert.match(app, /smyl-history-tabs\.js\?v=1/);
-  assert.match(sw, /smyl-history-tabs\.js\?v=1/);
+  assert.match(app, /smyl-history-tabs\.js\?v=2/);
+  assert.match(sw, /smyl-history-tabs\.js\?v=2/);
   assert.match(readFileSync(new URL('smyl-patient-360.js', root), 'utf8'), /SmylHistoryTabs\.attach\(host\)/);
 });

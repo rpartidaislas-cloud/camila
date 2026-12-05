@@ -46,6 +46,10 @@
       event.stopPropagation(); event.preventDefault();
       select(btn.getAttribute('data-hc-goto'));
     }, true);
+    host.addEventListener('click', function (event) {
+      var jump = event.target.closest && event.target.closest('[data-hc-jump]');
+      if (jump && host.contains(jump)) { event.preventDefault(); select(jump.getAttribute('data-hc-jump')); }
+    });
     apply();
     return true;
   }
