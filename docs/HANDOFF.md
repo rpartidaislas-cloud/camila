@@ -1,3 +1,10 @@
+## 2026-12-05 — Claude — Historia clínica: «Cambios propuestos» pasa a «Por confirmar»
+
+- **Antes:** el panel de propuestas a antecedentes estaba siempre visible al final de la página, aun vacío, con párrafo largo, la regla de la clínica y un formulario fijo.
+- **Ahora:** `smyl-encounter-panel.js` v9 (`mode:'proposals'`) solo se muestra si hay propuestas o se está proponiendo; título «N cambios por confirmar», explicación plegada en «¿Qué es esto?» (la regla de la clínica, con su botón para quien puede gestionarla, queda dentro). El formulario aparece solo con **Más → Proponer cambio** (`data-hc-propose`, `startProposing`). `smyl-patient-360.js` v56 (`mountProposals`) lo monta como sección del menú («Por confirmar», con contador) y agrega a la franja de resumen «Antecedentes · N cambios por confirmar · Revisar». `smyl-history-tabs.js` v5: ignora secciones ocultas, orden con Exploración junto a Antecedentes, y limpia clases ajenas de los botones del índice (el de «Consentimientos» se veía distinto). `smyl-patient-import.js` v4 (texto «Historia clínica → «Por confirmar»»). SW `por-confirmar-v1`.
+- **No cambia:** permisos, quién confirma, ni las RPC (`smyl_decide_history_proposal`, `smyl_propose_history_change`, `smyl_set_clinical_policy`); todo se sigue validando en el servidor. Sin migraciones.
+- **Pendiente de decisión:** mover la regla de la clínica («exigir siempre a otra persona») a Configuración (hoy no hay otra pantalla con esa política). **No probado:** con propuestas reales del dictado/IA ni en celular.
+
 ## 2026-12-05 — Claude — Historia clínica en celular (etapa 4)
 
 - `smyl-patient-360.css` v36: en ≤768 px la tira de secciones queda **debajo de la barra superior** (antes `top:0`, tapada por ella), con desplazamiento táctil suave; `smyl-history-tabs.js` v4 desliza la tira hasta la sección activa. SW `historia-celular-v1`.

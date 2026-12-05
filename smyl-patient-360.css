@@ -1377,3 +1377,8 @@
   .p360-hc-index button{flex:0 0 auto;scroll-snap-align:center;min-height:40px}
   .p360-hc-band{scroll-margin-top:118px}
 }
+
+.p360-hc-band[data-tone="proposals"]{--rail:#a8741a}
+.p360-hc-band[data-tone="proposals"] .p360-enc-props{margin:0;padding:16px 20px}
+.p360-enc-why{margin:8px 0;font-size:13px}.p360-enc-why summary{cursor:pointer;color:var(--smyl-ui-ink-secondary,#526174)}
+.p360-hc-chip-go{margin-left:4px;padding:0 6px;border:0;background:none;color:#7a5200;font:700 13px/1.2 inherit;text-decoration:underline;cursor:pointer}

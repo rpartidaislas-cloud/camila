@@ -49,8 +49,8 @@ test('la historia clínica muestra una sección a la vez y renumera por orden re
 
 test('se publica con versiones, SW y copias móviles', () => {
   const app = readFileSync(new URL('app.html', root), 'utf8'), sw = readFileSync(new URL('sw.js', root), 'utf8');
-  assert.match(app, /smyl-history-tabs\.js\?v=4/);
-  assert.match(sw, /smyl-history-tabs\.js\?v=4/);
+  assert.match(app, /smyl-history-tabs\.js\?v=5/);
+  assert.match(sw, /smyl-history-tabs\.js\?v=5/);
   assert.match(readFileSync(new URL('smyl-patient-360.js', root), 'utf8'), /SmylHistoryTabs\.attach\(host\)/);
 });
 
@@ -89,4 +89,37 @@ test('en celular la tira de secciones queda bajo la barra superior y desliza a l
   const css = readFileSync(new URL('smyl-patient-360.css', root), 'utf8');
   assert.match(css, /@media\(max-width:768px\)\{\s*\.p360-hc-index\{top:62px;scroll-snap-type:x proximity/);
   assert.match(tabs, /scrollIntoView\(\{ inline: 'center', block: 'nearest' \}\)/);
+});
+
+test('«Por confirmar» solo existe con propuestas y trae su aviso; Exploración queda junto a Antecedentes', { skip: !chromium && 'Playwright no está instalado' }, async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage(); page.setDefaultTimeout(5000);
+  try {
+    await page.setContent(`<style>.p360-hc-band.is-tab-hidden{display:none!important}</style>
+      <div id="host"><nav class="p360-hc-index">
+        <button data-hc-goto="safety"><span class="p360-hc-dot"></span>1 · Seguridad</button>
+        <button data-hc-goto="proposals" hidden><span class="p360-hc-dot"></span>Por confirmar</button>
+        <button data-hc-goto="admin"><span class="p360-hc-dot"></span>2 · Contacto y notas</button>
+        <button data-hc-goto="exploration" class="btn"><span class="p360-hc-dot"></span>3 · Exploración</button>
+        <button data-hc-goto="background"><span class="p360-hc-dot"></span>4 · Antecedentes</button><div class="p360-hc-progress"></div></nav>
+      <div class="p360-hc-main">
+        <section class="p360-hc-band" id="p360-hc-safety"><span class="p360-hc-num">1</span></section>
+        <section class="p360-hc-band" id="p360-hc-proposals" hidden></section>
+        <section class="p360-hc-band" id="p360-hc-admin"><span class="p360-hc-num">2</span></section>
+        <section class="p360-hc-band" id="p360-hc-exploration"><span class="p360-hc-num">3</span></section>
+        <section class="p360-hc-band" id="p360-hc-background"><span class="p360-hc-num">4</span></section>
+        <footer class="p360-hc-footer"></footer></div></div>`);
+    await page.addScriptTag({ content: tabs });
+    await page.evaluate(() => window.SmylHistoryTabs.attach(document.getElementById('host')));
+    const labels = () => page.$$eval('.p360-hc-index button', (n) => n.filter((b) => !b.hidden).map((b) => b.lastChild.nodeValue));
+    assert.deepEqual(await labels(), ['1 · Seguridad', '2 · Antecedentes', '3 · Exploración', '4 · Contacto y notas'], 'sin propuestas no hay «Por confirmar» y Exploración va junto a Antecedentes');
+    assert.equal(await page.$eval('[data-hc-goto="exploration"]', (b) => b.className), '', 'los botones del índice no arrastran clases ajenas');
+    // Llegan propuestas: la sección se muestra (atributo hidden) y entra al menú con su contador.
+    await page.evaluate(() => { const b = document.getElementById('p360-hc-proposals'); b.innerHTML = '<div class="p360-enc-prop"></div><div class="p360-enc-prop"></div>'; b.hidden = false; });
+    await page.waitForFunction(() => !document.querySelector('[data-hc-goto="proposals"]').hidden);
+    assert.deepEqual(await labels(), ['1 · Seguridad', '2 · Por confirmar', '3 · Antecedentes', '4 · Exploración', '5 · Contacto y notas']);
+    assert.equal(await page.textContent('[data-hc-goto="proposals"] .p360-hc-count'), '2');
+    await page.evaluate(() => { document.getElementById('p360-hc-proposals').hidden = true; });
+    await page.waitForFunction(() => document.querySelector('[data-hc-goto="proposals"]').hidden);
+  } finally { await browser.close(); }
 });

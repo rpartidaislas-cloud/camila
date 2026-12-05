@@ -216,6 +216,22 @@
     }
     bindClose();
   }
+  /* «Por confirmar»: cambios propuestos a los antecedentes. Es una sección más del menú de la historia, pero solo existe si hay algo que confirmar o se está proponiendo (Más → Proponer cambio). */
+  function mountProposals(s){
+    var host=s.historyHost,main=host.querySelector('.p360-hc-main'),index=host.querySelector('.p360-hc-index');if(!main||!index)return;
+    var band=document.createElement('section');band.className='p360-hc-band';band.id='p360-hc-proposals';band.dataset.tone='proposals';band.tabIndex=-1;band.setAttribute('aria-labelledby','p360-hc-proposals-t');band.setAttribute('data-p360-proposals','');band.setAttribute('data-p360-hideable','');band.hidden=true;
+    main.insertBefore(band,main.querySelector('.p360-hc-footer')||null);
+    var btn=document.createElement('button');btn.type='button';btn.dataset.hcGoto='proposals';btn.hidden=true;var dot=document.createElement('span');dot.className='p360-hc-dot';dot.dataset.state='pending';dot.setAttribute('aria-hidden','true');btn.append(dot,document.createTextNode('Por confirmar'));
+    index.insertBefore(btn,index.querySelector('.p360-hc-progress')||null);
+    window.SmylEncounterPanel.mount(band,{mode:'proposals',tenant:s.tenant,patient:s.patient,canWrite:s.canWrite,canApprove:s.canApprove,actor:s.actor,onProposals:function(n){
+      btn.hidden=band.hidden;
+      var list=host.querySelector('.p360-hc-summary ul'),chip=host.querySelector('[data-hc-prop-chip]');
+      if(!list)return;
+      if(!n){if(chip)chip.remove();return;}
+      if(!chip){chip=document.createElement('li');chip.dataset.hcPropChip='';chip.dataset.state='pending';var lab=document.createElement('span');lab.textContent='Antecedentes';var b=document.createElement('b');chip.append(lab,b);var go=document.createElement('button');go.type='button';go.className='p360-hc-chip-go';go.dataset.hcJump='proposals';go.textContent='Revisar';chip.append(go);list.append(chip);}
+      chip.querySelector('b').textContent=n+(n===1?' cambio por confirmar':' cambios por confirmar');
+    }});
+  }
   function bindHistoryRead(s){
     var host=s.historyHost,buttons=Array.from(host.querySelectorAll('[data-hc-goto]')),bands=Array.from(host.querySelectorAll('.p360-hc-band'));
     host.querySelectorAll('[data-hc-versions]').forEach(function(button){button.onclick=function(){openHistoryVersions(s);};});
@@ -223,6 +239,7 @@
     host.querySelectorAll('[data-hc-mila-previsit]').forEach(function(button){button.hidden=!window.SmylMilaInterview;button.onclick=function(){if(window.SmylMilaInterview)window.SmylMilaInterview.open({tenant:s.tenant,patient:s.patient,view:'previsit',returnFocus:button});};});
     host.querySelectorAll('[data-hc-mila]').forEach(function(button){button.hidden=!window.SmylMilaInterview;button.onclick=function(){if(window.SmylMilaInterview)window.SmylMilaInterview.open({tenant:s.tenant,patient:s.patient,mode:'history',returnFocus:button});};});
     host.querySelectorAll('[data-hc-edit]').forEach(function(button){button.onclick=function(){openHistoryEditor(s,Number(button.dataset.hcStep||0));};});
+    host.querySelectorAll('[data-hc-propose]').forEach(function(button){button.onclick=function(){if(!window.SmylEncounterPanel||!window.SmylEncounterPanel.startProposing)return;var go=window.SmylEncounterPanel.startProposing(s.tenant,s.patient);Promise.resolve(go).then(function(){setTimeout(function(){var jump=host.querySelector('[data-hc-goto="proposals"]');if(jump)jump.click();},60);});};});
     host.querySelectorAll('[data-hc-add]').forEach(function(button){button.onclick=function(){openHistoryEditor(s,0,button.dataset.hcAdd);};});
     function mark(key){buttons.forEach(function(button){if(button.dataset.hcGoto===key)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');});}
     buttons.forEach(function(button){button.onclick=function(){var band=host.querySelector('#p360-hc-'+button.dataset.hcGoto);if(!band)return;var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;mark(button.dataset.hcGoto);band.scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'});band.focus({preventScroll:true});};});
@@ -278,7 +295,7 @@
       bindHistoryRead(s);
       var bgMount=window.SmylClinicalBackground?window.SmylClinicalBackground.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}}):null;mountExploration(s,bgMount);if(window.SmylInformedConsent)window.SmylInformedConsent.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});if(window.SmylPatientPrivacyPanel)window.SmylPatientPrivacyPanel.mount({host:s.historyHost,tenant:s.tenant,patient:s.patient,phone:(window.pacienteActual||{}).telefono||'',patientRow:window.pacienteActual,canAct:!!s.canWrite,isCurrent:function(){return current(s);}});
       if(s.canWrite&&window.SmylMilaInterview&&window.SmylMilaInterview.renderPending)window.SmylMilaInterview.renderPending(s.historyHost,s.tenant,s.patient);
-      if(window.SmylEncounterPanel){var ph=document.createElement('article');ph.className='p360-card';ph.setAttribute('data-p360-proposals','');ph.setAttribute('data-p360-hideable','');ph.hidden=true;s.historyHost.append(ph);window.SmylEncounterPanel.mount(ph,{mode:'proposals',tenant:s.tenant,patient:s.patient,canWrite:s.canWrite,canApprove:s.canApprove,actor:s.actor});}
+      if(window.SmylEncounterPanel)mountProposals(s);
     }else{
       var safetyFields=historyStatusEditor('alerts','¿Hay alertas médicas relevantes?',alertsStatus,historyField('Alertas médicas','alerts',alerts.join(', '),'Ej. anticoagulantes, marcapasos',true,''))+historyStatusEditor('allergies','¿Tiene alergias conocidas?',allergiesStatus,historyRepeater('allergy','Alergias','Registra sustancia, reacción y gravedad.',allergyRecords));
       var medicalFields=historyStatusEditor('conditions','¿Tiene condiciones médicas?',conditionsStatus,historyRepeater('condition','Condiciones médicas','Una fila por diagnóstico.',conditionRecords))+historyStatusEditor('medications','¿Toma medicamentos actualmente?',medicationsStatus,historyRepeater('medication','Medicamentos actuales','Una fila por medicamento.',medicationRecords))+historyStatusEditor('surgeries','¿Tiene cirugías u hospitalizaciones previas?',surgeriesStatus,historyRepeater('surgery','Cirugías y hospitalizaciones','Registra únicamente eventos confirmados.',surgeryRecords));

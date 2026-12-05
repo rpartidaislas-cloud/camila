@@ -85,7 +85,7 @@ test('flujo completo: subir hojas → confirmar → leer → revisar junto al or
   assert.deepEqual(props.map((x) => [x.args.p_target, x.args.p_op, x.args.p_field, x.args.p_payload]), [['history', 'add_record', 'allergy_records', { substance: 'Penicilina' }], ['history', 'add_record', 'condition_records', { name: 'Diabetes tipo 2' }]]);
   assert.equal(await page.evaluate(() => Object.values(window.__props).filter((p) => p.status !== 'proposed').length), 0, 'nada se confirma solo: todo queda en «proposed»');
   const hecho = await dialog.innerText();
-  assert.match(hecho, /2 propuestas enviadas a revisión/); assert.match(hecho, /Historia clínica → «Cambios propuestos a los antecedentes»/); assert.match(hecho, /ninguna entra al historial sin esa decisión/);
+  assert.match(hecho, /2 propuestas enviadas a revisión/); assert.match(hecho, /Historia clínica → «Por confirmar»/); assert.match(hecho, /ninguna entra al historial sin esa decisión/);
   await page.screenshot({ path: path.join(out, '3-listo-desktop.png') });
   await dialog.getByRole('button', { name: 'Abrir expediente' }).click();
   assert.equal(await page.evaluate(() => window.__opened), insert.id);

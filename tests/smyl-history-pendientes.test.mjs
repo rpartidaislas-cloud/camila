@@ -60,3 +60,39 @@ test('arriba quedan «Entrevista con MILA» y «Editar historia»; el resto va e
 test('la fila agrupada declara cuántos pendientes cubre', () => {
   assert.match(R.render(model(true)), /data-count="2"/);
 });
+
+import { readFileSync } from 'node:fs';
+const panelSrc = readFileSync(new URL('../smyl-encounter-panel.js', import.meta.url), 'utf8');
+const chromium = (() => { try { return createRequire(import.meta.url)('playwright').chromium; } catch { return null; } })();
+
+test('el panel «Por confirmar»: oculto sin propuestas, aparece con ellas, el formulario solo al proponer', { skip: !chromium && 'Playwright no está instalado' }, async () => {
+  const browser = await chromium.launch(); const page = await browser.newPage(); page.setDefaultTimeout(5000);
+  try {
+    await page.setContent('<section id="band" data-p360-proposals data-p360-hideable hidden></section>');
+    await page.addScriptTag({ content: panelSrc });
+    const out = await page.evaluate(async () => {
+      let rows = [];
+      const query = { select() { return query; }, eq() { return query; }, order() { return query; }, limit: async () => ({ data: rows, error: null }) };
+      const sb = { rpc: async (name) => ({ data: name === 'smyl_patient_encounters' ? { encounters: [], legacy: [] } : { history_proposal_review: 'double_review', can_manage: true }, error: null }), from: () => query };
+      const band = document.getElementById('band'), counts = [];
+      const ctx = { mode: 'proposals', tenant: 't', patient: 'p', canWrite: true, canApprove: true, actor: 'u1', sb, onProposals: (n) => counts.push(n) };
+      await window.SmylEncounterPanel.mount(band, ctx);
+      const empty = { hidden: band.hidden, counts: counts.slice() };
+      await window.SmylEncounterPanel.startProposing('t', 'p');
+      const proposing = { hidden: band.hidden, hasForm: !!band.querySelector('.p360-enc-link'), title: band.querySelector('h3').textContent };
+      rows = [{ id: 'a', field: 'allergy_records', op: 'add_record', payload: { substance: 'Penicilina' }, origin: 'dictation', proposed_by: 'u2', proposed_at: '2026-12-01' }];
+      band.__x = 1; band._proposing = false;
+      await window.SmylEncounterPanel.repaint('t', 'p');
+      return { empty, proposing, withRows: { hidden: band.hidden, title: band.querySelector('h3').textContent, text: band.textContent, hasForm: !!band.querySelector('.p360-enc-link'), why: !!band.querySelector('details.p360-enc-why'), counts } };
+    });
+    assert.equal(out.empty.hidden, true, 'sin propuestas la sección no se ve');
+    assert.deepEqual(out.empty.counts, [0]);
+    assert.equal(out.proposing.hidden, false); assert.equal(out.proposing.hasForm, true); assert.equal(out.proposing.title, 'Proponer un cambio');
+    assert.equal(out.withRows.hidden, false); assert.equal(out.withRows.title, '1 cambio por confirmar');
+    assert.match(out.withRows.text, /Alergia: Penicilina — origen declarado: dictado/);
+    assert.equal(out.withRows.hasForm, false, 'el formulario no está fijo');
+    assert.equal(out.withRows.why, true, 'la explicación larga queda plegada');
+    assert.doesNotMatch(out.withRows.text.split('¿Qué es esto?')[0], /Regla de la clínica/, 'la regla va dentro de «¿Qué es esto?»');
+    assert.equal(out.withRows.counts.at(-1), 1);
+  } finally { await browser.close(); }
+});

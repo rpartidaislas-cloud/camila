@@ -136,8 +136,15 @@
 
       /* Antecedentes propuestos (vive en Historia clínica). */
       function paintProposals() {
-        var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', 'Cambios propuestos a los antecedentes');
-        section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación. El origen que se muestra es el declarado al proponer; no cambia quién puede confirmar.'));
+        var notify = function () { if (ctx.onProposals) { try { ctx.onProposals(props.length); } catch (e) {} } };
+        /* Sin nada por confirmar la sección no existe; solo aparece al proponer («Más → Proponer cambio») o si hay propuestas. */
+        if (!props.length && !host._proposing) { hideHost(host); notify(); return; }
+        var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', props.length ? plural(props.length, 'cambio por confirmar', 'cambios por confirmar') : 'Proponer un cambio');
+        ptitle.id = 'p360-hc-proposals-t';
+        section.append(ptitle);
+        if (props.length) section.append(el('p', 'p360-readonly', 'Aún no son parte de la historia: una persona con permiso de aprobación debe confirmarlos.'));
+        var why = el('details', 'p360-enc-why'); why.append(el('summary', '', '¿Qué es esto?'),
+          el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación. El origen que se muestra es el declarado al proponer; no cambia quién puede confirmar.'));
         if (policy && policy.history_proposal_review) {
           var rule = el('p', 'p360-enc-rule'); rule.append(el('strong', '', 'Regla de la clínica: '), document.createTextNode(POLICY[policy.history_proposal_review] || ''));
           if (policy.can_manage) {
@@ -145,8 +152,9 @@
             sw.onclick = async function () { sw.disabled = true; try { await rpc(sb, 'smyl_set_clinical_policy', { p_history_proposal_review: other }); await again(); } catch (err) { sw.disabled = false; note.textContent = (err && err.message) || 'No se pudo cambiar la regla.'; } };
             rule.append(' ', sw);
           }
-          section.append(rule);
+          why.append(rule);
         }
+        section.append(why);
         props.forEach(function (p) {
           var line = el('div', 'p360-enc-prop'), mine = !!(ctx.actor && p.proposed_by === ctx.actor);
           line.append(el('span', '', proposalText(p) + ' — origen declarado: ' + (ORIGIN[p.origin] || '—') + (mine ? ' (tuya)' : '')));
@@ -168,20 +176,20 @@
           if (mine) act('Retirar', function () { return rpc(sb, 'smyl_withdraw_history_proposal', { p_id: p.id }); });
           line.append(acts); section.append(line);
         });
-        if (!props.length) section.append(el('p', 'p360-readonly', 'No hay cambios pendientes.'));
-        if (ctx.canWrite) {
+        if (ctx.canWrite && host._proposing) {
           var form = el('div', 'p360-enc-link'), kind = el('select'), input = el('input'), send = el('button', '', 'Proponer'); send.type = 'button';
           kind.setAttribute('aria-label', 'Tipo de antecedente'); [['allergy_records', 'Alergia'], ['condition_records', 'Condición'], ['medication_records', 'Medicamento']].forEach(function (k) { var o = el('option', '', k[1]); o.value = k[0]; kind.append(o); });
           input.type = 'text'; input.maxLength = 120; input.placeholder = 'Ej. Penicilina'; input.setAttribute('aria-label', 'Qué se propone agregar');
           send.onclick = async function () {
             var v = String(input.value || '').trim(); if (!v) { note.textContent = 'Escribe qué se propone agregar.'; return; }
             send.disabled = true;
-            try { await rpc(sb, 'smyl_propose_history_change', { p_patient_id: ctx.patient, p_source_note_id: null, p_target: 'history', p_op: 'add_record', p_field: kind.value, p_payload: kind.value === 'allergy_records' ? { substance: v } : { name: v }, p_origin: 'professional', p_idempotency_key: uuid(), p_encounter_id: open[key] || null }); await again(); }
+            try { host._proposing = false; await rpc(sb, 'smyl_propose_history_change', { p_patient_id: ctx.patient, p_source_note_id: null, p_target: 'history', p_op: 'add_record', p_field: kind.value, p_payload: kind.value === 'allergy_records' ? { substance: v } : { name: v }, p_origin: 'professional', p_idempotency_key: uuid(), p_encounter_id: open[key] || null }); await again(); }
             catch (err) { send.disabled = false; note.textContent = (err && err.message) || 'No se pudo proponer el cambio.'; }
           };
           form.append(kind, input, send); section.append(form);
+          var cancel = el('button', 'p360-enc-linkbtn', 'Cancelar'); cancel.type = 'button'; cancel.onclick = function () { host._proposing = false; again(); }; section.append(cancel);
         }
-        host.append(section, note);
+        host.append(section, note); notify();
       }
 
       /* Historial de consultas (plegado en la Ficha): reales, anteriores, citas sin registro y notas sin consulta. */
@@ -279,5 +287,5 @@
     await paint();
   }
   function openEncounterId(tenant, patient) { return open[tenant + ':' + patient] || null; }
-  return { mount: mount, blocks: blocks, openEncounterId: openEncounterId, proposalText: proposalText, ORIGIN: ORIGIN };
+  return { mount: mount, repaint: function (tenant, patient) { return repaintAll(tenant + ':' + patient); }, startProposing: function (tenant, patient) { (mounted[tenant + ':' + patient] || []).forEach(function (m) { if (m.host && m.host.hasAttribute('data-p360-proposals')) m.host._proposing = true; }); return repaintAll(tenant + ':' + patient); }, blocks: blocks, openEncounterId: openEncounterId, proposalText: proposalText, ORIGIN: ORIGIN };
 });
