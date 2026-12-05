@@ -310,8 +310,30 @@ export function buildInterviewerInstructions(patientFirstName, opts = {}) {
   const pre = opts && opts.previsit;
   // intake: entrevista inicial de alguien que AÚN NO es paciente (sin cita, sin dentista presente). Empieza por el motivo de la visita.
   const intake = !!(opts && opts.intake);
-  const guide = intake ? INTERVIEW_GUIDE.filter((s) => s.key === 'dental').concat(INTERVIEW_GUIDE.filter((s) => s.key !== 'dental')) : INTERVIEW_GUIDE;
-  const sections = guide.map((s, i) => `${i + 1}. ${s.title}: ${(intake && s.key === 'dental' ? s.questions.map((q) => q.replace('¿Qué le trae hoy a consulta?', '¿Qué le gustaría atender o revisar en la clínica?')) : s.questions).join(' ')}`).join('\n');
+  const guideOf = (key) => INTERVIEW_GUIDE.find((s) => s.key === key);
+  const numbered = (list, from) => list.map((x, i) => `${from + i}. ${x.title}: ${x.questions.join(' ')}`).join('\n');
+  let sections;
+  if (intake) {
+    // Entrevista inicial en dos etapas: lo esencial primero; lo complementario después, solo si la persona quiere seguir.
+    const ask = (q) => (name ? `Cuénteme, ${name}, ${q}` : `Cuénteme, ${q}`);
+    const allergies = guideOf('allergies');
+    const stage1 = [
+      { title: 'Motivo de consulta', questions: [ask('¿qué le molesta o qué le gustaría que le revisemos?'), 'Si hay dolor: ¿desde cuándo? Del 0 al 10, ¿qué tanto duele? ¿Qué lo empeora?'] },
+      { title: allergies.title, questions: allergies.questions.concat(['¿Alguna vez le cayó mal la anestesia?']) },
+      guideOf('alerts'),
+      guideOf('medications'),
+      guideOf('conditions'),
+    ];
+    const stage2 = [
+      guideOf('surgeries'),
+      { title: 'Antecedentes dentales', questions: ['¿Cuándo fue su última visita al dentista?', '¿Ha tenido problemas de sangrado o sensibilidad?'] },
+      guideOf('habits'),
+      guideOf('emergency_contact'),
+    ];
+    sections = `ETAPA 1 (lo esencial):\n${numbered(stage1, 1)}\n\nETAPA 2 (complementaria):\n${numbered(stage2, stage1.length + 1)}`;
+  } else {
+    sections = INTERVIEW_GUIDE.map((s, i) => `${i + 1}. ${s.title}: ${s.questions.join(' ')}`).join('\n');
+  }
   return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${intake ? 'La persona responde SOLA desde su celular y AÚN NO es paciente de la clínica: no tiene cita y nadie del equipo está presente. El equipo de la clínica revisará todo después.' : pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
 
 Cómo hablas:

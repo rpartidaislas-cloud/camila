@@ -205,7 +205,7 @@ test('validateContact: casos válidos e inválidos', () => {
   const casos = [
     [null, /no son válidos/], [[], /no son válidos/], [{ telefono: '5512345678' }, /nombre/], [{ nombre: '  ', telefono: '5512345678', email: 'a@b.mx' }, /nombre/],
     [{ nombre: 'N'.repeat(151), telefono: '5512345678', email: 'a@b.mx' }, /150/], [{ nombre: 'Ana', apellido: 'A'.repeat(151), telefono: '5512345678', email: 'a@b.mx' }, /150/],
-    [{ nombre: 'Ana' }, /teléfono/], [{ nombre: 'Ana', email: 'a@b.mx' }, /Escribe tu teléfono/], [{ nombre: 'Ana', telefono: '5512345678', email: 'no-es-correo' }, /correo/], [{ nombre: 'Ana', telefono: '123' }, /teléfono/],
+    [{ nombre: 'Ana' }, /teléfono/], [{ nombre: 'Ana', email: 'a@b.mx' }, /Escriba su teléfono/], [{ nombre: 'Ana', telefono: '5512345678', email: 'no-es-correo' }, /correo/], [{ nombre: 'Ana', telefono: '123' }, /teléfono/],
     [{ nombre: 'Ana', telefono: 'abc1234567' }, /teléfono/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', genero: 'robot' }, /género/],
     [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '2026-12-05' }, /fecha/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '1899-12-31' }, /fecha/],
     [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '2020-02-30' }, /fecha/], [{ nombre: 'Ana', telefono: '5512345678', email: 'a@b.mx', fecha_nacimiento: '17/05/1990' }, /fecha/],

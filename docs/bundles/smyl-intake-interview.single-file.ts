@@ -257,8 +257,119 @@ function basicValido(headerAuthorization: any, usuario: any, contrasena: any) {
 return { PLAN_KEYS, PERIODOS, PLANES_SMYL, openpayBase, resolverPlan, planDeOpenpay, estadoSuscripcion, vencimientoConGracia, basicValido };
 })();
 
+// ── _shared/migration-sentinels.mjs ──
+const { SENTINELAS, planificar } = (() => {
+// Cómo comprobar que una migración YA está aplicada en producción aunque no figure en supabase_migrations.schema_migrations
+// (se aplicó con el SQL Editor o con un workflow cuyo registro final falló). Sólo se registran las que se comprueban.
+//   sentinel: consulta SQL que devuelve una fila con { ok: boolean }.
+//   reapply : la migración sólo redefine funciones con CREATE OR REPLACE (o es idempotente por diseño): es seguro volver a
+//             aplicarla y así garantizar su estado final antes de registrarla.
+const proc = (name) => `exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = '${name}')`;
+
+const SENTINELAS = {
+  '20261022130000': { reapply: true },
+  '20261022140000': { sentinel: "select to_regclass('public.smyl_public_assistant_conversations') is not null as ok" },
+  '20261024090000': { sentinel: "select to_regclass('public.smyl_checkout_sessions') is not null as ok" },
+  '20261027120000': { reapply: true }, // sólo create or replace function (idempotente: any, según su propia cabecera)
+  '20261030100000': { reapply: true },
+  '20261030110000': { sentinel: "select not exists(select 1 from pg_policies where schemaname = 'public' and policyname in ('camila_conv_select_miembros','camila_conv_update_miembros','camila_msg_select_miembros','camila_lana_handoffs_read','camila_lana_clinical_links_read','mila_sessions_select_miembros','mila_recordings_select_miembros','mila_transcripts_select_miembros','mila_notes_select_miembros','mila_confirmations_select_miembros','mila_tool_calls_select_miembros') and coalesce(qual, '') like '%camila_es_miembro%') as ok" },
+  '20261031120000': { sentinel: `select (to_regclass('public.smyl_ai_usage_log') is not null and ${proc('smyl_ai_usage_summary')}) as ok` },
+  '20261031130000': { reapply: true },
+  '20261031140000': { reapply: true },
+  '20261101120000': { sentinel: "select coalesce((select pg_get_constraintdef(c.oid) like '%radiograph_toothmap%' from pg_constraint c where c.conname = 'smyl_ai_usage_log_feature_check' and c.conrelid = to_regclass('public.smyl_ai_usage_log')), false) as ok" },
+  '20261106100000': { sentinel: "select exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_roles'::regclass and t.tgname = 'smyl_seed_role_scopes_after_role' and not t.tgisinternal) as ok" },
+  '20261106110000': { sentinel: "select exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'camila_pacientes' and policyname = 'pacientes_read' and qual like '%smyl_tenants_with_permission%') as ok" },
+  '20261106120000': { sentinel: `select ${proc('smyl_compact_audit_events')} as ok` },
+  '20261106130000': { sentinel: "select (exists(select 1 from pg_constraint where conname = 'smyl_appointments_no_professional_overlap') and exists(select 1 from pg_constraint where conname = 'smyl_appointments_no_room_overlap')) as ok" },
+  '20261108100000': { sentinel: `select (to_regclass('public.smyl_collection_reminders') is not null and to_regclass('public.smyl_collection_prefs') is not null and ${proc('smyl_log_collection_reminder')} and ${proc('smyl_set_collection_pref')}) as ok` },
+  '20261108110000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_post_charge' and p.prosrc like '%v_snapshot%') as ok" },
+  '20261116190000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_proposals' and column_name = 'branch_id') and ${proc('smyl_save_proposal_v3')}) as ok` },
+  '20261116160000': { sentinel: `select (to_regclass('public.smyl_service_branch_prices') is not null and ${proc('smyl_set_service_branch_price')}) as ok` },
+  '20261116100000': { sentinel: "select (to_regclass('public.smyl_conversation_branches') is not null) as ok" },
+  '20261114150000': { sentinel: `select ${proc('smyl_inventory_last_movements')} as ok` },
+  '20261114140000': { sentinel: `select ((select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'smyl_inventory_items' and column_name in ('reference_cost','package_label','package_quantity','preferred_supplier_id')) = 4 and ${proc('smyl_register_initial_stock')} and ${proc('smyl_inventory_consumption_report')} and ${proc('smyl_inventory_consumption_totals')}) as ok` },
+  '20261114130000': { sentinel: `select (to_regclass('public.smyl_proposal_followups') is not null and ${proc('smyl_log_proposal_followup')}) as ok` },
+  '20261106140000': { sentinel: `select (to_regclass('public.smyl_client_errors') is not null and ${proc('smyl_report_client_error')}) as ok` },
+  '20261117150000': { sentinel: "select (to_regclass('public.smyl_cfdi_stamp_events') is not null and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cfdi_drafts' and column_name = 'provider_invoice_id')) as ok" },
+  '20261117170000': { sentinel: "select exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cfdi_drafts' and column_name = 'cancellation_status') as ok" },
+  '20261118120000': { sentinel: "select exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_professionals' and column_name = 'phone') as ok" },
+  '20261118130000': { sentinel: `select (to_regclass('public.smyl_schedule_rules') is not null and ${proc('smyl_set_professional_travel_margin')} and ${proc('smyl_professional_travel_conflicts')}) as ok` },
+  '20261118100000': { sentinel: "select exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cfdi_drafts' and column_name = 'last_emailed_at') as ok" },
+  '20261122090000': { reapply: true }, // solo create index if not exists (idempotente por diseño)
+  '20261123100000': { sentinel: "select (to_regclass('public.smyl_data_rights_requests') is not null and to_regclass('public.smyl_patient_privacy_events') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_export_patient_data')) as ok" },
+  '20261124100000': { sentinel: "select (to_regclass('public.smyl_consent_links') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_consent_link_sign')) as ok" },
+  '20261124200000': { sentinel: "select (to_regclass('public.smyl_privacy_settings') is not null and to_regclass('public.smyl_consent_dispatches') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_privacy_dispatch_claim')) as ok" },
+  '20261126211000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_informed_consents' and column_name = 'revoked_auth_method') and ${proc('smyl_issue_prescription_core_20261125')} and ${proc('smyl_void_prescription_core_20261125')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_revoke_informed_consent' and p.prosrc like '%smyl_recent_auth_method%')) as ok` },
+  '20261126220000': { sentinel: `select (to_regclass('public.smyl_orthodontic_cases') is not null and to_regclass('public.smyl_orthodontic_case_versions') is not null and to_regclass('public.smyl_orthodontic_controls') is not null and ${proc('smyl_get_orthodontic_case')} and ${proc('smyl_create_orthodontic_control')} and ${proc('smyl_transition_orthodontic_phase')} and ${proc('smyl_activate_orthodontic_case')}) as ok` },
+  '20261128140000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_proposals' and column_name='treatment_id' and udt_name='uuid') and to_regclass('public.smyl_proposal_decisions') is not null and to_regclass('public.smyl_proposal_decision_items') is not null and to_regclass('public.smyl_treatment_plan_carries') is not null and to_regclass('public.smyl_treatment_transition_requests') is not null and ${proc('smyl_save_clinical_plan_v3')} and ${proc('smyl_save_proposal_v4')} and ${proc('smyl_record_proposal_decision_v1')} and ${proc('smyl_post_proposal_decision_charges_v1')} and ${proc('smyl_transition_treatment_v1')}) as ok` },
+  '20261128150000': { sentinel: `select (to_regclass('public.smyl_procedure_executions') is not null and ${proc('smyl_sync_procedure_executions_v1')} and ${proc('smyl_create_procedure_note_v1')} and ${proc('smyl_set_procedure_execution_status_v1')} and ${proc('smyl_link_procedure_evidence_v1')}) as ok` },
+  '20261203200000': { sentinel: `select (to_regclass('public.smyl_inventory_count_runs') is not null and to_regclass('public.smyl_inventory_import_runs') is not null and to_regclass('public.smyl_appointment_material_declarations') is not null and ${proc('smyl_post_inventory_count')} and ${proc('smyl_set_inventory_item_controls')} and ${proc('smyl_import_inventory_items')} and ${proc('smyl_inventory_movements_page')} and ${proc('smyl_inventory_appointment_material')} and ${proc('smyl_declare_no_material')} and ${proc('smyl_inventory_operation_status')} and ${proc('smyl_inventory_serial_guard')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_inventory_snapshot' and pg_get_function _result(p.oid) like '%usable_on_hand%')) as ok` },
+  '20261214100000': { sentinel: `select (to_regclass('public.smyl_patient_branch_shares') is not null and ${proc('smyl_is_global_actor')} and ${proc('smyl_patient_in_my_branches')} and ${proc('smyl_share_patient_with_branch')} and ${proc('smyl_transfer_patient_branch')} and ${proc('smyl_patient_branch_guard')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_effective_scope' and pg_get_function def(p.oid) like '%branches.all%')) as ok` },
+  '20261214200000': { sentinel: `select (${proc('smyl_actor_in_branch')} and ${proc('smyl_my_branch_ids')} and ${proc('smyl_guard_branch_write')} and ${proc('smyl_guard_patient_write')} and exists(select 1 from pg_trigger t where t.tgname='smyl_branch_guard' and not t.tgisinternal) and ${proc('smyl_executive_dashboard_unscoped')}) as ok` },
+  '20261217100000': { sentinel: `select (${proc('smyl_tenant_active')} and ${proc('smyl_tenant_member_can_read')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_current_tenant' and p.prosrc like '%smyl_tenant_active%') and exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'camila_tenants' and policyname = 'camila_tenants_select_propia') and ${proc('smyl_member_of_other_tenant')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_case_owner' and p.prosrc like '%smyl_tenant_active%')) as ok` },
+  '20261203100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='camila_pacientes' and column_name='ciclo_vida') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='camila_pacientes' and column_name='convertido_at') and ${proc('smyl_promote_prospect')} and ${proc('smyl_promote_prospect_on_attendance')} and ${proc('smyl_patient_lifecycle_guard')}) as ok` },
+  '20261205100000': { sentinel: `select (${proc('smyl_procedure_block_issue')} and ${proc('smyl_procedure_block_valid')} and ${proc('smyl_note_procedure_guard')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_clinical_notes'::regclass and t.tgname = 'smyl_note_procedure_guard' and not t.tgisinternal)) as ok` },
+  '20261205110000': { sentinel: `select (to_regclass('public.smyl_procedure_performances') is not null and ${proc('smyl_project_procedure_performance')} and ${proc('smyl_procedure_performance_guard')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_procedure_executions'::regclass and t.tgname = 'smyl_project_procedure_performance' and not t.tgisinternal)) as ok` },
+  '20261205120000': { sentinel: `select (to_regclass('public.smyl_encounters') is not null and ${proc('smyl_open_encounter')} and ${proc('smyl_close_encounter')} and ${proc('smyl_find_open_encounter')} and ${proc('smyl_link_note_to_encounter')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_clinical_notes' and column_name = 'encounter_id')) as ok` },
+  '20261205130000': { sentinel: `select (${proc('smyl_encounter_overview')} and ${proc('smyl_patient_encounters')}) as ok` },
+  '20261205140000': { sentinel: `select (to_regclass('public.smyl_note_context_refs') is not null and ${proc('smyl_link_prescription_to_encounter')} and ${proc('smyl_capture_note_context')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_prescriptions' and column_name = 'encounter_id') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_inventory_movements' and column_name = 'encounter_id')) as ok` },
+  '20261205150000': { sentinel: `select (to_regclass('public.smyl_history_proposals') is not null and ${proc('smyl_propose_history_change')} and ${proc('smyl_decide_history_proposal')} and ${proc('smyl_withdraw_history_proposal')}) as ok` },
+  '20261205160000': { sentinel: `select (${proc('smyl_appointment_clinical_overview')} and ${proc('smyl_consulta_migration_report')}) as ok` },
+  '20261205170000': { sentinel: `select (${proc('smyl_ensure_encounter')} and ${proc('smyl_encounter_has_content')}) as ok` },
+  '20261206100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='revision') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='archived_at') and ${proc('smyl_plan_template_archive')}) as ok` },
+  '20261205180000': { sentinel: `select (${proc('smyl_procedure_block_draft_issue')} and ${proc('smyl_update_procedure_note')}) as ok` },
+  '20261205190000': { sentinel: `select (to_regclass('public.smyl_clinical_policies') is not null and ${proc('smyl_get_clinical_policy')} and ${proc('smyl_set_clinical_policy')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_history_proposals' and column_name = 'self_confirmed')) as ok` },
+  '20261216100000': { sentinel: `select (to_regclass('public.smyl_simulation_consents') is not null and to_regclass('public.smyl_simulation_generations') is not null and ${proc('smyl_record_simulation_consent')} and ${proc('smyl_simulation_generation_feedback')} and ${proc('smyl_simulation_cost_summary')} and ${proc('smyl_simulation_generations_guard')}) as ok` },
+  '20261217112000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_record_simulation_consent' and p.prosrc like '%sim-consent-v2%') as ok` },
+  '20261217101000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'analysis') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'analysis_request_id') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_simulation_cost_summary' and p.prosrc like '%analyze_smile_case_v1%')) as ok` },
+  '20261218100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'verdict') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'verification') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'parent_request_id') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_simulation_cost_summary' and p.prosrc like '%verify_smile_result_v1%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_simulation_generations_guard' and p.prosrc like '%verification%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_simulation_generation_feedback' and p.prosrc like '%rechazado%')) as ok` },
+  '20261219100000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_save_patient_case' and p.prosrc like '%whitening%') as ok` },
+  '20261221100000': { sentinel: `select (to_regclass('public.smyl_oral_exam_records') is not null and ${proc('smyl_add_oral_exam_record')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_oral_exam_records'::regclass and t.tgname = 'smyl_oral_exam_records_immutable' and not t.tgisinternal)) as ok` },
+  '20261230100000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_save_dental_record' and p.prosrc like '%[5-8][1-5]%' and p.prosrc like '%dentition%') as ok` },
+  '20261231100000': { sentinel: `select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('smyl_save_clinical_plan_v2', 'smyl_save_proposal_v2') and p.prosrc like '%[5-8][1-5]%') = 2 as ok` },
+  '20270101100000': { sentinel: `select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('smyl_save_photo_review', 'smyl_validate_photo_analysis', 'smyl_validate_radiograph_review', 'smyl_store_clinical_photo_ai_analysis') and p.prosrc like '%[5-8][1-5]%') = 4 and (select p.prosrc like '%mark->>''tooth'' !~ ''^([1-4][1-8]|[5-8][1-5])$''%' from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_save_dental_record') as ok` },
+  '20270102100000': { sentinel: `select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('smyl_save_clinical_plan_v2', 'smyl_save_proposal_v2') and p.prosrc like '%smyl_can_access_patient(p_tenant_id,p_patient_id,''clinical'')%' and p.prosrc like '%[5-8][1-5]%') = 2 as ok` },
+  '20270102110000': { sentinel: `select (to_regclass('public.smyl_interview_intakes') is not null and exists(select 1 from pg_class c where c.oid = 'public.smyl_interview_intakes'::regclass and c.relrowsecurity) and ${proc('smyl_interview_intake_create')} and ${proc('smyl_interview_intake_list')} and ${proc('smyl_interview_intake_revoke')} and ${proc('smyl_interview_intake_pair')} and ${proc('smyl_interview_intake_contact')} and ${proc('smyl_interview_intake_consent')} and ${proc('smyl_interview_intake_submit')} and ${proc('smyl_purge_expired_interview_intakes')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_interview_intakes'::regclass and t.tgname = 'smyl_interview_intakes_audit' and not t.tgisinternal)) as ok` },
+  '20270103100000': { sentinel: `select (${proc('smyl_interview_intake_get')} and ${proc('smyl_interview_intake_accept')} and ${proc('smyl_interview_intake_reject')} and ${proc('smyl_interview_intake_release')} and ${proc('smyl_interview_intake_matches')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_audit_interview_intake' and p.prosrc like '%linked_patient_id%' and p.prosrc like '%purged_at%')) as ok` },
+  '20270104100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'voice') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'voice_transcript') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'voice_alerts') and ${proc('smyl_interview_intake_voice_consent')} and ${proc('smyl_interview_intake_voice_start')} and ${proc('smyl_interview_intake_voice_turn')} and ${proc('smyl_interview_intake_voice_alert')} and ${proc('smyl_interview_intake_voice_end')} and ${proc('smyl_interview_intake_voice_finish')} and ${proc('smyl_interview_intake_voice_provider')} and ${proc('smyl_interview_intake_voice_tts_check')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_interview_intakes'::regclass and t.tgname = 'smyl_interview_intakes_voice_wipe' and not t.tgisinternal) and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_pair' and p.prosrc like '%used_seconds%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_tts_check' and p.pronargs = 3) and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_purge_expired_interview_intakes' and p.prosrc like '%voice_transcript%')) as ok` },
+  '20270105100000': { sentinel: `select (${proc('smyl_interview_intake_voice_suspend')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_start' and p.pronargs = 5) and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_start' and p.pronargs = 4)) as ok` },
+  '20270106100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'voice_review') and ${proc('smyl_interview_intake_voice_review')} and ${proc('smyl_interview_intake_voice_review_get')} and ${proc('smyl_interview_intake_voice_confirm')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_wipe' and p.prosrc like '%voice_review%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_guard' and p.prosrc like '%voice_review%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_purge_expired_interview_intakes' and p.prosrc like '%voice_review%')) as ok` },
+  '20270107110000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'urgent_alert') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'urgent_ack_at') and ${proc('smyl_interview_intake_urgent_list')} and ${proc('smyl_interview_intake_urgent_ack')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_alert' and p.prosrc like '%urgent_alert%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_wipe' and p.prosrc like '%urgent_alert%')) as ok` },
+  '20261220110000': { sentinel: `select (to_regclass('public.smyl_fx_history') is not null and ${proc('smyl_fx_status')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cost_settings' and column_name = 'fx_updated_at') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cost_settings' and column_name = 'fx_rate_date') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_cost_settings' and column_name = 'fx_source')) as ok` },
+  '20261220100000': { sentinel: "select coalesce((select pg_get_constraintdef(c.oid) like '%patient_import%' from pg_constraint c where c.conname = 'smyl_ai_usage_log_feature_check' and c.conrelid = to_regclass('public.smyl_ai_usage_log')), false) as ok" },
+  '20261222100000': { sentinel: "select coalesce((select pg_get_constraintdef(c.oid) like '%mila_tts%' from pg_constraint c where c.conname = 'smyl_ai_usage_log_feature_check' and c.conrelid = to_regclass('public.smyl_ai_usage_log')), false) as ok" },
+  '20261215100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
+  '20261217110000': { sentinel: `select (to_regclass('public.smyl_platform_leads') is not null and to_regclass('public.smyl_platform_audit') is not null and ${proc('smyl_platform_clinics')} and ${proc('smyl_platform_set_tenant_active')} and ${proc('smyl_platform_leads_list')} and ${proc('smyl_platform_lead_save')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.smyl_platform_audit'::regclass and t.tgname = 'smyl_platform_audit_no_change' and not t.tgisinternal)) as ok` },
+  '20261228100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'camila_tenants' and column_name = 'is_internal') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'camila_tenants' and column_name = 'internal_marked_at') and ${proc('smyl_platform_set_tenant_internal')} and exists(select 1 from pg_constraint c where c.conname = 'smyl_platform_audit_action_check' and c.conrelid = 'public.smyl_platform_audit'::regclass and pg_get_constraintdef(c.oid) like '%clinic_mark_internal%')) as ok` },
+  '20261229100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_bootstrap_clinic' and p.pronargs = 2) and exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'mila_sessions' and policyname = 'mila_sessions_select_miembros' and qual like '%smyl_is_global_actor%') and exists(select 1 from pg_trigger where tgname = 'smyl_patient_care_team_audit')) as ok` },
+  '20261229110000': { sentinel: `select (exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'smyl_payment_plans' and policyname = 'smyl_payment_plans_read' and qual like '%smyl_can_access_finance_patient%') and exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'smyl_waitlist_entries' and policyname = 'smyl_waitlist_entries_read' and qual like '%smyl_can_access_schedule_row%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_finance_account_balances' and pg_get_function def(p.oid) like '%smyl_can_access_finance_patient%')) as ok` },
+  '20261229120000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_inventory_lot_stock' and pg_get_function def(p.oid) like '%smyl_inventory_location_visible%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_executive_dashboard' and pg_get_function def(p.oid) like '%v_set%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_inventory_consumption_report' and pg_get_function def(p.oid) like '%inventory.costs%')) as ok` },
+  '20261229130000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_compliance_overview' and pg_get_function def(p.oid) like '%smyl_actor_in_branch%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_daily_sanitation_overview' and pg_get_function def(p.oid) like '%smyl_actor_in_branch%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_appointment_quote_candidates' and pg_get_function def(p.oid) like '%smyl_can_access_schedule_row%')) as ok` },
+  '20261231200000': { sentinel: `select (${proc('smyl_platform_lead_from_tenant')} and exists(select 1 from pg_trigger t where t.tgrelid = 'public.camila_tenants'::regclass and t.tgname = 'smyl_platform_lead_from_tenant' and not t.tgisinternal)) as ok` },
+  '20270107100000': { sentinel: `select (${proc('smyl_platform_set_tenant_expiry')} and ${proc('smyl_platform_set_tenant_plan')} and ${proc('smyl_platform_set_storage_limit')} and ${proc('smyl_platform_note_add')} and ${proc('smyl_platform_clinic_detail')} and to_regclass('public.smyl_platform_notes') is not null and exists(select 1 from pg_constraint c where c.conname = 'smyl_platform_audit_action_check' and c.conrelid = 'public.smyl_platform_audit'::regclass and pg_get_constraintdef(c.oid) like '%clinic_set_plan%') and exists(select 1 from pg_trigger where tgname = 'smyl_platform_notes_no_change' and not tgisinternal) and exists(select 1 from pg_trigger where tgname = 'smyl_platform_notes_no_truncate' and not tgisinternal)) as ok` },
+  '20270108100000': { sentinel: `select (${proc('smyl_platform_clinic_owner')} and ${proc('smyl_platform_lead_for_invite')} and ${proc('smyl_platform_log_action')} and exists(select 1 from pg_constraint c where c.conname = 'smyl_platform_audit_action_check' and c.conrelid = 'public.smyl_platform_audit'::regclass and pg_get_constraintdef(c.oid) like '%lead_invite%')) as ok` },
+  '20270109100000': { sentinel: `select (${proc('smyl_platform_check_sentinels')} and ${proc('smyl_platform_client_errors_summary')}) as ok` },
+  '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
+  '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
+};
+
+// Decide qué hacer con cada versión pendiente. `resultadoSentinela(version)` devuelve true/false (ya consultado).
+function planificar(pendientes: any, resultadoSentinela: any) {
+  const acciones = [];
+  for (const v of pendientes) {
+    const regla = SENTINELAS[v];
+    if (!regla) acciones.push({ version: v, accion: 'desconocida' });
+    else if (regla.reapply) acciones.push({ version: v, accion: 'reaplicar_y_registrar' });
+    else acciones.push({ version: v, accion: resultadoSentinela(v) ? 'registrar' : 'no_aplicada' });
+  }
+  return acciones;
+}
+
+return { SENTINELAS, planificar };
+})();
+
 // ── _shared/smyl-platform-core.mjs ──
-const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar } = (() => {
+const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar } = (() => {
 // SMYL · Consola de la plataforma: núcleo puro (sin Deno ni red) de la Edge Function `smyl-platform`.
 // Contrato: docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md. Lo llama SOLO el servidor de LANA con un secreto compartido; nunca el navegador.
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
@@ -278,6 +389,58 @@ const DAY = 86400000;
 const MAX_EXPIRY_DAYS = 400;
 const MAX_STORAGE_GB = 10240;
 const MAX_NOTE_LENGTH = 2000;
+const MAX_ERRORS_DAYS = 30;
+const DEFAULT_ERRORS_DAYS = 7;
+const HEALTH_NOTE = "Solo se comprueban las migraciones con sentinel registrado; las demás no se pueden verificar desde aquí.";
+
+// Secretos y credenciales de las Edge Functions (lista estática; solo se informa si están configurados, nunca su valor).
+// Regla: credenciales de proveedores y secretos propios (claves API, tokens, contraseñas, cifrado —incluida la llave anterior
+// SMYL_LANA_ENCRYPTION_KEY_PREVIOUS—, webhooks, crons).
+// Excluidos: SUPABASE_*/SB_* (los pone la plataforma), límites (*_LIMIT, *_CAP, *_ATTEMPTS, *_TIMEOUT_MS), modelos, voces y banderas
+// (*_MODEL, *_ENABLED, *_ENFORCED, *_REQUIRE_*), URLs y hosts permitidos (APP_URL, *_URL, *_HOSTS), versiones y precios de planes.
+const PLATFORM_SECRETS = [
+  { name: "SMYL_PLATFORM_ADMIN_SECRET", area: "consola" },
+  { name: "OPENAI_API_KEY", area: "ia" },
+  { name: "ANTHROPIC_API_KEY", area: "ia" },
+  { name: "CLAUDE_API_KEY", area: "ia" },
+  { name: "GEMINI_API_KEY", area: "ia" },
+  { name: "ELEVENLABS_API_KEY", area: "voz" },
+  { name: "TURNSTILE_SECRET_KEY", area: "seguridad" },
+  { name: "OPENPAY_MERCHANT_ID", area: "cobro" },
+  { name: "OPENPAY_PRIVATE_KEY", area: "cobro" },
+  { name: "OPENPAY_PUBLIC_KEY", area: "cobro" },
+  { name: "OPENPAY_WEBHOOK_USER", area: "cobro" },
+  { name: "OPENPAY_WEBHOOK_PASSWORD", area: "cobro" },
+  { name: "STRIPE_SECRET_KEY", area: "cobro" },
+  { name: "STRIPE_WEBHOOK_SECRET", area: "cobro" },
+  { name: "STRIPE_CONSUMABLES_WEBHOOK_SECRET", area: "cobro" },
+  { name: "FACTURAPI_USER_KEY", area: "facturacion" },
+  { name: "FACTURAPI_ENCRYPTION_KEY", area: "facturacion" },
+  { name: "BANXICO_TOKEN", area: "tipo_de_cambio" },
+  { name: "SMYL_FX_CRON_SECRET", area: "tipo_de_cambio" },
+  { name: "SMYL_REMINDERS_CRON_SECRET", area: "recordatorios" },
+  { name: "GOOGLE_CALENDAR_CLIENT_ID", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_CLIENT_SECRET", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_SYNC_SECRET", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY", area: "calendario" },
+  { name: "GOOGLE_GMAIL_CLIENT_ID", area: "correo" },
+  { name: "GOOGLE_GMAIL_CLIENT_SECRET", area: "correo" },
+  { name: "GOOGLE_GMAIL_TOKEN_ENCRYPTION_KEY", area: "correo" },
+  { name: "LANA_API_KEY", area: "lana" },
+  { name: "LANA_WEBHOOK_SECRET", area: "lana" },
+  { name: "SMYL_LANA_PLATFORM_SECRET", area: "lana" },
+  { name: "SMYL_LANA_SCHEDULING_SECRET", area: "lana" },
+  { name: "SMYL_LANA_ENCRYPTION_KEY", area: "lana" },
+  { name: "SMYL_LANA_ENCRYPTION_KEY_PREVIOUS", area: "lana" },
+  { name: "SMYL_MUSE_WEBHOOK_SECRET", area: "muse" },
+  { name: "SMYL_MUSE_WORKER_SECRET", area: "muse" },
+  { name: "SMYL_NEGOTIATION_WEBHOOK_SECRET", area: "negociacion" },
+  { name: "META_APP_SECRET", area: "meta" },
+  { name: "META_TOKEN", area: "meta" },
+  { name: "META_WEBHOOK_VERIFY_TOKEN", area: "meta" },
+  { name: "RADIOGRAPH_DENTAL_API_KEY", area: "radiografia" },
+  { name: "RADIOGRAPH_QC_API_KEY", area: "radiografia" },
+];
 
 // Comparación de secretos que no se corta en el primer byte distinto.
 function safeEqual(a: any, b: any) {
@@ -418,7 +581,7 @@ function mapDbError(error: any) {
   return fail(500, "internal_error", "No se pudo completar la solicitud.");
 }
 
-// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } } } }
+// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } }, env?: { has(name) → boolean } } }
 async function manejar(req: any) {
   if (req.method !== "POST") return fail(405, "method_not_allowed", "Método no permitido.");
   if (typeof req.secret !== "string" || req.secret.length < MIN_SECRET_LENGTH) return fail(503, "not_configured", "La consola de la plataforma no está configurada.");
@@ -586,15 +749,39 @@ async function manejar(req: any) {
         catch { out.audit_logged = false; }
         return reply(200, out);
       }
+      case "platform.health": {
+        const checks = Object.keys(SENTINELAS).filter((v) => SENTINELAS[v] && typeof SENTINELAS[v].sentinel === "string").sort().map((v) => ({ version: v, sql: SENTINELAS[v].sentinel }));
+        const data = await rpc("smyl_platform_check_sentinels", { p_checks: checks });
+        const byVersion = new Map((Array.isArray(data) ? data : []).map((r) => [r?.version, r?.status]));
+        const items = checks.map((c) => {
+          const st = byVersion.get(c.version);
+          return { version: c.version, status: st === "applied" || st === "pending" || st === "invalid" ? st : "error", reapply: SENTINELAS[c.version].reapply === true };
+        });
+        const count = (k) => items.filter((i) => i.status === k).length;
+        const env = req.deps.env && typeof req.deps.env.has === "function" ? req.deps.env : null;
+        const secrets = PLATFORM_SECRETS.map((x) => ({ name: x.name, area: x.area, configured: env ? env.has(x.name) === true : null }));
+        return reply(200, { migrations: { checked: items.length, applied: count("applied"), pending: count("pending"), errors: count("error"), invalid: count("invalid"), items }, secrets, notes: [HEALTH_NOTE] });
+      }
+      case "platform.errors": {
+        let days = DEFAULT_ERRORS_DAYS;
+        if (body.days !== undefined && body.days !== null) {
+          if (typeof body.days !== "number" || !Number.isInteger(body.days) || body.days < 1 || body.days > MAX_ERRORS_DAYS) return fail(400, "invalid_days", "Los días deben ser un entero de 1 a 30.");
+          days = body.days;
+        }
+        const data = await rpc("smyl_platform_client_errors_summary", { p_days: days });
+        return reply(200, { ...(data || {}) });
+      }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
     }
   } catch (error) {
+    // Función de la fase 2 inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
+    if ((body.action === "platform.health" || body.action === "platform.errors") && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", "La migración 20270109100000 no está aplicada.");
     return mapDbError(error);
   }
 }
 
-return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar };
+return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar };
 })();
 
 // ── _shared/mila-interview-contract.mjs ──
@@ -911,8 +1098,30 @@ function buildInterviewerInstructions(patientFirstName: any, opts = {}) {
   const pre = opts && opts.previsit;
   // intake: entrevista inicial de alguien que AÚN NO es paciente (sin cita, sin dentista presente). Empieza por el motivo de la visita.
   const intake = !!(opts && opts.intake);
-  const guide = intake ? INTERVIEW_GUIDE.filter((s) => s.key === 'dental').concat(INTERVIEW_GUIDE.filter((s) => s.key !== 'dental')) : INTERVIEW_GUIDE;
-  const sections = guide.map((s, i) => `${i + 1}. ${s.title}: ${(intake && s.key === 'dental' ? s.questions.map((q) => q.replace('¿Qué le trae hoy a consulta?', '¿Qué le gustaría atender o revisar en la clínica?')) : s.questions).join(' ')}`).join('\n');
+  const guideOf = (key) => INTERVIEW_GUIDE.find((s) => s.key === key);
+  const numbered = (list, from) => list.map((x, i) => `${from + i}. ${x.title}: ${x.questions.join(' ')}`).join('\n');
+  let sections;
+  if (intake) {
+    // Entrevista inicial en dos etapas: lo esencial primero; lo complementario después, solo si la persona quiere seguir.
+    const ask = (q) => (name ? `Cuénteme, ${name}, ${q}` : `Cuénteme, ${q}`);
+    const allergies = guideOf('allergies');
+    const stage1 = [
+      { title: 'Motivo de consulta', questions: [ask('¿qué le molesta o qué le gustaría que le revisemos?'), 'Si hay dolor: ¿desde cuándo? Del 0 al 10, ¿qué tanto duele? ¿Qué lo empeora?'] },
+      { title: allergies.title, questions: allergies.questions.concat(['¿Alguna vez le cayó mal la anestesia?']) },
+      guideOf('alerts'),
+      guideOf('medications'),
+      guideOf('conditions'),
+    ];
+    const stage2 = [
+      guideOf('surgeries'),
+      { title: 'Antecedentes dentales', questions: ['¿Cuándo fue su última visita al dentista?', '¿Ha tenido problemas de sangrado o sensibilidad?'] },
+      guideOf('habits'),
+      guideOf('emergency_contact'),
+    ];
+    sections = `ETAPA 1 (lo esencial):\n${numbered(stage1, 1)}\n\nETAPA 2 (complementaria):\n${numbered(stage2, stage1.length + 1)}`;
+  } else {
+    sections = INTERVIEW_GUIDE.map((s, i) => `${i + 1}. ${s.title}: ${s.questions.join(' ')}`).join('\n');
+  }
   return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${intake ? 'La persona responde SOLA desde su celular y AÚN NO es paciente de la clínica: no tiene cita y nadie del equipo está presente. El equipo de la clínica revisará todo después.' : pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
 
 Cómo hablas:
@@ -1277,11 +1486,32 @@ return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, T
 })();
 
 // ── _shared/smyl-intake-voice.mjs ──
-const { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
+const { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
 // SMYL · Entrevista inicial SIN paciente (fase 4): voz de MILA. Pieza pura (sin Deno): recibe `fetchImpl` y la configuración, así se prueba
 // con una red simulada. Reutiliza el contrato de la entrevista de MILA (_shared/mila-interview-contract.mjs); aquí NO entra nada de
 // pacientes existentes: ni historia conocida (`known`) ni datos previos a la cita (`previsit`).
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
+
+// Herramientas de la entrevista inicial en dos etapas (INTERVIEWER_TOOLS no cambia: lo usan otras funciones de MILA).
+const INTAKE_TOOLS = INTERVIEWER_TOOLS.concat([
+  {
+    type: "function",
+    name: "fin_etapa_1",
+    description: "Llámala en cuanto termines la última pregunta de la ETAPA 1 (lo esencial), antes de ofrecer seguir o enviar. Solo una vez.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    type: "function",
+    name: "decision_etapa_2",
+    description: "Llámala cuando la persona diga por voz si quiere seguir con la ETAPA 2 o enviar así lo contestado.",
+    parameters: {
+      type: "object",
+      properties: { decision: { type: "string", enum: ["seguir", "enviar"] } },
+      required: ["decision"],
+      additionalProperties: false,
+    },
+  },
+]);
 
 const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-borrador";
 const DEFAULT_LINK_SECONDS = 900;
@@ -1348,10 +1578,14 @@ ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Habla con ella sola desde su celular; el equipo de la clínica revisará lo que cuente después.
 - Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), llama primero a registrar_alerta con tipo «urgencia» (eso le muestra en su pantalla un botón rojo «Llamar al 911») y luego dile con calma que llame al consultorio o, si es grave, que toque ese botón rojo para llamar al 911. Tú no puedes llamar por ella. Después pregunta si quiere continuar.
 - No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».
-- Empieza por el motivo: qué le gustaría atender. Lo demás viene después.
+- Empieza por el motivo con la primera pregunta de la guía, tal cual («Cuénteme…, ¿qué le molesta o qué le gustaría que le revisemos?»), usando su nombre si lo tienes. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».
 - Alergias, anticoagulantes y medicamentos: al final de ese tema confirma con una pregunta cerrada lo que entendiste («Entonces es alérgica a la penicilina, ¿correcto?»). Si un nombre de medicamento no se entendió, pide que lo deletree.
-- Avisa el avance en pocas palabras al llegar a la mitad («Vamos a la mitad») y antes de las últimas preguntas («Ya casi terminamos»).${resumeSection(resumeTranscript)}`;
+- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Ya tengo lo más importante, muchas gracias. Me faltan unas preguntas más, como 2 minutos. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
+- Si responde por voz, llama a decision_etapa_2 con decision «seguir» o «enviar». Con «seguir», continúa con la ETAPA 2. Con «enviar», haz el resumen breve SOLO de lo que contestó, pregunta «¿Es correcto o quiere corregir algo?», despídete como se indicó y llama a entrevista_completa.
+- Si recibes una indicación de que la persona tocó «Seguir» o «Enviar así», hazle caso sin volver a preguntar.
+- Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».
+${resumeSection(resumeTranscript)}`;
 }
 
 // Si la conversación se cortó por la conexión, MILA recibe lo ya dicho (solo el final) como TRANSCRIPCIÓN, no como instrucciones.
@@ -1388,7 +1622,7 @@ function buildRealtimeSession(cfg: any, instructions: any, withSpeed: any, textO
       },
       ...(textOnly ? {} : { output: { voice: cfg.voice, ...(withSpeed && cfg.speed !== 1 ? { speed: cfg.speed } : {}) } }),
     },
-    tools: INTERVIEWER_TOOLS,
+    tools: INTAKE_TOOLS,
     tool_choice: "auto",
   };
 }
@@ -1485,7 +1719,7 @@ function reviewSections(answers: any) {
   return out;
 }
 
-return { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
+return { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
 })();
 
 // ── _shared/smyl-intake-core.mjs ──
@@ -1522,11 +1756,11 @@ const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
 const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts"];
 
-const MSG_LINK = "Este enlace ya no es válido. Pide a tu clínica que te envíe uno nuevo.";
-const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puedes contestar con el formulario.";
-const MSG_VOICE_FALLBACK = "No pudimos registrar tu conversación con MILA. Contesta el formulario y listo.";
-const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelve a abrir tu enlace o contesta el formulario.";
-const MSG_BUSY = "No pudimos procesar tu solicitud en este momento. Intenta de nuevo en unos minutos.";
+const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe uno nuevo.";
+const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
+const MSG_VOICE_FALLBACK = "No pudimos registrar su conversación con MILA. Conteste el formulario y listo.";
+const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelva a abrir su enlace o conteste el formulario.";
+const MSG_BUSY = "No pudimos procesar su solicitud en este momento. Intente de nuevo en unos minutos.";
 
 const reply = (status, body) => ({ status, body });
 const fail = (status, error) => reply(status, { ok: false, error });
@@ -1546,8 +1780,8 @@ function mapClinicError(error: any, action: any) {
 // Público: igual, sin detalles internos.
 function mapPublicError(error: any) {
   const code = codeOf(error);
-  if (code === "23514") return fail(409, "Faltan tus datos o aceptar el aviso de privacidad.");
-  if (code === "22023") return fail(400, "No pudimos validar tus datos. Revísalos e intenta de nuevo.");
+  if (code === "23514") return fail(409, "Faltan sus datos o aceptar el aviso de privacidad.");
+  if (code === "22023") return fail(400, "No pudimos validar sus datos. Revíselos e intente de nuevo.");
   return fail(500, MSG_BUSY);
 }
 
@@ -1562,14 +1796,14 @@ function validateContact(input: any, now: any) {
   for (const key of CONTACT_KEYS) {
     const raw = input[key];
     if (raw === undefined || raw === null) { v[key] = ""; continue; }
-    if (!isText(raw)) return { ok: false, message: "Revisa tus datos: todos deben ser texto." };
+    if (!isText(raw)) return { ok: false, message: "Revise sus datos: todos deben ser texto." };
     v[key] = raw.trim();
   }
-  if (v.nombre.length < 1) return { ok: false, message: "Escribe tu nombre." };
+  if (v.nombre.length < 1) return { ok: false, message: "Escriba su nombre." };
   if (v.nombre.length > 150) return { ok: false, message: "El nombre admite hasta 150 caracteres." };
   if (v.apellido.length > 150) return { ok: false, message: "El apellido admite hasta 150 caracteres." };
   // El teléfono es obligatorio (la clínica contacta por ahí); el correo es opcional.
-  if (!v.telefono) return { ok: false, message: "Escribe tu teléfono para que la clínica pueda contactarte." };
+  if (!v.telefono) return { ok: false, message: "Escriba su teléfono para que la clínica pueda contactarle." };
   const lead = validateLead({ nombre: "x", telefono: v.telefono, email: v.email, origen: "sitio", etapa: "nuevo" });
   if (!lead.ok) return { ok: false, message: lead.message };
   if (v.genero && !GENEROS.includes(v.genero)) return { ok: false, message: "El género no es válido." };
@@ -1629,7 +1863,7 @@ async function manejarIntake(req: any) {
     const allowed = await deps.rpc("camila_anon_rate_check", io
       ? { p_ip: "smyl-intake-voice-io:" + (req.ip || "sin-ip"), p_limite: VOICE_IO_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC }
       : { p_ip: "smyl-intake:" + (req.ip || "sin-ip"), p_limite: RATE_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC });
-    if (allowed !== true) return fail(429, "Hay demasiadas solicitudes desde esta conexión. Intenta de nuevo en un rato.");
+    if (allowed !== true) return fail(429, "Hay demasiadas solicitudes desde esta conexión. Intente de nuevo en un rato.");
   } catch {
     return fail(503, MSG_BUSY);
   }
@@ -1678,7 +1912,7 @@ async function manejarPublico(action: any, body: any, req: any) {
   const enlaceInvalido = async () => {
     try {
       const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-bad:" + ip, p_limite: BAD_TOKEN_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC });
-      if (allowed !== true) return fail(429, "Demasiados intentos con enlaces no válidos. Intenta de nuevo más tarde.");
+      if (allowed !== true) return fail(429, "Demasiados intentos con enlaces no válidos. Intente de nuevo más tarde.");
     } catch {
       return fail(503, MSG_BUSY);
     }
@@ -1832,21 +2066,21 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
 
   if (action === "realtime") {
     const sdp = body.sdp;
-    if (!isText(sdp) || sdp.length < 20 || sdp.length > MAX_SDP_CHARS || !/^v=0/.test(sdp)) return fail(400, "No se pudo iniciar el audio. Revisa el permiso del micrófono e intenta de nuevo.");
+    if (!isText(sdp) || sdp.length < 20 || sdp.length > MAX_SDP_CHARS || !/^v=0/.test(sdp)) return fail(400, "No se pudo iniciar el audio. Revise el permiso del micrófono e intente de nuevo.");
     // Límite por IP de conversaciones nuevas; si no se puede verificar, se rechaza (falla cerrado).
     try {
       const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-voice:" + (req.ip || "sin-ip"), p_limite: REALTIME_PER_HOUR_PER_IP, p_ventana_seg: RATE_WINDOW_SEC });
-      if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intenta de nuevo en un rato o usa el formulario.");
+      if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intente de nuevo en un rato o use el formulario.");
     } catch { return fail(503, MSG_BUSY); }
     const s = await deps.rpc("smyl_interview_intake_voice_start", { p_id: id, p_device_hash: deviceHash, ...lim, p_daily_seconds: cfg.dailySeconds, p_resume: body.resume === true });
     if (s && s.suspended && s.suspended.started_ms && Number(s.suspended.seconds) > 0) await charge(s.suspended.tenant_id, s.suspended.started_ms, Number(s.suspended.seconds) || 0, null, false, "smyl_intake_voice_suspended");
     if (s && s.abandoned && s.abandoned.started_ms && Number(s.abandoned.seconds) > 0) await charge(s.abandoned.tenant_id, s.abandoned.started_ms, Number(s.abandoned.seconds) || 0, null, true);
     if (!s || s.ok !== true) {
       const reason = s && s.reason;
-      if (reason === "consent_required") return fail(409, "Antes de hablar con MILA necesitamos tus datos, tu aviso de privacidad y tu autorización para la conversación de voz.");
-      if (reason === "voice_busy") return fail(409, "Estamos registrando tu conversación. Espera un momento.");
+      if (reason === "consent_required") return fail(409, "Antes de hablar con MILA necesitamos sus datos, su aviso de privacidad y su autorización para la conversación de voz.");
+      if (reason === "voice_busy") return fail(409, "Estamos registrando su conversación. Espere un momento.");
       if (reason === "voice_open") return fail(409, "Ya hay una conversación con MILA abierta en este enlace.");
-      if (reason === "link_limit") return fail(409, "Ya usaste el tiempo de la conversación con MILA. Puedes completar lo que falte con el formulario.");
+      if (reason === "link_limit") return fail(409, "Ya usó el tiempo de la conversación con MILA. Puede completar lo que falte con el formulario.");
       if (reason === "daily_limit") return fail(503, MSG_VOICE_OFF);
       return await enlaceInvalido();
     }
@@ -1862,7 +2096,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     catch { await release(resumeText !== ""); return fail(500, MSG_BUSY); }
     let call;
     try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText), wantEleven); } catch { call = null; }
-    if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puedes contestar con el formulario."); }
+    if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }
     return reply(200, { ok: true, answer_sdp: call.answer, started_at: s.started_at, remaining_seconds: Number(s.remaining_seconds) || 0, turn_control: "client", voice });
@@ -1875,7 +2109,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
     const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
     if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
-    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tienes una conversación con MILA abierta. Termínala o espera unos minutos y vuelve a abrir tu enlace.");
+    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tiene una conversación con MILA abierta. Termínela o espere unos minutos y vuelva a abrir su enlace.");
     if (!r || r.ok !== true) return await enlaceInvalido();
     return reply(200, { ok: true, submitted: true });
   }
@@ -1885,7 +2119,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
   if (e && e.ok === false && e.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
   if (!e || e.ok !== true) return await enlaceInvalido();
   // Otra llamada ya está interpretando esta conversación: no se interpreta dos veces ni se cobra otra vez.
-  if (e.busy === true) return fail(409, "Estamos registrando tu conversación. Espera un momento.");
+  if (e.busy === true) return fail(409, "Estamos registrando su conversación. Espere un momento.");
   const seconds = Math.max(1, Number(e.seconds) || 1);
   const reported = body.usage && typeof body.usage === "object" && !Array.isArray(body.usage) ? body.usage : {};
   if (!e.already) await charge(e.tenant_id, e.started_ms, seconds, reported, false);
@@ -1899,6 +2133,8 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
   }
+  // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
+  if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
   // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
   if (body.review === true) {
     // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.

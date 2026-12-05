@@ -6,6 +6,34 @@
 - **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
 - **No probado:** en Windows real.
 
+## 2026-12-05 — Claude — Entrevista inicial guiada paso a paso, de usted y con botón «Escuchar»
+
+- **Qué:** `entrevista-inicial.html` (+ copia en `mobile/www`) más guiada para personas con poca experiencia en el celular:
+  - Todo de usted (página, formulario, errores del cliente y 20 mensajes públicos de `smyl-intake-core.mjs`; los del panel del personal no cambian).
+  - «Paso N de 4» con barra (Cómo contestar, Aviso de privacidad, Sus datos, Preguntas de salud; 3 pasos si no hay voz). Bienvenida con la lista de pasos y un solo botón «Empezar».
+  - Aviso: recuadro «En pocas palabras» (3 frases) y el texto completo dentro de un `<details>` «Leer el aviso completo»; botón «Sí, estoy de acuerdo». El texto de `#notice-box` y su hash de consentimiento NO cambian.
+  - Prueba de micrófono nueva (`#v-mictest`) antes de hablar con MILA: dibujo del aviso «Permitir», medidor de nivel, «¡Le escuchamos bien!», «No me escucha» con consejos a los 8 s, permiso negado con instrucciones; «Prefiero escribir» siempre. Al retomar tras un corte no aparece.
+  - Conversación: letrero grande de turno («Ahora hable usted» / «MILA está hablando…») y «Etapa 1 de 2» / «Etapa 2 de 2».
+  - Final: «Ya terminamos… Revise que esté bien…» y «Listo, ya se envió. Ya puede cerrar esta página.».
+  - Botón «Escuchar» en cada tarjeta: lee título y párrafos visibles con la voz del navegador, SOLO con voces locales (`localService`) en español; si no hay, se oculta. No lee el aviso completo. No aparece en la conversación ni en el formulario.
+- **Archivos:** `entrevista-inicial.html`, `mobile/www/entrevista-inicial.html`, `supabase/functions/_shared/smyl-intake-core.mjs`, bundle `smyl-intake-interview`, pruebas `smyl-intake-interview`, `smyl-intake-core`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview` (mensajes de usted).
+- **Revisión legal pendiente:** el aviso completo queda plegado y la casilla «Leí el aviso…» se puede marcar sin abrirlo; las frases de «En pocas palabras» son borrador. No se afirma cumplimiento de ninguna NOM.
+- **No probado:** voces locales reales en iOS/Android, micrófono físico (umbral rms > 0.04 en 3 lecturas, calibrado con audio simulado), lectores de pantalla reales.
+
+## 2026-12-05 — Claude — Entrevista inicial: pregunta inicial más cercana y entrevista en dos etapas
+
+- **Pregunta inicial** (decisión de Ricardo, opción A): «Cuénteme, {nombre}, ¿qué le molesta o qué le gustaría que le revisemos?» (sin nombre: «Cuénteme, ¿qué…»).
+- **Dos etapas** (solo entrevista inicial, `intake:true`; la de clínica y la previa a cita quedan byte por byte iguales):
+  - Etapa 1 (lo esencial): motivo + dolor, alergias (+ «¿Alguna vez le cayó mal la anestesia?»), alertas médicas, medicamentos, condiciones.
+  - Etapa 2: cirugías, antecedentes dentales (última visita; sangrado o sensibilidad), hábitos, contacto de emergencia.
+  - Al terminar la etapa 1, MILA llama `fin_etapa_1` (la pantalla muestra «Seguir (2 min)» / «Enviar así») y pregunta «¿Seguimos o lo enviamos así?». Por voz llama `decision_etapa_2`; al tocar, el navegador le manda la indicación. Herramientas nuevas en `INTAKE_TOOLS` (`smyl-intake-voice.mjs`); `INTERVIEWER_TOOLS` no cambia.
+  - «Enviar así»: `realtime_finish` manda `stage2:'skipped'`; el core lo guarda en el borrador solo con ese valor exacto (`history.stage2`), y pasa a `answers` al confirmar. El resumen escrito dice que la segunda parte quedó pendiente; el panel muestra «Etapa 2 sin contestar…» y esas secciones salen como «No se preguntó».
+- **Archivos:** `mila-interview-contract.mjs`, `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `entrevista-inicial.html`, `smyl-interview-intake.js` (`?v=6`), `app.html`, `sw.js` (`-entrevista-etapas-v1`), copias en `mobile/www`, bundles `smyl-intake-interview` y `mila-interview` (este último solo cambia código incluido; su prompt no cambia), pruebas `smyl-intake-voice`, `smyl-intake-interview`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview`. `mila-interview` no necesita redespliegue (su comportamiento no cambia).
+- **Límites:** el formulario escrito no tiene etapas. La decisión vive en la página: si la persona recarga después de «Enviar así», se pierde la marca (las secciones igual salen «No se preguntó»).
+- **No probado:** MILA real siguiendo las etapas; panel en navegador (solo prueba estática del aviso). La prueba PGlite `smyl-interview-intake-voice-pglite` falló una vez con la suite completa y pasa sola 3/3 (no toca estos archivos).
+- **Siguiente:** entrega 3, guía paso a paso (una cosa por pantalla, prueba de micrófono, turno visible, todo de usted) y botón «Escuchar».
 ## 2026-12-05 — Claude — Windows: saltos de línea LF en todas las plataformas (`.gitattributes`)
 
 - **Qué pasaba:** en Windows con `core.autocrlf=true` (el valor por omisión de Git para Windows), git descargaba los archivos con CRLF. Muchas pruebas leen archivos del proyecto y buscan texto con `\n`, así que en la máquina de Ricardo `node --test tests/*.test.mjs` daba 52 fallas contra 4 en Linux.
