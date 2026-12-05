@@ -1,3 +1,12 @@
+## 2026-12-05 — Claude — Entrevista inicial por voz: MILA ya no promete al doctor; empieza por el motivo
+
+- **Error corregido:** las indicaciones de MILA para la entrevista inicial se armaban sobre las del consultorio y conservaban «el dentista está presente», «Eso lo revisará el doctor en un momento» y, al despedirse, «el doctor lo atenderá enseguida». A una persona que aún no es paciente le prometía algo falso. Ahora `buildInterviewerInstructions(nombre, { intake: true })` dice que nadie del equipo está presente, responde «Eso lo verá con el equipo de la clínica» y se despide diciendo que el equipo revisará y se pondrá en contacto.
+- **Cómo pregunta ahora (solo entrevista inicial):** empieza por el motivo («¿Qué le gustaría atender o revisar en la clínica?») y luego alergias, alertas, etc.; acepta «no sé» / «prefiero no decirlo» sin insistir y sin tomarlo como «no» (el intérprete ya lo guarda como `unknown`); confirma con pregunta cerrada alergias, anticoagulantes y medicamentos y pide deletrear un medicamento que no entendió; avisa «Vamos a la mitad» / «Ya casi terminamos».
+- **Sin cambios** en la entrevista con paciente (consultorio y previa a la cita): su texto sale idéntico byte a byte (comparado antes y después en 6 combinaciones de opciones).
+- **Archivos:** `supabase/functions/_shared/mila-interview-contract.mjs`, `smyl-intake-voice.mjs`, bundles `docs/bundles/smyl-intake-interview.single-file.ts` y `mila-interview.single-file.ts` (este último solo por el código compartido; su comportamiento no cambia, redesplegarlo es opcional), `tests/smyl-intake-voice.test.mjs`.
+- **Desplegar:** redesplegar `smyl-intake-interview` (el mismo despliegue que pide la entrada de abajo). Sin migración.
+- **No probado:** cómo se comporta el modelo real con estas indicaciones (orden, confirmaciones, aviso de avance); revisarlo en una prueba de voz real. Las preguntas clínicas de la guía no cambiaron; su revisión sigue con el responsable clínico.
+
 ## 2026-12-05 — Claude — Entrevista inicial por voz: un corte ya no envía; se puede continuar con MILA
 
 - **Problema:** si se perdía la conexión (canal de audio cerrado, sin internet), había 60 s de silencio o se cerraba la pestaña, la página llamaba a `realtime_finish`, que **interpreta y envía**. El enlace quedaba usado con una entrevista a medias. Además, al volver a abrir el enlace, `voice_start` borraba lo dicho.

@@ -650,3 +650,25 @@ test('prompt de retomar: bloque delimitado, solo los últimos 6000 caracteres co
   assert.ok(!cut.includes('A'.repeat(10)));
   assert.ok(buildVoiceInstructions('Ana', 'x'.repeat(6000)).includes('<<<TRANSCRIPCION_PREVIA\nx'), 'sin recorte no lleva «…»');
 });
+
+test('entrevista inicial: MILA no promete al doctor, empieza por el motivo, acepta «no sé», confirma lo crítico y avisa el avance', async () => {
+  const { buildInterviewerInstructions } = await import('../supabase/functions/_shared/mila-interview-contract.mjs');
+  const ins = buildVoiceInstructions('Ana', '');
+  assert.doesNotMatch(ins, /dentista está presente|atenderá enseguida|el doctor/i, 'la persona aún no es paciente: no hay doctor esperándola');
+  assert.match(ins, /AÚN NO es paciente/);
+  assert.match(ins, /«Eso lo verá con el equipo de la clínica»/);
+  assert.match(ins, /1\. Motivo de consulta[^\n]*¿Qué le gustaría atender o revisar en la clínica\?/);
+  assert.match(ins, /2\. Alergias/);
+  assert.match(ins, /«no sé»[^\n]*Nunca lo tomes como un «no»/);
+  assert.match(ins, /confirma con una pregunta cerrada/);
+  assert.match(ins, /deletree/);
+  assert.match(ins, /Vamos a la mitad/);
+  assert.equal((ins.match(/ENTREVISTA INICIAL/g) || []).length, 1);
+  // La entrevista con paciente (consultorio y previa a la cita) no cambia.
+  const consultorio = buildInterviewerInstructions('Ana', {});
+  assert.match(consultorio, /El dentista está presente/);
+  assert.match(consultorio, /1\. Alergias/);
+  assert.match(consultorio, /que el doctor lo atenderá enseguida/);
+  assert.doesNotMatch(consultorio, /ENTREVISTA INICIAL|Vamos a la mitad/);
+  assert.match(buildInterviewerInstructions('Ana', { previsit: { clinic: 'X' } }), /el doctor las revisará en su cita/);
+});

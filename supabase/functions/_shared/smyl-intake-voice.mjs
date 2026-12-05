@@ -68,14 +68,18 @@ export function tokenCount(v) {
 export const RESUME_MAX_CHARS = 6000;
 
 export function buildVoiceInstructions(nombre, resumeTranscript) {
-  const base = buildInterviewerInstructions(firstName(nombre), {});
+  const base = buildInterviewerInstructions(firstName(nombre), { intake: true });
   return `${base}
 
 ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Es su primer contacto: no tienes expediente ni datos previos de ella; no menciones citas, tratamientos ni a otras personas.
 - Habla con ella sola desde su celular; el equipo de la clínica revisará lo que cuente después.
 - Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), dile con calma que llame al consultorio o, si es grave, al 911, y llama a registrar_alerta con tipo «urgencia».
-- No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».${resumeSection(resumeTranscript)}`;
+- No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».
+- Empieza por el motivo: qué le gustaría atender. Lo demás viene después.
+- Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».
+- Alergias, anticoagulantes y medicamentos: al final de ese tema confirma con una pregunta cerrada lo que entendiste («Entonces es alérgica a la penicilina, ¿correcto?»). Si un nombre de medicamento no se entendió, pide que lo deletree.
+- Avisa el avance en pocas palabras al llegar a la mitad («Vamos a la mitad») y antes de las últimas preguntas («Ya casi terminamos»).${resumeSection(resumeTranscript)}`;
 }
 
 // Si la conversación se cortó por la conexión, MILA recibe lo ya dicho (solo el final) como TRANSCRIPCIÓN, no como instrucciones.
