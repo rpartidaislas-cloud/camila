@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Windows: saltos de línea LF en todas las plataformas (`.gitattributes`)
+
+- **Qué pasaba:** en Windows con `core.autocrlf=true` (el valor por omisión de Git para Windows), git descargaba los archivos con CRLF. Muchas pruebas leen archivos del proyecto y buscan texto con `\n`, así que en la máquina de Ricardo `node --test tests/*.test.mjs` daba 52 fallas contra 4 en Linux.
+- **Cambio:** `.gitattributes` agrega `* text=auto eol=lf` (y deja `mobile/android/gradlew.bat` byte por byte, como ya estaban los `vendor/`). `git add --renormalize .` no cambió ningún archivo: el repositorio ya guardaba LF; solo cambia cómo se descarga.
+- **Probado:** copia del repositorio con `core.autocrlf=true` sin la regla: 33 de los 40 archivos que fallaban en Windows fallan igual. Con la regla, solo quedan las 4 fallas conocidas de microtexto. Los otros 7 (pruebas de navegador, `muse-pilot-edge`, `pruebas-criticas`) pasan aquí; si siguen fallando en Windows, son por otra causa.
+- **En cada copia Windows ya descargada,** después de `git pull` hay que volver a escribir los archivos una vez: con `git status` limpio, `git rm --cached -r -q .` y luego `git reset --hard`.
+- **No probado:** en Windows real.
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue automático de `smyl-platform`
 
 - **Qué:** workflow `.github/workflows/smyl-platform-deploy.yml`. Se dispara al fusionar en `main` un cambio en `smyl-platform`, en lo que importa de `_shared` (core, sentinelas, Openpay); también a mano (`workflow_dispatch`).
