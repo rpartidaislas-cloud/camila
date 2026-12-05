@@ -24,4 +24,4 @@
 @media(prefers-reduced-motion:reduce){.mp-presentation *{transition:none!important;scroll-behavior:auto!important}}
 @media print{.mp-professional,.mp-presentation-bar{display:none!important}.mp-presentation .ms-notice{display:block!important}}
 /* Portal: el rótulo «Dientes temporales» (su estilo vive en smyl-dental-record.css, que el portal no carga) se centra en el hueco entre las filas temporales. */
-.mp-map .dr-primary-label{transform:translate(-50%,-50%);font-size:9px;line-height:1;font-weight:600;color:#6a7e70;white-space:nowrap;pointer-events:none}
+.mp-map .dr-primary-label{transform:translate(-50%,-50%);font-size:12px;line-height:1;font-weight:600;color:#6a7e70;white-space:nowrap;pointer-events:none}

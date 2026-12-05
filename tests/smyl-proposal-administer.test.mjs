@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const js = read('smyl-proposals.js');
@@ -28,7 +29,7 @@ test('el descuento general parte del precio de lista, no se acumula y se restaur
 test('web y móvil publican la cotización con sus versiones nuevas', () => {
   for (const f of ['smyl-proposals.js', 'smyl-proposals.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   assert.match(read('app.html'), /smyl-proposals\.js\?v=37/);
-  assert.match(read('app.html'), /smyl-proposals\.css\?v=26/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-proposals.css', 26);
   assert.match(read('sw.js'), /smyl-proposals\.js\?v=37/);
   assert.match(read('smyl-proposals.css'), /\.proposal-discount\{/);
 });

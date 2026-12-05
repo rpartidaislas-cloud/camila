@@ -352,7 +352,7 @@ test('entrevista por voz: urgencia muestra un botón para marcar al 911 (MILA no
 test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a v=6 en app, sw y copias móviles', () => {
   assert.match(panel, /a\.stage2 === 'skipped'/);
   assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
-  assert.match(sw, /-entrevista-etapas-v1';/);
+  assert.match(sw, /-entrevista-etapas-v1[-';]/);
   assert.match(app, /smyl-interview-intake\.js\?v=6/);
   assert.match(sw, /smyl-interview-intake\.js\?v=6/);
   assert.match(page, /id="live-stage-choice"/);

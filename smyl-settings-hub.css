@@ -385,7 +385,7 @@
 .settings-hub-primary:focus-visible{outline:3px solid rgba(20,43,195,.22);outline-offset:3px}
 .settings-hub-panel[data-section="canales"] .settings-hub-panel-head{padding-bottom:20px}
 .settings-hub-panel[data-section="canales"] .settings-hub-groups{margin-top:22px}
-.settings-hub-panel[data-section="canales"] .settings-hub-group-head h2{font-size:11px;letter-spacing:.1em}
+.settings-hub-panel[data-section="canales"] .settings-hub-group-head h2{font-size:12px;letter-spacing:.1em}
 @media(max-width:700px){
   .settings-hub-panel[data-section="canales"] .settings-hub-panel-head{grid-template-columns:42px minmax(0,1fr)}
   .settings-hub-panel[data-section="canales"] .settings-hub-primary{grid-column:1/-1;width:100%;margin-top:3px}
