@@ -672,3 +672,171 @@ test('entrevista inicial: MILA no promete al doctor, empieza por el motivo, acep
   assert.doesNotMatch(consultorio, /ENTREVISTA INICIAL|Vamos a la mitad/);
   assert.match(buildInterviewerInstructions('Ana', { previsit: { clinic: 'X' } }), /el doctor las revisará en su cita/);
 });
+
+// ---- Resumen escrito antes de enviar (review → confirm) ------------------------------------------------------------------------------
+import { reviewSections } from '../supabase/functions/_shared/smyl-intake-voice.mjs';
+import { buildInterviewerInstructions as buildInstr } from '../supabase/functions/_shared/mila-interview-contract.mjs';
+
+const TRANSCRIPT_ALERG = 'MILA: ¿Tiene alergias?\nPaciente: Sí, soy alérgica a la penicilina, me da urticaria, y tomo warfarina todos los días';
+const interpretacionRica = () => ({
+  ...interpretacion(),
+  allergies: { status: 'yes', records: [{ substance: 'Penicilina', reaction: 'Urticaria', severity: 'moderate', quote: 'alérgica a la penicilina' }] },
+  medications: { status: 'unknown', records: [] },
+  surgeries: { status: 'no', records: [] },
+});
+const RICA = { fetchOpts: { responses: interpretacionRica() }, rpcs: { smyl_interview_intake_voice_end: { ok: true, already: false, tenant_id: TENANT, started_ms: 1, seconds: 30, transcript: TRANSCRIPT_ALERG, patient_chars: 90, alerts: [] }, smyl_interview_intake_voice_review: { ok: true, reviewing: true } } };
+
+test('reviewSections: solo document + coverage, sin alertas, citas ni pendientes; estados en palabras de la persona', () => {
+  const answers = {
+    document: {
+      alerts: ['Toma warfarina'], allergy_records: [{ substance: 'Penicilina', reaction: 'Urticaria', severity: 'high' }],
+      condition_records: [{ name: 'Diabetes' }, { name: '' }], medication_records: [{ name: 'Metformina', dose: '850 mg', frequency: 'diaria' }],
+      surgery_records: [], dental_history: 'Dolor en una muela', habits: '', emergency_contact: 'Ana 5555555555', notes: 'Nota libre',
+    },
+    coverage: { alerts: 'yes', allergies: 'yes', conditions: 'yes', medications: 'yes', surgeries: 'no', dental: 'yes', habits: 'unknown' },
+    evidence: [{ section: 'alerts', quote: 'CITA SECRETA', verified: true }], needs_review: ['REVISAR ESTO'], follow_ups: ['PENDIENTE'], alerts: [{ tipo: 'x', detalle: 'ALERTA SECRETA' }],
+  };
+  const s = reviewSections(answers);
+  const titles = s.map((x) => x.title);
+  assert.deepEqual(titles, ['Alergias', 'Condiciones médicas', 'Medicamentos', 'Cirugías', 'Motivo y antecedentes dentales', 'Hábitos', 'Contacto de emergencia', 'Notas']);
+  assert.deepEqual(s[0], { title: 'Alergias', status: '', lines: ['Penicilina · Urticaria (grave)'] });
+  assert.deepEqual(s[1].lines, ['Diabetes']);
+  assert.deepEqual(s[2].lines, ['Metformina · 850 mg · diaria']);
+  assert.deepEqual([s[3].status, s[3].lines], ['No', []]);
+  assert.deepEqual([s[5].status, s[5].lines], ['No lo sabe', []]);
+  const txt = dump(s);
+  assert.doesNotMatch(txt, /CITA SECRETA|REVISAR ESTO|PENDIENTE|ALERTA SECRETA|Toma warfarina|quote|evidence/);
+  assert.deepEqual(reviewSections({ document: {}, coverage: {} }).map((x) => x.status).slice(0, 3), ['No se preguntó', 'No se preguntó', 'No se preguntó']);
+  assert.deepEqual(reviewSections(null).length, 6);
+  // largos acotados
+  const largo = reviewSections({ document: { dental_history: 'x'.repeat(5000), condition_records: Array.from({ length: 40 }, (_, i) => ({ name: 'c' + i })) }, coverage: {} });
+  assert.equal(largo[4].lines[0].length, 300);
+  assert.equal(largo[1].lines.length, 12);
+});
+
+test('finish con review:true: guarda con voice_review (NO voice_finish) y devuelve el resumen; cobra igual', async () => {
+  const t = armar(RICA);
+  const r = await t.run({ action: 'realtime_finish', ...base, review: true, usage: { input_tokens: 1, output_tokens: 1 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.seconds, 30);
+  assert.equal(r.body.submitted, undefined, 'todavía no se envió');
+  const alerg = r.body.review.sections.find((x) => x.title === 'Alergias');
+  assert.deepEqual(alerg.lines, ['Penicilina · Urticaria (moderada)']);
+  assert.equal(r.body.review.sections.find((x) => x.title === 'Medicamentos').status, 'No lo sabe');
+  assert.equal(r.body.review.sections.find((x) => x.title === 'Cirugías').status, 'No');
+  assert.equal(t.by('smyl_interview_intake_voice_finish').length, 0);
+  const rv = t.by('smyl_interview_intake_voice_review');
+  assert.equal(rv.length, 1);
+  assert.deepEqual(Object.keys(rv[0].args).sort(), ['p_device_hash', 'p_history', 'p_id']);
+  assert.equal(rv[0].args.p_history.document.allergy_records[0].substance, 'Penicilina');
+  assert.equal(t.billed.length, 1);
+  assert.doesNotMatch(dump(r.body), /alérgica a la penicilina|quote|evidence|warfarina/i, 'sin citas textuales ni alertas');
+});
+
+test('finish: review distinto de true (cadena, 1) se ignora y envía como siempre', async () => {
+  for (const review of ['true', 1, 'yes', null, false]) {
+    const t = armar();
+    const r = await t.run({ action: 'realtime_finish', ...base, review });
+    assert.deepEqual([r.status, r.body], [200, { ok: true, submitted: true, seconds: 312 }], String(review));
+    assert.equal(t.by('smyl_interview_intake_voice_review').length, 0);
+    assert.equal(t.by('smyl_interview_intake_voice_finish').length, 1);
+  }
+});
+
+test('finish con review:true: falla de interpretación → 502 formulario, base avisada con historia nula; no_voice → 409; enlace consumido → 404', async () => {
+  const t = armar({ fetchOpts: { responses: 'fail' }, rpcs: { smyl_interview_intake_voice_review: { ok: true, submitted: false } } });
+  const r = await t.run({ action: 'realtime_finish', ...base, review: true });
+  assert.equal(r.status, 502);
+  assert.deepEqual([r.body.ok, r.body.fallback, r.body.submitted], [false, 'form', false]);
+  assert.equal(t.by('smyl_interview_intake_voice_review')[0].args.p_history, null);
+  assert.equal((await armar({ rpcs: { smyl_interview_intake_voice_review: { ok: false, reason: 'no_voice' } } }).run({ action: 'realtime_finish', ...base, review: true })).status, 409);
+  assert.equal((await armar({ rpcs: { smyl_interview_intake_voice_review: { ok: false } } }).run({ action: 'realtime_finish', ...base, review: true })).status, 404);
+  const boom = armar({ rpcs: { smyl_interview_intake_voice_review: Object.assign(new Error('db_error'), { code: 'XX000' }) } });
+  const rb = await boom.run({ action: 'realtime_finish', ...base, review: true });
+  assert.equal(rb.status, 500);
+  assert.doesNotMatch(dump(rb.body), /XX000|db_error/);
+});
+
+test('confirm: envía con la nota, usa el límite general, no cobra ni llama a la IA', async () => {
+  const t = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } } });
+  const r = await t.run({ action: 'realtime_confirm', ...base, correction: 'También soy alérgica al látex' });
+  assert.deepEqual([r.status, r.body], [200, { ok: true, submitted: true }]);
+  const c = t.by('smyl_interview_intake_voice_confirm');
+  assert.deepEqual(c[0].args, { p_id: ID, p_device_hash: sha(device), p_correction: 'También soy alérgica al látex' });
+  assert.equal(t.billed.length, 0);
+  assert.equal(t.net.sent.length, 0);
+  assert.ok(t.by('camila_anon_rate_check').every((x) => x.args.p_ip.startsWith('smyl-intake:')), 'mismo contador general que realtime_finish');
+  // sin nota → cadena vacía
+  const t2 = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } } });
+  assert.equal((await t2.run({ action: 'realtime_confirm', ...base })).status, 200);
+  assert.equal(t2.by('smyl_interview_intake_voice_confirm')[0].args.p_correction, '');
+});
+
+test('confirm: sin resumen → 409 en español; enlace inválido → 404; nota no texto o enorme → 400; base caída → 500 sin detalles; funciona sin clave de IA', async () => {
+  const no = await armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: false, reason: 'no_review' } } }).run({ action: 'realtime_confirm', ...base });
+  assert.equal(no.status, 409);
+  assert.match(no.body.error, /No hay respuestas por enviar/);
+  assert.equal((await armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: false } } }).run({ action: 'realtime_confirm', ...base })).status, 404);
+  assert.equal((await armar().run({ action: 'realtime_confirm', ...base, id: 'no-es-uuid' })).status, 404);
+  const ok = { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } };
+  assert.equal((await armar({ rpcs: ok }).run({ action: 'realtime_confirm', ...base, correction: { a: 1 } })).status, 400);
+  assert.equal((await armar({ rpcs: ok }).run({ action: 'realtime_confirm', ...base, correction: 'x'.repeat(4001) })).status, 400);
+  const big = Object.assign(new Error('Las respuestas'), { code: '22023' });
+  assert.equal((await armar({ rpcs: { smyl_interview_intake_voice_confirm: big } }).run({ action: 'realtime_confirm', ...base, correction: 'x'.repeat(1001) })).status, 400);
+  const boom = await armar({ rpcs: { smyl_interview_intake_voice_confirm: Object.assign(new Error('db_error'), { code: 'XX000' }) } }).run({ action: 'realtime_confirm', ...base });
+  assert.equal(boom.status, 500);
+  assert.doesNotMatch(dump(boom.body), /XX000|db_error/);
+  const sinClave = voiceConfig((k) => ({ SMYL_INTAKE_VOICE_ENABLED: 'true' })[k]);
+  assert.equal((await armar({ cfg: sinClave, rpcs: ok }).run({ action: 'realtime_confirm', ...base })).status, 200, 'no usa la IA');
+});
+
+test('pair incluye review {sections} cuando hay un resumen pendiente; si la RPC falla o no hay, se omite sin romper el pair', async () => {
+  const pair = { ok: true, id: ID, status: 'in_progress', expires_at: 'x', clinic_name: 'C', branch_name: 'B', contact: null, consent: true, voice: { consent: true, used_seconds: 60, active: false } };
+  const draft = { document: { allergy_records: [{ substance: 'Penicilina', reaction: '', severity: '' }] }, coverage: { allergies: 'yes' }, evidence: [{ quote: 'SECRETO' }], alerts: [{ detalle: 'SECRETO' }], needs_review: [], follow_ups: [] };
+  const t = armar({ rpcs: { smyl_interview_intake_pair: pair, smyl_interview_intake_voice_review_get: { ok: true, review: draft } } });
+  const r = await t.run({ action: 'pair', token: randomBytes(32).toString('base64url') });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.review.sections[0].lines[0], 'Penicilina');
+  assert.doesNotMatch(dump(r.body), /SECRETO/);
+  const g = t.by('smyl_interview_intake_voice_review_get')[0].args;
+  assert.equal(g.p_id, ID);
+  assert.equal(g.p_device_hash, sha(r.body.device), 'se consulta con el dispositivo nuevo');
+  const sin = armar({ rpcs: { smyl_interview_intake_pair: pair, smyl_interview_intake_voice_review_get: { ok: true, review: null } } });
+  assert.equal((await sin.run({ action: 'pair', token: randomBytes(32).toString('base64url') })).body.review, undefined);
+  const roto = armar({ rpcs: { smyl_interview_intake_pair: pair, smyl_interview_intake_voice_review_get: new Error('RPC no existe') } });
+  const rr = await roto.run({ action: 'pair', token: randomBytes(32).toString('base64url') });
+  assert.equal(rr.status, 200);
+  assert.equal(rr.body.review, undefined);
+  assert.equal(rr.body.ok, true);
+});
+
+test('MILA (entrevista inicial) se despide anunciando el resumen escrito; el texto de las demás entrevistas no cambia', () => {
+  const intake = buildInstr('Ana', { intake: true });
+  assert.match(intake, /resumen escrito/);
+  assert.doesNotMatch(intake, /se envían a la clínica/);
+});
+
+test('realtime_finish review: un reintento tras guardar el resumen devuelve el mismo resumen (no manda al formulario)', async () => {
+  const draft = { document: { allergy_records: [{ substance: 'Penicilina' }], allergies_status: 'yes' }, coverage: { allergies: 'yes' }, source: 'voice' };
+  const t = armar({ rpcs: {
+    smyl_interview_intake_voice_end: { ok: true, already: true, busy: false, tenant_id: TENANT, started_ms: 1, seconds: 30, transcript: '', patient_chars: 0 },
+    smyl_interview_intake_voice_review_get: { ok: true, review: draft },
+  } });
+  const r = await t.run({ action: 'realtime_finish', ...base, review: true });
+  assert.equal(r.status, 200);
+  assert.match(JSON.stringify(r.body.review.sections), /Penicilina/);
+  assert.equal(t.by('smyl_interview_intake_voice_review').length, 0, 'no se pisa el borrador con una falla');
+  assert.equal(t.billed.length, 0);
+  // Si la conversación suspendida tiene texto (no es un reintento) y su interpretación falla, NO se devuelve el borrador viejo.
+  const t2 = armar({ rpcs: {
+    smyl_interview_intake_voice_end: { ok: true, already: true, busy: false, tenant_id: TENANT, started_ms: 1, seconds: 30, transcript: 'Paciente: hola', patient_chars: 5 },
+    smyl_interview_intake_voice_review_get: { ok: true, review: draft },
+    smyl_interview_intake_voice_review: { ok: true, submitted: false },
+  } });
+  const r2 = await t2.run({ action: 'realtime_finish', ...base, review: true });
+  assert.equal(r2.status, 502);
+  assert.equal(t2.by('smyl_interview_intake_voice_review').length, 1);
+  const t3 = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: false, reason: 'voice_open' } } });
+  assert.equal((await t3.run({ action: 'realtime_confirm', ...base, correction: '' })).status, 409);
+});

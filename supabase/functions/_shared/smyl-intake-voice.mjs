@@ -173,3 +173,42 @@ export async function interpretTranscript(fetchImpl, cfg, transcript) {
   const u = payload && typeof payload.usage === "object" && payload.usage ? payload.usage : {};
   return { history, usage: { input_tokens: tokenCount(u.input_tokens ?? u.prompt_tokens), output_tokens: tokenCount(u.output_tokens ?? u.completion_tokens) } };
 }
+
+// ---- Resumen escrito para que la PERSONA revise lo que MILA entendió ----------------------------------------------------------------
+// Se arma SOLO con `document` y `coverage` (como `answerSections` del personal en smyl-interview-intake.js), SIN alertas, evidencias,
+// citas textuales, «por revisar» ni pendientes: eso es para el equipo clínico. Texto plano con largos acotados.
+const REVIEW_MAX_LINES = 12;
+const REVIEW_MAX_LINE_CHARS = 300;
+const REVIEW_SEVERITY = { low: "leve", moderate: "moderada", high: "grave" };
+
+export function reviewSections(answers) {
+  const a = answers && typeof answers === "object" ? answers : {};
+  const doc = a.document && typeof a.document === "object" ? a.document : {};
+  const cov = a.coverage && typeof a.coverage === "object" ? a.coverage : {};
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const str = (v) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, REVIEW_MAX_LINE_CHARS) : "");
+  const rec = (r) => (r && typeof r === "object" ? r : {});
+  const out = [];
+  const add = (title, key, rawLines) => {
+    const lines = rawLines.filter((l) => l).slice(0, REVIEW_MAX_LINES);
+    let status = "";
+    if (!lines.length) status = cov[key] === "no" ? "No" : cov[key] === "unknown" ? "No lo sabe" : "No se preguntó";
+    out.push({ title, status, lines });
+  };
+  add("Alergias", "allergies", arr(doc.allergy_records).map((x) => {
+    const r = rec(x);
+    const sev = REVIEW_SEVERITY[r.severity];
+    return str(str(r.substance) + (r.reaction ? " · " + str(r.reaction) : "") + (sev ? " (" + sev + ")" : ""));
+  }));
+  add("Condiciones médicas", "conditions", arr(doc.condition_records).map((x) => str(rec(x).name)));
+  add("Medicamentos", "medications", arr(doc.medication_records).map((x) => {
+    const r = rec(x);
+    return str([r.name, r.dose, r.frequency].map(str).filter((v) => v).join(" · "));
+  }));
+  add("Cirugías", "surgeries", arr(doc.surgery_records).map((x) => str(rec(x).procedure)));
+  add("Motivo y antecedentes dentales", "dental", [str(doc.dental_history)]);
+  add("Hábitos", "habits", [str(doc.habits)]);
+  if (str(doc.emergency_contact)) out.push({ title: "Contacto de emergencia", status: "", lines: [str(doc.emergency_contact)] });
+  if (str(doc.notes)) out.push({ title: "Notas", status: "", lines: [str(doc.notes)] });
+  return out;
+}

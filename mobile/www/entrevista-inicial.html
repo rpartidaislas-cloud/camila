@@ -108,6 +108,12 @@
     #v-choose .muted{max-width:340px;margin-left:auto;margin-right:auto}
     #v-choose .info{text-align:left}
     #v-vconsent .hero-perla{width:64px;height:64px;margin:0 0 14px}
+    /* revisar el resumen escrito antes de enviar */
+    #v-review h3{font-size:16px;margin:14px 0 4px;color:var(--text)}
+    #v-review .rv-st{color:var(--muted);font-size:14px;margin:0 0 4px}
+    #v-review ul{margin:0 0 4px;padding-left:20px}
+    #v-review li{margin:2px 0;overflow-wrap:anywhere}
+    #review-note{margin-bottom:12px}
     /* terminado: sello de la perla con la palomita */
     #v-thanks{text-align:center}
     .seal{position:relative;width:96px;height:96px;margin:6px auto 14px}
@@ -347,6 +353,18 @@
     <button type="button" class="btn" id="lost-write">Mejor escribir mis respuestas</button>
   </section>
 
+  <section class="card" id="v-review" hidden>
+    <h2 id="review-title" tabindex="-1">Revisa tus respuestas</h2>
+    <p>Esto es lo que MILA entendió. Si algo está mal o falta, escríbelo abajo. Todavía no se ha enviado.</p>
+    <div id="review-list"></div>
+    <div class="field">
+      <label for="review-note">¿Algo que corregir o agregar? (opcional)</label>
+      <textarea id="review-note" maxlength="1000"></textarea>
+    </div>
+    <p class="error" id="review-error" role="alert" hidden></p>
+    <button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica</button>
+  </section>
+
   <section class="card" id="v-thanks" hidden>
     <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
     <h2 id="thanks-title" tabindex="-1">¡Gracias!</h2>
@@ -366,10 +384,10 @@
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
   var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
   var $=function(id){return document.getElementById(id);};
-  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-lost','v-form','v-thanks'];
+  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-lost','v-review','v-form','v-thanks'];
   // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
-  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-lost':'Conversación con MILA','v-form':'Preguntas de salud'};
-  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-lost':3,'v-form':3};
+  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-lost':'Conversación con MILA','v-review':'Revisa tus respuestas','v-form':'Preguntas de salud'};
+  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-lost':3,'v-review':3,'v-form':3};
   function stepLabel(view){
     if(view==='v-thanks')return 'Listo';
     if(!(view in STEP_NUM))return '';
@@ -453,7 +471,10 @@
       st.voice=p.voice&&typeof p.voice==='object'?p.voice:null;
       if(!st.id||!st.device){fail('Enlace no disponible',GENERIC_INVALID);return;}
       if(p.contact){fillContact(p.contact);}
-      store();setClinic();route(true);
+      store();setClinic();
+      // Si la persona cerró la página antes de enviar, se le vuelve a mostrar el resumen pendiente.
+      if(p.review&&p.review.sections&&p.review.sections.length){showReview(p.review);return;}
+      route(true);
     },function(e){
       if(e&&(e.network||e.status>=500))fail('No pudimos abrir la entrevista',userMessage(e)+' Si recargas esta página tendrás que abrir de nuevo el enlace.',function(){show('v-loading');pair(token);});
       else fail('Enlace no disponible',GENERIC_INVALID);
@@ -826,14 +847,44 @@
     $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a tu clínica')+'. Una persona del equipo las revisará.';
     show('v-thanks');
   }
+  // Resumen escrito de lo que MILA entendió: la persona lo revisa, puede dejar una nota y solo entonces se envía. Todo con textContent.
+  function showReview(review){
+    st.offeredVoice=true;
+    var list=$('review-list');
+    while(list.firstChild)list.removeChild(list.firstChild);
+    (review&&review.sections||[]).forEach(function(sec){
+      var h=document.createElement('h3');h.textContent=String(sec.title||'');list.appendChild(h);
+      if(sec.status){var p=document.createElement('p');p.className='rv-st';p.textContent=String(sec.status);list.appendChild(p);}
+      if(sec.lines&&sec.lines.length){var ul=document.createElement('ul');sec.lines.forEach(function(l){var li=document.createElement('li');li.textContent=String(l);ul.appendChild(li);});list.appendChild(ul);}
+    });
+    $('review-error').hidden=true;
+    var b=$('review-send');b.disabled=false;b.textContent='Enviar a la clínica';
+    show('v-review',$('review-title'));
+  }
+  $('review-send').onclick=function(){
+    var btn=this;
+    if(btn.disabled)return;
+    var err=$('review-error');err.hidden=true;
+    btn.disabled=true;btn.textContent='Enviando…';
+    api({action:'realtime_confirm',id:st.id,device:st.device,correction:$('review-note').value}).then(function(){
+      showThanks();
+    },function(e){
+      if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
+      // 409: ya no hay resumen por enviar; el enlace sigue vigente y se contesta por escrito
+      if(e&&e.server&&e.status===409){st.voiceBlocked=true;setFormNote('No pudimos enviar el resumen de tu conversación. Contesta el formulario escrito.');openForm();return;}
+      btn.disabled=false;btn.textContent='Enviar a la clínica';
+      err.textContent=userMessage(e);err.hidden=false;
+    });
+  };
   function finishVoice(){
     if(!rt.active||rt.finishing)return;
     rt.finishing=true;
     var usage=usageBody(),queue=rt.turnQueue;
     stopVoice();
     $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
-      showThanks();
+    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+      // El servidor ya no envía: primero se revisa el resumen escrito. (Un servidor viejo sin resumen sí envió.)
+      if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
       // sin internet: no se envió nada; se puede continuar o enviar cuando vuelva la señal
@@ -879,8 +930,8 @@
   $('lost-send').onclick=function(){
     var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
     $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage});}).then(function(){
-      showThanks();
+    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+      if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
       if(e&&e.network){st.lostSending=true;showLost('network',e.message);return;}

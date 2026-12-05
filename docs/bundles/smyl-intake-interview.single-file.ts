@@ -809,7 +809,7 @@ Reglas de la entrevista:
 - En cuanto escuches una alergia grave, anticoagulante, marcapasos o enfermedad del corazón, embarazo u otra condición de riesgo, llama a la función registrar_alerta y continúa con naturalidad.
 - Si el paciente quiere detenerse, respétalo y despídete.
 - Al terminar, haz un RESUMEN breve en voz alta de lo que entendiste (alergias, medicamentos, enfermedades, cirugías, motivo de consulta, hábitos) y pregunta «¿Es correcto o quiere corregir algo?». Corrige lo que te indique.
-- Después despídete diciendo ${intake ? 'que sus respuestas se envían a la clínica y que el equipo las revisará y se pondrá en contacto' : pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
+- Después despídete diciendo ${intake ? 'que en un momento verá en la pantalla un resumen escrito de lo que entendiste, para que lo revise y lo envíe a la clínica, y que el equipo lo revisará y se pondrá en contacto' : pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
 
 ENTREVISTA PREVIA (el paciente está solo):
 - Si menciona un síntoma que podría ser urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, fiebre alta con hinchazón, sangrado que no se detiene, dolor intenso que no cede), dile con calma que no espere a su cita: que llame al consultorio${pre.clinic ? ` (${pre.clinic})` : ''} o, si es grave, al 911. Llama a registrar_alerta con tipo «urgencia». Después pregunta si quiere continuar.
@@ -1145,7 +1145,7 @@ return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, T
 })();
 
 // ── _shared/smyl-intake-voice.mjs ──
-const { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript } = (() => {
+const { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
 // SMYL · Entrevista inicial SIN paciente (fase 4): voz de MILA. Pieza pura (sin Deno): recibe `fetchImpl` y la configuración, así se prueba
 // con una red simulada. Reutiliza el contrato de la entrevista de MILA (_shared/mila-interview-contract.mjs); aquí NO entra nada de
 // pacientes existentes: ni historia conocida (`known`) ni datos previos a la cita (`previsit`).
@@ -1314,7 +1314,46 @@ async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any) {
   return { history, usage: { input_tokens: tokenCount(u.input_tokens ?? u.prompt_tokens), output_tokens: tokenCount(u.output_tokens ?? u.completion_tokens) } };
 }
 
-return { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript };
+// ---- Resumen escrito para que la PERSONA revise lo que MILA entendió ----------------------------------------------------------------
+// Se arma SOLO con `document` y `coverage` (como `answerSections` del personal en smyl-interview-intake.js), SIN alertas, evidencias,
+// citas textuales, «por revisar» ni pendientes: eso es para el equipo clínico. Texto plano con largos acotados.
+const REVIEW_MAX_LINES = 12;
+const REVIEW_MAX_LINE_CHARS = 300;
+const REVIEW_SEVERITY = { low: "leve", moderate: "moderada", high: "grave" };
+
+function reviewSections(answers: any) {
+  const a = answers && typeof answers === "object" ? answers : {};
+  const doc = a.document && typeof a.document === "object" ? a.document : {};
+  const cov = a.coverage && typeof a.coverage === "object" ? a.coverage : {};
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const str = (v) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, REVIEW_MAX_LINE_CHARS) : "");
+  const rec = (r) => (r && typeof r === "object" ? r : {});
+  const out = [];
+  const add = (title, key, rawLines) => {
+    const lines = rawLines.filter((l) => l).slice(0, REVIEW_MAX_LINES);
+    let status = "";
+    if (!lines.length) status = cov[key] === "no" ? "No" : cov[key] === "unknown" ? "No lo sabe" : "No se preguntó";
+    out.push({ title, status, lines });
+  };
+  add("Alergias", "allergies", arr(doc.allergy_records).map((x) => {
+    const r = rec(x);
+    const sev = REVIEW_SEVERITY[r.severity];
+    return str(str(r.substance) + (r.reaction ? " · " + str(r.reaction) : "") + (sev ? " (" + sev + ")" : ""));
+  }));
+  add("Condiciones médicas", "conditions", arr(doc.condition_records).map((x) => str(rec(x).name)));
+  add("Medicamentos", "medications", arr(doc.medication_records).map((x) => {
+    const r = rec(x);
+    return str([r.name, r.dose, r.frequency].map(str).filter((v) => v).join(" · "));
+  }));
+  add("Cirugías", "surgeries", arr(doc.surgery_records).map((x) => str(rec(x).procedure)));
+  add("Motivo y antecedentes dentales", "dental", [str(doc.dental_history)]);
+  add("Hábitos", "habits", [str(doc.habits)]);
+  if (str(doc.emergency_contact)) out.push({ title: "Contacto de emergencia", status: "", lines: [str(doc.emergency_contact)] });
+  if (str(doc.notes)) out.push({ title: "Notas", status: "", lines: [str(doc.notes)] });
+  return out;
+}
+
+return { VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
 })();
 
 // ── _shared/smyl-intake-core.mjs ──
@@ -1349,11 +1388,12 @@ const GENEROS = ["femenino", "masculino", "otro"];
 const CONTACT_KEYS = ["nombre", "apellido", "telefono", "email", "fecha_nacimiento", "genero"];
 const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
-const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_suspend", "tts"];
+const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts"];
 
 const MSG_LINK = "Este enlace ya no es válido. Pide a tu clínica que te envíe uno nuevo.";
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puedes contestar con el formulario.";
 const MSG_VOICE_FALLBACK = "No pudimos registrar tu conversación con MILA. Contesta el formulario y listo.";
+const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelve a abrir tu enlace o contesta el formulario.";
 const MSG_BUSY = "No pudimos procesar tu solicitud en este momento. Intenta de nuevo en unos minutos.";
 
 const reply = (status, body) => ({ status, body });
@@ -1518,7 +1558,14 @@ async function manejarPublico(action: any, body: any, req: any) {
       const device = deps.randomToken(32);
       const r = await deps.rpc("smyl_interview_intake_pair", { p_token_hash: await deps.sha256(body.token.trim()), p_device_hash: await deps.sha256(device) });
       if (!r || r.ok !== true) return await enlaceInvalido();
+      // Si la persona cerró la página antes de enviar, el resumen pendiente se le vuelve a mostrar. Si esto falla, el emparejamiento sigue.
+      let review = null;
+      try {
+        const g = await deps.rpc("smyl_interview_intake_voice_review_get", { p_id: r.id, p_device_hash: await deps.sha256(device) });
+        if (g && g.ok === true && g.review && typeof g.review === "object") review = { sections: reviewSections(g.review) };
+      } catch { review = null; }
       return reply(200, {
+        ...(review ? { review } : {}),
         ok: true, id: r.id, device, clinic_name: r.clinic_name || "", branch_name: r.branch_name || "", status: r.status, expires_at: r.expires_at,
         notice_version: NOTICE_VERSION_VIGENTE, contact: r.contact && typeof r.contact === "object" ? r.contact : null, consent: r.consent === true,
         // Estado de la voz, sin datos personales: available = interruptor global + IA configurada.
@@ -1688,6 +1735,18 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     return reply(200, { ok: true, answer_sdp: call.answer, started_at: s.started_at, remaining_seconds: Number(s.remaining_seconds) || 0, turn_control: "client", voice });
   }
 
+  // realtime_confirm: la persona revisó el resumen y lo envía a la clínica, con una nota opcional. Sin cobro ni IA.
+  if (action === "realtime_confirm") {
+    const correction = body.correction === undefined || body.correction === null ? "" : body.correction;
+    if (!isText(correction)) return fail(400, "La nota no es válida.");
+    if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
+    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
+    if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
+    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tienes una conversación con MILA abierta. Termínala o espera unos minutos y vuelve a abrir tu enlace.");
+    if (!r || r.ok !== true) return await enlaceInvalido();
+    return reply(200, { ok: true, submitted: true });
+  }
+
   // realtime_finish: cierra (la base calcula los segundos), cobra, interpreta y guarda; si la IA falla, el enlace sigue abierto para el formulario.
   const e = await deps.rpc("smyl_interview_intake_voice_end", { p_id: id, p_device_hash: deviceHash, ...lim });
   if (e && e.ok === false && e.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
@@ -1706,6 +1765,20 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
+  }
+  // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
+  if (body.review === true) {
+    // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.
+    if (e.already === true && !history && !String(e.transcript || "")) {
+      let g = null;
+      try { g = await deps.rpc("smyl_interview_intake_voice_review_get", { p_id: id, p_device_hash: deviceHash }); } catch { g = null; }
+      if (g && g.ok === true && g.review && typeof g.review === "object") return reply(200, { ok: true, review: { sections: reviewSections(g.review) }, seconds });
+    }
+    const w = await deps.rpc("smyl_interview_intake_voice_review", { p_id: id, p_device_hash: deviceHash, p_history: history });
+    if (w && w.ok === false && w.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
+    if (!w || w.ok !== true) return await enlaceInvalido();
+    if (w.reviewing !== true) return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    return reply(200, { ok: true, review: { sections: reviewSections(history) }, seconds });
   }
   const f = await deps.rpc("smyl_interview_intake_voice_finish", { p_id: id, p_device_hash: deviceHash, p_history: history });
   if (f && f.ok === false && f.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");

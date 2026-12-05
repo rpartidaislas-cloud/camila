@@ -1,3 +1,18 @@
+## 2026-12-05 — Claude — Entrevista inicial por voz: resumen escrito antes de enviar
+
+- **Qué:** cuando MILA termina, ya no se envía directo. El servidor interpreta la conversación y guarda un **borrador** (`voice_review`); la persona ve «Revisa tus respuestas» (lo que MILA entendió, por secciones, sin citas ni alertas), puede escribir una nota opcional («¿Algo que corregir o agregar?», máx. 1000) y toca «Enviar a la clínica». Solo entonces se envía. Si cierra antes, al abrir de nuevo el enlace vuelve al resumen. MILA se despide anunciando el resumen.
+- **La nota no reescribe la interpretación:** queda en `answers.patient_correction`; el equipo la ve como «Corrección de la persona» arriba de las respuestas y, al crear la ficha, como primer punto de «Verifica» en el editor de historia (si no, se perdía al guardar la historia).
+- **Servidor:** migración `20270106100000_smyl_interview_intake_voice_review.sql` (**aplicar a mano, ANTES de desplegar**): columna `voice_review`; `voice_review`, `voice_review_get`, `voice_confirm` (solo `service_role`; `confirm` rechaza con `voice_open` si hay una conversación abierta); reemplaza `voice_wipe`, `guard` y `purge` (copiadas de `20270104100000`, solo agregan `voice_review`). `smyl-intake-interview` (**redesplegar**): `realtime_finish` con `review:true`, acción `realtime_confirm`, `pair` devuelve el resumen pendiente. Clientes viejos sin `review` siguen enviando directo.
+- **Orden de despliegue:** primero la migración. Si la función llega antes, `realtime_finish` cobra e interpreta y luego falla al llamar la RPC que no existe.
+- **Archivos:** la migración, `scripts/migration-sentinels.mjs`, `supabase/functions/_shared/smyl-intake-core.mjs`, `smyl-intake-voice.mjs`, `mila-interview-contract.mjs` (solo la despedida de la entrevista inicial; las demás idénticas), bundles `smyl-intake-interview` y `mila-interview`, `entrevista-inicial.html`, `smyl-interview-intake.js` (`?v=4`), `app.html`, `sw.js` (`CACHE_VERSION` `-entrevista-resumen-v1`) y sus copias en `mobile/www/`; pruebas `tests/smyl-interview-intake-voice-review-pglite.test.mjs` (nueva), `smyl-intake-voice.test.mjs`, `smyl-intake-interview.test.mjs`, `smyl-intake-interview-browser.cjs`.
+- **Límites:**
+  - **Privacidad (responsable clínico/legal):** el borrador con respuestas de salud se guarda hasta que la persona envía o vence el enlace (7 días); quien tenga el enlace puede volver a abrirlo y ver el resumen.
+  - Si una conversación nueva falla al interpretarse, se conserva el borrador anterior (la persona solo puede enviar algo que ya vio).
+  - Recargar la misma pestaña lleva al formulario; el resumen reaparece al abrir de nuevo el enlace.
+  - Las alertas no se muestran a la persona en su resumen (sí al equipo).
+  - Si la persona tiene una conversación de MILA abierta y elige el formulario, ese envío no cobra la conversación abierta (hueco que ya existía con el formulario).
+- **No probado:** OpenAI y Supabase reales, la función desplegada, voz en iPhone/Android.
+
 ## 2026-12-05 — Claude — Entrevista inicial por voz: MILA ya no promete al doctor; empieza por el motivo
 
 - **Error corregido:** las indicaciones de MILA para la entrevista inicial se armaban sobre las del consultorio y conservaban «el dentista está presente», «Eso lo revisará el doctor en un momento» y, al despedirse, «el doctor lo atenderá enseguida». A una persona que aún no es paciente le prometía algo falso. Ahora `buildInterviewerInstructions(nombre, { intake: true })` dice que nadie del equipo está presente, responde «Eso lo verá con el equipo de la clínica» y se despide diciendo que el equipo revisará y se pondrá en contacto.
