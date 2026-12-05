@@ -47,7 +47,7 @@
       observer.observe(host, { childList: true, subtree: true });
     }
     function schedule() { if (queued) return; queued = true; setTimeout(apply, 0); }
-    function select(key) { active = key; apply(); var band = host.querySelector('#' + PREFIX + key); if (band && band.focus) band.focus({ preventScroll: true }); if (host.scrollIntoView && root.matchMedia && root.matchMedia('(max-width: 900px)').matches) band.scrollIntoView({ block: 'start' }); }
+    function select(key) { active = key; apply(); var cur = buttonFor(key); if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} } var band = host.querySelector('#' + PREFIX + key); if (band && band.focus) band.focus({ preventScroll: true }); if (host.scrollIntoView && root.matchMedia && root.matchMedia('(max-width: 900px)').matches) band.scrollIntoView({ block: 'start' }); }
     /* En fase de captura: evita que cada módulo desplace la página hacia su sección; aquí solo se cambia de pestaña. */
     index.addEventListener('click', function (event) {
       var btn = event.target.closest && event.target.closest('[data-hc-goto]');

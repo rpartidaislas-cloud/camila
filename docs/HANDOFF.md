@@ -6,6 +6,35 @@
 - **Archivos:** `smyl-platform-core.mjs` (`PLATFORM_SECRETS`, acciones), `smyl-platform/index.ts` (`deps.env.has`), bundle regenerado, contrato, pruebas `smyl-platform-health*.test.mjs`.
 - **Falta:** aplicar la migración y redesplegar `smyl-platform`; la pantalla en LANA. La lista de secretos es estática: actualizarla si una función nueva usa otro secreto. Solo se verifican migraciones con sentinel. No se probó contra Supabase real.
 
+## 2026-12-05 — Claude — Entrevista inicial: botón «Llamar al 911» cuando MILA detecta una urgencia
+
+- **Qué:** cuando MILA registra una alerta `urgencia` durante la entrevista por voz, la pantalla de la persona muestra arriba un recuadro rojo con un botón grande «Llamar al 911» (`tel:911`, abre el marcador del celular; la persona toca para llamar) y «Seguir con la entrevista» para cerrarlo. Una alerta de otro tipo no lo muestra.
+- **MILA no llama por la persona:** un navegador no puede iniciar una llamada sin un toque, y una llamada automática al 911 desde el servidor no es viable (el operador necesita hablar con alguien). Decisión de Ricardo: mostrar el botón solo cuando se necesite.
+- **Indicaciones de MILA** (`smyl-intake-voice.mjs`): ante un síntoma urgente llama primero a `registrar_alerta` (para que salga el botón), luego dice que llame al consultorio o, si es grave, que toque el botón rojo; «Tú no puedes llamar por ella»; después pregunta si quiere continuar. El aviso a la clínica en SMYL sigue igual.
+- **Archivos:** `entrevista-inicial.html` (+ copia en `mobile/www`), `supabase/functions/_shared/smyl-intake-voice.mjs`, bundle `docs/bundles/smyl-intake-interview.single-file.ts` (regenerado; también recoge cambios previos de `smyl-platform-core.mjs` que ya estaban en main sin regenerar), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; hay que redesplegar `smyl-intake-interview`.
+- **Límites:** no hay botón «Llamar a la clínica» porque la página del paciente no recibe el teléfono de la sucursal (requiere cambio de servidor). En computadora `tel:` no marca. El formulario escrito no detecta urgencias (solo muestra el texto fijo de 911).
+- **No probado:** MILA real registrando la urgencia, llamada real desde iPhone/Android.
+
+## 2026-12-05 — Claude — Historia clínica en celular (etapa 4)
+
+- `smyl-patient-360.css` v36: en ≤768 px la tira de secciones queda **debajo de la barra superior** (antes `top:0`, tapada por ella), con desplazamiento táctil suave; `smyl-history-tabs.js` v4 desliza la tira hasta la sección activa. SW `historia-celular-v1`.
+- **No hecho:** fijar «Agendar cita» / «Nueva evolución» (`.pro-patient-workbar`, de `smyl-professional-v3`): al apilarse con la tira hace falta verlo en un teléfono real para fijar las alturas. **No probado en un teléfono.**
+- El pago «Otro» de $4,300 (Ricardo Partida, 27/11) es de prueba (la cuenta es de prueba); se deja como está, sin caja asociada.
+
+## 2026-12-05 — Claude — Entrevista inicial: aviso de urgencia a la clínica dentro de SMYL
+
+- **Qué:** cuando MILA registra una alerta `urgencia` (dolor en el pecho, hinchazón grande, sangrado que no para…), la clínica la ve **de inmediato** en SMYL, aunque la persona no envíe la entrevista: barra roja fija («⚠ Urgencia en una entrevista inicial: nombre · teléfono — Ver»), contador rojo en el menú «Entrevista inicial» y pestaña «Urgencias» con nombre, teléfono (`tel:`), sucursal, hora y «Lo que dijo: …», y el botón «Ya la contactamos».
+- **Quién lo ve:** quien tiene `patients.manage` y acceso a la sucursal del enlace (igual que «Por revisar»). Decisión de Ricardo: solo dentro de la app (SMYL no tiene correo ni push; WhatsApp requiere una plantilla nueva aprobada por Meta).
+- **Servidor:** migración `20270107110000_smyl_interview_intake_urgent.sql` (**aplicar a mano**; renombrada de `20270107100000` porque main ya usa ese número para la consola de plataforma): columnas `urgent_alert`, `urgent_ack_at`, `urgent_ack_by`; reemplaza `smyl_interview_intake_voice_alert` (de `20270104100000`) y `smyl_interview_intake_voice_wipe` (de `20270106100000`); nuevas `smyl_interview_intake_urgent_list()` y `smyl_interview_intake_urgent_ack(p_id)` (solo `authenticated`, con permiso y sucursal). La primera urgencia abre el aviso; una nueva después de «Ya la contactamos» lo reabre; se captura aunque ya haya 20 alertas. El ack queda en `smyl_audit_events` (sin nombre, teléfono ni síntoma). **No hay que redesplegar** la función de la entrevista.
+- **Cliente:** `smyl-interview-intake.js` (`?v=5`) consulta cada 60 s con la pestaña visible, al volver a ella, y solo ya dentro de la app (no durante el login ni el segundo factor); se detiene sin error si el usuario no tiene permiso o la migración aún no está aplicada. `app.html`, `sw.js` (`-entrevista-urgencia-v1`) y copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-interview-intake-urgent-pglite.test.mjs` (nueva), `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`.
+- **Límites:**
+  - Solo avisa a quien tenga SMYL abierto.
+  - **Privacidad (responsable clínico/legal):** el aviso muestra nombre, teléfono y el síntoma **antes** de que la persona envíe la entrevista (antes eso solo se veía tras el envío).
+  - Revocar el enlace, reabrir un enlace vencido (lo depura) o la purga, cuando se programe, borran un aviso aunque nadie lo haya atendido; revocar no advierte que hay una urgencia pendiente.
+  - Cerrar la barra dura hasta recargar (vuelve a salir si esa entrevista reporta una urgencia nueva); si un usuario sin permiso recibe 42501, el sondeo se apaga hasta recargar.
+- **No probado:** Supabase real, MILA real registrando la urgencia, iPhone/Android.
 ## 2026-12-05 — Claude — Consola de plataforma, fase 1b: acciones externas (Openpay y correo)
 
 - **Qué:** acciones nuevas de `smyl-platform` (contrato versión 1, aditivo): `clinic.cancel_renewal` / `clinic.resume_renewal` (cancelar = no renueva y conserva acceso hasta el fin del periodo; usa `billing.cancel/resume` de Openpay), `clinic.send_access` (correo de recuperación al titular; devuelve solo el correo enmascarado, nunca el enlace) y `lead.invite` (invitación por Supabase Auth; la clínica y su mes de prueba nacen al ENVIAR la invitación, no al aceptarla; un correo que ya tiene usuario se rechaza con 409 antes de enviar). Las llamadas externas van en `deps.billing` y `deps.auth` (núcleo puro). Si la bitácora falla tras el cambio externo, responde 200 con `audit_logged:false`. **Cambio de correo del titular: no disponible por diseño** (riesgo de tomar la cuenta y llegar a datos de pacientes).

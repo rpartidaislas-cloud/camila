@@ -258,7 +258,7 @@ return { PLAN_KEYS, PERIODOS, PLANES_SMYL, openpayBase, resolverPlan, planDeOpen
 })();
 
 // ── _shared/smyl-platform-core.mjs ──
-const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar } = (() => {
+const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar } = (() => {
 // SMYL · Consola de la plataforma: núcleo puro (sin Deno ni red) de la Edge Function `smyl-platform`.
 // Contrato: docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md. Lo llama SOLO el servidor de LANA con un secreto compartido; nunca el navegador.
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
@@ -275,6 +275,9 @@ const LEAD_LIMITS = { nombre: 120, clinica: 160, telefono: 30, email: 200, ciuda
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const DAY = 86400000;
+const MAX_EXPIRY_DAYS = 400;
+const MAX_STORAGE_GB = 10240;
+const MAX_NOTE_LENGTH = 2000;
 
 // Comparación de secretos que no se corta en el primer byte distinto.
 function safeEqual(a: any, b: any) {
@@ -394,6 +397,17 @@ function validateLead(input: any) {
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
+// Correo enmascarado para respuestas y bitácora: «r***@d***.com». Nunca se guarda ni se devuelve el correo completo.
+function maskEmail(email: any) {
+  const v = typeof email === "string" ? email.trim() : "";
+  const at = v.lastIndexOf("@");
+  if (at < 1 || at === v.length - 1) return "***";
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  const tld = dot > 0 && dot < domain.length - 1 ? domain.slice(dot) : "";
+  return `${local[0]}***@${domain[0]}***${tld}`;
+}
+
 // Códigos de PostgreSQL → respuesta fija. Nunca se devuelve el texto del error de la base.
 function mapDbError(error: any) {
   const code = String(error?.code || "");
@@ -404,7 +418,7 @@ function mapDbError(error: any) {
   return fail(500, "internal_error", "No se pudo completar la solicitud.");
 }
 
-// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data> } }
+// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } } } }
 async function manejar(req: any) {
   if (req.method !== "POST") return fail(405, "method_not_allowed", "Método no permitido.");
   if (typeof req.secret !== "string" || req.secret.length < MIN_SECRET_LENGTH) return fail(503, "not_configured", "La consola de la plataforma no está configurada.");
@@ -444,6 +458,52 @@ async function manejar(req: any) {
         const data = await rpc("smyl_platform_set_tenant_internal", { p_tenant: body.tenant_id.toLowerCase(), p_internal: body.action === "clinic.mark_internal", p_motivo: motivo, p_actor: actor });
         return reply(200, { ok: true, ...(data || {}) });
       }
+      case "clinic.detail": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const data = await rpc("smyl_platform_clinic_detail", { p_tenant: body.tenant_id.toLowerCase() });
+        return reply(200, { clinic: data });
+      }
+      case "clinic.set_expiry": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        // Solo ISO 8601 con hora y zona (Z o ±hh:mm): una fecha sin zona sería ambigua.
+        const raw = typeof body.vence_en === "string" ? body.vence_en.trim() : "";
+        const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i.test(raw) ? Date.parse(raw) : NaN;
+        // V8 acepta «2027-02-31» y lo corre al mes siguiente: se exige que el día exista en el calendario.
+        const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+        const realDay = !!ymd && new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3])).getUTCDate() === +ymd[3];
+        const now = (req.now instanceof Date ? req.now : new Date(req.now)).getTime();
+        if (!realDay || !Number.isFinite(ms) || ms <= now || ms > now + MAX_EXPIRY_DAYS * DAY) return fail(400, "invalid_expiry", "El vencimiento debe ser una fecha ISO 8601 con hora y zona, posterior a ahora y de máximo 400 días.");
+        const data = await rpc("smyl_platform_set_tenant_expiry", { p_tenant: body.tenant_id.toLowerCase(), p_vence_en: new Date(ms).toISOString(), p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.set_plan": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        if (typeof body.plan !== "string" || !PLAN_KEYS.includes(body.plan)) return fail(400, "invalid_plan", "El plan debe ser esencial, profesional o premium.");
+        const data = await rpc("smyl_platform_set_tenant_plan", { p_tenant: body.tenant_id.toLowerCase(), p_plan: body.plan, p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.set_storage_limit": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const gb = body.limit_gb;
+        if (gb !== null && (typeof gb !== "number" || !Number.isFinite(gb) || gb <= 0 || gb > MAX_STORAGE_GB)) return fail(400, "invalid_storage_limit", "El límite debe ser un número de GB mayor que 0 y de máximo 10240, o null para quitarlo.");
+        const bytes = gb === null ? null : Math.round(gb * 1024 ** 3);
+        if (bytes !== null && bytes < 1) return fail(400, "invalid_storage_limit", "El límite debe ser un número de GB mayor que 0 y de máximo 10240, o null para quitarlo.");
+        const data = await rpc("smyl_platform_set_storage_limit", { p_tenant: body.tenant_id.toLowerCase(), p_limit_bytes: bytes, p_motivo: motivo, p_actor: actor });
+        return reply(200, { ok: true, ...(data || {}) });
+      }
+      case "clinic.note_add": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const nota = typeof body.nota === "string" ? body.nota.trim() : "";
+        if (nota.length < 1 || nota.length > MAX_NOTE_LENGTH) return fail(400, "invalid_note", "La nota debe tener entre 1 y 2000 caracteres.");
+        const data = await rpc("smyl_platform_note_add", { p_tenant: body.tenant_id.toLowerCase(), p_nota: nota, p_actor: actor });
+        return reply(200, { note: data });
+      }
       case "leads.list": {
         const data = await rpc("smyl_platform_leads_list", {});
         return reply(200, { leads: Array.isArray(data) ? data : [] });
@@ -454,6 +514,78 @@ async function manejar(req: any) {
         const data = await rpc("smyl_platform_lead_save", { p_lead: v.lead, p_actor: actor });
         return reply(200, { lead: data });
       }
+      case "clinic.cancel_renewal":
+      case "clinic.resume_renewal": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const billing = req.deps.billing;
+        if (!billing || billing.configured !== true) return fail(503, "billing_not_configured", "El cobro con Openpay no está configurado.");
+        const tenant = body.tenant_id.toLowerCase();
+        const cancel = body.action === "clinic.cancel_renewal";
+        await rpc("smyl_platform_clinic_owner", { p_tenant: tenant }); // P0002 → 404 antes de tocar Openpay
+        let result;
+        try { result = cancel ? await billing.cancel(tenant) : await billing.resume(tenant); }
+        catch (error) {
+          if (error?.code === "sin_suscripcion") return fail(404, "no_subscription", "La clínica no tiene suscripción activa.");
+          return fail(502, "billing_error", "No se pudo completar la operación con el cobro. Intenta de nuevo.");
+        }
+        const flag = typeof result?.cancel_at_period_end === "boolean" ? result.cancel_at_period_end : cancel;
+        const out = { ok: true, cancel_at_period_end: flag };
+        for (const k of ["status", "period_end_date", "next_charge_date"]) if (result && result[k] !== undefined && result[k] !== null) out[k] = result[k];
+        // El cobro ya cambió: si la bitácora falla no se devuelve error (reintentar repetiría la operación), se avisa.
+        try { await rpc("smyl_platform_log_action", { p_action: cancel ? "clinic_cancel_renewal" : "clinic_resume_renewal", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { cancel_at_period_end: flag } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "clinic.send_access": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const tenant = body.tenant_id.toLowerCase();
+        const owner = await rpc("smyl_platform_clinic_owner", { p_tenant: tenant });
+        const email = typeof owner?.email === "string" ? owner.email.trim() : "";
+        if (!email || email.toLowerCase().endsWith(".invalid")) return fail(409, "no_owner_email", "La clínica no tiene un correo del titular al que enviar el acceso.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        try { await req.deps.auth.sendRecovery(email); }
+        catch { return fail(502, "auth_error", "No se pudo enviar el correo de acceso. Intenta de nuevo."); }
+        const sent_to = maskEmail(email);
+        const out = { ok: true, sent_to };
+        try { await rpc("smyl_platform_log_action", { p_action: "clinic_send_access", p_tenant: tenant, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { sent_to } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
+      case "lead.invite": {
+        if (typeof body.lead_id !== "string" || !UUID.test(body.lead_id)) return fail(400, "invalid_request", "El identificador del prospecto no es válido.");
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const leadId = body.lead_id.toLowerCase();
+        let lead;
+        try { lead = await rpc("smyl_platform_lead_for_invite", { p_lead: leadId }); }
+        catch (error) {
+          // P0001: el prospecto existe pero no se puede invitar (ya tiene clínica, descartado/convertido, o sin correo válido).
+          if (error?.code === "P0001") return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+          // 23505: el correo ya tiene usuario en SMYL (titular, personal o invitación de personal sin aceptar).
+          if (error?.code === "23505") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          throw error;
+        }
+        const email = typeof lead?.email === "string" ? lead.email.trim() : "";
+        if (!email) return fail(409, "lead_not_invitable", "El prospecto no se puede invitar: ya tiene clínica, está descartado o no tiene un correo válido.");
+        if (!req.deps.auth) return fail(503, "not_configured", "El envío de correos no está configurado.");
+        let invited;
+        try { invited = await req.deps.auth.inviteUser(email, { nombre: String(lead.clinica || lead.nombre || "").trim() }); }
+        catch (error) {
+          if (error?.code === "already_registered") return fail(409, "email_registered", "Ese correo ya tiene una cuenta en SMYL.");
+          return fail(502, "auth_error", "No se pudo enviar la invitación. Intenta de nuevo.");
+        }
+        let tenantId = typeof invited?.user_id === "string" && UUID.test(invited.user_id) ? invited.user_id.toLowerCase() : null;
+        // Solo es clínica si el alta realmente creó camila_tenants con ese id; si no, no se reporta ni se audita como clínica.
+        if (tenantId) { try { await rpc("smyl_platform_clinic_owner", { p_tenant: tenantId }); } catch { tenantId = null; } }
+        const out = { ok: true, tenant_id: tenantId };
+        try { await rpc("smyl_platform_log_action", { p_action: "lead_invite", p_tenant: tenantId, p_lead: leadId, p_motivo: motivo, p_actor: actor, p_after: { invited: true } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
     }
@@ -462,7 +594,7 @@ async function manejar(req: any) {
   }
 }
 
-return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, mapDbError, manejar };
+return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar };
 })();
 
 // ── _shared/mila-interview-contract.mjs ──
@@ -1214,7 +1346,7 @@ function buildVoiceInstructions(nombre: any, resumeTranscript: any) {
 ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Es su primer contacto: no tienes expediente ni datos previos de ella; no menciones citas, tratamientos ni a otras personas.
 - Habla con ella sola desde su celular; el equipo de la clínica revisará lo que cuente después.
-- Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), dile con calma que llame al consultorio o, si es grave, al 911, y llama a registrar_alerta con tipo «urgencia».
+- Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), llama primero a registrar_alerta con tipo «urgencia» (eso le muestra en su pantalla un botón rojo «Llamar al 911») y luego dile con calma que llame al consultorio o, si es grave, que toque ese botón rojo para llamar al 911. Tú no puedes llamar por ella. Después pregunta si quiere continuar.
 - No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».
 - Empieza por el motivo: qué le gustaría atender. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».

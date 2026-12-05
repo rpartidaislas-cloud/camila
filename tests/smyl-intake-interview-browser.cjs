@@ -214,6 +214,13 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.evaluate(() => window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Soy alérgica a la penicilina'}));
         await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'registrar_alerta', arguments: JSON.stringify({tipo: 'alergia', detalle: 'penicilina'}), call_id: 'c1'}}));
         await pg.waitForFunction(() => window.__sent.some(m => m.item && m.item.type === 'function_call_output'));
+        assert.equal(await pg.isVisible('#live-sos'), false, 'una alergia no muestra el botón del 911');
+        await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'registrar_alerta', arguments: JSON.stringify({tipo: 'urgencia', detalle: 'dolor en el pecho'}), call_id: 'c2'}}));
+        await pg.waitForSelector('#live-sos:not([hidden])');
+        assert.equal(await pg.getAttribute('#sos-call', 'href'), 'tel:911');
+        assert.equal(await overflow(pg), 0, 'desborde con el aviso del 911 ' + label);
+        await shot(pg, label + '-voz-911');
+        await pg.click('#sos-close'); assert.equal(await pg.isVisible('#live-sos'), false);
         await pg.evaluate(() => window.__ev({type: 'response.done', response: {status: 'completed', usage: {input_tokens: 10, output_tokens: 5}}}));
         await shot(pg, label + '-voz-3-conversacion');
         await pg.click('#live-pause'); assert.equal(await pg.getAttribute('#live-pause', 'aria-pressed'), 'true'); await pg.click('#live-pause');
@@ -230,7 +237,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.click('#review-send'); await pg.waitForSelector('#v-thanks:not([hidden])');
         const acts = vlog.map(l => l.body); const turns = acts.filter(b => b.action === 'realtime_turn');
         assert.deepEqual(turns.map(t => t.role), ['mila', 'paciente']); assert.match(turns[1].text, /penicilina/);
-        assert.deepEqual(acts.filter(b => b.action === 'realtime_alert').map(b => [b.tipo, b.detalle]), [['alergia', 'penicilina']]);
+        assert.deepEqual(acts.filter(b => b.action === 'realtime_alert').map(b => [b.tipo, b.detalle]), [['alergia', 'penicilina'], ['urgencia', 'dolor en el pecho']]);
         const fin = acts.filter(b => b.action === 'realtime_finish'); assert.equal(fin.length, 1); assert.equal(fin[0].usage.input_tokens, 10); assert.strictEqual(fin[0].review, true, 'pide el resumen antes de enviar');
         const conf = acts.filter(b => b.action === 'realtime_confirm'); assert.equal(conf.length, 1); assert.deepEqual([conf[0].id, conf[0].device, conf[0].correction], ['iv-1', 'dev-1', 'También soy alérgica al látex']);
         assert.equal(acts.filter(b => b.action === 'submit').length, 0, 'por voz no se envía el formulario');
@@ -413,6 +420,37 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       page = await ctx.newPage(); await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 403, {ok: false, error: 'Sin permiso'}));
       await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('.ii-empty');
       assert.match(await page.textContent('.ii-body'), /Sin acceso/); await shot(page, label + '-panel-sin-acceso'); await page.close();
+
+      // --- aviso de urgencia: barra roja, pestaña «Urgencias», teléfono y «Ya la contactamos» (RPC simuladas; datos sintéticos)
+      page = await ctx.newPage(); const ue = []; page.on('pageerror', e => ue.push(String(e)));
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => {
+        window.__urgent = [{id: 'u1', branch_id: 'b1', branch_name: 'Centro', status: 'in_progress', nombre: 'Marisol', apellido: 'Prueba', telefono: '+52 55 1234 5678', detalle: '<b>Dolor de pecho</b>', at: '2026-12-05T18:00:00Z'}];
+        window.__acks = [];
+        window.__rpc = (name, args) => {
+          if (name === 'smyl_interview_intake_urgent_list') return {data: window.__urgent.slice(), error: null};
+          if (name === 'smyl_interview_intake_urgent_ack') { window.__acks.push(args.p_id); window.__urgent = window.__urgent.filter(x => x.id !== args.p_id); return {data: {ok: true}, error: null}; }
+          return {data: [], error: null};
+        };
+      });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html');
+      await page.evaluate(() => { const b = document.createElement('span'); b.id = 'intake-urgent-badge'; b.style.display = 'none'; document.body.appendChild(b); const l = document.createElement('div'); l.className = 'layout is-visible'; document.body.appendChild(l); });
+      await page.waitForSelector('#smyl-urgent-bar', {timeout: 9000});
+      assert.match(await page.textContent('#smyl-urgent-bar'), /Urgencia en una entrevista inicial: Marisol Prueba · \+52 55 1234 5678/);
+      assert.equal(await page.getAttribute('#smyl-urgent-bar', 'role'), 'alert');
+      assert.equal(await page.textContent('#intake-urgent-badge'), '1');
+      await page.click('#smyl-urgent-bar button:has-text("Ver")'); await page.waitForSelector('[data-ii-tab=urgent]');
+      assert.equal(await page.getAttribute('[data-ii-tab=urgent]', 'aria-selected'), 'true');
+      assert.match(await page.textContent('.ii-body'), /MILA le indicó llamar a la clínica o al 911/);
+      assert.match(await page.textContent('.ii-body'), /Lo que dijo: <b>Dolor de pecho<\/b>/);
+      assert.equal(await page.locator('.ii-body b').count(), 0, 'el texto del servidor no se interpreta como HTML');
+      assert.equal(await page.getAttribute('.ii-body a[href^="tel:"]', 'href'), 'tel:+525512345678');
+      assert.equal(await overflow(page), 0, 'desborde en urgencias ' + label); await shot(page, label + '-panel-urgencias');
+      await page.click('text=Ya la contactamos'); await page.waitForFunction(() => !document.querySelector('#smyl-urgent-bar') && !document.querySelector('[data-ii-tab=urgent]'));
+      assert.deepEqual(await page.evaluate(() => window.__acks), ['u1']);
+      assert.equal(await page.textContent('#intake-urgent-badge'), '0');
+      if (ue.length) problems.push(label + ' urgencias: ' + ue.join(' | '));
+      await page.close();
 
       // --- fase 2: por revisar (RPC simuladas en la página; datos sintéticos)
       const reviewItems = () => [

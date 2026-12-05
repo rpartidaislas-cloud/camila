@@ -49,8 +49,8 @@ test('la historia clínica muestra una sección a la vez y renumera por orden re
 
 test('se publica con versiones, SW y copias móviles', () => {
   const app = readFileSync(new URL('app.html', root), 'utf8'), sw = readFileSync(new URL('sw.js', root), 'utf8');
-  assert.match(app, /smyl-history-tabs\.js\?v=3/);
-  assert.match(sw, /smyl-history-tabs\.js\?v=3/);
+  assert.match(app, /smyl-history-tabs\.js\?v=4/);
+  assert.match(sw, /smyl-history-tabs\.js\?v=4/);
   assert.match(readFileSync(new URL('smyl-patient-360.js', root), 'utf8'), /SmylHistoryTabs\.attach\(host\)/);
 });
 
@@ -83,4 +83,10 @@ test('contacto y notas va al final, el menú cuenta pendientes y «Más» se cie
     await page.click('#outside');
     assert.equal(await page.getAttribute('.p360-hc-more', 'open'), null, 'un clic fuera lo cierra');
   } finally { await browser.close(); }
+});
+
+test('en celular la tira de secciones queda bajo la barra superior y desliza a la activa', () => {
+  const css = readFileSync(new URL('smyl-patient-360.css', root), 'utf8');
+  assert.match(css, /@media\(max-width:768px\)\{\s*\.p360-hc-index\{top:62px;scroll-snap-type:x proximity/);
+  assert.match(tabs, /scrollIntoView\(\{ inline: 'center', block: 'nearest' \}\)/);
 });
