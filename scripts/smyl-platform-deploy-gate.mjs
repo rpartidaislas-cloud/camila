@@ -9,6 +9,7 @@
 // Nunca imprime el token.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { SENTINELAS } from '../supabase/functions/_shared/migration-sentinels.mjs';
 
 const MIGRATION = /^(\d{14})_[a-z0-9_]+\.sql$/;
@@ -70,6 +71,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const norm = (f) => { const r = resolve(f); return process.platform === 'win32' ? r.toLowerCase() : r; };
+if (process.argv[1] && norm(fileURLToPath(import.meta.url)) === norm(process.argv[1])) {
   main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1); });
 }

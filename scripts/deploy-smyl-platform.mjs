@@ -11,6 +11,7 @@
 // secreto (503 = falta SMYL_PLATFORM_ADMIN_SECRET). Nunca imprime el token.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { platformChecks, readMigrations, runGate, managementQuery } from './smyl-platform-deploy-gate.mjs';
 
 export const PROJECT_REF = 'rpxshsiwoxdbuevjjpfw';
@@ -57,6 +58,7 @@ async function main() {
   process.exit(v.ok ? 0 : 1);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const norm = (f) => { const r = resolve(f); return process.platform === 'win32' ? r.toLowerCase() : r; };
+if (process.argv[1] && norm(fileURLToPath(import.meta.url)) === norm(process.argv[1])) {
   main().catch((e) => { console.error(e.message); process.exit(1); });
 }
