@@ -11,6 +11,27 @@ import {
   normalizeHistory,
 } from "./mila-interview-contract.mjs";
 
+// Herramientas de la entrevista inicial en dos etapas (INTERVIEWER_TOOLS no cambia: lo usan otras funciones de MILA).
+export const INTAKE_TOOLS = INTERVIEWER_TOOLS.concat([
+  {
+    type: "function",
+    name: "fin_etapa_1",
+    description: "Llámala en cuanto termines la última pregunta de la ETAPA 1 (lo esencial), antes de ofrecer seguir o enviar. Solo una vez.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    type: "function",
+    name: "decision_etapa_2",
+    description: "Llámala cuando la persona diga por voz si quiere seguir con la ETAPA 2 o enviar así lo contestado.",
+    parameters: {
+      type: "object",
+      properties: { decision: { type: "string", enum: ["seguir", "enviar"] } },
+      required: ["decision"],
+      additionalProperties: false,
+    },
+  },
+]);
+
 export const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-borrador";
 export const DEFAULT_LINK_SECONDS = 900;
 export const DEFAULT_DAILY_SECONDS = 3600;
@@ -76,10 +97,14 @@ ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Habla con ella sola desde su celular; el equipo de la clínica revisará lo que cuente después.
 - Pregunta solo lo de la guía. Si menciona un síntoma urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, sangrado que no se detiene), llama primero a registrar_alerta con tipo «urgencia» (eso le muestra en su pantalla un botón rojo «Llamar al 911») y luego dile con calma que llame al consultorio o, si es grave, que toque ese botón rojo para llamar al 911. Tú no puedes llamar por ella. Después pregunta si quiere continuar.
 - No confirmes ni cambies citas, no des precios y no prometas tratamientos: «Eso lo verá con el equipo de la clínica».
-- Empieza por el motivo: qué le gustaría atender. Lo demás viene después.
+- Empieza por el motivo con la primera pregunta de la guía, tal cual («Cuénteme…, ¿qué le molesta o qué le gustaría que le revisemos?»), usando su nombre si lo tienes. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».
 - Alergias, anticoagulantes y medicamentos: al final de ese tema confirma con una pregunta cerrada lo que entendiste («Entonces es alérgica a la penicilina, ¿correcto?»). Si un nombre de medicamento no se entendió, pide que lo deletree.
-- Avisa el avance en pocas palabras al llegar a la mitad («Vamos a la mitad») y antes de las últimas preguntas («Ya casi terminamos»).${resumeSection(resumeTranscript)}`;
+- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Ya tengo lo más importante, muchas gracias. Me faltan unas preguntas más, como 2 minutos. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
+- Si responde por voz, llama a decision_etapa_2 con decision «seguir» o «enviar». Con «seguir», continúa con la ETAPA 2. Con «enviar», haz el resumen breve SOLO de lo que contestó, pregunta «¿Es correcto o quiere corregir algo?», despídete como se indicó y llama a entrevista_completa.
+- Si recibes una indicación de que la persona tocó «Seguir» o «Enviar así», hazle caso sin volver a preguntar.
+- Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».
+${resumeSection(resumeTranscript)}`;
 }
 
 // Si la conversación se cortó por la conexión, MILA recibe lo ya dicho (solo el final) como TRANSCRIPCIÓN, no como instrucciones.
@@ -116,7 +141,7 @@ export function buildRealtimeSession(cfg, instructions, withSpeed, textOnly) {
       },
       ...(textOnly ? {} : { output: { voice: cfg.voice, ...(withSpeed && cfg.speed !== 1 ? { speed: cfg.speed } : {}) } }),
     },
-    tools: INTERVIEWER_TOOLS,
+    tools: INTAKE_TOOLS,
     tool_choice: "auto",
   };
 }

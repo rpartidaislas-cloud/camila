@@ -162,6 +162,10 @@
     .sos p{margin:0 0 10px;font-size:15px;line-height:1.4}
     .sos-call{display:block;text-align:center;padding:14px;border-radius:12px;background:#fff;color:#b42318;font-weight:700;font-size:18px;text-decoration:none}
     .sos-close{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid rgba(255,255,255,.6);border-radius:12px;background:transparent;color:#fff;font:inherit;font-size:14px;cursor:pointer}
+    .stagebox{position:fixed;left:16px;right:16px;bottom:104px;z-index:40;max-width:420px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px;border-radius:20px;background:rgba(20,24,36,.92);border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.35);box-sizing:border-box}
+    .stagebox[hidden]{display:none}
+    .stagebox button{min-height:56px;padding:8px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+    .stagebox button.go{background:#fff;color:#111}
     .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:12px;color:var(--soft)}
     @media (max-width:360px){.live-btn{font-size:12.5px;gap:5px;padding:0 6px}.live-btn svg{width:17px;height:17px}.live-clock{font-size:12px;padding:4px 9px}}
     /* celular horizontal: la perla a la izquierda; pregunta y controles a la derecha */
@@ -283,6 +287,10 @@
       <a class="sos-call" id="sos-call" href="tel:911">Llamar al 911</a>
       <button type="button" class="sos-close" id="sos-close">Seguir con la entrevista</button>
     </div>
+    <div class="stagebox" id="live-stage-choice" role="group" aria-label="Seguir con más preguntas o enviar" hidden>
+      <button type="button" class="go" id="stage-go">Seguir (2 min)</button>
+      <button type="button" id="stage-send">Enviar así</button>
+    </div>
     <div class="live-stage">
       <div class="orbwrap"><canvas id="orb" data-state="connecting" aria-hidden="true"></canvas></div>
       <p class="live-state" id="live-state" data-state="connecting" role="status" aria-live="polite">Conectando con MILA…</p>
@@ -365,6 +373,7 @@
   <section class="card" id="v-review" hidden>
     <h2 id="review-title" tabindex="-1">Revisa tus respuestas</h2>
     <p>Esto es lo que MILA entendió. Si algo está mal o falta, escríbelo abajo. Todavía no se ha enviado.</p>
+    <p class="info" id="review-pending" role="status" hidden></p>
     <div id="review-list"></div>
     <div class="field">
       <label for="review-note">¿Algo que corregir o agregar? (opcional)</label>
@@ -781,7 +790,7 @@
   function connectVoice(){
     show('v-live',$('live-title'));
     $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
-    $('live-sos').hidden=true;
+    $('live-sos').hidden=true;$('live-stage-choice').hidden=true;
     $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');pauseLabel('Pausar');
     setOrb('connecting');startOrb();
     var p;
@@ -858,6 +867,8 @@
   // Resumen escrito de lo que MILA entendió: la persona lo revisa, puede dejar una nota y solo entonces se envía. Todo con textContent.
   function showReview(review){
     st.offeredVoice=true;
+    var pend=$('review-pending');
+    if(st.stage2==='skipped'){pend.textContent='Las preguntas de la segunda parte quedaron pendientes. La clínica las completará con usted.';pend.hidden=false;}else{pend.textContent='';pend.hidden=true;}
     var list=$('review-list');
     while(list.firstChild)list.removeChild(list.firstChild);
     (review&&review.sections||[]).forEach(function(sec){
@@ -890,7 +901,7 @@
     var usage=usageBody(),queue=rt.turnQueue;
     stopVoice();
     $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+    queue.then(function(){return api(stageBody({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true}));}).then(function(out){
       // El servidor ya no envía: primero se revisa el resumen escrito. (Un servidor viejo sin resumen sí envió.)
       if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
@@ -938,7 +949,7 @@
   $('lost-send').onclick=function(){
     var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
     $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+    afterSuspend().then(function(){return api(stageBody({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true}));}).then(function(out){
       if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
@@ -1059,9 +1070,34 @@
     if(name==='registrar_alerta'){
       if(args.tipo==='urgencia')showSos();
       api({action:'realtime_alert',id:st.id,device:st.device,tipo:args.tipo,detalle:args.detalle}).then(function(){reply({ok:true});},function(){reply({ok:false});});
+    }else if(name==='fin_etapa_1'){
+      if(!st.stage2)showStage();
+      reply({ok:true});
+    }else if(name==='decision_etapa_2'){
+      if(args.decision==='seguir'||args.decision==='enviar')setStageDecision(args.decision);
+      reply({ok:true});
     }else reply({ok:true});
   }
   // Urgencia: botón grande para que la persona marque al 911 (MILA no puede llamar por ella).
+  // Dos etapas: al terminar lo esencial se ofrecen «Seguir» y «Enviar así»; la decisión queda en st.stage2 ('skipped' si envió así).
+  function stageBody(b){if(st.stage2==='skipped')b.stage2='skipped';return b;}
+  // Se coloca justo encima de los controles (su lugar cambia con el tamaño de pantalla) y con su mismo ancho.
+  function placeStage(){
+    var b=$('live-stage-choice'),c=document.querySelector('#v-live .live-controls');
+    if(!b||b.hidden||!c)return;
+    var r=c.getBoundingClientRect();if(!r.width)return;
+    b.style.left=Math.max(8,r.left)+'px';b.style.right='auto';b.style.width=Math.min(r.width,window.innerWidth-16)+'px';b.style.maxWidth='none';b.style.margin='0';
+    b.style.bottom=Math.max(8,window.innerHeight-r.top+8)+'px';
+  }
+  window.addEventListener('resize',placeStage);
+  function showStage(){$('live-stage-choice').hidden=false;placeStage();}
+  function setStageDecision(d){$('live-stage-choice').hidden=true;st.stage2=d==='enviar'?'skipped':'continue';}
+  function stageTap(d){
+    setStageDecision(d);
+    nudgeRt(d==='enviar'?'La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa.':'La persona tocó «Seguir»: continúa con la etapa 2.');
+  }
+  $('stage-go').onclick=function(){stageTap('seguir');};
+  $('stage-send').onclick=function(){stageTap('enviar');};
   function showSos(){var b=$('live-sos');if(b)b.hidden=false;}
   // Cierra cuando MILA termina de despedirse (con ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
   function finishWhenQuiet(){var t0=Date.now();(function wait(){if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishVoice();return;}setTimeout(wait,400);})();}

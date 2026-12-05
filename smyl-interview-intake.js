@@ -410,6 +410,7 @@
     if (r.answers_hidden === true) sa.appendChild(el('p', 'ii-empty', 'Sin acceso a las respuestas de salud. Tu rol no permite ver información clínica.'));
     else if (!a || typeof a !== 'object') sa.appendChild(el('p', 'ii-empty', 'Las respuestas ya no están guardadas.'));
     else {
+      if (a.stage2 === 'skipped') sa.appendChild(el('p', 'ii-warn', 'Etapa 2 sin contestar: la persona envió solo lo esencial. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita.'));
       if (a.patient_correction) sa.appendChild(el('p', 'ii-warn', 'Corrección de la persona: ' + txt(a.patient_correction)));
       arr(a.needs_review).forEach(function (t) { var w = el('p', 'ii-warn', txt(t)); sa.appendChild(w); });
       answerSections(a).forEach(function (sec) {

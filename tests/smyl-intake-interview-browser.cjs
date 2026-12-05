@@ -247,6 +247,49 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         if (ve.length) problems.push(label + ' voz: ' + ve.join(' | '));
         await pg.close();
 
+        // dos etapas: fin_etapa_1 muestra «Seguir» / «Enviar así»; tocar «Enviar así» manda el nudge, oculta y el cierre lleva stage2:'skipped'
+        const toLive = async (pg, vlog) => {
+          await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await pg.waitForSelector('#v-live:not([hidden])');
+          await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
+          await pg.evaluate(() => window.__ev({type: 'session.created', session: {instructions: 'Eres MILA'}}));
+        };
+        const nudges = pg => pg.evaluate(() => window.__sent.filter(m => m.item && m.item.role === 'system').map(m => m.item.content[0].text));
+        ({pg, ve, vlog} = await voicePage({voice: VOICE}));
+        await toLive(pg, vlog);
+        assert.equal(await pg.isVisible('#live-stage-choice'), false, 'los botones de etapa están ocultos al inicio');
+        await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'fin_etapa_1', arguments: '{}', call_id: 'e1'}}));
+        await pg.waitForSelector('#live-stage-choice:not([hidden])');
+        assert.equal((await pg.textContent('#stage-go')).trim(), 'Seguir (2 min)'); assert.equal((await pg.textContent('#stage-send')).trim(), 'Enviar así');
+        assert.ok(await pg.evaluate(() => window.__sent.some(m => m.item && m.item.type === 'function_call_output' && m.item.call_id === 'e1' && JSON.parse(m.item.output).ok === true)), 'responde el function_call_output');
+        assert.equal(await overflow(pg), 0, 'desborde con botones de etapa ' + label);
+        const box = await pg.locator('#live-stage-choice').boundingBox(); const ctl = await pg.locator('.live-controls').boundingBox(); const vw = (await pg.viewportSize()).width;
+        assert.ok(box.x >= 0 && box.x + box.width <= vw, 'botones dentro de la pantalla ' + label);
+        assert.ok(box.y + box.height <= ctl.y + 1, 'botones encima de los controles ' + label);
+        await shot(pg, label + '-voz-etapas');
+        await pg.click('#stage-send');
+        assert.equal(await pg.isVisible('#live-stage-choice'), false);
+        assert.deepEqual((await nudges(pg)).filter(t => /tocó/.test(t)), ['La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa.']);
+        await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
+        assert.equal(vlog.filter(l => l.body.action === 'realtime_finish')[0].body.stage2, 'skipped');
+        assert.equal(await pg.textContent('#review-pending'), 'Las preguntas de la segunda parte quedaron pendientes. La clínica las completará con usted.');
+        assert.equal(await pg.isVisible('#review-pending'), true); assert.equal(await overflow(pg), 0, 'desborde en revisión con pendientes ' + label);
+        if (ve.length) problems.push(label + ' etapas-enviar: ' + ve.join(' | '));
+        await pg.close();
+
+        // «Seguir» por voz (decision_etapa_2): se ocultan sin nudge y el cierre NO lleva stage2
+        ({pg, ve, vlog} = await voicePage({voice: VOICE}));
+        await toLive(pg, vlog);
+        await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'fin_etapa_1', arguments: '{}', call_id: 'e1'}}));
+        await pg.waitForSelector('#live-stage-choice:not([hidden])');
+        await pg.evaluate(() => window.__ev({type: 'response.output_item.done', item: {type: 'function_call', name: 'decision_etapa_2', arguments: JSON.stringify({decision: 'seguir'}), call_id: 'e2'}}));
+        await pg.waitForSelector('#live-stage-choice', {state: 'hidden'});
+        assert.equal((await nudges(pg)).filter(t => /tocó/.test(t)).length, 0, 'por voz no hay nudge');
+        await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
+        assert.equal(vlog.filter(l => l.body.action === 'realtime_finish')[0].body.stage2, undefined);
+        assert.equal(await pg.isVisible('#review-pending'), false);
+        if (ve.length) problems.push(label + ' etapas-seguir: ' + ve.join(' | '));
+        await pg.close();
+
         // elegir escribir al inicio: datos completos y formulario, sin ninguna acción de voz
         ({pg, ve, vlog} = await voicePage({voice: VOICE}));
         await toVoice(pg, '#choose-write'); await pg.waitForSelector('#v-form:not([hidden])');

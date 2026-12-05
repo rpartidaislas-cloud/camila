@@ -1,3 +1,17 @@
+## 2026-12-05 — Claude — Entrevista inicial: pregunta inicial más cercana y entrevista en dos etapas
+
+- **Pregunta inicial** (decisión de Ricardo, opción A): «Cuénteme, {nombre}, ¿qué le molesta o qué le gustaría que le revisemos?» (sin nombre: «Cuénteme, ¿qué…»).
+- **Dos etapas** (solo entrevista inicial, `intake:true`; la de clínica y la previa a cita quedan byte por byte iguales):
+  - Etapa 1 (lo esencial): motivo + dolor, alergias (+ «¿Alguna vez le cayó mal la anestesia?»), alertas médicas, medicamentos, condiciones.
+  - Etapa 2: cirugías, antecedentes dentales (última visita; sangrado o sensibilidad), hábitos, contacto de emergencia.
+  - Al terminar la etapa 1, MILA llama `fin_etapa_1` (la pantalla muestra «Seguir (2 min)» / «Enviar así») y pregunta «¿Seguimos o lo enviamos así?». Por voz llama `decision_etapa_2`; al tocar, el navegador le manda la indicación. Herramientas nuevas en `INTAKE_TOOLS` (`smyl-intake-voice.mjs`); `INTERVIEWER_TOOLS` no cambia.
+  - «Enviar así»: `realtime_finish` manda `stage2:'skipped'`; el core lo guarda en el borrador solo con ese valor exacto (`history.stage2`), y pasa a `answers` al confirmar. El resumen escrito dice que la segunda parte quedó pendiente; el panel muestra «Etapa 2 sin contestar…» y esas secciones salen como «No se preguntó».
+- **Archivos:** `mila-interview-contract.mjs`, `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `entrevista-inicial.html`, `smyl-interview-intake.js` (`?v=6`), `app.html`, `sw.js` (`-entrevista-etapas-v1`), copias en `mobile/www`, bundles `smyl-intake-interview` y `mila-interview` (este último solo cambia código incluido; su prompt no cambia), pruebas `smyl-intake-voice`, `smyl-intake-interview`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview`. `mila-interview` no necesita redespliegue (su comportamiento no cambia).
+- **Límites:** el formulario escrito no tiene etapas. La decisión vive en la página: si la persona recarga después de «Enviar así», se pierde la marca (las secciones igual salen «No se preguntó»).
+- **No probado:** MILA real siguiendo las etapas; panel en navegador (solo prueba estática del aviso). La prueba PGlite `smyl-interview-intake-voice-pglite` falló una vez con la suite completa y pasa sola 3/3 (no toca estos archivos).
+- **Siguiente:** entrega 3, guía paso a paso (una cosa por pantalla, prueba de micrófono, turno visible, todo de usted) y botón «Escuchar».
+
 ## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue automático de `smyl-platform`
 
 - **Qué:** workflow `.github/workflows/smyl-platform-deploy.yml`. Se dispara al fusionar en `main` un cambio en `smyl-platform`, en lo que importa de `_shared` (core, sentinelas, Openpay); también a mano (`workflow_dispatch`).
