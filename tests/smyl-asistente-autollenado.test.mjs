@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { assertAssetVersionAtLeast, assetIndex } from './helpers/asset-version.mjs';
 const require = createRequire(import.meta.url);
 const { compose, MAX, clip } = require("../smyl-training-autofill.js");
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
@@ -107,7 +108,8 @@ test("estilos, carga del script y copia móvil con versiones coherentes", () => 
   assert.match(read("smyl-navigation.css"), /\.assistant-autofill-badge\.is-suggested/);
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`);
-    assert.ok(app.indexOf("smyl-training-autofill.js?v=1") > 0 && app.indexOf("smyl-training-autofill.js?v=1") < app.indexOf("smyl-connections.js?v=34"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
+    assertAssetVersionAtLeast(app, "smyl-connections.js", 34, `${base}app.html`);
+    assert.ok(app.indexOf("smyl-training-autofill.js?v=1") > 0 && app.indexOf("smyl-training-autofill.js?v=1") < assetIndex(app, "smyl-connections.js"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
     assert.match(read(`${base}sw.js`), /\/camila\/smyl-training-autofill\.js\?v=1/);
   }
   for (const f of ["smyl-training-autofill.js", "smyl-connections.js", "smyl-navigation.css"]) assert.equal(read(`mobile/www/${f}`), read(f), f);

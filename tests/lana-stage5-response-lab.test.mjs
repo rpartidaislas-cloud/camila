@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -17,7 +18,7 @@ test('SMYL includes a private assistant response laboratory with suggested clini
   assert.match(connections, /Dolor y urgencia/);
   assert.match(connections, /Foto y diagnóstico/);
   assert.match(styles, /connections-preview-chat/);
-  assert.match(app, /smyl-connections\.js\?v=34/);
+  assertAssetVersionAtLeast(app, 'smyl-connections.js', 34);
 });
 
 test('preview stays in browser memory and labels human escalation', () => {

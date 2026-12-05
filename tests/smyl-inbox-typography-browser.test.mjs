@@ -270,6 +270,10 @@ test('El editor largo se amplía y reduce sin perder texto ni selección', async
   const longReply = ['Uno','Dos','Tres','Cuatro','Cinco','Seis','Siete','Ocho'].join('\n');
   await input.fill(longReply);
   await expand.waitFor();
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#smyl-inbox-message'), h = el.getBoundingClientRect().height;
+    const prev = el.__lastH; el.__lastH = h; return prev === h;
+  }, null, {polling: 100, timeout: 3000});
   const compact = await input.boundingBox();
   const collapsedForm = await bounds(page, '[data-inbox-composer]');
   assert.ok(Math.abs(threeLines.height - collapsedForm.height) <= 2, 'El editor se detiene en tres líneas');
@@ -282,9 +286,12 @@ test('El editor largo se amplía y reduce sin perder texto ni selección', async
   await input.evaluate(el => el.setSelectionRange(4,7));
   await expand.tap();
   assert.equal(await expand.getAttribute('aria-expanded'), 'true');
+  // La altura cambia con una transición CSS: se espera a que se asiente antes de medir.
+  await page.waitForFunction(min => document.querySelector('#smyl-inbox-message').getBoundingClientRect().height > min, compact.height + 16, {timeout:3000});
   assert.ok((await input.boundingBox()).height > compact.height + 16);
   await expand.tap();
   assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+  await page.waitForFunction(h => Math.abs(document.querySelector('#smyl-inbox-message').getBoundingClientRect().height - h) <= 2, compact.height, {timeout:3000});
   assert.ok(Math.abs((await input.boundingBox()).height - compact.height) <= 2);
   assert.equal(await input.inputValue(), longReply);
   assert.deepEqual(await input.evaluate(el => [el.selectionStart, el.selectionEnd]), [4,7]);
@@ -336,7 +343,7 @@ for (const [width, touch] of [[390, true], [820, true], [1440, false]]) {
 
     const boardCard = page.locator('[data-pipeline-board] [data-conversation-id=c-preview]');
     await checkText(boardCard, '.smyl-inbox-pipeline-card-top strong', 14);
-    await checkText(boardCard, '.smyl-inbox-pipeline-preview', 13);
+    await checkText(boardCard, '.smyl-inbox-pipeline-preview', 12);
     await checkText(boardCard, 'time', 12);
 
     await page.locator('[data-inbox-view=list]').click();

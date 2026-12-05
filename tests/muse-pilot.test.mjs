@@ -4,9 +4,16 @@ import {randomUUID,createHmac} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {hash,token,validateAction,chatDto,messageDto,verifyWebhook} from '../supabase/functions/_shared/muse-core.mjs';
-const require=createRequire(path.resolve(process.env.SMYL_PGLITE_DIR || '../promodesk-calendar-voice/node_modules','loader.cjs'));
-const {PGlite}=require('@electric-sql/pglite');
+const base=createRequire(import.meta.url);
+// Busca el módulo en SMYL_PGLITE_DIR, luego en el propio repositorio y al final en la ruta anterior (carpeta hermana).
+const searchPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
+function load(name){
+  for(const dir of searchPaths){try{return base(base.resolve(name,{paths:[dir]}));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}}
+  throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+}
+const {PGlite}=load('@electric-sql/pglite');
 const read=p=>readFile(new URL(p,import.meta.url),'utf8');
 
 test('connector only permits four scoped actions and requires exact approval',async()=>{

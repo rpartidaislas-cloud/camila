@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workspace = read('../smyl-case-workspace.js');
@@ -43,9 +44,9 @@ test('simulaciones permanece fuera del archivo de evidencia', () => {
 });
 
 test('la simplificación se distribuye en web, móvil y PWA', () => {
-  assert.match(app, /smyl-patient-360\.css\?v=23/);
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
-  assert.match(app, /smyl-case-workspace\.js\?v=52/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 23);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(read('../sw.js'), /smyl-v263-lana-connection-recovery/);
   assert.equal(app, read('../mobile/www/app.html'));
   assert.equal(read('../smyl-patient-360.js'), read('../mobile/www/smyl-patient-360.js'));

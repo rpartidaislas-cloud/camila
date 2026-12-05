@@ -130,8 +130,8 @@ for (const width of [1440, 820, 390]) test('Filtros sólo contiene estado y cana
   await panel.waitFor();
   assert.equal(await page.locator('[data-inbox-notify],[data-inbox-operations],[data-inbox-bulk],[data-inbox-refresh]').count(),0);
   const paused=panel.locator('[data-inbox-filter="paused"]'), channel=panel.locator('[data-channel-value="instagram"]');
-  assert.equal(await panel.getByRole('button').count(),6);
-  assert.equal(await panel.locator('[data-channel-value]').count(),3);
+  assert.equal(await panel.getByRole('button').count(),7);
+  assert.equal(await panel.locator('[data-channel-value]:not([data-channel-value=""])').count(),3);
   assert.equal(await channel.getAttribute('aria-pressed'),'false');
   assert.equal(await panel.evaluate(el=>el.contains(document.activeElement)),true);
   await paused.click();

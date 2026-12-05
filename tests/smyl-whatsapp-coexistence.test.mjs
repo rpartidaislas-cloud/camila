@@ -26,7 +26,7 @@ test('el modo viaja por el proxy autenticado sin exponer credenciales de Meta', 
 });
 
 test('el espacio separa canales y herramientas y muestra dependencias reales', () => {
-  assert.match(navigation, /groupLabels = \{ general: 'General', channels: 'Canales', tools: 'Herramientas' \}/);
+  assert.match(navigation, /groupLabels = \{ overview: 'Centro', accounts: 'Cuentas', attention: 'Atención automática', messages: 'Mensajes', control: 'Control' \}/);
   assert.match(navigation, /data-channel-pane-status/);
   assert.match(navigation, /data-channel-mode/);
   assert.match(navigation, /data-channel-history/);

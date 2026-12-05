@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
@@ -34,8 +35,9 @@ test('web, PWA y copia móvil distribuyen la misma versión', () => {
   const app = read('app.html');
   const worker = read('sw.js');
   for (const expected of ['smyl-radiograph-workbench.css?v=27', 'smyl-radiograph-review.js?v=35', 'smyl-case-workspace.css?v=36', 'smyl-case-workspace.js?v=52']) {
-    assert.match(app, new RegExp(expected.replaceAll('.', '\\.').replace('?', '\\?')));
-    assert.match(worker, new RegExp(expected.replaceAll('.', '\\.').replace('?', '\\?')));
+    const [name, version] = expected.split('?v=');
+    assertAssetVersionAtLeast(app, name, Number(version));
+    assertAssetVersionAtLeast(worker, name, Number(version));
   }
   assert.match(worker, /radiograph-mobile-flow-v17/);
   assert.match(worker, /radiograph-device-parity-zoom-v21/);

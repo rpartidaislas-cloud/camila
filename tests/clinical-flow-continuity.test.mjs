@@ -54,7 +54,7 @@ test('el recorrido termina en seguimiento sin afirmar un envío automático', ()
   assert.match(script, /ctx\.planNext\.onclick=\(\)=>open\('approval'\)/);
   assert.match(script, /Continuar seguimiento en Mensajes/);
   assert.match(script, /window\.ir\('inbox'\)/);
-  assert.match(script, /SMYL no confirma si ya lo enviaste/);
+  assert.match(script, /crear un enlace no cuenta como aceptación/);
   assert.match(script, /no envía nada automáticamente/i);
 });
 

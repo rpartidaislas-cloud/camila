@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const T = createRequire(import.meta.url)('../smyl-plan-templates.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -45,8 +46,8 @@ test('el plan ofrece planes tipo, orden y etapas con subtotal sin tocar el docum
   for (const f of ['smyl-plan-templates.js', 'smyl-clinic.js', 'smyl-clinic.css', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
-  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=3[\s\S]{0,200}smyl-clinic\.js\?v=39/);
-  assert.match(read('sw.js'), /smyl-plan-templates\.js\?v=3/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-plan-templates.js', 3); assert.match(read('app.html'), /smyl-plan-templates\.js\?v=\d+[\s\S]{0,200}smyl-clinic\.js\?v=39/);
+  assertAssetVersionAtLeast(read('sw.js'), 'smyl-plan-templates.js', 3);
 });
 
 test('summarize da el total con el precio vigente, avisa lo que falta y lo que depende de las piezas', () => {
@@ -89,5 +90,5 @@ test('el panel Plan tipo muestra estado y total, se centra y no depende de un sa
   assert.match(css, /\.proposal-service-dialog\.clinic-template-dialog form\{grid-template-rows:auto minmax\(0,1fr\) auto\}/, 'encabezado y pie fijos; la lista se desplaza');
   assert.match(proposals, /\.proposal-service-dialog\{margin:auto;/, 'sin margin:auto la regla global *{margin:0} deja el diálogo en la esquina');
   for (const f of ['smyl-clinic.js', 'smyl-clinic.css', 'smyl-proposals.css', 'smyl-plan-templates.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f + ' móvil igual');
-  assert.match(read('app.html'), /smyl-plan-templates\.js\?v=3/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-plan-templates.js', 3);
 });

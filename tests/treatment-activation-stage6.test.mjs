@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read=(path)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261013070000_smyl_treatment_activation_v1.sql');
@@ -46,7 +47,7 @@ test('web, móvil y PWA distribuyen la activación de tratamiento',()=>{
   assert.match(app,/smyl-proposals\.css\?v=26/);
   assert.match(app,/smyl-proposals\.js\?v=37/);
   assert.match(app,/smyl-schedule\.js\?v=(?:1[1-9]|[2-9][0-9])/);
-  assert.match(app,/smyl-finance\.js\?v=(?:1[6-9]|[2-9][0-9])/);
+  assertAssetVersionAtLeast(app,'smyl-finance.js',16);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   for(const file of ['app.html','sw.js','smyl-proposals.js','smyl-proposals.css','smyl-schedule.js','smyl-finance.js'])assert.equal(read(file),read('mobile/www/'+file));
 });

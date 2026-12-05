@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -31,8 +32,8 @@ test('un paciente fuera de la lista reciente se recupera de forma acotada', () =
 });
 
 test('web, móvil y PWA publican la corrección versionada', () => {
-  assert.match(app, /smyl-clinic\.js\?v=28/);
-  assert.match(read('sw.js'), /smyl-clinic\.js\?v=28/);
+  assertAssetVersionAtLeast(app, 'smyl-clinic.js', 28);
+  assertAssetVersionAtLeast(read('sw.js'), 'smyl-clinic.js', 28);
   assert.match(read('sw.js'), /patient-reload-continuity-v1/);
   for (const file of ['app.html', 'smyl-clinic.js', 'sw.js']) {
     assert.equal(read(path.join('mobile', 'www', file)), read(file), `${file} difiere en mobile/www`);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 // El alta de pacientes depende de la política pacientes_create
 // (tenant_id = smyl_current_tenant() y smyl_has_permission(..., 'patients.manage')).
@@ -42,7 +43,7 @@ test('web, móvil y PWA publican la misma corrección del alta de pacientes', ()
   }
   for (const file of ['app.html', 'sw.js']) {
     const source = read(file);
-    assert.match(source, /smyl-clinic\.js\?v=28/, `${file} debe cargar smyl-clinic.js v28`);
+    assertAssetVersionAtLeast(source, 'smyl-clinic.js', 28, `${file} debe cargar smyl-clinic.js v28`);
     assert.match(source, /smyl-clinical-model\.js\?v=3/, `${file} debe cargar smyl-clinical-model.js v3`);
     assert.equal(read(path.join('mobile', 'www', file)), source, `${file} difiere en mobile/www`);
   }

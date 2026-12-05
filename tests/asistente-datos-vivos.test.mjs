@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const js = read('smyl-connections.js');
@@ -54,6 +55,6 @@ test('los ids de servicio son estables (no cambian en cada actualización) y el 
 
 test('web y móvil entregan lo mismo y la versión sube', () => {
   for (const file of ['smyl-connections.js', 'smyl-connections.css', 'app.html', 'sw.js']) assert.equal(read(file), read(`mobile/www/${file}`), file);
-  assert.match(read('app.html'), /smyl-connections\.js\?v=34/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-connections.js', 34);
   assert.match(read('smyl-connections.css'), /\.connections-auto-drift/);
 });

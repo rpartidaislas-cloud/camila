@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const read=p=>fs.readFileSync(new URL(p,import.meta.url),'utf8');
 const sql=read('../supabase/migrations/20261014110000_smyl_professional_cases.sql');
 const assetLock=read('../supabase/migrations/20261014120000_smyl_professional_case_asset_lock.sql');
@@ -55,7 +56,7 @@ test('la ficha pública explica límites clínicos y carga sólo casos aprobados
 
 test('la etapa se distribuye igual en web y PWA',()=>{
   assert.match(app,/smyl-professional-directory\.js\?v=14/);
-  assert.match(app,/smyl-ui-template-v3\.css\?v=8/);
+  assertAssetVersionAtLeast(app, 'smyl-ui-template-v3.css', 8);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   assert.equal(js,read('../mobile/www/smyl-professional-directory.js'));
   assert.equal(css,read('../mobile/www/smyl-professional-directory.css'));

@@ -131,8 +131,8 @@ test('Cobrar ofrece «Enlace de pago» con los cargos marcados y sin registrar p
   assert.match(fin,/onlinePayEnabled\(\)&&options\.mode!=='advance'\?'<button type="button" data-method="online">Enlace de pago<\/button>'/);
   assert.match(fin,/function onlineSelection\(form\)\{var ids=\[\],total=0;form\.querySelectorAll\('input\[name=charge\]:checked'\)/);
   assert.match(fin,/if\(form\.elements\.method\.value==='online'\)return renderOnlineCheck\(form\);/);
-  assert.match(fin,/if\(f\.elements\.method\.value==='online'\)\{var sel=onlineSelection\(f\);renderOnlineCheck\(f\);if\(!sel\.ids\.length\|\|sel\.total<10\)return;openOnlineLink\(f\.elements\.patient\.value,f\.querySelector\('\[data-payment-submit\]'\),sel\.ids\);return;\}/);
-  assert.match(fin,/body:Object\.assign\(\{action:'create',patient_id:patientId\},chargeIds&&chargeIds\.length\?\{charge_ids:chargeIds\}:\{\}\)/);
+  assert.match(fin,/if\(f\.elements\.method\.value==='online'\)\{\s*var sel=onlineSelection\(f\);renderOnlineCheck\(f\);\s*if\(sel\.ids\.length&&sel\.total>=10\)openOnlineLink\(f\.elements\.patient\.value,f\.querySelector\('\[data-payment-submit\]'\),sel\.ids\);\s*return;\s*\}/);
+  assert.match(fin,/body:Object\.assign\(\{action:'create',patient_id:patientId\},chargeIds&&chargeIds\.length\?\{charge_ids:chargeIds\}:\{\},partial\?\{amount:partial\}:\{\}\)/);
   assert.match(fin,/submit\.textContent=method==='online'\?'Generar enlace de pago'/);
 });
 test('Iniciar tratamiento puede mandar el enlace de los cargos de la cotización',()=>{
