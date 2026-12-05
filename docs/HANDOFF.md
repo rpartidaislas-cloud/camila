@@ -1,3 +1,12 @@
+## 2026-12-05 — Claude — Mapa plegado del expediente con dentición temporal y mixta
+
+- **Qué:** el mapa de «Mapa dental y radiografías» (`smyl-dental-record.js`, `renderTeeth`) solo dibujaba las 32 permanentes aunque el paciente estuviera en «Temporal» o «Mixta». Ahora usa el mapa compartido `SmylToothMap.render` (el mismo del expediente de caso), así que se ve en modo permanente, temporal o mixto. Se quitó el dibujo antiguo, que duplicaba la geometría.
+- **Regla única:** nueva `drawnDentition(ctx,caseId)`. Usa el modo elegido, o «mixta» si ese modo ocultaría una pieza con registros o con evidencia. La usan el mapa y `SmylDentalProgress.map()`. El mapa se vuelve a dibujar cuando carga la evidencia clínica. El texto de ayuda dice la dentición dibujada.
+- **Se conserva:** colores por estado, contador de hallazgos (`dr-finding-count`), etiqueta accesible (ahora dice «temporal» en esas piezas), tocar la pieza abre su ficha y se desactiva mientras no está listo.
+- **Archivos:** `smyl-dental-record.js` v44 y su copia en `mobile/www/`, `app.html`, `sw.js` (`-mapa-plegado-temporales-v1`), versiones en 16 pruebas, y la prueba nueva `tests/smyl-folded-map-primary-teeth.test.mjs` (jsdom: los tres modos y el modo mixto forzado por una marca en la 75).
+- **Probado:** suite completa sin fallas nuevas frente a `origin/main` (73 en la rama contra 74 en `main`, todas ya existentes).
+- **No probado:** navegador real. El CSS del modo mixto (`.dr-map[data-dentition=mixed]`) ya existía en `smyl-dental-record.css` y no se cambió.
+
 ## 2026-12-04 — Claude — Entrevista inicial con el diseño «Perla» de MILA
 
 - **Qué:** `entrevista-inicial.html` (entrevista para personas que aún no son pacientes) ahora se ve como MILA en el celular. Cambia la perla en la cabecera, los títulos en Fraunces, el botón principal perla y la pantalla «¿Cómo prefieres contestar?» con la perla. Al terminar aparece el sello. La conversación con MILA ocupa toda la pantalla: perla animada en canvas (mismo `paintOrb` que `mila-movil.html`), la pregunta de MILA en Fraunces, la respuesta de la persona con punto perla, el tiempo en una píldora y Pausar / Terminar y enviar en una píldora de vidrio. Tiene acomodo para celular vertical y horizontal, tablet vertical y tablet horizontal o computadora.
