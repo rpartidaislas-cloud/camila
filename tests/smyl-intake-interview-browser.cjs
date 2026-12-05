@@ -116,6 +116,12 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.isVisible('#c-fecha'), true); assert.equal(await page.isVisible('#contact-voice-note'), false);
       assert.equal(await page.getAttribute('#c-nombre', 'placeholder'), 'Ej. María'); assert.equal(await page.getAttribute('#c-telefono', 'placeholder'), 'Ej. 55 1234 5678');
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('c-nombre')).fontSize) >= 18 && document.getElementById('c-nombre').offsetHeight >= 56), 'campos grandes');
+      // permiso opcional de seguimiento: casilla grande, desmarcada por defecto, con su aclaración
+      assert.equal(await page.isVisible('#c-followup'), true); assert.equal(await page.isChecked('#c-followup'), false, 'desmarcada por defecto');
+      assert.equal(await page.textContent('label[for=c-followup]'), 'Si no termino la entrevista, la clínica puede llamarme para ayudarme.');
+      assert.equal(await page.textContent('#c-followup-note'), 'Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.');
+      assert.ok(await page.evaluate(() => document.getElementById('c-followup').offsetWidth >= 24 && parseFloat(getComputedStyle(document.querySelector('label[for=c-followup]')).fontSize) >= 15), 'casilla grande');
+      assert.equal(await overflow(page), 0, 'desborde con la casilla ' + label);
       await page.click('#contact-go'); assert.equal(await page.textContent('#c-nombre-err'), 'Escriba su nombre.');
       assert.equal(log.filter(l => l.body.action === 'contact').length, 0);
       await page.fill('#c-nombre', 'Ana'); await page.fill('#c-apellido', 'Prueba'); await page.fill('#c-telefono', '5512345678'); await page.fill('#c-email', 'ana@example.com'); await page.fill('#c-fecha', '1990-05-01'); await page.selectOption('#c-genero', 'femenino');
@@ -123,6 +129,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       await page.click('#contact-go'); await page.waitForSelector('#v-form:not([hidden])');
       assert.equal(await page.textContent('#steps'), 'Paso 3 de 3 · Preguntas de salud');
       assert.equal(st.contact.nombre, 'Ana'); assert.equal(st.contact.genero, 'femenino');
+      assert.strictEqual(log.filter(l => l.body.action === 'contact').pop().body.followup, false, 'sin marcar: followup false');
       // formulario: error si faltan alergias y medicamentos
       await page.click('#form-send'); assert.match(await page.textContent('#form-error'), /Por favor responda al menos si tiene alergias/);
       assert.equal(log.filter(l => l.body.action === 'submit').length, 0);
@@ -565,6 +572,14 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.match(await page.textContent('#error-msg'), /enlace o el código QR/); await page.close();
       if (e1.length) problems.push(label + ' errores: ' + e1.join(' | '));
 
+      // casilla marcada: el body de «contact» lleva followup:true
+      { const pg = await ctx.newPage(); const flog = []; await publicServer(pg, flog);
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])'); await pg.click('#welcome-go');
+        await pg.waitForSelector('#v-notice:not([hidden])'); await pg.check('#notice-check'); await pg.click('#notice-go');
+        await pg.waitForSelector('#v-contact:not([hidden])'); await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-telefono', '5512345678');
+        await pg.check('#c-followup'); await pg.click('#contact-go'); await pg.waitForSelector('#v-form:not([hidden])');
+        assert.strictEqual(flog.find(l => l.body.action === 'contact').body.followup, true, 'marcada: followup true'); await pg.close(); }
+
       // --- panel de la clínica
       page = await ctx.newPage(); const pe = []; page.on('console', m => { if (m.type() === 'error') pe.push(m.text()); }); page.on('pageerror', e => pe.push(String(e)));
       const calls = []; const items = [
@@ -606,7 +621,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(calls1.find(b => b.action === 'create').branch_id, 'b1'); await page.close();
       // sin permiso: «Sin acceso»
       page = await ctx.newPage(); await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 403, {ok: false, error: 'Sin permiso'}));
-      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('.ii-empty');
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForFunction(() => /Sin acceso/.test((document.querySelector('.ii-body') || {}).textContent || ''));
       assert.match(await page.textContent('.ii-body'), /Sin acceso/); await shot(page, label + '-panel-sin-acceso'); await page.close();
 
       // --- aviso de urgencia: barra roja, pestaña «Urgencias», teléfono y «Ya la contactamos» (RPC simuladas; datos sintéticos)
@@ -639,6 +654,45 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.textContent('#intake-urgent-badge'), '0');
       if (ue.length) problems.push(label + ' urgencias: ' + ue.join(' | '));
       await page.close();
+
+      // --- «Sin terminar»: una persona que autorizó (Llamar, Ya la contactamos) y otra que no (sin teléfono); luego «Sin acceso» con 403
+      page = await ctx.newPage(); const se = []; page.on('pageerror', e => se.push(String(e)));
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => {
+        window.__unf = [
+          {id: 'f1', branch_id: 'b1', branch_name: 'Centro', created_at: '2026-12-04T10:00:00Z', expires_at: '2026-12-11T10:00:00Z', last_at: '2026-12-05T18:00:00Z', step: 'voz', followup_ok: true, followup_done_at: null, nombre: 'Marisol', apellido: '<i>Prueba</i>', telefono: '+52 55 1234 5678'},
+          {id: 'f2', branch_id: 'b1', branch_name: 'Centro', created_at: '2026-12-04T11:00:00Z', expires_at: '2026-12-11T11:00:00Z', last_at: '2026-12-05T17:00:00Z', step: 'aviso', followup_ok: false, followup_done_at: null, nombre: null, apellido: null, telefono: null}];
+        window.__dones = [];
+        window.__rpc = (name, args) => {
+          if (name === 'smyl_interview_intake_unfinished_list') return {data: window.__unf, error: null};
+          if (name === 'smyl_interview_intake_followup_done') { window.__dones.push(args.p_id); return {data: {ok: true}, error: null}; }
+          return {data: [], error: null};
+        };
+      });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=unfinished]');
+      await page.waitForFunction(() => /Sin terminar \(2\)/.test(document.querySelector('[data-ii-tab=unfinished]').textContent));
+      const tabs = await page.locator('.ii-tab').allTextContents(); assert.ok(tabs.indexOf('Enlaces') < tabs.findIndex(t => /^Sin terminar/.test(t)) && tabs.findIndex(t => /^Sin terminar/.test(t)) < tabs.findIndex(t => /^Por revisar/.test(t)), 'orden de pestañas');
+      await page.click('[data-ii-tab=unfinished]'); await page.waitForSelector('.ii-item');
+      assert.equal(await page.locator('.ii-item').count(), 2);
+      const rows = await page.locator('.ii-item').allTextContents();
+      assert.match(rows[0], /Marisol <i>Prueba<\/i>/); assert.match(rows[0], /Se quedó en: Hablando con MILA/); assert.match(rows[0], /Sucursal: Centro/); assert.match(rows[0], /Última actividad: /); assert.match(rows[0], /Vence: /);
+      assert.equal(await page.locator('.ii-body i').count(), 0, 'el texto del servidor no se interpreta como HTML');
+      assert.equal(await page.getAttribute('.ii-item:nth-child(1) a[href^="tel:"]', 'href'), 'tel:+525512345678');
+      assert.match(await page.textContent('.ii-item:nth-child(1) a'), /Llamar/);
+      assert.match(rows[1], /Todavía no deja sus datos/); assert.match(rows[1], /Se quedó en: Aviso de privacidad/);
+      assert.equal(await page.locator('.ii-item:nth-child(2) a').count(), 0, 'sin teléfono si no autorizó'); assert.doesNotMatch(rows[1], /5512|\+52/);
+      assert.equal(await page.locator('.ii-item:nth-child(2) button').count(), 0, 'sin botón si no autorizó');
+      assert.equal(await overflow(page), 0, 'desborde en sin terminar ' + label); await shot(page, label + '-panel-sin-terminar');
+      await page.click('text=Ya la contactamos'); await page.waitForFunction(() => /Contactada/.test(document.querySelector('.ii-body').textContent));
+      assert.deepEqual(await page.evaluate(() => window.__dones), ['f1']); assert.equal(await page.locator('text=Ya la contactamos').count(), 0);
+      if (se.length) problems.push(label + ' sin terminar: ' + se.join(' | '));
+      await page.close();
+      page = await ctx.newPage();
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => { window.__rpc = (name) => (name === 'smyl_interview_intake_unfinished_list' ? {data: null, error: {code: '42501'}} : {data: [], error: null}); });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=unfinished]'); await page.click('[data-ii-tab=unfinished]');
+      await page.waitForFunction(() => /Sin acceso/.test(document.querySelector('.ii-body').textContent));
+      assert.equal(await page.locator('.ii-item').count(), 0); await page.close();
 
       // --- fase 2: por revisar (RPC simuladas en la página; datos sintéticos)
       const reviewItems = () => [
