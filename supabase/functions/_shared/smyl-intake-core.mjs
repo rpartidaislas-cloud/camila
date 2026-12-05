@@ -37,11 +37,11 @@ const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
 const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts"];
 
-const MSG_LINK = "Este enlace ya no es válido. Pide a tu clínica que te envíe uno nuevo.";
-const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puedes contestar con el formulario.";
-const MSG_VOICE_FALLBACK = "No pudimos registrar tu conversación con MILA. Contesta el formulario y listo.";
-const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelve a abrir tu enlace o contesta el formulario.";
-const MSG_BUSY = "No pudimos procesar tu solicitud en este momento. Intenta de nuevo en unos minutos.";
+const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe uno nuevo.";
+const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
+const MSG_VOICE_FALLBACK = "No pudimos registrar su conversación con MILA. Conteste el formulario y listo.";
+const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelva a abrir su enlace o conteste el formulario.";
+const MSG_BUSY = "No pudimos procesar su solicitud en este momento. Intente de nuevo en unos minutos.";
 
 const reply = (status, body) => ({ status, body });
 const fail = (status, error) => reply(status, { ok: false, error });
@@ -61,8 +61,8 @@ function mapClinicError(error, action) {
 // Público: igual, sin detalles internos.
 function mapPublicError(error) {
   const code = codeOf(error);
-  if (code === "23514") return fail(409, "Faltan tus datos o aceptar el aviso de privacidad.");
-  if (code === "22023") return fail(400, "No pudimos validar tus datos. Revísalos e intenta de nuevo.");
+  if (code === "23514") return fail(409, "Faltan sus datos o aceptar el aviso de privacidad.");
+  if (code === "22023") return fail(400, "No pudimos validar sus datos. Revíselos e intente de nuevo.");
   return fail(500, MSG_BUSY);
 }
 
@@ -77,14 +77,14 @@ export function validateContact(input, now) {
   for (const key of CONTACT_KEYS) {
     const raw = input[key];
     if (raw === undefined || raw === null) { v[key] = ""; continue; }
-    if (!isText(raw)) return { ok: false, message: "Revisa tus datos: todos deben ser texto." };
+    if (!isText(raw)) return { ok: false, message: "Revise sus datos: todos deben ser texto." };
     v[key] = raw.trim();
   }
-  if (v.nombre.length < 1) return { ok: false, message: "Escribe tu nombre." };
+  if (v.nombre.length < 1) return { ok: false, message: "Escriba su nombre." };
   if (v.nombre.length > 150) return { ok: false, message: "El nombre admite hasta 150 caracteres." };
   if (v.apellido.length > 150) return { ok: false, message: "El apellido admite hasta 150 caracteres." };
   // El teléfono es obligatorio (la clínica contacta por ahí); el correo es opcional.
-  if (!v.telefono) return { ok: false, message: "Escribe tu teléfono para que la clínica pueda contactarte." };
+  if (!v.telefono) return { ok: false, message: "Escriba su teléfono para que la clínica pueda contactarle." };
   const lead = validateLead({ nombre: "x", telefono: v.telefono, email: v.email, origen: "sitio", etapa: "nuevo" });
   if (!lead.ok) return { ok: false, message: lead.message };
   if (v.genero && !GENEROS.includes(v.genero)) return { ok: false, message: "El género no es válido." };
@@ -144,7 +144,7 @@ export async function manejarIntake(req) {
     const allowed = await deps.rpc("camila_anon_rate_check", io
       ? { p_ip: "smyl-intake-voice-io:" + (req.ip || "sin-ip"), p_limite: VOICE_IO_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC }
       : { p_ip: "smyl-intake:" + (req.ip || "sin-ip"), p_limite: RATE_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC });
-    if (allowed !== true) return fail(429, "Hay demasiadas solicitudes desde esta conexión. Intenta de nuevo en un rato.");
+    if (allowed !== true) return fail(429, "Hay demasiadas solicitudes desde esta conexión. Intente de nuevo en un rato.");
   } catch {
     return fail(503, MSG_BUSY);
   }
@@ -193,7 +193,7 @@ async function manejarPublico(action, body, req) {
   const enlaceInvalido = async () => {
     try {
       const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-bad:" + ip, p_limite: BAD_TOKEN_LIMIT_PER_HOUR, p_ventana_seg: RATE_WINDOW_SEC });
-      if (allowed !== true) return fail(429, "Demasiados intentos con enlaces no válidos. Intenta de nuevo más tarde.");
+      if (allowed !== true) return fail(429, "Demasiados intentos con enlaces no válidos. Intente de nuevo más tarde.");
     } catch {
       return fail(503, MSG_BUSY);
     }
@@ -347,21 +347,21 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
 
   if (action === "realtime") {
     const sdp = body.sdp;
-    if (!isText(sdp) || sdp.length < 20 || sdp.length > MAX_SDP_CHARS || !/^v=0/.test(sdp)) return fail(400, "No se pudo iniciar el audio. Revisa el permiso del micrófono e intenta de nuevo.");
+    if (!isText(sdp) || sdp.length < 20 || sdp.length > MAX_SDP_CHARS || !/^v=0/.test(sdp)) return fail(400, "No se pudo iniciar el audio. Revise el permiso del micrófono e intente de nuevo.");
     // Límite por IP de conversaciones nuevas; si no se puede verificar, se rechaza (falla cerrado).
     try {
       const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-voice:" + (req.ip || "sin-ip"), p_limite: REALTIME_PER_HOUR_PER_IP, p_ventana_seg: RATE_WINDOW_SEC });
-      if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intenta de nuevo en un rato o usa el formulario.");
+      if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intente de nuevo en un rato o use el formulario.");
     } catch { return fail(503, MSG_BUSY); }
     const s = await deps.rpc("smyl_interview_intake_voice_start", { p_id: id, p_device_hash: deviceHash, ...lim, p_daily_seconds: cfg.dailySeconds, p_resume: body.resume === true });
     if (s && s.suspended && s.suspended.started_ms && Number(s.suspended.seconds) > 0) await charge(s.suspended.tenant_id, s.suspended.started_ms, Number(s.suspended.seconds) || 0, null, false, "smyl_intake_voice_suspended");
     if (s && s.abandoned && s.abandoned.started_ms && Number(s.abandoned.seconds) > 0) await charge(s.abandoned.tenant_id, s.abandoned.started_ms, Number(s.abandoned.seconds) || 0, null, true);
     if (!s || s.ok !== true) {
       const reason = s && s.reason;
-      if (reason === "consent_required") return fail(409, "Antes de hablar con MILA necesitamos tus datos, tu aviso de privacidad y tu autorización para la conversación de voz.");
-      if (reason === "voice_busy") return fail(409, "Estamos registrando tu conversación. Espera un momento.");
+      if (reason === "consent_required") return fail(409, "Antes de hablar con MILA necesitamos sus datos, su aviso de privacidad y su autorización para la conversación de voz.");
+      if (reason === "voice_busy") return fail(409, "Estamos registrando su conversación. Espere un momento.");
       if (reason === "voice_open") return fail(409, "Ya hay una conversación con MILA abierta en este enlace.");
-      if (reason === "link_limit") return fail(409, "Ya usaste el tiempo de la conversación con MILA. Puedes completar lo que falte con el formulario.");
+      if (reason === "link_limit") return fail(409, "Ya usó el tiempo de la conversación con MILA. Puede completar lo que falte con el formulario.");
       if (reason === "daily_limit") return fail(503, MSG_VOICE_OFF);
       return await enlaceInvalido();
     }
@@ -377,7 +377,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     catch { await release(resumeText !== ""); return fail(500, MSG_BUSY); }
     let call;
     try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText), wantEleven); } catch { call = null; }
-    if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puedes contestar con el formulario."); }
+    if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }
     return reply(200, { ok: true, answer_sdp: call.answer, started_at: s.started_at, remaining_seconds: Number(s.remaining_seconds) || 0, turn_control: "client", voice });
@@ -390,7 +390,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
     const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
     if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
-    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tienes una conversación con MILA abierta. Termínala o espera unos minutos y vuelve a abrir tu enlace.");
+    if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tiene una conversación con MILA abierta. Termínela o espere unos minutos y vuelva a abrir su enlace.");
     if (!r || r.ok !== true) return await enlaceInvalido();
     return reply(200, { ok: true, submitted: true });
   }
@@ -400,7 +400,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
   if (e && e.ok === false && e.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
   if (!e || e.ok !== true) return await enlaceInvalido();
   // Otra llamada ya está interpretando esta conversación: no se interpreta dos veces ni se cobra otra vez.
-  if (e.busy === true) return fail(409, "Estamos registrando tu conversación. Espera un momento.");
+  if (e.busy === true) return fail(409, "Estamos registrando su conversación. Espere un momento.");
   const seconds = Math.max(1, Number(e.seconds) || 1);
   const reported = body.usage && typeof body.usage === "object" && !Array.isArray(body.usage) ? body.usage : {};
   if (!e.already) await charge(e.tenant_id, e.started_ms, seconds, reported, false);
@@ -414,6 +414,8 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
   }
+  // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
+  if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
   // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
   if (body.review === true) {
     // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.

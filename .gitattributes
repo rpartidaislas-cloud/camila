@@ -1,3 +1,10 @@
+# Saltos de línea: el repositorio guarda LF y se descarga con LF en todas las
+# plataformas (también en Windows con core.autocrlf=true). Muchas pruebas leen
+# los archivos del proyecto y buscan texto con \n; con CRLF fallaban en Windows.
+* text=auto eol=lf
+# Script de Windows guardado con CRLF: se conserva byte por byte.
+/mobile/android/gradlew.bat -text
+
 # Preserve the audited third-party bundle byte-for-byte on every platform.
 /vendor/supabase-js-2.117.3.js -text whitespace=-trailing-space
 /mobile/www/vendor/supabase-js-2.117.3.js -text whitespace=-trailing-space

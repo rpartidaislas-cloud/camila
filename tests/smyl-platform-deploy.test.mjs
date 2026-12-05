@@ -1,13 +1,11 @@
 // Fase 3 de la consola: despliegue automático de smyl-platform con compuerta de migraciones.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, existsSync } from 'node:fs';
+import { PROJECT_REF, DEPLOY_ARGS, judgeProbe } from '../scripts/deploy-smyl-platform.mjs';
 import { platformVersions, platformChecks, runGate, managementQuery, readMigrations } from '../scripts/smyl-platform-deploy-gate.mjs';
 import { SENTINELAS } from '../supabase/functions/_shared/migration-sentinels.mjs';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const migrations = readMigrations();
 
@@ -44,35 +42,27 @@ test('managementQuery: llama a la API de gestión con el token y falla ante HTTP
   await assert.rejects(bad('x'), /HTTP 403/);
 });
 
-test('workflow: compuerta antes de desplegar, sin JWT, proyecto SMYL y verificación de la respuesta propia', () => {
-  const wf = read('.github/workflows/smyl-platform-deploy.yml');
-  assert.match(wf, /branches: \[main\]/);
-  assert.match(wf, /workflow_dispatch:/);
-  assert.match(wf, /PROJECT_REF: rpxshsiwoxdbuevjjpfw/);
-  assert.doesNotMatch(wf, /lgjdzaqjrmmzyrenevfm/);
-  assert.match(wf, /permissions:\n  contents: read/);
-  assert.match(wf, /cancel-in-progress: false/);
-  const gate = wf.indexOf('node scripts/smyl-platform-deploy-gate.mjs');
-  const deploy = wf.indexOf('supabase functions deploy smyl-platform');
+test('despliegue local: proyecto SMYL, sin JWT y sin GitHub Actions', () => {
+  assert.equal(PROJECT_REF, 'rpxshsiwoxdbuevjjpfw');
+  assert.deepEqual(DEPLOY_ARGS, ['functions', 'deploy', 'smyl-platform', '--project-ref', 'rpxshsiwoxdbuevjjpfw', '--no-verify-jwt']);
+  const src = read('scripts/deploy-smyl-platform.mjs');
+  assert.doesNotMatch(src, /lgjdzaqjrmmzyrenevfm/);
+  const gate = src.indexOf('runGate(checks'), deploy = src.indexOf('spawnSync(');
   assert.ok(gate > 0 && deploy > gate, 'la compuerta va antes del despliegue');
-  assert.match(wf, /deploy smyl-platform --project-ref "\$PROJECT_REF" --use-api --no-verify-jwt --yes/);
-  assert.match(wf, /grep -q '"unauthorized"'/, 'distingue el 401 de la función del 401 del gateway');
-  assert.doesNotMatch(wf, /SMYL_PLATFORM_ADMIN_SECRET \}\}|secrets\.SMYL_PLATFORM_ADMIN_SECRET/, 'el secreto de la consola no se usa en GitHub');
-  for (const p of ['supabase/functions/smyl-platform/**', 'supabase/functions/_shared/smyl-platform-core.mjs', 'supabase/functions/_shared/migration-sentinels.mjs', 'supabase/functions/_shared/openpay-runtime.ts']) assert.ok(wf.includes(`'${p}'`), p);
+  assert.doesNotMatch(src, /console\.\w+\([^\n]*\$\{token\}/, 'nunca imprime el token');
+  assert.equal(existsSync(new URL('../.github/workflows/smyl-platform-deploy.yml', import.meta.url)), false, 'no se usa GitHub Actions');
 });
 
-test('los archivos que importa smyl-platform disparan el despliegue', () => {
-  const wf = read('.github/workflows/smyl-platform-deploy.yml');
-  const shared = new Set();
-  const walk = (file) => {
-    for (const m of read(file).matchAll(/from\s+["'](\.\.?\/[^"']+)["']/g)) {
-      const rel = relative(ROOT, fileURLToPath(new URL(m[1], new URL('../' + file, import.meta.url))));
-      if (shared.has(rel)) continue;
-      shared.add(rel);
-      walk(rel);
-    }
-  };
-  walk('supabase/functions/smyl-platform/index.ts');
-  assert.ok(shared.size >= 3, [...shared].join(','));
-  for (const f of shared) assert.ok(wf.includes(`'${f}'`), `${f} debe estar en paths`);
+test('verificación: solo el 401 «unauthorized» de la propia función cuenta como éxito', () => {
+  assert.equal(judgeProbe(401, '{"ok":false,"error":{"code":"unauthorized"}}').ok, true);
+  assert.equal(judgeProbe(401, '{"code":401,"message":"Missing authorization header"}').ok, false, 'el 401 del gateway no cuenta');
+  assert.match(judgeProbe(503, '{}').message, /SMYL_PLATFORM_ADMIN_SECRET/);
+  assert.equal(judgeProbe(200, '{}').ok, false);
+});
+
+test('token inválido: se detiene con mensaje claro, no reporta migraciones pendientes', async () => {
+  const q = managementQuery('r', 't', async () => ({ ok: false, status: 401 }));
+  await assert.rejects(runGate([{ version: 'a', sql: 'A' }], q), /token no es válido/);
+  const q500 = managementQuery('r', 't', async () => ({ ok: false, status: 500 }));
+  assert.deepEqual(await runGate([{ version: 'a', sql: 'A' }], q500), { ok: false, pending: ['a'] });
 });

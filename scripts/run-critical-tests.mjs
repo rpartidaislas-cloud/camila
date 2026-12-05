@@ -23,7 +23,7 @@ export const CRITICAL = [
 ];
 
 export function criticalFiles(dir = testsDir) {
-  return fs.readdirSync(dir).filter((name) => /\.test\.mjs$/.test(name) && CRITICAL.some((rule) => rule.test(name))).sort().map((name) => path.join('tests', name));
+  return fs.readdirSync(dir).filter((name) => /\.test\.mjs$/.test(name) && CRITICAL.some((rule) => rule.test(name))).sort().map((name) => path.posix.join('tests', name));
 }
 
 export function summarize(tap) {

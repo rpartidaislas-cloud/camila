@@ -22,7 +22,7 @@
     h2{font-size:20px;margin:0 0 8px;overflow-wrap:anywhere}
     p{line-height:1.45;overflow-wrap:anywhere}
     .muted{color:var(--muted);font-size:14px}
-    .btn{display:block;min-height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-weight:700;padding:12px 16px;width:100%;cursor:pointer}
+    .btn{display:block;min-height:56px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-weight:700;padding:12px 16px;width:100%;cursor:pointer}
     .btn-primary{background:linear-gradient(135deg,#094fd1,#16588d);border-color:#2870f5}
     .btn:disabled{opacity:.5;cursor:not-allowed}
     .btn+.btn{margin-top:8px}
@@ -79,8 +79,8 @@
     .card{background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.09);border-radius:22px;padding:20px}
     h2{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:27px;line-height:1.18;letter-spacing:-.01em;margin-bottom:10px}
     .muted{color:var(--soft)}
-    .btn{min-height:54px;border-radius:999px;border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04);font-weight:600}
-    .btn-primary{color:#0a1540;border:0;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650;font-size:16px}
+    .btn{min-height:56px;border-radius:999px;border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04);font-weight:600;font-size:18px}
+    .btn-primary{color:#0a1540;border:0;background:linear-gradient(180deg,#fffdf8,#efe6d3);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -2px 0 rgba(160,140,100,.25),0 14px 40px rgba(27,104,247,.35);font-weight:650;font-size:19px;min-height:60px}
     .btn-primary:disabled{box-shadow:none}
     .btn+.btn{margin-top:10px}
     .btn .perla.mini{display:inline-block;width:24px;height:24px;vertical-align:-7px;margin-right:10px}
@@ -138,17 +138,19 @@
     .live-clock:has(#live-timer:empty){display:none}
     .live-stage{grid-area:stage;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
     .orbwrap{position:relative;flex:none;width:min(78vw,340px,40vh);aspect-ratio:1/1}
-    @supports (width:1cqh){.live-stage{container-type:size}.live-stage .orbwrap{width:min(78vw,340px,40vh,calc(100cqh - 44px))}}
+    @supports (width:1cqh){.live-stage{container-type:size}.live-stage .orbwrap{width:min(78vw,340px,40vh,calc(100cqh - 100px))}}
     .orbwrap canvas{position:absolute;inset:0;width:100%;height:100%}
-    .live-state{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;min-height:20px;font-size:13px;color:var(--soft);text-align:center}
-    .live-state::before{content:'';width:7px;height:7px;border-radius:50%;flex:none;background:#1b68f7;box-shadow:0 0 0 4px rgba(27,104,247,.18)}
-    .live-state[data-state="listening"]::before{background:#9fd5ff;box-shadow:0 0 0 4px rgba(159,213,255,.2)}
+    .live-state{display:flex;align-items:center;justify-content:center;gap:10px;margin:0;min-height:28px;max-width:100%;font-size:21px;font-weight:600;line-height:1.2;color:#dbe6ff;text-align:center;padding:6px 16px;border-radius:999px;overflow-wrap:anywhere}
+    .live-state::before{content:'';width:10px;height:10px;border-radius:50%;flex:none;background:#1b68f7;box-shadow:0 0 0 4px rgba(27,104,247,.18)}
+    .live-state[data-state="listening"],.live-state[data-state="idle"]{color:#0a1540;background:#f1e6cf;box-shadow:0 0 0 3px rgba(241,230,207,.25)}
+    .live-state[data-state="listening"]::before,.live-state[data-state="idle"]::before{background:#1f9d63;box-shadow:0 0 0 4px rgba(31,157,99,.25)}
     .live-state[data-state="paused"]::before{background:#7f93a6;box-shadow:none}
+    .live-stageline{margin:0;font-size:14px;color:var(--soft);text-align:center}
     .live-caption{grid-area:caption;min-height:118px;max-height:30vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:0 6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px);mask-image:linear-gradient(to bottom,transparent 0,#000 22px)}
     #live-text{margin:auto 0 0;overflow-wrap:anywhere}
     #live-text[data-who="mila"]{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;line-height:1.22;letter-spacing:-.01em;max-width:22ch;color:#fff}
     #live-text[data-who="mila"].long{font-size:21px;max-width:28ch}
-    #live-text[data-who="patient"]{font-size:18px;line-height:1.4;font-weight:500;color:#d7e6ff;max-width:28ch}
+    #live-text[data-who="patient"]{font-size:19px;line-height:1.4;font-weight:500;color:#d7e6ff;max-width:28ch}
     #live-text[data-who="patient"]::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#f1e6cf;margin:0 8px 3px 0;box-shadow:0 0 8px #f1e6cf}
     .live-controls{grid-area:controls;justify-self:center;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:6px;width:100%;max-width:420px;margin-top:18px;padding:6px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
     .live-btn{min-width:0;min-height:52px;border:0;border-radius:999px;background:transparent;color:#dfe8fb;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;white-space:nowrap;overflow:hidden;cursor:pointer}
@@ -162,12 +164,16 @@
     .sos p{margin:0 0 10px;font-size:15px;line-height:1.4}
     .sos-call{display:block;text-align:center;padding:14px;border-radius:12px;background:#fff;color:#b42318;font-weight:700;font-size:18px;text-decoration:none}
     .sos-close{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid rgba(255,255,255,.6);border-radius:12px;background:transparent;color:#fff;font:inherit;font-size:14px;cursor:pointer}
-    .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:12px;color:var(--soft)}
+    .stagebox{position:fixed;left:16px;right:16px;bottom:104px;z-index:40;max-width:420px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px;border-radius:20px;background:rgba(20,24,36,.92);border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.35);box-sizing:border-box}
+    .stagebox[hidden]{display:none}
+    .stagebox button{min-height:56px;padding:8px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+    .stagebox button.go{background:#fff;color:#111}
+    .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:13px;color:var(--soft)}
     @media (max-width:360px){.live-btn{font-size:12.5px;gap:5px;padding:0 6px}.live-btn svg{width:17px;height:17px}.live-clock{font-size:12px;padding:4px 9px}}
     /* celular horizontal: la perla a la izquierda; pregunta y controles a la derecha */
     @media (orientation:landscape) and (max-height:520px){
       #v-live{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top top" "stage caption" "stage controls" "stage note";column-gap:28px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-      .live-stage{gap:6px}.live-stage .orbwrap,.orbwrap{width:min(56vh,280px,calc(100cqh - 30px))}
+      .live-stage{gap:6px}.live-stage .orbwrap,.orbwrap{width:min(50vh,260px,calc(100cqh - 90px))}
       .live-caption{min-height:0;max-height:none;align-items:flex-start;text-align:left;padding-bottom:4px}
       #live-text[data-who="mila"]{font-size:23px;max-width:26ch}
       .live-controls{justify-self:start;margin-top:8px;max-width:400px}
@@ -186,13 +192,53 @@
     /* tablet horizontal y computadora: perla grande a la izquierda, pregunta y controles a la derecha */
     @media (min-width:1024px) and (orientation:landscape) and (min-height:600px){
       #v-live{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);grid-template-areas:"top top" "stage ." "stage caption" "stage controls" "stage note";column-gap:56px;padding:calc(24px + env(safe-area-inset-top)) 56px calc(28px + env(safe-area-inset-bottom))}
-      .live-stage .orbwrap,.orbwrap{width:min(38vw,60vh,460px,calc(100cqh - 44px))}
+      .live-stage .orbwrap,.orbwrap{width:min(38vw,60vh,460px,calc(100cqh - 100px))}
       .live-caption{min-height:0;max-height:40vh;align-items:flex-start;text-align:left}
       #live-text[data-who="mila"]{font-size:34px;max-width:20ch}#live-text[data-who="mila"].long{font-size:27px;max-width:26ch}
       #live-text[data-who="patient"]{font-size:21px}
       .live-controls{justify-self:start;margin-top:26px;max-width:440px}
       .live-note{text-align:left;align-self:start}
     }
+    /* ---- entrevista guiada: legibilidad, pasos, escuchar, prueba de micrófono ---- */
+    .card p,.card li{font-size:17px}
+    .card .muted{font-size:17px}
+    .card .info,.card .error{font-size:17px}
+    .field label,.pv-form label,.q{font-size:17px}
+    .field-error{font-size:16px}
+    .consent{font-size:17px}
+    .notice-box p{font-size:17px}
+    #v-form>.muted{font-size:17px}
+    .stepper{margin:0 0 14px}
+    .stepper .steps{margin:0 0 8px;font-size:17px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+    .stepper .bar{height:10px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+    .stepper .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#55aaf0,#f1e6cf);transition:width .3s}
+    @media (prefers-reduced-motion:reduce){.stepper .bar i{transition:none}}
+    .listen{display:flex;align-items:center;gap:8px;margin:0 0 12px auto;min-height:48px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+    .listen[hidden]{display:none}
+    .listen svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .listen[aria-pressed="true"]{background:rgba(241,230,207,.16);border-color:rgba(241,230,207,.55)}
+    .listen:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+    .wlist{margin:6px 0 14px;padding:0;list-style:none;counter-reset:w}
+    .wlist li{counter-increment:w;display:flex;align-items:center;gap:12px;margin:8px 0;font-size:18px}
+    .wlist li::before{content:counter(w);flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(241,230,207,.14);border:1px solid rgba(241,230,207,.5);font-weight:700;font-size:17px}
+    .brief{border:1px solid rgba(127,216,176,.45);background:rgba(127,216,176,.07);border-radius:18px;padding:14px 16px;margin:10px 0}
+    .brief h3{margin:0 0 6px;font-size:19px}
+    .brief ul{margin:0;padding-left:22px}
+    .brief li{margin:6px 0;font-size:18px}
+    details.full{margin:10px 0}
+    details.full summary{display:flex;align-items:center;min-height:52px;padding:0 16px;border-radius:14px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);font-weight:700;font-size:17px;cursor:pointer;list-style-position:inside}
+    details.full summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+    #v-contact input[type=text],#v-contact input[type=tel],#v-contact input[type=email],#v-contact input[type=date],#v-contact select{font-size:20px;min-height:58px}
+    #v-contact .field label{font-size:19px;font-weight:600}
+    .fakeprompt{max-width:320px;margin:14px auto;border-radius:18px;background:#e9edf5;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+    .card .fakeprompt p{margin:0 0 12px;font-size:16px;font-weight:600;color:#1c2333;text-align:center}
+    .fp-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .fp-btns span{display:grid;place-items:center;min-height:46px;border-radius:12px;background:#d3d9e6;color:#39425a;font-weight:700;font-size:17px}
+    .fp-btns .on{background:#1b68f7;color:#fff;box-shadow:0 0 0 4px rgba(27,104,247,.35)}
+    .mic-say{font-size:22px!important;font-weight:700;text-align:center;margin:12px 0}
+    .meter{height:22px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 14px}
+    .meter i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#55aaf0,#7fd8b0)}
+    #v-mictest.heard .mic-say{color:#7fd8b0}
   </style>
 </head>
 <body>
@@ -201,15 +247,18 @@
     <span class="perla" aria-hidden="true"></span>
     <div class="top-id">
       <p class="kick">SMYL · ENTREVISTA INICIAL</p>
-      <h1 id="clinic-title">Tu clínica dental</h1>
-      <p class="steps" id="steps" aria-live="polite"></p>
+      <h1 id="clinic-title">Su clínica dental</h1>
     </div>
   </header>
+  <div class="stepper" id="stepper" hidden>
+    <p class="steps" id="steps" aria-live="polite"></p>
+    <div class="bar" id="stepbar" role="progressbar" aria-label="Avance" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><i id="stepfill"></i></div>
+  </div>
 
   <main id="main" tabindex="-1">
   <section class="card" id="v-loading" role="status" aria-live="polite">
     <div class="spin" aria-hidden="true"></div>
-    <p>Abriendo tu entrevista…</p>
+    <p>Abriendo su entrevista…</p>
   </section>
 
   <section class="card" id="v-error" hidden>
@@ -219,24 +268,26 @@
   </section>
 
   <section class="card" id="v-welcome" hidden>
-    <h2>Te damos la bienvenida</h2>
+    <h2 id="welcome-title" tabindex="-1">Le damos la bienvenida</h2>
     <p id="welcome-text"></p>
+    <p>Estos son los pasos:</p>
+    <ol class="wlist" id="welcome-list"></ol>
+    <p class="muted" id="welcome-steps">Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.</p>
     <p class="muted" id="welcome-expiry"></p>
-    <p class="muted" id="welcome-steps">Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.</p>
-    <button type="button" class="btn btn-primary" id="welcome-go">Comenzar</button>
+    <button type="button" class="btn btn-primary" id="welcome-go">Empezar</button>
   </section>
 
   <section class="card" id="v-contact" hidden>
-    <h2>Tus datos</h2>
-    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. La clínica te contactará a tu teléfono; el correo es opcional.</p>
-    <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que tu clínica pueda contactarte. Las preguntas de salud te las hace MILA.</p>
+    <h2 id="contact-title" tabindex="-1">Sus datos</h2>
+    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. La clínica le contactará a su teléfono; el correo es opcional.</p>
+    <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que su clínica pueda contactarle. Las preguntas de salud se las hace MILA.</p>
     <form id="contact-form" novalidate>
       <div class="grid2">
-        <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
-        <div class="field"><label for="c-apellido">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80"></div>
+        <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" placeholder="Ej. María" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
+        <div class="field"><label for="c-apellido">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80" placeholder="Ej. López"></div>
       </div>
-      <div class="field"><label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" required aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
-      <div class="field"><label for="c-email">Correo electrónico (opcional)</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
+      <div class="field"><label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Ej. 55 1234 5678" required aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
+      <div class="field"><label for="c-email">Correo electrónico (opcional)</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" placeholder="Ej. maria@correo.com" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
       <div class="field full-only"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
       <div class="field full-only"><label for="c-genero">Género (opcional)</label>
         <select id="c-genero"><option value="">Prefiero no decirlo</option><option value="femenino">Femenino</option><option value="masculino">Masculino</option><option value="otro">Otro</option></select></div>
@@ -247,17 +298,23 @@
 
   <section class="card" id="v-notice" hidden>
     <h2 id="notice-title">Aviso de privacidad</h2>
-    <p class="muted">Léelo con calma. Aquí se explica quién trata tus datos y para qué.</p>
-    <div class="notice-box" id="notice-box" tabindex="0" role="region" aria-label="Texto del aviso de privacidad"></div>
+    <div class="brief" id="notice-brief">
+      <h3>En pocas palabras</h3>
+      <ul><li>Sus respuestas son para el equipo de su clínica.</li><li>Se usan para preparar su atención dental.</li><li>Puede dejar de contestar cuando quiera.</li></ul>
+    </div>
+    <details class="full" id="notice-details">
+      <summary>Leer el aviso completo</summary>
+      <div class="notice-box" id="notice-box" tabindex="0" role="region" aria-label="Texto del aviso de privacidad"></div>
+    </details>
     <label class="consent" for="notice-check"><input type="checkbox" id="notice-check"><span>Leí el aviso de privacidad y doy mi consentimiento para que la clínica trate mis datos personales y de salud para las finalidades necesarias que describe.</span></label>
     <p class="error" id="notice-error" role="alert" hidden></p>
-    <button type="button" class="btn btn-primary" id="notice-go" disabled>Aceptar y continuar</button>
+    <button type="button" class="btn btn-primary" id="notice-go" disabled>Sí, estoy de acuerdo</button>
   </section>
 
   <section class="card" id="v-choose" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
-    <h2 id="choose-title" tabindex="-1">¿Cómo prefieres contestar?</h2>
-    <p class="muted">Puedes platicar con MILA, la asistente de tu clínica, y ella te hace las preguntas, o escribir tus respuestas en un formulario. Son las mismas preguntas y llegan igual a tu clínica.</p>
+    <h2 id="choose-title" tabindex="-1">¿Cómo prefiere contestar?</h2>
+    <p class="muted">Puede platicar con MILA, la asistente de su clínica, y ella le hace las preguntas, o escribir sus respuestas en un formulario. Son las mismas preguntas y llegan igual a su clínica.</p>
     <p class="info" id="choose-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="choose-voice"><span class="perla mini" aria-hidden="true"></span>Hablar con MILA</button>
     <button type="button" class="btn" id="choose-write">Escribir mis respuestas</button>
@@ -266,11 +323,34 @@
   <section class="card" id="v-vconsent" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
-    <p>Tu voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dices en texto y para que MILA te conteste con voz. Tu nombre de pila y lo que digas se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
-    <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. Necesitaremos permiso para usar tu micrófono. Puedes terminar cuando quieras y contestar por escrito.</p>
+    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
+    <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. En el siguiente paso probaremos su micrófono. Puede terminar cuando quiera y contestar por escrito.</p>
     <p class="error" id="vconsent-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
     <button type="button" class="btn" id="vconsent-write">Mejor escribir</button>
+  </section>
+
+  <section class="card" id="v-mictest" hidden>
+    <h2 id="mictest-title" tabindex="-1">Probemos su micrófono</h2>
+    <div id="mic-intro">
+      <p>Le va a salir un mensaje pidiendo usar el micrófono. Toque «Permitir».</p>
+      <div class="fakeprompt no-listen" aria-hidden="true"><p>¿Permitir que esta página use el micrófono?</p><div class="fp-btns"><span>Bloquear</span><span class="on">Permitir</span></div></div>
+      <button type="button" class="btn btn-primary" id="mic-start">Probar el micrófono</button>
+    </div>
+    <div id="mic-live" hidden>
+      <p class="mic-say" id="mic-say" role="status" aria-live="polite">Diga «Hola» en voz alta</p>
+      <div class="meter no-listen" id="mic-meter" role="progressbar" aria-label="Nivel de su voz" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="mic-fill"></i></div>
+      <div id="mic-tips" hidden><p>Suba el volumen de su celular y acerque el celular a su boca. Si hay mucho ruido, busque un lugar más tranquilo.</p></div>
+      <button type="button" class="btn btn-primary" id="mic-go" disabled>Empezar la entrevista</button>
+      <button type="button" class="btn" id="mic-anyway" hidden>Empezar de todos modos</button>
+      <button type="button" class="btn" id="mic-nohear" hidden>No me escucha</button>
+    </div>
+    <div id="mic-denied" hidden>
+      <p role="alert">No pudimos usar el micrófono. Toque el candado junto a la dirección de la página y permita el micrófono.</p>
+      <p>Después toque «Intentar de nuevo». Si prefiere, puede contestar por escrito.</p>
+      <button type="button" class="btn btn-primary" id="mic-retry">Intentar de nuevo</button>
+    </div>
+    <button type="button" class="btn" id="mic-write">Prefiero escribir</button>
   </section>
 
   <section class="live" id="v-live" hidden aria-labelledby="live-title">
@@ -279,30 +359,35 @@
       <span class="live-clock"><i aria-hidden="true"></i><span id="live-timer"></span></span>
     </header>
     <div class="sos" id="live-sos" role="alert" hidden>
-      <p><strong>¿Es una emergencia?</strong> Llama ahora; la entrevista puede esperar.</p>
+      <p><strong>¿Es una emergencia?</strong> Llame ahora; la entrevista puede esperar.</p>
       <a class="sos-call" id="sos-call" href="tel:911">Llamar al 911</a>
       <button type="button" class="sos-close" id="sos-close">Seguir con la entrevista</button>
+    </div>
+    <div class="stagebox" id="live-stage-choice" role="group" aria-label="Seguir con más preguntas o enviar" hidden>
+      <button type="button" class="go" id="stage-go">Seguir (2 min)</button>
+      <button type="button" id="stage-send">Enviar así</button>
     </div>
     <div class="live-stage">
       <div class="orbwrap"><canvas id="orb" data-state="connecting" aria-hidden="true"></canvas></div>
       <p class="live-state" id="live-state" data-state="connecting" role="status" aria-live="polite">Conectando con MILA…</p>
+      <p class="live-stageline" id="live-stageline">Etapa 1 de 2</p>
     </div>
     <div class="live-caption"><span class="sr-only" id="live-who"></span><p id="live-text"></p></div>
     <div class="live-controls">
       <button type="button" class="live-btn" id="live-pause" aria-pressed="false" disabled><svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><span class="lbl">Pausar</span></button>
       <button type="button" class="live-btn danger" id="live-end" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="lbl">Terminar y enviar</span></button>
     </div>
-    <p class="live-note">Lo que dices aparece escrito aquí. No se guarda el audio.</p>
+    <p class="live-note">Lo que dice aparece escrito aquí. No se guarda el audio.</p>
     <audio id="mila-audio" autoplay playsinline></audio>
   </section>
 
   <section id="v-form" hidden>
     <p class="info" id="form-voice-note" role="status" hidden></p>
-    <p class="muted" style="margin:0 0 10px">Responde lo que sepas. Lo más importante para tu seguridad son las alergias y los medicamentos. Tus respuestas se guardan en este celular mientras llenas el formulario.</p>
+    <p class="muted" style="margin:0 0 10px">Responda lo que sepa. Lo más importante para su seguridad son las alergias y los medicamentos. Sus respuestas se guardan en este celular mientras llena el formulario.</p>
     <form class="pv-form" id="pv-form-el" novalidate aria-label="Preguntas de salud"><span id="form-top" tabindex="-1"></span>
-      <fieldset><legend>Motivo de tu visita</legend>
-        <label for="f-reason">¿Qué te trae a consulta?</label><textarea id="f-reason" name="reason" maxlength="300" placeholder="Ej. me duele una muela, limpieza, revisión"></textarea>
-        <span class="q" id="q1">¿Tienes dolor ahora?</span><div role="group" aria-labelledby="q1" class="seg3 two" data-yn="pain"></div>
+      <fieldset><legend>Motivo de su visita</legend>
+        <label for="f-reason">¿Qué le trae a consulta?</label><textarea id="f-reason" name="reason" maxlength="300" placeholder="Ej. me duele una muela, limpieza, revisión"></textarea>
+        <span class="q" id="q1">¿Tiene dolor ahora?</span><div role="group" aria-labelledby="q1" class="seg3 two" data-yn="pain"></div>
         <div id="pain-more" hidden>
           <label for="f-pain-level">¿Qué tan fuerte? <b id="pain-val">5</b> de 10</label><input type="range" id="f-pain-level" name="pain_level" min="0" max="10" value="5">
           <label for="f-pain-since">¿Desde cuándo?</label><input type="text" id="f-pain-since" name="pain_since" maxlength="60" placeholder="Ej. hace 3 días">
@@ -310,44 +395,44 @@
         </div>
       </fieldset>
       <fieldset><legend>Alergias</legend>
-        <span class="q" id="q2">¿Eres alérgico(a) a algún medicamento, anestesia, látex o alimento?</span><div role="group" aria-labelledby="q2" class="seg3" data-ynu="allergies_status"></div>
+        <span class="q" id="q2">¿Es alérgico(a) a algún medicamento, anestesia, látex o alimento?</span><div role="group" aria-labelledby="q2" class="seg3" data-ynu="allergies_status"></div>
         <div class="rows" data-rows="allergies" hidden></div><button type="button" class="add" data-add="allergies" hidden>+ Agregar alergia</button>
       </fieldset>
-      <fieldset><legend>Para tu seguridad</legend>
-        <p class="pv-help">Marca lo que aplique:</p><div id="alert-opts"></div>
+      <fieldset><legend>Para su seguridad</legend>
+        <p class="pv-help">Marque lo que aplique:</p><div id="alert-opts"></div>
         <label for="f-alerts-other">Otra condición importante</label><input type="text" id="f-alerts-other" name="alerts_other" maxlength="160">
         <label class="ck"><input type="checkbox" id="f-alerts-none"> Ninguna de las anteriores</label>
       </fieldset>
       <fieldset><legend>Enfermedades</legend>
-        <span class="q" id="q3">¿Tienes alguna enfermedad (diabetes, presión alta, asma, tiroides…)?</span><div role="group" aria-labelledby="q3" class="seg3" data-ynu="conditions_status"></div>
+        <span class="q" id="q3">¿Tiene alguna enfermedad (diabetes, presión alta, asma, tiroides…)?</span><div role="group" aria-labelledby="q3" class="seg3" data-ynu="conditions_status"></div>
         <div class="rows" data-rows="conditions" hidden></div><button type="button" class="add" data-add="conditions" hidden>+ Agregar</button>
       </fieldset>
       <fieldset><legend>Medicamentos</legend>
-        <span class="q" id="q4">¿Tomas algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
+        <span class="q" id="q4">¿Toma algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
         <div class="rows" data-rows="medications" hidden></div><button type="button" class="add" data-add="medications" hidden>+ Agregar medicamento</button>
       </fieldset>
       <fieldset><legend>Cirugías u hospitalizaciones</legend>
-        <span class="q" id="q5">¿Te han operado u hospitalizado?</span><div role="group" aria-labelledby="q5" class="seg3" data-ynu="surgeries_status"></div>
+        <span class="q" id="q5">¿Lo han operado u hospitalizado?</span><div role="group" aria-labelledby="q5" class="seg3" data-ynu="surgeries_status"></div>
         <div class="rows" data-rows="surgeries" hidden></div><button type="button" class="add" data-add="surgeries" hidden>+ Agregar</button>
       </fieldset>
       <fieldset><legend>Dientes</legend>
-        <label for="f-last">¿Cuándo fue tu última visita al dentista?</label><input type="text" id="f-last" name="last_visit" maxlength="60" placeholder="Ej. hace un año">
-        <span class="q" id="q6">¿Has tenido problemas con la anestesia dental?</span><div role="group" aria-labelledby="q6" class="seg3 two" data-yn="anesthesia_problems"></div>
+        <label for="f-last">¿Cuándo fue su última visita al dentista?</label><input type="text" id="f-last" name="last_visit" maxlength="60" placeholder="Ej. hace un año">
+        <span class="q" id="q6">¿Ha tenido problemas con la anestesia dental?</span><div role="group" aria-labelledby="q6" class="seg3 two" data-yn="anesthesia_problems"></div>
         <input type="text" id="f-anes" name="anesthesia_detail" maxlength="160" placeholder="¿Qué pasó?" hidden style="margin-top:8px">
       </fieldset>
       <fieldset><legend>Hábitos</legend>
         <div id="habit-opts"></div><label class="ck"><input type="checkbox" id="f-habits-none"> Ninguno de los anteriores</label>
-        <label for="f-brush">¿Cuántas veces te cepillas al día?</label><select id="f-brush" name="brushing"><option value="">Elegir</option><option>1 vez al día</option><option>2 veces al día</option><option>3 o más veces al día</option><option>Menos de una vez al día</option></select>
-        <span class="q" id="q7">¿Usas hilo dental?</span><div role="group" aria-labelledby="q7" class="seg3 two" data-yn="floss"></div>
+        <label for="f-brush">¿Cuántas veces se cepilla al día?</label><select id="f-brush" name="brushing"><option value="">Elegir</option><option>1 vez al día</option><option>2 veces al día</option><option>3 o más veces al día</option><option>Menos de una vez al día</option></select>
+        <span class="q" id="q7">¿Usa hilo dental?</span><div role="group" aria-labelledby="q7" class="seg3 two" data-yn="floss"></div>
       </fieldset>
       <fieldset><legend>Contacto de emergencia</legend>
         <label for="f-ec-name">Nombre</label><input type="text" id="f-ec-name" name="emergency_name" maxlength="80">
         <label for="f-ec-phone">Teléfono</label><input type="tel" id="f-ec-phone" name="emergency_phone" maxlength="30">
       </fieldset>
-      <fieldset><legend>¿Algo más que quieras contarnos?</legend><textarea name="notes" maxlength="800"></textarea></fieldset>
+      <fieldset><legend>¿Algo más que quiera contarnos?</legend><textarea name="notes" maxlength="800"></textarea></fieldset>
       <p class="error" id="form-error" role="alert" hidden></p>
       <button class="btn btn-primary" type="submit" id="form-send">Enviar mis respuestas</button>
-      <p class="pv-help" style="text-align:center;margin:10px 0 20px">Una persona del equipo de tu clínica revisará tus respuestas.</p>
+      <p class="pv-help" style="text-align:center;margin:10px 0 20px">Una persona del equipo de su clínica revisará sus respuestas.</p>
     </form>
   </section>
 
@@ -355,7 +440,7 @@
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="lost-title" tabindex="-1">Se cortó la conversación</h2>
     <p id="lost-msg"></p>
-    <p class="muted">No se envió nada todavía. Puedes seguir hablando con MILA, enviar lo que llevas o terminar por escrito.</p>
+    <p class="muted">No se envió nada todavía. Puede seguir hablando con MILA, enviar lo que lleva o terminar por escrito.</p>
     <p class="error" id="lost-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="lost-resume"><span class="perla mini" aria-hidden="true"></span>Continuar con MILA</button>
     <button type="button" class="btn" id="lost-send">Terminar y enviar lo que llevo</button>
@@ -363,8 +448,9 @@
   </section>
 
   <section class="card" id="v-review" hidden>
-    <h2 id="review-title" tabindex="-1">Revisa tus respuestas</h2>
-    <p>Esto es lo que MILA entendió. Si algo está mal o falta, escríbelo abajo. Todavía no se ha enviado.</p>
+    <h2 id="review-title" tabindex="-1">Ya terminamos</h2>
+    <p>Esto es lo que MILA entendió. Revise que esté bien y toque «Enviar a la clínica». Si algo está mal o falta, escríbalo abajo. Todavía no se ha enviado.</p>
+    <p class="info" id="review-pending" role="status" hidden></p>
     <div id="review-list"></div>
     <div class="field">
       <label for="review-note">¿Algo que corregir o agregar? (opcional)</label>
@@ -376,9 +462,10 @@
 
   <section class="card" id="v-thanks" hidden>
     <div class="seal" aria-hidden="true"><span class="perla"></span><span class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
-    <h2 id="thanks-title" tabindex="-1">¡Gracias!</h2>
-    <p id="thanks-sub">Tus respuestas se enviaron a tu clínica. Una persona del equipo las revisará.</p>
-    <p class="pv-help">Si tienes dolor muy fuerte, hinchazón de cara o fiebre, llama a tu clínica. En una emergencia, marca al 911.</p>
+    <h2 id="thanks-title" tabindex="-1">Listo, ya se envió</h2>
+    <p id="thanks-sub">Sus respuestas se enviaron a su clínica. Una persona del equipo las revisará.</p>
+    <p id="thanks-close"><strong>Ya puede cerrar esta página.</strong></p>
+    <p class="pv-help" style="font-size:16px">Si tiene dolor muy fuerte, hinchazón de cara o fiebre, llame a su clínica. En una emergencia, marque al 911.</p>
   </section>
   </main>
 </div>
@@ -390,24 +477,30 @@
 (function(){
   'use strict';
   var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
-  var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pide uno nuevo a tu clínica.';
+  var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pida uno nuevo a su clínica.';
   var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
   var $=function(id){return document.getElementById(id);};
-  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-live','v-lost','v-review','v-form','v-thanks'];
+  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-mictest','v-live','v-lost','v-review','v-form','v-thanks'];
   // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
-  var STEP_NAME={'v-choose':'Cómo quieres contestar','v-notice':'Aviso de privacidad','v-contact':'Tus datos','v-vconsent':'Hablar con MILA','v-live':'Conversación con MILA','v-lost':'Conversación con MILA','v-review':'Revisa tus respuestas','v-form':'Preguntas de salud'};
-  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-live':3,'v-lost':3,'v-review':3,'v-form':3};
-  function stepLabel(view){
-    if(view==='v-thanks')return 'Listo';
-    if(!(view in STEP_NUM))return '';
-    var four=st.offeredVoice,n=STEP_NUM[view]+(four?1:0);
-    return 'Paso '+Math.max(1,n)+' de '+(four?4:3)+' · '+STEP_NAME[view];
+  var STEP_NAME={'v-choose':'Cómo contestar','v-notice':'Aviso de privacidad','v-contact':'Sus datos','v-vconsent':'Preguntas de salud','v-mictest':'Preguntas de salud','v-live':'Preguntas de salud','v-lost':'Preguntas de salud','v-review':'Preguntas de salud','v-form':'Preguntas de salud'};
+  var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-mictest':3,'v-live':3,'v-lost':3,'v-review':3,'v-form':3};
+  // Una sola función pinta «Paso N de 4», la barra y el nombre del paso (3 pasos si no se ofrece voz).
+  function updateStepper(view){
+    var box=$('stepper');
+    if(!(view in STEP_NUM)){box.hidden=true;$('steps').textContent='';return;}
+    var four=st.offeredVoice,total=four?4:3,n=Math.max(1,Math.min(total,STEP_NUM[view]+(four?1:0)));
+    $('steps').textContent='Paso '+n+' de '+total+' · '+STEP_NAME[view];
+    $('stepfill').style.width=Math.round(n/total*100)+'%';
+    var bar=$('stepbar');bar.setAttribute('aria-valuemax',String(total));bar.setAttribute('aria-valuenow',String(n));
+    box.hidden=false;
   }
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
   function show(view,focusEl){
+    stopListen();
+    if(view!=='v-mictest')stopMicTest();
     VIEWS.forEach(function(id){$(id).hidden=id!==view;});
-    $('steps').textContent=stepLabel(view);
     st.step=view;
+    updateStepper(view);refreshListen();
     window.scrollTo(0,0);
     var f=focusEl||(view==='v-thanks'?$('thanks-title'):$('main'));
     try{f.focus({preventScroll:true});}catch(e){}
@@ -420,7 +513,7 @@
     show('v-error');
   }
   function setClinic(){
-    $('clinic-title').textContent=st.clinic?(st.clinic+(st.branch?' · '+st.branch:'')):'Tu clínica dental';
+    $('clinic-title').textContent=st.clinic?(st.clinic+(st.branch?' · '+st.branch:'')):'Su clínica dental';
   }
 
   // ---- red: nunca se envía el token por query; el cuerpo es JSON
@@ -440,12 +533,12 @@
       });
     },function(){throw netError();});
   }
-  function netError(){var e=new Error('No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.');e.network=true;return e;}
+  function netError(){var e=new Error('No hay conexión con el servidor. Revise su internet e intente de nuevo.');e.network=true;return e;}
   function isInline(e){return e&&e.server&&(e.status===400||e.status===422||e.status===429);}
   function userMessage(e){
     if(e&&e.network)return e.message;
-    if(e&&e.status>=500)return 'El servicio no está disponible por ahora. Intenta de nuevo en unos minutos; lo que escribiste sigue aquí.';
-    return (e&&e.message)||'No se pudo completar. Intenta de nuevo.';
+    if(e&&e.status>=500)return 'El servicio no está disponible por ahora. Intente de nuevo en unos minutos; lo que escribió sigue aquí.';
+    return (e&&e.message)||'No se pudo completar. Intente de nuevo.';
   }
   function handleStepError(e,errEl,btn,label){
     if(btn){btn.disabled=false;btn.textContent=label;}
@@ -469,7 +562,7 @@
       st.id=saved.id;st.device=saved.device;st.clinic=saved.clinic||'';st.branch=saved.branch||'';st.expires=saved.expires||'';st.noticeVersion=saved.noticeVersion||'';st.contactDone=!!saved.contactDone;st.consentDone=!!saved.consentDone;
       setClinic();return route();
     }
-    if(!token){fail('Falta el enlace','Abre esta página desde el enlace o el código QR que te dio tu clínica.');return;}
+    if(!token){fail('Falta el enlace','Abra esta página desde el enlace o el código QR que le dio su clínica.');return;}
     pair(token);
   }
   function pair(token){
@@ -485,7 +578,7 @@
       if(p.review&&p.review.sections&&p.review.sections.length){showReview(p.review);return;}
       route(true);
     },function(e){
-      if(e&&(e.network||e.status>=500))fail('No pudimos abrir la entrevista',userMessage(e)+' Si recargas esta página tendrás que abrir de nuevo el enlace.',function(){show('v-loading');pair(token);});
+      if(e&&(e.network||e.status>=500))fail('No pudimos abrir la entrevista',userMessage(e)+' Si recarga esta página tendrá que abrir de nuevo el enlace.',function(){show('v-loading');pair(token);});
       else fail('Enlace no disponible',GENERIC_INVALID);
     });
   }
@@ -508,12 +601,15 @@
     show('v-contact',$('c-nombre'));
   }
   function welcome(){
-    $('welcome-text').textContent='Tu clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', te pide contestar esta entrevista antes de tu atención.';
+    $('welcome-text').textContent='Su clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', le pide contestar esta entrevista antes de su atención.';
     var d=fmtDate(st.expires);$('welcome-expiry').textContent=d?'El enlace vence el '+d+' y solo sirve para una persona.':'El enlace solo sirve para una persona.';
-    $('welcome-steps').textContent=canVoice()
-      ?'Primero eliges si quieres hablar con MILA, la asistente de tu clínica, o escribir. Luego lees el aviso de privacidad, nos dejas tus datos de contacto y contestas unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.'
-      :'Son tres pasos cortos: el aviso de privacidad, tus datos y unas preguntas de salud. Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.';
-    show('v-welcome',$('welcome-go'));
+    var items=canVoice()
+      ?['Elegir cómo contestar: hablar con MILA o escribir','Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud']
+      :['Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud'];
+    var ol=$('welcome-list');ol.textContent='';
+    items.forEach(function(t){var li=document.createElement('li');li.textContent=t;ol.appendChild(li);});
+    $('welcome-steps').textContent='Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.';
+    show('v-welcome',$('welcome-title'));
   }
   $('welcome-go').onclick=function(){next(true);};
 
@@ -527,12 +623,12 @@
   function validateContact(){
     var c={nombre:$('c-nombre').value.trim(),apellido:$('c-apellido').value.trim(),telefono:$('c-telefono').value.trim(),email:$('c-email').value.trim(),fecha_nacimiento:$('c-fecha').value,genero:$('c-genero').value};
     var bad=null,digits=c.telefono.replace(/\D/g,'');
-    fieldErr('c-nombre',c.nombre?'':'Escribe tu nombre.');if(!c.nombre)bad=bad||'c-nombre';
+    fieldErr('c-nombre',c.nombre?'':'Escriba su nombre.');if(!c.nombre)bad=bad||'c-nombre';
     var phoneBad=!c.telefono||digits.length<10,mailBad=c.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email);
-    fieldErr('c-telefono',phoneBad?(c.telefono?'Escribe un teléfono de al menos 10 dígitos.':'Escribe tu teléfono para que la clínica pueda contactarte.'):'');if(phoneBad)bad=bad||'c-telefono';
-    fieldErr('c-email',mailBad?'Revisa que el correo esté completo, por ejemplo nombre@correo.com.':'');if(mailBad)bad=bad||'c-email';
+    fieldErr('c-telefono',phoneBad?(c.telefono?'Escriba un teléfono de al menos 10 dígitos.':'Escriba su teléfono para que la clínica pueda contactarle.'):'');if(phoneBad)bad=bad||'c-telefono';
+    fieldErr('c-email',mailBad?'Revise que el correo esté completo, por ejemplo nombre@correo.com.':'');if(mailBad)bad=bad||'c-email';
     var dateBad='';
-    if(c.fecha_nacimiento){var d=new Date(c.fecha_nacimiento+'T00:00:00');if(isNaN(d.getTime())||d.getTime()>Date.now()||d.getFullYear()<1900)dateBad='Revisa la fecha de nacimiento.';}
+    if(c.fecha_nacimiento){var d=new Date(c.fecha_nacimiento+'T00:00:00');if(isNaN(d.getTime())||d.getTime()>Date.now()||d.getFullYear()<1900)dateBad='Revise la fecha de nacimiento.';}
     fieldErr('c-fecha',dateBad);if(dateBad)bad=bad||'c-fecha';
     if(bad){$(bad).focus();return null;}
     var out={nombre:c.nombre};
@@ -553,13 +649,13 @@
   var noticeText='';
   function showNotice(){
     var N=window.SmylPrivacyNotice;
-    if(!N||!window.crypto||!window.crypto.subtle){fail('No se puede continuar','Este navegador no puede verificar el aviso de privacidad. Abre el enlace en una versión actual de Chrome o Safari.');return;}
+    if(!N||!window.crypto||!window.crypto.subtle){fail('No se puede continuar','Este navegador no puede verificar el aviso de privacidad. Abra el enlace en una versión actual de Chrome o Safari.');return;}
     var r=N.render(st.clinic||'',{});
     noticeText=r.text;st.noticeVersion=r.version;
     $('notice-title').textContent=r.title;
     var box=$('notice-box');box.textContent='';
     r.text.split('\n\n').forEach(function(t){var p=document.createElement('p');p.textContent=t;box.appendChild(p);});
-    $('notice-check').checked=false;$('notice-go').disabled=true;$('notice-error').hidden=true;
+    $('notice-check').checked=false;$('notice-go').disabled=true;$('notice-error').hidden=true;$('notice-details').open=false;
     show('v-notice',$('notice-title'));
   }
   $('notice-check').onchange=function(){$('notice-go').disabled=!this.checked;};
@@ -570,13 +666,13 @@
   }
   $('notice-go').onclick=function(){
     var err=$('notice-error');err.hidden=true;
-    if(!$('notice-check').checked){err.textContent='Marca la casilla para continuar.';err.hidden=false;return;}
+    if(!$('notice-check').checked){err.textContent='Marque la casilla para continuar.';err.hidden=false;return;}
     var b=$('notice-go');b.disabled=true;b.textContent='Guardando…';
     sha256Hex(noticeText).then(function(hex){
       return api({action:'consent',id:st.id,device:st.device,notice_version:st.noticeVersion,notice_sha256:hex});
     }).then(function(){
-      st.consentDone=true;store();b.textContent='Aceptar y continuar';next(false);
-    },function(e){handleStepError(e,err,b,'Aceptar y continuar');b.disabled=!$('notice-check').checked;});
+      st.consentDone=true;store();b.textContent='Sí, estoy de acuerdo';next(false);
+    },function(e){handleStepError(e,err,b,'Sí, estoy de acuerdo');b.disabled=!$('notice-check').checked;});
   };
 
   // ---- paso 3: formulario de historia (mismas preguntas y misma forma de respuesta que MILA en el celular)
@@ -584,7 +680,7 @@
   var FORM_HABITS=[['fuma','Fumo'],['alcohol','Tomo alcohol con frecuencia'],['bruxismo','Aprieto o rechino los dientes'],['respiracion_oral','Respiro por la boca'],['unas','Me muerdo las uñas'],['azucar','Consumo dulces o refrescos a diario']];
   function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
   function rowHtml(kind){
-    var f={allergies:[['substance','¿A qué?','Ej. penicilina'],['reaction','¿Qué te pasó?','Ej. ronchas'],['severity','sev']],conditions:[['name','Enfermedad','Ej. diabetes'],['since','¿Desde cuándo?','Ej. 2019']],medications:[['name','Medicamento','Nombre'],['dose','Dosis','Ej. 500 mg'],['frequency','¿Cada cuánto?','Ej. cada 12 horas']],surgeries:[['procedure','¿De qué?','Ej. apéndice'],['when','¿Cuándo?','Ej. 2018']]}[kind];
+    var f={allergies:[['substance','¿A qué?','Ej. penicilina'],['reaction','¿Qué le pasó?','Ej. ronchas'],['severity','sev']],conditions:[['name','Enfermedad','Ej. diabetes'],['since','¿Desde cuándo?','Ej. 2019']],medications:[['name','Medicamento','Nombre'],['dose','Dosis','Ej. 500 mg'],['frequency','¿Cada cuánto?','Ej. cada 12 horas']],surgeries:[['procedure','¿De qué?','Ej. apéndice'],['when','¿Cuándo?','Ej. 2018']]}[kind];
     return '<div class="rowx">'+f.map(function(x){return x[1]==='sev'?'<select data-k="severity" aria-label="Gravedad"><option value="">¿Qué tan grave fue?</option><option value="low">Leve</option><option value="moderate">Moderada</option><option value="high">Grave (fui a urgencias o me costó respirar)</option></select>':'<input type="text" data-k="'+x[0]+'" placeholder="'+x[1]+(x[2]?' · '+x[2]:'')+'" aria-label="'+x[1]+'" maxlength="160">';}).join('')+'</div>';
   }
   var formReady=false,draftTimer=null;
@@ -646,7 +742,7 @@
     e.preventDefault();var err=$('form-error');err.hidden=true;
     var answers=collectAnswers();
     var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
-    if(missing.length){err.textContent='Por favor responde al menos si tienes alergias y si tomas medicamentos: es lo más importante para tu seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
+    if(missing.length){err.textContent='Por favor responda al menos si tiene alergias y si toma medicamentos: es lo más importante para su seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
     api({action:'submit',id:st.id,device:st.device,answers:answers}).then(function(){
       showThanks();
@@ -672,7 +768,7 @@
   $('choose-voice').onclick=function(){st.mode='voice';next(true);};
   function voiceStep(tap){
     // el consentimiento de voz es SEPARADO del aviso de privacidad y se pide una sola vez
-    if(st.voice&&st.voice.consent===true&&tap)return startVoice();
+    if(st.voice&&st.voice.consent===true&&tap)return showMicTest();
     var given=!!(st.voice&&st.voice.consent===true);
     $('vconsent-title').textContent=given?'Todo listo para hablar con MILA':'Antes de hablar con MILA';
     $('vconsent-go').textContent=given?'Hablar con MILA':'Acepto y quiero hablar con MILA';
@@ -682,20 +778,20 @@
   // el responsable legal / asesor sanitario de la clínica antes de usarse con pacientes reales.
   $('vconsent-go').onclick=function(){
     var b=$('vconsent-go'),err=$('vconsent-error');err.hidden=true;b.disabled=true;
-    newRt();prepareVoice(); // dentro del toque del usuario: iOS/Safari solo habilitan el audio así
-    if(st.voice&&st.voice.consent===true){b.disabled=false;connectVoice();return;}
+    // El audio de iOS/Safari se habilita con un toque: newRt()/prepareVoice() se hacen en «Empezar la entrevista» (pantalla de prueba).
+    if(st.voice&&st.voice.consent===true){b.disabled=false;showMicTest();return;}
     api({action:'voice_consent',id:st.id,device:st.device}).then(function(){
-      b.disabled=false;if(st.voice)st.voice.consent=true;connectVoice();
+      b.disabled=false;if(st.voice)st.voice.consent=true;showMicTest();
     },function(e){
-      b.disabled=false;destroyVoice();
+      b.disabled=false;
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
       if(e&&e.server&&e.status!==400&&e.status!==422){st.voiceBlocked=true;showChoose(NO_VOICE_MSG);return;}
       err.textContent=userMessage(e);err.hidden=false;
     });
   };
 
-  var NO_VOICE_MSG='La conversación con MILA no está disponible por ahora. Puedes contestar el formulario escrito: son las mismas preguntas y tus respuestas llegan igual a tu clínica.';
-  var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando',listening:'Te escucho…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'MILA te escucha'};
+  var NO_VOICE_MSG='La conversación con MILA no está disponible por ahora. Puede contestar el formulario escrito: son las mismas preguntas y sus respuestas llegan igual a su clínica.';
+  var STATE_TEXT={connecting:'Conectando con MILA…',mila:'MILA está hablando…',listening:'Le escucho…',thinking:'MILA está pensando…',paused:'En pausa · el micrófono está apagado',idle:'Ahora hable usted'};
   var NOISE_WORDS={a:1,e:1,o:1,u:1,eh:1,ah:1,uh:1,um:1,hm:1,mm:1,mmm:1,mhm:1,aja:1,ujum:1,ay:1};
   var TTS_CODES={402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'};
   var rt=null;
@@ -753,7 +849,7 @@
     ORB.raf=requestAnimationFrame(drawOrb);
   }
   function caption(role,text){
-    var who=$('live-who');who.textContent=role==='mila'?'MILA':'TÚ';
+    var who=$('live-who');who.textContent=role==='mila'?'MILA':'USTED';
     var p=$('live-text');p.setAttribute('data-who',role==='mila'?'mila':'patient');p.classList.toggle('long',String(text||'').length>90);$('live-text').textContent=text;
   }
 
@@ -775,13 +871,12 @@
     destroyVoice();
     if(window.SmylMilaRtVoice){try{rt.voice=window.SmylMilaRtVoice.create({fetchAudio:ttsFetch,onspeaking:onVoiceSpeaking});rt.voice.unlock();}catch(e){rt.voice=null;}}
   }
-  function startVoice(){newRt();prepareVoice();connectVoice();}
-  function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
+    function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
 
   function connectVoice(){
     show('v-live',$('live-title'));
     $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
-    $('live-sos').hidden=true;
+    $('live-sos').hidden=true;$('live-stage-choice').hidden=true;updateStageLine();
     $('live-pause').disabled=true;$('live-end').disabled=true;$('live-pause').setAttribute('aria-pressed','false');pauseLabel('Pausar');
     setOrb('connecting');startOrb();
     var p;
@@ -831,7 +926,7 @@
   }
   function voiceStartFailed(e){
     var n=e&&e.name;
-    if(n==='NotAllowedError'||n==='SecurityError'||n==='NotFoundError'||n==='NotReadableError'){showChoose('Necesitamos permiso para usar el micrófono. Permítelo en el navegador o contesta por escrito.');return;}
+    if(n==='NotAllowedError'||n==='SecurityError'||n==='NotFoundError'||n==='NotReadableError'){showChoose('Necesitamos permiso para usar el micrófono. Permítalo en el navegador o conteste por escrito.');return;}
     if(e&&e.network){showChoose(e.message);return;}
     if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
     // 400, 409 (sin consentimiento, conversación abierta o sin tiempo), 429, 502, 503 o fallo de WebRTC: se ofrece el formulario escrito
@@ -852,12 +947,14 @@
   }
   function showThanks(){
     clearTimeout(draftTimer);clearSaved();
-    $('thanks-sub').textContent='Tus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a tu clínica')+'. Una persona del equipo las revisará.';
+    $('thanks-sub').textContent='Sus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a su clínica')+'. Una persona del equipo las revisará.';
     show('v-thanks');
   }
   // Resumen escrito de lo que MILA entendió: la persona lo revisa, puede dejar una nota y solo entonces se envía. Todo con textContent.
   function showReview(review){
     st.offeredVoice=true;
+    var pend=$('review-pending');
+    if(st.stage2==='skipped'){pend.textContent='Las preguntas de la segunda parte quedaron pendientes. La clínica las completará con usted.';pend.hidden=false;}else{pend.textContent='';pend.hidden=true;}
     var list=$('review-list');
     while(list.firstChild)list.removeChild(list.firstChild);
     (review&&review.sections||[]).forEach(function(sec){
@@ -879,7 +976,7 @@
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
       // 409: ya no hay resumen por enviar; el enlace sigue vigente y se contesta por escrito
-      if(e&&e.server&&e.status===409){st.voiceBlocked=true;setFormNote('No pudimos enviar el resumen de tu conversación. Contesta el formulario escrito.');openForm();return;}
+      if(e&&e.server&&e.status===409){st.voiceBlocked=true;setFormNote('No pudimos enviar el resumen de su conversación. Conteste el formulario escrito.');openForm();return;}
       btn.disabled=false;btn.textContent='Enviar a la clínica';
       err.textContent=userMessage(e);err.hidden=false;
     });
@@ -889,8 +986,8 @@
     rt.finishing=true;
     var usage=usageBody(),queue=rt.turnQueue;
     stopVoice();
-    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    queue.then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+    $('v-loading').querySelector('p').textContent='Enviando sus respuestas…';show('v-loading');
+    queue.then(function(){return api(stageBody({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true}));}).then(function(out){
       // El servidor ya no envía: primero se revisa el resumen escrito. (Un servidor viejo sin resumen sí envió.)
       if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
@@ -900,7 +997,7 @@
       if(e&&e.network){st.lostUsage=usage;st.suspendP=null;st.lostSending=true;showLost('network',e.message);return;}
       // 502 {fallback:'form'} u otro fallo: el enlace sigue vigente, se contesta por escrito
       st.voiceBlocked=true;
-      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      setFormNote('No pudimos procesar la conversación. Conteste el formulario escrito.');
       openForm();
     });
   }
@@ -918,9 +1015,9 @@
   function showLost(reason,err){
     $('lost-title').textContent=reason==='quiet'?'La conversación se pausó':'Se cortó la conversación';
     $('lost-msg').textContent=reason==='quiet'
-      ?'No se escuchó nada por un rato, así que pausamos a MILA. Lo que alcanzaste a contestar quedó guardado.'
-      :'Parece que se perdió la conexión a internet. Lo que alcanzaste a contestar quedó guardado; cuando tengas señal, continúa con MILA donde se quedaron.';
-    if(st.lostSending)$('lost-msg').textContent='Se perdió la conexión mientras enviábamos tus respuestas. Cuando tengas señal, vuelve a intentar el envío.';
+      ?'No se escuchó nada por un rato, así que pausamos a MILA. Lo que alcanzó a contestar quedó guardado.'
+      :'Parece que se perdió la conexión a internet. Lo que alcanzó a contestar quedó guardado; cuando tenga señal, continúe con MILA donde se quedaron.';
+    if(st.lostSending)$('lost-msg').textContent='Se perdió la conexión mientras enviábamos sus respuestas. Cuando tenga señal, vuelva a intentar el envío.';
     $('lost-resume').hidden=!!st.lostSending;
     var x=$('lost-error');x.textContent=err||'';x.hidden=!err;
     show('v-lost',$('lost-title'));
@@ -937,8 +1034,8 @@
   $('lost-write').onclick=function(){goWrite();};
   $('lost-send').onclick=function(){
     var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
-    $('v-loading').querySelector('p').textContent='Enviando tus respuestas…';show('v-loading');
-    afterSuspend().then(function(){return api({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true});}).then(function(out){
+    $('v-loading').querySelector('p').textContent='Enviando sus respuestas…';show('v-loading');
+    afterSuspend().then(function(){return api(stageBody({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true}));}).then(function(out){
       if(out&&out.review&&out.review.sections)showReview(out.review);else showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
@@ -946,13 +1043,14 @@
       // 409: el envío anterior aún se está registrando; se queda aquí para reintentar o escribir
       if(e&&e.server&&e.status===409){st.lostSending=true;showLost('network',e.message);return;}
       st.voiceBlocked=true;
-      setFormNote('No pudimos procesar la conversación. Contesta el formulario escrito.');
+      setFormNote('No pudimos procesar la conversación. Conteste el formulario escrito.');
       openForm();
     });
   };
   // Si cierran la pestaña a media conversación: un solo aviso best-effort para cerrarla SIN enviarla (al volver a abrir el enlace
   // se puede continuar); no se reintenta nada.
   window.addEventListener('pagehide',function(){
+    stopMicTest();stopListen();
     if(!rt.active||rt.finishing)return;
     rt.finishing=true;var usage=usageBody();
     try{fetch(URL_FN,{method:'POST',keepalive:true,headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'realtime_suspend',id:st.id,device:st.device,started_at:rt.startedAt,usage:usage}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}).catch(function(){});}catch(e){}
@@ -1059,13 +1157,172 @@
     if(name==='registrar_alerta'){
       if(args.tipo==='urgencia')showSos();
       api({action:'realtime_alert',id:st.id,device:st.device,tipo:args.tipo,detalle:args.detalle}).then(function(){reply({ok:true});},function(){reply({ok:false});});
+    }else if(name==='fin_etapa_1'){
+      if(!st.stage2)showStage();
+      reply({ok:true});
+    }else if(name==='decision_etapa_2'){
+      if(args.decision==='seguir'||args.decision==='enviar')setStageDecision(args.decision);
+      reply({ok:true});
     }else reply({ok:true});
   }
   // Urgencia: botón grande para que la persona marque al 911 (MILA no puede llamar por ella).
+  // Dos etapas: al terminar lo esencial se ofrecen «Seguir» y «Enviar así»; la decisión queda en st.stage2 ('skipped' si envió así).
+  function stageBody(b){if(st.stage2==='skipped')b.stage2='skipped';return b;}
+  // Se coloca justo encima de los controles (su lugar cambia con el tamaño de pantalla) y con su mismo ancho.
+  function placeStage(){
+    var b=$('live-stage-choice'),c=document.querySelector('#v-live .live-controls');
+    if(!b||b.hidden||!c)return;
+    var r=c.getBoundingClientRect();if(!r.width)return;
+    b.style.left=Math.max(8,r.left)+'px';b.style.right='auto';b.style.width=Math.min(r.width,window.innerWidth-16)+'px';b.style.maxWidth='none';b.style.margin='0';
+    b.style.bottom=Math.max(8,window.innerHeight-r.top+8)+'px';
+  }
+  window.addEventListener('resize',placeStage);
+  function showStage(){$('live-stage-choice').hidden=false;placeStage();}
+  function setStageDecision(d){$('live-stage-choice').hidden=true;st.stage2=d==='enviar'?'skipped':'continue';updateStageLine();}
+  function updateStageLine(){$('live-stageline').textContent=st.stage2==='continue'?'Etapa 2 de 2':'Etapa 1 de 2';}
+  function stageTap(d){
+    setStageDecision(d);
+    nudgeRt(d==='enviar'?'La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa.':'La persona tocó «Seguir»: continúa con la etapa 2.');
+  }
+  $('stage-go').onclick=function(){stageTap('seguir');};
+  $('stage-send').onclick=function(){stageTap('enviar');};
   function showSos(){var b=$('live-sos');if(b)b.hidden=false;}
   // Cierra cuando MILA termina de despedirse (con ElevenLabs el texto llega antes que el audio); como máximo espera 25 s.
   function finishWhenQuiet(){var t0=Date.now();(function wait(){if(!rt.active)return;if(Date.now()-t0>=25000||Date.now()-t0>=2500&&(!rt.voice||(rt.voice.idle()&&!rt.respActive))){finishVoice();return;}setTimeout(wait,400);})();}
 
+  // ---- prueba de micrófono (antes de la conversación). Solo mide el nivel; no graba ni envía nada: al salir se apagan pistas y AudioContext.
+  var mic={stream:null,ctx:null,timer:0,hint:0,hits:0,ok:false,req:0};
+  function stopMicTest(){
+    mic.req++;
+    clearInterval(mic.timer);mic.timer=0;clearTimeout(mic.hint);mic.hint=0;
+    if(mic.stream){try{mic.stream.getTracks().forEach(function(t){t.stop();});}catch(e){}mic.stream=null;}
+    if(mic.ctx){try{mic.ctx.close();}catch(e){}mic.ctx=null;}
+  }
+  function micView(mode){$('mic-intro').hidden=mode!=='intro';$('mic-live').hidden=mode!=='live';$('mic-denied').hidden=mode!=='denied';}
+  function showMicTest(){
+    stopMicTest();mic.ok=false;mic.hits=0;
+    $('v-mictest').classList.remove('heard');
+    $('mic-say').textContent='Diga «Hola» en voz alta';$('mic-fill').style.width='0%';$('mic-meter').setAttribute('aria-valuenow','0');
+    $('mic-go').disabled=true;$('mic-anyway').hidden=true;$('mic-nohear').hidden=true;$('mic-tips').hidden=true;
+    micView('intro');show('v-mictest',$('mictest-title'));
+  }
+  function micHeard(){
+    if(mic.ok)return;mic.ok=true;clearTimeout(mic.hint);mic.hint=0;
+    $('v-mictest').classList.add('heard');$('mic-say').textContent='¡Le escuchamos bien!';
+    $('mic-go').disabled=false;$('mic-nohear').hidden=true;$('mic-anyway').hidden=true;$('mic-tips').hidden=true;
+  }
+  function startMicTest(){
+    stopMicTest();var req=mic.req;mic.ok=false;mic.hits=0;
+    var p;try{p=navigator.mediaDevices.getUserMedia({audio:true});}catch(e){p=Promise.reject(e);}
+    p.then(function(stream){
+      if(req!==mic.req||st.step!=='v-mictest'){try{stream.getTracks().forEach(function(t){t.stop();});}catch(e){}return;}
+      mic.stream=stream;
+      $('v-mictest').classList.remove('heard');$('mic-say').textContent='Diga «Hola» en voz alta';$('mic-fill').style.width='0%';
+      $('mic-go').disabled=true;$('mic-anyway').hidden=true;$('mic-nohear').hidden=true;$('mic-tips').hidden=true;
+      micView('live');
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC){micHeard();return;} // sin forma de medir: el permiso ya funcionó
+      try{
+        var ctx=new AC();if(ctx.resume)ctx.resume();
+        var an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(stream).connect(an);
+        var buf=new Uint8Array(an.fftSize);mic.ctx=ctx;
+        mic.timer=setInterval(function(){
+          an.getByteTimeDomainData(buf);
+          var sum=0,i,v;for(i=0;i<buf.length;i++){v=(buf[i]-128)/128;sum+=v*v;}
+          var rms=Math.sqrt(sum/buf.length),pct=Math.min(100,Math.round(rms*500));
+          $('mic-fill').style.width=pct+'%';$('mic-meter').setAttribute('aria-valuenow',String(pct));
+          if(rms>0.04)mic.hits++;else mic.hits=Math.max(0,mic.hits-1);
+          if(mic.hits>=3)micHeard();
+        },80);
+      }catch(e){micHeard();return;}
+      mic.hint=setTimeout(function(){if(!mic.ok)$('mic-nohear').hidden=false;},8000);
+    },function(){
+      if(req!==mic.req||st.step!=='v-mictest')return;
+      micView('denied');
+    });
+  }
+  function micBegin(){
+    if(st.step!=='v-mictest')return;
+    stopMicTest();newRt();prepareVoice(); // dentro del toque: iOS/Safari solo habilitan el audio así
+    connectVoice();
+  }
+  $('mic-start').onclick=startMicTest;
+  $('mic-retry').onclick=startMicTest;
+  $('mic-go').onclick=micBegin;
+  $('mic-anyway').onclick=micBegin;
+  $('mic-nohear').onclick=function(){$('mic-tips').hidden=false;$('mic-anyway').hidden=false;this.hidden=true;};
+  $('mic-write').onclick=goWrite;
+
+  // ---- botón «Escuchar»: solo la voz del navegador y SOLO voces locales (una voz en red mandaría el texto, con datos de salud, a un tercero).
+  var LISTEN_VIEWS=['v-welcome','v-choose','v-notice','v-contact','v-vconsent','v-mictest','v-review','v-thanks','v-lost','v-error'];
+  var listen={voice:null,token:0,btn:null};
+  var ICON_SPK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  function pickVoice(){
+    var tts=window.speechSynthesis;if(!tts||!window.SpeechSynthesisUtterance)return null;
+    var vs=[],best=null,rank=9,i,v,l,r;
+    try{vs=tts.getVoices()||[];}catch(e){}
+    for(i=0;i<vs.length;i++){
+      v=vs[i];if(!v||v.localService!==true)continue;
+      l=String(v.lang||'').replace('_','-').toLowerCase();
+      if(l!=='es'&&l.indexOf('es-')!==0)continue;
+      r=l==='es-mx'?0:l==='es-us'?1:2;
+      if(r<rank){rank=r;best=v;}
+    }
+    return best;
+  }
+  function refreshListen(){
+    listen.voice=pickVoice();
+    LISTEN_VIEWS.forEach(function(id){var b=$(id).querySelector('.listen');if(b)b.hidden=!listen.voice;});
+  }
+  function listenParts(id){
+    var out=[];
+    Array.prototype.forEach.call($(id).querySelectorAll('h2,h3,p,li,label.consent'),function(n){
+      if(n.closest('.no-listen,details,button,.listen'))return;
+      if(!n.getClientRects().length)return;
+      var t=(n.textContent||'').replace(/\s+/g,' ').trim();
+      if(t)out.push(t);
+    });
+    return out;
+  }
+  function listenReset(){
+    LISTEN_VIEWS.forEach(function(id){var b=$(id).querySelector('.listen');if(b){b.setAttribute('aria-pressed','false');b.querySelector('.lbl').textContent='Escuchar';}});
+    listen.btn=null;
+  }
+  function stopListen(){
+    if(!listen.btn)return;
+    listen.token++;
+    try{window.speechSynthesis.cancel();}catch(e){}
+    listenReset();
+  }
+  function toggleListen(id,btn){
+    if(listen.btn){stopListen();return;}
+    var v=listen.voice;if(!v)return;
+    var parts=listenParts(id);if(!parts.length)return;
+    var tok=++listen.token,left=parts.length;
+    listen.btn=btn;btn.setAttribute('aria-pressed','true');btn.querySelector('.lbl').textContent='Detener';
+    var done=function(){if(tok!==listen.token)return;left--;if(left<=0)listenReset();};
+    parts.forEach(function(t){
+      try{
+        var u=new window.SpeechSynthesisUtterance(t);
+        u.lang=v.lang||'es-MX';u.voice=v;u.rate=0.95;
+        u.onend=done;u.onerror=done;
+        window.speechSynthesis.speak(u);
+      }catch(e){done();}
+    });
+  }
+  function initListen(){
+    LISTEN_VIEWS.forEach(function(id){
+      var c=$(id),b=document.createElement('button');
+      b.type='button';b.className='listen';b.hidden=true;b.setAttribute('aria-pressed','false');
+      b.innerHTML=ICON_SPK+'<span class="lbl">Escuchar</span>';
+      b.onclick=function(){toggleListen(id,b);};
+      c.insertBefore(b,c.firstChild);
+    });
+    try{if(window.speechSynthesis&&window.speechSynthesis.addEventListener)window.speechSynthesis.addEventListener('voiceschanged',refreshListen);}catch(e){}
+    refreshListen();
+  }
+
+  initListen();
   boot();
 })();
 </script>

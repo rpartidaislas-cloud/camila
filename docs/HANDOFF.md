@@ -41,14 +41,61 @@
 - **No probado:** en navegador con un paciente real (solo pruebas de código y la lógica de `arrivedToday`). No se recuerda la última pestaña al salir y volver al paciente (propuesto en el lienzo).
 - **Siguientes etapas:** 2) quitar la barra «Agendar cita / Nueva evolución» y dejar un botón principal por pestaña; 3) «Terminar consulta» con lista corta (nota, procedimiento, cobro, siguiente cita); 4) mover odontograma, periodontograma y diagnóstico a Historia clínica (decisión pendiente de Ricardo y comprobar que el plan sigue eligiendo piezas); consentimientos a Tratamiento y privacidad a Datos del paciente.
 
-## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue automático de `smyl-platform`
+## 2026-12-05 — Claude — Windows: rutas en pruebas y TypeScript en `package.json`
 
-- **Qué:** workflow `.github/workflows/smyl-platform-deploy.yml`. Se dispara al fusionar en `main` un cambio en `smyl-platform`, en lo que importa de `_shared` (core, sentinelas, Openpay); también a mano (`workflow_dispatch`).
-- **Compuerta:** `scripts/smyl-platform-deploy-gate.mjs` corre por la API de gestión el sentinel de CADA migración cuyo SQL menciona `smyl_platform_` (por contenido: incluye 20261228100000 y 20261231200000, que no llevan ese nombre); si alguna no está aplicada (o no tiene sentinel) no despliega y lo dice en el registro. Las migraciones se siguen aplicando a mano: si se fusiona antes de aplicar, el despliegue falla sin tocar nada y hay que volver a correrlo a mano después de aplicar.
-- **Verificación:** POST sin secreto debe responder 401 `unauthorized` de la propia función (distingue el 401 del gateway); 503 = falta `SMYL_PLATFORM_ADMIN_SECRET`.
-- **Secretos:** solo `SUPABASE_ACCESS_TOKEN` (ya existía en el repositorio). El secreto de la consola nunca pasa por GitHub. Los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado: solo corre SQL del repositorio. CLI `latest`, como los demás despliegues.
-- **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, workflow y que todo lo que importa la función dispare el despliegue).
-- **No probado:** la corrida real en GitHub Actions (se verá en la primera fusión). El bundle manual sigue como respaldo.
+- **Qué pasaba:** después de `.gitattributes`, la suite en Windows quedó en 12 fallas. Cuatro eran de rutas: `scripts/run-critical-tests.mjs` devolvía `tests\…` (y `pruebas-criticas` busca `tests/…`); `simulator-phase4-result-verifier` usaba `URL.pathname` (en Windows da `/C:/…` y JSDOM abría `C:\C:\…`); `smyl-platform-deploy` comparaba rutas con `\` contra el workflow con `/`; `muse-pilot-edge` necesitaba `typescript`, que en el contenedor está global y en Windows no.
+- **Cambio:** `path.posix.join` en el script crítico; `fileURLToPath`/`URL.href` en el simulador; rutas normalizadas a `/` en `smyl-platform-deploy`; `muse-pilot-edge` busca `typescript` en `SMYL_PGLITE_DIR`, en el repo y en la ruta anterior; `typescript` 6.0.2 (la misma versión que pasa en el contenedor) en `package.json`.
+- **Probado:** esas 4 pasan aquí; `run-critical-tests` 256/256. Suite completa sin fallas nuevas (4094 pruebas; quedan las 4 de microtexto y el emoji intermitente).
+- **Falta en Windows (no reproducible aquí):** `inventory-accuracy-browser` (espera de 8 s a `aria-busy=false` que se agota) y `smyl-inbox-composer-dialogs-browser` (no aparece «Siguiente» en el diálogo de emoji; probablemente el filtro de emoji que Windows puede dibujar deja menos resultados). En Windows se omiten 20 pruebas contra 5 aquí; sin revisar.
+- **No probado:** en Windows real.
+
+## 2026-12-05 — Claude — Entrevista inicial guiada paso a paso, de usted y con botón «Escuchar»
+
+- **Qué:** `entrevista-inicial.html` (+ copia en `mobile/www`) más guiada para personas con poca experiencia en el celular:
+  - Todo de usted (página, formulario, errores del cliente y 20 mensajes públicos de `smyl-intake-core.mjs`; los del panel del personal no cambian).
+  - «Paso N de 4» con barra (Cómo contestar, Aviso de privacidad, Sus datos, Preguntas de salud; 3 pasos si no hay voz). Bienvenida con la lista de pasos y un solo botón «Empezar».
+  - Aviso: recuadro «En pocas palabras» (3 frases) y el texto completo dentro de un `<details>` «Leer el aviso completo»; botón «Sí, estoy de acuerdo». El texto de `#notice-box` y su hash de consentimiento NO cambian.
+  - Prueba de micrófono nueva (`#v-mictest`) antes de hablar con MILA: dibujo del aviso «Permitir», medidor de nivel, «¡Le escuchamos bien!», «No me escucha» con consejos a los 8 s, permiso negado con instrucciones; «Prefiero escribir» siempre. Al retomar tras un corte no aparece.
+  - Conversación: letrero grande de turno («Ahora hable usted» / «MILA está hablando…») y «Etapa 1 de 2» / «Etapa 2 de 2».
+  - Final: «Ya terminamos… Revise que esté bien…» y «Listo, ya se envió. Ya puede cerrar esta página.».
+  - Botón «Escuchar» en cada tarjeta: lee título y párrafos visibles con la voz del navegador, SOLO con voces locales (`localService`) en español; si no hay, se oculta. No lee el aviso completo. No aparece en la conversación ni en el formulario.
+- **Archivos:** `entrevista-inicial.html`, `mobile/www/entrevista-inicial.html`, `supabase/functions/_shared/smyl-intake-core.mjs`, bundle `smyl-intake-interview`, pruebas `smyl-intake-interview`, `smyl-intake-core`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview` (mensajes de usted).
+- **Revisión legal pendiente:** el aviso completo queda plegado y la casilla «Leí el aviso…» se puede marcar sin abrirlo; las frases de «En pocas palabras» son borrador. No se afirma cumplimiento de ninguna NOM.
+- **No probado:** voces locales reales en iOS/Android, micrófono físico (umbral rms > 0.04 en 3 lecturas, calibrado con audio simulado), lectores de pantalla reales.
+
+## 2026-12-05 — Claude — Entrevista inicial: pregunta inicial más cercana y entrevista en dos etapas
+
+- **Pregunta inicial** (decisión de Ricardo, opción A): «Cuénteme, {nombre}, ¿qué le molesta o qué le gustaría que le revisemos?» (sin nombre: «Cuénteme, ¿qué…»).
+- **Dos etapas** (solo entrevista inicial, `intake:true`; la de clínica y la previa a cita quedan byte por byte iguales):
+  - Etapa 1 (lo esencial): motivo + dolor, alergias (+ «¿Alguna vez le cayó mal la anestesia?»), alertas médicas, medicamentos, condiciones.
+  - Etapa 2: cirugías, antecedentes dentales (última visita; sangrado o sensibilidad), hábitos, contacto de emergencia.
+  - Al terminar la etapa 1, MILA llama `fin_etapa_1` (la pantalla muestra «Seguir (2 min)» / «Enviar así») y pregunta «¿Seguimos o lo enviamos así?». Por voz llama `decision_etapa_2`; al tocar, el navegador le manda la indicación. Herramientas nuevas en `INTAKE_TOOLS` (`smyl-intake-voice.mjs`); `INTERVIEWER_TOOLS` no cambia.
+  - «Enviar así»: `realtime_finish` manda `stage2:'skipped'`; el core lo guarda en el borrador solo con ese valor exacto (`history.stage2`), y pasa a `answers` al confirmar. El resumen escrito dice que la segunda parte quedó pendiente; el panel muestra «Etapa 2 sin contestar…» y esas secciones salen como «No se preguntó».
+- **Archivos:** `mila-interview-contract.mjs`, `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `entrevista-inicial.html`, `smyl-interview-intake.js` (`?v=6`), `app.html`, `sw.js` (`-entrevista-etapas-v1`), copias en `mobile/www`, bundles `smyl-intake-interview` y `mila-interview` (este último solo cambia código incluido; su prompt no cambia), pruebas `smyl-intake-voice`, `smyl-intake-interview`, `smyl-intake-interview-browser.cjs`.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview`. `mila-interview` no necesita redespliegue (su comportamiento no cambia).
+- **Límites:** el formulario escrito no tiene etapas. La decisión vive en la página: si la persona recarga después de «Enviar así», se pierde la marca (las secciones igual salen «No se preguntó»).
+- **No probado:** MILA real siguiendo las etapas; panel en navegador (solo prueba estática del aviso). La prueba PGlite `smyl-interview-intake-voice-pglite` falló una vez con la suite completa y pasa sola 3/3 (no toca estos archivos).
+- **Siguiente:** entrega 3, guía paso a paso (una cosa por pantalla, prueba de micrófono, turno visible, todo de usted) y botón «Escuchar».
+## 2026-12-05 — Claude — Windows: saltos de línea LF en todas las plataformas (`.gitattributes`)
+
+- **Qué pasaba:** en Windows con `core.autocrlf=true` (el valor por omisión de Git para Windows), git descargaba los archivos con CRLF. Muchas pruebas leen archivos del proyecto y buscan texto con `\n`, así que en la máquina de Ricardo `node --test tests/*.test.mjs` daba 52 fallas contra 4 en Linux.
+- **Cambio:** `.gitattributes` agrega `* text=auto eol=lf` (y deja `mobile/android/gradlew.bat` byte por byte, como ya estaban los `vendor/`). `git add --renormalize .` no cambió ningún archivo: el repositorio ya guardaba LF; solo cambia cómo se descarga.
+- **Probado:** copia del repositorio con `core.autocrlf=true` sin la regla: 33 de los 40 archivos que fallaban en Windows fallan igual. Con la regla, solo quedan las 4 fallas conocidas de microtexto. Los otros 7 (pruebas de navegador, `muse-pilot-edge`, `pruebas-criticas`) pasan aquí; si siguen fallando en Windows, son por otra causa.
+- **En cada copia Windows ya descargada,** después de `git pull` hay que volver a escribir los archivos una vez: con `git status` limpio, `git rm --cached -r -q .` y luego `git reset --hard`.
+- **No probado:** en Windows real.
+
+## 2026-12-05 — Claude — Consola de plataforma, fase 3: despliegue de `smyl-platform` sin GitHub Actions
+
+- **Decisión del dueño: no usar GitHub Actions** (además está bloqueado por facturación desde 2026-11-16). Se quitó `.github/workflows/smyl-platform-deploy.yml` (llegó a fusionarse en el PR 470; su única corrida no arrancó por el bloqueo).
+- **Qué:** `scripts/deploy-smyl-platform.mjs`, para correr desde la PC con la CLI de Supabase: `SUPABASE_ACCESS_TOKEN=sbp_… node scripts/deploy-smyl-platform.mjs` (en PowerShell `$env:SUPABASE_ACCESS_TOKEN="sbp_…"; node scripts/deploy-smyl-platform.mjs`).
+  1. Compuerta `scripts/smyl-platform-deploy-gate.mjs`: corre por la API de gestión el sentinel de CADA migración cuyo SQL menciona `smyl_platform_` (por contenido: incluye 20261228100000 y 20261231200000). Si falta alguna (o no tiene sentinel), no despliega.
+  2. `supabase functions deploy smyl-platform --project-ref rpxshsiwoxdbuevjjpfw --no-verify-jwt`.
+  3. Exige 401 `unauthorized` de la propia función sin secreto (distingue el 401 del gateway); 503 = falta `SMYL_PLATFORM_ADMIN_SECRET`.
+- **Alternativa sin CLI:** pegar `docs/bundles/smyl-platform.single-file.ts` en el panel (como hasta ahora).
+- **Seguridad:** el token solo se lee del entorno y nunca se imprime; los sentinel se ejecutan con la API de gestión sin modo de solo lectura forzado (solo SQL del repositorio).
+- **Pruebas:** `tests/smyl-platform-deploy.test.mjs` (compuerta, argumentos del despliegue, verificación, que no exista el workflow).
+- **Desplegado (2026-12-05):** Ricardo corrió el script en Windows: las 6 migraciones `aplicada`, despliegue OK y verificación 401 OK (fases 1a, 1b y 2 activas). Un primer intento con un token de ejemplo marcaba todo «PENDIENTE»; ahora un 401/403 de la API de gestión detiene con «El token no es válido…». En Windows la CLI se llama con un solo comando (sin el aviso DEP0190).
 
 ## 2026-12-05 — Claude — Suite de pruebas: de 72 fallas a 4 (todas de microtexto); respaldo con el bucket del asistente
 

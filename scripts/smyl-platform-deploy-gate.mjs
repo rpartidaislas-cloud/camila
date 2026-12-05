@@ -1,14 +1,15 @@
-// SMYL · Compuerta del despliegue automático de la Edge Function smyl-platform.
+// SMYL · Compuerta del despliegue de la Edge Function smyl-platform (la usa scripts/deploy-smyl-platform.mjs).
 // Antes de desplegar comprueba, en la base de SMYL, que TODAS las migraciones de la consola ya están aplicadas, usando su
 // sentinel de supabase/functions/_shared/migration-sentinels.mjs. Si falta alguna, no se despliega: el código nuevo podría llamar
 // funciones de la base que todavía no existen. «Migración de la consola» = toda migración cuyo SQL menciona `smyl_platform_`
 // (se elige por contenido, no por nombre: p. ej. 20261228100000_smyl_tenant_internal_flag define smyl_platform_set_tenant_internal).
 //
-// Uso (GitHub Actions): SUPABASE_ACCESS_TOKEN=… PROJECT_REF=… node scripts/smyl-platform-deploy-gate.mjs
+// Uso suelto: SUPABASE_ACCESS_TOKEN=… PROJECT_REF=… node scripts/smyl-platform-deploy-gate.mjs
 // Ejecuta solo los sentinel del repositorio (SELECT de catálogo, revisados en cada PR); no lo hace cumplir la API.
 // Nunca imprime el token.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { SENTINELAS } from '../supabase/functions/_shared/migration-sentinels.mjs';
 
 const MIGRATION = /^(\d{14})_[a-z0-9_]+\.sql$/;
@@ -38,7 +39,11 @@ export async function runGate(checks, query) {
   const pending = [];
   for (const c of checks) {
     let rows;
-    try { rows = await query(c.sql); } catch { pending.push(c.version); continue; }
+    try { rows = await query(c.sql); } catch (e) {
+      // Un token inválido o sin acceso no es «migración pendiente»: se detiene todo con un mensaje claro.
+      if (e && e.auth) throw new Error('El token no es válido o no tiene acceso al proyecto SMYL (HTTP ' + e.status + '). Crea uno en Supabase → Account → Access Tokens. No se desplegó nada.');
+      pending.push(c.version); continue;
+    }
     if (!(Array.isArray(rows) && rows[0] && rows[0].ok === true)) pending.push(c.version);
   }
   return { ok: pending.length === 0, pending };
@@ -51,7 +56,7 @@ export function managementQuery(projectRef, token, fetchImpl = fetch) {
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ query: sql }),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, auth: res.status === 401 || res.status === 403 });
     return res.json();
   };
 }
@@ -70,6 +75,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const norm = (f) => { const r = resolve(f); return process.platform === 'win32' ? r.toLowerCase() : r; };
+if (process.argv[1] && norm(fileURLToPath(import.meta.url)) === norm(process.argv[1])) {
   main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1); });
 }
