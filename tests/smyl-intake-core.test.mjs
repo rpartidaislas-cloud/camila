@@ -195,6 +195,35 @@ test('contact: valida y normaliza; manda solo la lista blanca', async () => {
   assert.ok(!dump(call).includes(device));
 });
 
+test('contact: el permiso de seguimiento solo se manda en true con un true exacto', async () => {
+  for (const [valor, esperado] of [[true, true], ['true', false], [1, false], [false, false], [null, false], [undefined, false]]) {
+    const t = armar();
+    const body = { action: 'contact', id: UUID_A, device, contact: contacto };
+    if (valor !== undefined) body.followup = valor;
+    const r = await t.run(body);
+    assert.deepEqual(r, { status: 200, body: { ok: true } });
+    const [f] = t.by('smyl_interview_intake_followup');
+    assert.equal(f.args.p_ok, esperado, String(valor));
+    assert.equal(f.args.p_device_hash, sha(device));
+    assert.ok(!dump(f).includes(device));
+  }
+});
+
+test('contact: si falla el permiso de seguimiento, el contacto guardado sigue ok; si el contacto no se guardó, no se pide', async () => {
+  const t = armar({ rpcResult: (name) => { if (name === 'smyl_interview_intake_followup') throw new Error('boom'); return { ok: true }; } });
+  assert.deepEqual(await t.run({ action: 'contact', id: UUID_A, device, contact: contacto, followup: true }), { status: 200, body: { ok: true } });
+  const n = armar({ rpcResult: (name) => (name === 'smyl_interview_intake_contact' ? { ok: false } : { ok: true }) });
+  const r = await n.run({ action: 'contact', id: UUID_A, device, contact: contacto, followup: true });
+  assert.notEqual(r.status, 200);
+  assert.equal(n.by('smyl_interview_intake_followup').length, 0);
+});
+
+test('aviso de privacidad: versión inválida responde en usted', () => {
+  const r = validateNoticeConsent('x', 'a'.repeat(64));
+  assert.equal(r.ok, false);
+  assert.equal(r.message, 'La versión del aviso de privacidad no es válida. Recargue la página e intente de nuevo.');
+});
+
 test('validateContact: casos válidos e inválidos', () => {
   assert.equal(validateContact({ nombre: 'Luis', telefono: '5512345678' }, NOW).ok, true);
   assert.equal(validateContact({ nombre: 'Luis', telefono: '5512345678', email: 'a@b.mx' }, NOW).ok, true);

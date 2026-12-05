@@ -1,3 +1,14 @@
+## 2026-12-05 — Claude — Entrevista inicial: vista «Sin terminar» con permiso para llamar
+
+- **Qué:** pestaña «Sin terminar (N)» en el diálogo de entrevistas iniciales del panel, con las entrevistas empezadas y no enviadas (abiertas, no vencidas ni depuradas): sucursal, «Se quedó en» (aviso, sus datos, hablando con MILA, se cortó, resumen sin enviar, preguntas), última actividad y vencimiento.
+- **Privacidad (decisión de Ricardo: pedir permiso):** en «Sus datos» la persona puede marcar (desmarcada por defecto) «Si no termino la entrevista, la clínica puede llamarme para ayudarme.». Solo de quien la marcó y ya aceptó el aviso se muestran nombre, apellido y teléfono con «Llamar» y «Ya la contactamos» (auditado sin datos personales). Nunca correo, respuestas, transcripción ni alertas. Nota en la página: sin la casilla, la clínica no ve nombre ni teléfono hasta el envío, salvo una urgencia.
+- **Servidor:** migración `20270110100000_smyl_interview_intake_followup.sql` (**aplicar a mano**): columnas `followup_ok_at`, `followup_done_at`, `followup_done_by`; `smyl_interview_intake_followup` (solo service_role, con la guardia vigente), `smyl_interview_intake_unfinished_list` y `smyl_interview_intake_followup_done` (patients.manage + sucursal). Sentinel en `supabase/functions/_shared/migration-sentinels.mjs`. `smyl-intake-core.mjs`: la acción `contact` guarda la autorización solo con `followup === true`; además «Recargue la página e intente de nuevo.» (faltaba de usted).
+- **Cliente:** `entrevista-inicial.html`, `smyl-interview-intake.js?v=7`, `app.html`, `sw.js` (`-entrevista-sin-terminar-v1`), copias en `mobile/www`, bundle `smyl-intake-interview`.
+- **Pruebas:** `tests/smyl-interview-intake-followup-pglite.test.mjs` (nueva), `smyl-intake-core`, `smyl-intake-interview`, `smyl-intake-interview-browser.cjs`. Reviewer: APROBADO (segunda vuelta).
+- **Despliegue:** aplicar la migración y redesplegar `smyl-intake-interview`.
+- **Límites / revisar con legal:** el texto de la casilla y su nota. Solo aparecen entrevistas de quien marcó la casilla a partir de este cambio. Si alguien llama al servidor con los pasos en otro orden, la fila sale como «aviso» sin datos.
+- **No probado:** Supabase real, celular real.
+
 ## 2026-12-05 — Claude — Microtexto a 12 px: la suite queda en 0 fallas
 
 - **Qué es:** las 4 fallas que quedaban en `main` (`smyl-ui-v3`, `smyl-clinical-workspace-v33-wave2` ×2, `smyl-history-versions`) eran texto menor a 12 px en la app. Se llevaron a 12 px; el tope de `smyl-ui-v3` baja de 976 a 968 apariciones.
