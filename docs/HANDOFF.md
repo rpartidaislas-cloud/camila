@@ -1,3 +1,10 @@
+## 2026-12-05 — Claude — Historia clínica: menú «Más», contador por sección y orden (etapa 3)
+
+- **`smyl-history-read.js` v6:** arriba quedan visibles «Entrevista con MILA» y «Editar historia»; «Historial de cambios», «+ Alergia», «+ Medicamento» y «Enviar antes de la cita» pasan a un menú «Más» (`<details>`; los mismos `data-*`, así los enlaza el código existente). La fila agrupada declara `data-count`.
+- **`smyl-history-tabs.js` v3:** contador de pendientes junto a cada sección del menú; orden por uso (Seguridad, Salud médica, Dental, Hábitos, Antecedentes, Consentimientos, Privacidad, **Contacto y notas al final**); el menú «Más» se cierra al elegir o al hacer clic fuera. Solo presentación. `smyl-patient-360.css` v35, SW `historia-menu-v1`, copias móviles.
+- `tests/smyl-history-roundtrip.test.mjs` abre «Más» antes de pulsar esos botones. Pruebas nuevas en `smyl-history-tabs` y `smyl-history-pendientes`.
+- **No hecho a propósito:** «Confirmar todo sin cambios» (escribiría historia clínica; hay que decidir permisos y texto de la adenda con el responsable clínico). **No probado:** expediente real ni celular.
+
 ## 2026-12-05 — Claude — Historia clínica: pendientes agrupados y resumen arriba (etapa 2)
 
 - **`smyl-history-read.js` v5:** varias filas «Aún no se ha confirmado con el paciente» de una sección se muestran como una sola («Por confirmar con el paciente · N por confirmar») con el botón **Confirmar con el paciente**, que abre el editor que ya existe en esa sección (no hay camino nuevo de escritura: el guardado versionado es el de siempre). Franja de resumen arriba con Alergias, Alertas médicas y pendientes, y «Ver pendientes» salta a la primera sección con pendientes (`smyl-history-tabs.js` v2). El modelo (`smyl-history-model.js`) no cambió.
