@@ -11,7 +11,7 @@ test('la migración filtra las RPC y las políticas con los predicados de alcanc
   for (const f of ['smyl_finance_account_balances', 'smyl_appointment_billing', 'smyl_patient_simulation_billing']) assert.match(migration, new RegExp('FUNCTION public\\.' + f));
   assert.ok((migration.match(/smyl_can_access_finance_patient\(/g) || []).length >= 8);
   for (const p of ['smyl_payment_plans_read', 'smyl_payment_plan_installments_read', 'smyl_finance_credit_applications_read', 'smyl_collection_reminders_read', 'smyl_collection_prefs_read', 'smyl_waitlist_entries_read']) assert.match(migration, new RegExp(p));
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261229110000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261229110000'/);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;

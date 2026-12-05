@@ -21,7 +21,7 @@ test('la migración cierra N1, la autoasignación y MILA sin alcance', () => {
   assert.match(migration, /smyl_can_access_patient\(v_tenant, p_patient, 'patients'\)/);
   assert.match(migration, /smyl_patient_care_team_audit/);
   for (const t of ['mila_sessions', 'mila_recordings', 'mila_transcripts', 'mila_clinical_notes', 'mila_confirmations', 'mila_tool_calls']) assert.match(migration, new RegExp(t));
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261229100000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261229100000'/);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;

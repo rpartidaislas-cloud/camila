@@ -1,3 +1,11 @@
+## 2026-12-05 — Claude — Consola de plataforma, fase 2: salud de migraciones, secretos y errores del navegador (solo lectura)
+
+- **Qué:** `smyl-platform` (contrato v1, aditivo) gana `platform.health` (estado de las migraciones con sentinel + qué secretos de Edge están configurados, sin valores) y `platform.errors {days}` (resumen por clínica de `smyl_client_errors`, sin stack/user_id/user_agent/source; mensajes enmascarados, aun así texto libre del navegador). Si falta la migración, 503 `migration_pending`.
+- **Migración (a mano en el SQL Editor):** `supabase/migrations/20270109100000_smyl_platform_health.sql`: `smyl_platform_check_sentinels(jsonb)` (`security invoker`, solo service_role, SQL del repositorio, transacción de solo lectura, lista de rechazo; solo SELECT sin `;` ni comentarios; devuelve solo SQLSTATE; NO impide leer y NO tiene tiempo máximo por comprobación) y `smyl_platform_client_errors_summary(integer)`; ambas solo service_role. Sentinel registrado.
+- **Cambio de ubicación:** la lista de sentinels ahora vive en `supabase/functions/_shared/migration-sentinels.mjs` (la Edge Function la importa); `scripts/migration-sentinels.mjs` solo la reexporta. Las pruebas que leían el archivo como texto leen ahora el de `_shared`. CLAUDE.md actualizado (solo esa frase).
+- **Archivos:** `smyl-platform-core.mjs` (`PLATFORM_SECRETS`, acciones), `smyl-platform/index.ts` (`deps.env.has`), bundle regenerado, contrato, pruebas `smyl-platform-health*.test.mjs`.
+- **Falta:** aplicar la migración y redesplegar `smyl-platform`; la pantalla en LANA. La lista de secretos es estática: actualizarla si una función nueva usa otro secreto. Solo se verifican migraciones con sentinel. No se probó contra Supabase real.
+
 ## 2026-12-05 — Claude — Entrevista inicial: botón «Llamar al 911» cuando MILA detecta una urgencia
 
 - **Qué:** cuando MILA registra una alerta `urgencia` durante la entrevista por voz, la pantalla de la persona muestra arriba un recuadro rojo con un botón grande «Llamar al 911» (`tel:911`, abre el marcador del celular; la persona toca para llamar) y «Seguir con la entrevista» para cerrarlo. Una alerta de otro tipo no lo muestra.

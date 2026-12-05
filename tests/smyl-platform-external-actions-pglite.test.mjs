@@ -61,7 +61,7 @@ test('PostgreSQL: titular, prospecto invitable y bitácora de acciones externas'
   await exec(migration);
   await exec(migration); // idempotente
   await exec('grant all on all tables in schema public, auth to service_role; alter role service_role bypassrls');
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20270108100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
   assert.equal((await q(SENTINELAS['20270108100000'].sentinel.replace(/lead_invite/, 'no_existe'))).rows[0].ok, false, 'el centinela no es trivial');
 

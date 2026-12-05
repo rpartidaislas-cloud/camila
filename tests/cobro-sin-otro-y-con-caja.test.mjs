@@ -28,7 +28,7 @@ test('el servidor rechaza «Otro» y cualquier cobro sin caja abierta de quien c
   const iReplay = mig.indexOf('if found then return v_row; end if;'), iBox = mig.indexOf('Abre una caja para esta sucursal antes de cobrar.');
   assert.ok(iReplay > 0 && iBox > iReplay, 'el reintento idempotente se resuelve antes de pedir caja');
   assert.doesNotMatch(mig.replace(/--.*$/gm, ''), /\b(drop|delete from|alter table)\b/i);
-  assert.match(read('scripts/migration-sentinels.mjs'), /20261202110000/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /20261202110000/);
 });
 
 test('la ventana de pago registrado tiene la nueva estructura y conserva sus acciones', () => {

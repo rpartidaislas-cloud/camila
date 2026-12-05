@@ -42,7 +42,7 @@ test('PostgreSQL: consola de plataforma solo con rol de servicio, conteos sin co
   await exec(migration); // idempotente
   // Supabase concede todo a service_role por privilegios por defecto; así la inmutabilidad la prueba el trigger y no la falta de permiso.
   await exec('grant all on all tables in schema public, auth to service_role; alter role service_role bypassrls');
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261217110000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const A = uuid(), B = uuid(), staffA = uuid(), staffB = uuid();

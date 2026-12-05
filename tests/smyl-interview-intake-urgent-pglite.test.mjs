@@ -77,7 +77,7 @@ test('PostgreSQL: aviso de urgencia inmediato', { skip: pglite ? false : 'Define
   await exec(reviewMig0);
   await exec(migration);
   await exec(migration); // idempotente
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20270107110000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const T = uuid(), T2 = uuid(), recep = uuid(), recepT2 = uuid(), roleRecep = uuid(), roleT2 = uuid(), b1 = uuid(), bT2 = uuid();

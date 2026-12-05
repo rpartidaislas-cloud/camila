@@ -50,7 +50,7 @@ test("registro: verify_jwt=false (preflight CORS), migración del feature, senti
   const mig = read("supabase/migrations/20261222100000_smyl_mila_tts_usage.sql");
   assert.match(mig, /begin;[\s\S]*commit;/);
   for (const f of ["radiograph_analysis", "radiograph_toothmap", "clinical_photo_analysis", "mila_history_interview", "mila_exam_dictation", "cloud_classify", "fiscal_extract", "compliance_assistant", "patient_import", "mila_tts"]) assert.ok(mig.includes(`'${f}'`), f);
-  assert.match(read("scripts/migration-sentinels.mjs"), /'20261222100000': \{ sentinel: .*mila_tts/); assert.match(read("smyl-consumption.js"), /mila_tts:'MILA · Voz'/);
+  assert.match(read("supabase/functions/_shared/migration-sentinels.mjs"), /'20261222100000': \{ sentinel: .*mila_tts/); assert.match(read("smyl-consumption.js"), /mila_tts:'MILA · Voz'/);
 });
 
 test("el orbe usa el módulo de voz con respaldo, corta al escuchar y apagar la voz, y hay paridad con mobile/www", () => {

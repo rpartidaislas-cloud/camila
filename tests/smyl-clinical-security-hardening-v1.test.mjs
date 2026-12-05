@@ -46,7 +46,7 @@ test('web y PWA conservan los mismos nombres públicos de RPC', () => {
 });
 
 test('la reconciliación puede reconocer la migración sin intentar reaplicarla', () => {
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.match(sentinels, /'20261126211000': \{ sentinel:/);
   assert.match(sentinels, /revoked_auth_method/);
   assert.match(sentinels, /smyl_issue_prescription_core/);
@@ -80,7 +80,7 @@ test('PostgreSQL aplica el cierre y hace cumplir autenticación y alcance por pa
 
   await db.exec(read('tests/fixtures/clinical-security-hardening-stubs.sql'));
   await db.exec(sql);
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await db.query(SENTINELAS['20261126211000'].sentinel)).rows[0].ok, true);
   await db.exec(`
     select set_config('test.tenant_id', '${tenant}', false);

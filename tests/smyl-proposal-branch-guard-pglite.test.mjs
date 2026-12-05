@@ -20,7 +20,7 @@ test('el candado de sucursal cubre smyl_proposals y smyl_save_proposal_v3 escrib
   const locks = read('supabase/migrations/20261214200000_smyl_branch_locks.sql');
   assert.match(locks, /'smyl_proposals'/);
   assert.match(locks, /create trigger smyl_branch_guard before insert or update or delete/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261214200000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261214200000'/);
   const v3 = read('supabase/migrations/20261116190000_smyl_proposal_branch.sql');
   assert.match(v3, /update public\.smyl_proposals set branch_id = p_branch_id/);
   // Ninguna migración posterior redefine smyl_save_proposal_v3 (si lo hace, revisar que siga escribiendo con update).

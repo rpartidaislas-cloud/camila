@@ -48,7 +48,7 @@ test('PostgreSQL: registro → prospecto', { skip: pglite ? false : 'Define SMYL
   await exec('grant select, insert, update on camila_tenants to authenticated');
   await exec('create policy t_own_ins on camila_tenants for insert to authenticated with check (id = auth.uid())');
   await exec('create policy t_own_sel on camila_tenants for select to authenticated using (id = auth.uid())');
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261231200000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const tenant = async (nombre, email, extra = '') => {

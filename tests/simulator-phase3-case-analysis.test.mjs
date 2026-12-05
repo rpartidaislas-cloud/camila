@@ -580,7 +580,7 @@ test('texto firmado sim-consent-v2: nombra a Anthropic, v1 solo por compatibilid
   assert.ok(mig.includes("when 'sim-consent-v1' then '8de4889b4f93e3b1ff8bd8c11f793794e63e44ab61889401fd075f999d1bad22'"));
   assert.match(consent, /const VERSION = 'sim-consent-v2';/);
   assert.match(consent, /const LEGACY_VERSION = 'sim-consent-v1';/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261217112000': \{ sentinel: `select exists\(select 1 from pg_proc p where p\.pronamespace = 'public'::regnamespace and p\.proname = 'smyl_record_simulation_consent' and p\.prosrc like '%sim-consent-v2%'\) as ok` \}/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261217112000': \{ sentinel: `select exists\(select 1 from pg_proc p where p\.pronamespace = 'public'::regnamespace and p\.proname = 'smyl_record_simulation_consent' and p\.prosrc like '%sim-consent-v2%'\) as ok` \}/);
   // Casillas sin firma: también nombran a Anthropic.
   for (const f of ['visual-simulation.js', 'smyl-photo-batch.js']) {
     const t = read(f);

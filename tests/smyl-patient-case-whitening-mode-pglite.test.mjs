@@ -22,7 +22,7 @@ test('la migración solo cambia la lista de modos: mismo cuerpo, firma y permiso
   assert.match(sql, /^[\s\S]*\nbegin;[\s\S]*commit;\s*$/);
   assert.match(sql, /revoke all on function public\.smyl_save_patient_case\(uuid,uuid,jsonb,jsonb\) from public,anon;/);
   assert.match(sql, /grant execute on function public\.smyl_save_patient_case\(uuid,uuid,jsonb,jsonb\) to authenticated;/);
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((sentinels.match(/'20261219100000'/g) || []).length, 1);
   assert.match(sentinels, /'20261219100000': \{ sentinel: `select exists\(.*smyl_save_patient_case.*prosrc like '%whitening%'/);
 });

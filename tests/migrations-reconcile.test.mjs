@@ -44,7 +44,7 @@ test('el workflow de reconciliación es de solo lectura', () => {
 });
 
 test('sentinelas: cada migración pendiente conocida tiene regla y las desconocidas no se registran', async () => {
-  const { SENTINELAS, planificar } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS, planificar } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   for (const [v, r] of Object.entries(SENTINELAS)) assert.ok(r.reapply || /^select /i.test(r.sentinel), v);
   assert.deepEqual(planificar(['20261106100000'], () => true), [{ version: '20261106100000', accion: 'registrar' }]);
   assert.deepEqual(planificar(['20261106100000'], () => false), [{ version: '20261106100000', accion: 'no_aplicada' }]);

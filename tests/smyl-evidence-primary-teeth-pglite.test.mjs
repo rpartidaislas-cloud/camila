@@ -62,7 +62,7 @@ test('la migración solo cambia el patrón de pieza: mismo cuerpo, firma, permis
   assert.match(sql, /revoke all on function public\.smyl_save_dental_record\(uuid,integer,jsonb\) from public,anon;\ngrant execute on function public\.smyl_save_dental_record\(uuid,integer,jsonb\) to authenticated;/);
   assert.match(sql, /grant execute on function public\.smyl_store_clinical_photo_ai_analysis\(uuid,uuid,text,text,text,jsonb\)\s+to service_role;/);
   assert.deepEqual([...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]), FUNCS.map((f) => f[0]));
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((sentinels.match(new RegExp(`'${VERSION}'`, 'g')) || []).length, 1);
   assert.match(sentinels, new RegExp(`'${VERSION}': \\{ sentinel: .*smyl_save_photo_review.*smyl_validate_radiograph_review.*\\[5-8\\]\\[1-5\\]`));
   // Ninguna migración posterior redefine estas funciones (si no, esta prueba ya no describiría la última definición).
