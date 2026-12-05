@@ -110,7 +110,7 @@ test('las RPC públicas tienen firmas estables y sólo authenticated puede ejecu
 });
 
 test('la reconciliación reconoce el backend canónico ya aplicado', () => {
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.match(sentinels, /'20261126220000': \{ sentinel:/);
   assert.match(sentinels, /smyl_orthodontic_cases/);
   assert.match(sentinels, /smyl_create_orthodontic_control/);
@@ -137,7 +137,7 @@ test('PostgreSQL ejecuta el flujo caso → activación → control → evidencia
   await db.exec(read('tests/fixtures/radiograph-contracts/pglite-base.sql'));
   await db.exec(read('tests/fixtures/orthodontics-backend-stubs.sql'));
   await db.exec(sql);
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await db.query(SENTINELAS['20261126220000'].sentinel)).rows[0].ok, true);
   await db.exec(read('tests/fixtures/orthodontics-backend-scenarios.sql'));
   const counts = (await db.query(`

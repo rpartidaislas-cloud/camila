@@ -63,7 +63,7 @@ test('PostgreSQL: marca interna protegida, relleno acotado, set_internal audita'
   await exec('create policy t_own_upd on camila_tenants for update to authenticated using (id = auth.uid()) with check (id = auth.uid())');
   await exec('create policy t_own_ins on camila_tenants for insert to authenticated with check (id = auth.uid())');
   await exec('create policy t_own_sel on camila_tenants for select to authenticated using (id = auth.uid())');
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261228100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   const as = async (role) => { await exec('reset role'); await exec('set role ' + role); };

@@ -46,7 +46,7 @@ test("registro: verify_jwt, migración del feature, sentinel y etiqueta de consu
   const mig = read("supabase/migrations/20261220100000_smyl_patient_import_usage.sql");
   assert.match(mig, /begin;[\s\S]*commit;/); assert.match(mig, /drop constraint if exists smyl_ai_usage_log_feature_check/);
   for (const f of ["radiograph_analysis", "radiograph_toothmap", "clinical_photo_analysis", "mila_history_interview", "mila_exam_dictation", "cloud_classify", "fiscal_extract", "compliance_assistant", "patient_import"]) assert.ok(mig.includes(`'${f}'`), f);
-  assert.match(read("scripts/migration-sentinels.mjs"), /'20261220100000': \{ sentinel: .*patient_import/);
+  assert.match(read("supabase/functions/_shared/migration-sentinels.mjs"), /'20261220100000': \{ sentinel: .*patient_import/);
   assert.match(read("smyl-consumption.js"), /patient_import:'Pacientes · Importar expediente físico'/);
 });
 

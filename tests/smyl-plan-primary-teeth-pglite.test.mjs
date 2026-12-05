@@ -46,7 +46,7 @@ test('la migración solo cambia el patrón de pieza: mismo cuerpo, firma, permis
   assert.match(sql, /grant execute on function public\.smyl_save_proposal_v2\(uuid,uuid,uuid,integer,integer,jsonb,boolean\) to authenticated;/);
   // Solo estas dos funciones se redefinen (v3/v4 delegan; el periodontograma y las marcas de radiografía no cambian).
   assert.deepEqual([...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]), ['smyl_save_clinical_plan_v2', 'smyl_save_proposal_v2']);
-  const sentinels = read('scripts/migration-sentinels.mjs');
+  const sentinels = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((sentinels.match(new RegExp(`'${VERSION}'`, 'g')) || []).length, 1);
   assert.match(sentinels, new RegExp(`'${VERSION}': \\{ sentinel: .*smyl_save_clinical_plan_v2.*smyl_save_proposal_v2.*\\[5-8\\]\\[1-5\\]`));
   // Una migración posterior que redefina estas funciones debe conservar el patrón con temporales (p. ej. 20270102100000, alcance).

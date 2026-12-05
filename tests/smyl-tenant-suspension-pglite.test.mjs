@@ -67,7 +67,7 @@ test('PostgreSQL: clínica suspendida = sin acceso para titular y personal; la c
   await exec(read('supabase/migrations/20261214100000_smyl_branch_scope_core.sql'));
   await exec(migration);
   await exec(migration); // idempotente
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261217100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
   assert.equal((await q("select count(*)::int n from pg_policies where tablename='camila_tenants' and cmd='SELECT'")).rows[0].n, 1, 'una sola política de lectura en camila_tenants');
   for (const fn of ['smyl_save_proposal(uuid,uuid,uuid,integer,integer,jsonb,boolean)', 'smyl_save_clinical_plan(uuid,uuid,integer,jsonb,boolean)'])

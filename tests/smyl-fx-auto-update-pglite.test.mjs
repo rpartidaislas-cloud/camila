@@ -47,7 +47,7 @@ test('PostgreSQL: columnas, historial solo servicio, smyl_fx_status() con clinic
   await db.exec(migration); // idempotente
   await db.exec('alter role service_role bypassrls');
 
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261220110000'].sentinel))[0].ok, true, 'el centinela reconoce la migración aplicada');
 
   await t.test('columnas nuevas y el margen original intactos', async () => {

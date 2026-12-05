@@ -55,7 +55,7 @@ test('PostgreSQL materializa sólo aceptados y completa al firmar',{skip:pgliteE
   await db.exec(read('supabase/migrations/20261128140000_smyl_treatment_v2.sql'));
   await db.exec(read('tests/fixtures/procedure-execution-v1-stubs.sql'));
   await db.exec(sql);
-  const {SENTINELAS}=await import('../scripts/migration-sentinels.mjs');
+  const {SENTINELAS}=await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await db.query(SENTINELAS['20261128150000'].sentinel)).rows[0].ok,true);
   await db.exec(read('tests/fixtures/treatment-v2-scenarios.sql'));
   await db.exec(`select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); set role authenticated;`);

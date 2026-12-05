@@ -11,7 +11,7 @@ test('la migración filtra las RPC de inventario y el tablero', () => {
   for (const f of ['smyl_inventory_lot_stock', 'smyl_inventory_last_movements', 'smyl_inventory_consumption_report', 'smyl_inventory_consumption_totals', 'smyl_executive_dashboard']) assert.match(migration, new RegExp('FUNCTION public\\.' + f));
   assert.match(migration, /inventory\.costs/);
   assert.doesNotMatch(migration, /p_branch_id is null or/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261229120000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261229120000'/);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;

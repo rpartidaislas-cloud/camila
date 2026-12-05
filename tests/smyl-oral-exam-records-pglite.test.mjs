@@ -254,7 +254,7 @@ test('la migración es idempotente: aplicarla dos veces más no falla ni duplica
 });
 
 test('sentinel registrado y la migración no toca el documento dental ni los antecedentes', () => {
-  const s = read('scripts/migration-sentinels.mjs');
+  const s = read('supabase/functions/_shared/migration-sentinels.mjs');
   assert.match(s, /'20261221100000': \{ sentinel: .*smyl_oral_exam_records.*smyl_add_oral_exam_record/);
   assert.match(migration, /^begin;/m); assert.match(migration, /^commit;/m);
   assert.doesNotMatch(migration.replace(/--.*$/gm, ''), /smyl_save_dental_record|smyl_save_clinical_background|smyl_dental_records|clinical_background/);

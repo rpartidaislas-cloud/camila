@@ -3,6 +3,7 @@
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
 import { resolverPlan, PLAN_KEYS } from "./openpay-plans.mjs";
+import { SENTINELAS } from "./migration-sentinels.mjs";
 
 export const CONTRACT_VERSION = 1;
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -18,6 +19,58 @@ const DAY = 86400000;
 export const MAX_EXPIRY_DAYS = 400;
 export const MAX_STORAGE_GB = 10240;
 export const MAX_NOTE_LENGTH = 2000;
+export const MAX_ERRORS_DAYS = 30;
+export const DEFAULT_ERRORS_DAYS = 7;
+export const HEALTH_NOTE = "Solo se comprueban las migraciones con sentinel registrado; las demás no se pueden verificar desde aquí.";
+
+// Secretos y credenciales de las Edge Functions (lista estática; solo se informa si están configurados, nunca su valor).
+// Regla: credenciales de proveedores y secretos propios (claves API, tokens, contraseñas, cifrado —incluida la llave anterior
+// SMYL_LANA_ENCRYPTION_KEY_PREVIOUS—, webhooks, crons).
+// Excluidos: SUPABASE_*/SB_* (los pone la plataforma), límites (*_LIMIT, *_CAP, *_ATTEMPTS, *_TIMEOUT_MS), modelos, voces y banderas
+// (*_MODEL, *_ENABLED, *_ENFORCED, *_REQUIRE_*), URLs y hosts permitidos (APP_URL, *_URL, *_HOSTS), versiones y precios de planes.
+export const PLATFORM_SECRETS = [
+  { name: "SMYL_PLATFORM_ADMIN_SECRET", area: "consola" },
+  { name: "OPENAI_API_KEY", area: "ia" },
+  { name: "ANTHROPIC_API_KEY", area: "ia" },
+  { name: "CLAUDE_API_KEY", area: "ia" },
+  { name: "GEMINI_API_KEY", area: "ia" },
+  { name: "ELEVENLABS_API_KEY", area: "voz" },
+  { name: "TURNSTILE_SECRET_KEY", area: "seguridad" },
+  { name: "OPENPAY_MERCHANT_ID", area: "cobro" },
+  { name: "OPENPAY_PRIVATE_KEY", area: "cobro" },
+  { name: "OPENPAY_PUBLIC_KEY", area: "cobro" },
+  { name: "OPENPAY_WEBHOOK_USER", area: "cobro" },
+  { name: "OPENPAY_WEBHOOK_PASSWORD", area: "cobro" },
+  { name: "STRIPE_SECRET_KEY", area: "cobro" },
+  { name: "STRIPE_WEBHOOK_SECRET", area: "cobro" },
+  { name: "STRIPE_CONSUMABLES_WEBHOOK_SECRET", area: "cobro" },
+  { name: "FACTURAPI_USER_KEY", area: "facturacion" },
+  { name: "FACTURAPI_ENCRYPTION_KEY", area: "facturacion" },
+  { name: "BANXICO_TOKEN", area: "tipo_de_cambio" },
+  { name: "SMYL_FX_CRON_SECRET", area: "tipo_de_cambio" },
+  { name: "SMYL_REMINDERS_CRON_SECRET", area: "recordatorios" },
+  { name: "GOOGLE_CALENDAR_CLIENT_ID", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_CLIENT_SECRET", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_SYNC_SECRET", area: "calendario" },
+  { name: "GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY", area: "calendario" },
+  { name: "GOOGLE_GMAIL_CLIENT_ID", area: "correo" },
+  { name: "GOOGLE_GMAIL_CLIENT_SECRET", area: "correo" },
+  { name: "GOOGLE_GMAIL_TOKEN_ENCRYPTION_KEY", area: "correo" },
+  { name: "LANA_API_KEY", area: "lana" },
+  { name: "LANA_WEBHOOK_SECRET", area: "lana" },
+  { name: "SMYL_LANA_PLATFORM_SECRET", area: "lana" },
+  { name: "SMYL_LANA_SCHEDULING_SECRET", area: "lana" },
+  { name: "SMYL_LANA_ENCRYPTION_KEY", area: "lana" },
+  { name: "SMYL_LANA_ENCRYPTION_KEY_PREVIOUS", area: "lana" },
+  { name: "SMYL_MUSE_WEBHOOK_SECRET", area: "muse" },
+  { name: "SMYL_MUSE_WORKER_SECRET", area: "muse" },
+  { name: "SMYL_NEGOTIATION_WEBHOOK_SECRET", area: "negociacion" },
+  { name: "META_APP_SECRET", area: "meta" },
+  { name: "META_TOKEN", area: "meta" },
+  { name: "META_WEBHOOK_VERIFY_TOKEN", area: "meta" },
+  { name: "RADIOGRAPH_DENTAL_API_KEY", area: "radiografia" },
+  { name: "RADIOGRAPH_QC_API_KEY", area: "radiografia" },
+];
 
 // Comparación de secretos que no se corta en el primer byte distinto.
 export function safeEqual(a, b) {
@@ -158,7 +211,7 @@ export function mapDbError(error) {
   return fail(500, "internal_error", "No se pudo completar la solicitud.");
 }
 
-// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } } } }
+// req: { method, header(name) → string|null, readBody() → Promise<string>, secret, now, deps: { rpc(name, args) → Promise<data>, billing?: { configured, cancel(tenantId), resume(tenantId) }, auth?: { sendRecovery(email), inviteUser(email, { nombre }) → { user_id } }, env?: { has(name) → boolean } } }
 export async function manejar(req) {
   if (req.method !== "POST") return fail(405, "method_not_allowed", "Método no permitido.");
   if (typeof req.secret !== "string" || req.secret.length < MIN_SECRET_LENGTH) return fail(503, "not_configured", "La consola de la plataforma no está configurada.");
@@ -326,10 +379,34 @@ export async function manejar(req) {
         catch { out.audit_logged = false; }
         return reply(200, out);
       }
+      case "platform.health": {
+        const checks = Object.keys(SENTINELAS).filter((v) => SENTINELAS[v] && typeof SENTINELAS[v].sentinel === "string").sort().map((v) => ({ version: v, sql: SENTINELAS[v].sentinel }));
+        const data = await rpc("smyl_platform_check_sentinels", { p_checks: checks });
+        const byVersion = new Map((Array.isArray(data) ? data : []).map((r) => [r?.version, r?.status]));
+        const items = checks.map((c) => {
+          const st = byVersion.get(c.version);
+          return { version: c.version, status: st === "applied" || st === "pending" || st === "invalid" ? st : "error", reapply: SENTINELAS[c.version].reapply === true };
+        });
+        const count = (k) => items.filter((i) => i.status === k).length;
+        const env = req.deps.env && typeof req.deps.env.has === "function" ? req.deps.env : null;
+        const secrets = PLATFORM_SECRETS.map((x) => ({ name: x.name, area: x.area, configured: env ? env.has(x.name) === true : null }));
+        return reply(200, { migrations: { checked: items.length, applied: count("applied"), pending: count("pending"), errors: count("error"), invalid: count("invalid"), items }, secrets, notes: [HEALTH_NOTE] });
+      }
+      case "platform.errors": {
+        let days = DEFAULT_ERRORS_DAYS;
+        if (body.days !== undefined && body.days !== null) {
+          if (typeof body.days !== "number" || !Number.isInteger(body.days) || body.days < 1 || body.days > MAX_ERRORS_DAYS) return fail(400, "invalid_days", "Los días deben ser un entero de 1 a 30.");
+          days = body.days;
+        }
+        const data = await rpc("smyl_platform_client_errors_summary", { p_days: days });
+        return reply(200, { ...(data || {}) });
+      }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
     }
   } catch (error) {
+    // Función de la fase 2 inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
+    if ((body.action === "platform.health" || body.action === "platform.errors") && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", "La migración 20270109100000 no está aplicada.");
     return mapDbError(error);
   }
 }

@@ -12,7 +12,7 @@ test('la migración filtra las cinco RPC con los predicados de alcance', () => {
   assert.ok((migration.match(/smyl_actor_in_branch\(/g) || []).length >= 8);
   assert.match(migration, /smyl_can_access_schedule_row\(/);
   assert.match(migration, /smyl_can_access_patient\(/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261229130000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261229130000'/);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
