@@ -1,3 +1,16 @@
+## 2026-12-05 — Claude — Entrevista inicial: elegir voz o escrito desde el principio
+
+- **Qué:** en `entrevista-inicial.html`, si la voz está disponible, la persona elige primero «Hablar con MILA» o «Escribir mis respuestas». Antes llenaba sus datos a mano y solo al final se le preguntaba.
+  - **Nuevo orden con voz (4 pasos):** bienvenida → cómo quieres contestar → aviso de privacidad → tus datos → conversación con MILA o formulario.
+  - **Si eligió voz:** los datos se piden en corto (nombre, apellidos y un teléfono o correo); MILA hace las preguntas de salud. Fecha de nacimiento y género no se piden en este camino.
+  - **Si eligió escribir:** datos completos y formulario, como antes.
+  - **Sin voz (3 pasos):** aviso → datos → formulario. Ahora el aviso va antes de pedir datos.
+- **Sin cambios de servidor ni migración:** el servidor ya aceptaba aviso y datos en cualquier orden, y sigue sin abrir la voz sin aviso, datos y consentimiento de voz (separado, igual que antes).
+- **iOS:** el audio solo se habilita dentro de un toque. Si el consentimiento de voz ya estaba dado y se llega desde un paso que espera al servidor, se muestra «Todo listo para hablar con MILA» con un botón, en vez de arrancar solo.
+- **Archivos:** `entrevista-inicial.html` y su copia en `mobile/www/`, `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs` (el nuevo orden, elegir escribir al inicio, datos cortos por voz y reanudación).
+- **No probado:** voz real en iPhone/Android; que el personal reciba bien una entrevista por voz con solo nombre, apellidos y teléfono (el servidor lo acepta igual que antes).
+- **Sigue pendiente (si se quiere):** que MILA pida también nombre y teléfono hablando (requiere migración y cambio en `smyl-intake-interview`).
+
 ## 2026-12-04 — Claude — Entrevista inicial con el diseño «Perla» de MILA
 
 - **Qué:** `entrevista-inicial.html` (entrevista para personas que aún no son pacientes) ahora se ve como MILA en el celular. Cambia la perla en la cabecera, los títulos en Fraunces, el botón principal perla y la pantalla «¿Cómo prefieres contestar?» con la perla. Al terminar aparece el sello. La conversación con MILA ocupa toda la pantalla: perla animada en canvas (mismo `paintOrb` que `mila-movil.html`), la pregunta de MILA en Fraunces, la respuesta de la persona con punto perla, el tiempo en una píldora y Pausar / Terminar y enviar en una píldora de vidrio. Tiene acomodo para celular vertical y horizontal, tablet vertical y tablet horizontal o computadora.
