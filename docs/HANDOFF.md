@@ -13,9 +13,10 @@
 
 ## 2026-12-06 — Claude — Cobros: cargo de catálogo al cerrar la consulta (servidor, sin pantalla aún)
 
+- **Renombrada de `20270114100000` a `20270118100000`** al fusionar `main`, que trajo `20270114100000_smyl_interview_intake_metrics` con la misma versión. Contenido idéntico: lo aplicado sigue valiendo (el sentinel lo detecta).
 - **APLICADA en SMYL por Ricardo el 2026-12-06** (la comprobación devolvió `aplicada = true`). La pantalla que la usa llegó con el paso «Servicio» de la lista del protocolo (entrada de arriba).
 
-- **Migración `20270114100000_smyl_consulta_cargos.sql`** (aditiva; se aplica a mano; sentinel registrado). `smyl_post_consulta_charges(cita, servicios[], clave)`: un cargo abierto por servicio, precio de la sucursal o base, IVA igual que `smyl_post_charge`. Decisiones de Ricardo: un dentista con `clinical.write` sin permiso de Cobros puede dejar el cargo (no cobra ni cambia precio); un cargo por servicio.
+- **Migración `20270118100000_smyl_consulta_cargos.sql`** (aditiva; se aplica a mano; sentinel registrado). `smyl_post_consulta_charges(cita, servicios[], clave)`: un cargo abierto por servicio, precio de la sucursal o base, IVA igual que `smyl_post_charge`. Decisiones de Ricardo: un dentista con `clinical.write` sin permiso de Cobros puede dejar el cargo (no cobra ni cambia precio); un cargo por servicio.
 - **Sin doble cobro:** lock por cita, índice único (cita, servicio) de origen `consulta`, `exists` contra cargos manuales, `covered` si la cita está ligada a un concepto de cotización con ese servicio, `no_charge`, `no_price`. Solo citas atendidas de los últimos 14 días. Devuelve `manual_charges_present`. Importes solo con `finance.read` y alcance.
 - **Guard:** `smyl_guard_finance_scope_write` deja pasar solo el INSERT con `origin='consulta'` y el ajuste local `smyl.consulta_charge` que fija esta función.
 - **Pruebas:** `tests/smyl-consulta-cargos-pglite.test.mjs` (tablas simuladas + `smyl_post_charge` y guard reales; mutaciones). Revisada por el revisor (Opus), aprobada.

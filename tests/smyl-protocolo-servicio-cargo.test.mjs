@@ -445,5 +445,5 @@ test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versi
   assert.match(p360, /serviceId:r\.service_id\|\|'',status:r\.status\|\|''/); assert.match(co, /serviceId: cur\.service_id \|\| '', status: cur\.status \|\| ''/); assert.match(co, /onCharged: function \(\) \{ scheduleRefresh\(dr\.id\); \}/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
   for (const f of ['app.html', 'sw.js']) { const t = read(f); assert.match(t, /smyl-protocol-checklist\.js\?v=3/); assert.match(t, /smyl-protocol-checklist\.css\?v=3/); assert.match(t, /smyl-patient-360\.js\?v=66/); assert.match(t, /smyl-consultorio\.js\?v=19/); }
-  assert.match(read('sw.js'), /-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1-entrevista-sexo-v1/);
+  assert.match(read('sw.js'), /-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });

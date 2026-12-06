@@ -1,4 +1,4 @@
-// Consulta · cuenta por cobrar lista: smyl_post_consulta_charges (migración 20270114100000) en Postgres real en memoria (PGlite).
+// Consulta · cuenta por cobrar lista: smyl_post_consulta_charges (migración 20270118100000) en Postgres real en memoria (PGlite).
 // Requiere @electric-sql/pglite: SMYL_PGLITE_DIR=/ruta/con/node_modules node --test tests/smyl-consulta-cargos-pglite.test.mjs
 // Los datos son sintéticos. PGlite atiende una sola conexión: la prueba "concurrente" lanza dos llamadas a la vez, pero PGlite las
 // serializa, así que NO prueba una carrera real entre dos conexiones (eso lo cubre el índice único, probado con mutación).
@@ -22,7 +22,7 @@ const skip = pglite ? false : 'Instala @electric-sql/pglite o define SMYL_PGLITE
 
 // Mutaciones: SMYL_MUTATE=quita_indice|quita_lock|quita_permiso|quita_alcance|quita_estado|quita_guard prueba que la suite cae.
 const MUTATE = process.env.SMYL_MUTATE || '';
-let migrationSql = read('supabase/migrations/20270114100000_smyl_consulta_cargos.sql');
+let migrationSql = read('supabase/migrations/20270118100000_smyl_consulta_cargos.sql');
 const mutate = (from, to) => { assert.ok(migrationSql.includes(from), 'mutación no aplicable: ' + from); migrationSql = migrationSql.replace(from, to); };
 if (MUTATE === 'quita_indice') mutate('create unique index if not exists smyl_finance_charges_consulta_once_idx', 'create index if not exists smyl_finance_charges_consulta_once_idx');
 if (MUTATE === 'quita_lock') mutate('perform pg_advisory_xact_lock(', 'perform (');

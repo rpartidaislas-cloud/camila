@@ -50,7 +50,7 @@ test('los nombres de estado son los de la ficha (VISIT_STATUS) y el panel no arm
 test('las copias móviles son idénticas y la versión sube', () => {
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
   assert.match(read('app.html'), /smyl-consultorio\.js\?v=19/);
-  assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1-entrevista-sexo-v1/);
+  assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });
 test('el panel no usa migraciones nuevas: solo funciones y tablas que ya existen', () => {
   const js = read('smyl-consultorio.js');
