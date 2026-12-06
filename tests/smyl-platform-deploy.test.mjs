@@ -11,7 +11,7 @@ const migrations = readMigrations();
 
 test('la compuerta cubre todas las migraciones de la consola y cada una tiene sentinel', () => {
   const versions = platformVersions(migrations);
-  for (const v of ['20261217110000', '20261228100000', '20261231200000', '20270107100000', '20270108100000', '20270109100000']) assert.ok(versions.includes(v), v);
+  for (const v of ['20261217110000', '20261228100000', '20261231200000', '20270107100000', '20270108100000', '20270109100000', '20270119100000']) assert.ok(versions.includes(v), v);
   assert.ok(!versions.includes('20261117200000'), 'facturapi_platform no es de la consola');
   const checks = platformChecks(migrations);
   assert.equal(checks.length, versions.length);

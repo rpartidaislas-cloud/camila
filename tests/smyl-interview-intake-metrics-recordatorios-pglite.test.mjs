@@ -1,4 +1,4 @@
-// Entrevista inicial: «Resumen» cuenta recordatorios por WhatsApp y «Ya la contactamos» (migración 20270119100000), contra PGlite.
+// Entrevista inicial: «Resumen» cuenta recordatorios por WhatsApp y «Ya la contactamos» (migración 20270119110000), contra PGlite.
 // Solo conteos de los enlaces creados en el periodo y dentro del alcance de sucursal; el resto de las métricas no cambia.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE
 const MIGS = ['20270102110000_smyl_interview_intakes', '20270103100000_smyl_interview_intake_review', '20270104100000_smyl_interview_intake_voice', '20270105100000_smyl_interview_intake_voice_resume',
   '20270106100000_smyl_interview_intake_voice_review', '20270107110000_smyl_interview_intake_urgent', '20270110100000_smyl_interview_intake_followup', '20270112100000_smyl_interview_intake_screen_tts',
   '20270113100000_smyl_interview_intake_voice_profile', '20270114100000_smyl_interview_intake_metrics', '20270115100000_smyl_interview_intake_voice_datos', '20270116100000_smyl_interview_intake_urgent_keep', '20270117100000_smyl_interview_intake_voice_exempt', '20270118110000_smyl_interview_intake_followup_reminded'].map((n) => read(`supabase/migrations/${n}.sql`));
-const migration = read('supabase/migrations/20270119100000_smyl_interview_intake_metrics_recordatorios.sql');
+const migration = read('supabase/migrations/20270119110000_smyl_interview_intake_metrics_recordatorios.sql');
 const prev = read('supabase/migrations/20270115100000_smyl_interview_intake_voice_datos.sql');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -62,7 +62,7 @@ test('PostgreSQL: métricas de seguimiento', { skip: pglite ? false : 'Define SM
   `);
   for (const m of MIGS) await exec(m);
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20270119100000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela dice que no');
+  assert.equal((await q(SENTINELAS['20270119110000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela dice que no');
 
   const T = uuid(), T2 = uuid(), recep = uuid(), recepT2 = uuid(), otra = uuid(), noPerm = uuid();
   const roleRecep = uuid(), roleT2 = uuid(), roleNone = uuid(), b1 = uuid(), b2 = uuid(), bT2 = uuid();
@@ -115,7 +115,7 @@ test('PostgreSQL: métricas de seguimiento', { skip: pglite ? false : 'Define SM
   await admin();
   await exec(migration);
   await exec(migration); // idempotente
-  assert.equal((await q(SENTINELAS['20270119100000'].sentinel)).rows[0].ok, true);
+  assert.equal((await q(SENTINELAS['20270119110000'].sentinel)).rows[0].ok, true);
 
   await t.test('lo de antes no cambia; los cuatro conteos nuevos son correctos', async () => {
     const m = await metrics();
