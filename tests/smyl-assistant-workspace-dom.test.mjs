@@ -95,7 +95,7 @@ async function setup(t, owner = true, tab = 'assistant', options = {}) {
   for (const file of ['smyl-connections.css', 'smyl-navigation.css', 'smyl-media-replies.css']) {
     const style = d.createElement('style'); style.textContent = read(file); d.head.append(style);
   }
-  for (const file of ['smyl-connections.js', 'smyl-media-replies.js', 'smyl-navigation.js']) w.eval(read(file));
+  for (const file of ['smyl-media-context.js', 'smyl-connections.js', 'smyl-media-replies.js', 'smyl-navigation.js']) w.eval(read(file));
   await until(() => w.SmylConnectionsWorkspace && d.querySelector('.assistant-workspace'));
   w.SmylConnectionsWorkspace.open(tab);
   await until(() => d.querySelector('[data-training-version]')?.textContent.includes('Versión 1'));
@@ -163,6 +163,42 @@ test('area switching preserves edits and the library uses its private storage wi
   assert.equal(d.querySelector('[data-assistant-materials]').hidden, true);
   assert.ok(calls.some(call => call.storage === 'list'));
   assert.ok(!calls.some(call => call.body?.action === 'send' || call.body?.action === 'publish'));
+});
+
+test('private simulator uses the last patient topic, signs only matching media, and resets on channel change', enabled, async t => {
+  const { w, d, calls } = await setup(t, true, 'lab');
+  const form = d.querySelector('[data-lana-preview-form]');
+  const chat = d.querySelector('[data-lana-preview-chat]');
+  const channel = d.querySelector('[data-preview-channel]');
+  const queries = [];
+  w.sb.rpc = async (name, params) => {
+    assert.equal(name, 'smyl_suggest_media_reply');
+    queries.push(params);
+    if (!params.p_message.includes('carillas') || !params.p_message.includes('video')) return { data: [] };
+    return { data: ['foto.jpg', 'clip.mp4', 'audio.mp3', 'otra.mp4'].map((file, i) => ({
+      title: 'Ejemplo ' + i, reply_text: 'Texto aprobado', asset: (i === 3 ? actor : clinic) + '/' + file,
+    })) };
+  };
+  async function send(message) {
+    form.elements.message.value = message;
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await until(() => !d.querySelector('[data-send-lana-preview]').disabled);
+  }
+  await send('Me interesan las carillas');
+  await send('¿Tienes un video?');
+  assert.equal(queries[1].p_message, 'Me interesan las carillas\n¿Tienes un video?');
+  assert.equal(chat.querySelectorAll('video').length, 1);
+  assert.match(chat.textContent, /mensaje anterior del paciente/);
+  assert.deepEqual(calls.filter(call => call.storage === 'sign').map(call => call.asset), [clinic + '/clip.mp4']);
+  const preview = calls.filter(call => call.body?.action === 'preview').at(-1).body;
+  assert.equal(preview.message, '¿Tienes un video?');
+  assert.deepEqual(Object.keys(preview.history[0]).sort(), ['content', 'role']);
+  channel.value = 'instagram'; channel.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await send('¿Tienes un video?');
+  assert.equal(queries[2].p_message, '¿Tienes un video?');
+  assert.equal(queries[2].p_channel, 'instagram');
+  assert.equal(chat.querySelectorAll('video').length, 0);
+  assert.equal(calls.some(call => ['send', 'publish', 'activate'].includes(call.body?.action)), false);
 });
 
 test('the legacy lab route opens the same preview inside the assistant and updates its deep link', enabled, async t => {

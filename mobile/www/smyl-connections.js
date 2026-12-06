@@ -2024,6 +2024,14 @@
       return;
     }
     chat.innerHTML = '';
+    // A signed image or video can finish loading after the initial scroll.
+    // Follow its height only while the reader is still at the latest message.
+    var bottom = 0;
+    function alignPreview() {
+      if (Math.abs(chat.scrollTop - bottom) > 3) return;
+      chat.scrollTop = chat.scrollHeight;
+      bottom = chat.scrollTop;
+    }
     state.previewHistory.forEach(function (turn) {
       var row = node('div', 'connections-preview-turn connections-preview-turn--' + turn.role);
       var bubble = node('div', 'connections-preview-bubble');
@@ -2033,13 +2041,20 @@
       if (turn.mediaCheck) {
         var check = node('div', 'assistant-media-preview');
         check.append(node('strong', '', 'Archivos sugeridos al equipo'));
-        check.append(node('p', '', turn.mediaCheck.error || (turn.mediaCheck.items.length ? 'Reglas activas para este mensaje y canal. Una persona revisa y envía; la prueba no comprueba entrega por Meta.' : 'Ninguna regla activa coincide con este mensaje y canal.')));
+        var origin = turn.mediaCheck.contextual ? 'Se tomó en cuenta el mensaje anterior del paciente. ' : '';
+        check.append(node('p', '', turn.mediaCheck.error || (turn.mediaCheck.items.length ? origin + 'El equipo revisa y envía el archivo. Esta prueba no envía mensajes.' : 'Ninguna regla activa coincide con este mensaje y canal.')));
         turn.mediaCheck.items.forEach(function (item) {
           check.append(node('strong', '', item.title), node('p', '', item.reply_text));
           if (item.url) {
             var media = node(item.kind === 'image' ? 'img' : item.kind === 'audio' ? 'audio' : 'video');
             if (item.kind === 'image') media.alt = item.title;
-            else { media.controls = true; media.preload = 'none'; media.setAttribute('aria-label', item.title); if (item.kind === 'video') media.playsInline = true; }
+            else { media.controls = true; media.preload = 'metadata'; media.setAttribute('aria-label', item.title); if (item.kind === 'video') media.playsInline = true; }
+            media.addEventListener(item.kind === 'image' ? 'load' : 'loadedmetadata', function () {
+              if (chat.contains(media)) alignPreview();
+            }, { once: true });
+            media.addEventListener('error', function () {
+              media.replaceWith(node('p', '', 'Esta vista previa no está disponible. Vuelve a probar el mensaje para actualizarla.'));
+            }, { once: true });
             media.src = item.url; check.append(media);
           } else check.append(node('p', '', 'No se pudo abrir el archivo privado. Compruébalo en Materiales.'));
         });
@@ -2048,6 +2063,7 @@
       row.append(bubble); chat.append(row);
     });
     chat.scrollTop = chat.scrollHeight;
+    bottom = chat.scrollTop;
   }
 
   function resetPreview(preservePreparation) {
@@ -2066,13 +2082,19 @@
     updateTrainingSteps();
   }
 
-  async function previewMediaRules(message, channel, scope) {
+  async function previewMediaRules(message, channel, scope, previous) {
     if (!window.sb || !window.sb.rpc) return { items: [], error: 'No se pudo comprobar la biblioteca de archivos.' };
     try {
-      var result = await window.sb.rpc('smyl_suggest_media_reply', { p_message: message, p_channel: channel });
+      var context = window.SmylMediaContext;
+      var request = context ? context.requestText(message, previous) : message;
+      if (!request) return { items: [], error: '' };
+      var result = await window.sb.rpc('smyl_suggest_media_reply', { p_message: request, p_channel: channel });
       assertTrainingScope(scope);
       if (result.error) return { items: [], error: 'No se pudieron comprobar las reglas de archivos. Revisa Materiales; la respuesta de texto se conserva.' };
-      var items = await Promise.all((result.data || []).slice(0, 3).map(async function (rule) {
+      var matches = (result.data || []).filter(function (rule) {
+        return rule.asset && rule.asset.split('/')[0] === String(window.tenantId) && (!context || context.matchesFormat(message, rule.asset));
+      });
+      var items = await Promise.all(matches.slice(0, 3).map(async function (rule) {
         var extension = String(rule.asset || '').split('.').pop().toLowerCase();
         var kind = /^(jpg|jpeg|png)$/.test(extension) ? 'image' : /^(mp3|m4a)$/.test(extension) ? 'audio' : extension === 'mp4' ? 'video' : '';
         var item = { title: String(rule.title || 'Archivo'), reply_text: String(rule.reply_text || ''), kind: kind, url: '' };
@@ -2085,7 +2107,7 @@
         return item;
       }));
       assertTrainingScope(scope);
-      return { items: items, error: '' };
+      return { items: items, error: '', contextual: request !== message.trim() };
     } catch (error) {
       assertTrainingScope(scope);
       return { items: [], error: 'La biblioteca no pudo verificarse. Puedes probar la regla desde Materiales.' };
@@ -2116,11 +2138,13 @@
       generation = (state.previewGeneration || 0) + 1; state.previewGeneration = generation;
       state.previewPreparation = null;
       var historyForRequest = state.previewHistory.slice(-8).map(function (turn) { return { role: turn.role, content: turn.content }; });
-      state.previewHistory.push({ role: 'user', content: message });
+      var turn = { role: 'user', content: message, created_at: new Date().toISOString(), channel: channel };
+      state.previewHistory.push(turn);
+      var previous = window.SmylMediaContext ? window.SmylMediaContext.previousPatientText(state.previewHistory, turn, { id: 'preview', channel: channel }) : '';
       input.value = ''; renderPreview(); previewStatus('El asistente está preparando una respuesta privada…', '');
       var data = await trainingRequest('POST', 'preview', { message: message, history: historyForRequest, mode: mode });
       if (generation !== state.previewGeneration || (source && source.value !== mode)) return;
-      var mediaCheck = await previewMediaRules(message, channel, scope);
+      var mediaCheck = await previewMediaRules(message, channel, scope, previous);
       if (generation !== state.previewGeneration || (source && source.value !== mode) || (channelPicker && channelPicker.value !== channel)) return;
       state.previewHistory.push({ role: 'assistant', mode: mode, revision: Number(data.config_version), hasReply: Boolean(String(data.reply || '').trim()), content: data.reply || 'No se recibió una respuesta.', requiresHuman: Boolean(data.requires_human), mediaCheck: mediaCheck });
       renderPreview(); updateTrainingSteps(); previewStatus((data.requires_human ? 'El asistente escalaría este caso a una persona. ' : '') + (mode === 'draft' ? 'Respuesta generada con el borrador r' + data.config_version + '.' : 'Respuesta generada con la versión publicada ' + data.config_version + '.'), 'success');

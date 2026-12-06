@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import vm from 'node:vm';
 const require = createRequire(path.resolve(process.env.SMYL_PGLITE_DIR || '.', 'loader.cjs'));
 let PGlite;
 try {
@@ -72,4 +73,25 @@ test('reglas privadas, prueba previa y versiones activas por clínica', { skip: 
     assert.equal((await suggest(q))[0].reply_text, 'Texto nuevo.');
     await action('pause', 2);
     assert.deepEqual(await suggest(q), []);
+
+    // Exercise the exact browser input against the real SQL matcher, including
+    // the draft/active boundary and exceptions that span the two turns.
+    const window = {};
+    vm.runInNewContext(readFileSync(new URL('../smyl-media-context.js', import.meta.url), 'utf8'), { window });
+    const { requestText, matchesFormat } = window.SmylMediaContext;
+    const prior = 'Me interesan las carillas', current = '¿Tienes un video?';
+    const combined = requestText(current, prior);
+    await action('save', 2, { ...draft, requests: ['video', 'videos'], exclude: ['en mí', 'dolor'] });
+    assert.equal((await action('test', 3, null, combined)).matched, true);
+    assert.deepEqual(await suggest(combined), [], 'previewing does not activate a rule');
+    await action('activate', 3);
+    const results = await suggest(combined);
+    assert.equal(results.length, 1);
+    assert.equal(matchesFormat(current, results[0].asset), true);
+    assert.deepEqual(await suggest(combined, 'whatsapp'), []);
+    assert.deepEqual(await suggest(requestText('¿Tienes un video de implantes?', prior)), []);
+    assert.deepEqual(await suggest(requestText(current, 'Carillas en mí')), []);
+    assert.deepEqual(await suggest(requestText(current, 'Tengo dolor con las carillas')), []);
+    await session(other, other, true);
+    assert.deepEqual(await suggest(combined), []);
 });

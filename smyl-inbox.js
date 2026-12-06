@@ -2024,48 +2024,89 @@
 
   const suggestedAttachments = new WeakSet();
   let mediaLookup = '', checkedMediaAt = 0, mediaSequence = 0;
+  function mediaSuggestionItems() {
+    return (state.messages[state.selectedId] || []).concat((state.pending[state.selectedId] || []).filter(item => !item.reconciled))
+      .sort((a,b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  }
+  function mediaSuggestionContext(items) {
+    const conv = selectedConversation();
+    if (!conv || !['whatsapp','messenger','instagram'].includes(conv.channel) || !canOperate(conv,'messages.respond')) return null;
+    const windowNow = liveWhatsappWindow(conv);
+    if (windowNow?.freeform_allowed === false) return null;
+    // Automatic replies may sit between patient turns. Team/system/unknown
+    // authors stop the suggestion instead of falling back to an older request.
+    const last = [...items].reverse().find(m => !m.deleted && !m.deleted_at && !(m.role==='assistant' && (!m.author_type || m.author_type==='assistant')));
+    if (!last || last.role==='system' || !(last.author_type ? last.author_type==='patient' : last.role==='user') ||
+        (last.conversation_id && last.conversation_id!==conv.id) || (last.channel && last.channel!==conv.channel) ||
+        (last.media_type && last.media_type!=='text') || last.media_url || last.file || last.placeholder || last.is_placeholder ||
+        typeof last.content!=='string' || !last.content.trim() ||
+        /^(?:\[(?:imagen|foto|audio|video|documento|archivo(?: adjunto)?)\]|mensaje sin texto|(?:📷|📸|🎤|📄|🎥|🎬)\s*(?:imagen|foto|audio|video|documento|nota de voz))\s*$/i.test(last.content.trim())) return null;
+    const helpers = window.SmylMediaContext;
+    try {
+      if (helpers?.sameThread && !helpers.sameThread(last,conv)) return null;
+      const previous = helpers?.previousPatientText ? helpers.previousPatientText(items,last,conv) : '';
+      const text = helpers?.requestText ? helpers.requestText(last.content,previous) : String(last.content).trim();
+      if (!text) return null;
+      return { last, text, channel:conv.channel, usesPrevious:Boolean(previous && text !== String(last.content).trim()),
+        key:JSON.stringify([accessEpoch,conv.id,conv.channel,windowNow?.expires_at,last.id,last.content,last.created_at,previous,text]) };
+    } catch (_) { return null; }
+  }
   function renderFileSuggestion(items) {
     const box = document.querySelector('[data-media-offer]');
     if (!box || !window.SmylMediaReplies || typeof window.sb?.rpc !== 'function') return;
-    const conv = selectedConversation(), epoch = accessEpoch;
-    const last = [...items].reverse().find(m => !m.deleted && (m.role === 'user' || m.author_type === 'patient' || m.author_type === 'team'));
-    const allowed = conv && canOperate(conv,'messages.respond') && liveWhatsappWindow(conv)?.freeform_allowed !== false;
-    const key = allowed && last && (last.role==='user'||last.author_type==='patient') && last.content
-      ? [epoch,conv.id,last.id,last.content].join('|') : '';
+    const context = mediaSuggestionContext(items), key = context?.key || '';
     if(key && mediaLookup===key && Date.now()-checkedMediaAt<60000) return;
     const seq=++mediaSequence;
     mediaLookup=key;checkedMediaAt=Date.now();box.hidden=true;box.replaceChildren();
     if(!key) return;
-    const current=()=>seq===mediaSequence && epoch===accessEpoch && state.selectedId===conv.id && canOperate(selectedConversation(),'messages.respond');
-    const lookup=()=>window.sb.rpc('smyl_suggest_media_reply',{p_message:last.content,p_channel:conv.channel});
+    const current=()=>seq===mediaSequence && mediaLookup===key && mediaSuggestionContext(mediaSuggestionItems())?.key===key;
+    const lookup=()=>window.sb.rpc('smyl_suggest_media_reply',{p_message:context.text,p_channel:context.channel});
+    const matching=data=>(Array.isArray(data)?data:[]).filter(rule => !window.SmylMediaContext?.matchesFormat || window.SmylMediaContext.matchesFormat(context.last.content,rule.asset));
     Promise.resolve(lookup()).then(({data,error})=>{
-      if(error || !current() || !data?.length) return;
-      const title=node('span','',data.length===1?'Sugerencia · '+data[0].title:'Respuesta sugerida');
+      if(error || !current()) return;
+      const matches=matching(data);
+      if(!matches.length) return;
+      const ambiguous=context.usesPrevious && matches.length>1;
+      const title=node('span','',matches.length===1?'Sugerencia · '+matches[0].title:'Respuesta sugerida');
       const picker=document.createElement('select');picker.setAttribute('aria-label','Respuesta con archivo');
-      data.forEach(r=>picker.add(new Option(r.title,r.id)));picker.hidden=data.length===1;
+      if(ambiguous)picker.add(new Option('Selecciona una respuesta',''));
+      matches.forEach(r=>picker.add(new Option(r.title,r.id)));picker.hidden=matches.length===1;
       const use=node('button','','Preparar respuesta');use.type='button';
+      let selectedByUser=false;
+      use.disabled=ambiguous;
+      picker.onchange=()=>{selectedByUser=true;use.disabled=!picker.value||!current();};
       use.onclick=async()=>{
         const input=document.getElementById('smyl-inbox-message');
-        if(!current()||input.disabled) return;
+        if(!current()||!input||input.disabled||!picker.value) return;
         const prior=input.value, attachment=state.attachment, reply=state.replyTo, choice=picker.value;
+        const offered=matches.find(r=>r.id===choice);
+        if(!offered)return;
         if((prior.trim()||attachment||reply) && !window.confirm('¿Reemplazar la respuesta que estás preparando?'))return;
         use.disabled=true;
         try {
           const refreshed=await lookup();
-          const active=refreshed.data?.find(r=>r.id===choice);
+          if(!current()||input.disabled)return;
+          const available=matching(refreshed.data), active=available.find(r=>r.id===choice);
           if(refreshed.error||!active)throw new Error('Esta sugerencia ya no está disponible.');
+          if(active.asset!==offered.asset||active.reply_text!==offered.reply_text||(context.usesPrevious&&available.length>1&&!selectedByUser)) {
+            title.textContent='La respuesta o el archivo cambió. Revisa la sugerencia actualizada.';
+            mediaLookup='';return;
+          }
+          if(picker.value!==choice||input.value!==prior||state.attachment!==attachment||state.replyTo!==reply)throw new Error('El mensaje cambió. Vuelve a preparar la respuesta.');
           const media=await window.sb.storage.from(window.SmylMediaReplies.bucket).download(active.asset);
           if(media.error||!media.data)throw new Error('No se pudo cargar el archivo. Intenta de nuevo.');
           if(!current()||input.disabled)return;
-          if(input.value!==prior||state.attachment!==attachment||state.replyTo!==reply)throw new Error('El mensaje cambió. Vuelve a preparar la respuesta.');
+          if(picker.value!==choice||input.value!==prior||state.attachment!==attachment||state.replyTo!==reply)throw new Error('El mensaje cambió. Vuelve a preparar la respuesta.');
           const file=new File([media.data],window.SmylMediaReplies.filename(active.asset),{type:media.data.type});
           suggestedAttachments.add(file);
           if(!chooseAttachment(file))return;
           setComposerText(active.reply_text);box.hidden=true;
         } catch(err){if(current())title.textContent=err.message;}
-        finally{use.disabled=false;}
+        finally{use.disabled=!current()||!picker.value;}
       };
-      box.append(title,picker,use);box.hidden=false;
+      box.append(title);
+      if(context.usesPrevious)box.append(node('small','','Basada en el mensaje anterior del paciente. Revisa el tema antes de preparar.'));
+      box.append(picker,use);box.hidden=false;
     }).catch(()=>{});
   }
   window.addEventListener('smyl:media-rules-changed',()=>{mediaLookup='';if(state.selectedId)renderMessages(true);});

@@ -1,3 +1,10 @@
+## 2026-12-06 — Codex — Continuidad del chat y vista previa privada de archivos
+
+- El usuario autorizó publicar el rediseño compacto y estas mejoras. Se integra desde `codex/asistente-espacio-smyl-20261206` sobre main. La publicación de código no activa reglas ni publica borradores de clínicas. No hubo cambios de base de datos, permisos, funciones ni envíos a pacientes.
+- `smyl-media-context.js` comparte criterios entre `smyl-inbox.js`, `smyl-connections.js` y `smyl-media-replies.js`. Para peticiones breves en español de fotos, videos, audios o ejemplos se considera el turno de texto inmediatamente anterior del paciente en el mismo hilo y canal, con hasta 30 minutos entre ambos. Las intervenciones del equipo y los cambios de tema cortan el contexto. Se conserva el texto para evaluar las exclusiones. Sin almacenamiento adicional del historial. El servidor sigue aplicando sus reglas de acceso y de canal.
+- El chat indica el origen, filtra el formato, pide elegir cuando la sugerencia de contexto sea ambigua y revalida antes de preparar el adjunto. El envío sigue a cargo del equipo. Probar en chat usa reglas activas. En Materiales se pueden probar dos mensajes sobre una regla en borrador, con vista previa inmediata de texto y archivo privado. Para activar desde ese editor se requiere una vista previa cargada y una prueba coincidente de la selección vigente. Los vínculos temporales no se guardan en el borrador.
+- Recursos versionados en `app.html` y `sw.js`, con copias en `mobile/www`. 678 pruebas locales en 107 archivos sin fallas ni omisiones, incluida la regla de PostgreSQL en PGlite y controles de concurrencia, permisos y cambios de clínica. Se revisó la interfaz en escritorio, tableta y celular en navegador con datos sintéticos y archivo de prueba local. Sin verificación de entrega por Meta.
+
 ## 2026-12-06 — Codex — SMYL Asistente más compacto y protección de borradores
 
 - Versión local en `codex/asistente-espacio-smyl-20261206`. Sin publicación, migraciones ni cambios en cuentas o mensajes reales. La muestra local usa información ficticia y descarta los cambios al cerrar.
