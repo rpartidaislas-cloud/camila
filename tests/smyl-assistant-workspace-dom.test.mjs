@@ -28,6 +28,15 @@ async function until(check) {
   throw new Error('The workspace did not reach the expected DOM state.');
 }
 
+function visible(w, element) {
+  if (!element) return false;
+  for (let parent = element; parent && parent.nodeType === 1; parent = parent.parentElement) {
+    if (parent.hidden || w.getComputedStyle(parent).display === 'none') return false;
+    if (parent.tagName === 'DETAILS' && !parent.open && !parent.querySelector('summary')?.contains(element)) return false;
+  }
+  return true;
+}
+
 async function setup(t, owner = true, tab = 'assistant') {
   const errors = [], calls = [];
   const virtual = new VirtualConsole();
@@ -95,12 +104,38 @@ async function setup(t, owner = true, tab = 'assistant') {
 }
 
 test('the actual connections/navigation/media modules mount five assistant areas without initialization errors', enabled, async t => {
-  const { d, errors } = await setup(t);
+  const { w, d, errors } = await setup(t);
   assert.equal(d.querySelectorAll('.assistant-section-tabs [role="tab"]').length, 5);
   assert.equal(d.querySelector('.assistant-workspace').dataset.assistantSection, 'information');
   assert.equal(d.querySelector('[name="assistant_name"]').value, 'Asistente de prueba');
   assert.equal(d.querySelectorAll('.connections-preview').length, 1);
+  assert.equal(d.querySelector('#lana-training-title').textContent, 'SMYL Asistente');
+  assert.equal(visible(w, d.querySelector('.connections-hero')), false);
+  assert.equal(d.querySelector('.connections-training-bar'), null);
+  for (const selector of ['[data-assistant-ia]', '[data-assistant-channels]', '[data-assistant-level]', '[data-training-score]']) assert.equal(d.querySelector(selector), null, selector);
   assert.equal(errors.length, 0);
+});
+
+test('imports stay in a collapsed Information disclosure and the existing AI slot is only visible in Behavior', enabled, async t => {
+  const { w, d } = await setup(t);
+  const imports = d.querySelector('details[data-assistant-import]'), slot = d.querySelector('[data-ia-interruptor-slot]'), form = d.querySelector('[data-lana-training-form]');
+  assert.ok(imports, 'clinic import has a native disclosure');
+  assert.equal(imports.open, false);
+  for (const selector of ['[data-autofill]', '[data-autofill-redo]']) {
+    const button = imports.querySelector(selector);
+    assert.ok(button, selector); assert.equal(button.type, 'button', 'import never submits the training form');
+    assert.equal(visible(w, button), false);
+  }
+  assert.equal(d.querySelectorAll('[data-ia-interruptor-slot]').length, 1);
+  assert.equal(form.contains(slot), false, 'AI administration does not nest inside the training form');
+  assert.equal(visible(w, slot), false);
+  imports.open = true;
+  assert.equal(visible(w, imports.querySelector('[data-autofill]')), true);
+  d.querySelector('#assistant-tab-behavior').click();
+  assert.equal(visible(w, imports), false);
+  assert.equal(visible(w, slot), true);
+  d.querySelector('#assistant-tab-materials').click();
+  assert.equal(visible(w, slot), false);
 });
 
 test('information keeps identity, clinic and catalog available while the other areas retain their own fields', enabled, async t => {
@@ -153,9 +188,15 @@ test('an initial legacy lab deep link opens the visible assistant test panel', e
 
 test('review makes validation/publication available and assistant tabs support arrow navigation', enabled, async t => {
   const { w, d } = await setup(t);
+  const meta = d.querySelector('[data-assistant-review-meta]');
+  assert.ok(meta, 'review retains draft and published state');
+  assert.equal(visible(w, meta), false);
   d.querySelector('#assistant-review-button').click();
   assert.equal(d.querySelector('.assistant-workspace').dataset.assistantSection, 'review');
   assert.equal(d.querySelector('[data-lana-training-form]').dataset.step, '6');
+  assert.equal(visible(w, meta), true);
+  assert.ok(meta.contains(d.querySelector('[data-training-state]')));
+  assert.ok(meta.contains(d.querySelector('[data-training-version]')));
   for (const selector of ['[data-validate-training]', '[data-publish-training]']) {
     assert.notEqual(w.getComputedStyle(d.querySelector(selector)).display, 'none', selector);
     assert.equal(d.querySelector(selector).disabled, false, selector);
@@ -165,12 +206,62 @@ test('review makes validation/publication available and assistant tabs support a
   tab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   assert.equal(d.activeElement.id, 'assistant-tab-answers');
   assert.equal(d.querySelector('.assistant-workspace').dataset.assistantSection, 'answers');
+  assert.equal(visible(w, meta), false);
+});
+
+test('FAQ disclosures keep edited title and answer across areas and the channel center, and save the same fields', enabled, async t => {
+  const { w, d, calls } = await setup(t);
+  d.querySelector('#assistant-tab-answers').click();
+  const row = d.querySelector('[data-faq-list] details.connections-repeat-row');
+  assert.ok(row, 'FAQs use native details');
+  assert.equal(row.open, false, 'saved questions start compact');
+  const summary = row.querySelector('summary'), title = summary.querySelector('strong'), excerpt = summary.querySelector('span');
+  assert.ok(title); assert.ok(excerpt);
+  assert.match(title.textContent, /Cómo consulto/);
+  assert.match(excerpt.textContent, /El equipo te orienta/);
+  row.open = true;
+  const question = row.querySelector('[name="faq_question"]'), answer = row.querySelector('[name="faq_answer"]');
+  question.value = 'Pregunta editada de prueba'; question.dispatchEvent(new w.Event('input', { bubbles: true }));
+  answer.value = 'Respuesta editada confirmada por la clínica.'; answer.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.match(title.textContent, /Pregunta editada/);
+  assert.match(excerpt.textContent, /Respuesta editada/);
+  d.querySelector('#assistant-tab-information').click();
+  d.querySelector('#assistant-tab-answers').click();
+  assert.equal(d.querySelector('[data-faq-list] details.connections-repeat-row'), row, 'navigation keeps the original fields');
+  assert.equal(question.value, 'Pregunta editada de prueba');
+  const back = d.querySelector('.assistant-workspace [data-select-workspace="channels"]');
+  assert.ok(back, 'assistant keeps access to the channel center'); back.click();
+  assert.equal(d.querySelector('.connections-shell').dataset.connectionsActive, 'channels');
+  assert.equal(visible(w, d.querySelector('.connections-hero')), true);
+  w.SmylConnectionsWorkspace.open('assistant');
+  d.querySelector('#assistant-tab-answers').click();
+  assert.equal(question.value, 'Pregunta editada de prueba');
+  assert.equal(answer.value, 'Respuesta editada confirmada por la clínica.');
+  const before = calls.filter(call => call.body?.action === 'draft').length;
+  d.querySelector('[data-lana-training-form]').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await until(() => calls.filter(call => call.body?.action === 'draft').length > before);
+  const saved = calls.filter(call => call.body?.action === 'draft').at(-1).body.training.faq.find(item => item.id === row.dataset.rowId);
+  assert.equal(saved.question, question.value); assert.equal(saved.answer, answer.value);
+  assert.ok(!calls.some(call => call.body?.action === 'publish' || call.body?.action === 'send'));
+});
+
+test('a new FAQ opens and focuses its question and can be removed before publication', enabled, async t => {
+  const { d } = await setup(t);
+  d.querySelector('#assistant-tab-answers').click();
+  const list = d.querySelector('[data-faq-list]'), before = list.children.length;
+  d.querySelector('[data-add-faq]').click();
+  const row = list.lastElementChild, input = row.querySelector('[name="faq_question"]');
+  assert.equal(row.tagName, 'DETAILS'); assert.equal(row.open, true); assert.equal(d.activeElement, input);
+  assert.equal(list.children.length, before + 1);
+  row.querySelector('.connections-remove-row').click();
+  assert.equal(list.children.length, before);
 });
 
 test('a team member can read but cannot edit, publish or administer the private library', enabled, async t => {
   const { w, d, calls } = await setup(t, false);
   assert.equal(d.querySelector('[name="assistant_name"]').disabled, true);
   assert.equal(d.querySelector('[data-publish-training]').disabled, true);
+  for (const selector of ['[data-autofill]', '[data-autofill-redo]', '[data-add-faq]', '[name="faq_question"]', '[name="faq_answer"]', '[data-faq-list] .connections-remove-row']) assert.equal(d.querySelector(selector).disabled, true, selector);
   w.SmylConnections.openAssistantSection('materials');
   await until(() => d.querySelector('[data-library-status]')?.textContent.includes('propietario'));
   assert.equal(d.querySelector('[data-library-upload]').disabled, true);
