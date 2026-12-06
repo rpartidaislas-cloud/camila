@@ -9,7 +9,7 @@ const styles = read('../smyl-schedule.css');
 const worker = read('../sw.js');
 
 test('agenda surfaces one operational priority queue without taking the final decision', () => {
-  assert.match(script, /PENDIENTES DE HOY/);
+  assert.match(script, /Requiere atención/);
   assert.match(script, /if\(!pending\)\{host\.hidden=true/);
   assert.match(script, /¿Ya llegó\?/);
   assert.match(script, /Pidió cita/);

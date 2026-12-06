@@ -357,6 +357,7 @@ const SENTINELAS = {
   '20270113100000': { sentinel: `select (${proc('smyl_interview_intake_voice_profile')}) as ok` },
   '20270114100000': { sentinel: `select (${proc('smyl_interview_intake_metrics')}) as ok` },
   '20270115100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_start' and p.pronargs = 5 and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_tts_check' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_unfinished_list' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_metrics' and p.prosrc like '%smyl:datos-por-voz%')) as ok` },
+  '20270116100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_wipe' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_revoke' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_reject' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_release' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_pair' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_purge_expired_interview_intakes' and p.prosrc like '%smyl:urgencia-se-conserva%')) as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_function def(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -1181,7 +1182,14 @@ function summarizeKnownHistory(doc: any) {
   const list = (v) => (Array.isArray(v) ? v : []);
   const t = (v, max = 120) => text(v, max);
   const out = [];
+  // Misma lectura que la ficha (smyl-history-model.js) y lana-inbox: los registros más los nombres de la lista corta `allergies`
+  // que no estén en ellos (documentos viejos guardaban solo la lista corta). Sin repetir, sin importar mayúsculas.
   const allergies = list(d.allergy_records).map((r) => t(r && r.substance)).filter(Boolean);
+  const seenAllergy = new Set(allergies.map((a) => a.toLowerCase()));
+  for (const v of list(d.allergies)) {
+    const name = typeof v === 'string' ? t(v) : '';
+    if (name && !seenAllergy.has(name.toLowerCase())) { seenAllergy.add(name.toLowerCase()); allergies.push(name); }
+  }
   if (allergies.length) out.push(`Alergias: ${allergies.join(', ')}`);
   else if (d.allergies_status === 'no') out.push('Alergias: negó tener');
   const alerts = list(d.alerts).map((a) => t(a)).filter(Boolean);
@@ -1858,6 +1866,7 @@ function mapClinicError(error: any, action: any) {
   const code = codeOf(error);
   if (code === "42501") return fail(403, "No tienes permiso o acceso a esa sucursal para esta acción.");
   if (code === "P0002") return fail(404, "La entrevista no existe o no tienes acceso.");
+  if (code === "55000") return fail(409, "Hay una urgencia sin atender en esta entrevista. Márcala «Ya la contactamos» en «Urgencias» y vuelve a intentarlo.");
   if (code === "54000") return fail(409, "Hay demasiadas entrevistas pendientes. Revisa o revoca algunas antes de crear otra.");
   if (code === "23514") return fail(409, action === "revoke" ? "Esta entrevista ya fue enviada; revísala en la bandeja." : "La acción no se puede realizar con el estado actual.");
   if (code === "22023") return fail(400, action === "create" ? "No se pudo crear el enlace. Elige la sucursal e intenta de nuevo." : "Los datos enviados no son válidos.");

@@ -105,7 +105,7 @@ test('clínica: sin sesión o sin permiso se niega sin tocar la base; list y rev
 test('clínica: errores de Postgres → texto fijo en español, sin eco del mensaje crudo', async () => {
   const casos = [
     ['42501', 'create', 403, /permiso|acceso/], ['P0002', 'revoke', 404, /no existe/], ['54000', 'create', 409, /demasiadas/],
-    ['23514', 'revoke', 409, /enviada/], ['22023', 'create', 400, /sucursal/], ['XX000', 'list', 500, /No pudimos/],
+    ['23514', 'revoke', 409, /enviada/], ['55000', 'revoke', 409, /urgencia sin atender.*Ya la contactamos/], ['22023', 'create', 400, /sucursal/], ['XX000', 'list', 500, /No pudimos/],
   ];
   for (const [code, action, status, re] of casos) {
     const t = armar({ userError: Object.assign(new Error('detalle interno SECRETO tabla smyl_interview_intakes'), { code }) });

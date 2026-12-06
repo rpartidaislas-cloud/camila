@@ -86,12 +86,16 @@ test('Nueva cita usa el tablero, sin cambiar cómo se guarda ni lo demás', () =
   const range = schedule.slice(schedule.indexOf('async function rangeBusy'), schedule.indexOf('function renderBoard'));
   assert.doesNotMatch(range, /eq\('branch_id'/);
   assert.match(read('smyl-schedule-board.js'), /api\.pick\(/);
+  assert.match(read('smyl-schedule-board.js'), /api\.input\(s\.start, g\.branchId\)/, 'el valor datetime-local se calcula con la zona de la sucursal del horario');
+  assert.match(read('smyl-schedule-board.js'), /api\.time\(s\.start, g\.branchId\)/, 'la hora visible usa la misma sucursal');
+  assert.match(schedule, /input:function\(date,branchId\)\{return localInput\(date,branchId\);\}/);
+  assert.match(schedule, /time:function\(date,branchId\)\{return fmtTime\(date,branchId\);\}/);
   assert.doesNotMatch(read('smyl-schedule-board.js'), /\.from\('|\.rpc\(|fetch\(|XMLHttpRequest/, 'el tablero no consulta ni escribe datos por su cuenta');
 });
 
 test('web, PWA y móvil publican el tablero', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-schedule-board\.js\?v=3/);
+    assert.match(read(file), /smyl-schedule-board\.js\?v=4/);
     assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-schedule\.css\?v=40/);
   }

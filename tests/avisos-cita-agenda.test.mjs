@@ -86,7 +86,7 @@ test('cada plantilla recomendada se puede armar solo con los datos de la cita', 
 
 test('la Agenda ofrece el aviso en confirmar, reprogramar (ficha, arrastre, mover) y cancelar', () => {
   const schedule = read('smyl-schedule.js');
-  assert.match(schedule, /offerNotice\('confirmed',id\)/);
+  assert.match(schedule, /offerNotice\('confirmed',(id|appointmentId)\)/);
   assert.equal((schedule.match(/offerNotice\('rescheduled'/g) || []).length, 3);
   assert.match(schedule, /offerNotice\('cancelled',a\.id\)/);
   assert.match(schedule, /if\(!walkIn\)offerNotice/, 'quien llega sin cita está presente: no se avisa');
