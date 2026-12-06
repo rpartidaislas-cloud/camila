@@ -577,7 +577,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 .smyl-inbox-pipeline-column>header span{min-width:22px;padding:2px 7px;border-radius:999px;background:#EEF2F6;color:#526477;font:600 11px Inter,sans-serif;text-align:center}
 .smyl-inbox-pipeline-cards{flex:1;min-height:80px;display:flex;flex-direction:column;gap:8px;padding:10px;overflow-y:auto}
 .smyl-inbox-pipeline-empty{min-height:150px;display:grid;place-content:center;gap:5px;margin:0;padding:20px 12px;color:#657586;text-align:center}
-.smyl-inbox-pipeline-empty strong{color:#526477;font:650 12px/1.35 var(--inbox-font)}.smyl-inbox-pipeline-empty span{max-width:170px;color:#81909D;font:500 11px/1.45 var(--inbox-font)}
+.smyl-inbox-pipeline-empty strong{color:#526477;font:650 13px/1.35 var(--inbox-font)}.smyl-inbox-pipeline-empty span{max-width:190px;color:#536779;font:500 12px/1.45 var(--inbox-font)}
 .smyl-inbox-pipeline-card{position:relative;flex-shrink:0;display:flex;flex-direction:column;border:1px solid #D5DFE7;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.05);transition:box-shadow .15s,border-color .15s}
 .smyl-inbox-pipeline-card[draggable="true"]{cursor:grab}.smyl-inbox-pipeline-card:hover{border-color:var(--inbox-border-strong);box-shadow:0 3px 10px rgba(16,24,40,.07)}
 .smyl-inbox-pipeline-card.is-current{border-color:var(--inbox-accent);box-shadow:inset 3px 0 var(--inbox-accent);background:#F7FCFB}.smyl-inbox-pipeline-card.is-dragging{opacity:.45}
@@ -846,7 +846,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
   pointer-events: none;
 }
 #p-inbox .smyl-inbox-list-stage select {
-  appearance: none; min-width: 0; max-width: 100%; min-height: 28px; field-sizing: content; padding: 2px 18px 2px 0;
+  appearance: none; min-width: 0; max-width: 100%; min-height: 36px; field-sizing: content; padding: 6px 18px 6px 0;
   border: 0; border-radius: 4px; background: transparent; color: inherit;
   font: 500 13px/1.4 var(--inbox-font); font-size: 13px !important; cursor: pointer; text-overflow: ellipsis;
 }
@@ -870,7 +870,8 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 .smyl-inbox-row-copy {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: 20px 20px 22px;
+  grid-template-rows: auto auto auto;
+  row-gap: 3px;
   column-gap: 7px;
   min-width: 0;
 }
@@ -898,7 +899,13 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
   margin: 0;
   color: var(--inbox-text);
   font-size: 13px;
-  line-height: 20px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-height: 2.8em;
+  overflow: hidden;
+  white-space: normal;
 }
 
 .smyl-inbox-row-meta {
@@ -1956,7 +1963,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 @keyframes smyl-f360-pulse{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){#p-inbox .smyl-f360-skeleton i{animation:none}}
 @media (min-width:1440px){
-  #p-inbox.context-docked .smyl-inbox-workspace{grid-template-columns:320px minmax(0,1fr) clamp(380px,26vw,440px)}
+  #p-inbox.context-docked .smyl-inbox-workspace{grid-template-columns:320px minmax(0,1fr) clamp(340px,23vw,400px)}
   #p-inbox.context-docked .smyl-inbox-context{position:relative;inset:auto;grid-column:3;grid-row:1;width:auto;max-width:none;min-width:0;height:100%;overflow-y:auto;transform:none;box-shadow:none;border-left:1px solid var(--inbox-border);transition:none}
   #p-inbox.context-docked .smyl-inbox-context-scrim{display:none!important}
 }
@@ -3112,11 +3119,11 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 /* El tablero y la conversación tienen su propio espacio de lectura. */
 #p-inbox.activa.view-pipeline.pipeline-chat-open {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(365px, 33%, 515px);
+  grid-template-columns: minmax(0, 1fr) clamp(420px, 44%, 690px);
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "sync sync" "tabs tabs" "board thread";
 }
-#p-inbox.activa.view-pipeline.pipeline-chat-open.pipeline-chat-wide { grid-template-columns: minmax(0, 1fr) clamp(520px, 48%, 760px); }
+#p-inbox.activa.view-pipeline.pipeline-chat-open.pipeline-chat-wide { grid-template-columns: minmax(0, 1fr) clamp(600px, 58%, 880px); }
 #p-inbox.pipeline-chat-open > .smyl-inbox-sync-warning { grid-area: sync; }
 #p-inbox.pipeline-chat-open > .smyl-inbox-top { grid-area: tabs; }
 #p-inbox.pipeline-chat-open > .smyl-inbox-pipeline { grid-area: board; min-width: 0; }
@@ -3786,9 +3793,9 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 
 /* ── Chat simple v1: menos señales repetidas, lectura más densa y acciones con nombre ── */
 /* 1) Filtros en un solo renglón (antes se partían en 2×2). */
-#p-inbox .smyl-inbox-filters { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
-#p-inbox .smyl-inbox-filters::-webkit-scrollbar { display: none; }
-#p-inbox .smyl-inbox-filters button { flex: 1 0 auto; min-width: 0; padding: 0 5px; gap: 3px; font-size: 12px; letter-spacing: -.005em; }
+#p-inbox .smyl-inbox-filters { flex-wrap: wrap; gap: 2px; overflow: visible; }
+#p-inbox .smyl-inbox-filter-pair { flex: 1 1 132px; min-width: 0; }
+#p-inbox .smyl-inbox-filters button { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 0 6px; gap: 3px; font-size: 12px; letter-spacing: -.005em; }
 #p-inbox .smyl-inbox-filters button b { min-width: 15px; height: 15px; padding: 0 3px; font-size: 11px; }
 /* 2) La urgencia ya se ve en la pestaña «Por atender» y en la etiqueta de la fila: el aviso queda solo para lectores de pantalla. */
 #p-inbox .smyl-inbox-queue-summary[data-inbox-queue-summary] {
@@ -3814,12 +3821,16 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 }
 
 /* ── Chat simple v2: aviso de IA en pausa en el menú compacto y barra de vistas más baja ── */
-/* En tableta y celular la IA vive dentro de «Opciones del chat»: con la IA en pausa, el botón lo avisa con un punto. */
-#p-inbox [data-thread-options] { position: relative; }
-#p-inbox .smyl-inbox-thread-head:has([data-thread-mode][aria-checked="false"]) [data-thread-options]::after {
-  content: ''; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%;
-  background: #c98a14; box-shadow: 0 0 0 2px #fff;
+/* El estado de MILA se escribe junto al contacto en la cabecera compacta. */
+#p-inbox .smyl-inbox-mode-summary { display: none; }
+#p-inbox .is-compact .smyl-inbox-mode-summary {
+  display: inline-flex; width: fit-content; max-width: 100%; align-items: center;
+  margin-top: 2px; padding: 2px 7px; border-radius: 999px;
+  background: #eaf6f0; color: #16644f; font: 650 11.5px/1.35 var(--inbox-font, Inter, sans-serif);
 }
+#p-inbox .is-compact .smyl-inbox-mode-summary[data-state="paused"] { background: #fff3d9; color: #80520b; }
+/* En la vista compacta el editor ya está visible; el atajo para responder duplicaría su acción. */
+#p-inbox .smyl-inbox-thread-head.is-compact [data-thread-primary-action="respond"] { display: none; }
 /* La barra «Conversaciones | Pipeline» ocupa menos altura. */
 #p-inbox .smyl-inbox-top { min-height: 0; padding-block: 6px; }
 
@@ -3874,7 +3885,7 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 #p-inbox .smyl-inbox-channel-filter{display:grid;gap:8px;margin-top:11px;padding-top:10px;border-top:1px solid #e2e7ed}
 #p-inbox .smyl-inbox-channel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 #p-inbox .smyl-inbox-channel-label{color:#29465c;font:650 13px/1.35 var(--inbox-font,Inter,sans-serif)}
-#p-inbox .smyl-inbox-channel-heading small{color:#778a99;font:500 10.5px/1.35 var(--inbox-font,Inter,sans-serif)}
+#p-inbox .smyl-inbox-channel-heading small{color:#536779;font:500 12px/1.4 var(--inbox-font,Inter,sans-serif)}
 #p-inbox .smyl-inbox-channel-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #p-inbox .smyl-inbox-channel-chip{position:relative;min-width:0;min-height:40px;display:flex;align-items:center;gap:8px;padding:5px 27px 5px 9px;border:1px solid #d5dee6;border-radius:9px;background:#fff;color:#334f63;cursor:pointer;box-shadow:none;transition:border-color .15s,background-color .15s,color .15s,transform .15s}
 #p-inbox .smyl-inbox-channel-chip:hover{border-color:#9db0c0;background:#f7fafc;transform:translateY(-1px)}
@@ -3893,4 +3904,63 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 #p-inbox .smyl-inbox-emergency-result p{margin:4px 0 0}
 #p-inbox .smyl-inbox-emergency-result.is-ok{background:#e3f4ee;color:#17695a}
 #p-inbox .smyl-inbox-emergency-result.is-warn{background:#fff3d6;color:#7a4e08}
+
+/* Chat: una señal de atención, filtros legibles y acciones agrupadas. */
+#p-inbox .smyl-inbox-filter-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+#p-inbox .smyl-inbox-filter-panel-head strong{color:var(--inbox-ink,#172e40);font:700 13px/1.35 var(--inbox-font,Inter,sans-serif)}
+#p-inbox [data-inbox-filter-clear]{min-height:34px;padding:4px 9px;border:1px solid #cfdbe6;border-radius:8px;background:#fff;color:#1d35ad;font:650 12px/1.25 var(--inbox-font,Inter,sans-serif);cursor:pointer}
+#p-inbox [data-inbox-filter-clear]:hover{border-color:#8ea8ca;background:#f2f5fb}
+#p-inbox [data-inbox-filter-clear]:focus-visible{outline:2px solid var(--inbox-focus,#142bc3);outline-offset:2px}
+#p-inbox [data-inbox-filter-clear][hidden]{display:none}
+#p-inbox [data-thread-options-panel] .smyl-thread-resolve-option{
+  display:flex;align-items:center;gap:9px;width:100%;min-height:44px;margin:4px 0 0;
+  padding:9px 12px;border:0;border-top:1px solid #e8edf2;border-radius:0 0 8px 8px;
+  background:transparent;color:#365266;font:600 13px/1.35 var(--inbox-font,Inter,sans-serif);text-align:left;cursor:pointer
+}
+#p-inbox [data-thread-options-panel] .smyl-thread-resolve-option:hover{background:#f3f6f9}
+#p-inbox .smyl-inbox-list-card:has(> .smyl-inbox-row.active){box-shadow:inset 3px 0 var(--inbox-accent,#142bc3)}
+#p-inbox .smyl-inbox-row-meta .smyl-inbox-attention{padding:3px 8px;border-radius:999px;background:#fff0d2;color:#80520b;font-weight:700}
+#p-inbox .smyl-inbox-list-card-footer{margin-top:3px;margin-bottom:7px}
+
+/* El aviso de WhatsApp vencido y su única acción forman una unidad. */
+#p-inbox .smyl-inbox-composer[data-mode="template"] .smyl-inbox-window{
+  min-height:43px;margin-bottom:0;padding:9px 12px;border-color:#ead3a1;border-bottom:0;
+  border-radius:12px 12px 0 0;background:#fff8e9;color:#714c10;font:600 13px/1.4 var(--inbox-font,Inter,sans-serif)
+}
+#p-inbox .smyl-inbox-composer[data-mode="template"] .smyl-inbox-compose-primary,
+#p-inbox .smyl-inbox-composer[data-mode="template"] [data-compose-more]{display:none}
+#p-inbox .smyl-inbox-composer[data-mode="template"] .smyl-inbox-compose-card{
+  border-color:#ead3a1;border-top:0;border-radius:0 0 12px 12px;box-shadow:none;background:#fffaf0
+}
+#p-inbox .smyl-inbox-composer[data-mode="template"] .smyl-inbox-compose-bar{
+  justify-content:flex-end;min-height:50px;padding:4px 8px;border:0
+}
+#p-inbox .smyl-inbox-composer[data-mode="template"] .smyl-inbox-send{min-height:42px}
+
+/* El menú de herramientas usa grupos reales, sin ocho acciones indiferenciadas. */
+#p-inbox .smyl-inbox-compose-tools{grid-template-columns:minmax(0,1fr);gap:0;width:min(410px,calc(100vw - 24px));max-height:min(440px,calc(100dvh - 150px));overflow-y:auto;overscroll-behavior:contain}
+#p-inbox .smyl-inbox-tool-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px 0;border-top:1px solid #e8edf2}
+#p-inbox .smyl-inbox-tool-group:first-child{padding-top:2px;border-top:0}
+#p-inbox .smyl-inbox-tool-group-label{grid-column:1/-1;margin:0 7px 2px;color:#536779;font:750 11px/1.35 var(--inbox-font,Inter,sans-serif);letter-spacing:.07em;text-transform:uppercase}
+#p-inbox .smyl-inbox-tool-group button{min-height:52px;padding:7px 9px}
+#p-inbox .smyl-inbox-tool-group button>span{min-width:0}
+#p-inbox .smyl-inbox-tool-group strong{font-size:13px;line-height:1.3}
+#p-inbox .smyl-inbox-tool-group small{font-size:11.5px;line-height:1.3}
+@media (max-width:760px){
+  #p-inbox .smyl-inbox-compose-tools{width:min(390px,calc(100vw - 18px));max-height:min(380px,calc(100dvh - 145px))}
+  #p-inbox .smyl-inbox-tool-group button{min-height:56px}
+  #p-inbox .smyl-inbox-filter-panel-head [data-inbox-filter-clear]{min-height:44px}
+  #p-inbox .smyl-inbox-mode-summary{font-size:11.5px}
+}
+@media (max-width:430px){
+  #p-inbox .smyl-inbox-compose-tools{max-height:min(440px,calc(100dvh - 145px))}
+  #p-inbox .smyl-inbox-tool-group{grid-template-columns:minmax(0,1fr)}
+  #p-inbox .smyl-inbox-tool-group button{gap:6px;padding:6px}
+  #p-inbox .smyl-inbox-tool-group .smyl-inbox-compose-icon{width:30px;height:30px;padding:6px}
+  #p-inbox .smyl-inbox-tool-group small{display:block}
+}
+@media (max-width:350px){
+  #p-inbox .smyl-inbox-pipeline-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;overflow:visible;gap:4px}
+  #p-inbox .smyl-inbox-pipeline-filters button{justify-content:center;min-width:0;min-height:44px;white-space:nowrap}
+}
 #p-inbox .smyl-inbox-emergency-result.is-error{background:#ffe1dd;color:#8f2f25}

@@ -44,7 +44,7 @@ test('scheduled rows distinguish automatic retry, dead letter and unsafe deliver
 
 test('desktop and native bundle share stage 7 assets and cache version', () => {
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
 assert.match(sw, /smyl-v263-lana-connection-recovery/);
   assert.equal(mobileApp, app);
   assert.equal(mobileInbox, inbox);

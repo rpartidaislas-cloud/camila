@@ -45,7 +45,7 @@ test('the UI supports idempotent scheduling, cancellation and per-chat automatio
 
 test('desktop and native web bundle use the same stage 6 assets', () => {
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assert.equal(mobileApp, app);
   assert.equal(mobileInbox, inbox);
   assert.equal(mobileCss, css);
