@@ -94,6 +94,7 @@ export const SENTINELAS = {
   '20270110100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_ok_at') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_done_at') and ${proc('smyl_interview_intake_followup')} and ${proc('smyl_interview_intake_unfinished_list')} and ${proc('smyl_interview_intake_followup_done')}) as ok` },
   '20270112100000': { sentinel: `select (${proc('smyl_interview_intake_screen_tts_check')}) as ok` },
   '20270113100000': { sentinel: `select (${proc('smyl_interview_intake_voice_profile')}) as ok` },
+  '20270114100000': { sentinel: `select (${proc('smyl_interview_intake_metrics')}) as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_functiondef(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
