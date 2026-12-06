@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const bridge = read('../supabase/functions/lana-inbox/index.ts');
@@ -43,7 +44,7 @@ test('the UI supports idempotent scheduling, cancellation and per-chat automatio
 });
 
 test('desktop and native web bundle use the same stage 6 assets', () => {
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
   assert.equal(mobileApp, app);
   assert.equal(mobileInbox, inbox);

@@ -62,6 +62,6 @@ test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-patient-360\.js\?v=66/);
     assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 42);
-    assert.match(read(file), /smyl-professional-v3\.js\?v=18/);
+    assertAssetVersionAtLeast(read(file), 'smyl-professional-v3.js', 18);
   }
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const js = fs.readFileSync(new URL('../smyl-inbox.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../smyl-inbox.css', import.meta.url), 'utf8');
@@ -38,8 +39,8 @@ test('la distribución profesional mantiene contexto amplio y respuesta móvil',
 test('web, móvil y PWA entregan exactamente la misma optimización', () => {
   assert.equal(mobileJs, js);
   assert.equal(mobileCss, css);
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
-  assert.equal(mobileApp.includes('smyl-inbox.js?v=104'), true);
+  assertAssetVersionAtLeast(mobileApp, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
 });

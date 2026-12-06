@@ -34,7 +34,9 @@ server.listen(0, '127.0.0.1', async () => {
         window.sb.functions.invoke = async (fn, opts) => (fn === 'appointment-reminders' ? { data: rem, error: null } : fn === 'whatsapp-templates' ? { data: { can_request: true, templates: [] }, error: null } : old(fn, opts));
       }, REMINDERS);
       await page.evaluate(() => ir('agenda')); await page.waitForTimeout(2200);
-      await page.evaluate(() => document.querySelector('[data-schedule-tab="settings"]').click()); await page.waitForTimeout(1800);
+      await page.click('#schedule-more-toggle');
+      await page.click('#schedule-settings');
+      await page.waitForTimeout(1800);
     }
     await boot();
     const cards = () => page.evaluate(() => [...document.querySelectorAll('.schedule-settings-grid > .schedule-card')].map(c => ({ id: c.id || (c.querySelector('[id]') || {}).id, titulo: c.querySelector('.schedule-section-title h2').textContent.trim(), plegada: c.dataset.collapsed, resumen: (c.querySelector('.sc-chip') || {}).textContent, visible: c.getClientRects().length > 0, alto: Math.round(c.getBoundingClientRect().height) })));

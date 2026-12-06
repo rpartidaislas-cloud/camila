@@ -66,3 +66,8 @@ test('fixture y QA cubren 1440, 1024 y 390 sin servicios externos', () => {
   assert.match(browserQa, /smallTargets/);
   assert.match(browserQa, /horizontalOverflow/);
 });
+
+test('conectar canal: si la ventana con nombre ya está en otro origen, no se lee su documento sin protección', () => {
+  const src = read('../smyl-connections.js');
+  assert.match(src, /try \{\s*popup\.document\.title = 'Preparando conexión…';[\s\S]*?\} catch \(crossOrigin\)/);
+});

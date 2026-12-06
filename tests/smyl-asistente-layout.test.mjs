@@ -46,14 +46,19 @@ test("la pestaña del asistente aloja el interruptor plegado y el encabezado rep
   assert.match(conn, /<div data-ia-interruptor-slot><\/div>/);
 });
 
-test("pasos en una fila a todo el ancho y formulario en tarjeta; en celular los pasos se desplazan", () => {
-  assert.match(css, /\.connections-train-steps\{display:grid;grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
-  assert.match(css, /\.connections-workspace \.connections-training\.connections-pane\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(css, /@media\(max-width:980px\)\{[\s\S]*overflow-x:auto/);
-  assert.match(css, /\.connections-step-test\{display:none\}/, "la caja vacía de «Probar tu asistente» ya no se muestra (la prueba vive en su pestaña)");
-  // Las reglas que la lógica necesita siguen intactas en el CSS base.
+test("el espacio profesional reúne cinco áreas y la misma prueba, con revisión y publicación separadas", () => {
+  for (const title of ['Información', 'Respuestas', 'Materiales', 'Comportamiento', 'Probar en chat']) assert.ok(conn.includes("title: '" + title + "'"));
+  assert.match(conn, /nav\.setAttribute\('role', 'tablist'\)/);
+  assert.match(conn, /window\.SmylMediaReplies\.mountLibrary/);
+  assert.match(nav, /window\.SmylConnections\.connectAssistantPreview\(preview\)/);
   const base = read("smyl-connections.css");
+  assert.match(base, /\.assistant-section-tabs\{display:flex;gap:25px;overflow-x:auto/);
+  assert.match(base, /\.assistant-workspace \[data-train-steps\]/, 'el recorrido anterior se conserva como contrato, sin duplicar la navegación visible');
+  assert.match(base, /\.assistant-workspace\[data-assistant-section=information\] \[data-train-step="3"\]/);
+  assert.match(base, /@media\(max-width:760px\)/);
   assert.match(base, /\[data-lana-training-form\]:not\(\[data-step="6"\]\) \[data-validate-training\]/);
+  assert.doesNotMatch(conn, /<span data-training-score>0%/);
+  assert.match(conn, /Revisión del borrador/);
 });
 
 test("copia móvil y versiones de caché", () => {

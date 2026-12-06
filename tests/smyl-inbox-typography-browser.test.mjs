@@ -153,8 +153,10 @@ for (const width of [320, 390, 820, 1440]) {
     await capture(page, 'redaccion-390');
     await input.fill('');
     await page.setViewportSize({width, height:844});
+    // El acomodo del hilo móvil corre en el evento resize; se espera a que termine (con el tope normal de la página).
+    const settled = await page.waitForFunction(initial => Math.abs(document.querySelector('[data-inbox-composer]').getBoundingClientRect().height - initial) < 2, composer.height).then(() => true, () => false);
     const collapsed = await bounds(page, '[data-inbox-composer]');
-    assert.ok(Math.abs(collapsed.height - composer.height) < 2, 'El editor vacío vuelve a su altura inicial');
+    assert.ok(settled && Math.abs(collapsed.height - composer.height) < 2, 'El editor vacío vuelve a su altura inicial: ' + collapsed.height + ' contra ' + composer.height);
     await page.locator('[data-compose-more]').click();
     await page.getByRole('menuitem', {name:'Respuesta rápida'}).click();
     await page.locator('[data-quick-dialog][open] [data-quick-close]').click();

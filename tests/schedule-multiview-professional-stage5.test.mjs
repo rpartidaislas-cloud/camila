@@ -31,9 +31,9 @@ test('seleccionar un horario prepara la cita sin saltarse la validación canóni
 
 test('una semana vacía comunica cobertura real sin fotografías decorativas', () => {
   assert.match(schedule, /function emptyWeek/);
-  assert.match(schedule, /No hay citas esta semana/);
+  assert.match(schedule, /Semana sin citas/);
   assert.match(schedule, /function dayAvailability/);
-  assert.match(schedule, /Agendar una cita/);
+  assert.match(schedule, /Crear cita/);
   assert.match(css, /schedule-week-availability/);
   assert.doesNotMatch(schedule.slice(schedule.indexOf('function emptyWeek'), schedule.indexOf('function renderWeek')), /<img|background-image|avatar/i);
 });

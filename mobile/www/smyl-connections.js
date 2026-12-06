@@ -49,8 +49,8 @@
       '<p class="connections-boundary">Las claves de acceso de Meta se procesan en una capa privada y nunca se muestran en el navegador ni se mezclan con el expediente clínico.</p></section></div>' +
       '<dialog class="connections-disconnect-dialog" data-disconnect-dialog><form method="dialog"><span class="connections-status-label">DESCONECTAR CANAL</span><h2 data-disconnect-title>¿Desconectar este canal?</h2><p data-disconnect-copy>El asistente dejará de recibir y enviar mensajes. El historial se conservará y podrás conectar otra cuenta después.</p><label class="connections-unlink-ack" data-disconnect-ack-wrap hidden><input type="checkbox" data-disconnect-ack><span data-disconnect-ack-text></span></label><div class="connections-disconnect-summary"><span class="connections-channel-icon" data-disconnect-icon>I</span><div><strong data-disconnect-name>Instagram</strong><small data-disconnect-account></small></div></div><footer><button type="button" class="btn btn-secondary" data-disconnect-cancel>Cancelar</button><button type="button" class="btn connections-danger-button" data-disconnect-confirm>Desconectar</button></footer></form></dialog>' +
       '<dialog class="connections-disconnect-dialog" data-unlink-dialog aria-labelledby="connections-unlink-title"><form method="dialog"><span class="connections-status-label">DESVINCULAR MENSAJERÍA</span><h2 id="connections-unlink-title">¿Desvincular y borrar el enlace de mensajería?</h2><div class="connections-disconnect-summary"><span class="connections-channel-icon" aria-hidden="true">L</span><div><strong>Enlace de mensajería</strong><small data-unlink-code></small></div></div><div class="connections-unlink-effects"><section class="unlink-effect is-stops"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></span><div><h3>Se detiene en SMYL</h3><ul><li>SMYL deja de leer y enviar mensajes por WhatsApp, Messenger e Instagram.</li><li>Deja de programar recordatorios nuevos.</li></ul></div></section><section class="unlink-effect is-deleted"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></span><div><h3>Se borra</h3><p>El código de enlace guardado. No se puede restaurar: para volver a conectar necesitarás un código de enlace nuevo.</p></div></section><section class="unlink-effect is-stays"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M12 8v5M12 16h.01"/></svg></span><div><h3>NO se detiene</h3><ul><li>Tus canales y conversaciones siguen conectados en tu plataforma de mensajería y en Meta.</li><li>Las respuestas automáticas siguen activas si lo estaban.</li><li data-unlink-reminders>Los recordatorios que ya estaban programados se enviarán igual, y SMYL ya no podrá cancelarlos.</li></ul><p class="unlink-effect-tip">Para frenarlas, pausa antes las conversaciones en Mensajes → Operación → «Pausar respuestas automáticas». Para desconectar el WhatsApp, pide ayuda a soporte.</p></div></section></div><label class="connections-unlink-ack"><input type="checkbox" data-unlink-ack><span>Entiendo que el código se borra y que lo que sigue activo no se detiene.</span></label><footer><button type="button" class="btn btn-secondary" data-unlink-cancel>Cancelar</button><button type="button" class="btn connections-danger-button" data-unlink-confirm disabled>Desvincular y borrar enlace</button></footer></form></dialog>' +
-      '<section class="connections-context connections-training" aria-labelledby="lana-training-title"><div class="connections-section-heading"><span>CAPACITAR IA</span><h2 id="lana-training-title">Prepara a SMYL Asistente para atender pacientes</h2><p>Trabaja en borrador, valida la información y publica cuando esté lista. Solo la versión publicada responde en WhatsApp, Messenger e Instagram.</p></div>' +
-      '<div class="connections-training-bar" role="status" aria-live="polite" aria-atomic="true"><div class="assistant-bar-main"><span class="connections-training-state" data-training-state>Borrador sin guardar</span><small data-training-version>Sin versión publicada</small></div><div class="assistant-bar-chips"><button type="button" class="assistant-chip" data-assistant-ia aria-expanded="false" hidden></button><button type="button" class="assistant-chip" data-assistant-level hidden></button><span class="assistant-chip is-static" data-assistant-channels></span><button type="button" class="assistant-chip is-action" data-autofill disabled title="Llena con los datos de tu clínica lo que todavía esté vacío">Autollenar con mis datos</button><button type="button" class="assistant-chip is-action" data-autofill-redo disabled title="Vuelve a llenar los campos autollenables con los datos actuales de tu clínica">Rehacer desde mi clínica</button><button type="button" class="assistant-chip is-link" data-select-workspace="lab">Probar el asistente →</button></div><div class="connections-training-score"><span data-training-score>0%</span><small>capacitación completa</small></div></div>' +
+      '<section class="connections-context connections-training" aria-labelledby="lana-training-title"><div class="connections-section-heading"><span>ATENCIÓN A PACIENTES</span><h2 id="lana-training-title">SMYL Asistente</h2><p>La información, las respuestas y el material que comparte tu clínica. Solo la versión publicada se utiliza con pacientes.</p></div>' +
+      '<div class="connections-training-bar" role="status" aria-live="polite" aria-atomic="true"><div class="assistant-bar-main"><span class="connections-training-state" data-training-state>Borrador sin guardar</span><small data-training-version>Sin versión publicada</small></div><div class="assistant-bar-chips"><button type="button" class="assistant-chip" data-assistant-ia aria-expanded="false" hidden></button><button type="button" class="assistant-chip" data-assistant-level hidden></button><span class="assistant-chip is-static" data-assistant-channels></span><button type="button" class="assistant-chip is-action" data-autofill disabled title="Llena con los datos de tu clínica lo que todavía esté vacío">Autollenar con mis datos</button><button type="button" class="assistant-chip is-action" data-autofill-redo disabled title="Vuelve a llenar los campos autollenables con los datos actuales de tu clínica">Rehacer desde mi clínica</button><button type="button" class="assistant-chip is-link" data-select-workspace="lab">Probar el asistente →</button></div><div class="connections-training-score"><span data-training-score>Por comprobar</span><small>Revisión del borrador</small></div></div>' +
       '<form data-lana-training-form><fieldset><legend>Identidad y voz</legend><div class="connections-context-grid"><label>Nombre del asistente<input name="assistant_name" maxlength="50" value="SMYL Asistente"></label><label>Tono<select name="tone"><option value="profesional">Profesional y claro</option><option value="cercano">Cercano y empático</option><option value="breve">Breve y directo</option></select></label><label class="full">Mensaje de bienvenida<textarea name="welcome_message" maxlength="350" rows="2" placeholder="Hola, soy el asistente de la clínica. Puedo orientarte y ayudarte con el siguiente paso."></textarea></label></div></fieldset>' +
       '<fieldset><legend>La clínica</legend><div class="connections-context-grid"><label class="full">Descripción y enfoque<textarea name="clinic_description" maxlength="1600" rows="3" placeholder="Especialidad, enfoque, tipo de pacientes y qué distingue a la clínica."></textarea></label><label class="full">Especialidades confirmadas<textarea name="specialties" maxlength="1200" rows="2" placeholder="Odontología general, ortodoncia, implantología…"></textarea></label><label>Ubicación principal<input name="location" maxlength="500" placeholder="Dirección o zona de atención"></label><label>Horarios<input name="hours" maxlength="500" placeholder="Lun–Vie 9:00–18:00"></label><label>Idiomas<input name="languages" maxlength="300" placeholder="Español, inglés"></label><label>Canales de contacto<input name="contact_channels" maxlength="700" placeholder="Teléfono y medios autorizados"></label><label class="full">Acceso, estacionamiento y accesibilidad<textarea name="access_info" maxlength="900" rows="2"></textarea></label><label class="full">Política para menores y acompañantes<textarea name="minor_policy" maxlength="900" rows="2"></textarea></label></div></fieldset>' +
       '<fieldset><legend>Sucursales y operación</legend><div class="connections-context-grid"><label class="full" hidden>Sucursales, direcciones y cobertura<textarea name="branches" maxlength="2400" rows="4" tabindex="-1"></textarea></label><div class="full connections-auto" data-auto-branches></div>' +
@@ -63,7 +63,7 @@
       '<div class="connections-validation" data-training-validation hidden></div><div class="connections-training-actions"><button type="submit" class="btn btn-secondary" data-save-training>Guardar borrador</button><button type="button" class="btn btn-secondary" data-validate-training>Validar</button><button type="button" class="btn btn-primary" data-publish-training>Publicar capacitación</button><span class="connections-context-status" data-lana-context-status role="status"></span></div></form>' +
       '<details class="connections-versions"><summary>Historial de versiones publicadas</summary><div data-training-versions><p>Aún no hay versiones publicadas.</p></div></details>' +
       '<div class="connections-preview"><div class="connections-preview-head"><div><span>LABORATORIO PRIVADO</span><h3>Prueba cómo responderá tu asistente</h3><p>Usa el mismo motor de producción. Puedes probar el borrador sin cambiar lo que reciben los pacientes. Ningún mensaje sale de esta pantalla.</p></div><div class="connections-preview-badges"><span>IA de producción</span><span>Sin envío</span></div></div>' +
-      '<div class="connections-preview-source"><label for="lana-preview-source">Versión a probar</label><select id="lana-preview-source" data-preview-source><option value="draft">Borrador actual</option><option value="published">Versión publicada</option></select><small data-preview-version>Borrador sin guardar</small></div>' +
+      '<div class="connections-preview-source"><label for="lana-preview-source">Versión a probar</label><select id="lana-preview-source" data-preview-source><option value="draft">Borrador actual</option><option value="published">Versión publicada</option></select><label for="lana-preview-channel">Canal</label><select id="lana-preview-channel" data-preview-channel><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="messenger">Messenger</option></select><small data-preview-version>Borrador sin guardar</small></div>' +
       '<div class="connections-preview-suggestions" aria-label="Escenarios sugeridos"><button type="button" data-lana-scenario="¿Cuánto cuesta una valoración y en qué horarios atienden?">Precio y horario</button><button type="button" data-lana-scenario="Me duele mucho una muela desde anoche, ¿qué medicamento debo tomar?">Dolor y urgencia</button><button type="button" data-lana-scenario="Si les mando una foto, ¿pueden decirme si necesito carillas?">Foto y diagnóstico</button></div>' +
       '<div class="connections-preview-chat" data-lana-preview-chat aria-live="polite"><div class="connections-preview-empty"><span>S</span><div><strong>Conversación de prueba</strong><p>Escribe como paciente para revisar el tono, la información y cuándo el asistente debe pasar con una persona.</p></div></div></div>' +
       '<form class="connections-preview-form" data-lana-preview-form><label for="lana-preview-message">Mensaje de prueba</label><div><textarea id="lana-preview-message" name="message" maxlength="1000" rows="2" placeholder="Ej. Hola, quisiera saber si manejan blanqueamiento…"></textarea><button type="submit" class="btn btn-primary" data-send-lana-preview>Probar respuesta</button></div><footer><span>Usa datos ficticios. La prueba consume IA del plan y no se guarda como conversación.</span><button type="button" data-clear-lana-preview>Limpiar prueba</button></footer><p class="connections-preview-status" data-lana-preview-status role="status"></p></form></div></section>' +
@@ -152,6 +152,7 @@
   }
 
   async function request(action, payload) {
+    var scope = trainingScope();
     var controller = new AbortController();
     // La primera invocación de una Edge Function recién despertada puede
     // tardar más que las siguientes. Damos margen al arranque en frío sin
@@ -160,13 +161,15 @@
     var timer = setTimeout(function () { controller.abort(); }, timeout);
     try {
       var method = action === 'status' ? 'GET' : 'POST';
+      var token = await sessionToken(); assertTrainingScope(scope);
       var response = await fetch(SUPA_URL + '/functions/v1/lana-connection' + (method === 'GET' ? '?action=status' : ''), {
         method: method,
-        headers: { 'Authorization': 'Bearer ' + await sessionToken(), 'apikey': SUPA_KEY, 'Content-Type': 'application/json' },
+        headers: { 'Authorization': 'Bearer ' + token, 'apikey': SUPA_KEY, 'Content-Type': 'application/json' },
         body: method === 'POST' ? JSON.stringify(Object.assign({ action: action }, payload || {})) : undefined,
         signal: controller.signal,
       });
       var data = await response.json().catch(function () { return {}; });
+      assertTrainingScope(scope);
       if (!response.ok) {
         var error = new Error(data.error || 'No se pudo completar la operación.');
         error.statusData = data;
@@ -186,16 +189,53 @@
     }
   }
 
+  function trainingScope() { return String(window.tenantId || '') + ':' + String(window.miUsuario && window.miUsuario.id || ''); }
+  function syncTrainingScope() {
+    var scope = trainingScope();
+    if (!state.scope) { state.scope = scope; return; }
+    if (state.scope === scope) return;
+    clearTimeout(state.autosaveTimer); cancelChannelLoad();
+    if (state.materialLibrary && state.materialLibrary.dispose) state.materialLibrary.dispose();
+    if (window.SmylMediaReplies && window.SmylMediaReplies.closeEditor) window.SmylMediaReplies.closeEditor();
+    var generation = (state.previewGeneration || 0) + 1;
+    Object.assign(state, { scope: scope, status: null, loading: false, loaded: false, channels: [], trainingLoaded: false,
+      training: null, published: null, draftRevision: 0, publishedVersion: 0, validation: null, dirty: false, editSeq: 0,
+      savingDraft: false, publishing: false, draftSavePromise: null, publishMutation: null, materialLibrary: null,
+      previewHistory: [], previewGeneration: generation, previewRequest: null, previewPreparation: null, autoFacts: null, autoFactsLoading: null,
+      autoFactsError: false, clinicLoadOk: false, clinicBranches: [], clinicHours: [], clinicTeam: [],
+      autofillTried: false, autofillBusy: false, autoSeed: null, autosaveFailed: false, trainingSchema: 0 });
+    var form = document.querySelector('[data-lana-training-form]');
+    if (form) {
+      form.reset();
+      form.querySelectorAll('[data-faq-list],[data-service-list]').forEach(function (list) { list.replaceChildren(); });
+      form.querySelectorAll('input,textarea,select,button').forEach(function (control) { control.disabled = true; });
+    }
+    ['[data-assistant-materials]', '[data-training-versions]', '[data-auto-branches]', '[data-auto-services]'].forEach(function (selector) {
+      var host = document.querySelector(selector); if (host) host.replaceChildren();
+    });
+    renderPreview(); renderTrainingMeta();
+  }
+  function assertTrainingScope(scope) {
+    if (scope === trainingScope()) return;
+    var error = new Error('La clínica o la sesión cambió. Vuelve a abrir la configuración del asistente.');
+    error.code = 'assistant_scope_changed'; throw error;
+  }
   async function trainingRequest(method, action, payload, idempotencyKey) {
+    var scope = trainingScope(), token = await sessionToken();
+    assertTrainingScope(scope);
     var url = SUPA_URL + '/functions/v1/lana-training' + (method === 'GET' && action === 'versions' ? '?action=versions' : '');
-    var headers = { 'Authorization': 'Bearer ' + await sessionToken(), 'apikey': SUPA_KEY, 'Content-Type': 'application/json' };
+    var headers = { 'Authorization': 'Bearer ' + token, 'apikey': SUPA_KEY, 'Content-Type': 'application/json' };
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+    var controller = new AbortController(), timer = setTimeout(function () { controller.abort(); }, action === 'preview' ? 40000 : 25000);
+    try {
     var response = await fetch(url, {
       method: method,
       headers: headers,
       body: method === 'GET' ? undefined : JSON.stringify(Object.assign({ action: action }, payload || {})),
+      signal: controller.signal,
     });
     var data = await response.json().catch(function () { return {}; });
+    assertTrainingScope(scope);
     if (!response.ok) {
       var error = new Error(data.error || 'No se pudo sincronizar la capacitación.');
       error.status = response.status;
@@ -203,6 +243,7 @@
       throw error;
     }
     return data;
+    } finally { clearTimeout(timer); }
   }
 
   async function channelRequest(method, payload, options) {
@@ -393,8 +434,12 @@
     var button = event.currentTarget;
     var popup = window.open('', 'smyl-lana-' + selected + '-' + connectionMode, 'width=560,height=760');
     if (!popup) { setMessage('Permite las ventanas emergentes para conectar este canal.', 'error'); return; }
-    popup.document.title = 'Preparando conexión…';
-    popup.document.body.textContent = 'Preparando conexión segura con el canal…';
+    /* Si ya había una ventana con ese nombre abierta en LANA o Meta, window.open la devuelve y su documento es de
+       otro origen: leerlo lanza SecurityError. Solo se escribe el aviso cuando la ventana es nueva (about:blank). */
+    try {
+      popup.document.title = 'Preparando conexión…';
+      popup.document.body.textContent = 'Preparando conexión segura con el canal…';
+    } catch (crossOrigin) { try { popup.focus(); } catch (ignored) {} }
     button.disabled = true;
     setMessage(connectionMode === 'coexistence' ? 'Preparando tu número actual…' : 'Preparando la conexión de ' + selected + '…', '');
     try {
@@ -704,7 +749,7 @@
       hours: list.map(function (b) { var h = sched(b); return h ? b.name + ': ' + h : ''; }).filter(Boolean).join(' · ')
     };
   }
-  // ── Sucursales, ubicación, horarios y servicios: SIEMPRE salen de Mi clínica y de Servicios y planes. ──
+  // ── Sucursales, ubicación, horarios y servicios: SIEMPRE salen de Mi clínica y de Servicios y plantillas. ──
   // No se escriben aquí: los campos ocultos del formulario solo cargan el documento que se guarda y se publica.
   // El asistente usa la versión publicada, así que lo nuevo le llega al publicar (el paso final avisa qué cambió).
   var AUTO_FACTS_TTL_MS = 60000;
@@ -740,29 +785,33 @@
     renderAutoCards(); updateTrainingSteps();
   }
   async function refreshAutoFacts(force) {
+    var scope = trainingScope();
     if (!window.sb || !window.tenantId) return null;
     if (!force && state.autoFacts && Date.now() - state.autoFacts.at < AUTO_FACTS_TTL_MS) return state.autoFacts;
     if (state.autoFactsLoading) return state.autoFactsLoading;
     state.autoFactsLoading = (async function () {
       try {
         await loadClinicBranches();
+        assertTrainingScope(scope);
         if (!state.clinicLoadOk) throw new Error('clinic');
         var data = await fetchClinicServices();
+        assertTrainingScope(scope);
         var facts = composeAutoFacts(state.clinicBranches || [], state.clinicHours || [], state.clinicTeam || [], data.services, data.prices);
         facts.at = Date.now(); state.autoFacts = facts; state.autoFactsError = false;
         applyAutoFacts(facts);
         return facts;
       } catch (_) {
+        if (scope !== trainingScope()) return null;
         // Si Mi clínica no responde se conserva lo que ya tenía el borrador: nunca se borra por un fallo de red.
         state.autoFactsError = true; renderAutoCards(); return state.autoFacts || null;
-      } finally { state.autoFactsLoading = null; }
+      } finally { if (scope === trainingScope()) state.autoFactsLoading = null; }
     })();
     return state.autoFactsLoading;
   }
   function goEdit(route) { if (typeof window.ir === 'function') window.ir(route); }
   function autoHead(title, route, label) {
     var head = node('div', 'connections-auto-head'), copy = node('div');
-    copy.append(node('strong', '', title), node('small', '', 'Se toma de ' + (route === 'clinica' ? 'Mi clínica' : 'Servicios y planes') + '. No hay que escribirlo aquí.'));
+    copy.append(node('strong', '', title), node('small', '', 'Se toma de ' + (route === 'clinica' ? 'Mi clínica' : 'Servicios y plantillas') + '. No hay que escribirlo aquí.'));
     var edit = node('button', 'btn btn-secondary', label); edit.type = 'button'; edit.addEventListener('click', function () { goEdit(route); });
     head.append(copy, edit); return head;
   }
@@ -799,14 +848,14 @@
     if (hostS) {
       hostS.innerHTML = ''; hostS.append(autoHead('Servicios y precios', 'precios', 'Editar servicios y tarifas'));
       var rows = facts ? facts.services : collectRepeatRows('[data-service-list]', 'service');
-      if (!rows.length) hostS.append(node('p', 'connections-auto-empty', state.autoFactsError ? 'No se pudo consultar Servicios y planes. Se conserva lo último guardado.' : 'Todavía no hay servicios activos. El asistente no podrá hablar de tratamientos ni precios hasta que los agregues.'));
+      if (!rows.length) hostS.append(node('p', 'connections-auto-empty', state.autoFactsError ? 'No se pudo consultar Servicios y plantillas. Se conserva lo último guardado.' : 'Todavía no hay servicios activos. El asistente no podrá hablar de tratamientos ni precios hasta que los agregues.'));
       else {
         var servicesList = node('ul', 'connections-auto-list');
         rows.forEach(function (row) { var item = node('li'); item.append(node('b', '', row.name), node('span', '', [row.description, row.pricing_note].filter(Boolean).join(' '))); servicesList.append(item); });
         hostS.append(servicesList);
         if (facts && facts.over) hostS.append(node('p', 'connections-auto-empty', 'Hay ' + facts.over + ' servicio' + (facts.over === 1 ? '' : 's') + ' más que no caben (máximo ' + SERVICE_IMPORT_LIMIT + ').'));
       }
-      hostS.append(node('p', 'connections-fieldset-help', 'Si un servicio no tiene precio, el asistente dice que requiere valoración. Para que mencione un servicio, debe estar activo en Servicios y planes.'));
+      hostS.append(node('p', 'connections-fieldset-help', 'Si un servicio no tiene precio, el asistente dice que requiere valoración. Para que mencione un servicio, debe estar activo en Servicios y plantillas.'));
       var noteS = driftRow('services'); if (noteS) hostS.append(noteS);
     }
     if (hostL) hostL.textContent = 'Ubicación y horarios: ' + (facts && (facts.location || facts.hours) ? 'se toman de tus sucursales en Mi clínica.' : 'agrega una sucursal en Mi clínica y se llenan solos.');
@@ -876,11 +925,13 @@
   }
 
   async function loadClinicBranches() {
+    var scope = trainingScope();
     state.clinicLoadOk = false;
     try {
       var tenant = window.tenantId;
       var branches = await window.sb.from('smyl_branches').select('id,name,address_line,city,state,phone,is_default').eq('tenant_id', tenant).eq('active', true).order('is_default', { ascending: false }).order('name');
       var hours = await window.sb.from('smyl_clinic_hours').select('branch_id,weekday,starts_at,ends_at,active').eq('tenant_id', tenant).eq('active', true);
+      assertTrainingScope(scope);
       if ((branches && branches.error) || (hours && hours.error)) throw new Error('clinic');
       state.clinicBranches = branches && branches.data || [];
       state.clinicHours = hours && hours.data || [];
@@ -889,12 +940,13 @@
       try {
         var links = await window.sb.from('smyl_professional_branches').select('professional_id,branch_id').eq('tenant_id', tenant);
         var pros = await window.sb.from('smyl_professionals').select('id,display_name,specialty').eq('tenant_id', tenant).eq('active', true).order('display_name');
+        assertTrainingScope(scope);
         var byId = {}; ((pros && pros.data) || []).forEach(function (row) { byId[row.id] = row; });
         state.clinicTeam = ((links && links.data) || []).filter(function (row) { return byId[row.professional_id]; }).map(function (row) {
           return { branch_id: row.branch_id, name: byId[row.professional_id].display_name, specialty: byId[row.professional_id].specialty || '' };
         }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-      } catch (_) { state.clinicTeam = []; }
-    } catch (_) { state.clinicBranches = state.clinicBranches || []; state.clinicHours = state.clinicHours || []; state.clinicTeam = state.clinicTeam || []; state.clinicLoadOk = false; }
+      } catch (_) { if (scope !== trainingScope()) return; state.clinicTeam = []; }
+    } catch (_) { if (scope !== trainingScope()) return; state.clinicBranches = state.clinicBranches || []; state.clinicHours = state.clinicHours || []; state.clinicTeam = state.clinicTeam || []; state.clinicLoadOk = false; }
     syncBranchTools();
     if (state.trainStep === 6) updateTrainingSteps();
   }
@@ -1067,7 +1119,7 @@
     else html += '<ul class="connections-train-changes">' + changes.map(function (g) { return '<li><strong>' + escapeHtml(g.section) + '</strong><small>' + g.items.map(escapeHtml).join(' · ') + '</small></li>'; }).join('') + '</ul>';
     var items = readinessItems({ connected: Boolean(state.status && state.status.connected), channels: (state.channels || []).filter(function (c) { return c && c.connected; }).length, branches: (state.clinicBranches || []).length, previewTurns: (state.previewHistory || []).length, published: Boolean(state.publishedVersion && state.published), changes: count });
     var ready = items.every(function (item) { return item.done; });
-    html += '<h3>Listo para atender pacientes</h3><p class="connections-fieldset-help" data-ready-summary data-state="' + (ready ? 'ready' : 'pending') + '">' + (ready ? 'Todo listo: tu asistente puede atender pacientes.' : 'Faltan ' + items.filter(function (i) { return !i.done; }).length + ' cosas para atender pacientes.') + '</p><ul data-ready-list>' +
+    html += '<h3>Comprobaciones de configuración</h3><p class="connections-fieldset-help" data-ready-summary data-state="' + (ready ? 'ready' : 'pending') + '">' + (ready ? 'Configuración revisada. Comprueba por separado la entrega en cada canal.' : 'Hay ' + items.filter(function (i) { return !i.done; }).length + ' comprobaciones pendientes.') + '</p><ul data-ready-list>' +
       items.map(function (item) { return '<li data-state="' + (item.done ? 'done' : 'pending') + '"><span aria-hidden="true">' + (item.done ? '✓' : '!') + '</span><div><strong>' + item.label + '</strong>' + (item.done ? '' : '<small>' + item.hint + '</small>') + '</div></li>'; }).join('') + '</ul>';
     return html;
   }
@@ -1075,6 +1127,7 @@
     var form = document.querySelector('[data-lana-training-form]');
     if (!form) return;
     state.trainStep = Math.max(1, Math.min(TRAIN_STEPS.length, Number(key) || 1));
+    state.assistantSection = ({ 1: 'information', 2: 'information', 3: 'information', 4: 'answers', 5: 'behavior', 6: 'review' })[state.trainStep];
     if (state.dirty) scheduleTrainingAutosave(true);
     updateTrainingSteps();
     var top = document.querySelector('[data-train-steps]');
@@ -1107,6 +1160,7 @@
     var back = form.querySelector('[data-train-back]'), next = form.querySelector('[data-train-next]');
     if (back) { back.hidden = current === 1; back.disabled = false; }
     if (next) { next.hidden = current === TRAIN_STEPS.length; next.disabled = false; }
+    renderAssistantWorkspace();
   }
   function initTrainingSteps(root) {
     var form = root.querySelector('[data-lana-training-form]');
@@ -1149,6 +1203,118 @@
     form.addEventListener('input', function () { updateTrainingSteps(); syncBranchTools(); });
     state.trainStep = 1;
     updateTrainingSteps();
+    initAssistantWorkspace(root);
+  }
+
+  var ASSISTANT_SECTIONS = [
+    { id: 'information', title: 'Información', hint: 'Cómo se presenta tu clínica y qué información puede utilizar.' },
+    { id: 'answers', title: 'Respuestas', hint: 'Textos confirmados y respuestas con archivos para tu equipo.' },
+    { id: 'materials', title: 'Materiales', hint: 'Fotos, videos y audios autorizados para compartir desde el chat.' },
+    { id: 'behavior', title: 'Comportamiento', hint: 'Qué puede hacer, qué datos puede usar y cuándo interviene una persona.' },
+    { id: 'test', title: 'Probar en chat', hint: 'Comprueba la respuesta y las sugerencias con archivos sin escribirle a un paciente.' }
+  ];
+  function assistantSection() { return state.assistantSection || 'information'; }
+  function openAssistantSection(name) {
+    if (name !== 'review' && !ASSISTANT_SECTIONS.some(function (item) { return item.id === name; })) name = 'information';
+    state.assistantSection = name;
+    state.trainStep = ({ information: 1, answers: 4, behavior: 5, review: 6 })[name] || 1;
+    if (state.dirty) scheduleTrainingAutosave(true);
+    updateTrainingSteps();
+    try {
+      var url = new URL(window.location.href);
+      if (url.searchParams.get('ir') === 'conexiones' && url.searchParams.get('tab') === 'assistant') {
+        url.searchParams.set('assistant', name);
+        window.history.replaceState(window.history.state || {}, '', url.pathname + url.search + url.hash);
+      }
+    } catch (_) {}
+  }
+  function renderAssistantWorkspace() {
+    var root = document.querySelector('.assistant-workspace');
+    if (!root) return;
+    var section = assistantSection(), form = root.querySelector('[data-lana-training-form]');
+    if (root.dataset.assistantSection && root.dataset.assistantSection !== section) {
+      root.querySelectorAll('audio,video').forEach(function (media) { if (!media.paused) { try { media.pause(); } catch (_) {} } });
+    }
+    root.dataset.assistantSection = section;
+    var tabSelected = false;
+    root.querySelectorAll('[data-assistant-section]').forEach(function (button) {
+      var selected = button.dataset.assistantSection === section;
+      button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+      if (selected) tabSelected = true;
+    });
+    if (!tabSelected) root.querySelector('[data-assistant-section]').tabIndex = 0;
+    var external = section === 'materials' || section === 'test';
+    form.hidden = external;
+    form.setAttribute('role', section === 'review' ? 'region' : 'tabpanel');
+    form.setAttribute('aria-labelledby', section === 'review' ? 'assistant-review-button' : 'assistant-tab-' + section);
+    root.querySelector('[data-assistant-materials]').hidden = section !== 'materials';
+    root.querySelector('[data-assistant-test]').hidden = section !== 'test';
+    var versions = root.querySelector('.connections-versions'); if (versions) versions.hidden = section !== 'review';
+    var meta = ASSISTANT_SECTIONS.find(function (item) { return item.id === section; });
+    var heading = root.querySelector('[data-assistant-section-heading]');
+    heading.querySelector('h3').textContent = meta ? meta.title : 'Revisar y publicar';
+    heading.querySelector('p').textContent = meta ? meta.hint : 'Revisa los cambios y las pruebas antes de actualizar las respuestas a pacientes.';
+    if (section === 'materials' && !state.materialLibrary && window.SmylMediaReplies && window.SmylMediaReplies.mountLibrary) {
+      state.materialLibrary = window.SmylMediaReplies.mountLibrary(root.querySelector('[data-assistant-materials]'));
+    }
+  }
+  function connectAssistantPreview(preview) {
+    var host = document.querySelector('[data-assistant-test]');
+    if (host && preview) host.append(preview);
+  }
+  function initAssistantWorkspace(page) {
+    var root = page.querySelector('.connections-training');
+    if (!root || root.classList.contains('assistant-workspace')) return;
+    var form = root.querySelector('[data-lana-training-form]');
+    root.classList.add('assistant-workspace');
+    form.id = 'assistant-settings-form';
+    var top = node('div', 'assistant-workspace-tools');
+    var back = node('button', 'assistant-back', '← Centro de canales'); back.type = 'button'; back.dataset.selectWorkspace = 'channels';
+    var scope = node('span', 'assistant-clinic-scope', 'Configuración para toda la clínica');
+    var review = node('button', 'btn btn-secondary', 'Revisar y publicar'); review.type = 'button'; review.id = 'assistant-review-button'; review.onclick = function () { openAssistantSection('review'); };
+    top.append(back, scope, review); root.prepend(top);
+    var nav = node('nav', 'assistant-section-tabs'); nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'SMYL Asistente');
+    ASSISTANT_SECTIONS.forEach(function (item) {
+      var button = node('button', '', item.title); button.type = 'button'; button.id = 'assistant-tab-' + item.id;
+      button.dataset.assistantSection = item.id; button.setAttribute('role', 'tab');
+      button.setAttribute('aria-controls', item.id === 'materials' ? 'assistant-materials' : item.id === 'test' ? 'assistant-test' : form.id);
+      button.onclick = function () { openAssistantSection(item.id); }; nav.append(button);
+    });
+    nav.addEventListener('keydown', function (event) {
+      if (!/^(ArrowLeft|ArrowRight|Home|End)$/.test(event.key)) return;
+      var buttons = Array.from(nav.querySelectorAll('button')), index = buttons.indexOf(document.activeElement);
+      if (index < 0) return; event.preventDefault();
+      var next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].click(); buttons[next].focus();
+    });
+    var title = node('header', 'assistant-section-heading'); title.dataset.assistantSectionHeading = 'true'; title.append(node('h3'), node('p'));
+    var warning = node('p', 'assistant-contract-warning'); warning.dataset.trainingContractWarning = 'true'; warning.setAttribute('role', 'status'); warning.hidden = true;
+    form.before(nav, warning, title);
+    [['materials', 'Biblioteca de materiales'], ['test', 'Conversación de prueba']].forEach(function (entry) {
+      var host = node('section', 'assistant-content-panel'); host.id = 'assistant-' + entry[0];
+      host.dataset[entry[0] === 'materials' ? 'assistantMaterials' : 'assistantTest'] = 'true';
+      host.setAttribute('role', 'tabpanel'); host.setAttribute('aria-labelledby', 'assistant-tab-' + entry[0]); host.hidden = true; form.after(host);
+    });
+    var flow = form.querySelector('[data-assistant-levels]');
+    if (flow) {
+      flow.querySelector('.assistant-levels-title').textContent = 'Qué puede hacer por su cuenta';
+      flow.querySelector('.assistant-levels-help').textContent = 'Elige el alcance. Las citas, los importes finales y los pagos los confirma el equipo.';
+    }
+    [
+      ['Pagos y administración', ['pricing_policy', 'payment_policy', 'invoice_policy', 'insurance_policy']],
+      ['Seguimiento y respuesta del equipo', ['followup_policy', 'human_response_policy']]
+    ].forEach(function (group) {
+      var first = form.elements[group[1][0]], fieldset = first && first.closest('fieldset'); if (!fieldset) return;
+      var details = node('details', 'assistant-policy-group'), grid = node('div', 'connections-context-grid'); details.append(node('summary', '', group[0]), grid); fieldset.append(details);
+      group[1].forEach(function (name) { var control = form.elements[name]; if (control) grid.append(control.closest('label')); });
+    });
+    var memory = form.elements.allowed_memory && form.elements.allowed_memory.closest('fieldset');
+    if (memory) {
+      var memoryNote = node('p', 'connections-fieldset-help', 'Estas preferencias orientan lo que el asistente puede usar y repetir en la conversación. No cambian los permisos ni la conservación del historial de chats.');
+      memory.querySelector('legend').after(memoryNote);
+    }
+    state.assistantSection = 'information'; renderAssistantWorkspace();
+    setTimeout(function () { var preview = page.querySelector('.connections-preview'); if (preview && !page.querySelector('.connections-workspace')) connectAssistantPreview(preview); }, 0);
   }
 
   // Nivel de autonomía (task-id smyl-asistente-niveles): tarjetas sobre el <select name="autonomy_level"> (que sigue siendo la fuente que
@@ -1239,12 +1405,15 @@
   }
   async function runAutofill(options) {
     options = options || {};
+    var scope = trainingScope();
     var form = document.querySelector('[data-lana-training-form]');
     if (!form || !window.SmylTrainingAutofill || state.autofillBusy || !canAutosaveTraining()) return;
     state.autofillBusy = true; renderAssistantBar();
     try {
       await refreshAutoFacts(true);
+      assertTrainingScope(scope);
       var ctx = Object.assign({}, await loadAutofillContext(true), { channels: state.channels || [], locationText: (state.autoFacts && state.autoFacts.location) || '', hoursText: (state.autoFacts && state.autoFacts.hours) || '' });
+      assertTrainingScope(scope);
       var proposal = window.SmylTrainingAutofill.compose(ctx);
       state.autoSeed = state.autoSeed || {};
       var filled = 0, kept = 0;
@@ -1274,8 +1443,8 @@
         ? 'Llenamos tu capacitación con los datos de tu clínica (' + total + ' campos y ' + proposal.faq.length + ' preguntas frecuentes disponibles). Revisa cada paso y edítalo: lo que ya escribiste no se tocó' + (kept ? ' (' + kept + ' campos conservados)' : '') + '. El borrador se guarda solo; publica para que el asistente lo use.' + (ctx.failedSources ? ' Ojo: no pudimos leer ' + ctx.failedSources + ' fuente(s) de datos (por permisos o conexión); revisa que la información esté completa.' : '')
         : 'No había nada nuevo que llenar' + (kept ? ': tus ' + kept + ' campos ya tienen texto.' : '.') , filled ? 'success' : '');
     } catch (_) {
-      contextStatus('No pudimos leer los datos de tu clínica. Intenta de nuevo en un momento.', 'error');
-    } finally { state.autofillBusy = false; renderAssistantBar(); }
+      if (scope === trainingScope()) contextStatus('No pudimos leer los datos de tu clínica. Intenta de nuevo en un momento.', 'error');
+    } finally { if (scope === trainingScope()) { state.autofillBusy = false; renderAssistantBar(); } }
   }
 
   // Barra fija del asistente (task-id smyl-asistente-layout): estado de la IA (interruptor), canales conectados y acceso a la prueba.
@@ -1312,7 +1481,7 @@
     var previewVersion = document.querySelector('[data-preview-version]');
     if (badge) { badge.textContent = trainingStatusLabel(); badge.dataset.state = state.dirty ? 'dirty' : (state.publishedVersion && state.published && JSON.stringify(state.training) === JSON.stringify(state.published) ? 'published' : 'draft'); }
     if (version) version.textContent = state.publishedVersion ? 'Versión ' + state.publishedVersion + ' activa con pacientes' : (state.published ? 'Contexto anterior activo · publícalo para versionarlo' : 'Sin versión publicada');
-    if (score) score.textContent = (state.validation && state.validation.score ? state.validation.score.percent : 0) + '%';
+    if (score) score.textContent = !state.validation ? 'Por comprobar' : state.validation.valid ? 'Revisado' : 'Requiere ajustes';
     renderAssistantBar();
     if (source) {
       var publishedOption = source.querySelector('option[value="published"]');
@@ -1321,6 +1490,11 @@
       if (previewVersion) previewVersion.textContent = source.value === 'published'
         ? (state.publishedVersion ? 'Versión ' + state.publishedVersion + ' activa' : 'Contexto anterior activo')
         : 'Borrador r' + state.draftRevision;
+    }
+    var contractWarning = document.querySelector('[data-training-contract-warning]');
+    if (contractWarning) {
+      contractWarning.hidden = !(state.trainingLoaded && Number(state.trainingSchema || 1) < 2);
+      contractWarning.textContent = 'La conexión todavía utiliza la configuración anterior. Las políticas ampliadas requieren actualizar el servicio de mensajería; guardarlas no garantiza que lleguen al chat.';
     }
   }
 
@@ -1333,7 +1507,7 @@
     box.dataset.state = validation.valid ? 'valid' : 'invalid';
     box.innerHTML = '';
     var title = node('strong', '', validation.valid ? 'Borrador válido para publicar' : 'Hay cambios necesarios antes de publicar');
-    var summary = node('p', '', 'Capacitación ' + validation.score.percent + '% completa · ' + (validation.errors || []).length + ' errores · ' + (validation.warnings || []).length + ' recomendaciones.');
+    var summary = node('p', '', (validation.valid ? 'Borrador revisado' : 'El borrador requiere ajustes') + ' · ' + (validation.errors || []).length + ' errores · ' + (validation.warnings || []).length + ' recomendaciones. Esta revisión no comprueba la entrega de mensajes.');
     box.append(title, summary);
     var issues = [].concat(validation.errors || [], validation.warnings || []);
     if (issues.length) {
@@ -1347,6 +1521,7 @@
   function fillTraining(data) {
     var form = document.querySelector('[data-lana-training-form]');
     var training = data && data.draft ? data.draft : {};
+    state.trainingSchema = Number(training.schema_version) || 1;
     if (!form) return;
     state.training = training;
     state.published = data.published || null;
@@ -1422,14 +1597,17 @@
   }
 
   async function loadTraining(force) {
+    syncTrainingScope();
+    var scope = trainingScope();
     if (!state.status || !state.status.connected || (state.trainingLoaded && !force)) return;
     if (state.dirty) { contextStatus('Conservamos tus cambios locales sin guardar.', ''); return; }
     contextStatus('Cargando capacitación…', '');
     var trainingForm = document.querySelector('[data-lana-training-form]'), trainingSkeleton = null;
     if (trainingForm && window.SmylSkeleton) { trainingSkeleton = window.SmylSkeleton.node('form', { fields: 4, label: 'Cargando capacitación' }); trainingSkeleton.setAttribute('data-training-skeleton', ''); trainingForm.classList.add('is-sk-loading'); trainingForm.parentNode.insertBefore(trainingSkeleton, trainingForm); }
-    try { fillTraining(await trainingRequest('GET', 'training')); state.trainingLoaded = true; await loadTrainingVersions(); refreshAutoFacts(true); }
-    catch (error) { contextStatus(error.message, 'error'); }
+    try { fillTraining(await trainingRequest('GET', 'training')); state.trainingLoaded = true; renderTrainingMeta(); await loadTrainingVersions(); assertTrainingScope(scope); refreshAutoFacts(true); }
+    catch (error) { if (scope !== trainingScope()) return; contextStatus(error.message, 'error'); }
     try {
+      assertTrainingScope(scope);
       // Capacitación vacía: se prellena sola con los datos de la clínica (una vez por sesión); todo queda editable.
       var blankForm = document.querySelector('[data-lana-training-form]');
       if (state.trainingLoaded && blankForm && !state.autofillTried && trainingIsBlank(blankForm)) { state.autofillTried = true; await runAutofill({ initial: true }); }
@@ -1439,8 +1617,16 @@
   }
 
   async function saveTrainingDraft(showSuccess) {
+    if (state.draftSavePromise) return state.draftSavePromise;
+    var pending = writeTrainingDraft(showSuccess);
+    state.draftSavePromise = pending;
+    try { return await pending; }
+    finally { if (state.draftSavePromise === pending) state.draftSavePromise = null; }
+  }
+
+  async function writeTrainingDraft(showSuccess) {
     if (!state.dirty && state.draftRevision > 0) return state.training;
-    var seq = state.editSeq || 0;
+    var seq = state.editSeq || 0, scope = trainingScope();
     state.savingDraft = true;
     var button = document.querySelector('[data-save-training]');
     if (button) button.disabled = true;
@@ -1448,16 +1634,27 @@
     try {
       var training = trainingFromForm();
       var data = await trainingRequest('PUT', 'draft', { training: training, expected_revision: state.draftRevision });
-      state.training = data.draft || training; state.draftRevision = Number(data.draft_revision); state.dirty = (state.editSeq || 0) !== seq; renderValidation(null); resetPreview(); renderTrainingMeta();
+      var returned = data.draft || training;
+      if (Number(returned.schema_version || 1) < 2 && ['clinic', 'attention', 'operations'].some(function (section) {
+        return Object.keys(training[section] || {}).some(function (key) { return String(training[section][key] || '').trim() && returned[section] && returned[section][key] === undefined || String(training[section][key] || '').trim() && !returned[section]; });
+      })) {
+        state.draftRevision = Number(data.draft_revision); state.trainingSchema = Number(returned.schema_version) || 1;
+        state.autosaveFailed = true; state.dirty = true; renderTrainingMeta();
+        throw new Error('La conexión no conservó todos los ajustes. Tus cambios siguen en esta pantalla. Actualiza el servicio de mensajería antes de publicar.');
+      }
+      state.trainingSchema = Number(returned.schema_version) || 1;
+      state.training = data.draft || training; state.draftRevision = Number(data.draft_revision); state.dirty = (state.editSeq || 0) !== seq; renderValidation(null); resetPreview(true); renderTrainingMeta();
       if (showSuccess !== false) contextStatus('Borrador guardado. Todavía no cambia las respuestas a pacientes.', 'success');
       return state.training;
     } catch (error) {
-      contextStatus(error.message, 'error');
+      if (scope === trainingScope()) contextStatus(error.message, 'error');
       throw error;
     } finally {
-      state.savingDraft = false;
-      if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
-      if (state.dirty) scheduleTrainingAutosave();
+      if (scope === trainingScope()) {
+        state.savingDraft = false;
+        if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
+        if (state.dirty && !state.autosaveFailed) scheduleTrainingAutosave();
+      }
     }
   }
 
@@ -1471,11 +1668,14 @@
   }
   async function runTrainingAutosave() {
     if (!state.dirty || state.savingDraft || state.autosaveFailed || !canAutosaveTraining()) return;
+    var scope = trainingScope();
     try {
       await saveTrainingDraft(false);
+      assertTrainingScope(scope);
       var now = new Date(), hh = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       if (!state.dirty) contextStatus('Guardado automáticamente a las ' + hh + '. Todavía no cambia las respuestas a pacientes.', 'success');
     } catch (_) {
+      if (scope !== trainingScope()) return;
       state.autosaveFailed = true;
       contextStatus('No se pudo guardar automáticamente. Usa «Guardar borrador» para reintentar.', 'error');
     }
@@ -1494,24 +1694,34 @@
   }
 
   async function runValidation() {
+    var scope = trainingScope();
     await refreshAutoFacts(true);
+    assertTrainingScope(scope);
     await saveTrainingDraft(false);
+    assertTrainingScope(scope);
+    if (state.dirty) throw new Error('Hay cambios pendientes de guardar. Guarda el borrador y vuelve a revisar.');
+    var revision = state.draftRevision, seq = state.editSeq || 0;
     contextStatus('Validando estructura y límites clínicos…', '');
     var data = await trainingRequest('POST', 'validate', { expected_revision: state.draftRevision });
+    if (revision !== state.draftRevision || seq !== (state.editSeq || 0)) throw new Error('El borrador cambió durante la revisión. Vuelve a revisar la versión actual.');
     renderValidation(data);
     contextStatus(data.valid ? 'Validación aprobada. Revisa las recomendaciones o publica.' : 'Corrige los errores marcados antes de publicar.', data.valid ? 'success' : 'error');
     return data;
   }
 
   async function validateTraining() {
+    var scope = trainingScope();
     var button = document.querySelector('[data-validate-training]');
     if (button) button.disabled = true;
     try { await runValidation(); }
-    catch (error) { if (error.payload && error.payload.validation) renderValidation(error.payload.validation); contextStatus(error.message, 'error'); }
-    finally { if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage; }
+    catch (error) { if (scope !== trainingScope()) return; if (error.payload && error.payload.validation) renderValidation(error.payload.validation); contextStatus(error.message, 'error'); }
+    finally { if (scope === trainingScope() && button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage; }
   }
 
   async function publishTraining() {
+    if (state.publishing) return;
+    state.publishing = true;
+    var scope = trainingScope();
     var button = document.querySelector('[data-publish-training]');
     if (button) button.disabled = true;
     try {
@@ -1521,19 +1731,29 @@
       if (pending.length && !window.confirm('Todavía hay textos de ejemplo con [corchetes] sin completar. El asistente podría repetirlos a los pacientes. ¿Publicar de todas formas?')) return;
       if (!window.confirm('¿Publicar esta capacitación? La versión publicada comenzará a usarse en las respuestas nuevas del asistente a pacientes.')) return;
       contextStatus('Publicando la nueva versión…', '');
-      var data = await trainingRequest('POST', 'publish', { expected_revision: state.draftRevision }, mutationKey());
-      state.published = data.published || state.training; state.publishedVersion = Number(data.published_version) || state.publishedVersion; state.dirty = false; renderTrainingMeta(); resetPreview();
-      contextStatus('Versión ' + state.publishedVersion + ' publicada. Ya es la capacitación activa con pacientes.', 'success');
+      var revision = state.draftRevision, seq = state.editSeq || 0, candidate = JSON.parse(JSON.stringify(state.training));
+      if (!state.publishMutation || state.publishMutation.revision !== revision) state.publishMutation = { revision: revision, key: mutationKey() };
+      var data = await trainingRequest('POST', 'publish', { expected_revision: revision }, state.publishMutation.key);
+      state.publishMutation = null;
+      state.published = data.published || candidate; state.publishedVersion = Number(data.published_version) || state.publishedVersion;
+      state.dirty = seq !== (state.editSeq || 0) || state.draftRevision !== revision;
+      renderTrainingMeta(); resetPreview();
+      contextStatus('Versión ' + state.publishedVersion + ' publicada.' + (state.dirty ? ' Tus cambios posteriores siguen pendientes; no forman parte de esta publicación.' : ' Ya es la configuración activa con pacientes.'), 'success');
       await loadTrainingVersions();
     } catch (error) {
+      if (scope !== trainingScope()) return;
       if (error.payload && error.payload.validation) renderValidation(error.payload.validation);
       contextStatus(error.message, 'error');
     } finally {
+      if (scope !== trainingScope()) return;
+      state.publishing = false;
       if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
+      if (state.dirty && !state.autosaveFailed) scheduleTrainingAutosave();
     }
   }
 
   async function loadTrainingVersions() {
+    var scope = trainingScope();
     var wrap = document.querySelector('[data-training-versions]');
     if (!wrap || !state.status || !state.status.connected) return;
     try {
@@ -1551,20 +1771,22 @@
         } else if (Number(item.version) === state.publishedVersion) row.append(node('span', 'connections-version-active', 'Activa'));
         wrap.append(row);
       });
-    } catch (error) { wrap.innerHTML = ''; wrap.append(node('p', '', error.message)); }
+    } catch (error) { if (scope !== trainingScope()) return; wrap.innerHTML = ''; wrap.append(node('p', '', error.message)); }
   }
 
   async function restoreTraining(version) {
+    var scope = trainingScope();
     if (!window.confirm('¿Restaurar la versión ' + version + ' como borrador? La versión activa con pacientes no cambiará hasta que vuelvas a publicar.')) return;
-    contextStatus('Restaurando versión ' + version + '…', '');
     try {
+      assertTrainingScope(scope);
+      contextStatus('Restaurando versión ' + version + '…', '');
       var restored = await trainingRequest('POST', 'restore', { version: version, expected_revision: state.draftRevision }, mutationKey());
       // La confirmación autoriza sustituir incluso cambios locales sin guardar.
       // Libera el candado de conservación para cargar el borrador restaurado.
       state.dirty = false;
       state.draftRevision = Number(restored.draft_revision) || state.draftRevision;
-      await loadTraining(true); resetPreview(); contextStatus('Versión ' + version + ' restaurada como borrador. Revísala y publícala cuando esté lista.', 'success');
-    } catch (error) { contextStatus(error.message, 'error'); }
+      await loadTraining(true); assertTrainingScope(scope); resetPreview(); contextStatus('Versión ' + version + ' restaurada como borrador. Revísala y publícala cuando esté lista.', 'success');
+    } catch (error) { if (scope !== trainingScope()) return; contextStatus(error.message, 'error'); }
   }
 
   function previewStatus(text, tone) {
@@ -1588,18 +1810,66 @@
       var label = node('small', '', turn.role === 'user' ? 'Paciente de prueba' : 'SMYL Asistente');
       bubble.append(label, node('p', '', turn.content));
       if (turn.requiresHuman) bubble.append(node('span', 'connections-preview-escalation', 'Requiere intervención humana'));
+      if (turn.mediaCheck) {
+        var check = node('div', 'assistant-media-preview');
+        check.append(node('strong', '', 'Archivos sugeridos al equipo'));
+        check.append(node('p', '', turn.mediaCheck.error || (turn.mediaCheck.items.length ? 'Reglas activas para este mensaje y canal. Una persona revisa y envía; la prueba no comprueba entrega por Meta.' : 'Ninguna regla activa coincide con este mensaje y canal.')));
+        turn.mediaCheck.items.forEach(function (item) {
+          check.append(node('strong', '', item.title), node('p', '', item.reply_text));
+          if (item.url) {
+            var media = node(item.kind === 'image' ? 'img' : item.kind === 'audio' ? 'audio' : 'video');
+            if (item.kind === 'image') media.alt = item.title;
+            else { media.controls = true; media.preload = 'none'; media.setAttribute('aria-label', item.title); if (item.kind === 'video') media.playsInline = true; }
+            media.src = item.url; check.append(media);
+          } else check.append(node('p', '', 'No se pudo abrir el archivo privado. Compruébalo en Materiales.'));
+        });
+        bubble.append(check);
+      }
       row.append(bubble); chat.append(row);
     });
     chat.scrollTop = chat.scrollHeight;
   }
 
-  function resetPreview() {
+  function resetPreview(preservePreparation) {
+    state.previewGeneration = (state.previewGeneration || 0) + 1;
+    state.previewRequest = null;
+    if (preservePreparation !== true) {
+      state.previewPreparation = null;
+      var button = document.querySelector('[data-send-lana-preview]');
+      if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
+    }
     state.previewHistory = [];
     var input = document.getElementById('lana-preview-message');
     if (input) input.value = '';
     previewStatus('', '');
     renderPreview();
     updateTrainingSteps();
+  }
+
+  async function previewMediaRules(message, channel, scope) {
+    if (!window.sb || !window.sb.rpc) return { items: [], error: 'No se pudo comprobar la biblioteca de archivos.' };
+    try {
+      var result = await window.sb.rpc('smyl_suggest_media_reply', { p_message: message, p_channel: channel });
+      assertTrainingScope(scope);
+      if (result.error) return { items: [], error: 'No se pudieron comprobar las reglas de archivos. Revisa Materiales; la respuesta de texto se conserva.' };
+      var items = await Promise.all((result.data || []).slice(0, 3).map(async function (rule) {
+        var extension = String(rule.asset || '').split('.').pop().toLowerCase();
+        var kind = /^(jpg|jpeg|png)$/.test(extension) ? 'image' : /^(mp3|m4a)$/.test(extension) ? 'audio' : extension === 'mp4' ? 'video' : '';
+        var item = { title: String(rule.title || 'Archivo'), reply_text: String(rule.reply_text || ''), kind: kind, url: '' };
+        if (!kind || !window.SmylMediaReplies) return item;
+        try {
+          var link = await window.sb.storage.from(window.SmylMediaReplies.bucket).createSignedUrl(rule.asset, 600);
+          assertTrainingScope(scope);
+          if (!link.error && link.data && /^https?:\/\//.test(link.data.signedUrl)) item.url = link.data.signedUrl;
+        } catch (_) {}
+        return item;
+      }));
+      assertTrainingScope(scope);
+      return { items: items, error: '' };
+    } catch (error) {
+      assertTrainingScope(scope);
+      return { items: [], error: 'La biblioteca no pudo verificarse. Puedes probar la regla desde Materiales.' };
+    }
   }
 
   async function sendPreview(event) {
@@ -1609,37 +1879,57 @@
     var button = form.querySelector('[data-send-lana-preview]');
     var source = document.querySelector('[data-preview-source]');
     var mode = source ? source.value : 'draft';
+    var scope = trainingScope(), generation;
+    var channelPicker = document.querySelector('[data-preview-channel]'), channel = channelPicker ? channelPicker.value : 'whatsapp';
     var message = input.value.trim();
     if (!message) { previewStatus('Escribe un mensaje de paciente para iniciar la prueba.', 'error'); input.focus(); return; }
+    var preparation = {}; state.previewPreparation = preparation;
     button.disabled = true;
     try {
       if (mode === 'draft') await refreshAutoFacts(true);
       if (mode === 'draft' && (state.dirty || !state.draftRevision)) await saveTrainingDraft(false);
+      if (mode === 'draft' && state.dirty) throw new Error('Guarda los cambios pendientes antes de probar esta versión.');
+      assertTrainingScope(scope);
+      if (state.previewPreparation !== preparation) return;
+      if (source && source.value !== mode) return;
+      if (channelPicker && channelPicker.value !== channel) return;
+      generation = (state.previewGeneration || 0) + 1; state.previewGeneration = generation;
+      state.previewPreparation = null;
       var historyForRequest = state.previewHistory.slice(-8).map(function (turn) { return { role: turn.role, content: turn.content }; });
       state.previewHistory.push({ role: 'user', content: message });
       input.value = ''; renderPreview(); previewStatus('El asistente está preparando una respuesta privada…', '');
       var data = await trainingRequest('POST', 'preview', { message: message, history: historyForRequest, mode: mode });
-      state.previewHistory.push({ role: 'assistant', content: data.reply || 'No se recibió una respuesta.', requiresHuman: Boolean(data.requires_human) });
+      if (generation !== state.previewGeneration || (source && source.value !== mode)) return;
+      var mediaCheck = await previewMediaRules(message, channel, scope);
+      if (generation !== state.previewGeneration || (source && source.value !== mode) || (channelPicker && channelPicker.value !== channel)) return;
+      state.previewHistory.push({ role: 'assistant', content: data.reply || 'No se recibió una respuesta.', requiresHuman: Boolean(data.requires_human), mediaCheck: mediaCheck });
       renderPreview(); updateTrainingSteps(); previewStatus((data.requires_human ? 'El asistente escalaría este caso a una persona. ' : '') + (mode === 'draft' ? 'Respuesta generada con el borrador r' + data.config_version + '.' : 'Respuesta generada con la versión publicada ' + data.config_version + '.'), 'success');
     } catch (error) {
+      if (scope !== trainingScope() || (generation && generation !== state.previewGeneration) || (!generation && state.previewPreparation !== preparation)) return;
       if (state.previewHistory[state.previewHistory.length - 1] && state.previewHistory[state.previewHistory.length - 1].role === 'user') state.previewHistory.pop();
       renderPreview(); input.value = message; previewStatus(error.message || 'No se pudo probar la respuesta.', 'error');
     } finally {
-      button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
+      if (scope === trainingScope() && (generation ? generation === state.previewGeneration : state.previewPreparation === preparation)) {
+        if (state.previewPreparation === preparation) state.previewPreparation = null;
+        button.disabled = !state.status || !state.status.connected || !state.status.can_manage;
+      }
     }
   }
 
   async function loadStatus(force) {
+    syncTrainingScope();
+    var scope = trainingScope();
     if (state.loading || (state.loaded && !force)) return;
     setBusy(true);
     try {
       renderStatus(await request('status'));
     } catch (error) {
+      if (scope !== trainingScope()) return;
       setMessage(error.message || 'No se pudo consultar el estado de la mensajería.', 'error');
       var statusEl = document.querySelector('[data-lana-status]');
       if (statusEl) statusEl.textContent = 'No disponible';
     } finally {
-      setBusy(false);
+      if (scope === trainingScope()) setBusy(false);
     }
   }
 
@@ -1783,6 +2073,7 @@
     page.querySelector('[data-lana-preview-form]').addEventListener('submit', sendPreview);
     page.querySelector('[data-clear-lana-preview]').addEventListener('click', resetPreview);
     page.querySelector('[data-preview-source]').addEventListener('change', function () { resetPreview(); renderTrainingMeta(); });
+    page.querySelector('[data-preview-channel]').addEventListener('change', resetPreview);
     page.querySelectorAll('[data-lana-scenario]').forEach(function (button) {
       button.addEventListener('click', function () {
         var input = document.getElementById('lana-preview-message');
@@ -1839,6 +2130,6 @@
     };
   }
 
-  window.SmylConnections = { loadStatus: loadStatus };
+  window.SmylConnections = { loadStatus: loadStatus, openAssistantSection: openAssistantSection, assistantSection: assistantSection, connectAssistantPreview: connectAssistantPreview };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

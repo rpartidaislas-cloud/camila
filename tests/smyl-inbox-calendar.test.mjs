@@ -40,7 +40,8 @@ test('agendar desde el chat: calendario por defecto, confirmación explícita y 
 });
 
 test('la agenda del día la lee el módulo de Agenda, no el chat', () => {
-  assert.match(read('smyl-schedule.js'), /dayAppointments:async function/);
+  assert.match(read('smyl-schedule.js'), /dayAppointments:dayAppointmentsForKey/);
+  assert.match(read('smyl-schedule.js'), /async function dayAppointmentsForKey/);
   assert.match(read('smyl-inbox.js'), /window\.SmylSchedule\.dayAppointments/);
 });
 

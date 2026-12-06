@@ -31,7 +31,7 @@
     clinica: ['clinic.read', 'clinic.manage', 'team.read', 'team.manage'],
     configuracion: ['clinic.read', 'clinic.manage', 'team.read', 'team.manage', 'settings.manage', 'catalog.manage', 'audit.read']
   };
-  var LABELS = { agenda: 'Agenda', pacientes: 'Pacientes', propuestas: 'Cotizaciones', caja: 'Cobros y caja', inventario: 'Inventario', precios: 'Servicios y planes', reportes: 'Reportes', nube: 'Nube', clinica: 'Clínica', configuracion: 'Configuración' };
+  var LABELS = { agenda: 'Agenda', pacientes: 'Pacientes', propuestas: 'Cotizaciones', caja: 'Cobros y caja', inventario: 'Inventario', precios: 'Servicios y plantillas', reportes: 'Reportes', nube: 'Nube', clinica: 'Clínica', configuracion: 'Configuración' };
 
   /* ── Lógica pura ── */
   function allowed(route, ctx) {

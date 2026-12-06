@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const schedule = read('smyl-schedule.js');
 const finance = read('smyl-finance.js');
 
 test('«Llegó sin cita» crea una cita para ahora y la marca como «Ya llegó» con las RPC y reglas existentes', () => {
-  assert.match(schedule, /function openNew\(request,patientId,preferredStart,preferredProfessional,opts\)\{var walkIn=Boolean\(opts&&opts\.walkIn\);/);
+  assert.match(schedule, /function openNew\(request,patientId,preferredStart,preferredProfessional,opts\)\{\s*var walkIn=Boolean\(opts&&opts\.walkIn\);/);
   assert.match(schedule, /var start=walkIn\?new Date\(\)/, 'la hora es «ahora», sin redondear a 15 minutos');
   assert.match(schedule, /if\(!walkIn\)q\.setMinutes\(Math\.round/);
   assert.match(schedule, /p_notes:walkIn\?\('Llegó sin cita'/);
@@ -18,8 +19,8 @@ test('«Llegó sin cita» crea una cita para ahora y la marca como «Ya llegó»
 });
 
 test('«Llegó sin cita» vive sólo en Agenda y no se mezcla con las acciones de Finanzas', () => {
-  assert.match(schedule, /id="schedule-walkin">Llegó sin cita/);
-  assert.match(schedule, /getElementById\('schedule-walkin'\)\.hidden=!state\.canManage/);
+  assert.match(schedule, /id="schedule-walkin"[^>]*>Registrar llegada sin cita/);
+  assert.match(schedule, /\['schedule-new','schedule-walkin','schedule-block','schedule-add-service','schedule-google-calendar'\][\s\S]*node\.hidden=!state\.canManage/, 'las acciones de gestión, incluida Google, respetan el mismo permiso');
   assert.match(schedule, /openWalkIn:function\(opts\)\{[\s\S]*?window\.ir\('agenda'\)[\s\S]*?returnTo:opts&&opts\.returnTo/);
   assert.doesNotMatch(finance, /id="finance-walk-in"|openWalkIn\(\{returnTo:'caja'/);
   assert.match(finance, /function renderFinanceActions\(\)/);
@@ -34,7 +35,7 @@ test('en «Citas atendidas sin cobrar» la persona sin cita lo dice en su fila',
 test('web y móvil publican la misma versión', () => {
   for (const file of ['smyl-schedule.js', 'smyl-schedule.css', 'smyl-finance.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), file);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-schedule\.js\?v=72/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-schedule\.css\?v=40/);
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   }

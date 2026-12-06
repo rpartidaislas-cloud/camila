@@ -34,9 +34,9 @@ test("solo quien administra la agenda recibe avisos y ve acciones", () => {
 });
 
 test("Agenda: pestaña, panel y aviso al cancelar o mover una cita", () => {
-  assert.match(sched, /data-schedule-tab="waitlist">Lista de espera <span id="schedule-waitlist-count">/);
+  assert.match(sched, /data-schedule-tab="waitlist"[^>]*>Lista de espera <span id="schedule-waitlist-count">/);
   assert.match(sched, /data-schedule-panel="waitlist" hidden/);
-  assert.match(sched, /if\(state\.tab==='waitlist'&&window\.SmylWaitlist\)window\.SmylWaitlist\.render\(/);
+  assert.match(sched, /if\(name==='waitlist'&&window\.SmylWaitlist\)window\.SmylWaitlist\.render\(/);
   assert.match(sched, /if\(status==='cancelled'\)\{offerNotice\('cancelled',a\.id\);freeUp\(a\);\}/);
   assert.equal((sched.match(/offerNotice\('rescheduled',a\.id,\{starts_at:a\.starts_at\}\);freeUp\(a\);/g) || []).length, 2);
   assert.match(sched, /if\(movedFrom\)\{offerNotice\('rescheduled',a\.id,movedFrom\);freeUp\(a\);\}/);

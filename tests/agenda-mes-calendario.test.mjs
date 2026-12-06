@@ -11,7 +11,8 @@ test('mes: todo el recuadro del día abre el día, sin quitar el clic de las cit
 });
 test('mes: la cita muestra hora y paciente, con estado y detalle accesibles', () => {
   assert.match(js, /data-status="'\+esc\(a\.status\)\+'"/);
-  assert.match(js, /aria-label="'\+esc\(fmtTime\(a\.starts_at\)\+', '\+who/);
+  assert.match(js, /time=fmtTime\(a\.starts_at,a\.branch_id\)/);
+  assert.match(js, /aria-label="'\+esc\(time\+', '\+who/);
   for (const st of ['arrived', 'in_progress', 'completed', 'no_show']) assert.match(css, new RegExp('schedule-month-event\\[data-status=' + st + '\\]'));
 });
 test('mes: marca los días cerrados y recuerda la última vista', () => {

@@ -402,7 +402,7 @@
     rows.forEach(function (row) {
       var line = rowLine(row), out = row.querySelector('.clinic-treatment-price'), phase = (row.querySelector('[data-field="phase"]') || {}).value || 'treat';
       if (!line.billable) { free++; if (out) { out.textContent = 'Sin cobro'; out.title = 'No pasa al presupuesto. Elige un servicio del catálogo si quieres cobrarla.'; out.dataset.tone = 'free'; } return; }
-      if (line.price == null) { unpriced++; if (out) { out.textContent = 'Sin precio'; out.title = 'Defínelo en Servicios y planes para poder presupuestarlo.'; out.dataset.tone = 'warn'; } return; }
+      if (line.price == null) { unpriced++; if (out) { out.textContent = 'Sin precio'; out.title = 'Defínelo en Servicios y plantillas para poder presupuestarlo.'; out.dataset.tone = 'warn'; } return; }
       byPhase[phase] = (byPhase[phase] || 0) + line.total; total += line.total;
       if (out) { var snap = row.dataset.serviceSnapshot ? JSON.parse(row.dataset.serviceSnapshot) : null, noTeeth = needsTeeth(snap) && !JSON.parse(row.dataset.teeth || '[]').length; out.textContent = noTeeth ? planMoney(line.price) + ' por pieza' : (line.qty > 1 ? line.qty + ' × ' + planMoney(line.price) + ' = ' : '') + planMoney(line.total); out.title = noTeeth ? 'Elige las piezas para calcular el total.' : 'Precio del catálogo'; out.dataset.tone = noTeeth ? 'warn' : 'ok'; }
     });
@@ -430,7 +430,7 @@
     dlg.addEventListener('close', function () { dlg.remove(); });
     function applyTemplate(res) {
       var free = 20 - document.querySelectorAll('.clinic-treatment').length;
-      if (!res.items.length) { status.textContent = 'Tu catálogo no tiene estos servicios. Agrégalos en Servicios y planes.'; return; }
+      if (!res.items.length) { status.textContent = 'Tu catálogo no tiene estos servicios. Agrégalos en Servicios y plantillas.'; return; }
       if (res.items.length > free) { status.textContent = 'El plan admite hasta 20 tratamientos; quita alguno primero.'; return; }
       var first = null;
       res.items.forEach(function (i) {
@@ -452,7 +452,7 @@
       var chips = el('ul', 'clinic-template-chips');
       sum.steps.forEach(function (st) {
         var li = el('li', st.found ? '' : 'is-missing', st.label);
-        if (!st.found) li.title = 'Falta en tu catálogo: agrégalo en Servicios y planes';
+        if (!st.found) li.title = 'Falta en tu catálogo: agrégalo en Servicios y plantillas';
         chips.append(li);
       });
       copy.append(chips);
@@ -502,7 +502,7 @@
       if (name.value.trim().length < 2) { feedback.textContent = 'Ponle un nombre al plan.'; name.focus(); return; }
       save.disabled = true; save.textContent = 'Guardando…';
       SmylPlanCatalog.save(crypto.randomUUID(), name.value.trim(), '', steps).then(function () {
-        dlg.close(); var fb = document.getElementById('clinic-feedback'); if (fb) fb.replaceChildren(notice('Plan tipo guardado. Lo encuentras en «Plan tipo» y en Servicios y planes.'));
+        dlg.close(); var fb = document.getElementById('clinic-feedback'); if (fb) fb.replaceChildren(notice('Plan tipo guardado. Lo encuentras en «Plan tipo» y en Servicios y plantillas.'));
       }).catch(function (e) { feedback.textContent = (e && e.message) || 'No se pudo guardar. Intenta de nuevo.'; save.disabled = false; save.textContent = 'Guardar plan tipo'; });
     }, 'btn btn-primary'); save.disabled = !steps.length;
     foot.append(feedback, cancel, save); form.append(head, nameBox, foot); dlg.append(form); document.body.append(dlg);
@@ -536,7 +536,7 @@
     function render() {
       var term = search.value.trim().toLocaleLowerCase('es-MX'), shown = services.filter(function (x) { return !term || (x.name + ' ' + (x.patient_name || '') + ' ' + (x.category || '')).toLocaleLowerCase('es-MX').includes(term); });
       list.replaceChildren();
-      if (!shown.length) { list.append(el('p', 'proposal-service-empty', services.length ? 'Ningún servicio coincide con la búsqueda.' : 'Todavía no hay servicios activos. Dalos de alta en Servicios y planes.')); return; }
+      if (!shown.length) { list.append(el('p', 'proposal-service-empty', services.length ? 'Ningún servicio coincide con la búsqueda.' : 'Todavía no hay servicios activos. Dalos de alta en Servicios y plantillas.')); return; }
       var last = null, use = usage();
       function option(service) {
         var btn = el('button', 'proposal-service-option'); btn.type = 'button';
@@ -709,7 +709,7 @@
       card.append(copy, money, add, off); host.append(card);
     });
     result.uncovered.forEach(function (gap) {
-      host.append(el('p', 'clinic-suggest-gap', gap.label + ' en ' + (gap.teeth.length === 1 ? 'pieza ' : 'piezas ') + gap.teeth.join(', ') + ': no hay un servicio para esto en tu catálogo. Agrégalo en Servicios y planes para sugerirlo.'));
+      host.append(el('p', 'clinic-suggest-gap', gap.label + ' en ' + (gap.teeth.length === 1 ? 'pieza ' : 'piezas ') + gap.teeth.join(', ') + ': no hay un servicio para esto en tu catálogo. Agrégalo en Servicios y plantillas para sugerirlo.'));
     });
   }
   function planContext(ctx) {

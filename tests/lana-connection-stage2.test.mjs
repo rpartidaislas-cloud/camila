@@ -16,7 +16,7 @@ const edge = read('../supabase/functions/lana-connection/index.ts');
 const sw = read('../sw.js');
 
 test('panel exposes the SMYL channel center and advances cached assets', () => {
-  assert.match(app, /smyl-connections\.css\?v=24/);
+  assertAssetVersionAtLeast(app, 'smyl-connections.css', 24);
   assertAssetVersionAtLeast(app, 'smyl-connections.js', 34);
   assert.match(app, /smyl-panel\.css\?v=5/);
   assert.match(app, /smyl-panel\.js\?v=7/);
@@ -27,11 +27,11 @@ test('panel exposes the SMYL channel center and advances cached assets', () => {
   assert.match(styles, /connections-status-card/);
   assert.match(sw, /smyl-v263-lana-connection-recovery/);
   assertAssetVersionAtLeast(sw, 'smyl-connections.js', 34);
-  assert.match(sw, /smyl-connections\.css\?v=24/);
+  assertAssetVersionAtLeast(sw, 'smyl-connections.css', 24);
   assert.equal(mobileConnections, connections);
   assert.equal(mobileStyles, styles);
   assertAssetVersionAtLeast(mobileApp, 'smyl-connections.js', 34);
-  assert.match(mobileApp, /smyl-connections\.css\?v=24/);
+  assertAssetVersionAtLeast(mobileApp, 'smyl-connections.css', 24);
   assert.equal(mobileSw, sw);
 });
 

@@ -506,6 +506,8 @@
     labPane.hidden = true;
     paneHost.append(labPane);
     labPane.append(preview);
+    // El laboratorio conserva sus enlaces anteriores, pero la prueba utiliza el
+    // mismo formulario y el mismo historial dentro del espacio del asistente.
 
     paneHost.querySelectorAll('[data-connection-pane]').forEach(function (pane) {
       var name = pane.dataset.connectionPane;
@@ -516,6 +518,9 @@
     grid.remove();
     shell.querySelector('.connections-hero').after(workspace);
     workspace.append(mobilePicker, tabs, paneHost);
+    if (window.SmylConnections && window.SmylConnections.connectAssistantPreview) {
+      window.SmylConnections.connectAssistantPreview(preview);
+    }
 
     function tool(label, copy, target, action, icon) {
       var button = document.createElement('button');
@@ -566,12 +571,15 @@
       url.searchParams.delete('bienvenida');
       url.searchParams.set('ir', 'conexiones');
       url.searchParams.set('tab', name);
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.assistantSection) url.searchParams.set('assistant', window.SmylConnections.assistantSection());
+      else url.searchParams.delete('assistant');
       return url.pathname + url.search + url.hash;
     }
     function cleanUrl() {
       var url = new URL(window.location.href);
       url.searchParams.delete('ir');
       url.searchParams.delete('tab');
+      url.searchParams.delete('assistant');
       return url.pathname + url.search + url.hash;
     }
     function writeConnectionUrl(name, mode) {
@@ -586,6 +594,8 @@
     }
     function select(name, options) {
       options = options || {};
+      var assistantTest = name === 'lab' && window.SmylConnections && window.SmylConnections.openAssistantSection;
+      if (assistantTest) name = 'assistant';
       if (!paneHost.querySelector('[data-connection-pane="' + name + '"]')) name = 'channels';
       shell.dataset.connectionsActive = name;
       tabs.querySelectorAll('[data-connection-tab]').forEach(function (button) {
@@ -595,6 +605,10 @@
       });
       shell.querySelectorAll('[data-connection-pane]').forEach(function (pane) { pane.hidden = pane.dataset.connectionPane !== name; });
       mobileSelect.value = name;
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.openAssistantSection) {
+        var requested = assistantTest ? 'test' : (options.history ? '' : new URLSearchParams(window.location.search).get('assistant'));
+        if (requested) window.SmylConnections.openAssistantSection(requested);
+      }
       persist(name);
       if (options.history === 'push' && !routingFromHistory) writeConnectionUrl(name, 'push');
       if (options.history === 'replace' && !routingFromHistory) writeConnectionUrl(name, 'replace');
@@ -688,23 +702,68 @@
   function setupCollapse() {
     var sidebar = document.querySelector('.sidebar');
     if (!sidebar || sidebar.querySelector('.pro-sidebar-toggle')) return;
+    var compactViewport = window.matchMedia('(min-width:769px) and (max-width:1279px)');
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var preference = null;
+    var motionTimer = null;
+    try {
+      var stored = window.localStorage.getItem('smyl_sidebar_collapsed');
+      if (stored === '1' || stored === '0') preference = stored === '1';
+    } catch (_) {}
     var toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'pro-sidebar-toggle';
+    if (!sidebar.id) sidebar.id = 'smyl-primary-sidebar';
+    toggle.setAttribute('aria-controls', sidebar.id);
     toggle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
-    function apply(collapsed) {
+    function finishMotion() {
+      window.clearTimeout(motionTimer);
+      motionTimer = null;
+      document.body.classList.remove('smyl-sidebar-animating');
+    }
+    function desiredState() {
+      return preference === null ? compactViewport.matches : preference;
+    }
+    function apply(collapsed, animate) {
+      var changed = document.body.classList.contains('smyl-sidebar-collapsed') !== collapsed;
+      // Keep the current interpolated width on a rapid second click: removing the
+      // motion class here would first snap to the previous target.
+      window.clearTimeout(motionTimer);
+      if (animate && changed && !reducedMotion.matches && sidebar.getClientRects().length) {
+        document.body.classList.add('smyl-sidebar-animating');
+        // A hidden tab or a cancelled CSS transition must not leave motion enabled.
+        motionTimer = window.setTimeout(finishMotion, 700);
+      } else {
+        finishMotion();
+      }
       document.body.classList.toggle('smyl-sidebar-collapsed', collapsed);
       toggle.setAttribute('aria-expanded', String(!collapsed));
       toggle.setAttribute('aria-label', collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral');
       toggle.title = collapsed ? 'Expandir menú' : 'Contraer menú';
     }
-    var saved = false;
-    try { saved = window.localStorage.getItem('smyl_sidebar_collapsed') === '1'; } catch (_) {}
-    apply(saved);
+    apply(desiredState(), false);
     toggle.addEventListener('click', function () {
       var collapsed = !document.body.classList.contains('smyl-sidebar-collapsed');
-      apply(collapsed);
+      preference = collapsed;
+      apply(collapsed, true);
       try { window.localStorage.setItem('smyl_sidebar_collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    });
+    sidebar.addEventListener('transitionend', function (event) {
+      if (event.target === sidebar && event.propertyName === 'width') finishMotion();
+    });
+    function onViewportChange() { apply(desiredState(), false); }
+    function listenToQuery(query, callback) {
+      if (query.addEventListener) query.addEventListener('change', callback);
+      else if (query.addListener) query.addListener(callback);
+    }
+    listenToQuery(compactViewport, onViewportChange);
+    listenToQuery(reducedMotion, finishMotion);
+    window.addEventListener('resize', finishMotion, { passive: true });
+    window.addEventListener('storage', function (event) {
+      if (event.key !== 'smyl_sidebar_collapsed' && event.key !== null) return;
+      var value = event.key === null ? null : event.newValue;
+      preference = value === '1' ? true : value === '0' ? false : null;
+      apply(desiredState(), false);
     });
     sidebar.append(toggle);
   }
