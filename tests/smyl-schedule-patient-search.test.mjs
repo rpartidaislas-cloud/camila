@@ -35,7 +35,7 @@ test('el alta rápida avisa de duplicados y guarda en la clínica de la sesión'
   assert.match(schedule, /Ya existe un paciente con estos datos/);
   assert.match(schedule, /Es otra persona, registrar de todos modos/);
   assert.match(schedule, /code==='42501'\?'Tu rol no permite registrar pacientes/);
-  assert.match(schedule, /if\(!request&&!e\.currentTarget\.elements\.patient\.value\)\{/, 'no se confirma sin un paciente elegido');
+  assert.match(schedule, /if\(!request&&!form\.elements\.patient\.value\)\{/, 'no se confirma sin un paciente elegido');
 });
 
 test('los errores se muestran dentro del diálogo y no detrás de él', () => {
