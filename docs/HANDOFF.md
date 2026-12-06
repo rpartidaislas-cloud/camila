@@ -1,3 +1,29 @@
+## 2026-12-06 — Claude — «Resumen» de entrevistas: ¿sirven el recordatorio y la llamada?
+
+- **Qué:** en «Entrevista inicial → Resumen», sección nueva «Seguimiento de las que no terminaban»: «Les mandaron recordatorio por WhatsApp: 10 · terminaron después: 3 (30%)» y lo mismo para «Ya la contactamos». Solo conteos, de los enlaces creados en el periodo (7/30/90 días) y dentro del alcance de sucursal.
+  - «Terminaron después» = enviadas; solo se puede recordar o contactar antes de enviar, así que siempre es después.
+  - El recordatorio cuenta cuando alguien tocó el botón; SMYL no sabe si el mensaje se envió.
+  - Si la base no tiene la migración, el panel dice «Todavía no disponible: falta actualizar la base de datos.», nunca cero.
+- **Migración (aplicar A MANO, después de `20270118110000`):** `supabase/migrations/20270119110000_smyl_interview_intake_metrics_recordatorios.sql`. Solo reemplaza `smyl_interview_intake_metrics` con una copia fiel de `20270115100000` más `reminded`, `reminded_submitted`, `contacted`, `contacted_submitted`. Mismos permisos. Sentinel registrado.
+- **Cliente:** `smyl-interview-intake.js` (`?v=14`), `app.html`, `sw.js` (sufijo `-medir-recordatorios-v1`), copias en `mobile/www/`.
+- **Despliegue:** migración, luego GitHub Pages; redesplegar `smyl-platform` (sentinel).
+- **Pruebas:** `tests/smyl-interview-intake-metrics-recordatorios-pglite.test.mjs` (nueva: copia fiel, conteos, alcance, periodo), `tests/smyl-intake-interview-browser.cjs` (con y sin los conteos nuevos), `tests/smyl-intake-interview.test.mjs` (versión).
+- **Límite:** los recordatorios anteriores a `20270118110000` no se anotaron, así que no cuentan. Si la persona retira y vuelve a dar la autorización de seguimiento, su «Ya la contactamos» se limpia y deja de contarse (la huella queda en `smyl_audit_events`). No probado contra la base real.
+## 2026-12-06 — Claude — Consola de LANA: cada error del navegador dice en qué pantalla y archivo ocurre
+
+- **Migración (a mano en el SQL Editor):** `supabase/migrations/20270119100000_smyl_platform_errors_context.sql` redefine `smyl_platform_client_errors_summary(integer)` (misma firma y permisos: solo service_role; mismo enmascarado del mensaje, mismos campos por clínica, tope de 3). Cada elemento de `top` agrega `route` (ruta más frecuente del mensaje), `file` (solo el nombre del archivo de `source`, sin dominio, ruta, query ni fragmento; máx. 120) y `line` (línea más frecuente para mensaje+archivo; null si es 0). Sigue sin devolver stack, user_id, user_agent, app_version ni el source completo. Sentinel registrado (marcador `smyl:errores-con-contexto`).
+- **Archivos:** la migración; `supabase/functions/_shared/migration-sentinels.mjs`; bundles `docs/bundles/smyl-platform.single-file.ts` y `smyl-intake-interview.single-file.ts` regenerados (solo cambia la línea del sentinel); `tests/smyl-platform-health-pglite.test.mjs` (route/file/line, source con query, source null, línea 0, moda, sin datos sensibles); `tests/smyl-platform-deploy.test.mjs`.
+- **Pruebas:** `tests/smyl-platform-health*.test.mjs` y las que mencionan sentinels/smyl-platform, sin fallas.
+- **Falta:** aplicar la migración a mano en el SQL Editor de SMYL; mientras tanto LANA tolera que falten los campos. Desplegar `smyl-platform` no es necesario para esta migración (no cambia la Edge Function), solo el bundle por el sentinel.
+- **Tras revisión (reviewer, 2 rondas, APROBADO):** `route` solo si es nombre de pantalla (`^[a-z0-9_-]{1,40}$`; vacío o texto libre → null) y `file` solo si es nombre con extensión (descarta `blob:` con UUID). Contrato `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md` actualizado. Suite completa: 4370 pruebas, 4280 pasan, 1 falla (`Muse settings…`, preexistente en `origin/main`), 89 omitidas. Pareja en LANA: task-id `smyl-salud-alertas` (panel «Salud» y correo diario).
+## 2026-12-06 — Claude — «Mi consulta de hoy»: 4.ª marca «Cuenta»
+
+- **Qué:** cada fila lleva «Cuenta» junto a Nota / Material / Próx. cita. Fuente: `smyl_appointment_billing(p_appointment_ids)` en tandas de 100. Definición vigente en `20261229110000_smyl_alcance_finanzas.sql`: exige `finance.read` y alcance de finanzas por paciente; sin permiso devuelve vacío (sin error). Por eso sin `finance.read` el panel no llama a la función y muestra «Cuenta: Sin acceso»; con permiso, una cita iniciada sin fila también es «Sin acceso». `free` cuenta como verde; `checked_in` (que la función no devuelve) queda gris. Verde «Cuenta ✓»: `paid`, `no_charge`, `covered` o `due` con cargo ya hecho; ámbar «Cuenta pendiente»: `pending`, `no_show_pending` o `due` sin cargo; gris antes de llegar; 42501 «Cuenta: Sin acceso»; otro error «Cuenta: No se pudo cargar». No se guarda ni se muestra ningún importe.
+- **Por cerrar hoy:** etiqueta «Sin cuenta» (aviso, igual que «Sin próxima cita»): no cuenta para «Consultas sin cerrar». Se refresca con `onCharged` y tras guardar, por el mismo set de citas pendientes.
+- **Archivos:** `smyl-consultorio.js` (`?v=20`), `app.html`, `sw.js` (sufijo `-marca-cuenta-v1`), copias en `mobile/www/`, fixture y `tests/smyl-consultorio-panel.test.mjs`, más las pruebas que fijaban `?v=19`. Sin migración.
+- **No probado:** cuentas reales; `onCharged` solo se llamó con el mismo gancho que el panel le pasa al checklist (no un cobro real).
+
+
 ## 2026-12-06 — Claude — «Sin terminar»: queda anotado cuándo se mandó el recordatorio por WhatsApp
 
 - **Qué:** al tocar «Recordarle por WhatsApp», además de abrir WhatsApp, SMYL anota la fecha, quién lo abrió y cuántas veces. La fila muestra «Recordatorio por WhatsApp: 6 dic, 4:30 p.m. (2 veces)» y el botón cambia a «Recordarle otra vez», para que otra persona del equipo no mande el mismo recordatorio sin saberlo.
