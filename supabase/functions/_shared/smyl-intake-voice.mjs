@@ -80,6 +80,9 @@ export function voiceConfig(get) {
     eagerness: ["low", "medium", "high", "auto"].includes(g("OPENAI_MILA_VAD_EAGERNESS").toLowerCase()) ? g("OPENAI_MILA_VAD_EAGERNESS").toLowerCase() : "medium",
     speed: Number.isFinite(speed) ? Math.min(1.25, Math.max(0.8, speed)) : 1.06,
     consumablesEnforced: g("SMYL_CONSUMABLES_ENFORCED") === "true",
+    // Cuentas de prueba: los enlaces que CREÓ una de estas cuentas (correos separados por coma) no tienen el límite de intentos por
+    // conexión, ni el tiempo diario de voz por clínica, ni el tope diario de voz de ElevenLabs de entrevistas. El tope por enlace sigue.
+    unlimitedEmails: g("SMYL_INTAKE_VOICE_UNLIMITED_EMAILS").toLowerCase().split(/[\s,;]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254).slice(0, 20),
     // Voz de ElevenLabs (mismo modo que la entrevista de MILA): OpenAI escucha y piensa pero responde con TEXTO y cada frase se convierte en voz.
     // Solo si está elegido el proveedor y existen la clave y la voz; si no, voz de OpenAI.
     elevenlabs: g("MILA_REALTIME_VOICE_PROVIDER").toLowerCase() === "elevenlabs" && !!g("ELEVENLABS_API_KEY") && /^[A-Za-z0-9]{10,40}$/.test(g("ELEVENLABS_VOICE_ID")),
