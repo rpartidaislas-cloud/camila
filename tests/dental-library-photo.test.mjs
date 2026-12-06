@@ -33,7 +33,7 @@ assets.forEach((asset) => {
 
 assert.match(simulator, /href="biblioteca-carillas\.html"/);
 assert.match(worker, /smyl-v263-lana-connection-recovery/);
-assert.match(worker, /caches\.match\('\/camila\/simulacion-rapida\.html'\)/);
+assert.match(worker, /caches\.match\(scoped\('\/camila\/simulacion-rapida\.html'\)\)/, 'el respaldo de la pantalla del simulador sigue disponible sin conexión');
 assert.match(worker, /\/camila\/biblioteca-carillas\.html/);
 
 console.log('SMYL photo-library POC: assets, local compositor and integration verified');
