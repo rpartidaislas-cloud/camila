@@ -255,3 +255,29 @@ test('el mismo archivo distingue una regla automática por canal de otra sugeren
   assert.match(h.el('list').textContent, /2 respuestas vinculadas/);
   assert.equal(h.calls.upload.length, 0); assert.equal(h.calls.signed.length, 0); h.api.dispose();
 });
+
+test('las galerías muestran solo materiales activos, agrupan por tratamiento y conservan la biblioteca y los cuidados', async () => {
+  const service = '55555555-5555-4555-8555-555555555555';
+  const active = { title: 'Ejemplo', asset, service_id: service, channels: ['whatsapp'], auto_channels: ['whatsapp'], gallery: {category:'procedure',origin:'educational',consent:false} };
+  const files = [ { name: asset.split('/')[1], metadata: { mimetype: 'video/mp4', size: 1234 } }, {name:'id~otro.png',metadata:{mimetype:'image/png'}} ];
+  const rules = [{id:'a',draft:active,active_version:active}, {id:'b',draft:{...active,asset:clinic+'/id~otro.png'}}, {id:'c',draft:active,active_version:{...active,asset:clinic+'/id~otro.png',private_trial:{}}}];
+  const h = harness({files,rules});
+  const original=h.window.sb.from;
+  h.window.sb.from=table=>table==='smyl_services'?{select:()=>({eq:()=>({eq:()=>({order:async()=>({data:[{id:service,name:'Carillas',active:true}]})})})})}:original(table);
+  let mounted=false, updated=false, disposed=false;
+  h.window.SmylAftercare={mountSettings(host,options){
+    assert.equal(host,h.el('aftercare'));assert.equal(options.services[0].id,service);
+    assert.equal(options.files.length,2);assert.equal(options.current(),true); mounted=true;
+    return {update(){updated=true;},dispose(){disposed=true;}};
+  }};
+  await flush();assert.equal(mounted,true);
+  const filters=h.el('galleries').querySelectorAll('button');
+  assert.equal(filters.length,2);
+  assert.match(filters[1].textContent,/Carillas · 1/);
+  filters[1].onclick();assert.equal(h.el('list').children.length,1);
+  assert.match(h.el('list').textContent,/Procedimiento/);
+  assert.equal(h.calls.signed.length,0);
+  filters[0].onclick();assert.equal(h.el('list').children.length,2);
+  await h.api.refresh();assert.equal(updated,true);
+  h.api.dispose();assert.equal(disposed,true);
+});

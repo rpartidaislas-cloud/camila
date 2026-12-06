@@ -31,7 +31,12 @@ export async function handleMedia({ secret, raw, signature, now = Date.now(), rp
           typeof b.message !== 'string' || !b.message.trim() || b.message.length > 1600 ||
           !Number.isFinite(b.received_at) || now - b.received_at >= 86400000 || b.received_at > now + 60000) return reject(400);
       const row = await rpc('smyl_claim_auto_media', { ...scope, p_channel: b.channel, p_event_id: b.event_id, p_message: b.message });
-      if (['none','ambiguous','repeat','duplicate'].includes(row?.status)) return ok({ status: row.status });
+      if (row?.status === 'menu') {
+        if (!Array.isArray(row.choices) || !row.choices.length || row.choices.length > 10 ||
+            !row.choices.every(x => typeof x === 'string' && /^(image|video):(overview|types|procedure|results|care)$/.test(x))) return reject(409);
+        return ok({ status: 'menu', choices: row.choices });
+      }
+      if (['none','ambiguous','repeat','duplicate','exhausted'].includes(row?.status)) return ok({ status: row.status });
       if (row?.status !== 'claimed' || !uuid.test(row.claim_id)) return reject(409);
       const args = { ...scope, p_claim_id: row.claim_id };
       try {

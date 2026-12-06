@@ -162,6 +162,10 @@ verify_jwt = false
 [functions.lana-auto-media]
 verify_jwt = false
 
+# Cada vía valida su credencial propia (usuario propietario, programador o respuesta firmada).
+[functions.lana-aftercare]
+verify_jwt = false
+
 # Consola de la plataforma (servidor a servidor, solo LANA). verify_jwt=false: la autentica el secreto SMYL_PLATFORM_ADMIN_SECRET.
 [functions.smyl-platform]
 verify_jwt = false
