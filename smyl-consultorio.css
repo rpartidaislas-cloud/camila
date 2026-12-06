@@ -288,3 +288,19 @@
 #p-consultorio .co-head .co-link-btn,#p-consultorio [data-co-home] .co-foot .co-link-btn{min-height:44px}
 #p-consultorio .co-dalert-off{color:var(--co-apagado);font-size:13px;font-weight:600;line-height:1.3}
 #p-consultorio .co-drawer .co-dalert-off{margin:10px 0 0;color:#3d4f5e}
+/* Ventanas centradas: el reset global (*{margin:0}) las dejaba pegadas arriba a la izquierda en tablet y escritorio. */
+#p-consultorio .co-dialog{margin:auto;overflow:auto}
+/* Ventana «Que firme desde su celular»: mismo diseño que la de Privacidad del expediente. */
+#p-consultorio .co-dialog:has(.co-qr){width:min(460px,calc(100% - 24px))}
+#p-consultorio .co-qr{padding:22px 22px 20px}
+#p-consultorio .co-qr header{margin-bottom:6px}
+#p-consultorio .co-qrwhat{margin:0 0 16px;font-size:13.5px;color:#526477}
+#p-consultorio .co-qrbox{width:min(240px,100%);padding:14px;border-radius:18px;box-shadow:0 4px 18px rgba(31,55,100,.08)}
+#p-consultorio .co-qrcap{margin:0 0 10px;font-weight:700}
+#p-consultorio .co-qrstatus{width:fit-content;max-width:100%;margin:0 auto 18px;padding:7px 14px;border-radius:999px;background:#f3f6fb;color:#4a4d60;font-size:13.5px;font-weight:500}
+#p-consultorio .co-qrstatus:has(.co-qrdone){background:#e7edf4;color:#2235b3;font-weight:700}
+#p-consultorio .co-qr .co-actions{grid-template-columns:1fr 1fr}
+#p-consultorio .co-qr .co-actions .co-submit{grid-column:1/-1}
+#p-consultorio .co-qr .co-actions .co-ghost{border:1px solid #c2d1dc;background:#fff;color:var(--co-tinta)}
+#p-consultorio .co-qrmore{text-align:center}
+#p-consultorio .co-qrhint{font-size:12.5px;color:#6b7a8d}

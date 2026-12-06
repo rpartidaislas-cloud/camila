@@ -82,11 +82,11 @@ test("valores raros no rompen: nulos, tipos incorrectos y precios no numéricos"
   assert.match(r.fields.pricing_policy.text, /No compartas precios/);
 });
 
-test("la pantalla: chips «Autollenar con mis datos» y «Rehacer desde mi clínica», lectura con tolerancia a columnas ausentes y sin pisar lo escrito", () => {
+test("la pantalla: acciones «Completar campos vacíos» y «Rehacer desde mi clínica», lectura con tolerancia a columnas ausentes y sin pisar lo escrito", () => {
   const conn = read("smyl-connections.js");
   assert.match(conn, /data-autofill disabled/);
   assert.match(conn, /data-autofill-redo disabled/);
-  const fn = conn.slice(conn.indexOf("async function loadAutofillContext"), conn.indexOf("// Barra fija del asistente"));
+  const fn = conn.slice(conn.indexOf("async function loadAutofillContext"), conn.indexOf("function renderAssistantControls()"));
   // Cada lectura es independiente y tolerante: una tabla o columna ausente no tumba el autollenado.
   assert.match(fn, /async function safe\(promise\) \{ try \{ var r = await promise; if \(r && r\.error\) fallidas \+= 1; return r && !r\.error \? \(r\.data \|\| null\) : null; \} catch \(_\) \{ fallidas \+= 1; return null; \} \}/);
   for (const t of ["camila_tenants", "smyl_branches", "smyl_services", "smyl_professionals", "smyl_professional_profiles", "smyl_ai_scheduling_settings", "smyl_finance_settings", "smyl_reminder_settings", "smyl_issuer_fiscal_profiles"]) assert.ok(fn.includes(`from('${t}')`), t);
@@ -99,7 +99,7 @@ test("la pantalla: chips «Autollenar con mis datos» y «Rehacer desde mi clín
   assert.match(fn, /state\.autofillBusy/);
   // Arranque automático solo con la capacitación vacía y una vez por sesión.
   assert.match(conn, /if \(state\.trainingLoaded && blankForm && !state\.autofillTried && trainingIsBlank\(blankForm\)\) \{ state\.autofillTried = true; await runAutofill\(\{ initial: true \}\); \}/);
-  // Los chips solo se activan con permiso y conexión.
+  // Las acciones solo se activan con permiso y conexión.
   assert.match(conn, /var listo = Boolean\(state\.status && state\.status\.connected && state\.status\.can_manage && state\.trainingLoaded && !state\.autofillBusy\);/);
   assert.ok(!/localStorage|sessionStorage/.test(conn), "nada en el navegador");
 });

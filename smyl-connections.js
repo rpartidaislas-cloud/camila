@@ -49,14 +49,17 @@
       '<p class="connections-boundary">Las claves de acceso de Meta se procesan en una capa privada y nunca se muestran en el navegador ni se mezclan con el expediente clínico.</p></section></div>' +
       '<dialog class="connections-disconnect-dialog" data-disconnect-dialog><form method="dialog"><span class="connections-status-label">DESCONECTAR CANAL</span><h2 data-disconnect-title>¿Desconectar este canal?</h2><p data-disconnect-copy>El asistente dejará de recibir y enviar mensajes. El historial se conservará y podrás conectar otra cuenta después.</p><label class="connections-unlink-ack" data-disconnect-ack-wrap hidden><input type="checkbox" data-disconnect-ack><span data-disconnect-ack-text></span></label><div class="connections-disconnect-summary"><span class="connections-channel-icon" data-disconnect-icon>I</span><div><strong data-disconnect-name>Instagram</strong><small data-disconnect-account></small></div></div><footer><button type="button" class="btn btn-secondary" data-disconnect-cancel>Cancelar</button><button type="button" class="btn connections-danger-button" data-disconnect-confirm>Desconectar</button></footer></form></dialog>' +
       '<dialog class="connections-disconnect-dialog" data-unlink-dialog aria-labelledby="connections-unlink-title"><form method="dialog"><span class="connections-status-label">DESVINCULAR MENSAJERÍA</span><h2 id="connections-unlink-title">¿Desvincular y borrar el enlace de mensajería?</h2><div class="connections-disconnect-summary"><span class="connections-channel-icon" aria-hidden="true">L</span><div><strong>Enlace de mensajería</strong><small data-unlink-code></small></div></div><div class="connections-unlink-effects"><section class="unlink-effect is-stops"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></span><div><h3>Se detiene en SMYL</h3><ul><li>SMYL deja de leer y enviar mensajes por WhatsApp, Messenger e Instagram.</li><li>Deja de programar recordatorios nuevos.</li></ul></div></section><section class="unlink-effect is-deleted"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg></span><div><h3>Se borra</h3><p>El código de enlace guardado. No se puede restaurar: para volver a conectar necesitarás un código de enlace nuevo.</p></div></section><section class="unlink-effect is-stays"><span class="unlink-effect-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M12 8v5M12 16h.01"/></svg></span><div><h3>NO se detiene</h3><ul><li>Tus canales y conversaciones siguen conectados en tu plataforma de mensajería y en Meta.</li><li>Las respuestas automáticas siguen activas si lo estaban.</li><li data-unlink-reminders>Los recordatorios que ya estaban programados se enviarán igual, y SMYL ya no podrá cancelarlos.</li></ul><p class="unlink-effect-tip">Para frenarlas, pausa antes las conversaciones en Mensajes → Operación → «Pausar respuestas automáticas». Para desconectar el WhatsApp, pide ayuda a soporte.</p></div></section></div><label class="connections-unlink-ack"><input type="checkbox" data-unlink-ack><span>Entiendo que el código se borra y que lo que sigue activo no se detiene.</span></label><footer><button type="button" class="btn btn-secondary" data-unlink-cancel>Cancelar</button><button type="button" class="btn connections-danger-button" data-unlink-confirm disabled>Desvincular y borrar enlace</button></footer></form></dialog>' +
-      '<section class="connections-context connections-training" aria-labelledby="lana-training-title"><div class="connections-section-heading"><span>ATENCIÓN A PACIENTES</span><h2 id="lana-training-title">SMYL Asistente</h2><p>La información, las respuestas y el material que comparte tu clínica. Solo la versión publicada se utiliza con pacientes.</p></div>' +
-      '<div class="connections-training-bar" role="status" aria-live="polite" aria-atomic="true"><div class="assistant-bar-main"><span class="connections-training-state" data-training-state>Borrador sin guardar</span><small data-training-version>Sin versión publicada</small></div><div class="assistant-bar-chips"><button type="button" class="assistant-chip" data-assistant-ia aria-expanded="false" hidden></button><button type="button" class="assistant-chip" data-assistant-level hidden></button><span class="assistant-chip is-static" data-assistant-channels></span><button type="button" class="assistant-chip is-action" data-autofill disabled title="Llena con los datos de tu clínica lo que todavía esté vacío">Autollenar con mis datos</button><button type="button" class="assistant-chip is-action" data-autofill-redo disabled title="Vuelve a llenar los campos autollenables con los datos actuales de tu clínica">Rehacer desde mi clínica</button><button type="button" class="assistant-chip is-link" data-select-workspace="lab">Probar el asistente →</button></div><div class="connections-training-score"><span data-training-score>Por comprobar</span><small>Revisión del borrador</small></div></div>' +
+      '<section class="connections-context connections-training" aria-labelledby="lana-training-title">' +
+      '<header class="assistant-heading"><button type="button" class="assistant-back" data-select-workspace="channels">Centro de canales</button><div class="assistant-title"><h2 id="lana-training-title">SMYL Asistente</h2><p>Personaliza la atención por chat para toda tu clínica.</p></div><button type="button" class="btn btn-primary" id="assistant-review-button">Revisar y publicar</button></header>' +
+      '<details data-assistant-import><summary>Usar datos de mi clínica</summary><div><p>Completa los campos vacíos o actualiza los datos que SMYL tomó de tu clínica. Podrás revisarlos antes de publicar.</p><button type="button" class="btn btn-secondary" data-autofill disabled>Completar campos vacíos</button><button type="button" class="btn btn-secondary" data-autofill-redo disabled>Rehacer desde mi clínica</button></div></details>' +
+      '<div class="assistant-review-meta" data-assistant-review-meta role="status" hidden><strong data-training-state></strong><span data-training-version></span></div>' +
       '<form data-lana-training-form><fieldset><legend>Identidad y voz</legend><div class="connections-context-grid"><label>Nombre del asistente<input name="assistant_name" maxlength="50" value="SMYL Asistente"></label><label>Tono<select name="tone"><option value="profesional">Profesional y claro</option><option value="cercano">Cercano y empático</option><option value="breve">Breve y directo</option></select></label><label class="full">Mensaje de bienvenida<textarea name="welcome_message" maxlength="350" rows="2" placeholder="Hola, soy el asistente de la clínica. Puedo orientarte y ayudarte con el siguiente paso."></textarea></label></div></fieldset>' +
       '<fieldset><legend>La clínica</legend><div class="connections-context-grid"><label class="full">Descripción y enfoque<textarea name="clinic_description" maxlength="1600" rows="3" placeholder="Especialidad, enfoque, tipo de pacientes y qué distingue a la clínica."></textarea></label><label class="full">Especialidades confirmadas<textarea name="specialties" maxlength="1200" rows="2" placeholder="Odontología general, ortodoncia, implantología…"></textarea></label><label>Ubicación principal<input name="location" maxlength="500" placeholder="Dirección o zona de atención"></label><label>Horarios<input name="hours" maxlength="500" placeholder="Lun–Vie 9:00–18:00"></label><label>Idiomas<input name="languages" maxlength="300" placeholder="Español, inglés"></label><label>Canales de contacto<input name="contact_channels" maxlength="700" placeholder="Teléfono y medios autorizados"></label><label class="full">Acceso, estacionamiento y accesibilidad<textarea name="access_info" maxlength="900" rows="2"></textarea></label><label class="full">Política para menores y acompañantes<textarea name="minor_policy" maxlength="900" rows="2"></textarea></label></div></fieldset>' +
       '<fieldset><legend>Sucursales y operación</legend><div class="connections-context-grid"><label class="full" hidden>Sucursales, direcciones y cobertura<textarea name="branches" maxlength="2400" rows="4" tabindex="-1"></textarea></label><div class="full connections-auto" data-auto-branches></div>' +
       '<div class="full connections-branch-tools" data-branch-tools hidden><div class="connections-branch-tools-row"><label class="connections-inline-check"><input type="checkbox" data-ask-branch> Que el asistente pregunte la sucursal antes de agendar</label></div><p class="connections-fieldset-help">Cuando el paciente diga cuál sucursal prefiere, la conversación se asigna sola a esa sucursal.</p></div><label class="full">Reglas de agenda<textarea name="scheduling_rules" maxlength="1600" rows="3" placeholder="Anticipación para agendar, confirmación, reprogramación y horarios especiales. La duración de cada servicio ya se toma de tu catálogo."></textarea></label><label class="full">Promociones autorizadas y vigencia<textarea name="approved_promotions" maxlength="1200" rows="2" placeholder="Sólo promociones aprobadas; indica fecha de vencimiento."></textarea></label></div></fieldset>' +
       '<fieldset><legend>Servicios confirmados</legend><div class="connections-auto" data-auto-services></div><div class="connections-repeat-list" data-service-list hidden></div></fieldset>' +
-      '<fieldset><legend>Preguntas frecuentes</legend><p class="connections-fieldset-help">El asistente respetará estas respuestas y no inventará una política distinta.</p><div class="connections-repeat-list" data-faq-list></div><button type="button" class="connections-add-row" data-add-faq>+ Agregar pregunta</button><button type="button" class="btn btn-secondary" data-media-training>Respuestas con archivos</button></fieldset>' +
+      '<fieldset class="assistant-faq"><legend>Preguntas frecuentes</legend><div class="assistant-faq-head"><div><h3>Preguntas frecuentes</h3><p>Abre una pregunta para revisar o editar su respuesta.</p></div><div class="assistant-faq-actions"><button type="button" class="btn btn-secondary" data-media-training>Respuestas con archivos</button><button type="button" class="btn btn-secondary" data-add-faq>Agregar pregunta</button></div></div>' +
+      '<div class="connections-repeat-list" data-faq-list></div><p class="assistant-faq-empty">Agrega tu primera pregunta o empieza con los ejemplos de SMYL.</p><div class="assistant-faq-examples"></div></fieldset>' +
       '<fieldset><legend>Flujo de atención</legend><div class="connections-context-grid"><div class="full assistant-levels" data-assistant-levels role="radiogroup" aria-labelledby="assistant-levels-title"><span class="assistant-levels-title" id="assistant-levels-title">Nivel de autonomía</span><p class="assistant-levels-help">Define hasta dónde puede llegar el asistente por su cuenta. Empieza en el nivel 1 y sube cuando hayas probado sus respuestas.</p><div class="assistant-levels-grid"><button type="button" class="assistant-level" role="radio" aria-checked="false" data-level-card="1"><b>Nivel 1</b><strong>Informativo</strong><span>Responde preguntas frecuentes, dirección y horarios. No da precios ni agenda: si el paciente pide más, avisa a una persona.</span></button><button type="button" class="assistant-level" role="radio" aria-checked="false" data-level-card="2"><b>Nivel 2</b><strong>Citas y precios</strong><span>Además comparte precios de referencia («desde $X, sujeto a valoración») y toma los datos de la cita para que el equipo la confirme.</span></button><button type="button" class="assistant-level" role="radio" aria-checked="false" data-level-card="3"><b>Nivel 3</b><strong>Acompañamiento</strong><span>Conversa con más profundidad: motivo de consulta, urgencia y seguimiento. Una persona confirma citas, precios finales y pagos.</span></button></div><p class="assistant-levels-note" data-level-note></p><label class="assistant-levels-select">Autonomía<select name="autonomy_level"><option value="1">1 · Informativo</option><option value="2">2 · Citas y precios</option><option value="3">3 · Acompañamiento</option></select></label></div><label class="full">Objetivo de la conversación<textarea name="attention_objective" maxlength="900" rows="2"></textarea></label><label class="full">Política de citas<textarea name="appointment_policy" maxlength="1200" rows="3" placeholder="Qué puede explicar, qué datos pedir y cuándo debe confirmar una persona."></textarea></label><label class="full">Cancelación e inasistencia<textarea name="cancellation_policy" maxlength="1200" rows="2"></textarea></label><label class="full">Política de precios<textarea name="pricing_policy" maxlength="1200" rows="3" placeholder="Qué precios están confirmados y cuándo se requiere valoración. El asistente nunca inventa importes."></textarea></label><label class="full">Pagos, anticipos y financiamiento<textarea name="payment_policy" maxlength="1200" rows="2"></textarea></label><label class="full">Facturación CFDI<textarea name="invoice_policy" maxlength="1200" rows="2" placeholder="Plazo, canal y datos que solicita el equipo; nunca recopilar contraseñas ni documentos completos."></textarea></label><label class="full">Seguros y reembolsos<textarea name="insurance_policy" maxlength="900" rows="2"></textarea></label><label class="full">Seguimientos y recordatorios<textarea name="followup_policy" maxlength="1200" rows="2"></textarea></label><label class="full">Datos administrativos que puede solicitar<textarea name="intake_questions" maxlength="1600" rows="3" placeholder="Ej. nombre, tratamiento de interés, horario preferido y sucursal. Una o dos preguntas por mensaje."></textarea></label><label class="full">Protocolo administrativo de urgencias<textarea name="emergency_policy" maxlength="1200" rows="3" placeholder="Señales que exigen atención inmediata y texto aprobado por la clínica; nunca diagnosticar ni prescribir."></textarea></label><label class="full">Cuándo pasar la conversación a una persona<textarea name="handoff_rules" maxlength="1600" rows="3" placeholder="Ej. inconformidad, solicitud de hablar con el dentista o excepción administrativa. Dolor, urgencias y dudas clínicas ya escalan siempre."></textarea></label><label class="full">Expectativa de respuesta humana<textarea name="human_response_policy" maxlength="900" rows="2" placeholder="Indica tiempos sólo si la clínica realmente los mide."></textarea></label></div></fieldset>' +
       '<fieldset><legend>Memoria administrativa</legend><div class="connections-context-grid"><label class="full">Datos que puede recordar<textarea name="allowed_memory" maxlength="1200" rows="2"></textarea></label><label class="full">Datos que nunca debe recordar ni repetir<textarea name="prohibited_memory" maxlength="1200" rows="2"></textarea></label></div></fieldset>' +
       '<div class="connections-context-guard"><strong>Límites clínicos fijos · no se pueden editar</strong><ul><li>No diagnosticar, prescribir ni recomendar dosis.</li><li>No interpretar fotografías o radiografías ni prometer resultados.</li><li>No revelar expedientes ni compartir archivos clínicos sin revisión profesional.</li><li>Escalar síntomas, dolor, urgencias, incertidumbre y solicitudes clínicas.</li></ul></div>' +
@@ -140,7 +143,7 @@
       cancelChannelLoad();
       renderChannels([]);
     }
-    renderAssistantBar();
+    renderAssistantControls();
   }
 
   async function sessionToken() {
@@ -402,7 +405,7 @@
       }
       renderChannelWorkspaceState(name, item, connected, connectedToLana);
     });
-    renderAssistantBar();
+    renderAssistantControls();
   }
 
   async function loadChannels() {
@@ -625,7 +628,7 @@
   }
 
   function repeatRow(type, item) {
-    var row = node('div', 'connections-repeat-row');
+    var row = node(type === 'faq' ? 'details' : 'div', 'connections-repeat-row');
     row.dataset.rowId = item.id || rowId(type);
     var fields = node('div', 'connections-repeat-fields');
     if (type === 'service') {
@@ -634,11 +637,25 @@
       fields.append(repeatInput('Información de precio', 'service_pricing', item.pricing_note, 350, 2, 'Ej. Desde $___ o requiere valoración. Solo datos confirmados.'));
     } else {
       fields.append(repeatInput('Pregunta', 'faq_question', item.question, 280, 0, '¿La valoración tiene costo?'));
-      fields.append(repeatInput('Respuesta confirmada', 'faq_answer', item.answer, 900, 2, 'Respuesta que el asistente debe respetar.'));
+      fields.append(repeatInput('Respuesta', 'faq_answer', item.answer, 900, 4, 'Escribe la respuesta que recibirá el paciente.'));
+      var summary = node('summary'), question = node('strong'), answer = node('span');
+      var questionField = fields.querySelector('input'), answerField = fields.querySelector('textarea');
+      function updateSummary() {
+        question.textContent = questionField.value.trim() || 'Nueva pregunta';
+        answer.textContent = answerField.value.trim() || 'Falta escribir la respuesta';
+      }
+      fields.addEventListener('input', updateSummary);
+      updateSummary();
+      summary.append(question, answer); row.append(summary);
+      row.open = !item.question || !item.answer;
     }
     var remove = node('button', 'connections-remove-row', 'Quitar');
     remove.type = 'button'; remove.setAttribute('aria-label', type === 'service' ? 'Quitar servicio' : 'Quitar pregunta frecuente');
-    remove.addEventListener('click', function () { row.remove(); markTrainingDirty(); });
+    remove.addEventListener('click', function () {
+      var target = type === 'faq' && ((row.nextElementSibling || row.previousElementSibling)?.querySelector('summary') || document.querySelector('[data-add-faq]'));
+      row.remove(); markTrainingDirty();
+      if (target) target.focus();
+    });
     row.append(fields, remove);
     return row;
   }
@@ -1026,7 +1043,7 @@
     var faqAdd = form.querySelector('[data-add-faq]');
     if (faqAdd) {
       var faqExamples = node('button', 'connections-example-link', 'Agregar preguntas de ejemplo'); faqExamples.type = 'button'; faqExamples.dataset.faqExamples = 'true';
-      faqAdd.after(faqExamples);
+      form.querySelector('.assistant-faq-examples').append(faqExamples);
     }
     form.addEventListener('click', function (event) {
       var target = event.target.closest && event.target.closest('[data-example-open],[data-example-use],[data-example-close],[data-faq-examples]');
@@ -1130,7 +1147,7 @@
     state.assistantSection = ({ 1: 'information', 2: 'information', 3: 'information', 4: 'answers', 5: 'behavior', 6: 'review' })[state.trainStep];
     if (state.dirty) scheduleTrainingAutosave(true);
     updateTrainingSteps();
-    var top = document.querySelector('[data-train-steps]');
+    var top = form.querySelector('fieldset[data-train-step="' + state.trainStep + '"]') || document.querySelector('.assistant-section-tabs');
     if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   function updateTrainingSteps() {
@@ -1207,12 +1224,19 @@
   }
 
   var ASSISTANT_SECTIONS = [
-    { id: 'information', title: 'Información', hint: 'Cómo se presenta tu clínica y qué información puede utilizar.' },
-    { id: 'answers', title: 'Respuestas', hint: 'Textos confirmados y respuestas con archivos para tu equipo.' },
-    { id: 'materials', title: 'Materiales', hint: 'Fotos, videos y audios autorizados para compartir desde el chat.' },
-    { id: 'behavior', title: 'Comportamiento', hint: 'Qué puede hacer, qué datos puede usar y cuándo interviene una persona.' },
-    { id: 'test', title: 'Probar en chat', hint: 'Comprueba la respuesta y las sugerencias con archivos sin escribirle a un paciente.' }
+    { id: 'information', title: 'Información', shortTitle: 'Clínica', icon: 'M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16M2 21h20M9 21v-5h6v5M9 9h6m-3-3v6' },
+    { id: 'answers', title: 'Respuestas', icon: 'M7 18l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7Zm1-9h8m-8 4h5' },
+    { id: 'materials', title: 'Materiales', shortTitle: 'Archivos', icon: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M9 8.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 1 1 2.5 0' },
+    { id: 'behavior', title: 'Comportamiento', shortTitle: 'Reglas', icon: 'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z' },
+    { id: 'test', title: 'Probar en chat', shortTitle: 'Probar', icon: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM10 8.5l5 3.5-5 3.5Z' }
   ];
+  function assistantIcon(path) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
+    var line = document.createElementNS(svg.namespaceURI, 'path'); line.setAttribute('d', path);
+    svg.append(line); return svg;
+  }
   function assistantSection() { return state.assistantSection || 'information'; }
   function openAssistantSection(name) {
     if (name !== 'review' && !ASSISTANT_SECTIONS.some(function (item) { return item.id === name; })) name = 'information';
@@ -1250,10 +1274,11 @@
     root.querySelector('[data-assistant-materials]').hidden = section !== 'materials';
     root.querySelector('[data-assistant-test]').hidden = section !== 'test';
     var versions = root.querySelector('.connections-versions'); if (versions) versions.hidden = section !== 'review';
-    var meta = ASSISTANT_SECTIONS.find(function (item) { return item.id === section; });
-    var heading = root.querySelector('[data-assistant-section-heading]');
-    heading.querySelector('h3').textContent = meta ? meta.title : 'Revisar y publicar';
-    heading.querySelector('p').textContent = meta ? meta.hint : 'Revisa los cambios y las pruebas antes de actualizar las respuestas a pacientes.';
+    root.querySelector('[data-assistant-review-meta]').hidden = section !== 'review';
+    root.querySelector('[data-assistant-import]').hidden = section !== 'information';
+    root.querySelector('#assistant-review-button').setAttribute('aria-pressed', String(section === 'review'));
+    var interruptor = root.querySelector('[data-ia-interruptor-slot]');
+    if (interruptor) interruptor.hidden = section !== 'behavior';
     if (section === 'materials' && !state.materialLibrary && window.SmylMediaReplies && window.SmylMediaReplies.mountLibrary) {
       state.materialLibrary = window.SmylMediaReplies.mountLibrary(root.querySelector('[data-assistant-materials]'));
     }
@@ -1268,14 +1293,16 @@
     var form = root.querySelector('[data-lana-training-form]');
     root.classList.add('assistant-workspace');
     form.id = 'assistant-settings-form';
-    var top = node('div', 'assistant-workspace-tools');
-    var back = node('button', 'assistant-back', '← Centro de canales'); back.type = 'button'; back.dataset.selectWorkspace = 'channels';
-    var scope = node('span', 'assistant-clinic-scope', 'Configuración para toda la clínica');
-    var review = node('button', 'btn btn-secondary', 'Revisar y publicar'); review.type = 'button'; review.id = 'assistant-review-button'; review.onclick = function () { openAssistantSection('review'); };
-    top.append(back, scope, review); root.prepend(top);
+    root.querySelector('.assistant-back').prepend(assistantIcon('M19 12H5m6-6-6 6 6 6'));
+    var review = root.querySelector('#assistant-review-button');
+    review.onclick = function () { openAssistantSection('review'); };
+    root.querySelector('[data-add-faq]').prepend(assistantIcon('M12 5v14M5 12h14'));
+    root.querySelector('[data-media-training]').prepend(assistantIcon('M20 11.5 11.4 20a6 6 0 1 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8l8-8'));
     var nav = node('nav', 'assistant-section-tabs'); nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'SMYL Asistente');
     ASSISTANT_SECTIONS.forEach(function (item) {
-      var button = node('button', '', item.title); button.type = 'button'; button.id = 'assistant-tab-' + item.id;
+      var button = node('button'); button.type = 'button'; button.id = 'assistant-tab-' + item.id;
+      button.append(assistantIcon(item.icon), node('span', item.shortTitle ? 'assistant-label-full' : '', item.title));
+      if (item.shortTitle) button.append(node('span', 'assistant-label-compact', item.shortTitle));
       button.dataset.assistantSection = item.id; button.setAttribute('role', 'tab');
       button.setAttribute('aria-controls', item.id === 'materials' ? 'assistant-materials' : item.id === 'test' ? 'assistant-test' : form.id);
       button.onclick = function () { openAssistantSection(item.id); }; nav.append(button);
@@ -1287,9 +1314,14 @@
       var next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
       buttons[next].click(); buttons[next].focus();
     });
-    var title = node('header', 'assistant-section-heading'); title.dataset.assistantSectionHeading = 'true'; title.append(node('h3'), node('p'));
     var warning = node('p', 'assistant-contract-warning'); warning.dataset.trainingContractWarning = 'true'; warning.setAttribute('role', 'status'); warning.hidden = true;
-    form.before(nav, warning, title);
+    var panel = node('div', 'assistant-panel');
+    var heading = root.querySelector('.assistant-heading');
+    heading.after(nav, warning, panel);
+    panel.append(root.querySelector('[data-assistant-import]'), root.querySelector('[data-assistant-review-meta]'));
+    var interruptor = page.querySelector('[data-ia-interruptor-slot]');
+    if (interruptor) { interruptor.hidden = true; interruptor.classList.add('assistant-ia-slot'); panel.append(interruptor); }
+    panel.append(form, root.querySelector('.connections-versions'));
     [['materials', 'Biblioteca de materiales'], ['test', 'Conversación de prueba']].forEach(function (entry) {
       var host = node('section', 'assistant-content-panel'); host.id = 'assistant-' + entry[0];
       host.dataset[entry[0] === 'materials' ? 'assistantMaterials' : 'assistantTest'] = 'true';
@@ -1317,9 +1349,7 @@
     setTimeout(function () { var preview = page.querySelector('.connections-preview'); if (preview && !page.querySelector('.connections-workspace')) connectAssistantPreview(preview); }, 0);
   }
 
-  // Nivel de autonomía (task-id smyl-asistente-niveles): tarjetas sobre el <select name="autonomy_level"> (que sigue siendo la fuente que
-  // lee y guarda la capacitación) y chip en la barra de estado.
-  var LEVEL_NAMES = { 1: 'Informativo', 2: 'Citas y precios', 3: 'Acompañamiento' };
+  // El selector original sigue siendo la fuente del nivel guardado.
   var LEVEL_NOTES = {
     1: 'Los precios no se le entregan al asistente en este nivel.',
     2: 'Los precios de referencia salen de «Servicios confirmados» (tu catálogo) al publicar. Si cambias una tarifa, vuelve a publicar.',
@@ -1340,12 +1370,6 @@
     });
     var note = document.querySelector('[data-level-note]');
     if (note) note.textContent = level ? LEVEL_NOTES[level] : '';
-    var chip = document.querySelector('[data-assistant-level]');
-    if (chip) {
-      chip.hidden = !level;
-      chip.dataset.state = level ? 'level' : '';
-      chip.textContent = level ? 'Nivel ' + level + ' · ' + LEVEL_NAMES[level] : '';
-    }
   }
   function chooseLevel(card) {
     var form = document.querySelector('[data-lana-training-form]');
@@ -1408,7 +1432,7 @@
     var scope = trainingScope();
     var form = document.querySelector('[data-lana-training-form]');
     if (!form || !window.SmylTrainingAutofill || state.autofillBusy || !canAutosaveTraining()) return;
-    state.autofillBusy = true; renderAssistantBar();
+    state.autofillBusy = true; renderAssistantControls();
     try {
       await refreshAutoFacts(true);
       assertTrainingScope(scope);
@@ -1444,45 +1468,26 @@
         : 'No había nada nuevo que llenar' + (kept ? ': tus ' + kept + ' campos ya tienen texto.' : '.') , filled ? 'success' : '');
     } catch (_) {
       if (scope === trainingScope()) contextStatus('No pudimos leer los datos de tu clínica. Intenta de nuevo en un momento.', 'error');
-    } finally { if (scope === trainingScope()) { state.autofillBusy = false; renderAssistantBar(); } }
+    } finally { if (scope === trainingScope()) { state.autofillBusy = false; renderAssistantControls(); } }
   }
 
-  // Barra fija del asistente (task-id smyl-asistente-layout): estado de la IA (interruptor), canales conectados y acceso a la prueba.
-  function renderAssistantBar() {
+  // El interruptor se administra en Comportamiento. La importación pertenece a Información.
+  function renderAssistantControls() {
     renderAssistantLevels();
     var listo = Boolean(state.status && state.status.connected && state.status.can_manage && state.trainingLoaded && !state.autofillBusy);
-    document.querySelectorAll('[data-autofill],[data-autofill-redo]').forEach(function (chip) { chip.disabled = !listo; });
-    var autoChip = document.querySelector('[data-autofill]');
-    if (autoChip) autoChip.textContent = state.autofillBusy ? 'Leyendo tu clínica…' : 'Autollenar con mis datos';
-    var chip = document.querySelector('[data-assistant-ia]');
-    var channels = document.querySelector('[data-assistant-channels]');
-    var slot = document.querySelector('[data-ia-interruptor-slot]');
-    if (channels) {
-      var connectedCount = (state.channels || []).filter(function (c) { return c && c.connected; }).length;
-      var linked = Boolean(state.status && state.status.connected);
-      channels.dataset.state = linked && connectedCount ? 'ok' : 'off';
-      channels.textContent = !linked ? 'Mensajería sin conectar' : (connectedCount ? connectedCount + (connectedCount === 1 ? ' canal conectado' : ' canales conectados') : 'Sin canales conectados');
-    }
-    if (!chip) return;
-    var summary = window.SmylIaInterruptor && window.SmylIaInterruptor.summary ? window.SmylIaInterruptor.summary() : null;
-    if (!summary || !summary.available) { chip.hidden = true; return; }
-    if ((summary.apagada || summary.programada) && !state.iaSlotTouched && slot && slot.hidden) slot.hidden = false;
-    chip.hidden = false;
-    chip.dataset.state = summary.apagada ? 'off' : (summary.programada ? 'scheduled' : 'on');
-    chip.textContent = (summary.apagada ? 'IA apagada' + (summary.hastaTexto ? ' hasta ' + summary.hastaTexto : '') : (summary.programada ? 'IA programada' : 'IA encendida')) + (summary.canManage ? ' · Administrar' : '');
-    chip.setAttribute('aria-expanded', slot && !slot.hidden ? 'true' : 'false');
+    document.querySelectorAll('[data-autofill],[data-autofill-redo]').forEach(function (action) { action.disabled = !listo; });
+    var autofill = document.querySelector('[data-autofill]');
+    if (autofill) autofill.textContent = state.autofillBusy ? 'Leyendo tu clínica…' : 'Completar campos vacíos';
   }
 
   function renderTrainingMeta() {
     var badge = document.querySelector('[data-training-state]');
     var version = document.querySelector('[data-training-version]');
-    var score = document.querySelector('[data-training-score]');
     var source = document.querySelector('[data-preview-source]');
     var previewVersion = document.querySelector('[data-preview-version]');
     if (badge) { badge.textContent = trainingStatusLabel(); badge.dataset.state = state.dirty ? 'dirty' : (state.publishedVersion && state.published && JSON.stringify(state.training) === JSON.stringify(state.published) ? 'published' : 'draft'); }
     if (version) version.textContent = state.publishedVersion ? 'Versión ' + state.publishedVersion + ' activa con pacientes' : (state.published ? 'Contexto anterior activo · publícalo para versionarlo' : 'Sin versión publicada');
-    if (score) score.textContent = !state.validation ? 'Por comprobar' : state.validation.valid ? 'Revisado' : 'Requiere ajustes';
-    renderAssistantBar();
+    renderAssistantControls();
     if (source) {
       var publishedOption = source.querySelector('option[value="published"]');
       if (publishedOption) publishedOption.disabled = !state.published;
@@ -1562,7 +1567,7 @@
     syncBranchTools();
     form.querySelectorAll('[data-train-nav]').forEach(function (control) { control.disabled = false; });
     updateTrainingSteps();
-    contextStatus(state.draftRevision ? 'Borrador sincronizado. Publicar es una acción separada.' : 'Completa y guarda tu primer borrador.', state.draftRevision ? 'success' : '');
+    contextStatus(state.draftRevision ? '' : 'Completa y guarda tu primer borrador.', '');
   }
 
   function collectRepeatRows(selector, type) {
@@ -1611,7 +1616,7 @@
       // Capacitación vacía: se prellena sola con los datos de la clínica (una vez por sesión); todo queda editable.
       var blankForm = document.querySelector('[data-lana-training-form]');
       if (state.trainingLoaded && blankForm && !state.autofillTried && trainingIsBlank(blankForm)) { state.autofillTried = true; await runAutofill({ initial: true }); }
-      renderAssistantBar(); }
+      renderAssistantControls(); }
     catch (error) { contextStatus(error.message, 'error'); }
     finally { if (trainingSkeleton) { trainingSkeleton.remove(); trainingForm.classList.remove('is-sk-loading'); } }
   }
@@ -2067,7 +2072,12 @@
     var trainingForm = page.querySelector('[data-lana-training-form]');
     trainingForm.addEventListener('submit', saveTraining);
     trainingForm.addEventListener('input', markTrainingDirty);
-    page.querySelector('[data-add-faq]').addEventListener('click', function () { page.querySelector('[data-faq-list]').append(repeatRow('faq', { id: rowId('faq'), question: '', answer: '' })); markTrainingDirty(); });
+    page.querySelector('[data-add-faq]').addEventListener('click', function () {
+      var row = repeatRow('faq', { id: rowId('faq'), question: '', answer: '' });
+      page.querySelector('[data-faq-list]').append(row);
+      markTrainingDirty();
+      row.querySelector('input').focus();
+    });
     page.querySelector('[data-validate-training]').addEventListener('click', validateTraining);
     page.querySelector('[data-publish-training]').addEventListener('click', publishTraining);
     page.querySelector('[data-lana-preview-form]').addEventListener('submit', sendPreview);
@@ -2092,17 +2102,8 @@
     addMobileRow();
 
     document.addEventListener('click', function (event) {
-      if (!event.target.closest('[data-assistant-ia]')) return;
-      var slot = document.querySelector('[data-ia-interruptor-slot]');
-      if (!slot) return;
-      slot.hidden = !slot.hidden;
-      state.iaSlotTouched = true;
-      renderAssistantBar();
-    });
-    document.addEventListener('click', function (event) {
       var card = event.target.closest('[data-level-card]');
-      if (card) { chooseLevel(card); return; }
-      if (event.target.closest('[data-assistant-level]')) goTrainingStep(5);
+      if (card) chooseLevel(card);
     });
     document.addEventListener('keydown', function (event) {
       var card = event.target.closest && event.target.closest('[data-level-card]');
@@ -2120,8 +2121,7 @@
     });
     var trainingForm = document.querySelector('[data-lana-training-form]');
     if (trainingForm) trainingForm.addEventListener('input', function (event) { if (event.target && event.target.name && state.autoSeed && state.autoSeed[event.target.name]) renderAutofillBadges(); });
-    window.addEventListener('smyl:ia-interruptor-changed', renderAssistantBar);
-    renderAssistantBar();
+    renderAssistantControls();
 
     var previous = window.ir;
     window.ir = function (route) {

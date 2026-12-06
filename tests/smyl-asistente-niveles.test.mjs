@@ -28,13 +28,12 @@ test("la capacitación guarda y carga el nivel: vacío = 1, el 4 del esquema ant
   assert.match(conn, /select\.dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\)/);
 });
 
-test("el chip del nivel vive en la barra de estado, lleva al paso 5 y las tarjetas se manejan con flechas y se deshabilitan sin permiso", () => {
-  const bar = conn.slice(conn.indexOf('<div class="connections-training-bar"'), conn.indexOf("<form data-lana-training-form"));
-  assert.ok(bar.includes("data-assistant-level"));
-  assert.match(conn, /event\.target\.closest\('\[data-assistant-level\]'\)\) goTrainingStep\(5\)/);
+test("los niveles permanecen en Comportamiento sin duplicar un chip y conservan teclado y permisos", () => {
+  assert.match(conn, /title: 'Comportamiento'/);
+  assert.doesNotMatch(conn, /data-assistant-level(?:[=\s>])/);
+  assert.match(conn, /data-assistant-levels role="radiogroup"/);
   assert.match(conn, /\['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'\]/);
   assert.match(conn, /if \(!select \|\| select\.disabled\) return;/, "sin permiso/conexión no se puede cambiar (renderStatus deshabilita los controles del formulario)");
-  assert.match(conn, /LEVEL_NAMES = \{ 1: 'Informativo', 2: 'Citas y precios', 3: 'Acompañamiento' \}/);
   assert.match(conn, /Los precios de referencia salen de «Servicios confirmados»/);
 });
 
