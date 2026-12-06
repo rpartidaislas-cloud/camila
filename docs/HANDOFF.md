@@ -9,6 +9,13 @@
 - **Despliegue:** migración, luego GitHub Pages; redesplegar `smyl-platform` (sentinel).
 - **Pruebas:** `tests/smyl-interview-intake-metrics-recordatorios-pglite.test.mjs` (nueva: copia fiel, conteos, alcance, periodo), `tests/smyl-intake-interview-browser.cjs` (con y sin los conteos nuevos), `tests/smyl-intake-interview.test.mjs` (versión).
 - **Límite:** los recordatorios anteriores a `20270118110000` no se anotaron, así que no cuentan. Si la persona retira y vuelve a dar la autorización de seguimiento, su «Ya la contactamos» se limpia y deja de contarse (la huella queda en `smyl_audit_events`). No probado contra la base real.
+## 2026-12-06 — Claude — «Mi consulta de hoy»: 4.ª marca «Cuenta»
+
+- **Qué:** cada fila lleva «Cuenta» junto a Nota / Material / Próx. cita. Fuente: `smyl_appointment_billing(p_appointment_ids)` en tandas de 100. Definición vigente en `20261229110000_smyl_alcance_finanzas.sql`: exige `finance.read` y alcance de finanzas por paciente; sin permiso devuelve vacío (sin error). Por eso sin `finance.read` el panel no llama a la función y muestra «Cuenta: Sin acceso»; con permiso, una cita iniciada sin fila también es «Sin acceso». `free` cuenta como verde; `checked_in` (que la función no devuelve) queda gris. Verde «Cuenta ✓»: `paid`, `no_charge`, `covered` o `due` con cargo ya hecho; ámbar «Cuenta pendiente»: `pending`, `no_show_pending` o `due` sin cargo; gris antes de llegar; 42501 «Cuenta: Sin acceso»; otro error «Cuenta: No se pudo cargar». No se guarda ni se muestra ningún importe.
+- **Por cerrar hoy:** etiqueta «Sin cuenta» (aviso, igual que «Sin próxima cita»): no cuenta para «Consultas sin cerrar». Se refresca con `onCharged` y tras guardar, por el mismo set de citas pendientes.
+- **Archivos:** `smyl-consultorio.js` (`?v=20`), `app.html`, `sw.js` (sufijo `-marca-cuenta-v1`), copias en `mobile/www/`, fixture y `tests/smyl-consultorio-panel.test.mjs`, más las pruebas que fijaban `?v=19`. Sin migración.
+- **No probado:** cuentas reales; `onCharged` solo se llamó con el mismo gancho que el panel le pasa al checklist (no un cobro real).
+
 
 ## 2026-12-06 — Claude — «Sin terminar»: queda anotado cuándo se mandó el recordatorio por WhatsApp
 
