@@ -9,7 +9,7 @@
     function option(value, title) { return new Option(title, value); }
     function template(first) {
         return { title: first ? 'Ejemplos de carillas' : '', topics: first ? ['carillas', 'carilla'] : [],
-            requests: first ? ['foto', 'fotos', 'video', 'videos', 'ejemplo', 'ejemplos', 'cómo se ven', 'cómo quedan', 'antes y después'] : [],
+            requests: first ? ['foto', 'fotos', 'imagen', 'imágenes', 'video', 'videos', 'audio', 'audios', 'nota de voz', 'ejemplo', 'ejemplos', 'cómo se ven', 'cómo quedan', 'antes y después'] : [],
             exclude: first ? ['en mí', 'me quedarían', 'dolor', 'duele', 'no quiero', 'no me envíen'] : [],
             channels: Object.keys(channels), asset: '', text: first ? 'Te comparto un ejemplo de carillas de nuestra clínica. ¿Qué te gustaría conocer del tratamiento?' : '' };
     }
@@ -78,25 +78,100 @@
             '<div class="media-rule-body"><div class="media-rule-select"><label>Regla<select data-rules></select></label><button type="button" data-new>Nueva regla</button></div>' +
             '<fieldset><legend>Cuándo sugerir</legend><label>Nombre de la regla<input data-title maxlength="80"></label><div class="media-rule-grid"><label>Tema del mensaje<input data-topics placeholder="carillas, carilla"></label><label>Qué pide el paciente<input data-requests placeholder="fotos, ejemplos, cómo se ven"></label></div><small>Incluye una palabra o frase de cada campo. Separa las alternativas con comas.</small>' +
             '<details><summary>Excepciones y canales</summary><label>Omitir si menciona<input data-exclude placeholder="dolor, en mí"></label><div data-channels class="media-rule-channels"></div></details></fieldset>' +
-            '<fieldset><legend>Respuesta del equipo</legend><label>Mensaje<textarea data-text rows="2" maxlength="1000"></textarea></label><div class="media-rule-select"><label>Archivo de la biblioteca<select data-assets></select></label><label class="media-rule-upload">Subir archivos<input type="file" multiple data-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4"></label></div><small>JPG o PNG hasta 5 MB. Audio MP3 o M4A y video MP4 hasta 16 MB. Usa material autorizado para compartir con pacientes.</small></fieldset>' +
-            '<fieldset><legend>Prueba privada</legend><div class="media-rule-test"><label>Pregunta de ejemplo<input data-example maxlength="1000" placeholder="¿Me muestran fotos de carillas?"></label><label>Canal<select data-channel></select></label><button type="button" data-test>Probar respuesta</button></div><div data-preview hidden></div></fieldset></div>' +
+            '<fieldset><legend>Respuesta del equipo</legend><label>Mensaje<textarea data-text rows="2" maxlength="1000"></textarea></label><div class="media-rule-select"><label>Archivo de la biblioteca<select data-assets></select></label><label class="media-rule-upload">Subir archivos<input type="file" multiple data-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4"></label></div><small>JPG o PNG hasta 5 MB. Audio MP3 o M4A y video MP4 hasta 16 MB. Usa material autorizado para compartir con pacientes.</small><section class="media-rule-response-preview" aria-label="Vista previa de la respuesta"><div class="media-rule-preview-heading"><strong>Vista previa</strong><button type="button" data-preview-refresh>Volver a cargar</button></div><p data-response-preview-status role="status" aria-live="polite"></p><div data-response-preview></div><small>El archivo es privado. Esta vista no envía mensajes ni activa la sugerencia.</small></section></fieldset>' +
+            '<fieldset><legend>Prueba privada</legend><details class="media-rule-context"><summary>Agregar un mensaje anterior del paciente</summary><label>Mensaje anterior (opcional)<textarea data-previous rows="2" maxlength="1000" placeholder="Quiero información de carillas"></textarea></label></details><div class="media-rule-test"><label>Solicitud actual<input data-example maxlength="1000" placeholder="¿Tienen un video?"></label><label>Canal<select data-channel></select></label><button type="button" data-test>Probar respuesta</button></div><small>Comprueba cuándo aparecería la sugerencia. Si editas la regla, vuelve a probar antes de activarla.</small><div data-preview role="status" aria-live="polite" hidden></div></fieldset></div>' +
             '<footer><span data-status role="status"></span><div><button type="button" data-pause hidden>Pausar sugerencia</button><button type="button" data-save>Guardar borrador</button><button type="button" class="btn btn-primary" data-activate>Activar sugerencia</button></div></footer>';
         document.body.append(dialog);
         dialog.showModal();
         const el = name => dialog.querySelector('[data-' + name + ']');
         let rules = [], files = [], row, dirty = false, busy = false, operational = false, closed = false;
+        let previewRequest = 0, responsePreview = null, testedSelection = null, editSequence = 0, ruleSelection = 0, previewLoading = false, exampleEdited = false;
+        const signedFiles = new Map();
         const status = msg => { if (!closed) el('status').textContent = msg; };
-        function currentClinic() { if (closed || !clinic || window.tenantId !== clinic || window.sb !== db || String(window.miUsuario?.id || '') !== actor)
-            throw new Error('La clínica o la sesión cambió. Vuelve a abrir el editor desde la clínica actual.'); }
+        function currentClinic() { if (closed || !clinic || window.tenantId !== clinic || window.sb !== db || String(window.miUsuario?.id || '') !== actor) {
+            disposeEditor();
+            throw new Error('La clínica o la sesión cambió. Vuelve a abrir el editor desde la clínica actual.');
+        } }
         function controls() {
             if (closed) return;
             dialog.querySelectorAll('input,textarea,select,button:not([data-close])').forEach(x => { x.disabled = busy || !operational; });
             if (!row)
                 return;
-            el('activate').disabled = busy || !operational || dirty || !row.revision || row.tested_revision !== row.revision || row.active_revision === row.revision;
+            el('preview-refresh').disabled = busy || !operational || previewLoading || !files.some(file => file.path === el('assets').value);
+            el('activate').disabled = busy || !operational || dirty || !row.revision || row.tested_revision !== row.revision || row.active_revision === row.revision || !currentPreview() || !currentTest();
             el('pause').hidden = !row.active_revision;
         }
-        function clearPreview() { el('preview').hidden = true; el('preview').replaceChildren(); }
+        function stopMedia(host) {
+            host.querySelectorAll('audio,video').forEach(media => { media.pause(); media.removeAttribute('src'); media.load(); });
+            host.querySelectorAll('img').forEach(image => { image.onload = null; image.onerror = null; image.removeAttribute('src'); });
+        }
+        function clearPreview() { testedSelection = null; stopMedia(el('preview')); el('preview').hidden = true; el('preview').replaceChildren(); }
+        function selection() { return JSON.stringify({ id: row?.id, draft: values() }); }
+        function sameScope() { return !closed && clinic && window.tenantId === clinic && window.sb === db && String(window.miUsuario?.id || '') === actor; }
+        function currentPreview() { return Boolean(sameScope() && responsePreview?.ready && responsePreview.selection === selection() && responsePreview.expires > Date.now()); }
+        function currentTest() { return Boolean(testedSelection && testedSelection.selection === selection() && testedSelection.revision === row.revision && testedSelection.message === el('example').value.trim() && testedSelection.previous === el('previous').value.trim() && testedSelection.channel === el('channel').value); }
+        function suggestExample() {
+            if (exampleEdited) return;
+            const file = files.find(file => file.path === el('assets').value), carillas = list(el('topics').value).some(topic => /^carillas?$/i.test(topic));
+            el('example').value = !file ? '' : file.mime.startsWith('video/') ? (carillas ? '¿Me comparten un video de carillas?' : '¿Me comparten un video de ejemplo?') : file.mime.startsWith('audio/') ? (carillas ? '¿Me comparten un audio sobre carillas?' : '¿Me comparten un audio informativo?') : (carillas ? '¿Me muestran fotos de carillas?' : '¿Me muestran fotos de ejemplo?');
+        }
+        async function signedFile(file) {
+            const cached = signedFiles.get(file.path);
+            if (cached && cached.expires > Date.now() + 10000) return cached.promise;
+            const expires = Date.now() + 590000;
+            const promise = result(db.storage.from(bucket).createSignedUrl(file.path, 600)).then(signed => {
+                currentClinic();
+                if (!signed || typeof signed.signedUrl !== 'string' || !/^https:\/\//i.test(signed.signedUrl)) throw new Error('No se pudo abrir el archivo privado. Vuelve a cargar la vista previa.');
+                return { url: signed.signedUrl, expires };
+            });
+            signedFiles.set(file.path, { promise, expires });
+            try { return await promise; } catch (error) { if (signedFiles.get(file.path)?.promise === promise) signedFiles.delete(file.path); throw error; }
+        }
+        async function renderResponsePreview() {
+            const snapshot = selection(), host = el('response-preview'), notice = el('response-preview-status');
+            const file = files.find(f => f.path === el('assets').value && f.path.startsWith(clinic + '/'));
+            const previous = responsePreview;
+            if (sameScope() && file && previous?.path === file.path && !previous.failed && previous.expires > Date.now() && previous.media === host.querySelector('img,video,audio')) {
+                previous.selection = snapshot;
+                host.querySelector('.media-rule-preview-text').textContent = el('text').value.trim() || 'Escribe el mensaje que acompañará al archivo.';
+                controls(); return;
+            }
+            const request = ++previewRequest;
+            responsePreview = null; previewLoading = Boolean(file);
+            stopMedia(host); host.replaceChildren(); controls();
+            const text = document.createElement('p'); text.className = 'media-rule-preview-text'; text.textContent = el('text').value.trim() || 'Escribe el mensaje que acompañará al archivo.'; host.append(text);
+            if (!file) { notice.textContent = 'Selecciona un archivo para revisarlo aquí.'; return; }
+            notice.textContent = 'Abriendo ' + filename(file.path) + '…'; notice.dataset.kind = '';
+            try {
+                currentClinic();
+                const signed = await signedFile(file);
+                currentClinic();
+                if (request !== previewRequest || snapshot !== selection()) return;
+                const candidate = { path: file.path, selection: snapshot, expires: signed.expires, ready: false, failed: false };
+                responsePreview = candidate;
+                const media = previewElement(file.mime, signed.url, filename(file.path));
+                candidate.media = media;
+                const loaded = () => {
+                    if (!sameScope()) { disposeEditor(); return; }
+                    if (request !== previewRequest || responsePreview !== candidate || candidate.selection !== selection()) return;
+                    candidate.ready = true; notice.textContent = filename(file.path) + ' · Revisa el archivo y el mensaje antes de probar.'; notice.dataset.kind = ''; controls();
+                };
+                media.onload = file.mime.startsWith('image/') ? loaded : null;
+                media.onloadedmetadata = file.mime.startsWith('image/') ? null : loaded;
+                media.onerror = () => {
+                    if (!sameScope() || request !== previewRequest || responsePreview !== candidate) return;
+                    candidate.ready = false; candidate.failed = true; notice.textContent = 'No se pudo cargar el archivo. Vuelve a cargar la vista previa antes de activar.'; notice.dataset.kind = 'error'; signedFiles.delete(file.path); controls();
+                };
+                host.append(media);
+                if (file.mime.startsWith('image/') && media.complete && media.naturalWidth > 0) loaded();
+                else if (!file.mime.startsWith('image/') && media.readyState >= 1) loaded();
+            } catch (error) {
+                if (request !== previewRequest || !sameScope()) return;
+                notice.textContent = error.message || 'No se pudo abrir el archivo privado. Vuelve a cargar la vista previa.'; notice.dataset.kind = 'error'; controls();
+            } finally {
+                if (!closed && request === previewRequest) { previewLoading = false; controls(); }
+            }
+        }
         function note() { return row.active_revision ? (row.active_revision === row.revision ? 'Sugerencia activa.' : 'La versión anterior sigue activa.') : 'Modo sugerencia · pendiente de activar'; }
         async function run(fn) {
             if (busy || closed)
@@ -120,6 +195,7 @@
             el('assets').value = chosen || '';
         }
         function show(next) {
+            ++ruleSelection;
             row = next;
             dirty = false;
             const d = row.draft;
@@ -132,13 +208,15 @@
             el('channels').querySelectorAll('input').forEach(x => { x.checked = d.channels.includes(x.value); });
             updateFiles(d.asset);
             el('channel').value = d.channels[0] || 'whatsapp';
-            el('example').value = d.topics.includes('carillas') ? '¿Me muestran fotos de carillas?' : '';
+            exampleEdited = false; suggestExample();
+            el('previous').value = '';
             clearPreview();
             status(note());
             controls();
+            renderResponsePreview();
         }
         function newRule(first) { return { id: crypto.randomUUID(), revision: 0, draft: template(first) }; }
-        function mark() { dirty = true; clearPreview(); status(row.active_revision ? 'Cambios pendientes. La versión activa sigue disponible.' : 'Cambios pendientes de probar.'); controls(); }
+        function mark() { dirty = true; ++editSequence; suggestExample(); clearPreview(); status(row.active_revision ? 'Cambios pendientes. La versión activa sigue disponible. Guarda y vuelve a probar.' : 'Cambios pendientes. Guarda y prueba esta respuesta antes de activar.'); controls(); renderResponsePreview(); }
         function values() {
             return { title: el('title').value.trim(), text: el('text').value.trim(), topics: list(el('topics').value),
                 requests: list(el('requests').value), exclude: list(el('exclude').value), asset: el('assets').value,
@@ -146,8 +224,10 @@
         }
         async function edit(action, extra = {}) {
             currentClinic();
+            const selected = ruleSelection, id = row.id;
             const data = await result(db.rpc('smyl_edit_media_rule', { p_action: action, p_id: row.id, p_revision: row.revision, ...extra }));
             currentClinic();
+            if (selected !== ruleSelection || row.id !== id) throw new Error('La regla seleccionada cambió. Revisa la respuesta actual antes de continuar.');
             row = data.rule;
             const idx = rules.findIndex(r => r.id === row.id);
             if (idx < 0)
@@ -159,8 +239,13 @@
                 opt.textContent = row.draft.title + (row.active_revision ? ' · activa' : '');
             return data;
         }
-        async function save() { if (!dirty && row.revision)
-            return; await edit('save', { p_draft: values() }); dirty = false; }
+        async function save() {
+            if (!dirty && row.revision) return;
+            const sequence = editSequence;
+            await edit('save', { p_draft: values() });
+            dirty = sequence !== editSequence;
+            if (dirty) throw new Error('La respuesta cambió durante el guardado. Guarda y vuelve a probar esta versión.');
+        }
         function discard() { return !dirty || window.confirm('¿Descartar los cambios sin guardar?'); }
         el('close').onclick = () => { if (!busy && discard())
             dialog.close(); };
@@ -169,7 +254,8 @@
         const disposeEditor = () => {
             if (closed) return;
             closed = true;
-            dialog.querySelectorAll('audio,video').forEach(media => { media.pause(); media.removeAttribute('src'); media.load(); });
+            ++previewRequest; responsePreview = null; testedSelection = null; signedFiles.clear();
+            stopMedia(dialog);
             dialog.close(); dialog.remove();
             if (activeEditorClose === disposeEditor) activeEditorClose = null;
             window.dispatchEvent(new Event('smyl:assistant-library-changed'));
@@ -185,8 +271,10 @@
             el('channel').add(option(id, title));
         }
         dialog.oninput = e => {
-            if (e.target.matches('[data-example],[data-channel]')) {
+            if (e.target.matches('[data-example],[data-previous],[data-channel]')) {
+                if (e.target.matches('[data-example]')) exampleEdited = true;
                 clearPreview();
+                controls();
                 return;
             }
             if (e.target.matches('[data-title],[data-text],[data-topics],[data-requests],[data-exclude],[data-assets],[type=checkbox]'))
@@ -216,17 +304,25 @@
             status('Archivos guardados. Elige el que acompañará esta respuesta.');
         });
         el('save').onclick = () => run(async () => { await save(); status('Borrador guardado.'); });
+        el('preview-refresh').onclick = () => { signedFiles.delete(el('assets').value); if (responsePreview) responsePreview.failed = true; return renderResponsePreview(); };
         el('test').onclick = () => run(async () => {
             clearPreview();
             const message = el('example').value.trim();
             if (!message)
-                throw new Error('Escribe una pregunta de prueba.');
-            await save();
-            const file = files.find(f => f.path === row.draft.asset);
+                throw new Error('Escribe la solicitud actual del paciente.');
+            const previous = el('previous').value.trim(), helper = window.SmylMediaContext;
+            const requestText = helper?.requestText ? helper.requestText(message, previous) : message;
+            if (typeof requestText !== 'string' || !requestText.trim()) throw new Error('Esta solicitud no debe generar una sugerencia. Cambia la prueba para comprobar otro caso.');
+            const file = files.find(f => f.path === el('assets').value && f.path.startsWith(clinic + '/'));
             if (!file)
                 throw new Error('Elige un archivo de la biblioteca.');
-            const signed = await result(db.storage.from(bucket).createSignedUrl(file.path, 600));
-            const data = await edit('test', { p_message: message, p_channel: el('channel').value });
+            if (helper?.matchesFormat && !helper.matchesFormat(message, file.path, file.mime)) throw new Error('El archivo no corresponde al formato solicitado. Elige una foto, video o audio según lo que pide el paciente.');
+            if (!currentPreview()) throw new Error('Espera a que cargue la vista previa del archivo o vuelve a cargarla antes de probar.');
+            const snapshot = selection(), channel = el('channel').value;
+            await save();
+            if (snapshot !== selection()) throw new Error('La respuesta cambió. Vuelve a revisar y probar esta versión.');
+            const data = await edit('test', { p_message: requestText, p_channel: channel });
+            if (snapshot !== selection() || message !== el('example').value.trim() || previous !== el('previous').value.trim() || channel !== el('channel').value) throw new Error('La prueba cambió. Vuelve a probar la solicitud actual.');
             const panel = el('preview');
             panel.hidden = false;
             if (!data.matched) {
@@ -234,12 +330,15 @@
                 status('Prueba terminada.');
                 return;
             }
-            const p = document.createElement('p');
-            p.textContent = row.draft.text;
-            panel.append(p, previewElement(file.mime, signed.signedUrl, filename(file.path)));
-            status('Coincide. El equipo revisará el mensaje y el archivo antes de enviarlos.');
+            testedSelection = { selection: snapshot, revision: row.revision, message, previous, channel };
+            panel.textContent = 'Coincide con esta solicitud y este canal. La vista previa de arriba muestra el mensaje y el archivo que sugerirá al equipo.';
+            status(row.active_revision === row.revision ? 'Prueba correcta. Esta sugerencia ya está activa.' : 'Prueba correcta. Puedes activar la sugerencia. El equipo decide cuándo enviarla.');
         });
-        el('activate').onclick = () => run(async () => { await edit('activate'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia activa en el chat.'); });
+        el('activate').onclick = () => run(async () => {
+            if (dirty || !currentTest() || row.tested_revision !== row.revision) throw new Error('Guarda y vuelve a probar esta versión antes de activar.');
+            if (!currentPreview()) throw new Error('La vista previa ya no está disponible. Vuelve a cargar y revisar el archivo antes de activar.');
+            await edit('activate'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia activa en el chat. El equipo revisa y envía cada respuesta.');
+        });
         el('pause').onclick = () => run(async () => { await edit('pause'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia pausada.'); });
         status('Cargando biblioteca…');
         await run(async () => {

@@ -76,7 +76,7 @@ function harness() {
     updateTrainingSteps = function () {};
     var actualLoadTrainingVersions = loadTrainingVersions;
     loadTrainingVersions = async function () {};
-    loadTraining = async function () { window.__loadEntered = true; if (window.__loadGate) await window.__loadGate; };
+    loadTraining = async function () { window.__loadEntered = true; if (window.__loadGate) await window.__loadGate; return window.__loadResult !== false; };
     trainingPlaceholders = function () { return []; };
     window.__harness = { state: state, request: trainingRequest, save: saveTrainingDraft,
       publish: publishTraining, preview: sendPreview, resetPreview: resetPreview, autosave: runTrainingAutosave,
@@ -395,4 +395,34 @@ test('a restore completed in an old scope does not clear the new clinic conversa
   assert.equal(h.state.previewHistory.length, 1);
   assert.equal(h.state.previewHistory[0].content, 'Clinic B conversation');
   assert.equal(h.notices.length, noticeCount);
+});
+
+test('a slow restore preserves edits made after its confirmation instead of reloading the form', async () => {
+  const h = harness();
+  const pending = h.restore(1);
+  await until(() => h.calls.some(call => call.action === 'restore'));
+  h.window.__fixture.assistant.welcome_message = 'Edit made after confirming restore';
+  h.state.editSeq++;
+  h.state.dirty = true;
+  h.calls.find(call => call.action === 'restore').gate.resolve({ draft_revision: 2 });
+  await pending;
+  assert.equal(h.state.dirty, true, 'a confirmed older restoration must not mark newer local edits as saved');
+  assert.equal(h.window.__fixture.assistant.welcome_message, 'Edit made after confirming restore');
+  assert.equal(h.window.__loadEntered, undefined, 'reloading the restored snapshot would replace the newer local form');
+  assert.equal(h.state.draftRevision, 2, 'the next explicit save must use the confirmed server revision');
+});
+
+test('a restored version whose form cannot be loaded reports the load failure instead of success', async () => {
+  const h = harness();
+  h.window.__loadResult = false;
+  const pending = h.restore(1);
+  await until(() => h.calls.some(call => call.action === 'restore'));
+  h.calls.find(call => call.action === 'restore').gate.resolve({ draft_revision: 2 });
+  await pending;
+  assert.equal(h.window.__loadEntered, true, 'restoration must try to load the restored server snapshot');
+  assert.equal(h.state.draftRevision, 2, 'the restoration itself was confirmed by the server');
+  assert.ok(h.notices.some(notice => notice.tone === 'error' && /cargar/i.test(notice.text)),
+    'the user must see that the restored version could not be loaded');
+  assert.ok(!h.notices.some(notice => /restaurada como borrador/i.test(notice.text)),
+    'a failed form reload must not be announced as a completed restoration');
 });
