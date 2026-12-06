@@ -1,0 +1,154 @@
+/* Shared workspace geometry. Loaded after the visual layers; mobile keeps its
+   bottom navigation and reading surfaces keep their own internal measure. */
+@media (min-width: 769px) {
+  body.smyl-ui-governed.smyl-management-v3 {
+    --smyl-page-max: 100%;
+    --smyl-shell-gutter: clamp(20px, 2vw, 32px);
+    --smyl-sidebar-duration: 280ms;
+    --smyl-account-action-size: 32px;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .layout {
+    gap: 0;
+    padding: 12px;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .main { flex: 1 1 0; min-width: 0; }
+  body.smyl-ui-governed.smyl-management-v3 .main > .contenido:not(:has(> .smyl-inbox-page.activa)) {
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: var(--smyl-shell-gutter);
+  }
+  body.smyl-ui-governed.smyl-management-v3 #smyl-daily-home { max-width: none; }
+  body.smyl-ui-governed.smyl-management-v3 .contenido > #app-copyright {
+    inset-inline: var(--smyl-shell-gutter);
+  }
+
+  /* One continuously resizing flex column moves the workspace with the menu.
+     JS only enables motion on a deliberate toggle, never during first paint. */
+  body.smyl-ui-governed.smyl-management-v3 .sidebar {
+    flex: 0 0 auto;
+    transition: none;
+    height: calc(100dvh - 24px);
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-animating .sidebar {
+    transition: width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      border-radius var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar :is(.nav-items, .sb-branch, .sb-quick, .sb-foot) {
+    transition: padding var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      margin var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar :is(.pro-nav-item, .pro-nav-group > summary, .smyl-sidebar-quick, .sb-branch-field) {
+    white-space: nowrap;
+    transition: padding var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      gap var(--smyl-sidebar-duration) var(--smyl-sidebar-ease), background-color 160ms ease;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar :is(.pro-nav-label, .pro-nav-group-label, .smyl-sidebar-quick-label, .sb-branch-value, .sb-user-info) {
+    display: block;
+    min-width: 0;
+    max-width: 180px;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 1;
+    transform: translateX(0);
+    transition: max-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      opacity 140ms ease 70ms, transform var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar :is(.pro-nav-label, .pro-nav-group-label, .smyl-sidebar-quick-label, .sb-branch-value, .sb-user-info) {
+    display: block;
+    flex: 0 1 auto;
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition-delay: 0ms;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-nav-flyout .pro-nav-label {
+    max-width: 180px;
+    opacity: 1;
+    transform: none;
+  }
+  /* Stable icon tracks prevent justify-content from jumping to the centre. */
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-primary-nav > .pro-nav-item,
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-nav-group > summary {
+    justify-content: flex-start;
+    padding-inline: 12px 0;
+    gap: 0;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sb-quick .smyl-sidebar-quick {
+    justify-content: flex-start;
+    padding-inline: 12px 0;
+    gap: 0;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sb-branch-field { justify-content: flex-start; padding-inline: 14px 0; gap: 0; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-section {
+    height: 36px;
+    margin: 0;
+    padding: 12px 10px 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    background: none;
+    transition: color 140ms ease;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-nav-section { color: transparent; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo,
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo {
+    height: 52px;
+    min-height: 52px;
+    padding: 14px;
+    align-items: center;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo > div { position: static; width: auto; }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo > div { width: 0; flex: 0; overflow: hidden; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo img { visibility: visible; }
+
+  /* Keep account controls on stable tracks instead of switching flex-direction.
+     The second row opens gradually as the menu becomes an icon rail. */
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-foot { padding-inline: 0; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-account {
+    display: block;
+    height: 52px;
+    transition: height var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-account .sb-user {
+    width: calc(100% - var(--smyl-account-action-size) - 6px);
+    transition: width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      padding var(--smyl-sidebar-duration) var(--smyl-sidebar-ease), background-color 160ms ease;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-account .sb-user-row { justify-content: flex-start; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-user-more {
+    position: absolute;
+    right: 0;
+    bottom: calc((52px - var(--smyl-account-action-size)) / 2);
+    width: var(--smyl-account-action-size);
+    height: var(--smyl-account-action-size);
+    transition: right var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      bottom var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-account { height: calc(54px + var(--smyl-account-action-size)); }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-account .sb-user { width: 100%; padding: 3.2px; }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-user-more { right: calc((100% - var(--smyl-account-action-size)) / 2); bottom: 0; }
+
+  /* A 44px hit area around the existing small circular arrow. Its edge remains
+     anchored to the menu throughout the animation. */
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-sidebar-toggle,
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-sidebar-toggle {
+    right: -15px;
+    top: 14px;
+    min-width: 30px;
+    min-height: 30px;
+    width: 30px;
+    height: 30px;
+    transform: none;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+  body.smyl-ui-governed.smyl-management-v3 .pro-sidebar-toggle svg { transition: transform var(--smyl-sidebar-duration) var(--smyl-sidebar-ease); }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-animating .sidebar :is(.pro-nav-flyout, .sb-user-menu),
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-animating .pro-nav-item::after { visibility: hidden; }
+}
+@media (min-width: 769px) and (any-pointer: coarse) {
+  body.smyl-ui-governed.smyl-management-v3 { --smyl-account-action-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.smyl-ui-governed.smyl-management-v3 .sidebar,
+  body.smyl-ui-governed.smyl-management-v3 .sidebar * { transition: none !important; }
+}
