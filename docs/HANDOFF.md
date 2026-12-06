@@ -1,3 +1,10 @@
+## 2026-12-06 — Claude — Historia clínica: «root is not defined» al cambiar de sección
+
+- **Qué es:** la pestaña «Salud» de la consola de LANA mostró `Uncaught ReferenceError: root is not defined` (3× en una clínica). Causa: `smyl-history-tabs.js`, función `select()`, usaba `root.matchMedia`, pero `root` es el parámetro del envoltorio UMD, no existe dentro de la fábrica. Al elegir una sección del índice de Historia clínica se lanzaba el error justo después de enfocar la banda, y en celular nunca se desplazaba a la sección.
+- **Cambio:** `globalThis.matchMedia` y guarda `band &&` antes de `band.scrollIntoView`. `?v=5→6` en `app.html` y `sw.js` (web y `mobile/www/`), `CACHE_VERSION` + `-historia-root-v1`. Prueba nueva en `tests/smyl-history-tabs.test.mjs` que impide volver a usar `root.` dentro de la fábrica.
+- **Cómo se encontró:** `eslint --rule no-undef` sobre todo el JS del cliente; es el único `root` sin definir.
+- **Pruebas:** las 272 pruebas que fijan `sw.js`, `CACHE_VERSION` o este módulo: 1844 pasan, 0 fallan. No se corrió la suite completa ni se probó en navegador.
+- **Pendiente:** el otro error de «Salud» (`Failed to read a named property … Blocked a frame … cross-origin frame`, 5×, dos clínicas) no se reproduce en el código con el mensaje solo; hace falta `source`/`stack`/`route` de `smyl_client_errors`. Puede venir de una extensión del navegador.
 ## 2026-12-06 — Claude — Panel de entrevistas: «Género» pasa a «Sexo»
 
 - **Qué:** en la ficha de la entrevista del panel (`smyl-interview-intake.js`, `?v=8`) el dato se llama «Sexo» con Mujer / Hombre / Otro, igual que el formulario del paciente. Los valores guardados no cambian (`femenino/masculino/otro`).
