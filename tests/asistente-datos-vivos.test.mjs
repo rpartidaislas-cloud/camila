@@ -21,7 +21,9 @@ test('sucursales y servicios del asistente ya no se escriben a mano: salen de Mi
 test('el documento se rearma con datos frescos al validar, publicar y probar el borrador', () => {
   assert.match(js, /async function runValidation\(\) \{\s+await refreshAutoFacts\(true\);\s+await saveTrainingDraft\(false\);/);
   assert.match(js, /if \(mode === 'draft'\) await refreshAutoFacts\(true\);/);
-  assert.match(js, /refreshAutoFacts\(true\); \}\s+catch \(error\) \{ contextStatus\(error\.message, 'error'\); \}/);
+  const load = js.slice(js.indexOf('async function loadTraining('), js.indexOf('async function saveTrainingDraft('));
+  assert.match(load, /refreshAutoFacts\(true\)/);
+  assert.match(load, /assertTrainingScope\(scope\)/, 'una lectura tardía no mezcla datos de otra clínica');
 });
 
 test('si Mi clínica no responde, el borrador conserva lo último guardado (nunca se borra por un fallo de red)', () => {

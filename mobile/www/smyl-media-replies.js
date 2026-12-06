@@ -14,8 +14,14 @@
     }
     async function result(promise) {
         const { data, error } = await promise;
-        if (error)
-            throw new Error(error.message);
+        if (error) {
+            const message = ['PGRST205', 'PGRST202', '42P01', '42883'].includes(error.code) || /bucket not found/i.test(error.message || '')
+                ? 'Esta biblioteca todavía no está habilitada. El administrador debe completar su configuración.'
+                : error.code === '42501'
+                    ? 'Tu cuenta no tiene permiso para completar esta acción en la biblioteca.'
+                    : error.message;
+            throw new Error(message || 'No se pudo completar la acción. Intenta de nuevo.');
+        }
         return data;
     }
     function normalizeUpload(file) {
@@ -23,6 +29,27 @@
         const byExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'video/mp4' };
         const type = aliases[file.type] || file.type || byExtension[file.name.split('.').pop().toLowerCase()];
         return type && type !== file.type ? new File([file], file.name, { type }) : file;
+    }
+    function validateUpload(file) {
+        if (!types[file.type] || !file.size || file.size > (file.type.startsWith('image/') ? 5 : 16) * 1048576)
+            throw new Error('Revisa el formato y el tamaño de ' + file.name + '.');
+    }
+    function uploadPath(clinic, file) {
+        const name = file.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-120) || 'archivo';
+        return clinic + '/' + crypto.randomUUID() + '~' + name;
+    }
+    async function readLibrary(db, clinic, guard = () => {}) {
+        const entries = [], store = db.storage.from(bucket);
+        for (let offset = 0;; offset += 100) {
+            guard();
+            const page = await result(store.list(clinic, { limit: 100, offset, sortBy: { column: 'name', order: 'asc' } }));
+            guard();
+            entries.push(...page.filter(x => types[x.metadata?.mimetype] && x.name && !x.name.includes('/'))
+                .map(x => ({ path: clinic + '/' + x.name, mime: x.metadata.mimetype, size: Number(x.metadata.size) || 0, createdAt: x.created_at || '' })));
+            if (page.length < 100)
+                break;
+        }
+        return entries.sort((a, b) => filename(a.path).localeCompare(filename(b.path), 'es'));
     }
     function previewElement(mime, url, label) {
         const tag = mime.startsWith('image/') ? 'img' : mime.startsWith('audio/') ? 'audio' : 'video';
@@ -39,7 +66,7 @@
         el.src = url;
         return el;
     }
-    async function openEditor() {
+    async function openEditor(options = {}) {
         if (document.querySelector('.media-rule-dialog'))
             return;
         const db = window.sb, clinic = window.tenantId;
@@ -132,23 +159,12 @@
         }
         async function save() { if (!dirty && row.revision)
             return; await edit('save', { p_draft: values() }); dirty = false; }
-        async function readLibrary() {
-            const entries = [];
-            const store = db.storage.from(bucket);
-            for (let offset = 0;; offset += 100) {
-                const page = await result(store.list(clinic, { limit: 100, offset, sortBy: { column: 'name', order: 'asc' } }));
-                entries.push(...page.filter(x => types[x.metadata?.mimetype]).map(x => ({ path: clinic + '/' + x.name, mime: x.metadata.mimetype })));
-                if (page.length < 100)
-                    break;
-            }
-            return entries.sort((a, b) => filename(a.path).localeCompare(filename(b.path), 'es'));
-        }
         function discard() { return !dirty || window.confirm('¿Descartar los cambios sin guardar?'); }
         el('close').onclick = () => { if (!busy && discard())
             dialog.close(); };
         dialog.oncancel = e => { if (busy || !discard())
             e.preventDefault(); };
-        dialog.onclose = () => dialog.remove();
+        dialog.onclose = () => { dialog.remove(); window.dispatchEvent(new Event('smyl:assistant-library-changed')); };
         for (const [id, title] of Object.entries(channels)) {
             const label = document.createElement('label'), check = document.createElement('input');
             check.type = 'checkbox';
@@ -176,15 +192,11 @@
         el('upload').onchange = () => run(async () => {
             const input = el('upload'), batch = Array.from(input.files, normalizeUpload);
             input.value = '';
-            for (const f of batch) {
-                if (!types[f.type] || !f.size || f.size > (f.type.startsWith('image/') ? 5 : 16) * 1048576)
-                    throw new Error('Revisa el formato y el tamaño de ' + f.name + '.');
-            }
+            batch.forEach(validateUpload);
             for (const f of batch) {
                 currentClinic();
                 status('Subiendo ' + f.name + '…');
-                const name = f.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-120) || 'archivo';
-                const path = clinic + '/' + crypto.randomUUID() + '~' + name;
+                const path = uploadPath(clinic, f);
                 await result(db.storage.from(bucket).upload(path, f, { contentType: f.type, upsert: false }));
                 files.push({ path, mime: f.type });
                 updateFiles(path);
@@ -220,10 +232,188 @@
         el('pause').onclick = () => run(async () => { await edit('pause'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia pausada.'); });
         status('Cargando biblioteca…');
         await run(async () => {
-            [rules, files] = await Promise.all([result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id')), readLibrary()]);
+            [rules, files] = await Promise.all([result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id')), readLibrary(db, clinic, currentClinic)]);
+            currentClinic();
             operational = true;
-            show(rules[0] || newRule(true));
+            const requestedRule = options.ruleId && rules.find(r => r.id === options.ruleId);
+            const requestedAsset = options.assetPath && files.find(f => f.path === options.assetPath);
+            const matchingRule = !options.newRule && requestedAsset && rules.find(r => r.draft.asset === requestedAsset.path);
+            if (requestedRule || matchingRule) show(requestedRule || matchingRule);
+            else if (requestedAsset) {
+                const next = newRule(false);
+                next.draft.asset = requestedAsset.path;
+                next.draft.title = filename(requestedAsset.path).replace(/\.[^.]+$/, '').slice(0, 80);
+                show(next);
+                mark();
+                status('Archivo seleccionado. Define cuándo sugerirlo y el mensaje que lo acompañará; después prueba la respuesta.');
+            } else show(rules[0] || newRule(true));
         });
     }
-    window.SmylMediaReplies = { openEditor, bucket, filename };
+    function mountLibrary(host) {
+        if (!host) return { refresh: async () => {}, dispose() {} };
+        const db = window.sb, clinic = window.tenantId;
+        let disposed = false, busy = false, refreshQueued = false, ready = false, request = 0, previewRequest = 0, selected = '', files = [], rules = [];
+        host.classList.add('assistant-library');
+        host.innerHTML = '<div class="assistant-library-heading"><div><h3>Material para compartir</h3><p>Fotos, videos y audios autorizados para las respuestas de tu equipo.</p></div><label class="assistant-library-upload">Agregar material<input type="file" multiple data-library-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4" disabled></label></div>' +
+            '<div class="assistant-library-tools"><label>Buscar material<input type="search" data-library-search placeholder="Nombre del archivo" disabled></label><button type="button" data-library-refresh>Actualizar</button></div>' +
+            '<p class="assistant-library-status" data-library-status role="status" aria-live="polite">Cargando biblioteca privada…</p>' +
+            '<div class="assistant-library-layout"><div><div class="assistant-library-list" data-library-list role="group" aria-label="Archivos de la clínica"></div><p class="assistant-library-note">JPG o PNG hasta 5 MB. MP4, MP3 o M4A hasta 16 MB. Subir un archivo no activa su envío.</p></div><aside class="assistant-library-detail" data-library-detail aria-label="Material seleccionado"><p>Selecciona un material para verlo y consultar sus respuestas.</p></aside></div>' +
+            '<p class="assistant-library-note">Esta biblioteca es para material comercial y educativo autorizado. Las fotografías y documentos privados de pacientes permanecen en el expediente.</p>';
+        const el = name => host.querySelector('[data-library-' + name + ']');
+        const current = () => !disposed && window.tenantId === clinic && window.sb === db;
+        function guard() { if (!current()) throw new Error('La clínica cambió. Abre de nuevo Materiales para continuar.'); }
+        function text(tag, className, value) {
+            const item = document.createElement(tag);
+            if (className) item.className = className;
+            if (value !== undefined) item.textContent = value;
+            return item;
+        }
+        function status(message, kind = '') { if (!disposed) { el('status').textContent = message; el('status').dataset.kind = kind; } }
+        function controls() {
+            el('upload').disabled = busy || !ready || !current();
+            el('search').disabled = !ready || !current();
+            el('refresh').disabled = busy || !current();
+        }
+        async function owner() {
+            guard();
+            if (!db?.auth?.getUser) throw new Error('No pudimos comprobar tu permiso para administrar materiales.');
+            const auth = await db.auth.getUser();
+            guard();
+            if (auth.error || auth.data?.user?.id !== clinic)
+                throw new Error('Solo el propietario puede administrar esta biblioteca. El equipo puede preparar las sugerencias activas desde el chat.');
+        }
+        function uses(path) {
+            return rules.filter(rule => rule.draft?.asset === path || rule.active_version?.asset === path);
+        }
+        function cleanPreview() {
+            ++previewRequest;
+            el('detail').querySelectorAll('video,audio').forEach(media => { media.pause(); media.removeAttribute('src'); media.load(); });
+            el('detail').replaceChildren();
+        }
+        function bytes(size) { return size ? new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(size / 1048576) + ' MB' : ''; }
+        function renderList() {
+            const query = el('search').value.trim().toLocaleLowerCase('es-MX');
+            const shown = files.filter(file => filename(file.path).toLocaleLowerCase('es-MX').includes(query));
+            const container = el('list'); container.replaceChildren();
+            if (!shown.length) {
+                container.append(text('p', 'assistant-library-empty', query ? 'No hay materiales con ese nombre.' : 'Todavía no hay materiales. Agrega un archivo para vincularlo a una respuesta.'));
+                return;
+            }
+            for (const file of shown) {
+                const button = text('button', 'assistant-library-item'); button.type = 'button';
+                button.setAttribute('aria-pressed', String(file.path === selected));
+                const kind = text('span', 'assistant-library-filetype', types[file.mime]);
+                const info = text('span', 'assistant-library-fileinfo');
+                info.append(text('strong', '', filename(file.path)), text('small', '', [file.mime.split('/')[1].toUpperCase(), bytes(file.size)].filter(Boolean).join(' · ')));
+                const count = uses(file.path).length;
+                info.append(text('small', 'assistant-library-usage', count ? count + (count === 1 ? ' respuesta vinculada' : ' respuestas vinculadas') : 'Sin respuesta vinculada'));
+                button.append(kind, info);
+                button.onclick = () => { if (!busy && current()) { selected = file.path; renderList(); renderDetail(); } };
+                container.append(button);
+            }
+        }
+        function openRule(options) {
+            if (busy || !ready || !current()) return;
+            openEditor(options).catch(error => { if (current()) status(error.message, 'error'); });
+        }
+        function renderDetail() {
+            cleanPreview();
+            const file = files.find(item => item.path === selected), panel = el('detail');
+            if (!file) { panel.append(text('p', 'assistant-library-empty', 'Selecciona un material para verlo y consultar sus respuestas.')); return; }
+            panel.append(text('span', 'assistant-library-eyebrow', types[file.mime]), text('h4', '', filename(file.path)));
+            const preview = text('div', 'assistant-library-preview');
+            const view = text('button', '', file.mime.startsWith('image/') ? 'Ver imagen' : file.mime.startsWith('video/') ? 'Reproducir video' : 'Escuchar audio'); view.type = 'button';
+            preview.append(view); panel.append(preview);
+            view.onclick = async () => {
+                if (busy || !ready || !current()) return;
+                const expected = ++previewRequest; view.disabled = true;
+                try {
+                    await owner();
+                    const signed = await result(db.storage.from(bucket).createSignedUrl(file.path, 600));
+                    if (!current() || expected !== previewRequest || selected !== file.path) return;
+                    if (!signed?.signedUrl) throw new Error('No se pudo abrir este archivo.');
+                    preview.replaceChildren(previewElement(file.mime, signed.signedUrl, filename(file.path)));
+                } catch (error) { if (current() && expected === previewRequest) { view.disabled = false; status(error.message || 'No se pudo abrir este archivo. Intenta nuevamente.', 'error'); } }
+            };
+            panel.append(text('p', 'assistant-library-mode', 'Sugerencia al equipo · una persona revisa y envía desde el chat.'));
+            const linked = uses(file.path);
+            panel.append(text('h5', '', 'Respuestas que utilizan este material'));
+            if (!linked.length) panel.append(text('p', 'assistant-library-note', 'Aún no está vinculado. Crea una respuesta y comprueba cuándo debe sugerirse.'));
+            for (const rule of linked) {
+                const row = text('div', 'assistant-library-rule');
+                const info = text('div');
+                const active = rule.active_version?.asset === file.path;
+                const title = active ? rule.active_version?.title : rule.draft?.title;
+                const state = active ? 'Sugerencia activa en el chat' + (rule.revision !== rule.active_revision ? ' · con cambios en borrador' : '') : 'Borrador · sin activar para este archivo';
+                info.append(text('strong', '', title || 'Respuesta'), text('small', '', state));
+                const edit = text('button', '', 'Revisar y probar'); edit.type = 'button'; edit.onclick = () => openRule({ ruleId: rule.id });
+                row.append(info, edit); panel.append(row);
+            }
+            const create = text('button', 'assistant-library-create', 'Crear respuesta con este archivo'); create.type = 'button'; create.onclick = () => openRule({ assetPath: file.path, newRule: true });
+            panel.append(create);
+        }
+        async function refresh() {
+            if (disposed || busy) return;
+            busy = true; controls(); const expected = ++request;
+            try {
+                await owner();
+                const next = await Promise.all([readLibrary(db, clinic, guard), result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id'))]);
+                guard(); if (expected !== request) return;
+                [files, rules] = next;
+                ready = true;
+                if (!files.some(file => file.path === selected)) selected = files[0]?.path || '';
+                renderList(); renderDetail();
+                status(files.length ? files.length + (files.length === 1 ? ' material en la biblioteca.' : ' materiales en la biblioteca.') : 'Biblioteca lista para agregar material.');
+            } catch (error) {
+                if (!disposed && expected === request) {
+                    ready = false; cleanPreview(); el('list').replaceChildren();
+                    status(error.message || 'No se pudo cargar la biblioteca. Intenta actualizar.', 'error');
+                }
+            } finally {
+                busy = false;
+                if (!disposed) {
+                    controls();
+                    if (refreshQueued && current()) { refreshQueued = false; refresh(); }
+                }
+            }
+        }
+        el('search').oninput = renderList;
+        el('refresh').onclick = refresh;
+        el('upload').onchange = async () => {
+            if (busy || !ready || !current()) return;
+            const batch = Array.from(el('upload').files, normalizeUpload); el('upload').value = '';
+            if (!batch.length) return;
+            busy = true; controls(); let saved = 0, failure = '';
+            try {
+                await owner(); batch.forEach(validateUpload);
+                for (const file of batch) {
+                    guard(); status('Subiendo ' + file.name + '…');
+                    const path = uploadPath(clinic, file);
+                    await result(db.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false }));
+                    guard(); saved++; selected = path;
+                }
+            } catch (error) { failure = error.message || 'No se pudo completar la carga.'; }
+            finally {
+                busy = false;
+                if (current()) {
+                    await refresh();
+                    if (failure) status((saved ? saved + (saved === 1 ? ' archivo guardado. ' : ' archivos guardados. ') : '') + failure, 'error');
+                    else if (ready) status('Material guardado. Crea o vincula una respuesta para probarlo antes de usarlo en el chat.');
+                } else if (!disposed) { ready = false; cleanPreview(); el('list').replaceChildren(); controls(); status('La clínica cambió. Abre de nuevo Materiales para continuar.', 'error'); }
+            }
+        };
+        const onChange = () => { if (current()) { if (busy) refreshQueued = true; else refresh(); } };
+        window.addEventListener('smyl:media-rules-changed', onChange);
+        window.addEventListener('smyl:assistant-library-changed', onChange);
+        const api = { refresh, dispose() {
+            if (disposed) return;
+            cleanPreview(); disposed = true; request++;
+            window.removeEventListener('smyl:media-rules-changed', onChange);
+            window.removeEventListener('smyl:assistant-library-changed', onChange);
+            host.replaceChildren();
+        } };
+        refresh();
+        return api;
+    }
+    window.SmylMediaReplies = { openEditor, mountLibrary, bucket, filename };
 })();
