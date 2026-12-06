@@ -48,7 +48,7 @@ test('clinical files remain private and tenant-patient scoped', () => {
 
 test('patient 360 unifies existing dental modules without exposing LANA', () => {
   assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 42);
-  assert.match(app, /smyl-patient-360\.js\?v=64/);
+  assert.match(app, /smyl-patient-360\.js\?v=65/);
   assert.match(script, /EXPEDIENTE CLÍNICO/);
   assert.match(script, /p360-patient-copy/);
   assert.match(script, /p360-dental/);
@@ -65,7 +65,7 @@ test('web, mobile and offline patient assets stay in lockstep', () => {
   assert.equal(styles, read('../mobile/www/smyl-patient-360.css'));
 assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assertAssetVersionAtLeast(worker, 'smyl-patient-360.css', 42);
-  assert.match(worker, /smyl-patient-360\.js\?v=64/);
+  assert.match(worker, /smyl-patient-360\.js\?v=65/);
 });
 
 test('patient profile owns fiscal details and starts traced material use from an appointment', () => {

@@ -73,17 +73,22 @@ test('applyDictation: todo queda propuesto, nunca marca alergias ni sitio, y no 
   assert.equal(b.did.text, 'Primero. Segundo.');
 });
 
-test('progress: propuesto no cuenta, «No aplica» sí, y el botón final no es un paso', () => {
+test('progress: cuentan los cinco pasos a la vista; propuesto no cuenta, «Sin material» sí, y lo de «Más» no cuenta', () => {
   const b = C.blank();
-  assert.deepEqual(C.progress(b), { done: 0, total: 8 });
+  assert.deepEqual(C.progress(b), { done: 0, total: 5 });
+  assert.deepEqual(C.STEPS.filter((x) => x.main).map((x) => x.key), ['allergies', 'site', 'anesthesia', 'did', 'materials']);
   const p = C.applyDictation(b, C.parseDictation('presión 120/80 pieza 36 lidocaína 2 cartuchos hice una resina')).state;
   assert.equal(C.progress(p).done, 0);
   p.bp.proposed = false;
-  assert.equal(C.progress(p).done, 1);
+  assert.equal(C.stepStatus(p, 'bp'), 'done');
+  assert.equal(C.progress(p).done, 0, 'la presión es opcional y no suma');
   p.materials.na = true; p.instructions.na = true; p.next.na = true;
-  assert.equal(C.progress(p).done, 4);
+  assert.equal(C.progress(p).done, 1);
   p.allergies.done = true;
-  assert.equal(C.progress(p).done, 5);
+  assert.equal(C.progress(p).done, 2);
+  // Material: elegido del inventario o anotado también cuenta.
+  const mi = C.blank(); mi.materials.items = [{ item_id: 'i1', name: 'Resina A2', qty: 1, cap: 5 }]; assert.equal(C.stepStatus(mi, 'materials'), 'done');
+  const mt = C.blank(); mt.materials.text = 'ionómero'; assert.equal(C.stepStatus(mt, 'materials'), 'done');
   // Sitio: necesita pieza válida y confirmación del doctor.
   p.site.proposed = false; assert.equal(C.stepStatus(p, 'site'), 'todo');
   p.site.confirmed = true; assert.equal(C.stepStatus(p, 'site'), 'done');
@@ -104,6 +109,10 @@ test('prefill: arma «did» con materiales e indicaciones y usa type none sin an
   assert.deepEqual(C.prefill(s), { type: 'anesthesia', tooth: '36', siteConfirmed: true, siteAt: '2026-12-05T10:00:00.000Z', allergiesReviewed: true,
     systolic: '120', diastolic: '80', agent: 'articaine', cartridges: 2, anesthesiaAt: '2026-12-05T10:01:00.000Z',
     did: 'Apertura cameral\nMateriales: Resina A2\nIndicaciones: No comer 2 horas' });
+  // Material elegido del inventario viaja como texto en la nota, junto a lo anotado; «Sin material» no escribe nada.
+  s.materials.items = [{ item_id: 'i1', name: 'Resina A2', qty: 1, cap: 5 }, { item_id: 'i2', name: 'Ionómero', qty: 2, cap: 5 }];
+  assert.equal(C.prefill(s).did, 'Apertura cameral\nMateriales: Resina A2 ×1, Ionómero ×2, Resina A2\nIndicaciones: No comer 2 horas');
+  s.materials.na = true; assert.equal(C.prefill(s).did, 'Apertura cameral\nIndicaciones: No comer 2 horas'); s.materials.na = false; s.materials.items = [];
   s.anesthesia = { agent: '', carts: null, none: true, at: 'x', proposed: false };
   const p = C.prefill(s);
   assert.equal(p.type, 'none'); assert.equal(p.agent, undefined); assert.equal(p.cartridges, undefined);
@@ -122,10 +131,10 @@ test('revisión estática: sin innerHTML, copias idénticas, versiones y prefill
   assert.match(ps, /var pf = !o\.note && o\.prefill && typeof o\.prefill === 'object' \? o\.prefill : null;/);
   for (const f of ['app.html', 'sw.js']) {
     const t = read(f);
-    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 1, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 1, f);
-    assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 63, f);
+    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 2, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 2, f);
+    assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 65, f);
   }
-  assert.match(read('sw.js'), /-protocolo-consulta-v1/);
+  assert.match(read('sw.js'), /-protocolo-consulta-v1/); assert.match(read('sw.js'), /-protocolo-compacto-v1-entrevista-sexo-v1/);
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /data-p360-protocol/); assert.match(p360, /SmylProtocolChecklist\.mount/); assert.match(p360, /s\.protocol/);
 });
@@ -147,45 +156,50 @@ test('en pantalla: tocar pasos avanza, MILA propone y «Revisar y guardar» abre
         nextAppointment: () => appt, state: undefined, onChange: () => {} });
       const q = (s) => host.querySelector(s), row = (k) => q('[data-step="' + k + '"]');
       const count = () => q('.pc-count').textContent, fire = (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-      const r = { start: count(), allergyText: row('allergies').textContent.includes('Sin alergias referidas') };
-      row('allergies').querySelector('button.pc-step-btn').click(); r.afterAllergy = count();
+      const open = () => [...host.querySelectorAll('.pc-row')].filter((r) => r.dataset.open === 'true').map((r) => r.dataset.step);
+      const r = { start: count(), openAtStart: open(), collapsed: [...host.querySelectorAll('.pc-row')].filter((e) => e.offsetParent).map((e) => e.dataset.step), allergyText: row('allergies').textContent.includes('Sin alergias referidas') };
+      row('allergies').querySelector('button.pc-step-btn').click(); r.afterAllergy = count(); r.openAfterAllergy = open();
       const nums = row('bp').querySelectorAll('input'); fire(nums[0], '80'); fire(nums[1], '120');
-      r.bpError = row('bp').querySelector('.pc-err').textContent; fire(nums[0], '120'); fire(nums[1], '80'); r.afterBp = count();
+      r.bpError = row('bp').querySelector('.pc-err').textContent; fire(nums[0], '120'); fire(nums[1], '80'); r.afterBp = count(); r.bpSummary = row('bp').querySelector('.pc-dat').textContent;
       fire(row('site').querySelector('input'), '19'); r.siteError = row('site').querySelector('.pc-err').textContent;
-      fire(row('site').querySelector('input'), '36'); row('site').querySelector('button.pc-step-btn').click(); r.afterSite = count();
+      fire(row('site').querySelector('input'), '36'); row('site').querySelector('button.pc-step-btn[aria-pressed]').click(); r.afterSite = count(); r.openAfterSite = open();
       row('anesthesia').querySelectorAll('.pc-chip')[1].click(); row('anesthesia').querySelector('[aria-label="Más cartuchos"]').click();
-      r.carts = q('[data-pc-carts]').textContent; r.afterAnesthesia = count();
-      fire(row('did').querySelector('textarea'), 'Apertura cameral');
-      fire(row('materials').querySelector('input'), 'Resina A2');
+      r.carts = q('[data-pc-carts]').textContent; r.afterAnesthesia = count(); r.anesSummary = row('anesthesia').querySelector('.pc-dat').textContent;
+      fire(row('did').querySelector('textarea'), 'Apertura cameral'); r.afterDid = count();
+      fire(row('materials').querySelector('input'), 'Resina A2'); r.afterMat = count(); r.matNotice = row('materials').textContent.includes('Sin acceso a inventario: el material se anota pero no se descuenta');
       row('instructions').querySelector('.pc-na').click(); r.afterNa = count();
       row('next').querySelector('button.pc-step-btn').click(); r.scheduled = scheduled; r.afterNext = count();
       r.nextShown = row('next').textContent.includes('mar 9 dic');
       r.noHScroll = document.documentElement.scrollWidth <= 390;
       r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height));
-      row('save').querySelector('.pc-save').click(); r.prefill = calls[0];
+      q('.pc-save').click(); r.prefill = calls[0];
       // MILA: dictado en una lista nueva
       host.replaceChildren(); const api2 = window.SmylProtocolChecklist.mount(host, { patient: 'p1', onChange: () => {} });
       api2.receive('presión 130/85 pieza 46 lidocaína dos cartuchos');
       r.proposed = [...host.querySelectorAll('.pc-row[data-state=proposed]')].map((e) => e.dataset.step);
+      r.moreOpenForProposed = !host.querySelector('.pc-more').hidden;
       r.milaCount = host.querySelector('.pc-count').textContent; r.said = host.querySelector('.pc-mila').textContent.includes('Tú dijiste') && host.querySelector('.pc-mila').textContent.includes('Lo que anoté');
-      host.querySelector('[data-step="bp"] .pc-box').click(); r.afterConfirm = host.querySelector('.pc-count').textContent;
+      host.querySelector('[data-step="bp"] .pc-box').click(); r.afterConfirm = host.querySelector('.pc-count').textContent; r.bpAccepted = host.querySelector('[data-step="bp"]').dataset.state;
       r.allergyTouched = host.querySelector('[data-step="allergies"]').dataset.state;
-      saved && saved(); r.afterSave = host.textContent.includes('Guardado. Revisa y firma la nota en «Por terminar».');
+      saved && saved(); await new Promise((ok) => setTimeout(ok, 20)); r.afterSave = host.textContent.includes('Guardado. Revisa y firma la nota en «Por terminar».');
       return r;
     });
-    assert.equal(out.start, '0 de 8 pasos'); assert.ok(out.allergyText);
-    assert.equal(out.afterAllergy, '1 de 8 pasos');
-    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.afterBp, '2 de 8 pasos');
-    assert.match(out.siteError, /piezas válidas/); assert.equal(out.afterSite, '3 de 8 pasos');
-    assert.equal(out.carts, '2'); assert.equal(out.afterAnesthesia, '4 de 8 pasos');
-    assert.equal(out.afterNa, '7 de 8 pasos');
-    assert.equal(out.scheduled, 1); assert.equal(out.afterNext, '8 de 8 pasos'); assert.ok(out.nextShown);
+    assert.equal(out.start, '0 de 5 pasos'); assert.ok(out.allergyText);
+    assert.deepEqual(out.openAtStart, ['allergies'], 'solo el primer paso pendiente está abierto');
+    assert.equal(out.afterAllergy, '1 de 5 pasos'); assert.deepEqual(out.openAfterAllergy, ['site']);
+    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.afterBp, '1 de 5 pasos'); assert.equal(out.bpSummary, '120/80');
+    assert.match(out.siteError, /piezas válidas/); assert.equal(out.afterSite, '2 de 5 pasos'); assert.deepEqual(out.openAfterSite, ['anesthesia']);
+    assert.equal(out.carts, '2'); assert.equal(out.afterAnesthesia, '3 de 5 pasos'); assert.equal(out.anesSummary, 'Articaína 4% ×2');
+    assert.equal(out.afterDid, '4 de 5 pasos'); assert.equal(out.afterMat, '5 de 5 pasos'); assert.ok(out.matNotice, 'sin inventario: aviso y campo de texto');
+    assert.equal(out.afterNa, '5 de 5 pasos');
+    assert.equal(out.scheduled, 1); assert.equal(out.afterNext, '5 de 5 pasos'); assert.ok(out.nextShown);
     assert.ok(out.noHScroll, 'sin scroll horizontal a 390 px'); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
     assert.equal(out.prefill.type, 'anesthesia'); assert.equal(out.prefill.tooth, '36'); assert.equal(out.prefill.siteConfirmed, true);
     assert.equal(out.prefill.agent, 'articaine'); assert.equal(out.prefill.cartridges, 2); assert.equal(out.prefill.systolic, '120');
     assert.equal(out.prefill.did, 'Apertura cameral\nMateriales: Resina A2'); assert.equal(out.prefill.allergiesReviewed, true);
-    assert.deepEqual(out.proposed, ['bp', 'site', 'anesthesia', 'did']); assert.equal(out.milaCount, '0 de 8 pasos'); assert.ok(out.said);
-    assert.equal(out.afterConfirm, '1 de 8 pasos'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
+    assert.deepEqual([...out.proposed].sort(), ['anesthesia', 'bp', 'did', 'site']);
+    assert.ok(out.moreOpenForProposed, 'lo propuesto en «Más» se muestra abierto'); assert.equal(out.milaCount, '0 de 5 pasos'); assert.ok(out.said);
+    assert.equal(out.afterConfirm, '0 de 5 pasos'); assert.equal(out.bpAccepted, 'done'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
   } finally { await browser.close(); }
 });
 
