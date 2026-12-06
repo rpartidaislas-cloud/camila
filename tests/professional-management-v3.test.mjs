@@ -54,7 +54,7 @@ test('las tareas frecuentes se resuelven por proceso y paciente',()=>{
 test('web, móvil y PWA entregan el mismo panel profesional',()=>{
   assert.match(app,/smyl-professional-v3\.css\?v=17/);
   assertAssetVersionAtLeast(app, 'smyl-professional-v3.js', 18);
-  assert.match(app,/smyl-navigation\.js\?v=(?:9|[1-3][0-9])/);
+  assertAssetVersionAtLeast(app, 'smyl-navigation.js', 9);
   assert.match(worker,/smyl-v263-lana-connection-recovery/);
   assert.equal(shell,read('../mobile/www/smyl-professional-v3.js'));
   assert.equal(styles,read('../mobile/www/smyl-professional-v3.css'));

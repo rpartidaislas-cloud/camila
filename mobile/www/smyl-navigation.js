@@ -506,6 +506,8 @@
     labPane.hidden = true;
     paneHost.append(labPane);
     labPane.append(preview);
+    // El laboratorio conserva sus enlaces anteriores, pero la prueba utiliza el
+    // mismo formulario y el mismo historial dentro del espacio del asistente.
 
     paneHost.querySelectorAll('[data-connection-pane]').forEach(function (pane) {
       var name = pane.dataset.connectionPane;
@@ -516,6 +518,9 @@
     grid.remove();
     shell.querySelector('.connections-hero').after(workspace);
     workspace.append(mobilePicker, tabs, paneHost);
+    if (window.SmylConnections && window.SmylConnections.connectAssistantPreview) {
+      window.SmylConnections.connectAssistantPreview(preview);
+    }
 
     function tool(label, copy, target, action, icon) {
       var button = document.createElement('button');
@@ -566,12 +571,15 @@
       url.searchParams.delete('bienvenida');
       url.searchParams.set('ir', 'conexiones');
       url.searchParams.set('tab', name);
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.assistantSection) url.searchParams.set('assistant', window.SmylConnections.assistantSection());
+      else url.searchParams.delete('assistant');
       return url.pathname + url.search + url.hash;
     }
     function cleanUrl() {
       var url = new URL(window.location.href);
       url.searchParams.delete('ir');
       url.searchParams.delete('tab');
+      url.searchParams.delete('assistant');
       return url.pathname + url.search + url.hash;
     }
     function writeConnectionUrl(name, mode) {
@@ -586,6 +594,8 @@
     }
     function select(name, options) {
       options = options || {};
+      var assistantTest = name === 'lab' && window.SmylConnections && window.SmylConnections.openAssistantSection;
+      if (assistantTest) name = 'assistant';
       if (!paneHost.querySelector('[data-connection-pane="' + name + '"]')) name = 'channels';
       shell.dataset.connectionsActive = name;
       tabs.querySelectorAll('[data-connection-tab]').forEach(function (button) {
@@ -595,6 +605,10 @@
       });
       shell.querySelectorAll('[data-connection-pane]').forEach(function (pane) { pane.hidden = pane.dataset.connectionPane !== name; });
       mobileSelect.value = name;
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.openAssistantSection) {
+        var requested = assistantTest ? 'test' : (options.history ? '' : new URLSearchParams(window.location.search).get('assistant'));
+        if (requested) window.SmylConnections.openAssistantSection(requested);
+      }
       persist(name);
       if (options.history === 'push' && !routingFromHistory) writeConnectionUrl(name, 'push');
       if (options.history === 'replace' && !routingFromHistory) writeConnectionUrl(name, 'replace');
