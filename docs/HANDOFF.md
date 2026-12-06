@@ -1,10 +1,10 @@
-## 2026-12-06 — Codex — Orden de Inicio y contracción más suave del sidebar (sin publicar)
+## 2026-12-06 — Codex — Orden de Inicio y contracción más suave del sidebar
 
 - **Pedido:** «Por resolver» queda después de «Conversaciones» en la columna derecha y en la PWA. Se cambió el orden real del documento, por lo que la lectura y el teclado siguen el mismo recorrido visual.
 - **Movimiento:** la contracción del sidebar pasa de 280 a 420 ms y usa una curva equilibrada; el temporizador de respaldo pasa a 520 ms para no cortar la transición. Se conserva movimiento reducido y la preferencia del usuario. La prueba de navegador mide que el menú recorra sólo una parte al principio y siga desacelerando al final.
 - **Archivos:** `smyl-daily-home.js?v=25`, `smyl-navigation.js?v=40`, `smyl-shell.css?v=2`, `app.html`, `sw.js` (sufijo `-home-order-sidebar-motion-v1`) y copias idénticas en `mobile/www/`; se actualizaron los contratos de versiones, orden y animación en las pruebas de Inicio y sidebar.
 - **Validación:** 26 pruebas dirigidas, Chromium en 1920/1440/1024/390/320 px para Inicio y menú, clics rápidos, teclado, movimiento reducido y PWA. Capturas revisadas en `output/home-dashboard/` y mediciones en `output/sidebar-fluid/` (no versionadas). No se tocó Agenda, backend ni configuración nativa.
-- **Estado:** cambio local, sin publicación solicitada para esta revisión.
+- **Estado:** publicación solicitada; se integra con el respaldo sin conexión del service worker y se verifican Inicio, sidebar y PWA antes del despliegue.
 
 ## 2026-12-06 — Codex — Publicación autorizada de Inicio/PWA y sidebar (PR #493)
 
@@ -14912,3 +14912,9 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - Ajustes oculta semánticamente el tablist operativo mientras está abierto y lo restaura al volver. Las horas locales inexistentes durante un cambio estacional se rechazan con un mensaje claro en citas y bloqueos en vez de recorrerse silenciosamente.
 - Verificación: 134/134 pruebas dirigidas aprobadas; recorridos de navegador para nueva cita, lista de espera, sugerencia de tres horarios y ajustes aprobados en escritorio y móvil; revisión visual en 1440, tableta, 430 y 390 px; `node --check`, `git diff --check` y paridad web/PWA correctos. Tras integrar `origin/main` hasta `63ab6d23`, la suite general ejecutó 3,976 pruebas: 3,522 aprobadas, 451 omitidas y únicamente 3 fallas ambientales por dependencias de Muse ausentes (`playwright`, `typescript`, `@electric-sql/pglite`); ninguna falla funcional de Agenda.
 - No se modificaron base de datos, migraciones ni Edge Functions. No se publicó. Antes de producción conviene una comprobación breve con citas y sucursales reales; la revisión de dependencias ambientales de Muse es independiente de este cambio.
+
+## 2026-12-06 · Claude · Service worker: nunca responder «nada» al abrir la app con datos móviles
+- Síntoma: desde el celular con datos Safari mostraba «FetchEvent.respondWith received an error: Returned response is null»; con WiFi abría bien.
+- Causa: en `sw.js` el manejador de HTML (red primero) caía, si la red fallaba o tardaba, a `caches.match('/camila/simulacion-rapida.html')`, ruta que en el dominio propio no existe → `respondWith(undefined)`. Además guardaba en caché cualquier respuesta (incluidos errores 5xx).
+- Arreglo (`sw.js`, `CACHE_VERSION` +`-sw-sin-respuesta-nula-v12`; copia en `mobile/www/sw.js`): `htmlNetworkFirst` con tope de 7 s; respaldo en orden: copia exacta → sin parámetros → `app.html` (o el simulador para otras páginas) → página «No pudimos abrir SMYL» con «Reintentar» (503). Solo se guarda lo `ok`; un 5xx no reemplaza la copia buena. Prueba nueva `tests/sw-html-respaldo.test.mjs` (simula fetch fallido, lento y 5xx); `tests/dental-library-photo.test.mjs` ajustada al nuevo respaldo.
+- Límite: no se probó en iPhone ni con red móvil real. Si el celular tampoco llega a Supabase con datos, el login seguirá mostrando «Error de red»; falta confirmar con el texto del error después de entrar a la app. Para que el arreglo llegue al celular hay que abrir la app una vez con WiFi (el navegador baja el `sw.js` nuevo).
