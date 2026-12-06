@@ -1,3 +1,9 @@
+## 2026-12-06 — Codex — Evitar caché vieja en la corrección del sidebar
+
+- GitHub Pages publicó el cambio del sidebar en PR #497, pero las direcciones `smyl-navigation.js?v=41` y `smyl-shell.css?v=3` se consultaron mientras aún se construía. La caché pública guardó los archivos anteriores durante hasta cuatro horas. La descarga sin esa dirección versionada ya coincidía con el código corregido.
+- Se cambian las URL a `smyl-navigation.js?v=42`, `smyl-shell.css?v=4` y el registro del service worker a `sw.js?v=sidebar-motion-continuity-v2`; `CACHE_VERSION` lleva el mismo sufijo. Las copias `mobile/www` y los contratos de prueba se mantienen sincronizados. Comprobar estas URL **después** de que Pages anuncie `built`, para no precargar otra versión vieja en la CDN.
+- Verificación local: 18 pruebas aprobadas, 3 omitidas, sin fallas; sintaxis, paridad web/PWA y `git diff --check` correctos. El cambio solo altera direcciones de archivos y caché, no el comportamiento visual ya validado en PR #497.
+
 ## 2026-12-06 — Codex — Continuidad visual al contraer el sidebar
 
 - **Reporte:** tras publicar el ajuste anterior, el menú aún parecía contraerse de golpe. La prueba de navegador confirmó que el ancho sí recorría 216 → 64 px, pero el monograma, el nombre, el selector de sede y el atajo desaparecían o aparecían en el primer fotograma. A los 150 ms los rótulos ya estaban invisibles mientras el ancho seguía a mitad del recorrido.
