@@ -133,6 +133,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await overflow(page), 0, 'desborde en datos ' + label); await shot(page, label + '-2-datos');
       await page.click('#contact-go'); await page.waitForSelector('#v-form:not([hidden])');
       assert.equal(await page.textContent('#steps'), 'Paso 3 de 3 · Preguntas de salud');
+      assert.equal(await page.isVisible('#alert-opts input[value=embarazo]'), true, 'mujer adulta: se ofrece la opción de embarazo');
       assert.equal(st.contact.nombre, 'Ana'); assert.equal(st.contact.genero, 'femenino');
       assert.strictEqual(log.filter(l => l.body.action === 'contact').pop().body.followup, false, 'sin marcar: followup false');
       // formulario: error si faltan alergias y medicamentos
@@ -220,10 +221,12 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.check('#notice-check'); await pg.click('#notice-go');
         await pg.waitForSelector('#v-contact:not([hidden])');
         const short = (pick || '#choose-voice') === '#choose-voice';
-        assert.equal(await pg.isVisible('#c-fecha'), !short); assert.equal(await pg.isVisible('#contact-voice-note'), short);
+        assert.equal(await pg.isVisible('#c-fecha'), true, 'fecha de nacimiento visible también en modo voz'); assert.equal(await pg.isVisible('#c-genero'), true, 'sexo visible también en modo voz'); assert.equal(await pg.textContent('label[for=c-genero]'), 'Sexo (opcional)'); assert.equal(await pg.textContent('#c-genero-note'), 'Nos ayuda a no hacerle preguntas que no le aplican.'); assert.deepEqual(await pg.$$eval('#c-genero option', o => o.map(x => x.value + '=' + x.textContent)), ['=Prefiero no decirlo', 'femenino=Mujer', 'masculino=Hombre', 'otro=Otro']); assert.equal(await pg.isVisible('#contact-voice-note'), short);
         if (opts && opts.shoot) { assert.equal(await overflow(pg), 0, 'desborde en datos cortos ' + label); await shot(pg, label + '-voz-1b-datos'); }
         assert.equal(await pg.isVisible('#c-apellido'), true); assert.equal(await pg.textContent('#steps'), 'Paso 3 de 4 · Sus datos');
-        await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-apellido', 'Prueba'); await pg.fill('#c-telefono', '5512345678'); await pg.click('#contact-go');
+        await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-apellido', 'Prueba'); await pg.fill('#c-telefono', '5512345678');
+        if (opts && opts.genero) await pg.selectOption('#c-genero', opts.genero); if (opts && opts.fecha) await pg.fill('#c-fecha', opts.fecha);
+        await pg.click('#contact-go');
       };
       const voicePage = async (opts, rtc = true) => {
         const pg = await ctx.newPage(); const ve = [];
@@ -336,7 +339,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         assert.deepEqual((await nudges(pg)).filter(t => /tocó/.test(t)), ['La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa.']);
         await pg.click('#live-end'); await pg.waitForSelector('#v-review:not([hidden])');
         assert.equal(vlog.filter(l => l.body.action === 'realtime_finish')[0].body.stage2, 'skipped');
-        assert.equal(await pg.textContent('#review-pending'), 'Las preguntas de la segunda parte quedaron pendientes. La clínica las completará con usted.');
+        assert.equal(await pg.textContent('#review-pending'), 'Las preguntas de la segunda parte quedaron pendientes. Las podrá completar en su consulta.');
         assert.equal(await pg.isVisible('#review-pending'), true); assert.equal(await overflow(pg), 0, 'desborde en revisión con pendientes ' + label);
         if (ve.length) problems.push(label + ' etapas-enviar: ' + ve.join(' | '));
         await pg.close();
@@ -361,6 +364,14 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await toVoice(pg, '#choose-write'); await pg.waitForSelector('#v-form:not([hidden])');
         assert.match(await pg.textContent('#steps'), /Paso 4 de 4 · Preguntas de salud/);
         assert.equal(vlog.filter(l => /^(voice_consent|realtime)/.test(l.body.action)).length, 0); await pg.close();
+
+        // formulario escrito: la opción de embarazo se oculta con Hombre, con menor de 10 años o mayor de 60; sin datos se muestra
+        for (const [opts2, visible] of [[{genero: 'masculino'}, false], [{genero: 'femenino', fecha: '2021-01-01'}, false], [{genero: 'femenino', fecha: '1950-01-01'}, false], [{genero: 'femenino', fecha: '1990-01-01'}, true], [{genero: 'otro'}, true], [{}, true]]) {
+          ({pg, ve, vlog} = await voicePage({voice: VOICE}));
+          await toVoice(pg, '#choose-write', opts2); await pg.waitForSelector('#v-form:not([hidden])');
+          assert.equal(await pg.isVisible('#alert-opts input[value=embarazo]'), visible, 'embarazo ' + JSON.stringify(opts2));
+          assert.equal(await pg.isVisible('#alert-opts input[value=anticoagulante]'), true); await pg.close();
+        }
 
         // «Escuchar»: solo con una voz LOCAL en español; lee título y párrafos de la tarjeta (en el aviso, nunca el texto completo); show() cancela
         const LOCAL = [{localService: false, lang: 'es-MX', name: 'En red'}, {localService: true, lang: 'en-US', name: 'Inglés'}, {localService: true, lang: 'es_MX', name: 'Local'}];
