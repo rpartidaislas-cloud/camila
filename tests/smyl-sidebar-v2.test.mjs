@@ -42,7 +42,7 @@ test('el estilo v2 usa iconos sin baldosa, pesos del contrato y respeta el colap
   assert.ok(weights.every((w) => [400, 500, 600, 700].includes(w)), String(weights));
   assert.match(v2, /background: none;/);
   assert.match(v2, /smyl-sidebar-collapsed\) \.pro-nav-group \.pro-nav-flyout \.pro-nav-icon \{ display: none; \}/);
-  for (const f of ['smyl-navigation.js', 'smyl-ui-template-v3.css', 'smyl-ui-datta-v4.css', 'app.html', 'sw.js']) {
+  for (const f of ['smyl-navigation.js', 'smyl-shell.css', 'smyl-ui-template-v3.css', 'smyl-ui-datta-v4.css', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f);
   }
 });
