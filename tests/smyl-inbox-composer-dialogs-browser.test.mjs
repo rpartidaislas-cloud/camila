@@ -1,15 +1,32 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const fixture = new URL('./fixtures/smyl-inbox-stage7-preview.html?focus=1&composer-tools=1', import.meta.url);
+// La página se sirve por HTTP local y no como file://: en Windows, Chromium no deja que la página lea el catálogo
+// de emoji (assets/emoji/catalog-es-v1.json) con fetch desde file://, y la ventana mostraba «No se pudo cargar el catálogo.».
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const file = path.resolve(root, '.' + decodeURIComponent(req.url.split('?')[0]));
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (error, body) => {
+    if (error) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(body);
+  });
+});
+let fixture;
 const sizes = [[1440, 960], [1024, 900], [390, 844]];
 let browser;
 let skipReason;
 
 before(async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  fixture = new URL('http://127.0.0.1:' + server.address().port + '/tests/fixtures/smyl-inbox-stage7-preview.html?focus=1&composer-tools=1');
   try {
     browser = await require('playwright').chromium.launch({
       executablePath: process.env.SMYL_CHROMIUM,
@@ -20,7 +37,7 @@ before(async () => {
     skipReason = 'Se necesita Playwright con Chromium.';
   }
 });
-after(async () => { await browser?.close(); });
+after(async () => { await browser?.close(); server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)); });
 
 async function openTool(page, name) {
   await page.locator('[data-compose-more]').click();
