@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const bridge = read('../supabase/functions/lana-inbox/index.ts');
@@ -42,7 +43,7 @@ test('scheduled rows distinguish automatic retry, dead letter and unsafe deliver
 });
 
 test('desktop and native bundle share stage 7 assets and cache version', () => {
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
 assert.match(sw, /smyl-v263-lana-connection-recovery/);
   assert.equal(mobileApp, app);

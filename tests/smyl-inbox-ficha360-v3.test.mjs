@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -48,7 +49,7 @@ test('en pantallas anchas la ficha se ancla sin oscurecer el chat ni atrapar el 
 test('web, móvil y PWA publican la ficha 360 v3', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-inbox-ficha\.js\?v=12/);
-    assert.match(read(file), /smyl-inbox\.js\?v=104/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
     assert.match(read(file), /smyl-inbox\.css\?v=85/);
   }
   for (const file of ['smyl-inbox.js', 'smyl-inbox-ficha.js', 'smyl-inbox.css', 'app.html', 'sw.js']) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -55,9 +56,9 @@ test('el espacio central muestra una agenda visual por día, profesional y espec
 test('la agenda embebida mantiene paridad móvil y una versión pública nueva', () => {
   assert.equal(mobileInbox, inbox);
   assert.match(app, /smyl-design-system-v2\.css\?v=2/);
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
   assert.match(worker, /smyl-design-system-v2\.css\?v=2/);
-  assert.match(worker, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-inbox\.css\?v=85/);
 });
