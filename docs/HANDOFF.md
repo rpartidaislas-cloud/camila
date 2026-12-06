@@ -1,3 +1,16 @@
+## 2026-12-06 — Claude — Panel de entrevistas: «Género» pasa a «Sexo»
+
+- **Qué:** en la ficha de la entrevista del panel (`smyl-interview-intake.js`, `?v=8`) el dato se llama «Sexo» con Mujer / Hombre / Otro, igual que el formulario del paciente. Los valores guardados no cambian (`femenino/masculino/otro`).
+- **Archivos:** `smyl-interview-intake.js`, `app.html`, `sw.js` (`?v=8` y sufijo `-panel-sexo-v1`), copias en `mobile/www/`, `tests/smyl-intake-interview.test.mjs`.
+- **Formulario del paciente (`entrevista-inicial.html`):**
+  - Sexo con solo dos opciones: Mujer y Hombre. Sigue siendo opcional, con «Elija una opción» como valor vacío. El servidor y el panel siguen aceptando `otro` en datos viejos.
+  - La fecha de nacimiento pasa a tres listas (Día, Mes, Año). Motivo: en iPhone el selector de fecha se salía del recuadro, mostraba la fecha de hoy como si estuviera llena y obligaba a recorrer décadas.
+  - `#c-fecha` queda oculto y guarda AAAA-MM-DD.
+  - Si se elige solo una parte de la fecha, o una fecha que no existe (31 de febrero), se muestra un aviso.
+  - `CACHE_VERSION` lleva el sufijo `-fecha-listas-v1`.
+- **Despliegue:** sin migración ni funciones; se publica con GitHub Pages.
+- **No probado:** iPhone real (la captura de prueba es Chromium a 390 px). El aviso de fecha parcial o inexistente no tiene prueba de navegador propia.
+
 ## 2026-12-06 — Claude — Entrevista inicial: sexo y fecha de nacimiento también con MILA; MILA no pregunta embarazo si no aplica; nuevo cierre de la ETAPA 1
 
 - **Qué:** (1) En «Sus datos» la fecha de nacimiento y el sexo (antes «Género», ahora «Sexo (opcional)»: Mujer / Hombre / Otro / Prefiero no decirlo; mismos valores `femenino/masculino/otro`) se piden también si la persona elige hablar con MILA. Siguen siendo opcionales; nota «Nos ayuda a no hacerle preguntas que no le aplican.». (2) MILA decide con esos datos si pregunta «¿Está embarazada o en lactancia?»: no si es hombre o tiene <10 o >60 años; sí si es mujer de 10 a 60 (o sin edad); con cuidado («Si aplica en su caso…») si no hay sexo u es «Otro». No se infiere nada por el nombre. (3) En el formulario escrito la opción «Estoy embarazada o lactando» se oculta (y se desmarca) en los mismos casos; sin datos se muestra. (4) Nuevo mensaje al terminar la ETAPA 1 («…ya tenemos lo necesario para abrir su expediente… le invito a seguir… si prefiere, lo enviamos así y esa información la completa después, en su consulta»), nota breve sobre los botones y nota de revisión «Las podrá completar en su consulta.».
