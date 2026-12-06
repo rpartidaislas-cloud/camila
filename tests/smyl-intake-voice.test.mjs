@@ -205,7 +205,7 @@ test('realtime: límite por IP (429) y falla cerrado (503) si el contador no res
 
 test('realtime: rechazos de la base se traducen sin detalles; dispositivo ajeno es genérico', async () => {
   const casos = [
-    ['consent_required', 409, /autorización/], ['voice_open', 409, /abierta/], ['link_limit', 409, /formulario/], ['daily_limit', 503, /formulario/],
+    ['consent_required', 409, /autorización/], ['voice_open', 409, /abierta/], ['link_limit', 409, /formulario/], ['daily_limit', 503, /Por hoy ya no queda tiempo.*formulario/],
   ];
   for (const [reason, status, re] of casos) {
     const t = armar({ rpcs: { smyl_interview_intake_voice_start: { ok: false, reason } } });

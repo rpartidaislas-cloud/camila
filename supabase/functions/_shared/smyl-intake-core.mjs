@@ -397,7 +397,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (reason === "voice_busy") return fail(409, "Estamos registrando su conversación. Espere un momento.");
       if (reason === "voice_open") return fail(409, "Ya hay una conversación con MILA abierta en este enlace.");
       if (reason === "link_limit") return fail(409, "Ya usó el tiempo de la conversación con MILA. Puede completar lo que falte con el formulario.");
-      if (reason === "daily_limit") return fail(503, MSG_VOICE_OFF);
+      if (reason === "daily_limit") return fail(503, "Por hoy ya no queda tiempo para conversar con MILA en esta clínica. Puede contestar con el formulario.");
       return await enlaceInvalido();
     }
     const resumeText = typeof s.resume_transcript === "string" ? s.resume_transcript : "";
