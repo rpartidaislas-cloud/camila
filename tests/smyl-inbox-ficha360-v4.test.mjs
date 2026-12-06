@@ -73,7 +73,7 @@ test('la lista de citas separa próximas y anteriores, con tratamiento, dentista
 test('web, móvil y PWA publican la ficha 360 v4', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-inbox-ficha\.js\?v=12/);
-    assert.match(read(file), /smyl-inbox\.js\?v=104/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
     assert.match(read(file), /smyl-inbox\.css\?v=85/);
     assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);

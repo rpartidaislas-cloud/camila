@@ -55,6 +55,7 @@ function mapClinicError(error, action) {
   const code = codeOf(error);
   if (code === "42501") return fail(403, "No tienes permiso o acceso a esa sucursal para esta acción.");
   if (code === "P0002") return fail(404, "La entrevista no existe o no tienes acceso.");
+  if (code === "55000") return fail(409, "Hay una urgencia sin atender en esta entrevista. Márcala «Ya la contactamos» en «Urgencias» y vuelve a intentarlo.");
   if (code === "54000") return fail(409, "Hay demasiadas entrevistas pendientes. Revisa o revoca algunas antes de crear otra.");
   if (code === "23514") return fail(409, action === "revoke" ? "Esta entrevista ya fue enviada; revísala en la bandeja." : "La acción no se puede realizar con el estado actual.");
   if (code === "22023") return fail(400, action === "create" ? "No se pudo crear el enlace. Elige la sucursal e intenta de nuevo." : "Los datos enviados no son válidos.");

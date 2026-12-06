@@ -122,3 +122,57 @@ for (const [width, height] of sizes) {
     assert.deepEqual(errors, []);
   });
 }
+
+// Al terminar de cargar una fuente de respuestas, la lista se volvía a dibujar aunque no cambiara: si la pulsación caía en el
+// botón viejo y la liberación en el nuevo, el clic se perdía y el atajo «/…» se quedaba en la caja (falla intermitente).
+test('Respuestas rápidas: redibujar la lista sin cambios no pierde el clic en curso', async (t) => {
+  if (!browser) return t.skip(skipReason);
+  const page = await browser.newPage({viewport:{width:1024, height:900}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(6500);
+  await page.goto(fixture.href);
+  await page.waitForSelector('html[data-preview-ready="true"]');
+  const input = page.locator('#smyl-inbox-message');
+  await input.fill('/valoracion');
+  const quick = page.locator('[data-quick-dialog][open]');
+  const row = quick.locator('.smyl-inbox-quick-row').filter({hasText:'/valoracion'});
+  await row.waitFor();
+  await page.waitForFunction(() => !/Actualizando/.test(document.querySelector('[data-quick-summary]').textContent));
+  const handle = await row.elementHandle();
+  const redraw = () => page.evaluate(() => document.querySelector('[data-quick-search]').dispatchEvent(new Event('input')));
+  await redraw();
+  assert.equal(await handle.evaluate((el) => el.isConnected), true, 'el botón sigue siendo el mismo');
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await redraw();
+  await page.mouse.up();
+  await quick.waitFor({state:'hidden'});
+  assert.match(await input.inputValue(), /^Hola, con gusto te ayudamos a agendar tu valoración dental\./);
+});
+
+// El evento close de <dialog> llega en una tarea aparte. Si la ventana de respuestas se volvía a abrir antes (escribiendo
+// «/atajo» justo después de cerrarla), ese cierre atrasado soltaba la sesión nueva y elegir una respuesta no hacía nada.
+test('Respuestas rápidas: reabrir la ventana antes de que llegue el cierre anterior conserva la sesión', async (t) => {
+  if (!browser) return t.skip(skipReason);
+  const page = await browser.newPage({viewport:{width:1024, height:900}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(6500);
+  await page.goto(fixture.href);
+  await page.waitForSelector('html[data-preview-ready="true"]');
+  const input = page.locator('#smyl-inbox-message');
+  await input.fill('');
+  await openTool(page, 'quick');
+  const quick = page.locator('[data-quick-dialog][open]');
+  await quick.locator('.smyl-inbox-quick-row').first().waitFor();
+  await page.evaluate(() => {
+    document.querySelector('[data-quick-dialog]').close();
+    document.querySelector('[data-compose-quick]').click();
+  });
+  const row = quick.locator('.smyl-inbox-quick-row').filter({hasText:'/valoracion'});
+  await row.waitFor();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  await row.click();
+  await quick.waitFor({state:'hidden'});
+  assert.match(await input.inputValue(), /^Hola, con gusto te ayudamos a agendar tu valoración dental\./);
+});

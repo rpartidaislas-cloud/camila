@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -29,7 +30,7 @@ test('el Centro de alertas agrupa bloqueos y avisos y abre el diagnostico correc
 
 test('web, movil y PWA distribuyen la misma integracion', () => {
   assert.match(app, /smyl-task-center\.js\?v=10/);
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.equal(inbox, read('../mobile/www/smyl-inbox.js'));
   assert.equal(taskCenter, read('../mobile/www/smyl-task-center.js'));
