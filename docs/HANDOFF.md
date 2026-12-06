@@ -5,6 +5,36 @@
 - **Pruebas:** nueva `tests/smyl-estados-cita.test.mjs`; `patient-context-summary` actualizada. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (2 del chat intermitentes que pasan solas). Smoke «Todo bien»; captura revisada.
 - **No probado:** con datos reales. Otros módulos (chat: `smyl-inbox.js` usa «No asistió») tienen sus propios nombres; no se tocaron.
 
+## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
+
+- **Qué:** en la pestaña «Sin terminar» del panel, quien autorizó el seguimiento tiene ahora un botón «Recordarle por WhatsApp».
+  - El botón abre `wa.me` en el WhatsApp de quien lo toca; SMYL no envía nada ni usa plantillas de Meta.
+  - Mensaje: «Hola {nombre de pila}, le escribimos de {sucursal}. Vimos que empezó su entrevista inicial y no la terminó. Puede retomarla con el mismo enlace que le enviamos; está disponible hasta el {fecha}. Si prefiere, con gusto le ayudamos por teléfono.»
+  - El mensaje no lleva datos de salud.
+  - No incluye el enlace: SMYL solo guarda el sha256 del token, así que no puede reenviarlo.
+  - Lada: 10 dígitos → `52`; `521` + 10 → `52` + 10.
+- **Texto para el paciente:** la casilla de seguimiento ahora dice «…puede llamarme o escribirme por WhatsApp para ayudarme.».
+  - Ojo: quien autorizó antes vio solo «llamarme».
+  - Debe revisarlo el responsable legal.
+- **Archivos:**
+  - `smyl-interview-intake.js` (`?v=9`) y `.css` (`?v=4`)
+  - `entrevista-inicial.html`
+  - `app.html` y `sw.js` (sufijo `-recordatorio-whatsapp-v1`)
+  - copias en `mobile/www/`
+  - `tests/smyl-intake-interview-browser.cjs` y `tests/smyl-intake-interview.test.mjs`
+- **Despliegue:** sin migración ni funciones; se publica con GitHub Pages. Esta rama incluye también el tope de «Escuchar», que requiere redesplegar `smyl-intake-interview`.
+- **Falta:** el botón no marca «Ya la contactamos» por sí solo; si hace falta un enlace nuevo, la clínica crea uno desde «Enlaces».
+
+## 2026-12-06 — Claude — «Escuchar» con tope por hora propio y service worker solo GET
+
+- **Tope de «Escuchar»:** `tts_screen` manda `usuarioHora: cfg.ttsScreenHourly` a `generarVoz`.
+  - Son 60 lecturas por hora por entrevista con la clave `ii:<id>:p`. Se cambia con `MILA_TTS_SCREEN_HOURLY_LIMIT` (entre 10 y 400).
+  - Así «Escuchar» no puede agotar el cupo de la conversación. El tope diario de entrevistas (`ii:%`) sigue compartido.
+  - Archivos: `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts` y el bundle.
+- **Service worker:** `sw.js` y su copia ignoran las peticiones que no son GET. Antes intentaba guardar en caché el POST del beacon de Cloudflare y llenaba la consola con «Request method 'POST' is unsupported». `CACHE_VERSION` lleva el sufijo `-sw-solo-get-v1`.
+- **Despliegue:** sin migración. Redesplegar `smyl-intake-interview`; el service worker se publica con GitHub Pages.
+- **Pruebas:** suite completa con 4158 pasando. Hubo 1 falla, en la tipografía de la bandeja a 390 px; ese archivo pasa 12/12 solo, así que es la intermitencia conocida.
+
 ## 2026-12-06 — Claude — Panel de entrevistas: «Género» pasa a «Sexo»
 
 - **Qué:** en la ficha de la entrevista del panel (`smyl-interview-intake.js`, `?v=8`) el dato se llama «Sexo» con Mujer / Hombre / Otro, igual que el formulario del paciente. Los valores guardados no cambian (`femenino/masculino/otro`).
