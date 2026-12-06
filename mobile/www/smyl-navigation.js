@@ -718,7 +718,7 @@
       if (animate && changed && !reducedMotion.matches && sidebar.getClientRects().length) {
         document.body.classList.add('smyl-sidebar-animating');
         // A hidden tab or a cancelled CSS transition must not leave motion enabled.
-        motionTimer = window.setTimeout(finishMotion, 520);
+        motionTimer = window.setTimeout(finishMotion, 700);
       } else {
         finishMotion();
       }

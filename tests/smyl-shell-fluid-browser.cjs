@@ -133,12 +133,26 @@ async function checkAnimatedCollapse(page) {
       const avatar = document.querySelector('.sb-avatar').getBoundingClientRect();
       const logo = document.querySelector('.sb-logo').getBoundingClientRect();
       const foot = document.querySelector('.sb-foot').getBoundingClientRect();
+      const groupIcon = document.querySelector('.sidebar .pro-nav-group-icon');
+      const groupIconBox = groupIcon.getBoundingClientRect();
+      const logoMark = getComputedStyle(document.querySelector('.sidebar .sb-logo'), '::before');
+      const appearance = selector => {
+        const node = document.querySelector(selector);
+        return { display: getComputedStyle(node).display, width: node.getBoundingClientRect().width };
+      };
       return { time: performance.now() - started,
         width: document.querySelector('.sidebar').getBoundingClientRect().width,
         main: document.querySelector('.main').getBoundingClientRect().x,
         avatar: { x: avatar.x, y: avatar.y, width: avatar.width },
         logo: { x: logo.x, y: logo.y, height: logo.height },
         foot: { x: foot.x, y: foot.y, height: foot.height },
+        groupIcon: { display: getComputedStyle(groupIcon).display, width: groupIconBox.width },
+        logoMark: { display: logoMark.display, width: parseFloat(logoMark.width) || 0 },
+        logoWord: appearance('.sidebar .sb-logo > div'),
+        branchChevron: appearance('.sidebar .sb-branch-chev'),
+        quickKey: appearance('.sidebar .smyl-sidebar-quick-key'),
+        groupLabel: appearance('.sidebar .pro-nav-group-label'),
+        navLabelOpacity: Number(getComputedStyle(document.querySelector('.sidebar .pro-primary-nav .pro-nav-label')).opacity),
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
         moving: document.body.classList.contains('smyl-sidebar-animating') };
     }
@@ -154,12 +168,23 @@ async function checkAnimatedCollapse(page) {
   }));
   assert(samples.some(sample => sample.width > 66 && sample.width < 214 && sample.moving), 'Sidebar has intermediate animated widths');
   const firstHundred = samples.find(sample => sample.time >= 100);
+  const firstHundredFifty = samples.find(sample => sample.time >= 150);
   const thirdHundred = samples.find(sample => sample.time >= 300);
   assert(firstHundred && firstHundred.width > 145, 'Collapse does not rush most of its travel in the first 100 ms');
+  assert(firstHundredFifty && firstHundredFifty.width > 160 && firstHundredFifty.navLabelOpacity > .3,
+    'Sidebar and its labels are still visibly moving after 150 ms');
   assert(thirdHundred && thirdHundred.width > 67, 'Collapse continues easing into its final position');
   near(samples[1].avatar.x, samples[0].avatar.x, 'Avatar does not jump horizontally when collapse starts');
   near(samples[1].avatar.y, samples[0].avatar.y, 'Avatar does not jump vertically when collapse starts');
   near(samples[1].foot.height, samples[0].foot.height, 'Account footer starts from its current height');
+  assert.equal(samples[1].groupIcon.display, samples[0].groupIcon.display, 'Group icon stays in the layout when collapse starts');
+  near(samples[1].groupIcon.width, samples[0].groupIcon.width, 'Group icon does not appear full width instantly');
+  assert.equal(samples[1].logoMark.display, samples[0].logoMark.display, 'Compact logo mark stays in the layout when collapse starts');
+  near(samples[1].logoMark.width, samples[0].logoMark.width, 'Compact logo mark grows instead of appearing instantly');
+  for (const part of ['logoWord', 'branchChevron', 'quickKey', 'groupLabel']) {
+    assert.equal(samples[1][part].display, samples[0][part].display, `${part} stays in the layout when collapse starts`);
+    near(samples[1][part].width, samples[0][part].width, `${part} does not jump when collapse starts`, 3);
+  }
   assert(samples.every(sample => !sample.overflow), 'Animation never creates page overflow');
   const middle = samples.filter(sample => sample.width > 66 && sample.width < 214);
   assert(middle.every(sample => Math.abs(sample.main - sample.width - 12) <= 1), 'Content follows the sidebar during motion');
@@ -238,6 +263,14 @@ async function run() {
       const { page, errors } = await open(browser, width);
       const expanded = await checkDesktop(page, false, width);
       await screenshot(page, `dashboard-${width}-expanded`);
+      if (width === 1440) {
+        await page.locator('.pro-sidebar-toggle').click();
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: path.join(output, 'dashboard-1440-mid-collapse.png') });
+        await settle(page, true);
+        await page.locator('.pro-sidebar-toggle').click();
+        await settle(page, false);
+      }
       const frames = await checkAnimatedCollapse(page);
       const collapsed = await checkDesktop(page, true, width);
       near(collapsed.main.width - expanded.main.width, 152, 'Main uses recovered sidebar space');
