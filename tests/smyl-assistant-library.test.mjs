@@ -191,3 +191,28 @@ test('abrir una respuesta desde el material mantiene su revisión y crear otra p
   assert.equal(dialog.querySelector('[data-activate]').disabled, true);
   dialog.close(); h.api.dispose();
 });
+
+test('un cambio de actor en la misma clínica invalida la vista privada pendiente', async () => {
+  const h = harness(); await flush();
+  let release; h.signedOverride = () => new Promise(resolve => { release = resolve; });
+  const pending = h.el('detail').querySelector('.assistant-library-preview button').onclick();
+  await flush();
+  h.window.miUsuario = { id: other };
+  release({ data: { signedUrl: 'https://private.invalid/previous-owner' } }); await pending;
+  assert.equal(h.el('detail').querySelector('video'), null);
+  h.api.dispose();
+});
+
+test('el cierre de alcance elimina el diálogo y descarta sus lecturas tardías', async () => {
+  const h = harness(); await flush();
+  let release; h.listOverride = () => new Promise(resolve => { release = resolve; });
+  const pending = h.window.SmylMediaReplies.openEditor({ assetPath: asset });
+  await flush();
+  assert.ok(h.body.querySelector('.media-rule-dialog'));
+  h.window.miUsuario = { id: other };
+  h.window.SmylMediaReplies.closeEditor();
+  assert.equal(h.body.querySelector('.media-rule-dialog'), null);
+  release({ data: h.files }); await pending;
+  assert.equal(h.body.querySelector('.media-rule-dialog'), null);
+  h.api.dispose();
+});

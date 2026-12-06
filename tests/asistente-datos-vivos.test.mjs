@@ -19,7 +19,7 @@ test('sucursales y servicios del asistente ya no se escriben a mano: salen de Mi
 });
 
 test('el documento se rearma con datos frescos al validar, publicar y probar el borrador', () => {
-  assert.match(js, /async function runValidation\(\) \{\s+await refreshAutoFacts\(true\);\s+await saveTrainingDraft\(false\);/);
+  assert.match(js, /async function runValidation\(\) \{\s+var scope = trainingScope\(\);\s+await refreshAutoFacts\(true\);\s+assertTrainingScope\(scope\);\s+await saveTrainingDraft\(false\);\s+assertTrainingScope\(scope\);/);
   assert.match(js, /if \(mode === 'draft'\) await refreshAutoFacts\(true\);/);
   const load = js.slice(js.indexOf('async function loadTraining('), js.indexOf('async function saveTrainingDraft('));
   assert.match(load, /refreshAutoFacts\(true\)/);

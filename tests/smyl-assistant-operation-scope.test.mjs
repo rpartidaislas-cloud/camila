@@ -34,11 +34,13 @@ function harness() {
   const trainingForm = make();
   trainingForm.querySelector = () => null;
   const saveButton = make(), publishButton = make();
+  const versionList = make();
   elements.set('[data-lana-training-form]', trainingForm);
   elements.set('[data-save-training]', saveButton);
   elements.set('[data-publish-training]', publishButton);
   elements.set('[data-send-lana-preview]', previewButton);
   elements.set('[data-preview-source]', sourceSelect);
+  elements.set('[data-training-versions]', versionList);
   const document = {
     readyState: 'loading', addEventListener() {},
     querySelector: selector => elements.get(selector) || null,
@@ -65,18 +67,21 @@ function harness() {
   });
   const hook = `
     trainingFromForm = function () { return JSON.parse(JSON.stringify(window.__fixture)); };
-    refreshAutoFacts = async function () {};
+    refreshAutoFacts = async function () { if (window.__refreshGate) await window.__refreshGate; };
     contextStatus = function (text, tone) { window.__notices.push({ text: text, tone: tone }); };
     previewStatus = function (text, tone) { window.__notices.push({ text: text, tone: tone }); };
     renderValidation = function () {};
     renderTrainingMeta = function () {};
     renderPreview = function () {};
     updateTrainingSteps = function () {};
+    var actualLoadTrainingVersions = loadTrainingVersions;
     loadTrainingVersions = async function () {};
+    loadTraining = async function () { window.__loadEntered = true; if (window.__loadGate) await window.__loadGate; };
     trainingPlaceholders = function () { return []; };
     window.__harness = { state: state, request: trainingRequest, save: saveTrainingDraft,
       publish: publishTraining, preview: sendPreview, resetPreview: resetPreview, autosave: runTrainingAutosave,
-      syncScope: syncTrainingScope, previewMedia: previewMediaRules };
+      syncScope: syncTrainingScope, previewMedia: previewMediaRules, validate: validateTraining,
+      versions: actualLoadTrainingVersions, restore: restoreTraining };
   `;
   const marker = "  if (document.readyState === 'loading')";
   assert.ok(source.includes(marker), 'the module exposes its normal deferred-init boundary');
@@ -85,7 +90,7 @@ function harness() {
   Object.assign(api.state, { status: { connected: true, can_manage: true }, trainingLoaded: true,
     training: JSON.parse(JSON.stringify(fixture)), draftRevision: 1, publishedVersion: 1,
     published: JSON.parse(JSON.stringify(fixture)), editSeq: 0, dirty: false });
-  return { ...api, window, calls, notices, previewInput, sourceSelect,
+  return { ...api, window, calls, notices, previewInput, sourceSelect, versionList,
     previewForm: { elements: { message: previewInput }, querySelector: () => previewButton } };
 }
 
@@ -235,7 +240,8 @@ for (const changed of ['clinic', 'actor']) {
   test(`changing ${changed} clears prior configuration, operation flags and the mounted library`, () => {
     const h = harness();
     h.syncScope();
-    let disposed = 0;
+    let disposed = 0, closedEditors = 0;
+    h.window.SmylMediaReplies = { closeEditor() { closedEditors++; } };
     Object.assign(h.state, { materialLibrary: { dispose() { disposed++; } },
       savingDraft: true, publishing: true, dirty: true, previewHistory: [{ role: 'user', content: 'Prior clinic question' }],
       publishMutation: { revision: 1, key: 'prior-key' } });
@@ -244,6 +250,7 @@ for (const changed of ['clinic', 'actor']) {
     else h.window.miUsuario = { id: 'actor-b' };
     h.syncScope();
     assert.equal(disposed, 1);
+    assert.equal(closedEditors, 1, 'a private rule editor from the prior actor or clinic is closed');
     for (const property of ['training', 'published', 'materialLibrary', 'draftSavePromise', 'publishMutation']) {
       assert.equal(h.state[property], null, property);
     }
@@ -257,6 +264,7 @@ for (const changed of ['clinic', 'actor']) {
     assert.ok(h.state.previewGeneration > generation);
     h.syncScope();
     assert.equal(disposed, 1, 'an unchanged scope does not dispose the new workspace again');
+    assert.equal(closedEditors, 1);
   });
 }
 
@@ -333,3 +341,58 @@ function cloneForLegacy(value) {
   delete result.operations;
   return result;
 }
+
+test('an autosave failure from a previous clinic does not disable autosave in the new clinic', async () => {
+  const h = harness();
+  h.syncScope(); h.state.dirty = true;
+  const pending = h.autosave();
+  await until(() => h.calls.some(call => call.action === 'draft'));
+  h.window.tenantId = 'clinic-b'; h.syncScope();
+  const noticeCount = h.notices.length;
+  h.calls.find(call => call.action === 'draft').gate.resolve({ draft: h.window.__fixture, draft_revision: 2 });
+  await pending;
+  assert.equal(h.state.autosaveFailed, false);
+  assert.equal(h.notices.length, noticeCount, 'the old operation must not replace the new scope status');
+});
+
+test('an old versions request does not erase the new clinic history when it is discarded', async () => {
+  const h = harness();
+  h.syncScope();
+  const pending = h.versions();
+  await until(() => h.calls.length === 1);
+  h.window.tenantId = 'clinic-b'; h.syncScope();
+  h.versionList.innerHTML = 'History already loaded for clinic B';
+  h.calls[0].gate.resolve({ versions: [{ version: 2 }] });
+  await pending;
+  assert.equal(h.versionList.innerHTML, 'History already loaded for clinic B');
+});
+
+test('validation begun before a clinic change does not start a write in the new clinic', async () => {
+  const h = harness(), gate = deferred();
+  h.syncScope(); h.window.__refreshGate = gate.promise;
+  const pending = h.validate();
+  await Promise.resolve();
+  h.window.tenantId = 'clinic-b'; h.syncScope();
+  const noticeCount = h.notices.length;
+  gate.resolve();
+  await pending;
+  assert.equal(h.calls.length, 0, 'no draft or validate request may cross to the new clinic');
+  assert.equal(h.notices.length, noticeCount);
+});
+
+test('a restore completed in an old scope does not clear the new clinic conversation', async () => {
+  const h = harness(), gate = deferred();
+  h.syncScope(); h.window.__loadGate = gate.promise;
+  const pending = h.restore(1);
+  await until(() => h.calls.some(call => call.action === 'restore'));
+  h.calls.find(call => call.action === 'restore').gate.resolve({ draft_revision: 2 });
+  await until(() => h.window.__loadEntered);
+  h.window.tenantId = 'clinic-b'; h.syncScope();
+  h.state.previewHistory.push({ role: 'user', content: 'Clinic B conversation' });
+  const noticeCount = h.notices.length;
+  gate.resolve();
+  await pending;
+  assert.equal(h.state.previewHistory.length, 1);
+  assert.equal(h.state.previewHistory[0].content, 'Clinic B conversation');
+  assert.equal(h.notices.length, noticeCount);
+});

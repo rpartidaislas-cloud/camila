@@ -196,6 +196,7 @@
     if (state.scope === scope) return;
     clearTimeout(state.autosaveTimer); cancelChannelLoad();
     if (state.materialLibrary && state.materialLibrary.dispose) state.materialLibrary.dispose();
+    if (window.SmylMediaReplies && window.SmylMediaReplies.closeEditor) window.SmylMediaReplies.closeEditor();
     var generation = (state.previewGeneration || 0) + 1;
     Object.assign(state, { scope: scope, status: null, loading: false, loaded: false, channels: [], trainingLoaded: false,
       training: null, published: null, draftRevision: 0, publishedVersion: 0, validation: null, dirty: false, editSeq: 0,
@@ -1667,11 +1668,14 @@
   }
   async function runTrainingAutosave() {
     if (!state.dirty || state.savingDraft || state.autosaveFailed || !canAutosaveTraining()) return;
+    var scope = trainingScope();
     try {
       await saveTrainingDraft(false);
+      assertTrainingScope(scope);
       var now = new Date(), hh = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       if (!state.dirty) contextStatus('Guardado automáticamente a las ' + hh + '. Todavía no cambia las respuestas a pacientes.', 'success');
     } catch (_) {
+      if (scope !== trainingScope()) return;
       state.autosaveFailed = true;
       contextStatus('No se pudo guardar automáticamente. Usa «Guardar borrador» para reintentar.', 'error');
     }
@@ -1690,8 +1694,11 @@
   }
 
   async function runValidation() {
+    var scope = trainingScope();
     await refreshAutoFacts(true);
+    assertTrainingScope(scope);
     await saveTrainingDraft(false);
+    assertTrainingScope(scope);
     if (state.dirty) throw new Error('Hay cambios pendientes de guardar. Guarda el borrador y vuelve a revisar.');
     var revision = state.draftRevision, seq = state.editSeq || 0;
     contextStatus('Validando estructura y límites clínicos…', '');
@@ -1703,11 +1710,12 @@
   }
 
   async function validateTraining() {
+    var scope = trainingScope();
     var button = document.querySelector('[data-validate-training]');
     if (button) button.disabled = true;
     try { await runValidation(); }
-    catch (error) { if (error.payload && error.payload.validation) renderValidation(error.payload.validation); contextStatus(error.message, 'error'); }
-    finally { if (button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage; }
+    catch (error) { if (scope !== trainingScope()) return; if (error.payload && error.payload.validation) renderValidation(error.payload.validation); contextStatus(error.message, 'error'); }
+    finally { if (scope === trainingScope() && button) button.disabled = !state.status || !state.status.connected || !state.status.can_manage; }
   }
 
   async function publishTraining() {
@@ -1745,6 +1753,7 @@
   }
 
   async function loadTrainingVersions() {
+    var scope = trainingScope();
     var wrap = document.querySelector('[data-training-versions]');
     if (!wrap || !state.status || !state.status.connected) return;
     try {
@@ -1762,20 +1771,22 @@
         } else if (Number(item.version) === state.publishedVersion) row.append(node('span', 'connections-version-active', 'Activa'));
         wrap.append(row);
       });
-    } catch (error) { wrap.innerHTML = ''; wrap.append(node('p', '', error.message)); }
+    } catch (error) { if (scope !== trainingScope()) return; wrap.innerHTML = ''; wrap.append(node('p', '', error.message)); }
   }
 
   async function restoreTraining(version) {
+    var scope = trainingScope();
     if (!window.confirm('¿Restaurar la versión ' + version + ' como borrador? La versión activa con pacientes no cambiará hasta que vuelvas a publicar.')) return;
-    contextStatus('Restaurando versión ' + version + '…', '');
     try {
+      assertTrainingScope(scope);
+      contextStatus('Restaurando versión ' + version + '…', '');
       var restored = await trainingRequest('POST', 'restore', { version: version, expected_revision: state.draftRevision }, mutationKey());
       // La confirmación autoriza sustituir incluso cambios locales sin guardar.
       // Libera el candado de conservación para cargar el borrador restaurado.
       state.dirty = false;
       state.draftRevision = Number(restored.draft_revision) || state.draftRevision;
-      await loadTraining(true); resetPreview(); contextStatus('Versión ' + version + ' restaurada como borrador. Revísala y publícala cuando esté lista.', 'success');
-    } catch (error) { contextStatus(error.message, 'error'); }
+      await loadTraining(true); assertTrainingScope(scope); resetPreview(); contextStatus('Versión ' + version + ' restaurada como borrador. Revísala y publícala cuando esté lista.', 'success');
+    } catch (error) { if (scope !== trainingScope()) return; contextStatus(error.message, 'error'); }
   }
 
   function previewStatus(text, tone) {

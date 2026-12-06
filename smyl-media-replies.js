@@ -3,6 +3,7 @@
     const bucket = 'smyl-assistant-media';
     const types = { 'image/jpeg': 'Foto', 'image/png': 'Foto', 'audio/mpeg': 'Audio', 'audio/mp4': 'Audio', 'video/mp4': 'Video' };
     const channels = { whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger' };
+    let activeEditorClose = null;
     const list = value => [...new Set(value.split(/[,\n]/).map(x => x.trim()).filter(Boolean))];
     const filename = path => path.split('/').pop().replace(/^[^~]+~/, '');
     function option(value, title) { return new Option(title, value); }
@@ -69,7 +70,7 @@
     async function openEditor(options = {}) {
         if (document.querySelector('.media-rule-dialog'))
             return;
-        const db = window.sb, clinic = window.tenantId;
+        const db = window.sb, clinic = window.tenantId, actor = String(window.miUsuario?.id || '');
         const dialog = document.createElement('dialog');
         dialog.className = 'media-rule-dialog';
         dialog.setAttribute('aria-labelledby', 'media-rule-title');
@@ -83,11 +84,12 @@
         document.body.append(dialog);
         dialog.showModal();
         const el = name => dialog.querySelector('[data-' + name + ']');
-        let rules = [], files = [], row, dirty = false, busy = false, operational = false;
-        const status = msg => { el('status').textContent = msg; };
-        function currentClinic() { if (!clinic || window.tenantId !== clinic)
-            throw new Error('Vuelve a abrir el editor desde la clínica actual.'); }
+        let rules = [], files = [], row, dirty = false, busy = false, operational = false, closed = false;
+        const status = msg => { if (!closed) el('status').textContent = msg; };
+        function currentClinic() { if (closed || !clinic || window.tenantId !== clinic || window.sb !== db || String(window.miUsuario?.id || '') !== actor)
+            throw new Error('La clínica o la sesión cambió. Vuelve a abrir el editor desde la clínica actual.'); }
         function controls() {
+            if (closed) return;
             dialog.querySelectorAll('input,textarea,select,button:not([data-close])').forEach(x => { x.disabled = busy || !operational; });
             if (!row)
                 return;
@@ -97,7 +99,7 @@
         function clearPreview() { el('preview').hidden = true; el('preview').replaceChildren(); }
         function note() { return row.active_revision ? (row.active_revision === row.revision ? 'Sugerencia activa.' : 'La versión anterior sigue activa.') : 'Modo sugerencia · pendiente de activar'; }
         async function run(fn) {
-            if (busy)
+            if (busy || closed)
                 return;
             busy = true;
             controls();
@@ -164,7 +166,16 @@
             dialog.close(); };
         dialog.oncancel = e => { if (busy || !discard())
             e.preventDefault(); };
-        dialog.onclose = () => { dialog.remove(); window.dispatchEvent(new Event('smyl:assistant-library-changed')); };
+        const disposeEditor = () => {
+            if (closed) return;
+            closed = true;
+            dialog.querySelectorAll('audio,video').forEach(media => { media.pause(); media.removeAttribute('src'); media.load(); });
+            dialog.close(); dialog.remove();
+            if (activeEditorClose === disposeEditor) activeEditorClose = null;
+            window.dispatchEvent(new Event('smyl:assistant-library-changed'));
+        };
+        activeEditorClose = disposeEditor;
+        dialog.onclose = disposeEditor;
         for (const [id, title] of Object.entries(channels)) {
             const label = document.createElement('label'), check = document.createElement('input');
             check.type = 'checkbox';
@@ -251,7 +262,7 @@
     }
     function mountLibrary(host) {
         if (!host) return { refresh: async () => {}, dispose() {} };
-        const db = window.sb, clinic = window.tenantId;
+        const db = window.sb, clinic = window.tenantId, actor = String(window.miUsuario?.id || '');
         let disposed = false, busy = false, refreshQueued = false, ready = false, request = 0, previewRequest = 0, selected = '', files = [], rules = [];
         host.classList.add('assistant-library');
         host.innerHTML = '<div class="assistant-library-heading"><div><h3>Material para compartir</h3><p>Fotos, videos y audios autorizados para las respuestas de tu equipo.</p></div><label class="assistant-library-upload">Agregar material<input type="file" multiple data-library-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4" disabled></label></div>' +
@@ -260,7 +271,7 @@
             '<div class="assistant-library-layout"><div><div class="assistant-library-list" data-library-list role="group" aria-label="Archivos de la clínica"></div><p class="assistant-library-note">JPG o PNG hasta 5 MB. MP4, MP3 o M4A hasta 16 MB. Subir un archivo no activa su envío.</p></div><aside class="assistant-library-detail" data-library-detail aria-label="Material seleccionado"><p>Selecciona un material para verlo y consultar sus respuestas.</p></aside></div>' +
             '<p class="assistant-library-note">Esta biblioteca es para material comercial y educativo autorizado. Las fotografías y documentos privados de pacientes permanecen en el expediente.</p>';
         const el = name => host.querySelector('[data-library-' + name + ']');
-        const current = () => !disposed && window.tenantId === clinic && window.sb === db;
+        const current = () => !disposed && window.tenantId === clinic && window.sb === db && String(window.miUsuario?.id || '') === actor;
         function guard() { if (!current()) throw new Error('La clínica cambió. Abre de nuevo Materiales para continuar.'); }
         function text(tag, className, value) {
             const item = document.createElement(tag);
@@ -415,5 +426,6 @@
         refresh();
         return api;
     }
-    window.SmylMediaReplies = { openEditor, mountLibrary, bucket, filename };
+    function closeEditor() { if (activeEditorClose) activeEditorClose(); }
+    window.SmylMediaReplies = { openEditor, closeEditor, mountLibrary, bucket, filename };
 })();
