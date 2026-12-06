@@ -894,3 +894,26 @@ test('etapas: realtime_finish agrega stage2 a la historia SOLO con el valor exac
     }
   }
 });
+
+test('tts: prev/next se limpian, se recortan (prev: últimos 300; next: primeros 300), no cuentan para el cupo y llegan a ElevenLabs; sin ellos nada cambia', async () => {
+  const t = armar({ cfg: ELEVEN });
+  const largo = 'a'.repeat(100) + ' ' + 'b'.repeat(400);
+  await t.run({ action: 'tts', ...base, text: 'Hola, soy MILA.', prev: 'Antes **dije** esto https://x.example ' + largo, next: largo + ' fin', });
+  const ctx = t.ttsCalls[0].contexto;
+  assert.equal(ctx.prev.length, 300); assert.ok(ctx.prev.endsWith('b'.repeat(50)) && !/[*]|https/.test(ctx.prev));
+  assert.equal(ctx.next.length, 300); assert.ok(ctx.next.startsWith('a'.repeat(100)));
+  assert.equal(t.ttsCalls[0].texto, 'Hola, soy MILA.');
+  const sin = armar({ cfg: ELEVEN });
+  await sin.run({ action: 'tts', ...base, text: 'Hola, soy MILA.', prev: 42, next: { x: 1 } });
+  await sin.run({ action: 'tts', ...base, text: 'Hola, soy MILA.' });
+  assert.ok(!('contexto' in sin.ttsCalls[0]) && !('contexto' in sin.ttsCalls[1]));
+  // Hasta ElevenLabs: previous_text/next_text solo si vienen.
+  const real = globalThis.fetch; const cuerpos = [];
+  globalThis.fetch = async (u, init) => { cuerpos.push(JSON.parse(init.body)); return new Response('audio', { status: 200 }); };
+  try {
+    await generarVoz(opcionesTts(baseSimulada().admin, { contexto: ctx }));
+    await generarVoz(opcionesTts(baseSimulada().admin));
+  } finally { globalThis.fetch = real; }
+  assert.equal(cuerpos[0].previous_text, ctx.prev); assert.equal(cuerpos[0].next_text, ctx.next);
+  assert.ok(!('previous_text' in cuerpos[1]) && !('next_text' in cuerpos[1]));
+});

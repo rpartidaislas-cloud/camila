@@ -50,8 +50,8 @@ test('dice las frases en orden y avisa cuándo habla y cuándo calla', async () 
   assert.deepEqual(pidio, ['Primera frase de MILA para ti.', 'Segunda frase que llega después.']);
   const a = audios[0]; assert.ok(a.playing && estados[0] === true);
   a.termina(); await espera();
-  assert.equal(a.playing, true, 'la segunda frase suena en el mismo elemento de audio');
-  a.termina(); await espera();
+  const b = audios[1]; assert.equal(b.playing, true, 'la segunda frase suena en el otro elemento de audio');
+  b.termina(); await espera();
   assert.deepEqual(estados, [true, false]); assert.equal(voz.idle(), true);
 });
 
@@ -87,7 +87,7 @@ test('nunca pide más de 2 frases a la vez (el servidor acepta 3 simultáneas)',
 
 test('el cliente de la entrevista usa el módulo, corta la voz al interrumpir y espera la despedida', () => {
   const html = fs.readFileSync(new URL('../mila-movil.html', import.meta.url), 'utf8');
-  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=1"><\/script>/);
+  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=2"><\/script>/);
   assert.match(html, /out\.voice!=='elevenlabs'\)destroyVoice\(\)/);
   assert.match(html, /response\.output_text\.delta/); assert.match(html, /response\.output_text\.done/);
   assert.match(html, /action:'tts',id:st\.id,device:st\.device/);
@@ -113,4 +113,72 @@ test('cierre de la entrevista y respuestas interrumpidas en el cliente', () => {
   assert.match(html, /Date\.now\(\)-t0>=2500&&\(!rt\.voice\|\|\(rt\.voice\.idle\(\)&&!rt\.respActive\)\)/);
   // Lo que llegue de una respuesta ya cortada (o con el micrófono en pausa) no se dice.
   assert.match(html, /rt\.dead\[rt\.curResp\]=1/); assert.match(html, /!deadResp\(st\.rt,e\)\)st\.rt\.voice\.push/);
+});
+
+test('dos elementos de audio: el siguiente trozo se precarga en el libre antes de que termine el actual y arranca al instante', async () => {
+  const { api, audios } = entorno();
+  const voz = api.create({ fetchAudio: async () => mp3() });
+  assert.equal(audios.length, 2, 'crea dos elementos');
+  voz.unlock(); assert.ok(audios[0].src.startsWith('data:audio') && audios[1].src.startsWith('data:audio'), 'unlock desbloquea ambos');
+  audios.forEach((x) => { x.playing = false; });
+  voz.push('Primera frase de la respuesta. Segunda frase de la respuesta. '); voz.flush(); await espera(10);
+  const [a, b] = audios;
+  assert.equal(a.playing, true); assert.ok(b.src && b.src.startsWith('blob:'), 'el siguiente ya está cargado en el otro elemento');
+  assert.equal(b.playing, false, 'pero todavía no suena');
+  const srcB = b.src; a.termina(); await espera();
+  assert.equal(b.playing, true, 'arranca en cuanto termina el actual'); assert.equal(b.src, srcB, 'sin reasignar el src');
+  b.termina(); await espera(); assert.equal(voz.idle(), true);
+});
+
+test('primera frase sola y las siguientes juntas en trozos de hasta 220 caracteres, con prev/next', async () => {
+  const { api, audios } = entorno(); const pidio = [];
+  const voz = api.create({ fetchAudio: async (t, s, ctx) => { pidio.push({ t, ctx }); return mp3(); } });
+  const f = (n) => `Frase número ${n} que dice algo útil para el paciente hoy.`; // ~57 caracteres
+  voz.push([1, 2, 3, 4, 5, 6].map(f).join(' ') + ' '); voz.flush(); await espera(15);
+  assert.equal(pidio[0].t, f(1), 'la primera sale sola');
+  assert.equal(pidio[0].ctx.prev, '');
+  assert.ok(pidio.length >= 2 && pidio.length <= 4, 'agrupadas: ' + pidio.length);
+  assert.ok(pidio.every((p) => p.t.length <= 220));
+  assert.equal(pidio.map((p) => p.t).join(' '), [1, 2, 3, 4, 5, 6].map(f).join(' '), 'nada se pierde ni se repite');
+  assert.equal(pidio[1].ctx.prev, pidio[0].t, 'prev = trozo anterior');
+  assert.ok(pidio[1].t.includes(f(2)) && pidio[1].t.length > 100, 'las siguientes se juntan');
+  const conNext = pidio.filter((p) => p.ctx.next); for (const p of conNext) assert.ok(pidio.some((q) => q.t === p.ctx.next), 'next es un trozo real');
+  voz.cancel(); void audios;
+});
+
+test('tras cancel() el prev se reinicia', async () => {
+  const { api } = entorno(); const pidio = [];
+  const voz = api.create({ fetchAudio: async (t, s, ctx) => { pidio.push({ t, ctx }); return mp3(); } });
+  voz.push('Esta es la primera respuesta de MILA. '); voz.flush(); await espera();
+  voz.push('Esta es la siguiente respuesta de MILA. '); voz.flush(); await espera();
+  assert.equal(pidio[1].ctx.prev, 'Esta es la primera respuesta de MILA.', 'misma sesión: conserva el prev');
+  voz.cancel();
+  voz.push('Esta es una respuesta tras interrumpir. '); voz.flush(); await espera();
+  assert.equal(pidio[2].ctx.prev, '');
+});
+
+test('un fallo de red se reintenta una vez y luego usa la voz del navegador; tts_quota no reintenta', async () => {
+  let e = entorno(), n = 0;
+  let voz = e.api.create({ fetchAudio: async () => { n++; throw Object.assign(new Error('x'), { code: 'red' }); } });
+  voz.push('Esta frase nunca llega por la red. '); voz.flush(); await espera(20);
+  assert.equal(n, 2, 'dos intentos'); assert.deepEqual([...e.habladas], ['Esta frase nunca llega por la red.']);
+  e = entorno(); n = 0;
+  voz = e.api.create({ fetchAudio: async () => { n++; if (n === 1) throw Object.assign(new Error('x'), { code: 'red' }); return mp3(); } });
+  voz.push('Esta frase llega en el segundo intento. '); voz.flush(); await espera(20);
+  assert.equal(n, 2); assert.equal(e.habladas.length, 0); assert.equal(e.audios[0].playing, true, 'suena con ElevenLabs');
+  e = entorno(); n = 0;
+  voz = e.api.create({ fetchAudio: async () => { n++; throw Object.assign(new Error('x'), { code: 'tts_quota' }); } });
+  voz.push('Esta frase choca con el cupo. '); voz.flush(); await espera(20);
+  assert.equal(n, 1, 'sin reintento'); assert.equal(e.habladas.length, 1);
+});
+
+test('idle() cuenta lo acumulado sin enviar', async () => {
+  const { api, audios } = entorno(); const pidio = [];
+  const voz = api.create({ fetchAudio: async (t) => { pidio.push(t); return mp3(); } });
+  assert.equal(voz.idle(), true);
+  voz.push('Frase uno de la respuesta larga. Frase dos de la respuesta larga. Frase tres de la respuesta. ');
+  assert.equal(voz.idle(), false); await espera(); assert.equal(voz.idle(), false);
+  voz.flush(); await espera(10);
+  for (let i = 0; i < 4; i++) { audios.forEach((a) => a.playing && a.termina()); await espera(); }
+  assert.equal(voz.idle(), true);
 });

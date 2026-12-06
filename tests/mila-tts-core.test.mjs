@@ -1,7 +1,7 @@
 // Voz de MILA (ElevenLabs): reglas puras de limpieza de texto, ajustes, topes y errores del proveedor.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TTS_MAX_CHARS, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, topesTts, evaluarTopesTts, creditosTts, codigoProveedor, esUuid, nombresPropios, coincidePaciente } from "../supabase/functions/_shared/mila-tts-core.mjs";
+import { TTS_MAX_CHARS, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, contextoVoz, topesTts, evaluarTopesTts, creditosTts, codigoProveedor, esUuid, nombresPropios, coincidePaciente } from "../supabase/functions/_shared/mila-tts-core.mjs";
 
 test("limpia el texto: sin marcadores de herramientas, enlaces, markdown ni caracteres de control", () => {
   assert.equal(limpiarTextoVoz("Listo, **Ana**. Mira https://x.com/a?b=1 y `esto`\n\n  gracias"), "Listo, Ana . Mira y esto gracias");
@@ -104,4 +104,16 @@ test("dosis con fracción, miles con punto y rangos decimales no se confunden co
   assert.equal(l("Cuesta 1.000 pesos, $12.345 y 12.345 pesos."), "Cuesta mil pesos, doce mil trescientos cuarenta y cinco pesos y doce mil trescientos cuarenta y cinco pesos.");
   assert.equal(l("Hasta 2.5-3 mg, de 3-4 veces, 10-20 mg y 1-2 veces."), "Hasta dos punto cinco a tres mg, de tres a cuatro veces, diez a veinte mg y uno a dos veces.");
   assert.equal(l("Tel 55-1234-5678 y 15-03-2026."), "Tel cinco cinco uno dos tres cuatro cinco seis siete ocho y quince de marzo de dos mil veintiséis.");
+});
+
+test("cuerpoElevenLabs: previous_text/next_text solo si vienen; contextoVoz limpia, recorta e ignora lo que no es cadena", () => {
+  const a = ajustesVoz({ ELEVENLABS_VOICE_ID: "AbCdEf1234567890xYz" });
+  const base = cuerpoElevenLabs("Hola", a, true);
+  assert.deepEqual(cuerpoElevenLabs("Hola", a, true, null), base); assert.deepEqual(cuerpoElevenLabs("Hola", a, true, {}), base);
+  const c = cuerpoElevenLabs("Hola", a, false, { prev: "Antes.", next: "Después." });
+  assert.equal(c.previous_text, "Antes."); assert.equal(c.next_text, "Después."); assert.equal("language_code" in c, false);
+  assert.equal("next_text" in cuerpoElevenLabs("Hola", a, true, { prev: "Antes." }), false);
+  assert.equal(contextoVoz(42, { a: 1 }), null); assert.equal(contextoVoz("", "  "), null);
+  const x = contextoVoz("x".repeat(400) + " fin", "**Sigue** " + "y".repeat(400));
+  assert.equal(x.prev.length, 300); assert.ok(x.prev.endsWith("fin")); assert.equal(x.next.length, 300); assert.ok(x.next.startsWith("Sigue"));
 });

@@ -476,7 +476,7 @@
 <style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
 
 <script src="smyl-privacy-notice.js?v=3"></script>
-<script src="smyl-mila-rt-voice.js?v=1"></script>
+<script src="smyl-mila-rt-voice.js?v=2"></script>
 <script>
 (function(){
   'use strict';
@@ -859,8 +859,10 @@
 
   // La voz de ElevenLabs (si el servidor la activa) se pide con la acción tts. Si falla, smyl-mila-rt-voice.js degrada a la voz
   // del navegador (o a silencio) y los subtítulos siguen: la conversación no se rompe.
-  function ttsFetch(text,signal){
-    return fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action:'tts',id:st.id,device:st.device,text:text}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:signal}).then(function(res){
+  function ttsFetch(text,signal,ctx){
+    var tb={action:'tts',id:st.id,device:st.device,text:text};
+    if(ctx&&ctx.prev)tb.prev=ctx.prev;if(ctx&&ctx.next)tb.next=ctx.next;
+    return fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(tb),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:signal}).then(function(res){
       if(!res.ok){
         return res.json().then(function(d){return d;},function(){return {};}).then(function(d){
           var e=new Error('No se pudo generar la voz.');e.code=(d&&typeof d.code==='string'&&d.code)||TTS_CODES[res.status]||'tts_provider_error';throw e;

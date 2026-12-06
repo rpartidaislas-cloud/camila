@@ -8,7 +8,7 @@
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
 import { validateLead } from "./smyl-platform-core.mjs";
 import { buildFromForm, ALERT_TYPES } from "./mila-interview-contract.mjs";
-import { limpiarTextoVoz } from "./mila-tts-core.mjs";
+import { limpiarTextoVoz, contextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
   voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretTranscript, reviewSections,
@@ -290,7 +290,8 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (!Number.isFinite(usadas)) return fail(503, MSG_VOICE_OFF);
       if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
-    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}` });
+    const contexto = contextoVoz(body.prev, body.next);
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}`, ...(contexto ? { contexto } : {}) });
     return { status: resp.status, body: null, passthrough: resp };
   }
 
