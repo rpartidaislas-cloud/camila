@@ -1035,11 +1035,11 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-appointment-notice.js?v=3"></script>
 <link rel="stylesheet" href="smyl-cloud.css?v=4">
 <script defer src="smyl-cloud.js?v=5"></script>
-<link rel="stylesheet" href="smyl-connections.css?v=24">
-<link rel="stylesheet" href="smyl-media-replies.css?v=1">
-<script defer src="smyl-media-replies.js?v=1"></script>
+<link rel="stylesheet" href="smyl-connections.css?v=25">
+<link rel="stylesheet" href="smyl-media-replies.css?v=2">
+<script defer src="smyl-media-replies.js?v=2"></script>
 <script defer src="smyl-training-autofill.js?v=2"></script>
-<script defer src="smyl-connections.js?v=37&media=1"></script>
+<script defer src="smyl-connections.js?v=38&media=1"></script>
 <link rel="stylesheet" href="smyl-lana-handoff.css?v=2">
 <script defer src="smyl-lana-handoff.js?v=9"></script>
 <link rel="stylesheet" href="smyl-lana-attention.css?v=1">
@@ -1047,16 +1047,16 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-ia-interruptor.css?v=1">
 <script defer src="smyl-ia-interruptor.js?v=2"></script>
 <link rel="stylesheet" href="smyl-daily-home.css?v=17">
-<link rel="stylesheet" href="smyl-consultorio.css?v=9">
+<link rel="stylesheet" href="smyl-consultorio.css?v=11">
 <link rel="stylesheet" href="smyl-clinical-tools.css?v=1">
-<script defer src="smyl-daily-home.js?v=23"></script>
+<script defer src="smyl-daily-home.js?v=25"></script>
 <script defer src="smyl-patient-quick.js?v=1"></script>
 <script defer src="smyl-visit-model.js?v=7"></script>
 <script defer src="smyl-encounters.js?v=4"></script>
 <script defer src="smyl-privacy-notice.js?v=3"></script>
 <script defer src="smyl-history-interview.js?v=1"></script>
 <script defer src="smyl-clinical-tools.js?v=2"></script>
-<script defer src="smyl-consultorio.js?v=17"></script>
+<script defer src="smyl-consultorio.js?v=19"></script>
 <link rel="stylesheet" href="smyl-clinic-setup.css?v=6">
 <script defer src="smyl-clinic-setup.js?v=10"></script>
 <link rel="stylesheet" href="smyl-settings-hub.css?v=9">
@@ -1080,7 +1080,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-privacy-inbox.js?v=2"></script>
 <script defer src="smyl-inbox.js?v=105&media=1"></script>
 <link rel="stylesheet" href="smyl-navigation.css?v=17">
-<script defer src="smyl-navigation.js?v=38"></script>
+<script defer src="smyl-navigation.js?v=43"></script>
 <script defer src="smyl-account-identity.js?v=1"></script>
 <link rel="stylesheet" href="smyl-access-nav.css?v=1">
 <script defer src="smyl-access-nav.js?v=2"></script>
@@ -1112,11 +1112,11 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-oral-exam-records.js?v=1"></script>
 <script defer src="smyl-oral-exploration.js?v=3"></script>
 <script defer src="smyl-procedure-safety.js?v=10"></script>
-<link rel="stylesheet" href="smyl-protocol-checklist.css?v=1">
-<script defer src="smyl-protocol-checklist.js?v=1"></script>
+<link rel="stylesheet" href="smyl-protocol-checklist.css?v=3">
+<script defer src="smyl-protocol-checklist.js?v=3"></script>
 <link rel="stylesheet" href="smyl-encounter-panel.css?v=6">
 <script defer src="smyl-encounter-panel.js?v=10"></script>
-<script defer src="smyl-patient-360.js?v=64"></script>
+<script defer src="smyl-patient-360.js?v=66"></script>
 <script defer src="vendor/qrcode-generator-1.4.4.js"></script>
 <script defer src="smyl-mila-interview.js?v=8"></script>
 <script defer src="smyl-interview-intake.js?v=12"></script>
@@ -1221,13 +1221,14 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
      sin depender del orden histórico de cada módulo. -->
 <link rel="stylesheet" href="smyl-ui-template-v3.css?v=11">
 <!-- La capa del dashboard se carga después de la plantilla global para conservar su jerarquía propia. -->
-<link rel="stylesheet" href="smyl-dashboard-v2.css?v=3">
+<link rel="stylesheet" href="smyl-dashboard-v2.css?v=4">
 <link rel="stylesheet" href="smyl-patients-directory.css?v=4">
 <link rel="stylesheet" href="smyl-ui-datta-v4.css?v=2">
 <link rel="stylesheet" href="smyl-brand.css?v=3">
+<link rel="stylesheet" href="smyl-shell.css?v=4">
 </head>
 <body class="smyl-professional smyl-management-v3 smyl-ui-governed">
-<script>/* Estado del menú lateral y del tema aplicados antes del primer pintado, para que el panel no «salte» al terminar de cargar. */try{if(window.localStorage.getItem("smyl_sidebar_collapsed")==="1")document.body.classList.add("smyl-sidebar-collapsed")}catch(e){}</script>
+<script>/* Resuelve preferencia y ancho antes del primer pintado. */(function(){var saved=null;try{saved=window.localStorage.getItem('smyl_sidebar_collapsed')}catch(e){}var compact=saved==='1'||(saved!=='0'&&window.matchMedia('(min-width: 769px) and (max-width: 1279px)').matches);document.body.classList.toggle('smyl-sidebar-collapsed',compact)})();</script>
 <!-- The build identifier belongs in diagnostics, not over the patient's form. -->
 
 <!-- ══ LOGIN / REGISTRO — puerta de entrada obligatoria, visible por defecto ══ -->
@@ -2704,7 +2705,7 @@ if (_diagTarget) _diagObs.observe(_diagTarget, {childList:true, subtree:true});
 // ══ SERVICE WORKER ══
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('sw.js?v=chat-control-icons-v1', { updateViaCache: 'none' }).then(function(reg) {
+    navigator.serviceWorker.register('sw.js?v=sidebar-motion-continuity-v2', { updateViaCache: 'none' }).then(function(reg) {
       console.log('[SMYL PWA] SW registered:', reg.scope);
       reg.update().catch(function() {});
     }).catch(function(err) {

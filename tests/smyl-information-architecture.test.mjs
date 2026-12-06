@@ -1,3 +1,4 @@
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,9 +54,9 @@ test('Centro de canales tiene un resumen, cuentas y herramientas ordenadas por p
 });
 
 test('web y PWA cargan la arquitectura centralizada', () => {
-  assert.match(app, /smyl-navigation\.js\?v=(?:9|[1-3][0-9])/);
+  assertAssetVersionAtLeast(app, 'smyl-navigation.js', 9);
   assert.match(app, /smyl-navigation\.css\?v=(?:[5-9]|[1-9][0-9])/);
   assert.match(sw, /smyl-v263-lana-connection-recovery/);
-  assert.match(sw, /smyl-navigation\.js\?v=(?:9|[1-3][0-9])/);
+  assertAssetVersionAtLeast(sw, 'smyl-navigation.js', 9);
   assert.match(sw, /icons\/brands\/whatsapp\.svg/);
 });

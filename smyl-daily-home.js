@@ -2,7 +2,8 @@
 (function () {
   'use strict';
 
-  var state = { loading:false, loaded:false, tenant:null, appointments:[], requests:[], patients:[], services:[], messages:null, error:'', chats:null, chatsError:false, chatsLoading:false, chatsVersion:0, chatsAt:0, tasks:null, month:null, monthLoading:false, monthAt:0, access:null, accessTenant:null };
+  var state = { loading:false, loaded:false, loadedAt:0, loadedDay:'', refreshPending:false, tenant:null, appointments:[], requests:[], patients:[], services:[], messages:null, error:'', chats:null, chatsError:false, chatsLoading:false, chatsVersion:0, chatsAt:0, tasks:null, month:null, monthLoading:false, monthError:false, monthAt:0, access:null, accessTenant:null };
+  var refreshTimer=null, dirty=false;
 
   function el(tag, cls, text) { var node=document.createElement(tag); if(cls)node.className=cls; if(text!=null)node.textContent=text; return node; }
   function esc(value) { return String(value==null?'':value).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];}); }
@@ -32,6 +33,9 @@
   function refreshHeading(root) {
     root.querySelector('[data-home-date]').textContent=capitalize(fmtDate(new Date()));
     root.querySelector('[data-home-month-title]').textContent=monthTitle();
+    var scope=branchScope(), label=scope&&scope.scopeLabel?scope.scopeLabel():'';
+    root.querySelector('[data-home-scope]').textContent=label;
+    root.querySelector('[data-home-scope]').hidden=!label;
   }
   // «Noviembre · Sucursal Centro»: el total del mes es de la sucursal que se está viendo, no de toda la clínica.
   function branchScope() { return window.SmylBranchScope||null; }
@@ -49,11 +53,18 @@
     section.innerHTML=`
       <header class="daily-home-bar">
         <div class="daily-home-bar-copy">
-          <h1 data-home-date></h1>
-          <p><small data-home-updated>Actualizando agenda…</small></p>
+          <h1>Hoy en tu clínica</h1>
+          <div class="daily-home-bar-context"><p data-home-scope hidden></p><p data-home-date></p></div>
         </div>
+        <div class="daily-home-bar-status"><small data-home-updated role="status">Actualizando agenda…</small></div>
       </header>
+      <div class="daily-home-access-note" data-home-access-note role="status" hidden><strong>Inicio según tu acceso</strong><p>Tu perfil no tiene información disponible en este panel. Puedes continuar desde las opciones de tu menú.</p></div>
       <div class="daily-home-workbench">
+        <section class="daily-home-month" aria-labelledby="daily-home-month-title">
+          <header><h2 id="daily-home-month-title" data-home-month-title>Mes</h2><button type="button" data-home-open-reports>Ver informe <span aria-hidden="true">→</span></button></header>
+          <div class="daily-home-metrics daily-home-metrics-month" data-home-month></div>
+          <div class="daily-home-month-note" data-home-month-note role="status" hidden></div>
+        </section>
         <div class="daily-home-columns">
           <div class="daily-home-primary-column">
             <section class="daily-home-card daily-home-now-card" aria-labelledby="daily-home-now-title">
@@ -67,6 +78,8 @@
               <div class="daily-home-chips" data-home-metrics hidden></div>
               <div data-home-next></div>
             </section>
+          </div>
+          <div class="daily-home-secondary-column">
             <section class="daily-home-card daily-home-chats" aria-labelledby="daily-home-chats-title">
               <header>
                 <div><h2 id="daily-home-chats-title">Conversaciones</h2><span data-home-inbox-line hidden></span></div>
@@ -74,8 +87,6 @@
               </header>
               <div class="daily-home-chat-strip" data-home-chats></div>
             </section>
-          </div>
-          <div class="daily-home-secondary-column">
             <section class="daily-home-card daily-home-priorities" aria-labelledby="daily-home-priorities-title">
               <header>
                 <h2 id="daily-home-priorities-title" data-home-priority-title>Por resolver</h2>
@@ -85,9 +96,9 @@
             </section>
           </div>
         </div>
-        <section class="daily-home-month" aria-labelledby="daily-home-month-title">
-          <header><h2 id="daily-home-month-title" data-home-month-title>Mes</h2><button type="button" data-home-open-reports>Ver informe <span aria-hidden="true">→</span></button></header>
-          <div class="daily-home-metrics daily-home-metrics-month" data-home-month></div>
+        <section class="daily-home-card daily-home-chart" data-home-chart aria-labelledby="daily-home-chart-title" hidden>
+          <header><div><h2 id="daily-home-chart-title">Cobros del mes</h2><span>Pagos menos reembolsos · MXN</span></div><button type="button" data-home-chart-reports>Ver detalle <span aria-hidden="true">→</span></button></header>
+          <div data-home-chart-plot></div>
         </section>
       </div>`;
     var monthSection=section.querySelector('.daily-home-month');
@@ -96,6 +107,7 @@
     section.querySelector('[data-home-open-agenda]').onclick=function(){route('agenda');};
     section.querySelector('[data-home-open-inbox]').onclick=function(){route('inbox');};
     section.querySelector('[data-home-open-reports]').onclick=function(){route('reportes');};
+    section.querySelector('[data-home-chart-reports]').onclick=function(){route('reportes');};
     section.querySelector('[data-home-mine]').onclick=function(){
       flag('mine',mineOnly()?'0':'1');
       applyAccess(); renderMetrics(); renderNext(); renderPriorities();
@@ -108,13 +120,14 @@
   function applyAccess() {
     var root=document.getElementById('smyl-daily-home'); if(!root)return;
     var pick=function(sel){return root.querySelector(sel);};
-    var read=can('schedule.read'), messages=can('messages.read');
+    var read=can('schedule.read'), messages=can('messages.read'), available=read||messages||can('clinic.read')||can('patients.read');
     var now=pick('.daily-home-now-card'), chats=pick('.daily-home-chats'), agenda=pick('[data-home-open-agenda]'), bench=pick('.daily-home-workbench'), primary=pick('.daily-home-primary-column'), columns=pick('.daily-home-columns'), inboxLine=pick('[data-home-inbox-line]');
     if(now)now.hidden=!read; if(agenda)agenda.hidden=!read;
     if(chats)chats.hidden=!messages; if(inboxLine&&!messages)inboxLine.hidden=true;
-    if(bench)bench.classList.toggle('is-solo',!read);
-    if(primary)primary.hidden=!(read||messages);
-    if(columns)columns.classList.toggle('is-solo',!(read||messages));
+    if(bench){bench.classList.toggle('is-solo',!read);bench.hidden=!available;}
+    var note=pick('[data-home-access-note]');if(note)note.hidden=available;
+    if(primary)primary.hidden=!read;
+    if(columns)columns.classList.toggle('is-solo',!read);
     root.dataset.scope=mineOnly()?'mine':'all';
   }
 
@@ -151,9 +164,7 @@
     if(!can('schedule.read'))return tasks;
     activeAppointments().forEach(function(a){
       var time=new Date(a.starts_at).getTime();
-      if(a.status==='in_progress')tasks.push({rank:1,label:'EN CONSULTA',name:patientName(a.patient_id),detail:fmtTime(a.starts_at)+' · '+serviceName(a.service_id),action:'Ver en agenda'});
-      else if(a.status==='arrived')tasks.push({rank:2,label:'YA LLEGÓ',name:patientName(a.patient_id),detail:fmtTime(a.starts_at)+' · '+serviceName(a.service_id),action:'Ver en agenda'});
-      else if(a.status==='confirmed'&&time<now)tasks.push({rank:3,label:'¿YA LLEGÓ?',name:patientName(a.patient_id),detail:fmtTime(a.starts_at)+' · ya pasó su hora',action:'Ver en agenda'});
+      if(a.status==='confirmed'&&time<now)tasks.push({rank:3,label:'¿YA LLEGÓ?',name:patientName(a.patient_id),detail:fmtTime(a.starts_at)+' · ya pasó su hora',action:'Ver en agenda'});
       else if(a.status==='no_show')tasks.push({rank:6,label:'NO VINO',name:patientName(a.patient_id),detail:fmtTime(a.starts_at)+' · ofrécele otra cita',action:'Ver en agenda'});
     });
     if(can('schedule.manage'))state.requests.filter(function(r){return r.status==='pending';}).forEach(function(r){tasks.push({rank:4,label:'PIDIÓ CITA',name:patientName(r.patient_id),detail:r.requested_start?'Prefiere '+fmtTime(r.requested_start):'Horario por acordar',action:'Revisar solicitud'});});
@@ -197,7 +208,15 @@
   function resolvePriorityTasks() {
     var shared=taskItems(), tasks;
     // Misma fuente que el contador de Alertas, para que el Inicio y la campana nunca se contradigan.
-    if(shared)tasks=shared.map(function(item){return {source:item.source,label:item.source,name:item.title,detail:item.detail,action:item.action,route:item.route,open:item.open,urgent:item.rank===1};});
+    if(shared)tasks=shared.filter(function(item){
+      // Only remove normal activity already visible in its own card. Operational
+      // messaging errors and pending scheduling decisions remain in this queue.
+      var clinicVisible=can('schedule.read')&&state.loaded&&!state.error;
+      var chatsVisible=can('messages.read')&&state.chats&&!state.chatsError&&state.chats.some(function(chat){return chat.needs_human||Number(chat.unread_count)>0;});
+      if(clinicVisible&&item.route==='agenda'&&item.owner==='Equipo clínico'&&item.detail==='Ya llegaron o están en consulta.')return false;
+      if(chatsVisible&&item.route==='inbox'&&!item.open&&item.owner==='Atención al paciente'&&item.action==='Abrir mensajes')return false;
+      return true;
+    }).map(function(item){return {source:item.source,label:item.source,name:item.title,detail:item.detail,action:item.action,route:item.route,open:item.open,urgent:item.rank===1};});
     else tasks=priorityRows().map(function(item){return {source:'Agenda',label:item.label,name:item.name,detail:item.detail,action:item.action,route:'agenda',urgent:false};});
     return tasks;
   }
@@ -217,15 +236,36 @@
     renderedPriorities=signature;
     var count=document.querySelector('[data-home-priority-count]');
     var total=tasks.length;
-    if(count){count.hidden=!total; count.textContent=total+(total===1?' asunto':' asuntos');}
+    var areas=new Set(tasks.map(function(task){return String(task.source||'Agenda').toLowerCase();})).size;
+    if(count){count.hidden=!total; count.textContent=areas+(areas===1?' área por revisar':' áreas por revisar');}
     if(!tasks.length){host.innerHTML='<div class="daily-home-empty"><span aria-hidden="true">✓</span><div><strong>Todo al día</strong></div></div>';return;}
-    var shown=tasks.slice(0,5);
+    var shown=tasks.slice(0,3);
     host.innerHTML='<div class="daily-home-priority-list">'+shown.map(function(task,index){return '<article data-urgent="'+(task.urgent?'1':'0')+'"><i></i><div><span>'+esc(task.label)+'</span><strong>'+esc(task.name)+'</strong><small>'+esc(task.detail)+'</small></div><button type="button" data-index="'+index+'">'+esc(task.action)+'</button></article>';}).join('')+(tasks.length>shown.length?'<button type="button" class="daily-home-more" data-home-more-alerts>Ver todas las acciones <span aria-hidden="true">→</span></button>':'')+'</div>';
     host.querySelectorAll('button[data-index]').forEach(function(button){button.onclick=function(){var task=shown[Number(button.dataset.index)];route(task.route||'agenda');if(task.open==='operations'&&window.SmylInbox)setTimeout(window.SmylInbox.openOperations,0);};});
     var more=host.querySelector('[data-home-more-alerts]'); if(more)more.onclick=function(){route('notificaciones');};
   }
 
-  // Jornada en una sola columna y en orden: lo pendiente por hora, «ahora» marcado y lo terminado plegado en una línea.
+  function openAppointment(appointment) {
+    route('agenda');
+    if(appointment&&window.SmylSchedule&&typeof window.SmylSchedule.focusAppointment==='function') {
+      Promise.resolve(window.SmylSchedule.focusAppointment(appointment.starts_at,appointment.branch_id,appointment.professional_id)).catch(function(){});
+    }
+  }
+
+  // Highlight a real clinical status first; a scheduled appointment is never
+  // presented as already in consultation merely because its time has arrived.
+  function updateNextMarkup(host, markup) {
+    if(host._nextMarkup===markup&&host._nextRoot===host.firstChild)return;
+    var active=document.activeElement;
+    var focusedId=host.contains(active)?active.getAttribute('data-appointment-id'):null;
+    host.innerHTML=markup;
+    host._nextMarkup=markup; host._nextRoot=host.firstChild;
+    if(focusedId){
+      var target=Array.from(host.querySelectorAll('[data-appointment-id]')).find(function(button){return button.dataset.appointmentId===focusedId;});
+      if(target)target.focus({preventScroll:true});
+    }
+  }
+
   function renderNext() {
     var host=document.querySelector('[data-home-next]'); if(!host)return;
     var now=Date.now(), all=activeAppointments();
@@ -233,25 +273,28 @@
     var finished=all.filter(function(a){return a.status==='completed';}).sort(function(a,b){return new Date(b.starts_at)-new Date(a.starts_at);});
     if(!rows.length&&!finished.length){
       var emptyLabel=all.length?'Sin próximas citas hoy':mineOnly()?'Sin citas asignadas para hoy':'Sin citas programadas para hoy';
-      host.innerHTML='<div class="daily-home-next-empty"><span aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><div><strong>'+emptyLabel+'</strong></div></div>';
+      updateNextMarkup(host,'<div class="daily-home-next-empty"><span aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span><div><strong>'+emptyLabel+'</strong></div></div>');
       return;
     }
     var upcoming=rows.find(function(a){return new Date(a.starts_at).getTime()>=now&&a.status==='confirmed';});
-    var shown=rows.slice(0,6), marked=false, html='';
+    var featured=rows.find(function(a){return a.status==='in_progress';})||rows.find(function(a){return a.status==='arrived';})||upcoming||rows[0];
+    var remaining=rows.filter(function(a){return a!==featured;}), shown=remaining.slice(0,4), html='', feature='';
+    if(featured){
+      var label=featured.status==='in_progress'?'En consulta':featured.status==='arrived'?'Paciente en clínica':featured===upcoming?'Próxima cita':'Por atender';
+      var minutes=Math.round((new Date(featured.ends_at)-new Date(featured.starts_at))/60000);
+      feature='<button type="button" class="daily-home-featured" data-home-featured data-appointment-id="'+esc(featured.id)+'" data-status="'+esc(featured.status)+'"><span class="daily-home-featured-label">'+label+'</span><span class="daily-home-featured-main"><time>'+esc(fmtTime(featured.starts_at))+'</time><span><strong>'+esc(patientName(featured.patient_id))+'</strong><small>'+esc(serviceName(featured.service_id))+(minutes>0?' · '+minutes+' min':'')+'</small></span></span><span class="daily-home-featured-action">Ver en agenda <span aria-hidden="true">→</span></span></button>';
+    }
     shown.forEach(function(a){
-      var start=new Date(a.starts_at).getTime();
-      if(!marked&&start>=now){marked=true;html+='<div class="daily-home-now" role="separator"><span>Ahora · '+esc(fmtTime(now))+'</span></div>';}
-      html+='<button type="button" data-status="'+esc(a.status)+'"'+(upcoming&&upcoming.id===a.id?' data-next="1"':'')+'><time>'+esc(fmtTime(a.starts_at))+'</time><span><strong>'+esc(patientName(a.patient_id))+'</strong><small>'+esc(serviceName(a.service_id))+'</small></span><em>'+esc(upcoming&&upcoming.id===a.id?'Próxima':(STATUS[a.status]||'Programada'))+'</em></button>';
+      html+='<button type="button" data-appointment-id="'+esc(a.id)+'" data-status="'+esc(a.status)+'"'+(upcoming&&upcoming.id===a.id?' data-next="1"':'')+'><time>'+esc(fmtTime(a.starts_at))+'</time><span><strong>'+esc(patientName(a.patient_id))+'</strong><small>'+esc(serviceName(a.service_id))+'</small></span><em>'+esc(upcoming&&upcoming.id===a.id?'Próxima':(STATUS[a.status]||'Programada'))+'</em></button>';
     });
-    if(rows.length&&!marked)html+='<div class="daily-home-now" role="separator"><span>Ahora · '+esc(fmtTime(now))+'</span></div>';
-    if(rows.length>shown.length)html+='<button type="button" class="daily-home-more" data-go-agenda>Ver toda la agenda <span aria-hidden="true">→</span></button>';
+    if(remaining.length>shown.length)html+='<button type="button" class="daily-home-more" data-go-agenda>Ver toda la agenda <span aria-hidden="true">→</span></button>';
     var fold='';
     if(finished.length){
       var last=finished[0], text=finished.length===1?'1 cita terminada hoy ('+fmtTime(last.starts_at)+' · '+patientName(last.patient_id)+')':finished.length+' citas terminadas hoy';
       fold='<div class="daily-home-fold"><span><b aria-hidden="true">✓</b> '+esc(text)+'</span><button type="button" data-go-agenda>Ver</button></div>';
     }
-    host.innerHTML=(rows.length?'<div class="daily-home-next-list daily-home-timeline">'+html+'</div>':'<div class="daily-home-next-empty"><strong>No quedan citas por atender hoy</strong></div>')+fold;
-    host.querySelectorAll('button').forEach(function(button){button.onclick=function(){route('agenda');};});
+    updateNextMarkup(host,(rows.length?feature+(shown.length?'<div class="daily-home-upcoming-label"><span>También hoy</span><span>Hora local</span></div><div class="daily-home-next-list daily-home-timeline">'+html+'</div>':''):'<div class="daily-home-next-empty"><strong>No quedan citas por atender hoy</strong></div>')+fold);
+    host.querySelectorAll('button').forEach(function(button){button.onclick=function(){openAppointment(byId(all,button.dataset.appointmentId));};});
   }
 
   function chatCard(item) {
@@ -283,7 +326,11 @@
       var empty=el('div','daily-home-empty'); empty.append(el('strong','','Sin conversaciones recientes'));
       host.append(empty); return;
     }
-    state.chats.forEach(function(item){host.append(chatCard(item));});
+    var pending=state.chats.filter(function(item){return item.needs_human||Number(item.unread_count)>0;});
+    var shown=pending.length?pending.slice(0,3):state.chats.slice(0,2);
+    if(!pending.length)host.append(el('div','daily-home-chats-note','Sin conversaciones por atender · Recientes'));
+    shown.forEach(function(item){host.append(chatCard(item));});
+    if(state.chatsError)host.prepend(el('div','daily-home-chats-note','No se pudo actualizar. Se muestra la última consulta.'));
   }
 
   async function loadChats(force) {
@@ -299,10 +346,10 @@
         if(Boolean(a.needs_human)!==Boolean(b.needs_human))return a.needs_human?-1:1;
         if(Boolean(Number(a.unread_count))!==Boolean(Number(b.unread_count)))return Number(a.unread_count)?-1:1;
         return new Date(b.last_message_at||0)-new Date(a.last_message_at||0);
-      }).slice(0,4);
+      });
       state.chatsAt=Date.now();
     } catch(_) { if(version===state.chatsVersion)state.chatsError=true; }
-    finally { if(version===state.chatsVersion){state.chatsLoading=false; renderChats();} }
+    finally { if(version===state.chatsVersion){state.chatsLoading=false; renderChats(); if(state.loaded)renderPriorities();} }
   }
 
   function trend(current,previous,unit) {
@@ -317,20 +364,43 @@
 
   function renderMonth() {
     var section=document.querySelector('.daily-home-month'), host=document.querySelector('[data-home-month]'); if(!section||!host)return;
-    var data=state.month;
-    if(!data){section.hidden=true;flag('month','0');return;}
+    var data=state.month, note=document.querySelector('[data-home-month-note]');
+    if(note){
+      note.hidden=!state.monthError&&!(data&&data.partial);
+      note.innerHTML=note.hidden?'':(state.monthError?'No se pudieron actualizar los indicadores.':'Algunos indicadores no están disponibles.')+' <button type="button" data-home-retry-month>Reintentar</button>';
+      var retry=note.querySelector('[data-home-retry-month]'); if(retry)retry.onclick=function(){loadMonth(true);};
+    }
+    if(!data){host.innerHTML='';section.hidden=!state.monthError;flag('month','0');renderChart();return;}
     flag('month','1');
     var tiles=[];
     if(data.finance){
-      tiles.push(monthTile('Cobrado este mes',money(data.collected),trend(data.collected,data.prevCollected,'money')||'Ingresos confirmados','caja'));
-      tiles.push(monthTile('Por cobrar',data.outstanding==null?'Sin dato':money(data.outstanding),'Saldo de pacientes','caja'));
+      tiles.push(monthTile('Cobrado este mes',data.collected==null?'Sin dato':money(data.collected),trend(data.collected,data.prevCollected,'money')||'MXN · Pagos menos reembolsos','caja'));
+      tiles.push(monthTile('Por cobrar',data.outstanding==null?'Sin dato':money(data.outstanding),'Saldo pendiente actual','caja'));
     }
-    tiles.push(monthTile('Pacientes nuevos',data.newPatients==null?'Sin dato':String(data.newPatients),trend(data.newPatients,data.prevNewPatients)||'Registrados este mes','pacientes'));
+    if(data.patients!==false)tiles.push(monthTile('Pacientes nuevos',data.newPatients==null?'Sin dato':String(data.newPatients),trend(data.newPatients,data.prevNewPatients)||'Registrados este mes','pacientes'));
     if(data.attendance!=null)tiles.push(monthTile('Asistencia',data.attendance+'%',trend(data.attendance,data.prevAttendance,'pts')||(data.attended+' de '+data.closed+' citas cerradas'),'reportes'));
     host.dataset.count=String(tiles.length); host.style.setProperty('--cols',String(tiles.length));
     host.innerHTML=tiles.join('');
     host.querySelectorAll('[data-route]').forEach(function(button){button.onclick=function(){route(button.dataset.route);};});
-    section.hidden=false;
+    section.hidden=!tiles.length&&!state.monthError;
+    renderChart();
+  }
+
+  function renderChart() {
+    var section=document.querySelector('[data-home-chart]'), host=document.querySelector('[data-home-chart-plot]'); if(!section||!host)return;
+    var data=state.month, daily=data&&data.finance&&Array.isArray(data.daily)?data.daily:[];
+    // Keep missing amounts missing. Zero and negative net receipts are real data.
+    var series=daily.filter(function(row){return row&&/^\d{4}-\d{2}-\d{2}/.test(String(row.day));}).map(function(row){return {day:String(row.day).slice(0,10),value:row.collected!=null&&Number.isFinite(Number(row.collected))?Number(row.collected):null};}).sort(function(a,b){return a.day.localeCompare(b.day);});
+    var points=series.filter(function(row){return row.value!=null;});
+    section.hidden=!points.length||state.monthError;
+    if(section.hidden){host.innerHTML='';return;}
+    var values=points.map(function(p){return p.value;}), max=Math.max.apply(null,[0].concat(values)), min=Math.min.apply(null,[0].concat(values));
+    var upper=max||(!min?1:0), range=upper-min, height=128, width=700, step=width/series.length;
+    var y=function(value){return (upper-value)/range*height;}, zero=y(0);
+    var bars=series.map(function(p,i){if(p.value==null)return '';var yy=y(p.value);return '<rect x="'+(i*step+step*.17).toFixed(2)+'" y="'+Math.min(yy,zero).toFixed(2)+'" width="'+(step*.66).toFixed(2)+'" height="'+Math.abs(yy-zero).toFixed(2)+'" class="daily-home-chart-bar'+(p.value<0?' is-negative':'')+'"><title>'+esc(p.day+' · '+money(p.value))+'</title></rect>';}).join('');
+    var dateLabel=function(value){return value.slice(8,10)+'/'+value.slice(5,7);};
+    var rows=series.map(function(p){return '<tr><th scope="row">'+esc(dateLabel(p.day))+'</th><td>'+esc(p.value==null?'Sin dato':money(p.value))+'</td></tr>';}).join('');
+    host.innerHTML='<figure class="daily-home-chart-figure" aria-label="Cobros netos por día del mes, en pesos mexicanos"><div class="daily-home-chart-scale"><span>'+esc(money(max))+'</span><span>'+esc(money(min))+'</span></div><div class="daily-home-chart-canvas"><svg class="daily-home-chart-plot" viewBox="0 0 700 128" preserveAspectRatio="none" aria-hidden="true"><path class="daily-home-chart-grid" d="M0 1H700M0 64H700M0 127H700"/><path class="daily-home-chart-zero" d="M0 '+zero.toFixed(2)+'H700"/>'+bars+'</svg><div class="daily-home-chart-dates"><span>'+dateLabel(series[0].day)+'</span><span>'+dateLabel(series[series.length-1].day)+'</span></div></div></figure>'+(min<0?'<p class="daily-home-chart-caption">Los importes negativos reflejan más reembolsos que pagos.</p>':'')+'<details class="daily-home-chart-values"><summary>Ver importes por día</summary><table><thead><tr><th scope="col">Fecha</th><th scope="col">Cobro neto · MXN</th></tr></thead><tbody>'+rows+'</tbody></table></details>';
   }
 
   async function countRows(builder) {
@@ -350,24 +420,30 @@
     if(scope&&scope.whenReady){ try{ await scope.whenReady(); }catch(_){} }
     var branchId=scope&&scope.effectiveId?scope.effectiveId():null;
     var titleNode=document.querySelector('[data-home-month-title]'); if(titleNode)titleNode.textContent=monthTitle();
+    var reportsAllowed=can('clinic.read'), patientsAllowed=can('patients.read');
     var today=new Date(), start=new Date(today.getFullYear(),today.getMonth(),1);
     var prevStart=new Date(today.getFullYear(),today.getMonth()-1,1), prevLast=new Date(today.getFullYear(),today.getMonth(),0);
     var prevEnd=new Date(prevStart.getFullYear(),prevStart.getMonth(),Math.min(today.getDate(),prevLast.getDate()));
     try {
       var rows=await Promise.allSettled([
-        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(start),p_to:ymd(today),p_branch_id:branchId})),
-        query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(prevStart),p_to:ymd(prevEnd),p_branch_id:branchId})),
-        countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',start.toISOString())),
-        countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',prevStart.toISOString()).lt('created_at',new Date(prevEnd.getFullYear(),prevEnd.getMonth(),prevEnd.getDate()+1).toISOString()))
+        reportsAllowed?query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(start),p_to:ymd(today),p_branch_id:branchId})):Promise.resolve(null),
+        reportsAllowed?query(window.sb.rpc('smyl_executive_dashboard',{p_from:ymd(prevStart),p_to:ymd(prevEnd),p_branch_id:branchId})):Promise.resolve(null),
+        patientsAllowed?countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',start.toISOString())):Promise.resolve(null),
+        patientsAllowed?countRows(onBranch(window.sb.from('camila_pacientes').select('id',{count:'exact',head:true}).eq('tenant_id',state.tenant||window.tenantId),branchId).gte('created_at',prevStart.toISOString()).lt('created_at',new Date(prevEnd.getFullYear(),prevEnd.getMonth(),prevEnd.getDate()+1).toISOString())):Promise.resolve(null)
       ]);
       var cur=rows[0].status==='fulfilled'?rows[0].value:null, prev=rows[1].status==='fulfilled'?rows[1].value:null;
       var m=cur&&cur.metrics||null, pm=prev&&prev.metrics||null;
       var newPatients=rows[2].status==='fulfilled'?rows[2].value:null;
+      var partial=rows[0].status==='rejected'||rows[2].status==='rejected';
+      state.monthError=partial&&!m&&newPatients==null;
       if(!m&&newPatients==null){state.month=null;}
       else {
         var closed=m?Number(m.completed||0)+Number(m.no_show||0):0;
         state.month={
-          finance:Boolean(m&&m.collected!=null),
+          finance:Boolean(m&&m.collected!=null&&(!cur.capabilities||cur.capabilities.finance!==false)),
+          patients:patientsAllowed,
+          partial:partial,
+          daily:cur&&Array.isArray(cur.daily)?cur.daily:[],
           collected:m&&m.collected!=null?Number(m.collected):null, prevCollected:pm&&pm.collected!=null?Number(pm.collected):null,
           outstanding:m&&m.outstanding!=null?Number(m.outstanding):null,
           newPatients:newPatients, prevNewPatients:rows[3].status==='fulfilled'?rows[3].value:null,
@@ -376,7 +452,7 @@
         };
       }
       state.monthAt=Date.now();
-    } catch(_) { state.month=null; }
+    } catch(_) { state.month=null; state.monthError=true; }
     finally { state.monthLoading=false; renderMonth(); }
   }
 
@@ -386,7 +462,7 @@
       next.innerHTML='<div class="daily-home-error" role="status"><strong>No se pudo cargar la jornada.</strong><button type="button">Reintentar</button></div>';
       next.querySelector('button').onclick=function(){load(true);};
     }
-    if(updated)updated.textContent='Agenda sin actualizar';
+    if(updated)updated.textContent=navigator.onLine===false?'Sin conexión · Agenda sin actualizar':'Agenda sin actualizar';
     applyAccess(); renderMetrics(); renderPriorities(); if(can('messages.read'))loadChats(false); loadMonth(false);
   }
 
@@ -394,7 +470,29 @@
     if(state.error){renderError();return;}
     var tasks=resolvePriorityTasks();
     applyAccess(); renderMetrics(tasks); renderPriorities(tasks); renderNext(); if(can('messages.read'))loadChats(false); loadMonth(false);
-    var updated=document.querySelector('[data-home-updated]'); if(updated)updated.textContent='Agenda actualizada a las '+new Intl.DateTimeFormat('es-MX',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+    renderUpdated();
+  }
+
+  function renderUpdated() {
+    var updated=document.querySelector('[data-home-updated]'); if(!updated)return;
+    var time=state.loadedAt?fmtTime(state.loadedAt):'';
+    var label=can('schedule.read')?'Agenda':'Resumen';
+    updated.textContent=navigator.onLine===false?'Sin conexión'+(time?' · Última consulta '+time:''):state.error?label+' sin actualizar':time?label+(label==='Agenda'?' actualizada':' actualizado')+' a las '+time:'Actualizando resumen…';
+  }
+
+  function homeVisible() {
+    var page=document.getElementById('p-dashboard');
+    return Boolean(page&&page.classList.contains('activa')&&document.visibilityState!=='hidden');
+  }
+
+  function requestRefresh() {
+    dirty=true;
+    window.clearTimeout(refreshTimer);
+    if(!homeVisible()||navigator.onLine===false){renderUpdated();return;}
+    refreshTimer=window.setTimeout(function(){
+      if(state.loading){state.refreshPending=true;return;}
+      dirty=false; state.monthAt=0; state.chatsAt=0; load(true);
+    },200);
   }
 
   // Solo los nombres que hacen falta hoy (por lotes): no depende de cuántos pacientes tenga la clínica.
@@ -410,19 +508,19 @@
     state.loading=true; state.error=''; state.tenant=window.tenantId; if(!state.loaded)renderLoading();
     var start=startDay(new Date()), end=new Date(start); end.setDate(end.getDate()+1);
     try {
+      if(!state.access||state.accessTenant!==state.tenant)await loadAccess();
       var rows=await Promise.all([
-        query(window.sb.from('smyl_appointments').select('id,patient_id,service_id,professional_id,starts_at,ends_at,status').eq('tenant_id',state.tenant).gte('starts_at',iso(start)).lt('starts_at',iso(end)).order('starts_at')),
-        query(window.sb.from('smyl_appointment_requests').select('id,patient_id,requested_start,status').eq('tenant_id',state.tenant).eq('status','pending').order('created_at')),
-        query(window.sb.from('smyl_services').select('id,name').eq('tenant_id',state.tenant).eq('active',true).order('name'))
+        can('schedule.read')?query(window.sb.from('smyl_appointments').select('id,patient_id,service_id,branch_id,professional_id,starts_at,ends_at,status').eq('tenant_id',state.tenant).gte('starts_at',iso(start)).lt('starts_at',iso(end)).order('starts_at')):Promise.resolve([]),
+        can('schedule.manage')?query(window.sb.from('smyl_appointment_requests').select('id,patient_id,requested_start,status').eq('tenant_id',state.tenant).eq('status','pending').order('created_at')):Promise.resolve([]),
+        can('schedule.read')?query(window.sb.from('smyl_services').select('id,name').eq('tenant_id',state.tenant).eq('active',true).order('name')):Promise.resolve([])
       ]);
       state.appointments=rows[0]||[]; state.requests=rows[1]||[]; state.services=rows[2]||[];
-      if(!state.access||state.accessTenant!==state.tenant)await loadAccess();
       state.patients=await namesFor(state.tenant,state.appointments.concat(state.requests).map(function(r){return r.patient_id;}));
-      state.loaded=true;
+      state.loaded=true; state.loadedAt=Date.now(); state.loadedDay=ymd(start);
       if(window.SmylLanaAttention&&typeof window.SmylLanaAttention.getSummary==='function')state.messages=window.SmylLanaAttention.getSummary();
       render();
     } catch(error) { state.error=(error&&error.message)||'Revisa tu conexión e intenta nuevamente.'; renderError(); }
-    finally { state.loading=false; }
+    finally { state.loading=false; if(state.refreshPending){state.refreshPending=false;requestRefresh();} }
   }
 
   function init() {
@@ -431,8 +529,21 @@
     window.addEventListener('smyl:inbox-removed',function(event){if(state.chats){state.chats=state.chats.filter(function(item){return item.id!==event.detail.id;});renderChats();}});
     window.addEventListener('smyl:attention-updated',function(event){state.messages=event.detail||null;if(state.loaded||state.error){var tasks=resolvePriorityTasks();renderMetrics(tasks);renderPriorities(tasks);loadChats(false);}});
     window.addEventListener('smyl:task-center-updated',function(event){state.tasks=event.detail&&Array.isArray(event.detail.items)?event.detail.items:null;if(state.loaded||state.error){var tasks=resolvePriorityTasks();renderMetrics(tasks);renderPriorities(tasks);}});
+    window.addEventListener('smyl:appointments-changed',requestRefresh);
+    window.addEventListener('online',requestRefresh);
+    window.addEventListener('offline',renderUpdated);
+    document.addEventListener('visibilitychange',function(){
+      if(!homeVisible())return;
+      if(dirty||Date.now()-state.loadedAt>30000||state.loadedDay!==ymd(new Date()))requestRefresh();
+      else {refreshHeading(document.getElementById('smyl-daily-home'));renderUpdated();}
+    });
+    window.setInterval(function(){
+      if(!homeVisible())return;
+      if(state.loadedDay!==ymd(new Date())){requestRefresh();return;}
+      if(!state.error&&state.loaded){refreshHeading(document.getElementById('smyl-daily-home'));renderMetrics();renderNext();renderPriorities();renderUpdated();}
+    },60000);
     var previous=window.ir;
-    window.ir=function(routeName){var result=previous(routeName);if(routeName==='dashboard'){load(true);loadMonth(true);}return result;};
+    window.ir=function(routeName){var result=typeof previous==='function'?previous(routeName):undefined;if(routeName==='dashboard'){state.monthAt=0;state.chatsAt=0;dirty=false;load(true);}return result;};
     var originalDashboard=window.cargarDashboard;
     if(typeof originalDashboard==='function')window.cargarDashboard=async function(){var result=await originalDashboard.apply(this,arguments);await load(false);return result;};
     if(window.tenantId)load(false);

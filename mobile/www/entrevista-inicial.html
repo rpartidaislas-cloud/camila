@@ -234,11 +234,13 @@
     .dob{display:grid;grid-template-columns:1fr 1.8fr 1.2fr;gap:8px}
     #v-contact .dob select{min-width:0;font-size:18px;padding-left:10px;padding-right:4px}
     #v-contact .field label{font-size:19px;font-weight:600}
-    .fakeprompt{max-width:320px;margin:14px auto;border-radius:18px;background:#e9edf5;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
-    .card .fakeprompt p{margin:0 0 12px;font-size:16px;font-weight:600;color:#1c2333;text-align:center}
-    .fp-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .fp-btns span{display:grid;place-items:center;min-height:46px;border-radius:12px;background:#d3d9e6;color:#39425a;font-weight:700;font-size:17px}
-    .fp-btns .on{background:#1b68f7;color:#fff;box-shadow:0 0 0 4px rgba(27,104,247,.35)}
+    .fp-sample{position:relative;max-width:300px;margin:22px auto 18px;padding:22px 18px 16px;border:2px dashed rgba(255,255,255,.38);border-radius:20px;pointer-events:none;user-select:none;-webkit-user-select:none}
+    .fp-tag{position:absolute;top:-13px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:3px 12px;border-radius:999px;background:#f4ead6;color:#1c2333;font-size:13px;font-weight:700;letter-spacing:.02em}
+    .fakeprompt{max-width:236px;margin:0 auto;border-radius:14px;background:#e9edf5;padding:10px;opacity:.82;filter:grayscale(.35);transform:rotate(-2deg)}
+    .card .fakeprompt p{margin:0 0 8px;font-size:13px;font-weight:600;color:#1c2333;text-align:center}
+    .fp-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .fp-btns span{display:grid;place-items:center;min-height:30px;border-radius:9px;background:#d3d9e6;color:#39425a;font-weight:700;font-size:13px}
+    .fp-btns .on{background:#1b68f7;color:#fff}
     .mic-say{font-size:22px!important;font-weight:700;text-align:center;margin:12px 0}
     .meter{height:22px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 14px}
     .meter i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#55aaf0,#7fd8b0)}
@@ -345,8 +347,8 @@
   <section class="card" id="v-mictest" hidden>
     <h2 id="mictest-title" tabindex="-1">Probemos su micrófono</h2>
     <div id="mic-intro">
-      <p>Le va a salir un mensaje pidiendo usar el micrófono. Toque «Permitir».</p>
-      <div class="fakeprompt no-listen" aria-hidden="true"><p>¿Permitir que esta página use el micrófono?</p><div class="fp-btns"><span>Bloquear</span><span class="on">Permitir</span></div></div>
+      <p>Al tocar «Probar el micrófono», su celular le mostrará un aviso parecido al de esta imagen. En ese aviso, toque «Permitir».</p>
+      <figure class="fp-sample no-listen" aria-hidden="true"><figcaption class="fp-tag">Ejemplo · solo es una imagen</figcaption><div class="fakeprompt"><p>¿Permitir que esta página use el micrófono?</p><div class="fp-btns"><span>Bloquear</span><span class="on">Permitir</span></div></div></figure>
       <button type="button" class="btn btn-primary" id="mic-start">Probar el micrófono</button>
     </div>
     <div id="mic-live" hidden>
@@ -1071,8 +1073,11 @@
     if(n==='NotAllowedError'||n==='SecurityError'||n==='NotFoundError'||n==='NotReadableError'){showChoose('Necesitamos permiso para usar el micrófono. Permítalo en el navegador o conteste por escrito.');return;}
     if(e&&e.network){showChoose(e.message);return;}
     if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}
-    // 400, 409 (sin consentimiento, conversación abierta o sin tiempo), 429, 502, 503 o fallo de WebRTC: se ofrece el formulario escrito
-    st.voiceBlocked=true;showChoose(NO_VOICE_MSG);
+    // 400, 409 (sin consentimiento, conversación abierta o sin tiempo), 429, 502, 503 o fallo de WebRTC: se ofrece el formulario escrito.
+    // Si el servidor dijo por qué (límite de intentos, tiempo del día agotado, conversación abierta…), se muestra esa razón.
+    st.voiceBlocked=true;
+    var why=e&&e.server&&e.fromServer&&e.message?String(e.message):'';
+    showChoose(why?(/formulario/.test(why)?why:why+' Puede contestar el formulario escrito.'):NO_VOICE_MSG);
   }
   function usageBody(){
     var b=rt.usage;
