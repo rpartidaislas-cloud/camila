@@ -136,10 +136,25 @@ export function urlElevenLabs(a) {
   return `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(a.voiceId)}/stream?output_format=${encodeURIComponent(a.format)}`;
 }
 /** Cuerpo de la petición. `conIdioma` agrega language_code=es (algunos modelos lo rechazan: se reintenta sin él). */
-export function cuerpoElevenLabs(texto, a, conIdioma = true) {
+export function cuerpoElevenLabs(texto, a, conIdioma = true, ctx = null) {
   const body = { text: texto, model_id: a.model, voice_settings: { stability: a.stability, similarity_boost: a.similarity, speed: a.speed } };
   if (conIdioma) body.language_code = "es";
+  // Continuidad de entonación entre frases (parámetros oficiales de ElevenLabs). Sin contexto el cuerpo queda idéntico.
+  if (ctx && typeof ctx.prev === "string" && ctx.prev) body.previous_text = ctx.prev;
+  if (ctx && typeof ctx.next === "string" && ctx.next) body.next_text = ctx.next;
   return body;
+}
+
+export const TTS_CONTEXTO_MAX = 300;
+/** Limpia el contexto de entonación que manda el celular: prev = últimos 300 caracteres, next = primeros 300; lo que no sea cadena se ignora. Devuelve null si no queda nada. */
+export function contextoVoz(prev, next) {
+  const p = limpiarTextoVoz(typeof prev === "string" ? prev : "").slice(-TTS_CONTEXTO_MAX).trim();
+  const n = limpiarTextoVoz(typeof next === "string" ? next : "").slice(0, TTS_CONTEXTO_MAX).trim();
+  if (!p && !n) return null;
+  const ctx = {};
+  if (p) ctx.prev = p;
+  if (n) ctx.next = n;
+  return ctx;
 }
 
 export function topesTts(env) {

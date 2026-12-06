@@ -23,7 +23,7 @@ import { makeCors } from "../_shared/cors.ts";
 import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
 import { generarVoz } from "../_shared/mila-tts-run.ts";
-import { limpiarTextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
+import { limpiarTextoVoz, contextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
 import { lanaRequest } from "../_shared/lana-linked.ts";
 import {
   ALERT_LABELS,
@@ -949,7 +949,7 @@ Deno.serve(async (req: Request) => {
     if (!row.consent_at || !rt.started_at || rt.finished_at || rt.voice !== "elevenlabs") return json(409, { error: "La voz de ElevenLabs no está activa en esta entrevista.", code: "tts_not_active" });
     const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
     if (!texto) return json(400, { error: "No hay texto para decir." });
-    return await generarVoz({ admin, cors: CORS, tenantId: row.tenant_id, texto, claveUso: `i:${row.id}`, topes: { ...topesTts(Deno.env), usuarioHora: TTS_ENTREVISTA_POR_HORA }, enforced: CONSUMABLES_ENFORCED, env: Deno.env });
+    return await generarVoz({ admin, cors: CORS, tenantId: row.tenant_id, texto, claveUso: `i:${row.id}`, contexto: contextoVoz(body.prev, body.next), topes: { ...topesTts(Deno.env), usuarioHora: TTS_ENTREVISTA_POR_HORA }, enforced: CONSUMABLES_ENFORCED, env: Deno.env });
   }
 
   if (action === "realtime_alert") {

@@ -1,3 +1,15 @@
+## 2026-12-06 — Claude — Voz de MILA más continua (ElevenLabs): menos trabas entre frases
+
+- **Problema:** en la entrevista por voz MILA «habla bien y de repente se traba». Producción usa ElevenLabs (`MILA_REALTIME_VOICE_PROVIDER=elevenlabs`, modelo `eleven_multilingual_v2`, deducido por la huella del secreto). Cada frase se sintetizaba aparte, sin contexto, y sonaba con un solo `Audio` (hueco al cambiar de frase).
+- **Qué:** `smyl-mila-rt-voice.js` (`?v=2`, también en `mila-movil.html`):
+  - Dos elementos de audio alternados con precarga: el trozo siguiente se carga mientras suena el actual.
+  - La primera frase de cada respuesta sale sola (arranque rápido); las demás se agrupan en trozos de hasta 220 caracteres.
+  - `fetchAudio` recibe `{prev, next}`.
+  - Un reintento ante fallo de red antes de usar la voz del navegador; `FIRST_BYTE_MS` 10 s.
+- **Servidor:** `mila-tts-core.mjs` (`contextoVoz`, `cuerpoElevenLabs` con `previous_text`/`next_text` solo si vienen), `mila-tts-run.ts`, acción `tts` de `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts`, `mila-interview/index.ts` (acepta prev/next; `mila-movil.html` aún no los manda). Bundles `smyl-intake-interview`, `mila-interview`, `mila-tts` regenerados. El contexto no cuenta para topes ni cobro.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview` (y `mila-interview`, `mila-tts` para mantenerlos al día).
+- **No probado:** audio real en iPhone/Android ni llamadas reales a ElevenLabs. Alternativa sin código: `ELEVENLABS_MODEL=eleven_flash_v2_5` (arranca más rápido, algo menos de calidad).
+
 ## 2026-12-05 — Claude — SMYL: 6 migraciones pendientes aplicadas en producción
 
 - **Aplicadas a mano por Ricardo** en el SQL Editor de SMYL, en orden: `20261024090000_smyl_consumables_checkout`, `20261114130000_smyl_proposal_followups` (envuelta en `begin/commit`), `20261117170000_smyl_cfdi_cancellation` (versión corregida en #479, conserva `'email'`), `20261220110000_smyl_fx_auto_update`, `20261229110000_smyl_alcance_finanzas`, `20261229120000_smyl_alcance_inventario_dashboard`.

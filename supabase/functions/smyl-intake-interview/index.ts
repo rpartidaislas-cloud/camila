@@ -126,8 +126,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
     // Voz de ElevenLabs de una frase (mismo motor y topes que MILA: anota el uso antes, aplica topes fallando cerrado y consume ai_credits).
     // Los topes por hora se cuentan por entrevista (claveUso "ii:<id>"); el diario y el mensual, por clínica.
-    tts: (o: { tenantId: string; texto: string; claveUso: string }) =>
-      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, topes: { ...topesTts(Deno.env), usuarioHora: VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
+    tts: (o: { tenantId: string; texto: string; claveUso: string; contexto?: { prev?: string; next?: string } }) =>
+      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, contexto: o.contexto, topes: { ...topesTts(Deno.env), usuarioHora: VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
     // Peticiones de voz de entrevistas iniciales de la clínica en el día UTC (solo las de clave «ii:», no las del personal).
     ttsUsageToday: async (tenantId: string) => {
       const { count, error } = await admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true })
