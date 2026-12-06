@@ -52,6 +52,7 @@ function armar({ cfg = CFG, rpcs = {}, rateAllowed = true, voiceRate = true, voi
     smyl_interview_intake_voice_start: () => ({ ok: true, tenant_id: TENANT, started_at: '2026-12-04T12:00:00.000Z', started_ms: 1796385600000, first_name: 'Marisol', remaining_seconds: 900, abandoned: null }),
     smyl_interview_intake_voice_provider: () => ({ ok: true }),
     smyl_interview_intake_voice_tts_check: () => ({ ok: true, tenant_id: TENANT }),
+    smyl_interview_intake_screen_tts_check: () => ({ ok: true, tenant_id: TENANT, voice_consent: false }),
     smyl_interview_intake_voice_turn: () => ({ ok: true }),
     smyl_interview_intake_voice_alert: () => ({ ok: true, count: 1 }),
     smyl_interview_intake_voice_end: () => ({ ok: true, already: false, tenant_id: TENANT, started_ms: 1796385600000, seconds: 312, transcript: TRANSCRIPT, patient_chars: 55, alerts: [] }),
@@ -124,10 +125,10 @@ test('sin OPENAI_API_KEY o con el interruptor apagado: 503 genérico, sin tocar 
 test('pair devuelve voice {available, consent, used_seconds, active, limit_seconds} sin datos personales', async () => {
   const t = armar({ rpcs: { smyl_interview_intake_pair: { ok: true, id: ID, status: 'in_progress', expires_at: 'x', clinic_name: 'C', branch_name: 'B', contact: null, consent: false, voice: { consent: true, used_seconds: 120, active: false } } } });
   const r = await t.run({ action: 'pair', token: randomBytes(32).toString('base64url') });
-  assert.deepEqual(r.body.voice, { available: true, consent: true, used_seconds: 120, active: false, limit_seconds: 900 });
+  assert.deepEqual(r.body.voice, { available: true, screen_tts: false, consent: true, used_seconds: 120, active: false, limit_seconds: 900 });
   const off = armar({ cfg: voiceConfig(() => undefined), rpcs: { smyl_interview_intake_pair: { ok: true, id: ID, status: 'in_progress', expires_at: 'x', contact: null, consent: false } } });
   const r2 = await off.run({ action: 'pair', token: randomBytes(32).toString('base64url') });
-  assert.deepEqual(r2.body.voice, { available: false, consent: false, used_seconds: 0, active: false, limit_seconds: 900 });
+  assert.deepEqual(r2.body.voice, { available: false, screen_tts: false, consent: false, used_seconds: 0, active: false, limit_seconds: 900 });
 });
 
 test('voice_consent: manda el hash del dispositivo y la versión fija del servidor', async () => {
@@ -424,6 +425,88 @@ test('tts: con voz activa pasa texto limpio, clínica y clave por entrevista a g
   assert.equal(t.ttsCalls[0].tenantId, TENANT);
   assert.equal(t.ttsCalls[0].claveUso, `ii:${ID}`);
   assert.ok(!/[*]/.test(t.ttsCalls[0].texto) && /dieciséis/.test(t.ttsCalls[0].texto), 'sin markdown y con cifras en palabras');
+});
+
+// ---- «Escuchar» una pantalla con la voz de MILA (tts_screen) ----------------------------------------------------------------------
+test('tts_screen: lee una pantalla fija con clave aparte ii:<id>:p, sin exigir conversación abierta ni consentimiento de voz', async () => {
+  const t = armar({ cfg: ELEVEN });
+  const r = await t.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Bienvenida. Son unas preguntas.', prev: 'antes', next: 'despues' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.passthrough, { status: 200, fake: 'audio' });
+  assert.equal(t.ttsCalls.length, 1);
+  assert.equal(t.ttsCalls[0].tenantId, TENANT);
+  assert.equal(t.ttsCalls[0].claveUso, `ii:${ID}:p`);
+  assert.deepEqual(t.ttsCalls[0].contexto, { prev: 'antes', next: 'despues' });
+  assert.equal(t.by('smyl_interview_intake_voice_tts_check').length, 0, 'no usa la comprobación de la conversación');
+  assert.deepEqual(t.by('smyl_interview_intake_screen_tts_check')[0].args, { p_id: ID, p_device_hash: sha(device) });
+});
+
+test('tts_screen: con proveedor distinto de ElevenLabs no manda texto a ElevenLabs (503 tts_not_configured)', async () => {
+  const t = armar({ cfg: CFG });
+  const r = await t.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Bienvenida.' });
+  assert.equal(r.status, 503);
+  assert.equal(r.body.code, 'tts_not_configured');
+  assert.equal(t.ttsCalls.length, 0);
+  assert.equal(t.by('smyl_interview_intake_screen_tts_check').length, 0);
+});
+
+test('pair: voice.screen_tts solo con ElevenLabs elegido', async () => {
+  for (const [cfg, want] of [[CFG, false], [ELEVEN, true]]) {
+    const t = armar({ cfg, rpcs: { smyl_interview_intake_pair: { ok: true, id: ID, status: 'in_progress', expires_at: 'x', contact: null, consent: false } } });
+    const r = await t.run({ action: 'pair', token: randomBytes(32).toString('base64url') });
+    assert.equal(r.status, 200); assert.equal(r.body.voice.screen_tts, want);
+  }
+});
+
+test('tts_screen: pantalla inválida o faltante 400, texto vacío 400, voz apagada 503, sin deps.tts 503; no toca la base ni ElevenLabs', async () => {
+  const t = armar({ cfg: ELEVEN });
+  for (const screen of [undefined, 'v-live', 'v-form', 7, '']) {
+    assert.equal((await t.run({ action: 'tts_screen', ...base, screen, text: 'Hola' })).status, 400, String(screen));
+  }
+  assert.equal((await t.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: ' https://x.example ' })).status, 400);
+  assert.equal(t.by('smyl_interview_intake_screen_tts_check').length, 0);
+  assert.equal(t.ttsCalls.length, 0);
+  const off = armar({ cfg: voiceConfig(() => undefined) });
+  assert.equal((await off.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Hola' })).status, 503);
+});
+
+test('tts_screen: enlace o dispositivo inválido responde genérico 404 sin hablar', async () => {
+  const t = armar({ cfg: ELEVEN, rpcs: { smyl_interview_intake_screen_tts_check: { ok: false } } });
+  assert.equal((await t.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Hola' })).status, 404);
+  assert.equal(t.ttsCalls.length, 0);
+});
+
+test('tts_screen: v-review exige consentimiento de voz (409 tts_not_active); con consentimiento habla', async () => {
+  const sin = armar({ cfg: ELEVEN });
+  const r = await sin.run({ action: 'tts_screen', ...base, screen: 'v-review', text: 'Usted nos dijo que es alérgica.' });
+  assert.deepEqual([r.status, r.body.code, r.body.ok], [409, 'tts_not_active', false]);
+  assert.equal(sin.ttsCalls.length, 0);
+  const con = armar({ cfg: ELEVEN, rpcs: { smyl_interview_intake_screen_tts_check: { ok: true, tenant_id: TENANT, voice_consent: true } } });
+  const ok = await con.run({ action: 'tts_screen', ...base, screen: 'v-review', text: 'Usted nos dijo que es alérgica.' });
+  assert.equal(ok.status, 200);
+  assert.equal(con.ttsCalls[0].claveUso, `ii:${ID}:p`);
+  // otras pantallas no necesitan consentimiento de voz
+  assert.equal((await sin.run({ action: 'tts_screen', ...base, screen: 'v-thanks', text: 'Gracias.' })).status, 200);
+  // solo true booleano cuenta
+  const raro = armar({ cfg: ELEVEN, rpcs: { smyl_interview_intake_screen_tts_check: { ok: true, tenant_id: TENANT, voice_consent: 'true' } } });
+  assert.equal((await raro.run({ action: 'tts_screen', ...base, screen: 'v-review', text: 'Hola' })).status, 409);
+});
+
+test('tts_screen: tope diario por clínica (429 tts_quota; falla cerrado) y contador por IP de voz', async () => {
+  for (const [usage, status] of [[() => 299, 200], [() => 300, 429], [() => { throw new Error('x'); }, 503], [() => NaN, 503]]) {
+    const r = await manejarIntake({ method: 'POST', ip: '1.1.1.1', readBody: async () => JSON.stringify({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Hola' }), deps: {
+      rpc: async (n) => (n === 'camila_anon_rate_check' ? true : { ok: true, tenant_id: TENANT, voice_consent: false }), sha256: async (x) => sha(x), voice: ELEVEN, ttsUsageToday: async () => usage(), tts: async () => ({ status: 200 }),
+    } });
+    assert.equal(r.status, status);
+    if (status === 429) assert.equal(r.body.code, 'tts_quota');
+  }
+  const t = armar({ cfg: ELEVEN });
+  await t.run({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Hola' });
+  assert.equal(t.by('camila_anon_rate_check')[0].args.p_ip.startsWith('smyl-intake-voice-io:'), true);
+  const sinTts = await manejarIntake({ method: 'POST', ip: '1.1.1.1', readBody: async () => JSON.stringify({ action: 'tts_screen', ...base, screen: 'v-welcome', text: 'Hola' }), deps: {
+    rpc: async (n) => (n === 'camila_anon_rate_check' ? true : { ok: true, tenant_id: TENANT, voice_consent: true }), sha256: async (x) => sha(x), voice: ELEVEN,
+  } });
+  assert.equal(sinTts.status, 503);
 });
 
 // generarVoz real con una base y un proveedor simulados (Node ejecuta el .ts): topes por hora de la entrevista, falla cerrado y cobro de créditos.

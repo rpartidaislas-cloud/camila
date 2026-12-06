@@ -87,7 +87,7 @@ test('nunca pide más de 2 frases a la vez (el servidor acepta 3 simultáneas)',
 
 test('el cliente de la entrevista usa el módulo, corta la voz al interrumpir y espera la despedida', () => {
   const html = fs.readFileSync(new URL('../mila-movil.html', import.meta.url), 'utf8');
-  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=2"><\/script>/);
+  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=3"><\/script>/);
   assert.match(html, /out\.voice!=='elevenlabs'\)destroyVoice\(\)/);
   assert.match(html, /response\.output_text\.delta/); assert.match(html, /response\.output_text\.done/);
   assert.match(html, /action:'tts',id:st\.id,device:st\.device/);
@@ -170,6 +170,28 @@ test('un fallo de red se reintenta una vez y luego usa la voz del navegador; tts
   voz = e.api.create({ fetchAudio: async () => { n++; throw Object.assign(new Error('x'), { code: 'tts_quota' }); } });
   voz.push('Esta frase choca con el cupo. '); voz.flush(); await espera(20);
   assert.equal(n, 1, 'sin reintento'); assert.equal(e.habladas.length, 1);
+});
+
+test('browserVoice: el respaldo usa SOLO esa voz; sin voz termina en silencio; sin la opción todo sigue igual', async () => {
+  const falla = async () => { throw Object.assign(new Error('x'), { code: 'tts_not_active' }); };
+  // con voz local: se asigna voice y lang
+  let e = entorno(); const usadas = [];
+  e.root.speechSynthesis.speak = (u) => { usadas.push(u); setTimeout(() => u.onstart && u.onstart(), 0); setTimeout(() => u.onend && u.onend(), 1); };
+  const local = { name: 'Local', lang: 'es-US', localService: true };
+  let voz = e.api.create({ fetchAudio: falla, browserVoice: () => local });
+  voz.push('Esta frase cae a la voz local. '); voz.flush(); await espera(20);
+  assert.equal(usadas.length, 1); assert.equal(usadas[0].voice, local); assert.equal(usadas[0].lang, 'es-US');
+  assert.equal(voz.idle(), true);
+  // sin voz local (null): no habla, termina cada frase y queda ociosa
+  e = entorno(); const dichas = []; e.root.speechSynthesis.speak = (u) => dichas.push(u);
+  voz = e.api.create({ fetchAudio: falla, browserVoice: () => null });
+  voz.push('Primera frase que nadie dira en voz alta. Segunda frase tampoco se dira en voz alta.'); voz.flush(); await espera(20);
+  assert.equal(dichas.length, 0); assert.equal(voz.idle(), true); assert.equal(voz.speaking(), false);
+  // sin la opción: voz por defecto del navegador (comportamiento de la conversación)
+  e = entorno(); const def = []; e.root.speechSynthesis.speak = (u) => { def.push(u); setTimeout(() => u.onend && u.onend(), 1); };
+  voz = e.api.create({ fetchAudio: falla });
+  voz.push('Esta frase usa la voz por defecto. '); voz.flush(); await espera(20);
+  assert.equal(def.length, 1); assert.equal(def[0].voice, undefined); assert.equal(def[0].lang, 'es-MX');
 });
 
 test('idle() cuenta lo acumulado sin enviar', async () => {

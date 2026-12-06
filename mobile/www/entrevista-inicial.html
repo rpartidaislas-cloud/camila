@@ -476,7 +476,7 @@
 <style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
 
 <script src="smyl-privacy-notice.js?v=3"></script>
-<script src="smyl-mila-rt-voice.js?v=2"></script>
+<script src="smyl-mila-rt-voice.js?v=3"></script>
 <script>
 (function(){
   'use strict';
@@ -1259,9 +1259,13 @@
   $('mic-nohear').onclick=function(){$('mic-tips').hidden=false;$('mic-anyway').hidden=false;this.hidden=true;};
   $('mic-write').onclick=goWrite;
 
-  // ---- botón «Escuchar»: solo la voz del navegador y SOLO voces locales (una voz en red mandaría el texto, con datos de salud, a un tercero).
+  // ---- botón «Escuchar»: lee la pantalla en voz alta. Primero con la voz de MILA (ElevenLabs, acción tts_screen del servidor: el mismo proveedor
+  // de la conversación); si no está disponible, falla o no hay cupo, con la voz del navegador y SOLO voces locales (una voz en red mandaría el
+  // texto a otro tercero). Sin voz local, silencio y el botón vuelve a «Escuchar». Solo se manda al servidor texto fijo de la página; la pantalla
+  // de revisión (lo que MILA entendió de su salud) solo con consentimiento de voz en esta entrevista; si no, voz local sin tocar el servidor.
+  // El texto del formulario escrito nunca se lee ni se envía. La vista de la conversación en vivo no tiene botón y show() corta la lectura.
   var LISTEN_VIEWS=['v-welcome','v-choose','v-notice','v-contact','v-vconsent','v-mictest','v-review','v-thanks','v-lost','v-error'];
-  var listen={voice:null,token:0,btn:null};
+  var listen={voice:null,token:0,btn:null,player:null,timer:0};
   var ICON_SPK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   function pickVoice(){
     var tts=window.speechSynthesis;if(!tts||!window.SpeechSynthesisUtterance)return null;
@@ -1276,9 +1280,15 @@
     }
     return best;
   }
+  // ¿Se puede pedir la voz de MILA para esta pantalla? El servidor la declara disponible; la de revisión además exige consentimiento de voz.
+  function useMilaVoice(id){
+    var v=st.voice;
+    if(!(v&&v.available===true&&v.screen_tts===true&&!st.voiceBlocked&&window.SmylMilaRtVoice))return false;
+    return id!=='v-review'||v.consent===true;
+  }
   function refreshListen(){
     listen.voice=pickVoice();
-    LISTEN_VIEWS.forEach(function(id){var b=$(id).querySelector('.listen');if(b)b.hidden=!listen.voice;});
+    LISTEN_VIEWS.forEach(function(id){var b=$(id).querySelector('.listen');if(b)b.hidden=!(listen.voice||useMilaVoice(id));});
   }
   function listenParts(id){
     var out=[];
@@ -1297,15 +1307,58 @@
   function stopListen(){
     if(!listen.btn)return;
     listen.token++;
-    try{window.speechSynthesis.cancel();}catch(e){}
+    if(listen.timer){clearInterval(listen.timer);listen.timer=0;}
+    if(listen.player){var pl=listen.player;listen.player=null;try{pl.destroy();}catch(e){}}
+    try{window.speechSynthesis.cancel();}catch(e2){}
     listenReset();
+  }
+  // Voz de MILA para «Escuchar»: misma función del servidor, acción tts_screen (clave de uso aparte de la conversación).
+  function screenTtsFetch(screen){
+    return function(text,signal,ctx){
+      var tb={action:'tts_screen',id:st.id,device:st.device,screen:screen,text:text};
+      if(ctx&&ctx.prev)tb.prev=ctx.prev;if(ctx&&ctx.next)tb.next=ctx.next;
+      return fetch(URL_FN,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(tb),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:signal}).then(function(res){
+        if(!res.ok){
+          return res.json().then(function(d){return d;},function(){return {};}).then(function(d){
+            var e=new Error('No se pudo generar la voz.');e.code=(d&&typeof d.code==='string'&&d.code)||TTS_CODES[res.status]||'tts_provider_error';throw e;
+          });
+        }
+        return res.blob().then(function(b){return new Blob([b],{type:'audio/mpeg'});});
+      });
+    };
+  }
+  function listenWithMila(id,parts,tok){
+    var pl=null;
+    try{
+      pl=window.SmylMilaRtVoice.create({
+        fetchAudio:screenTtsFetch(id),
+        browserVoice:function(){return pickVoice();},
+        onspeaking:function(on){if(!on)checkEnd();}
+      });
+    }catch(e){pl=null;}
+    if(!pl)return false;
+    listen.player=pl;
+    function checkEnd(){
+      if(tok!==listen.token||listen.player!==pl)return;
+      if(pl.idle()&&!pl.speaking()){stopListen();}
+    }
+    try{pl.unlock();}catch(e2){} // dentro del toque: iOS/Safari solo habilitan el audio así
+    // Cada parte es una frase completa (un título sin punto no se pega con lo que sigue).
+    parts.forEach(function(t){pl.push(t+(/[.!?…:;]$/.test(t)?' ':'. '));});
+    pl.flush();
+    // Sin voz de ningún tipo no hay «dejó de hablar»: se revisa cada tanto si ya no queda nada por decir.
+    listen.timer=setInterval(checkEnd,300);
+    return true;
   }
   function toggleListen(id,btn){
     if(listen.btn){stopListen();return;}
-    var v=listen.voice;if(!v)return;
     var parts=listenParts(id);if(!parts.length)return;
-    var tok=++listen.token,left=parts.length;
+    var tok=++listen.token;
     listen.btn=btn;btn.setAttribute('aria-pressed','true');btn.querySelector('.lbl').textContent='Detener';
+    if(useMilaVoice(id)&&listenWithMila(id,parts,tok))return;
+    var v=listen.voice;
+    if(!v){stopListen();return;}
+    var left=parts.length;
     var done=function(){if(tok!==listen.token)return;left--;if(left<=0)listenReset();};
     parts.forEach(function(t){
       try{

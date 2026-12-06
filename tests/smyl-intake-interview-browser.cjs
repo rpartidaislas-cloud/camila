@@ -72,6 +72,11 @@ function publicServer(page, log, opts = {}) {
       if (opts.confirmStatus) return json(route, opts.confirmStatus, {ok: false, error: 'No hay respuestas por enviar.'});
       st.confirmed = b; return json(route, 200, {ok: true, submitted: true});
     }
+    if (b.action === 'tts_screen') {
+      // «Escuchar» con la voz de MILA: por defecto la voz no está configurada (la página cae a la voz local); 'ok' devuelve un audio de relleno.
+      if (opts.ttsScreen === 'ok') return route.fulfill({status: 200, contentType: 'audio/mpeg', body: Buffer.alloc(400)});
+      return json(route, opts.ttsScreen === 409 ? 409 : 503, {ok: false, error: 'La voz de MILA no está disponible.', code: opts.ttsScreen === 409 ? 'tts_not_active' : 'tts_not_configured'});
+    }
     return json(route, 400, {ok: false, error: 'Acción desconocida'});
   }).then(() => st);
 }
@@ -192,13 +197,13 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       const FAKE_SPEECH = () => {
         window.__spoken = []; window.__cancels = 0;
         window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
-        Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {getVoices: () => window.__VOICES || [], addEventListener() {}, cancel() { window.__cancels++; }, speak(u) { window.__spoken.push(u.text); window.__lastUtt = u; }}});
+        Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: {getVoices: () => window.__VOICES || [], addEventListener() {}, cancel() { window.__cancels++; }, speak(u) { window.__spoken.push(u.text); window.__lastUtt = u; if (window.__autoEnd) setTimeout(() => { u.onstart && u.onstart(); u.onend && u.onend(); }, 5); }}});
       };
       const passMic = async pg => {
         await pg.waitForSelector('#v-mictest:not([hidden])'); await pg.click('#mic-start');
         await pg.waitForFunction(() => !document.getElementById('mic-go').disabled); await pg.click('#mic-go');
       };
-      const VOICE = {available: true, consent: false, used_seconds: 0, active: false, limit_seconds: 600};
+      const VOICE = {available: true, screen_tts: true, consent: false, used_seconds: 0, active: false, limit_seconds: 600};
       // sin voz: bienvenida → aviso → datos (completos) → formulario
       const toNotice = async (pg, token) => {
         await pg.goto(base + '/entrevista-inicial.html#t=' + (token || 'tok-ok')); await pg.waitForSelector('#v-welcome:not([hidden])'); await pg.click('#welcome-go');
@@ -365,9 +370,18 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
         assert.deepEqual(await pg.locator('#welcome-list li').allTextContents().then(a => a.length), 4, 'con voz son 4 pasos en la bienvenida');
         assert.equal(await pg.isVisible('#v-welcome .listen'), true); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar'); assert.equal(await pg.locator('#v-welcome .listen svg').count(), 1);
+        // voz de MILA no disponible en el servidor (503): cae a la voz LOCAL; al terminar la lectura el botón vuelve solo a «Escuchar»
+        await pg.evaluate(() => { window.__autoEnd = true; });
         await pg.click('#v-welcome .listen');
-        let sp = await spokenNow(pg); assert.ok(sp.includes('Le damos la bienvenida'), 'lee el título'); assert.ok(sp.includes('Leer el aviso de privacidad'), 'lee la lista de pasos'); assert.ok(sp.some(t => /Toma unos 5 minutos/.test(t)));
-        assert.equal(await pg.evaluate(() => [window.__lastUtt.voice.name, window.__lastUtt.voice.localService, window.__lastUtt.rate, window.__lastUtt.lang].join('|')), 'Local|true|0.95|es_MX'.replace('es_MX', 'es_MX'));
+        await pg.waitForFunction(() => /Toma unos 5 minutos/.test(window.__spoken.join(' ')));
+        let sp = (await spokenNow(pg)).join(' '); assert.match(sp, /Le damos la bienvenida/, 'lee el título'); assert.match(sp, /Leer el aviso de privacidad/, 'lee la lista de pasos');
+        await pg.waitForFunction(() => document.querySelector('#v-welcome .listen .lbl').textContent.trim() === 'Escuchar');
+        const t1 = vlog.filter(l => l.body.action === 'tts_screen'); assert.ok(t1.length >= 1, 'pide la voz de MILA al servidor');
+        assert.ok(t1.every(l => l.body.screen === 'v-welcome' && l.body.id === 'iv-1' && l.body.device === 'dev-1' && typeof l.body.text === 'string' && l.body.text.length > 0));
+        assert.ok(t1.every(l => !/^(Ana|5512345678)$/.test(l.body.text)), 'solo texto de la página');
+        await pg.evaluate(() => { window.__autoEnd = false; window.__spoken.length = 0; });
+        await pg.click('#v-welcome .listen'); await pg.waitForFunction(() => window.__spoken.length > 0);
+        assert.equal(await pg.evaluate(() => [window.__lastUtt.voice.name, window.__lastUtt.voice.localService, window.__lastUtt.lang].join('|')), 'Local|true|es_MX', 'el respaldo usa solo la voz local');
         assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Detener'); assert.equal(await pg.getAttribute('#v-welcome .listen', 'aria-pressed'), 'true');
         await pg.click('#v-welcome .listen'); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar'); assert.ok(await pg.evaluate(() => window.__cancels) >= 1, 'Detener cancela');
         const c0 = await pg.evaluate(() => window.__cancels);
@@ -375,39 +389,65 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         assert.ok(await pg.evaluate(() => window.__cancels) > c0, 'cambiar de pantalla cancela la lectura'); assert.equal((await pg.textContent('#v-welcome .listen')).trim(), 'Escuchar');
         assert.equal(await pg.isVisible('#v-choose .listen'), true);
         await pg.click('#choose-write'); await pg.waitForSelector('#v-notice:not([hidden])');
-        await pg.evaluate(() => { window.__spoken.length = 0; }); await pg.click('#v-notice .listen'); sp = await spokenNow(pg);
-        assert.ok(sp.includes('En pocas palabras')); assert.ok(sp.includes('Sus respuestas son para el equipo de su clínica.')); assert.ok(sp.some(t => /^Leí el aviso de privacidad y doy mi consentimiento/.test(t)));
+        await pg.evaluate(() => { window.__autoEnd = true; window.__spoken.length = 0; }); await pg.click('#v-notice .listen');
+        await pg.waitForFunction(() => /Leí el aviso de privacidad y doy mi consentimiento/.test(window.__spoken.join(' '))); sp = (await spokenNow(pg)).join(' ');
+        assert.match(sp, /En pocas palabras/); assert.match(sp, /Sus respuestas son para el equipo de su clínica\./);
         const firstNotice = await pg.evaluate(() => document.querySelector('#notice-box p').textContent.trim());
-        assert.ok(firstNotice.length > 20 && !sp.some(t => t.includes(firstNotice.slice(0, 40))), 'no lee el aviso completo');
-        await pg.click('#v-notice .listen');
+        assert.ok(firstNotice.length > 20 && !sp.includes(firstNotice.slice(0, 40)), 'no lee el aviso completo');
+        assert.ok(vlog.filter(l => l.body.action === 'tts_screen' && l.body.screen === 'v-notice').length >= 1);
+        await pg.waitForFunction(() => document.querySelector('#v-notice .listen .lbl').textContent.trim() === 'Escuchar');
         await pg.check('#notice-check'); await pg.click('#notice-go'); await pg.waitForSelector('#v-contact:not([hidden])');
-        await pg.evaluate(() => { window.__spoken.length = 0; }); await pg.click('#v-contact .listen'); sp = await spokenNow(pg); assert.ok(sp.includes('Sus datos'));
+        await pg.evaluate(() => { window.__spoken.length = 0; }); await pg.click('#v-contact .listen'); await pg.waitForFunction(() => /Sus datos/.test(window.__spoken.join(' ')));
         assert.equal(await pg.isVisible('#v-contact .listen'), true); assert.equal(await overflow(pg), 0, 'desborde con «Escuchar» ' + label); await shot(pg, label + '-escuchar');
         await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-telefono', '5512345678'); await pg.click('#contact-go'); await pg.waitForSelector('#v-form:not([hidden])');
-        assert.equal(await pg.locator('#v-form .listen').count(), 0, 'sin «Escuchar» en el formulario'); await pg.close();
-        // sin voces locales en español (solo en red, o ninguna) o sin speechSynthesis: el botón no aparece
+        assert.equal(await pg.locator('#v-form .listen').count(), 0, 'sin «Escuchar» en el formulario');
+        assert.equal(vlog.filter(l => l.body.action === 'tts_screen' && !['v-welcome', 'v-notice', 'v-contact'].includes(l.body.screen)).length, 0); await pg.close();
+        // la voz de MILA responde: se pide con la pantalla correcta y, si el audio no sirve, cae a la voz local sin quedarse muda
+        ({pg, ve, vlog} = await voicePage({voice: VOICE, ttsScreen: 'ok'}));
+        await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, LOCAL); await pg.addInitScript(() => { window.__autoEnd = true; });
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+        await pg.click('#v-welcome .listen');
+        await pg.waitForFunction(() => document.querySelector('#v-welcome .listen .lbl').textContent.trim() === 'Escuchar');
+        await pg.waitForTimeout(100); assert.ok(vlog.some(l => l.body.action === 'tts_screen' && l.body.screen === 'v-welcome')); await pg.close();
+        // sin voces locales en español (solo en red, o ninguna): con voz de MILA disponible el botón aparece y, sin voz local, la lectura termina en silencio
         for (const voices of [[{localService: false, lang: 'es-MX', name: 'En red'}, {localService: true, lang: 'en-US', name: 'x'}], []]) {
-          ({pg, ve} = await voicePage({voice: VOICE}));
+          ({pg, ve, vlog} = await voicePage({voice: VOICE}));
           await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, voices);
           await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
-          assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin voz local en español se oculta'); await pg.close();
+          assert.equal(await pg.isVisible('#v-welcome .listen'), true, 'con voz de MILA el botón se ve aunque no haya voz local');
+          await pg.click('#v-welcome .listen');
+          await pg.waitForFunction(() => document.querySelector('#v-welcome .listen .lbl').textContent.trim() === 'Escuchar');
+          assert.deepEqual(await spokenNow(pg), [], 'nunca habla con una voz en red'); assert.ok(vlog.some(l => l.body.action === 'tts_screen')); await pg.close();
+          // sin voz de MILA (no disponible) y sin voz local en español: el botón no aparece
+          ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {available: false})}));
+          await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, voices);
+          await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
+          assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin ninguna voz se oculta'); await pg.close();
         }
-        ({pg, ve} = await voicePage({voice: VOICE}));
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {available: false})}));
         await pg.addInitScript(() => { Object.defineProperty(window, 'speechSynthesis', {configurable: true, value: undefined}); delete window.SpeechSynthesisUtterance; });
         await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
-        assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin speechSynthesis se oculta'); await pg.close();
+        assert.equal(await pg.isVisible('#v-welcome .listen'), false, 'sin speechSynthesis ni voz de MILA se oculta'); await pg.close();
         // las voces llegan tarde (voiceschanged): el botón aparece cuando ya hay una voz local
-        ({pg, ve} = await voicePage({voice: VOICE}));
+        ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {available: false})}));
         await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(() => { window.__VOICES = []; const h = []; window.speechSynthesis.addEventListener = (t, f) => { if (t === 'voiceschanged') h.push(f); }; window.__late = () => { window.__VOICES = [{localService: true, lang: 'es-US', name: 'Tarde'}]; h.forEach(f => f()); }; });
         await pg.goto(base + '/entrevista-inicial.html#t=tok-ok'); await pg.waitForSelector('#v-welcome:not([hidden])');
         assert.equal(await pg.isVisible('#v-welcome .listen'), false); await pg.evaluate(() => window.__late()); assert.equal(await pg.isVisible('#v-welcome .listen'), true); await pg.close();
         // resumen final: lee título, instrucciones y secciones, no la nota ni el aviso
-        ({pg, ve} = await voicePage({voice: VOICE}));
+        // SIN consentimiento de voz en esta entrevista: la revisión (lo que MILA entendió) NO se manda al servidor; se lee con la voz local
+        ({pg, ve, vlog} = await voicePage({voice: VOICE}));
         await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, LOCAL);
         await pg.goto(base + '/entrevista-inicial.html#t=tok-review'); await pg.waitForSelector('#v-review:not([hidden])');
         await pg.click('#v-review .listen'); sp = await spokenNow(pg);
+        assert.equal(vlog.filter(l => l.body.action === 'tts_screen').length, 0, 'v-review sin consentimiento de voz no llama al servidor');
         assert.ok(sp.includes('Ya terminamos')); assert.ok(sp.includes('Alergias')); assert.ok(sp.includes('Penicilina · Urticaria (moderada)')); assert.ok(sp.includes('No lo sabe')); assert.ok(!sp.some(t => /Algo que corregir/.test(t)));
         assert.equal(await overflow(pg), 0, 'desborde en revisión con «Escuchar» ' + label); await pg.close();
+        // CON consentimiento de voz: la revisión sí se pide con la voz de MILA
+        ({pg, ve, vlog} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
+        await pg.addInitScript(FAKE_SPEECH); await pg.addInitScript(v => { window.__VOICES = v; }, LOCAL);
+        await pg.goto(base + '/entrevista-inicial.html#t=tok-review'); await pg.waitForSelector('#v-review:not([hidden])');
+        await pg.click('#v-review .listen'); await pg.waitForFunction(() => window.__spoken.length > 0);
+        assert.ok(vlog.some(l => l.body.action === 'tts_screen' && l.body.screen === 'v-review'), 'con consentimiento pide la voz de MILA'); await pg.close();
         // celular horizontal: la conversación cabe sin desborde y el letrero de turno queda dentro de la pantalla
         if (label === '390') {
           ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true})}));
