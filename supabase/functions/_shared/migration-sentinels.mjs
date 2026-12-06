@@ -95,6 +95,7 @@ export const SENTINELAS = {
   '20270112100000': { sentinel: `select (${proc('smyl_interview_intake_screen_tts_check')}) as ok` },
   '20270113100000': { sentinel: `select (${proc('smyl_interview_intake_voice_profile')}) as ok` },
   '20270114100000': { sentinel: `select (${proc('smyl_interview_intake_metrics')}) as ok` },
+  '20270115100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_start' and p.pronargs = 5 and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_tts_check' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_unfinished_list' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_metrics' and p.prosrc like '%smyl:datos-por-voz%')) as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_functiondef(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
