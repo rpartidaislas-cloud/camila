@@ -369,6 +369,8 @@ test('proveedor: elevenlabs solo si está elegido Y hay clave y voz; si falta al
   assert.equal(g({ MILA_REALTIME_VOICE_PROVIDER: 'elevenlabs', ELEVENLABS_VOICE_ID: 'abcdefghij1234567890' }), false, 'sin clave');
   assert.equal(g({ ELEVENLABS_API_KEY: 'x', ELEVENLABS_VOICE_ID: 'abcdefghij1234567890' }), false, 'proveedor no elegido');
   assert.equal(voiceConfig(() => undefined).ttsHourlyPerInterview, 400);
+  assert.equal(voiceConfig(() => undefined).ttsScreenHourly, 60, '«Escuchar»: 60 por hora por entrevista');
+  assert.equal(voiceConfig((k) => ({ MILA_TTS_SCREEN_HOURLY_LIMIT: '5' })[k]).ttsScreenHourly, 10, 'mínimo 10');
 });
 
 test('realtime con elevenlabs: sesión OpenAI solo texto, voice "elevenlabs" y proveedor anotado en la base', async () => {
@@ -437,6 +439,7 @@ test('tts_screen: lee una pantalla fija con clave aparte ii:<id>:p, sin exigir c
   assert.equal(t.ttsCalls.length, 1);
   assert.equal(t.ttsCalls[0].tenantId, TENANT);
   assert.equal(t.ttsCalls[0].claveUso, `ii:${ID}:p`);
+  assert.equal(t.ttsCalls[0].usuarioHora, 60, 'tope por hora propio de «Escuchar»');
   assert.deepEqual(t.ttsCalls[0].contexto, { prev: 'antes', next: 'despues' });
   assert.equal(t.by('smyl_interview_intake_voice_tts_check').length, 0, 'no usa la comprobación de la conversación');
   assert.deepEqual(t.by('smyl_interview_intake_screen_tts_check')[0].args, { p_id: ID, p_device_hash: sha(device) });
@@ -589,7 +592,7 @@ test('generarVoz: tope por hora de la entrevista (429) y falla cerrado si no se 
 test('index.ts: tts usa generarVoz con topes por entrevista y devuelve su Response; sin texto en logs', () => {
   const src = read('supabase/functions/smyl-intake-interview/index.ts');
   assert.match(src, /import \{ generarVoz \} from "\.\.\/_shared\/mila-tts-run\.ts"/);
-  assert.match(src, /usuarioHora: VOICE\.ttsHourlyPerInterview/);
+  assert.match(src, /usuarioHora: o\.usuarioHora \|\| VOICE\.ttsHourlyPerInterview/);
   assert.match(src, /result\.passthrough instanceof Response/);
 });
 

@@ -5,6 +5,35 @@
 - **Prueba nueva:** `tests/migration-sentinels-match.test.mjs`: toda clave tiene archivo; cada sentinela solo nombra objetos que aparecen en su propia migración (con la lista anterior fallaba justo en `20261206100000`); en PGlite con todas las migraciones las cuatro dan `ok` y dan `false` si falta cualquiera de sus objetos.
 - **Probado:** suite completa 4169 pruebas, 0 fallas nuevas; la única falla fue `smyl-inbox-composer-dialogs-browser` (emoji, intermitente: pasa sola y falla en otra anchura en otra corrida).
 - **Pendiente:** la Edge Function `smyl-platform` en producción sigue con la lista vieja hasta que se vuelva a publicar (CLI o pegando el bundle). No se consultó producción para saber cuáles de estas cuatro migraciones están aplicadas. 204 de 295 migraciones no tienen sentinela (es opcional por diseño); entre las recientes: `20261201100000`–`20261201600000`, `20261204100000`, `20261207100000`–`20261213100000`.
+## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
+
+- **Qué:** en la pestaña «Sin terminar» del panel, quien autorizó el seguimiento tiene ahora un botón «Recordarle por WhatsApp».
+  - El botón abre `wa.me` en el WhatsApp de quien lo toca; SMYL no envía nada ni usa plantillas de Meta.
+  - Mensaje: «Hola {nombre de pila}, le escribimos de {sucursal}. Vimos que empezó su entrevista inicial y no la terminó. Puede retomarla con el mismo enlace que le enviamos; está disponible hasta el {fecha}. Si prefiere, con gusto le ayudamos por teléfono.»
+  - El mensaje no lleva datos de salud.
+  - No incluye el enlace: SMYL solo guarda el sha256 del token, así que no puede reenviarlo.
+  - Lada: 10 dígitos → `52`; `521` + 10 → `52` + 10.
+- **Texto para el paciente:** la casilla de seguimiento ahora dice «…puede llamarme o escribirme por WhatsApp para ayudarme.».
+  - Ojo: quien autorizó antes vio solo «llamarme».
+  - Debe revisarlo el responsable legal.
+- **Archivos:**
+  - `smyl-interview-intake.js` (`?v=9`) y `.css` (`?v=4`)
+  - `entrevista-inicial.html`
+  - `app.html` y `sw.js` (sufijo `-recordatorio-whatsapp-v1`)
+  - copias en `mobile/www/`
+  - `tests/smyl-intake-interview-browser.cjs` y `tests/smyl-intake-interview.test.mjs`
+- **Despliegue:** sin migración ni funciones; se publica con GitHub Pages. Esta rama incluye también el tope de «Escuchar», que requiere redesplegar `smyl-intake-interview`.
+- **Falta:** el botón no marca «Ya la contactamos» por sí solo; si hace falta un enlace nuevo, la clínica crea uno desde «Enlaces».
+
+## 2026-12-06 — Claude — «Escuchar» con tope por hora propio y service worker solo GET
+
+- **Tope de «Escuchar»:** `tts_screen` manda `usuarioHora: cfg.ttsScreenHourly` a `generarVoz`.
+  - Son 60 lecturas por hora por entrevista con la clave `ii:<id>:p`. Se cambia con `MILA_TTS_SCREEN_HOURLY_LIMIT` (entre 10 y 400).
+  - Así «Escuchar» no puede agotar el cupo de la conversación. El tope diario de entrevistas (`ii:%`) sigue compartido.
+  - Archivos: `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts` y el bundle.
+- **Service worker:** `sw.js` y su copia ignoran las peticiones que no son GET. Antes intentaba guardar en caché el POST del beacon de Cloudflare y llenaba la consola con «Request method 'POST' is unsupported». `CACHE_VERSION` lleva el sufijo `-sw-solo-get-v1`.
+- **Despliegue:** sin migración. Redesplegar `smyl-intake-interview`; el service worker se publica con GitHub Pages.
+- **Pruebas:** suite completa con 4158 pasando. Hubo 1 falla, en la tipografía de la bandeja a 390 px; ese archivo pasa 12/12 solo, así que es la intermitencia conocida.
 
 ## 2026-12-06 — Claude — Panel de entrevistas: «Género» pasa a «Sexo»
 

@@ -1571,6 +1571,8 @@ function voiceConfig(get: any) {
     elevenlabs: g("MILA_REALTIME_VOICE_PROVIDER").toLowerCase() === "elevenlabs" && !!g("ELEVENLABS_API_KEY") && /^[A-Za-z0-9]{10,40}$/.test(g("ELEVENLABS_VOICE_ID")),
     // Tope diario de peticiones de voz (ElevenLabs) de las entrevistas iniciales por clínica, aparte del contador del personal.
     ttsIntakeDaily: intIn(g("MILA_TTS_INTAKE_DAILY_LIMIT"), 300, 1, 100000),
+    // Tope por hora del botón «Escuchar» (clave «ii:<id>:p»), aparte y más bajo que el de la conversación.
+    ttsScreenHourly: intIn(g("MILA_TTS_SCREEN_HOURLY_LIMIT"), 60, 10, 400),
     ttsHourlyPerInterview: Math.max(60, Number(g("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400),
   };
 }
@@ -2080,7 +2082,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
     const contexto = contextoVoz(body.prev, body.next);
-    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, ...(contexto ? { contexto } : {}) });
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, usuarioHora: cfg.ttsScreenHourly, ...(contexto ? { contexto } : {}) });
     return { status: resp.status, body: null, passthrough: resp };
   }
 
@@ -2516,8 +2518,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
     // Voz de ElevenLabs de una frase (mismo motor y topes que MILA: anota el uso antes, aplica topes fallando cerrado y consume ai_credits).
     // Los topes por hora se cuentan por entrevista (claveUso "ii:<id>"); el diario y el mensual, por clínica.
-    tts: (o: { tenantId: string; texto: string; claveUso: string; contexto?: { prev?: string; next?: string } }) =>
-      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, contexto: o.contexto, topes: { ...topesTts(Deno.env), usuarioHora: VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
+    tts: (o: { tenantId: string; texto: string; claveUso: string; usuarioHora?: number; contexto?: { prev?: string; next?: string } }) =>
+      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, contexto: o.contexto, topes: { ...topesTts(Deno.env), usuarioHora: o.usuarioHora || VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
     // Peticiones de voz de entrevistas iniciales de la clínica en el día UTC (solo las de clave «ii:», no las del personal).
     ttsUsageToday: async (tenantId: string) => {
       const { count, error } = await admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true })

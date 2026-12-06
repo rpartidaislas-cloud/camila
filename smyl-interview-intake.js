@@ -225,10 +225,27 @@
       render();
     });
   }
+  // Recordatorio por WhatsApp (se abre en el WhatsApp de quien lo manda; no se envía nada desde SMYL). Sin datos de salud en el texto:
+  // solo el nombre de pila, la sucursal y hasta cuándo sirve el enlace. El enlace no se reenvía (SMYL no guarda el token en claro).
+  function waDigits(v) {
+    var d = txt(v).replace(/\D/g, '');
+    if (d.length === 13 && d.indexOf('521') === 0) d = '52' + d.slice(3);
+    else if (d.length === 10) d = '52' + d;
+    return /^\d{11,15}$/.test(d) ? d : '';
+  }
+  function reminderText(it) {
+    var nombre = txt(it.nombre).split(/\s+/)[0] || '', exp = '';
+    var d = new Date(it.expires_at);
+    if (!isNaN(d.getTime())) { try { exp = d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }); } catch (e) { exp = ''; } }
+    return 'Hola' + (nombre ? ' ' + nombre : '') + ', le escribimos de ' + (it.branch_name ? txt(it.branch_name) : 'su clínica dental') +
+      '. Vimos que empezó su entrevista inicial y no la terminó. Puede retomarla con el mismo enlace que le enviamos' +
+      (exp ? '; está disponible hasta el ' + exp : '') + '. Si prefiere, con gusto le ayudamos por teléfono.';
+  }
+  function reminderUrl(it) { var d = waDigits(it.telefono); return d ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(reminderText(it)) : ''; }
   function renderUnfinished() {
     var box = el('section', 'ii-card');
     box.appendChild(el('h3', null, 'Entrevistas sin terminar'));
-    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la llamen; de las demás, únicamente en qué paso se quedaron.'));
+    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la contacten; a esas personas puedes llamarles o mandarles un recordatorio por WhatsApp desde tu celular. De las demás, únicamente en qué paso se quedaron.'));
     if (state.unfDenied) { box.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol o tu sucursal no permiten ver las entrevistas sin terminar.')); return box; }
     if (state.unfError) { var ue = el('p', 'ii-error', state.unfError); ue.setAttribute('role', 'alert'); box.appendChild(ue); }
     box.appendChild(button(state.unfLoading ? 'Actualizando…' : 'Actualizar', 'btn ii-refresh', loadUnfinished, state.unfLoading));
@@ -246,7 +263,7 @@
       } else {
         info.appendChild(el('strong', null, 'Persona sin identificar'));
         // En aviso y datos la persona todavía no ha visto la casilla de seguimiento.
-        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la llamen'));
+        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la contacten'));
       }
       if (it.branch_name) info.appendChild(el('span', 'ii-meta', 'Sucursal: ' + txt(it.branch_name)));
       info.appendChild(el('span', 'ii-meta', 'Se quedó en: ' + (UNF_STEPS[it.step] || 'Preguntas de salud')));
@@ -256,6 +273,13 @@
       if (it.followup_ok) {
         if (it.followup_done_at) li.appendChild(el('span', 'ii-chip', 'Contactada'));
         else {
+          var wa = reminderUrl(it);
+          if (wa) {
+            var w = el('a', 'btn ii-wa', 'Recordarle por WhatsApp');
+            w.href = wa; w.target = '_blank'; w.rel = 'noopener noreferrer';
+            w.setAttribute('aria-label', 'Recordarle por WhatsApp a ' + urgentName(it));
+            li.appendChild(w);
+          }
           var busy = !!state.unfBusy[it.id];
           var ok = button(busy ? 'Guardando…' : 'Ya la contactamos', 'btn btn-primary ii-review', function () { doneUnfinished(it); }, busy);
           ok.setAttribute('aria-label', 'Ya contactamos a ' + urgentName(it));

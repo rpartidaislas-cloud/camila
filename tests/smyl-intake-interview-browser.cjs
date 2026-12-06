@@ -123,7 +123,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('c-nombre')).fontSize) >= 18 && document.getElementById('c-nombre').offsetHeight >= 56), 'campos grandes');
       // permiso opcional de seguimiento: casilla grande, desmarcada por defecto, con su aclaración
       assert.equal(await page.isVisible('#c-followup'), true); assert.equal(await page.isChecked('#c-followup'), false, 'desmarcada por defecto');
-      assert.equal(await page.textContent('label[for=c-followup]'), 'Si no termino la entrevista, la clínica puede llamarme para ayudarme.');
+      assert.equal(await page.textContent('label[for=c-followup]'), 'Si no termino la entrevista, la clínica puede llamarme o escribirme por WhatsApp para ayudarme.');
       assert.equal(await page.textContent('#c-followup-note'), 'Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.');
       assert.ok(await page.evaluate(() => document.getElementById('c-followup').offsetWidth >= 24 && parseFloat(getComputedStyle(document.querySelector('label[for=c-followup]')).fontSize) >= 15), 'casilla grande');
       assert.equal(await overflow(page), 0, 'desborde con la casilla ' + label);
@@ -730,6 +730,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.locator('.ii-body i').count(), 0, 'el texto del servidor no se interpreta como HTML');
       assert.equal(await page.getAttribute('.ii-item:nth-child(1) a[href^="tel:"]', 'href'), 'tel:+525512345678');
       assert.match(await page.textContent('.ii-item:nth-child(1) a'), /Llamar/);
+      const wa = await page.getAttribute('.ii-item:nth-child(1) a.ii-wa', 'href');
+      assert.match(wa, /^https:\/\/wa\.me\/525512345678\?text=/, 'recordatorio por WhatsApp con lada 52');
+      const waText = decodeURIComponent(wa.split('?text=')[1]);
+      assert.match(waText, /^Hola Marisol, le escribimos de Centro\. Vimos que empezó su entrevista inicial y no la terminó\. Puede retomarla con el mismo enlace que le enviamos; está disponible hasta el .+\. Si prefiere, con gusto le ayudamos por teléfono\.$/);
+      assert.equal(await page.getAttribute('.ii-item:nth-child(1) a.ii-wa', 'rel'), 'noopener noreferrer');
       assert.match(rows[1], /Todavía no deja sus datos/); assert.match(rows[1], /Se quedó en: Aviso de privacidad/);
       assert.equal(await page.locator('.ii-item:nth-child(2) a').count(), 0, 'sin teléfono si no autorizó'); assert.doesNotMatch(rows[1], /5512|\+52/);
       assert.equal(await page.locator('.ii-item:nth-child(2) button').count(), 0, 'sin botón si no autorizó');
