@@ -73,10 +73,10 @@ test('applyDictation: todo queda propuesto, nunca marca alergias ni sitio, y no 
   assert.equal(b.did.text, 'Primero. Segundo.');
 });
 
-test('progress: cuentan los cinco pasos a la vista; propuesto no cuenta, «Sin material» sí, y lo de «Más» no cuenta', () => {
+test('progress: cuentan los seis pasos a la vista; propuesto no cuenta, «Sin material» sí, y lo de «Más» no cuenta', () => {
   const b = C.blank();
-  assert.deepEqual(C.progress(b), { done: 0, total: 5 });
-  assert.deepEqual(C.STEPS.filter((x) => x.main).map((x) => x.key), ['allergies', 'site', 'anesthesia', 'did', 'materials']);
+  assert.deepEqual(C.progress(b), { done: 0, total: 6 });
+  assert.deepEqual(C.STEPS.filter((x) => x.main).map((x) => x.key), ['services', 'allergies', 'site', 'anesthesia', 'did', 'materials']);
   const p = C.applyDictation(b, C.parseDictation('presión 120/80 pieza 36 lidocaína 2 cartuchos hice una resina')).state;
   assert.equal(C.progress(p).done, 0);
   p.bp.proposed = false;
@@ -131,10 +131,10 @@ test('revisión estática: sin innerHTML, copias idénticas, versiones y prefill
   assert.match(ps, /var pf = !o\.note && o\.prefill && typeof o\.prefill === 'object' \? o\.prefill : null;/);
   for (const f of ['app.html', 'sw.js']) {
     const t = read(f);
-    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 2, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 2, f);
-    assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 65, f);
+    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 3, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 3, f);
+    assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 66, f);
   }
-  assert.match(read('sw.js'), /-protocolo-consulta-v1/); assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-entrevista-sexo-v1/);
+  assert.match(read('sw.js'), /-protocolo-consulta-v1/); assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1-entrevista-sexo-v1/);
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /data-p360-protocol/); assert.match(p360, /SmylProtocolChecklist\.mount/); assert.match(p360, /s\.protocol/);
 });
@@ -153,7 +153,7 @@ test('en pantalla: tocar pasos avanza, MILA propone y «Revisar y guardar» abre
       const host = document.getElementById('host');
       const api = window.SmylProtocolChecklist.mount(host, { patient: 'p1', tenant: 't1', safety: () => ({ allergyText: 'Sin alergias referidas' }),
         openProcedure: (prefill, done) => { calls.push(prefill); saved = done; }, onSchedule: () => { scheduled++; appt = 'mar 9 dic'; },
-        nextAppointment: () => appt, state: undefined, onChange: () => {} });
+        nextAppointment: () => appt, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [{ id: 's1', name: 'Resina' }], seeded: true, proposed: false, kit: {} } }), onChange: () => {} });
       const q = (s) => host.querySelector(s), row = (k) => q('[data-step="' + k + '"]');
       const count = () => q('.pc-count').textContent, fire = (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
       const open = () => [...host.querySelectorAll('.pc-row')].filter((r) => r.dataset.open === 'true').map((r) => r.dataset.step);
@@ -181,25 +181,25 @@ test('en pantalla: tocar pasos avanza, MILA propone y «Revisar y guardar» abre
       r.milaCount = host.querySelector('.pc-count').textContent; r.said = host.querySelector('.pc-mila').textContent.includes('Tú dijiste') && host.querySelector('.pc-mila').textContent.includes('Lo que anoté');
       host.querySelector('[data-step="bp"] .pc-box').click(); r.afterConfirm = host.querySelector('.pc-count').textContent; r.bpAccepted = host.querySelector('[data-step="bp"]').dataset.state;
       r.allergyTouched = host.querySelector('[data-step="allergies"]').dataset.state;
-      saved && saved(); await new Promise((ok) => setTimeout(ok, 20)); r.afterSave = host.textContent.includes('Guardado. Revisa y firma la nota en «Por terminar».');
+      saved && saved(); await new Promise((ok) => setTimeout(ok, 20)); r.afterSave = host.textContent.includes('Nota guardada') && host.textContent.includes('Revisa y firma la nota en «Por terminar»');
       return r;
     });
-    assert.equal(out.start, '0 de 5 pasos'); assert.ok(out.allergyText);
+    assert.equal(out.start, '1 de 6 pasos'); assert.ok(out.allergyText);
     assert.deepEqual(out.openAtStart, ['allergies'], 'solo el primer paso pendiente está abierto');
-    assert.equal(out.afterAllergy, '1 de 5 pasos'); assert.deepEqual(out.openAfterAllergy, ['site']);
-    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.afterBp, '1 de 5 pasos'); assert.equal(out.bpSummary, '120/80');
-    assert.match(out.siteError, /piezas válidas/); assert.equal(out.afterSite, '2 de 5 pasos'); assert.deepEqual(out.openAfterSite, ['anesthesia']);
-    assert.equal(out.carts, '2'); assert.equal(out.afterAnesthesia, '3 de 5 pasos'); assert.equal(out.anesSummary, 'Articaína 4% ×2');
-    assert.equal(out.afterDid, '4 de 5 pasos'); assert.equal(out.afterMat, '5 de 5 pasos'); assert.ok(out.matNotice, 'sin inventario: aviso y campo de texto');
-    assert.equal(out.afterNa, '5 de 5 pasos');
-    assert.equal(out.scheduled, 1); assert.equal(out.afterNext, '5 de 5 pasos'); assert.ok(out.nextShown);
+    assert.equal(out.afterAllergy, '2 de 6 pasos'); assert.deepEqual(out.openAfterAllergy, ['site']);
+    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.afterBp, '2 de 6 pasos'); assert.equal(out.bpSummary, '120/80');
+    assert.match(out.siteError, /piezas válidas/); assert.equal(out.afterSite, '3 de 6 pasos'); assert.deepEqual(out.openAfterSite, ['anesthesia']);
+    assert.equal(out.carts, '2'); assert.equal(out.afterAnesthesia, '4 de 6 pasos'); assert.equal(out.anesSummary, 'Articaína 4% ×2');
+    assert.equal(out.afterDid, '5 de 6 pasos'); assert.equal(out.afterMat, '6 de 6 pasos'); assert.ok(out.matNotice, 'sin inventario: aviso y campo de texto');
+    assert.equal(out.afterNa, '6 de 6 pasos');
+    assert.equal(out.scheduled, 1); assert.equal(out.afterNext, '6 de 6 pasos'); assert.ok(out.nextShown);
     assert.ok(out.noHScroll, 'sin scroll horizontal a 390 px'); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
     assert.equal(out.prefill.type, 'anesthesia'); assert.equal(out.prefill.tooth, '36'); assert.equal(out.prefill.siteConfirmed, true);
     assert.equal(out.prefill.agent, 'articaine'); assert.equal(out.prefill.cartridges, 2); assert.equal(out.prefill.systolic, '120');
-    assert.equal(out.prefill.did, 'Apertura cameral\nMateriales: Resina A2'); assert.equal(out.prefill.allergiesReviewed, true);
+    assert.equal(out.prefill.did, 'Apertura cameral\nServicios: Resina\nMateriales: Resina A2'); assert.equal(out.prefill.allergiesReviewed, true);
     assert.deepEqual([...out.proposed].sort(), ['anesthesia', 'bp', 'did', 'site']);
-    assert.ok(out.moreOpenForProposed, 'lo propuesto en «Más» se muestra abierto'); assert.equal(out.milaCount, '0 de 5 pasos'); assert.ok(out.said);
-    assert.equal(out.afterConfirm, '0 de 5 pasos'); assert.equal(out.bpAccepted, 'done'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
+    assert.ok(out.moreOpenForProposed, 'lo propuesto en «Más» se muestra abierto'); assert.equal(out.milaCount, '0 de 6 pasos'); assert.ok(out.said);
+    assert.equal(out.afterConfirm, '0 de 6 pasos'); assert.equal(out.bpAccepted, 'done'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
   } finally { await browser.close(); }
 });
 

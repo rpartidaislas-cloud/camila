@@ -183,6 +183,9 @@
         if(window.__falla40001)return Promise.resolve({data:null,error:{code:'40001',message:'Los antecedentes cambiaron en otra sesión.'}});
         if(window.__falla42501)return Promise.resolve({data:null,error:{code:'42501',message:'No tienes permiso.'}});
         return Promise.resolve({data:{revision:4},error:null});}
+      if(name==='smyl_post_consulta_charges'){window.__cargos=(window.__cargos||[]);window.__cargos.push(JSON.parse(JSON.stringify(args)));
+        if(q.get('cargo')==='falta')return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function'}});
+        return Promise.resolve({data:{appointment_id:args.p_appointment_id,amounts_included:false,manual_charges_present:false,items:args.p_service_ids.map(function(s){return {service_id:s,status:'created',charge_id:'c-'+s};})},error:null});}
       return Promise.resolve({data:[],error:null});}};
 })();
 </script>

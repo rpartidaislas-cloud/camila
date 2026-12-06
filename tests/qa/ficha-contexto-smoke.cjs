@@ -193,7 +193,7 @@ server.listen(0, '127.0.0.1', async () => {
     });
     const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), cuenta: h && h.querySelector('.pc-count') ? h.querySelector('.pc-count').textContent : '', mila: !!(h && [...h.querySelectorAll('button')].some((x) => /Hablar con MILA/.test(x.textContent))) }; });
     console.log('9) protocolo:', JSON.stringify(lista));
-    check(lista.hay && lista.mila && /^\d de 5 pasos$/.test(lista.cuenta), 'Consulta debe mostrar la lista del protocolo con «Hablar con MILA»');
+    check(lista.hay && lista.mila && /^\d de 6 pasos$/.test(lista.cuenta), 'Consulta debe mostrar la lista del protocolo con «Hablar con MILA»');
     const medir = () => page.evaluate(() => { const w = document.querySelector('[data-p360-protocol] .pc-wrap'); return { alto: Math.round(w.getBoundingClientRect().height), pantalla: window.innerHeight, ancho: Math.round(w.getBoundingClientRect().width), sinScrollLateral: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
     const toggle = (step) => page.evaluate((k) => document.querySelector('[data-p360-protocol] [data-step="' + k + '"] .pc-hbtn').click(), step);
     // Pieza en el odontograma.
@@ -226,6 +226,7 @@ server.listen(0, '127.0.0.1', async () => {
     const mapaCel = await medir(); console.log('9g) alto con odontograma (390 px):', JSON.stringify(mapaCel));
     check(mapaCel.alto <= mapaCel.pantalla * 1.3 && mapaCel.sinScrollLateral, 'con el odontograma abierto cabe en 1.3 pantallas de celular: ' + mapaCel.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo-celular.png'), fullPage: true });
+    await page.evaluate(() => { const a = document.querySelector('[data-p360-protocol] [data-step=services] .pc-accept'); if (a && !a.closest('[data-step]').matches('[data-state=done]')) a.click(); });   // el servicio de la cita se confirma antes de guardar
     await page.evaluate(() => [...document.querySelectorAll('[data-p360-protocol] button')].find((x) => x.textContent === 'Revisar y guardar').click());
     await page.waitForSelector('dialog.ps-dialog[open]', { timeout: 4000 });
     console.log('9h) «Revisar y guardar» abre el registro de procedimiento');

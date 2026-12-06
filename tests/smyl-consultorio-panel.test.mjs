@@ -49,8 +49,8 @@ test('los nombres de estado son los de la ficha (VISIT_STATUS) y el panel no arm
 });
 test('las copias móviles son idénticas y la versión sube', () => {
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-consultorio\.js\?v=18/);
-  assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-entrevista-sexo-v1/);
+  assert.match(read('app.html'), /smyl-consultorio\.js\?v=19/);
+  assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1-entrevista-sexo-v1/);
 });
 test('el panel no usa migraciones nuevas: solo funciones y tablas que ya existen', () => {
   const js = read('smyl-consultorio.js');
@@ -272,6 +272,7 @@ probar('al guardar desde el panel se refresca la fila: la nota y el material pas
   await page.click('[data-appt=a2] .co-drow-main');
   await page.waitForSelector('[data-co-drawer] .pc-save');
   assert.deepEqual(await marcas(page, 'a2'), ['note:pending', 'material:pending', 'next:pending']);
+  await page.click('[data-co-drawer] [data-step=services] .pc-accept');
   await page.click('[data-co-drawer] .pc-save');
   const abiertos = await page.evaluate(() => window.__abiertos);
   assert.equal(abiertos.length, 1);
@@ -336,9 +337,10 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
     window.SmylProcedureSafety.open = function (o) { window.__notes.push({ id: 'n9', appointment_id: o.appointmentId, encounter_id: null, status: 'draft' }); o.onSaved({}, {}); return true; };
   });
   await page.click('[data-appt=a2] .co-drow-main'); await page.waitForSelector('[data-co-drawer] .pc-wrap');
-  await page.click('[data-co-drawer] .pc-row:nth-child(5) button');
+  await page.click('[data-co-drawer] [data-step=materials] .pc-hbtn');
   await page.click('[data-co-drawer] .pc-add-mat');
   await page.click('[data-co-drawer] [aria-label="Más Resina A2"]');
+  await page.click('[data-co-drawer] [data-step=services] .pc-hbtn'); await page.click('[data-co-drawer] [data-step=services] .pc-accept');   // el servicio de la cita se confirma antes de guardar
   await page.click('[data-co-drawer] .pc-save');
   await page.waitForFunction(() => /Descontando el material/.test(document.querySelector('[data-co-drawer]').textContent));
   await page.click('[data-co-drawer-close]');                                  // se cierra a mitad del descuento
@@ -346,8 +348,11 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   await page.click('[data-appt=a2] .co-drow-main'); await page.waitForSelector('[data-co-drawer] .pc-wrap');
   const texto = await page.textContent('[data-co-drawer]');
   assert.match(texto, /Descontando el material del inventario/, 'al reabrir sigue en curso, no vuelve a pedir guardar');
-  await page.waitForFunction(() => /Material descontado del inventario/.test(document.querySelector('[data-co-drawer]').textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /Material descontado/.test(document.querySelector('[data-co-drawer]').textContent), null, { timeout: 8000 });
   assert.equal(await page.evaluate(() => window.__movs.length), 1, 'una sola inserción');
+  // La cita a2 ya llegó y trae su servicio (s2): la cuenta se deja una sola vez, con ese servicio.
+  assert.deepEqual(await page.evaluate(() => (window.__cargos || []).map((c) => c.p_service_ids)), [['s2']]);
+  assert.match(await page.textContent('[data-co-drawer]'), /Nota guardada · Material descontado · Cuenta lista \(1 servicio\)/);
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=material]').dataset.s === 'ok', null, { timeout: 8000 });
   assert.equal(await page.evaluate(() => window.__movs.length), 1);
   assert.deepEqual(errores, []);

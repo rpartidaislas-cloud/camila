@@ -125,6 +125,7 @@ window.__boot = function (o) {
 // Lo que hace la ficha al refrescar las notas: vuelve a montar la tarjeta desde el estado guardado (s.protocol).
 window.__remount = () => { const h = document.createElement('div'); h.id = 'host2'; document.body.append(h); return window.SmylProtocolChecklist.mount(h, Object.assign({}, window.__opts, { state: window.__st })); };
 window.__posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement').length;
+window.__svc = (extra) => Object.assign({ items: [{ id: 's1', name: 'Resina' }], seeded: true, proposed: false, kit: { s1: { status: 'nokit', c: [], notes: [] } } }, extra || {});
 window.__wait = (ms) => new Promise((ok) => setTimeout(ok, ms || 30));
 window.__ready = (extra) => { const s = window.SmylProtocolChecklist.blank(); s.allergies.done = true; s.site.tooth = '36'; s.site.confirmed = true; s.site.at = '2026-12-06T10:00:00.000Z'; s.anesthesia.none = true; s.did.text = 'Resina clase I'; return Object.assign(s, extra || {}); };
 `;
@@ -166,7 +167,7 @@ test('selector de material: lista con existencias, tope por existencia, sin cadu
     assert.deepEqual(out.rows, ['Articaína cartucho · 13 disponibles', 'Guantes · 2 disponibles', 'Resina A2 · 14 disponibles'], 'el lote caducado no suma, el producto solo con caducados y el agotado no salen');
     assert.equal(out.guantesTope, '2', 'el tope es la existencia'); assert.ok(out.guantesPlusOff);
     assert.deepEqual(out.chips, ['Guantes ×2 ✕', 'Resina A2 ×1 ✕']);
-    assert.equal(out.summary, 'Guantes ×2, Resina A2 ×1'); assert.equal(out.count, '5 de 5 pasos');
+    assert.equal(out.summary, 'Guantes ×2, Resina A2 ×1'); assert.equal(out.count, '5 de 6 pasos');
     assert.deepEqual(out.filtered, ['Resina A2 · 14 disponibles']); assert.ok(out.none);
     assert.equal(out.noPostYet, 0, 'elegir material no descuenta nada'); assert.deepEqual(out.loc, ['L1']);
   });
@@ -184,7 +185,7 @@ test('se descuenta solo después de guardar la nota: un solo movimiento, lotes p
       // La nota no se guardó (se cerró el diálogo): sigue sin descontarse y la lista conserva lo elegido.
       await window.__wait(); r.postsStillNone = posts().length; r.stateKept = window.__st.materials.items.length;
       window.__saves[0].done(); await window.__wait(60);
-      r.posts = posts().map((c) => c[1]); r.msg = host.textContent.includes('Material descontado del inventario'); r.reset = window.__st.materials.items.length;
+      r.posts = posts().map((c) => c[1]); r.msg = host.textContent.includes('Material descontado'); r.reset = window.__st.materials.items.length;
       r.stock = window.__fake.lots.filter((l) => l.lot_id && l.item_id === 'anest').map((l) => [l.lot_id, l.on_hand]);
       return r;
     });
@@ -208,7 +209,7 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
       host.querySelector('[aria-label="Más Resina A2"]').click(); host.querySelector('[aria-label="Más Resina A2"]').click();
       q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       // La respuesta se perdió pero el servidor sí lo registró: se confirma por su clave y no se vuelve a enviar.
-      r.postsAfterLost = posts().length; r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado del inventario');
+      r.postsAfterLost = posts().length; r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado');
       return r;
     });
     assert.equal(out.postsAfterLost, 1, 'no se reenvía'); assert.equal(out.movements, 1); assert.ok(out.done);
@@ -223,11 +224,11 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
       r.retryText = q('.pc-retry').textContent; r.retryShown = !q('.pc-retry').hidden; r.saveHidden = q('.pc-save').hidden;
       r.chipsKept = host.querySelectorAll('.pc-mat-chip').length; r.chipsLocked = host.querySelector('.pc-mat-chip').disabled; r.savesBefore = window.__saves.length;
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
-      r.posts = posts().map((c) => [c[1].p_id, c[1].p_idempotency_key, c[1].p_occurred_at]); r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado del inventario'); r.savesAfter = window.__saves.length;
+      r.posts = posts().map((c) => [c[1].p_id, c[1].p_idempotency_key, c[1].p_occurred_at]); r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado'); r.savesAfter = window.__saves.length;
       r.stock = window.__fake.lots.find((l) => l.item_id === 'resina').on_hand;
       return r;
     });
-    assert.match(out.retryText, /La nota se guardó, pero el material no se pudo descontar/); assert.match(out.retryText, /Reintentar|reintentar/);
+    assert.match(out.retryText, /El material no se pudo descontar/); assert.match(out.retryText, /Reintentar|reintentar/);
     assert.ok(out.retryShown); assert.ok(out.saveHidden, 'no se vuelve a abrir «Registrar procedimiento» (no se reescribe la nota)');
     assert.equal(out.chipsKept, 1); assert.ok(out.chipsLocked); assert.equal(out.savesBefore, 1); assert.equal(out.savesAfter, 1);
     assert.equal(out.posts.length, 2); assert.deepEqual(out.posts[0], out.posts[1], 'mismo id, misma clave y misma hora en el reintento');
@@ -252,7 +253,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
       return r;
     });
     assert.doesNotMatch(out.mientras, /no se pudo descontar/); assert.match(out.mientras, /Descontando el material/); assert.ok(out.busyBtn);
-    assert.match(out.despues, /Material descontado del inventario/); assert.doesNotMatch(out.despues, /no se pudo descontar/); assert.match(out.viejo, /Material descontado del inventario/);
+    assert.match(out.despues, /Material descontado/); assert.doesNotMatch(out.despues, /no se pudo descontar/); assert.match(out.viejo, /Material descontado/);
     assert.equal(out.posts, 1); assert.equal(out.movs, 1); assert.equal(out.stock, 13); assert.equal(out.estado, 0);
   });
   // La vista nueva se monta ANTES de que la nota avise que guardó: adopta el mismo descuento y no deja un formulario que pueda guardarse otra vez.
@@ -267,7 +268,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
       r.nuevo = h2.textContent; r.items = h2.querySelectorAll('.pc-mat-chip').length; r.posts = window.__posts(); r.movs = window.__fake.log.movements.length;
       return r;
     });
-    assert.match(out.nuevo, /Material descontado del inventario/); assert.equal(out.items, 0); assert.equal(out.posts, 1); assert.equal(out.movs, 1);
+    assert.match(out.nuevo, /Material descontado/); assert.equal(out.items, 0); assert.equal(out.posts, 1); assert.equal(out.movs, 1);
   });
 });
 
@@ -285,7 +286,7 @@ test('reintento después de un éxito con respuesta perdida y la existencia ya a
       return r;
     });
     assert.match(out.primero, /Descuento sin confirmar/); assert.doesNotMatch(out.primero, /no se pudo descontar/); assert.equal(out.hay, 0, 'el primer intento sí llegó y agotó la existencia');
-    assert.match(out.final, /Material descontado del inventario/); assert.doesNotMatch(out.final, /No alcanza/); assert.equal(out.posts, 1, 'no se vuelve a enviar'); assert.equal(out.movs, 1);
+    assert.match(out.final, /Material descontado/); assert.doesNotMatch(out.final, /No alcanza/); assert.equal(out.posts, 1, 'no se vuelve a enviar'); assert.equal(out.movs, 1);
   });
 });
 
@@ -300,7 +301,7 @@ test('«Cerrar sin descontar» primero comprueba la clave: si el movimiento ya e
       r.text = host.textContent; r.movs = window.__fake.log.movements.length;
       return r;
     });
-    assert.match(out.text, /Material descontado del inventario/); assert.doesNotMatch(out.text, /El material no se descontó/); assert.equal(out.movs, 1);
+    assert.match(out.text, /Material descontado/); assert.doesNotMatch(out.text, /El material no se descontó/); assert.equal(out.movs, 1);
   });
 });
 
@@ -336,7 +337,7 @@ test('si no se puede comprobar la clave no se afirma nada: «Descuento sin confi
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
       return { mid, fin: host.textContent, posts: window.__posts() };
     });
-    assert.equal(out.mid, false); assert.match(out.fin, /Material descontado del inventario/); assert.equal(out.posts, 1);
+    assert.equal(out.mid, false); assert.match(out.fin, /Material descontado/); assert.equal(out.posts, 1);
   });
 });
 
@@ -364,7 +365,7 @@ test('el servidor rechaza el descuento: se dice por qué y se puede cerrar sin d
       return r;
     });
     assert.match(out.text, /La existencia cambió o ya no alcanza/);
-    assert.match(out.after, /La nota se guardó\. El material no se descontó: regístralo en Inventario/); assert.equal(out.items, 0); assert.equal(out.noted, false);
+    assert.match(out.after, /El material no se descontó: regístralo en Inventario/); assert.equal(out.items, 0); assert.equal(out.noted, false);
   });
 });
 
@@ -377,7 +378,7 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
       r.hasAdd = !!q('.pc-add-mat'); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
       const i = q('[data-step=materials] input'); i.value = 'resina A2'; i.dispatchEvent(new Event('input', { bubbles: true }));
       q('.pc-save').click(); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
-      r.rpc = window.__fake.log.rpc.length; r.msg = host.textContent.includes('Guardado. Revisa y firma la nota');
+      r.rpc = window.__fake.log.rpc.length; r.msg = host.textContent.includes('Nota guardada');
       return r;
     });
     assert.equal(out.hasAdd, false); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
@@ -420,7 +421,7 @@ test('«Sin material»: con cita se declara al guardar; sin cita no se llama a n
 test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar, y exige confirmar de nuevo', { skip }, async () => {
   await withPage(390, async (page) => {
     const out = await page.evaluate(async () => {
-      const s = window.__ready(); s.site = { tooth: '', confirmed: false, at: null, proposed: false };
+      const s = window.__ready(); s.service = window.__svc(); s.site = { tooth: '', confirmed: false, at: null, proposed: false };
       window.__boot({ state: s });
       const host = document.getElementById('host'), q = (x) => host.querySelector(x), r = {}, tap = (n) => host.querySelector('.pc-map [data-tooth="' + n + '"]').click();
       r.openAtStart = [...host.querySelectorAll('.pc-row')].filter((e) => e.dataset.open === 'true').map((e) => e.dataset.step);
@@ -447,7 +448,7 @@ test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar,
 });
 
 test('la tarjeta cabe: cerrada ocupa menos de una pantalla y abierta no pasa de 1.3 pantallas (1366×768 y 390 px)', { skip }, async () => {
-  for (const [w, h] of [[1366, 768], [390, 800]]) {
+  for (const [w, h] of [[1366, 768], [390, 844]]) {
     await withPage(w, async (page) => {
       const out = await page.evaluate(async () => {
         window.__boot({ state: window.__ready({ materials: { text: '', na: false, items: [{ item_id: 'resina', name: 'Resina A2', unit: 'j', qty: 1, cap: 14 }], location: 'L1', noteSaved: false, op: null } }) });

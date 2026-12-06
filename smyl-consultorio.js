@@ -427,7 +427,8 @@
       openProcedure: function (prefill, done) { PS.open(Object.assign(procOpts(), { prefill: prefill, onSaved: function () { if (typeof done === 'function') done(); scheduleRefresh(dr.id); } })); },
       onSchedule: function () { closeDrawer(true); if (typeof window.ir === 'function') window.ir('agenda'); },
       nextAppointment: nextText, canInventory: canConsumeInventory(),
-      appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '' } : null; },
+      appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '' } : null; },
+      onCharged: function () { scheduleRefresh(dr.id); },
       state: state.protocol[dr.id],
       onChange: function (st) {
         state.protocol[dr.id] = st;
