@@ -2035,7 +2035,9 @@
     if (windowNow?.freeform_allowed === false) return null;
     // Automatic replies may sit between patient turns. Team/system/unknown
     // authors stop the suggestion instead of falling back to an older request.
-    const last = [...items].reverse().find(m => !m.deleted && !m.deleted_at && !(m.role==='assistant' && (!m.author_type || m.author_type==='assistant')));
+    // An already delivered assistant attachment closes the media request.
+    const last = [...items].reverse().find(m => !m.deleted && !m.deleted_at &&
+      !(m.role==='assistant' && (!m.author_type || m.author_type==='assistant') && !m.media_url && (!m.media_type || m.media_type==='text')));
     if (!last || last.role==='system' || !(last.author_type ? last.author_type==='patient' : last.role==='user') ||
         (last.conversation_id && last.conversation_id!==conv.id) || (last.channel && last.channel!==conv.channel) ||
         (last.media_type && last.media_type!=='text') || last.media_url || last.file || last.placeholder || last.is_placeholder ||

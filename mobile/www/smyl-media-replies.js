@@ -3,15 +3,22 @@
     const bucket = 'smyl-assistant-media';
     const types = { 'image/jpeg': 'Foto', 'image/png': 'Foto', 'audio/mpeg': 'Audio', 'audio/mp4': 'Audio', 'video/mp4': 'Video' };
     const channels = { whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger' };
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let activeEditorClose = null;
     const list = value => [...new Set(value.split(/[,\n]/).map(x => x.trim()).filter(Boolean))];
     const filename = path => path.split('/').pop().replace(/^[^~]+~/, '');
     function option(value, title) { return new Option(title, value); }
+    const automaticChannels = draft => Array.isArray(draft?.auto_channels) ? draft.auto_channels.filter(channel => Object.hasOwn(channels, channel)) : [];
+    function deliveryMode(draft) {
+        const automatic = automaticChannels(draft), manual = (draft?.channels || []).filter(channel => Object.hasOwn(channels, channel) && !automatic.includes(channel));
+        if (!automatic.length) return 'Sugerencia al equipo · una persona revisa y envía desde el chat.';
+        return 'Envío automático: ' + automatic.map(channel => channels[channel]).join(', ') + (manual.length ? '. Sugerencia al equipo: ' + manual.map(channel => channels[channel]).join(', ') + '.' : '.');
+    }
     function template(first) {
         return { title: first ? 'Ejemplos de carillas' : '', topics: first ? ['carillas', 'carilla'] : [],
             requests: first ? ['foto', 'fotos', 'imagen', 'imágenes', 'video', 'videos', 'audio', 'audios', 'nota de voz', 'ejemplo', 'ejemplos', 'cómo se ven', 'cómo quedan', 'antes y después'] : [],
             exclude: first ? ['en mí', 'me quedarían', 'dolor', 'duele', 'no quiero', 'no me envíen'] : [],
-            channels: Object.keys(channels), asset: '', text: first ? 'Te comparto un ejemplo de carillas de nuestra clínica. ¿Qué te gustaría conocer del tratamiento?' : '' };
+            channels: Object.keys(channels), service_id: '', auto_channels: [], asset: '', text: first ? 'Te comparto un ejemplo de carillas de nuestra clínica. ¿Qué te gustaría conocer del tratamiento?' : '' };
     }
     async function result(promise) {
         const { data, error } = await promise;
@@ -74,17 +81,18 @@
         const dialog = document.createElement('dialog');
         dialog.className = 'media-rule-dialog';
         dialog.setAttribute('aria-labelledby', 'media-rule-title');
-        dialog.innerHTML = '<header><div><h2 id="media-rule-title">Respuestas con archivos</h2><p>Prepara el material que tu equipo podrá compartir desde el chat.</p></div><button type="button" data-close aria-label="Cerrar">×</button></header>' +
+        dialog.innerHTML = '<header><div><h2 id="media-rule-title">Respuestas con archivos</h2><p>Configura sugerencias al equipo o envíos automáticos por tratamiento y canal.</p></div><button type="button" data-close aria-label="Cerrar">×</button></header>' +
             '<div class="media-rule-body"><div class="media-rule-select"><label>Regla<select data-rules></select></label><button type="button" data-new>Nueva regla</button></div>' +
             '<fieldset><legend>Cuándo sugerir</legend><label>Nombre de la regla<input data-title maxlength="80"></label><div class="media-rule-grid"><label>Tema del mensaje<input data-topics placeholder="carillas, carilla"></label><label>Qué pide el paciente<input data-requests placeholder="fotos, ejemplos, cómo se ven"></label></div><small>Incluye una palabra o frase de cada campo. Separa las alternativas con comas.</small>' +
             '<details><summary>Excepciones y canales</summary><label>Omitir si menciona<input data-exclude placeholder="dolor, en mí"></label><div data-channels class="media-rule-channels"></div></details></fieldset>' +
-            '<fieldset><legend>Respuesta del equipo</legend><label>Mensaje<textarea data-text rows="2" maxlength="1000"></textarea></label><div class="media-rule-select"><label>Archivo de la biblioteca<select data-assets></select></label><label class="media-rule-upload">Subir archivos<input type="file" multiple data-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4"></label></div><small>JPG o PNG hasta 5 MB. Audio MP3 o M4A y video MP4 hasta 16 MB. Usa material autorizado para compartir con pacientes.</small><section class="media-rule-response-preview" aria-label="Vista previa de la respuesta"><div class="media-rule-preview-heading"><strong>Vista previa</strong><button type="button" data-preview-refresh>Volver a cargar</button></div><p data-response-preview-status role="status" aria-live="polite"></p><div data-response-preview></div><small>El archivo es privado. Esta vista no envía mensajes ni activa la sugerencia.</small></section></fieldset>' +
-            '<fieldset><legend>Prueba privada</legend><details class="media-rule-context"><summary>Agregar un mensaje anterior del paciente</summary><label>Mensaje anterior (opcional)<textarea data-previous rows="2" maxlength="1000" placeholder="Quiero información de carillas"></textarea></label></details><div class="media-rule-test"><label>Solicitud actual<input data-example maxlength="1000" placeholder="¿Tienen un video?"></label><label>Canal<select data-channel></select></label><button type="button" data-test>Probar respuesta</button></div><small>Comprueba cuándo aparecería la sugerencia. Si editas la regla, vuelve a probar antes de activarla.</small><div data-preview role="status" aria-live="polite" hidden></div></fieldset></div>' +
-            '<footer><span data-status role="status"></span><div><button type="button" data-pause hidden>Pausar sugerencia</button><button type="button" data-save>Guardar borrador</button><button type="button" class="btn btn-primary" data-activate>Activar sugerencia</button></div></footer>';
+            '<fieldset><legend>Respuesta y archivo</legend><label>Mensaje<textarea data-text rows="2" maxlength="1000"></textarea></label><div class="media-rule-select"><label>Archivo de la biblioteca<select data-assets></select></label><label class="media-rule-upload">Subir archivos<input type="file" multiple data-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4"></label></div><small>JPG o PNG hasta 5 MB. Audio MP3 o M4A y video MP4 hasta 16 MB. Usa material autorizado para compartir con pacientes.</small><section class="media-rule-response-preview" aria-label="Vista previa de la respuesta"><div class="media-rule-preview-heading"><strong>Vista previa</strong><button type="button" data-preview-refresh>Volver a cargar</button></div><p data-response-preview-status role="status" aria-live="polite"></p><div data-response-preview></div><small>El archivo es privado. Esta vista no envía mensajes ni activa la regla.</small></section></fieldset>' +
+            '<fieldset class="media-rule-automation"><legend>Cómo se comparte</legend><p data-active-mode class="media-rule-active-mode" role="status"></p><label>Tratamiento relacionado<select data-service></select></label><div class="media-rule-service-state"><small data-service-status role="status"></small><button type="button" data-services-refresh>Actualizar tratamientos</button></div><div><strong class="media-rule-auto-label" id="media-rule-auto-label">Enviar automáticamente en</strong><div data-auto-channels class="media-rule-channels" role="group" aria-labelledby="media-rule-auto-label"></div></div><small>Sin canales seleccionados, la regla funciona como sugerencia para el equipo. Cada respuesta tiene sus propios canales, incluso si comparte el archivo con otra regla.</small><p data-auto-help class="media-rule-auto-help">Solo fotos y videos de un tratamiento activo. El paciente debe pedir explícitamente una foto o un video y mencionar el tratamiento aquí o en su mensaje anterior. Si coinciden varias reglas, se omite el envío automático. WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. El mismo material se comparte automáticamente una sola vez por conversación en 24 horas.</p></fieldset>' +
+            '<fieldset><legend>Prueba privada</legend><details class="media-rule-context"><summary>Agregar un mensaje anterior del paciente</summary><label>Mensaje anterior (opcional)<textarea data-previous rows="2" maxlength="1000" placeholder="Quiero información de carillas"></textarea></label></details><div class="media-rule-test"><label>Solicitud actual<input data-example maxlength="1000" placeholder="¿Tienen un video?"></label><label>Canal<select data-channel></select></label><button type="button" data-test>Probar respuesta</button></div><small>Comprueba cómo respondería esta regla. Si la editas, vuelve a probar antes de activarla.</small><div data-preview role="status" aria-live="polite" hidden></div></fieldset></div>' +
+            '<footer><span data-status role="status"></span><div><button type="button" data-pause hidden>Pausar regla</button><button type="button" data-save>Guardar borrador</button><button type="button" class="btn btn-primary" data-activate>Activar sugerencia</button></div></footer>';
         document.body.append(dialog);
         dialog.showModal();
         const el = name => dialog.querySelector('[data-' + name + ']');
-        let rules = [], files = [], row, dirty = false, busy = false, operational = false, closed = false;
+        let rules = [], files = [], services = [], servicesReady = false, servicesError = '', row, dirty = false, busy = false, operational = false, closed = false;
         let previewRequest = 0, responsePreview = null, testedSelection = null, editSequence = 0, ruleSelection = 0, previewLoading = false, exampleEdited = false;
         const signedFiles = new Map();
         const status = msg => { if (!closed) el('status').textContent = msg; };
@@ -97,9 +105,15 @@
             dialog.querySelectorAll('input,textarea,select,button:not([data-close])').forEach(x => { x.disabled = busy || !operational; });
             if (!row)
                 return;
+            const draft = values(), automatic = draft.auto_channels.length > 0, file = files.find(file => file.path === draft.asset);
+            el('auto-channels').querySelectorAll('input').forEach(check => {
+                check.disabled = busy || !operational || !draft.channels.includes(check.value) || ((!servicesReady || !file || !/^(image|video)\//.test(file.mime)) && !check.checked);
+            });
             el('preview-refresh').disabled = busy || !operational || previewLoading || !files.some(file => file.path === el('assets').value);
-            el('activate').disabled = busy || !operational || dirty || !row.revision || row.tested_revision !== row.revision || row.active_revision === row.revision || !currentPreview() || !currentTest();
+            el('activate').textContent = automatic ? 'Activar envío automático' : 'Activar sugerencia';
+            el('activate').disabled = busy || !operational || dirty || !row.revision || row.tested_revision !== row.revision || row.active_revision === row.revision || !currentPreview() || !currentTest() || Boolean(automationError(draft));
             el('pause').hidden = !row.active_revision;
+            el('active-mode').textContent = note();
         }
         function stopMedia(host) {
             host.querySelectorAll('audio,video').forEach(media => { media.pause(); media.removeAttribute('src'); media.load(); });
@@ -109,11 +123,43 @@
         function selection() { return JSON.stringify({ id: row?.id, draft: values() }); }
         function sameScope() { return !closed && clinic && window.tenantId === clinic && window.sb === db && String(window.miUsuario?.id || '') === actor; }
         function currentPreview() { return Boolean(sameScope() && responsePreview?.ready && responsePreview.selection === selection() && responsePreview.expires > Date.now()); }
-        function currentTest() { return Boolean(testedSelection && testedSelection.selection === selection() && testedSelection.revision === row.revision && testedSelection.message === el('example').value.trim() && testedSelection.previous === el('previous').value.trim() && testedSelection.channel === el('channel').value); }
+        function currentTest() {
+            const automatic = values().auto_channels;
+            return Boolean(testedSelection && testedSelection.selection === selection() && testedSelection.revision === row.revision && testedSelection.message === el('example').value.trim() && testedSelection.previous === el('previous').value.trim() && testedSelection.channel === el('channel').value && (!automatic.length || (testedSelection.autoMatched && automatic.includes(testedSelection.channel))));
+        }
+        function automationError(draft) {
+            if (!draft.auto_channels.length) return '';
+            if (!servicesReady) return 'No se pudieron comprobar los tratamientos. Actualízalos o deja la regla como sugerencia al equipo.';
+            if (!uuid.test(draft.service_id) || !services.some(service => service.id === draft.service_id)) return 'Elige un tratamiento activo para habilitar el envío automático.';
+            const file = files.find(file => file.path === draft.asset);
+            if (!file || !/^(image|video)\//.test(file.mime)) return 'El envío automático solo admite fotos o videos. El audio puede usarse como sugerencia al equipo.';
+            if (draft.auto_channels.some(channel => !draft.channels.includes(channel))) return 'Los canales automáticos deben estar habilitados en esta regla.';
+            return '';
+        }
+        function updateServices(chosen) {
+            el('service').replaceChildren(option('', 'Sin tratamiento'), ...services.map(service => option(service.id, service.name)));
+            if (chosen && !services.some(service => service.id === chosen)) el('service').add(option(chosen, 'Tratamiento no disponible · selecciona uno activo'));
+            el('service').value = chosen || '';
+            el('service-status').textContent = servicesError || (services.length ? 'Se muestran los tratamientos activos de esta clínica.' : 'No hay tratamientos activos. Puedes conservar las sugerencias manuales.');
+            el('service-status').dataset.kind = servicesError ? 'error' : '';
+        }
+        async function loadServices() {
+            try {
+                const loaded = await result(db.from('smyl_services').select('id,name').eq('tenant_id', clinic).eq('active', true).order('name'));
+                currentClinic();
+                if (!Array.isArray(loaded)) throw new Error('Catálogo no disponible.');
+                services = loaded.filter(service => uuid.test(String(service.id || '')) && typeof service.name === 'string' && service.name.trim()).map(service => ({ id: service.id, name: service.name.trim() }));
+                servicesReady = true; servicesError = '';
+            } catch (error) {
+                currentClinic(); services = []; servicesReady = false;
+                servicesError = 'No se pudieron cargar los tratamientos. Las sugerencias manuales siguen disponibles.';
+            }
+        }
         function suggestExample() {
             if (exampleEdited) return;
             const file = files.find(file => file.path === el('assets').value), carillas = list(el('topics').value).some(topic => /^carillas?$/i.test(topic));
-            el('example').value = !file ? '' : file.mime.startsWith('video/') ? (carillas ? '¿Me comparten un video de carillas?' : '¿Me comparten un video de ejemplo?') : file.mime.startsWith('audio/') ? (carillas ? '¿Me comparten un audio sobre carillas?' : '¿Me comparten un audio informativo?') : (carillas ? '¿Me muestran fotos de carillas?' : '¿Me muestran fotos de ejemplo?');
+            const subject = services.find(service => service.id === el('service').value)?.name || (carillas ? 'carillas' : '');
+            el('example').value = !file ? '' : file.mime.startsWith('video/') ? '¿Me comparten un video de ' + (subject || 'ejemplo') + '?' : file.mime.startsWith('audio/') ? (subject ? '¿Me comparten un audio sobre ' + subject + '?' : '¿Me comparten un audio informativo?') : '¿Me muestran fotos de ' + (subject || 'ejemplo') + '?';
         }
         async function signedFile(file) {
             const cached = signedFiles.get(file.path);
@@ -172,7 +218,11 @@
                 if (!closed && request === previewRequest) { previewLoading = false; controls(); }
             }
         }
-        function note() { return row.active_revision ? (row.active_revision === row.revision ? 'Sugerencia activa.' : 'La versión anterior sigue activa.') : 'Modo sugerencia · pendiente de activar'; }
+        function note() {
+            if (!row.active_revision) return values().auto_channels.length ? 'Borrador automático · todavía no envía archivos.' : 'Sugerencia al equipo · pendiente de activar.';
+            const active = row.active_version || (row.active_revision === row.revision ? row.draft : null);
+            return (active ? deliveryMode(active) : 'Hay una versión anterior activa.') + (row.active_revision !== row.revision || dirty ? ' Los cambios del borrador todavía no están activos.' : ' Regla activa.');
+        }
         async function run(fn) {
             if (busy || closed)
                 return;
@@ -206,8 +256,10 @@
             for (const key of ['title', 'text', 'topics', 'requests', 'exclude'])
                 el(key).value = Array.isArray(d[key]) ? d[key].join(', ') : d[key];
             el('channels').querySelectorAll('input').forEach(x => { x.checked = d.channels.includes(x.value); });
+            el('auto-channels').querySelectorAll('input').forEach(x => { x.checked = automaticChannels(d).includes(x.value) && d.channels.includes(x.value); });
+            updateServices(typeof d.service_id === 'string' ? d.service_id : '');
             updateFiles(d.asset);
-            el('channel').value = d.channels[0] || 'whatsapp';
+            el('channel').value = automaticChannels(d).find(channel => d.channels.includes(channel)) || d.channels[0] || 'whatsapp';
             exampleEdited = false; suggestExample();
             el('previous').value = '';
             clearPreview();
@@ -218,9 +270,10 @@
         function newRule(first) { return { id: crypto.randomUUID(), revision: 0, draft: template(first) }; }
         function mark() { dirty = true; ++editSequence; suggestExample(); clearPreview(); status(row.active_revision ? 'Cambios pendientes. La versión activa sigue disponible. Guarda y vuelve a probar.' : 'Cambios pendientes. Guarda y prueba esta respuesta antes de activar.'); controls(); renderResponsePreview(); }
         function values() {
+            const allowed = [...el('channels').querySelectorAll('input')].filter(input => input.checked).map(input => input.value);
             return { title: el('title').value.trim(), text: el('text').value.trim(), topics: list(el('topics').value),
                 requests: list(el('requests').value), exclude: list(el('exclude').value), asset: el('assets').value,
-                channels: [...el('channels').querySelectorAll('input:checked')].map(x => x.value) };
+                service_id: el('service').value, auto_channels: [...el('auto-channels').querySelectorAll('input')].filter(input => input.checked && allowed.includes(input.value)).map(input => input.value), channels: allowed };
         }
         async function edit(action, extra = {}) {
             currentClinic();
@@ -241,10 +294,15 @@
         }
         async function save() {
             if (!dirty && row.revision) return;
-            const sequence = editSequence;
-            await edit('save', { p_draft: values() });
+            const sequence = editSequence, draft = values(), error = automationError(draft);
+            if (error) throw new Error(error);
+            await edit('save', { p_draft: draft });
             dirty = sequence !== editSequence;
             if (dirty) throw new Error('La respuesta cambió durante el guardado. Guarda y vuelve a probar esta versión.');
+            if ((row.draft.service_id || '') !== draft.service_id || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) {
+                dirty = true; clearPreview();
+                throw new Error('El servidor no conservó la configuración del tratamiento y los canales automáticos. No se activó el envío. Actualiza la aplicación antes de continuar.');
+            }
         }
         function discard() { return !dirty || window.confirm('¿Descartar los cambios sin guardar?'); }
         el('close').onclick = () => { if (!busy && discard())
@@ -265,10 +323,14 @@
         for (const [id, title] of Object.entries(channels)) {
             const label = document.createElement('label'), check = document.createElement('input');
             check.type = 'checkbox';
+            check.setAttribute('data-rule-channel', id);
             check.value = id;
             label.append(check, title);
             el('channels').append(label);
             el('channel').add(option(id, title));
+            const autoLabel = document.createElement('label'), autoCheck = document.createElement('input');
+            autoCheck.type = 'checkbox'; autoCheck.value = id; autoCheck.setAttribute('data-auto-channel', id);
+            autoLabel.append(autoCheck, title); el('auto-channels').append(autoLabel);
         }
         dialog.oninput = e => {
             if (e.target.matches('[data-example],[data-previous],[data-channel]')) {
@@ -277,7 +339,14 @@
                 controls();
                 return;
             }
-            if (e.target.matches('[data-title],[data-text],[data-topics],[data-requests],[data-exclude],[data-assets],[type=checkbox]'))
+            if (e.target.matches('[data-rule-channel]') && !e.target.checked) {
+                el('auto-channels').querySelectorAll('input').forEach(check => { if (check.value === e.target.value) check.checked = false; });
+            }
+            if (e.target.matches('[data-service]') && !el('topics').value.trim()) {
+                const service = services.find(service => service.id === el('service').value);
+                if (service) el('topics').value = service.name;
+            }
+            if (e.target.matches('[data-title],[data-text],[data-topics],[data-requests],[data-exclude],[data-assets],[data-service],[type=checkbox]'))
                 mark();
         };
         el('rules').onchange = () => { const next = rules.find(r => r.id === el('rules').value); if (next && discard())
@@ -304,6 +373,11 @@
             status('Archivos guardados. Elige el que acompañará esta respuesta.');
         });
         el('save').onclick = () => run(async () => { await save(); status('Borrador guardado.'); });
+        el('services-refresh').onclick = () => run(async () => {
+            const chosen = el('service').value;
+            await loadServices(); currentClinic(); updateServices(chosen); suggestExample(); clearPreview();
+            status(servicesReady ? 'Tratamientos actualizados. Vuelve a probar antes de activar.' : servicesError);
+        });
         el('preview-refresh').onclick = () => { signedFiles.delete(el('assets').value); if (responsePreview) responsePreview.failed = true; return renderResponsePreview(); };
         el('test').onclick = () => run(async () => {
             clearPreview();
@@ -311,11 +385,14 @@
             if (!message)
                 throw new Error('Escribe la solicitud actual del paciente.');
             const previous = el('previous').value.trim(), helper = window.SmylMediaContext;
-            const requestText = helper?.requestText ? helper.requestText(message, previous) : message;
+            const requestText = helper?.requestText ? helper.requestText(message, previous) : (previous ? previous + '\n' + message : message);
             if (typeof requestText !== 'string' || !requestText.trim()) throw new Error('Esta solicitud no debe generar una sugerencia. Cambia la prueba para comprobar otro caso.');
             const file = files.find(f => f.path === el('assets').value && f.path.startsWith(clinic + '/'));
             if (!file)
                 throw new Error('Elige un archivo de la biblioteca.');
+            const draft = values(), error = automationError(draft);
+            if (error) throw new Error(error);
+            if (draft.auto_channels.length && !draft.auto_channels.includes(el('channel').value)) throw new Error('Prueba la solicitud en uno de los canales que elegiste para envío automático.');
             if (helper?.matchesFormat && !helper.matchesFormat(message, file.path, file.mime)) throw new Error('El archivo no corresponde al formato solicitado. Elige una foto, video o audio según lo que pide el paciente.');
             if (!currentPreview()) throw new Error('Espera a que cargue la vista previa del archivo o vuelve a cargarla antes de probar.');
             const snapshot = selection(), channel = el('channel').value;
@@ -325,24 +402,40 @@
             if (snapshot !== selection() || message !== el('example').value.trim() || previous !== el('previous').value.trim() || channel !== el('channel').value) throw new Error('La prueba cambió. Vuelve a probar la solicitud actual.');
             const panel = el('preview');
             panel.hidden = false;
-            if (!data.matched) {
+            if (data.matched !== true) {
                 panel.textContent = 'Sin sugerencia para esta pregunta y canal.';
                 status('Prueba terminada.');
                 return;
             }
-            testedSelection = { selection: snapshot, revision: row.revision, message, previous, channel };
-            panel.textContent = 'Coincide con esta solicitud y este canal. La vista previa de arriba muestra el mensaje y el archivo que sugerirá al equipo.';
-            status(row.active_revision === row.revision ? 'Prueba correcta. Esta sugerencia ya está activa.' : 'Prueba correcta. Puedes activar la sugerencia. El equipo decide cuándo enviarla.');
+            if (draft.auto_channels.length && data.auto_matched !== true) {
+                panel.textContent = 'No se habilitó el envío automático en esta prueba. Pide explícitamente una foto o un video del tratamiento, en este mensaje o el anterior. Si coinciden varias reglas, no se enviará automáticamente.';
+                status('El servidor no confirmó un envío automático válido. Revisa la solicitud y las reglas. Esta prueba no envió mensajes.');
+                return;
+            }
+            testedSelection = { selection: snapshot, revision: row.revision, message, previous, channel, autoMatched: data.auto_matched === true };
+            panel.textContent = draft.auto_channels.length ? 'Prueba automática correcta en ' + channels[channel] + '. No se envió ningún archivo. Revisa también los demás canales antes de usar la regla.' : 'Coincide con esta solicitud y este canal. La vista previa de arriba muestra el mensaje y el archivo que sugerirá al equipo.';
+            status(row.active_revision === row.revision ? 'Prueba correcta. Esta regla ya está activa.' : draft.auto_channels.length ? 'Prueba correcta. Para activar el envío automático tendrás que confirmar el archivo, tratamiento y canales.' : 'Prueba correcta. Puedes activar la sugerencia. El equipo decide cuándo enviarla.');
         });
         el('activate').onclick = () => run(async () => {
             if (dirty || !currentTest() || row.tested_revision !== row.revision) throw new Error('Guarda y vuelve a probar esta versión antes de activar.');
             if (!currentPreview()) throw new Error('La vista previa ya no está disponible. Vuelve a cargar y revisar el archivo antes de activar.');
-            await edit('activate'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia activa en el chat. El equipo revisa y envía cada respuesta.');
+            const draft = values(), error = automationError(draft);
+            if (error) throw new Error(error);
+            let extra = {};
+            if (draft.auto_channels.length) {
+                const service = services.find(service => service.id === draft.service_id), snapshot = selection();
+                if (!window.confirm('¿Activar el envío automático?\n\nArchivo: ' + filename(draft.asset) + '\nTratamiento: ' + service.name + '\nCanales automáticos: ' + draft.auto_channels.map(channel => channels[channel]).join(', ') + '\n\nSMYL enviará este archivo sin intervención del equipo cuando el paciente lo solicite y coincida una sola regla. WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. Los demás canales habilitados seguirán como sugerencias. Esta confirmación no envía ningún mensaje ahora.')) return;
+                currentClinic();
+                if (snapshot !== selection() || !currentPreview() || !currentTest()) throw new Error('La regla o su vista previa cambió. Revisa y vuelve a probar antes de activar.');
+                if ((row.draft.service_id || '') !== draft.service_id || row.draft.asset !== draft.asset || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) throw new Error('La configuración guardada no coincide con la respuesta actual. Guarda y vuelve a probar antes de activar.');
+                extra = { p_draft: { auto_confirmed: true, service_id: row.draft.service_id, auto_channels: automaticChannels(row.draft), asset: row.draft.asset } };
+            }
+            await edit('activate', extra); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Regla activa. ' + deliveryMode(row.active_version || row.draft));
         });
-        el('pause').onclick = () => run(async () => { await edit('pause'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Sugerencia pausada.'); });
+        el('pause').onclick = () => run(async () => { await edit('pause'); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Regla pausada. No habrá sugerencias ni envíos automáticos de esta regla.'); });
         status('Cargando biblioteca…');
         await run(async () => {
-            [rules, files] = await Promise.all([result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id')), readLibrary(db, clinic, currentClinic)]);
+            [rules, files] = await Promise.all([result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id')), readLibrary(db, clinic, currentClinic), loadServices()]);
             currentClinic();
             operational = true;
             const requestedRule = options.ruleId && rules.find(r => r.id === options.ruleId);
@@ -364,7 +457,7 @@
         const db = window.sb, clinic = window.tenantId, actor = String(window.miUsuario?.id || '');
         let disposed = false, busy = false, refreshQueued = false, ready = false, request = 0, previewRequest = 0, selected = '', files = [], rules = [];
         host.classList.add('assistant-library');
-        host.innerHTML = '<div class="assistant-library-heading"><div><h3>Material para compartir</h3><p>Fotos, videos y audios autorizados para las respuestas de tu equipo.</p></div><label class="assistant-library-upload">Agregar material<input type="file" multiple data-library-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4" disabled></label></div>' +
+        host.innerHTML = '<div class="assistant-library-heading"><div><h3>Material para compartir</h3><p>Configura fotos y videos para el asistente o crea sugerencias para tu equipo, también con audio.</p></div><label class="assistant-library-upload">Agregar material<input type="file" multiple data-library-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4" disabled></label></div>' +
             '<div class="assistant-library-tools"><label>Buscar material<input type="search" data-library-search placeholder="Nombre del archivo" disabled></label><button type="button" data-library-refresh>Actualizar</button></div>' +
             '<p class="assistant-library-status" data-library-status role="status" aria-live="polite">Cargando biblioteca privada…</p>' +
             '<div class="assistant-library-layout"><div><div class="assistant-library-list" data-library-list role="group" aria-label="Archivos de la clínica"></div><p class="assistant-library-note">JPG o PNG hasta 5 MB. MP4, MP3 o M4A hasta 16 MB. Subir un archivo no activa su envío.</p></div><aside class="assistant-library-detail" data-library-detail aria-label="Material seleccionado"><p>Selecciona un material para verlo y consultar sus respuestas.</p></aside></div>' +
@@ -445,7 +538,7 @@
                     preview.replaceChildren(previewElement(file.mime, signed.signedUrl, filename(file.path)));
                 } catch (error) { if (current() && expected === previewRequest) { view.disabled = false; status(error.message || 'No se pudo abrir este archivo. Intenta nuevamente.', 'error'); } }
             };
-            panel.append(text('p', 'assistant-library-mode', 'Sugerencia al equipo · una persona revisa y envía desde el chat.'));
+            panel.append(text('p', 'assistant-library-mode', 'Elige una respuesta para definir el tratamiento y los canales de envío automático de este archivo.'));
             const linked = uses(file.path);
             panel.append(text('h5', '', 'Respuestas que utilizan este material'));
             if (!linked.length) panel.append(text('p', 'assistant-library-note', 'Aún no está vinculado. Crea una respuesta y comprueba cuándo debe sugerirse.'));
@@ -454,7 +547,7 @@
                 const info = text('div');
                 const active = rule.active_version?.asset === file.path;
                 const title = active ? rule.active_version?.title : rule.draft?.title;
-                const state = active ? 'Sugerencia activa en el chat' + (rule.revision !== rule.active_revision ? ' · con cambios en borrador' : '') : 'Borrador · sin activar para este archivo';
+                const state = active ? deliveryMode(rule.active_version) + (rule.revision !== rule.active_revision ? ' Con cambios en borrador.' : ' Regla activa.') : 'Borrador · sin activar para este archivo';
                 info.append(text('strong', '', title || 'Respuesta'), text('small', '', state));
                 const edit = text('button', '', 'Revisar y probar'); edit.type = 'button'; edit.onclick = () => openRule({ ruleId: rule.id });
                 row.append(info, edit); panel.append(row);

@@ -8,19 +8,19 @@
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const formats = {
     image: /\b(?:fotos?|fotografias?|imagenes?|imagen)\b/,
-    video: /\b(?:videos?|clips?)\b/,
+    video: /\b(?:videos?|videitos?|clips?)\b/,
     audio: /\b(?:audios?|notas? de voz)\b/
   };
-  const request = /\b(?:fotos?|fotografias?|imagenes?|imagen|videos?|clips?|audios?|notas? de voz|ejemplos?|antes y despues|como (?:se ven?|quedan?|lucen?))\b/;
+  const request = /\b(?:fotos?|fotografias?|imagenes?|imagen|videos?|videitos?|clips?|audios?|notas? de voz|ejemplos?|antes y despues|como (?:se ven?|quedan?|lucen?))\b/;
   // Only elliptical requests inherit a topic. A noun outside this vocabulary
   // (e.g. "un video de implantes") leaves the current message on its own.
   const followUpWords = new Set((
     'a al algo algun alguna algunos algunas antes asi audio audios clip clips como comparte comparten compartes compartir compartirme compartan comparteme ' +
-    'con de del despues el en ensena ensename ensenan ensenas ensenar ensenarme envie envia envien enviame envian envias enviar enviarme ' +
+    'con de del despues el en ensena ensename ensenan ensenas ensenar ensenarme envie envia envien enviame envian envias enviar enviarme enviarias ' +
     'ejemplo ejemplos eso esa ese estas estos esto esos esas favor foto fotos fotografia fotografias gracias gustaria hay hola imagen imagenes ' +
-    'la las lo los luce lucen manda mandame mandan mandas mandar mandarme me muestra muestrame muestran muestras mostrar mostrarme ' +
+    'la las lo los luce lucen manda mandame mandan mandas mandar mandarme mandarias mandarian me muestra muestrame muestran muestras mostrar mostrarme ' +
     'mas nota notas o otro otra otros otras para pasa pasame pasan pasas pasar pasarme por porfa podrias podrian podria posible puede pueden puedes ' +
-    'queda quedan quiero quisiera respecto se si sobre tienen tiene tienes tambien tendras tendran un una unas unos ver vemos ve ven video videos voz y ya'
+    'queda quedan quiero quisiera recibir respecto se si sobre tienen tiene tienes tambien tendras tendran un una unas unos ver vemos ve ven video videos videito videitos voz y ya'
   ).split(' '));
   function declined(text) {
     return /\b(?:no|nunca|tampoco|basta|baja|cancelar|cancela|olvidalo|detente|rechazo|sin (?:fotos?|videos?|audios?|imagenes|imagen|ejemplos?))\b/.test(text);
