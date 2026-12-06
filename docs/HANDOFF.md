@@ -1,3 +1,10 @@
+## 2026-12-06 — Claude — Estados de cita en español, un solo nombre en toda la ficha
+
+- **Qué pasaba:** «Citas y materiales» mostraba el código en inglés (COMPLETED, NO_SHOW, CONFIRMED) y la ficha tenía otros dos juegos de nombres («Completada/No asistió/En atención» y «Terminada/No vino/En consulta»).
+- **Qué se hizo:** `smyl-patient-360.js` (v64): `VISIT_STATUS` es la única lista y coincide con la Agenda (`smyl-schedule.js`): Confirmada, Ya llegó, En consulta, Terminada, No vino, Cancelada; más Agendada, Pendiente y Cambio de horario. `appointmentStatus()` la usa en toda la ficha y, si llega un estado desconocido, dice «Registrada», nunca el código. `smyl-patient-360.css` (v43): la etiqueta ya no va en mayúsculas y sube de 9 a 12 px, con color por estado.
+- **Pruebas:** nueva `tests/smyl-estados-cita.test.mjs`; `patient-context-summary` actualizada. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (2 del chat intermitentes que pasan solas). Smoke «Todo bien»; captura revisada.
+- **No probado:** con datos reales. Otros módulos (chat: `smyl-inbox.js` usa «No asistió») tienen sus propios nombres; no se tocaron.
+
 ## 2026-12-05 — Claude — Consulta: lista del protocolo con MILA (lista general)
 
 - **Qué es:** en Consulta › «Consulta de hoy», «Protocolo de hoy»: 8 pasos en 3 grupos (Antes: alergias revisadas, presión arterial, pieza y zona confirmadas · Durante: anestesia o «Sin anestesia», lo que se hizo, materiales · Al terminar: indicaciones, próxima cita) y «Revisar y guardar». Barra «n de 8 pasos»; «No aplica» en los pasos opcionales. Diseño aprobado en el lienzo (tablero 7).

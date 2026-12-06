@@ -36,7 +36,7 @@ test('las inasistencias y cancelaciones cuentan como citas anteriores y las pró
 
 test('los datos del paciente se escriben escapados en el contexto', () => {
   // Todo dato variable pasa por esc(); los números y etiquetas fijas no necesitan escape.
-  for (const piece of ['esc(apptWhen(', 'esc(apptService(', 'esc(apptWho(', 'esc(date(', 'esc(next.status)', 'esc(VISIT_STATUS[']) assert.ok(block.includes(piece), `falta escapar ${piece}`);
+  for (const piece of ['esc(apptWhen(', 'esc(apptService(', 'esc(apptWho(', 'esc(date(', 'esc(next.status)', 'esc(appointmentStatus(']) assert.ok(block.includes(piece), `falta escapar ${piece}`);
   assert.doesNotMatch(block, /\+\s*(?:a|next|last)\.(?:service_id|professional_id|notes|notas)\b/);
 });
 
@@ -60,7 +60,7 @@ test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
 test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=63/);
+    assert.match(read(file), /smyl-patient-360\.js\?v=64/);
     assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 42);
     assert.match(read(file), /smyl-professional-v3\.js\?v=18/);
   }
