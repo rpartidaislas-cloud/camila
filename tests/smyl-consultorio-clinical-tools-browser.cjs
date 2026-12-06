@@ -28,7 +28,7 @@ async function start(browser, width, staff = false) {
     return route.fulfill({ path: file, contentType: types[path.extname(file)] || 'application/octet-stream' });
   });
   await page.goto('http://smyl.test/consultorio-qa.html?caso=herramientas&rol=' + (staff ? 'staff' : 'dueno'));
-  await page.locator('.co-person').first().waitFor();
+  await page.locator('.co-drow').first().waitFor();
   await page.evaluate(() => {
     window.__toolCalls = [];
     window.SmylCaseWorkspace = {
@@ -53,7 +53,7 @@ async function selectTwin(page) {
 }
 
 async function openFromVisit(page) {
-  await page.locator('.co-person').filter({ hasText: 'Blanqueamiento' }).click();
+  await page.locator('.co-drow').filter({ hasText: 'Blanqueamiento' }).locator('.co-drow-go').click();
   await page.getByRole('button', { name: 'Herramientas clínicas', exact: true }).click();
   await dialog(page).getByRole('button', { name: names[0], exact: true }).waitFor();
   assert.equal(await dialog(page).getByRole('searchbox').count(), 0);

@@ -1,3 +1,24 @@
+## 2026-12-06 — Claude — Cobros: cargo de catálogo al cerrar la consulta (servidor, sin pantalla aún)
+
+- **Migración `20270114100000_smyl_consulta_cargos.sql`** (aditiva; se aplica a mano; sentinel registrado). `smyl_post_consulta_charges(cita, servicios[], clave)`: un cargo abierto por servicio, precio de la sucursal o base, IVA igual que `smyl_post_charge`. Decisiones de Ricardo: un dentista con `clinical.write` sin permiso de Cobros puede dejar el cargo (no cobra ni cambia precio); un cargo por servicio.
+- **Sin doble cobro:** lock por cita, índice único (cita, servicio) de origen `consulta`, `exists` contra cargos manuales, `covered` si la cita está ligada a un concepto de cotización con ese servicio, `no_charge`, `no_price`. Solo citas atendidas de los últimos 14 días. Devuelve `manual_charges_present`. Importes solo con `finance.read` y alcance.
+- **Guard:** `smyl_guard_finance_scope_write` deja pasar solo el INSERT con `origin='consulta'` y el ajuste local `smyl.consulta_charge` que fija esta función.
+- **Pruebas:** `tests/smyl-consulta-cargos-pglite.test.mjs` (tablas simuladas + `smyl_post_charge` y guard reales; mutaciones). Revisada por el revisor (Opus), aprobada.
+- **Límites:** cantidad siempre 1 (servicios por pieza se ajustan en Cobros); carrera de milisegundos con un cargo manual simultáneo (`smyl_post_charge` no toma el lock); sin probar contra la cadena completa de migraciones ni concurrencia real; huso fijo America/Mexico_City (como el resto del proyecto).
+- **Falta:** pantalla (paso 1: servicio en Consulta, kit sugerido y cargo al guardar). No afirmo cumplimiento fiscal.
+
+## 2026-12-06 — Claude — Consultorio es ahora «Mi consulta de hoy»
+
+- **Qué:** la pantalla de Consultorio abre con el panel del dentista: encabezado con nombre, fecha y sucursal; cuatro números (Pacientes hoy, Atendidos, Consultas sin cerrar, Material descontado hoy); «Lista del día» (una fila por cita, por hora, con estado en español, alergia en rojo y marcas Nota / Material / Próx. cita) y «Por cerrar hoy». «Paciente nuevo», Agenda, búsqueda, herramientas clínicas y el recorrido de la visita siguen.
+- **Marcas** (solo si la cita ya llegó, está en consulta o terminó; antes, gris): Nota = nota no anulada por `appointment_id` o por la atención (`smyl_encounters` → `smyl_clinical_notes.encounter_id`), borrador o firmada; Material = `smyl_inventory_appointment_material` con consumo vigente o «Sin material»; Próx. cita = otra cita futura no cancelada del paciente.
+- **«Mis citas»:** mismo criterio que el Inicio (profesional vinculado; con `schedule.manage` interruptor, misma clave guardada).
+- **Panel lateral:** monta `SmylProtocolChecklist` dentro de Consultorio (derecha en PC, hoja completa en celular) y abre `SmylProcedureSafety`; al guardar refresca la fila. Sin `clinical.write` ofrece «Abrir ficha › Consulta».
+- **Sin acceso / fallo:** cada bloque se consulta aparte en tandas de 100; «Sin acceso» o «No se pudo cargar», nunca 0.
+- **Archivos:** `smyl-consultorio.js` (`?v=18`) y `.css` (`?v=10`), `app.html`, `sw.js` (`-mi-consulta-hoy-v1`), copias en `mobile/www/`; pruebas `tests/smyl-consultorio-panel.test.mjs` (nueva), `smyl-consultorio.test.mjs`, fixture, y las que fijaban la versión. Sin migración.
+- **Límites:** si la base oculta notas por alcance (no error), la marca sale ámbar y no «Sin acceso». «Cerrar» siempre abre el panel. Una nota en borrador cuenta como guardada. «Consultas sin cerrar» cuenta nota/material (sin próxima cita). No probado con datos reales ni en teléfono real.
+- **Revisión (corregido):** si la historia no se lee, las citas iniciadas muestran «Alergias: Sin acceso / No se pudo cargar» (nunca vacío) y un aviso una vez; el encabezado del recorrido usa la etiqueta de la lista; «Por registrar» conserva su teléfono; refresco por cita sin descartar; `loadMe` reintenta si falló; al reabrir el panel a mitad del descuento el refresco no se perdía solo si el estado `saved` se inicia del estado guardado (corregido). Prueba de inventario en el panel agregada.
+- **Preexistente:** `tests/smyl-consultorio-clinical-tools-browser.cjs` falla igual sin mis cambios (espera 4 herramientas y hay 5, «Procedimiento»).
+
 ## 2026-12-06 — Claude — «Protocolo de hoy» compacto: pieza en el odontograma y material del inventario
 
 - **Qué:** la lista de Consulta es una sola tarjeta compacta: una línea por paso, solo el activo abierto. A la vista: Alergias, Pieza, Anestesia, Qué se hizo, Material (el avance es «N de 5»). Presión, indicaciones y próxima cita quedan en «Más» (no cuentan en el avance). «Revisar y guardar» y «Hablar con MILA» siguen igual; el dictado no cambió y lo dictado como material es solo texto.

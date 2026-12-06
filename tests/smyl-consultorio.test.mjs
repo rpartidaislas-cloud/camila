@@ -36,9 +36,9 @@ const registro = (page, nombre) => page.evaluate((n) => window.__log.filter((x) 
 // ── Contrato del código (no necesita navegador) ──
 test('app.html carga el módulo puro antes que el Consultorio y arranca en él solo en la app instalada', () => {
   const app = read('app.html');
-  const orden = ['smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1', 'smyl-consultorio.js?v=17'].map((f) => app.indexOf(f));
+  const orden = ['smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1', 'smyl-consultorio.js?v=18'].map((f) => app.indexOf(f));
   assert.ok(orden[0] > 0 && orden.every((x, i) => !i || orden[i - 1] < x), 'los módulos puros cargan antes que la pantalla');
-  assert.match(app, /smyl-consultorio\.css\?v=9/);
+  assert.match(app, /smyl-consultorio\.css\?v=10/);
   assert.match(app, /else if \(smylEsAppInstalada\(\) && document\.getElementById\('p-consultorio'\)\) ir\('consultorio'\)/);
   assert.match(app, /display-mode: standalone/);
   assert.match(app, /window\.navigator\.standalone === true/);
@@ -57,13 +57,13 @@ test('el simulador y el manifiesto llevan al Consultorio y el simulador sigue ac
 
 test('se precarga y las copias móviles son idénticas', () => {
   const sw = read('sw.js');
-  for (const f of ['smyl-consultorio.js?v=17', 'smyl-consultorio.css?v=9', 'smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1']) assert.ok(sw.includes("'/camila/" + f + "'"), f);
+  for (const f of ['smyl-consultorio.js?v=18', 'smyl-consultorio.css?v=10', 'smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1']) assert.ok(sw.includes("'/camila/" + f + "'"), f);
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'smyl-clinical-tools.js', 'smyl-clinical-tools.css', 'smyl-guided-photos.js', 'smyl-patient-quick.js', 'smyl-visit-model.js', 'smyl-privacy-notice.js', 'smyl-history-interview.js', 'smyl-studio.js', 'simulacion-rapida.html', 'manifest-app.json', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
 });
 
 test('los datos de pacientes se pintan con textContent o escapados', () => {
   const js = read('smyl-consultorio.js');
-  assert.match(js, /info\.append\(el\('b', '', name\)/);           // lista de hoy
+  assert.match(js, /who\.append\(el\('b', '', name\)/);            // lista del día
   assert.match(js, /info\.append\(el\('b', '', Q\.listName\(p\)\)/);   // resultados de búsqueda
   assert.match(js, /esc\(name\)/);                                 // ventana de alta creada
   assert.match(js, /esc\(row\.telefono\)/);
@@ -72,21 +72,20 @@ test('los datos de pacientes se pintan con textContent o escapados', () => {
 });
 
 // ── Pantalla real ──
-probar('la lista muestra quién está hoy, en orden, sin citas terminadas ni canceladas', async () => {
+probar('la lista del día muestra las citas de hoy por hora, sin canceladas, con su estado en español', async () => {
   const { page, errores } = await abrir();
   assert.equal(await page.textContent('[data-co-sub]'), 'Hoy: 5 citas, 1 en consulta.');
-  const filas = await page.$$eval('.co-person', (n) => n.map((x) => [x.querySelector('b').textContent, x.querySelector('.co-chip').textContent]));
-  assert.deepEqual(filas, [['Cristian Partida', 'En consulta'], ['María Rodríguez de la Garza', 'En sala'], ['Juan Pérez', 'Por llegar'], ['Por registrar', 'Por llegar']]);
-  assert.match(await page.textContent('.co-note.co-muted'), /1 cita terminada hoy/);
-  assert.match(await page.textContent('.co-people li:last-child small'), /\+52 3398765432/);
+  const filas = await page.$$eval('.co-drow-main:not(.co-pinfo)', (n) => n.map((x) => [x.querySelector('.co-dtime').textContent, x.querySelector('b').textContent, x.querySelector('.co-chip').textContent]));
+  assert.deepEqual(filas, [['8:00 am', 'Cristian Partida', 'Terminada'], ['10:00 am', 'Cristian Partida', 'En consulta'], ['11:30 am', 'María Rodríguez de la Garza', 'Ya llegó'], ['1:00 pm', 'Juan Pérez', 'Confirmada'], ['4:00 pm', 'Por registrar', 'Confirmada']]);
+  assert.match(await page.textContent('[data-appt=a4] .co-dwho small'), /\+52 3398765432/);   // «Por registrar» conserva su teléfono
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'sin desborde horizontal a 390 px');
   assert.deepEqual(errores, []);
   await page.close();
 });
 
-probar('tocar a un paciente empieza su visita, con su nombre y el estado de la cita arriba', async () => {
+probar('el botón de la fila empieza su visita, con su nombre y el estado de la cita arriba', async () => {
   const { page } = await abrir();
-  await page.click('.co-person >> nth=0');
+  await page.click('[data-appt=a1] .co-drow-go');
   await page.waitForSelector('.co-vname');
   assert.equal(await page.textContent('.co-vname'), 'Cristian Partida');
   assert.match(await page.textContent('.co-vhead small'), /\+52 3312345678.*En consulta, 10:00 am/);
@@ -196,11 +195,12 @@ probar('un rol sin permiso para gestionar pacientes no ve «Paciente nuevo»', a
 
 probar('sin citas, con todo terminado y con error de carga el texto dice qué hacer', async () => {
   let { page } = await abrir('caso=vacio');
-  assert.match(await page.textContent('[data-co-list]'), /Nadie por atender ahora/);
+  assert.match(await page.textContent('[data-co-list]'), /Hoy no hay citas en la agenda/);
   assert.equal(await page.textContent('[data-co-sub]'), 'Hoy no hay citas en la agenda.');
   await page.close();
   ({ page } = await abrir('caso=terminadas'));
-  assert.match(await page.textContent('[data-co-list]'), /Ya terminaste las 2 citas de hoy/);
+  assert.equal(await page.textContent('[data-co-sub]'), 'Hoy: 2 citas.');
+  assert.deepEqual(await page.$$eval('.co-drow-main:not(.co-pinfo) .co-chip', (n) => n.map((x) => x.textContent)), ['Terminada', 'Terminada']);
   await page.close();
   ({ page } = await abrir('caso=error'));
   assert.match(await page.textContent('[data-co-list]'), /Sin conexión con el servidor/);
@@ -212,7 +212,7 @@ probar('sin citas, con todo terminado y con error de carga el texto dice qué ha
 const pasos = (page) => page.$$eval('.co-step', (n) => n.map((x) => ({ k: x.dataset.key, s: x.dataset.state, c: x.dataset.current === 'true', t: x.querySelector('small').textContent, a: [...x.querySelectorAll('button')].map((b) => b.textContent) })));
 async function visita(query = '', quien = 0) {
   const r = await abrir(query);
-  await r.page.click('.co-person >> nth=' + quien);
+  await r.page.click('[data-appt=' + ['a1', 'a2', 'a3', 'a4'][quien] + '] .co-drow-go');
   await r.page.waitForSelector('.co-step');
   return r;
 }
@@ -351,7 +351,7 @@ const titulo = (page) => page.textContent('.co-qtitle');
 const siguiente = (page) => page.click('[data-co-next]');
 async function entrevista(query = '', preparar) {
   const r = await abrir(query, preparar);
-  await r.page.click('.co-person >> nth=0');
+  await r.page.click('[data-appt=a1] .co-drow-go');
   await r.page.waitForSelector('.co-step');
   await r.page.click('.co-step[data-key=historia] .co-sgo');
   await r.page.waitForSelector('.co-qtitle');
