@@ -11,9 +11,12 @@ const base=createRequire(import.meta.url);
 const searchPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
 function load(name){
   for(const dir of searchPaths){try{return base(base.resolve(name,{paths:[dir]}));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}}
-  throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+  // Sin PGlite (p. ej. el trabajo `suite` de GitHub, que no lo instala) esta suite se omite como las demás *-pglite; con SMYL_REQUIRE_PGLITE=1
+  // (trabajo `criticas`) falta de PGlite sí es un error.
+  if(process.env.SMYL_REQUIRE_PGLITE==='1')throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+  return null;
 }
-const {PGlite}=load('@electric-sql/pglite');
+const PGlite=load('@electric-sql/pglite')?.PGlite;
 const read=p=>readFile(new URL(p,import.meta.url),'utf8');
 
 test('connector only permits four scoped actions and requires exact approval',async()=>{
@@ -39,7 +42,7 @@ test('webhook rejects tampering and old requests while allowing a freshly signed
   assert.equal(await verifyWebhook(body,sign(body),'',now),false);
 });
 
-test('database enforces clinic, user, branch, assignment, revocation and single send',async t=>{
+test('database enforces clinic, user, branch, assignment, revocation and single send',{skip:!PGlite&&'Instala @electric-sql/pglite o define SMYL_PGLITE_DIR para correr esta suite.'},async t=>{
   const db=new PGlite();t.after(()=>db.close());
   await db.exec(await read('./fixtures/radiograph-contracts/pglite-base.sql'));
   await db.exec(await read('../supabase/migrations/20261116100000_smyl_conversation_branches.sql'));
