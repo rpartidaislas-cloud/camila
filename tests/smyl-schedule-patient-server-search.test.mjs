@@ -14,12 +14,12 @@ const schedule = read('smyl-schedule.js');
 const sql = read('supabase/migrations/20261021120000_smyl_search_patients.sql');
 
 test('la carga inicial trae sólo los 200 pacientes más recientes, no la lista completa', () => {
-  assert.match(schedule, /camila_pacientes'\)\.select\('id,nombre,apellido,telefono,email'\)\.eq\('tenant_id',state\.tenant\)\.order\('updated_at',\{ascending:false\}\)\.limit\(200\)/);
+  assert.match(schedule, /camila_pacientes'\)\.select\('id,nombre,apellido,telefono,email'\)\.eq\('tenant_id',tenantAtStart\)\.order\('updated_at',\{ascending:false\}\)\.limit\(200\)/);
   assert.doesNotMatch(schedule, /camila_pacientes'\)\.select\('id,nombre,apellido,telefono,email'\)\.eq\('tenant_id',state\.tenant\)\.order\('nombre'\)\)/, 'sin la consulta sin límite (PostgREST corta en 1000)');
 });
 
 test('los pacientes de las citas y solicitudes se completan por id en lotes', () => {
-  assert.match(schedule, /async function ensurePatients\(ids\)/);
+  assert.match(schedule, /async function ensurePatients\(ids,tenantId,generation\)/);
   assert.match(schedule, /for\(var i=0;i<missing\.length;i\+=100\)/);
   assert.match(schedule, /\.in\('id',missing\.slice\(i,i\+100\)\)/);
   assert.match(schedule, /await ensurePatients\(state\.appointments\.map\(function\(a\)\{return a\.patient_id;\}\)\.concat\(state\.requests\.map/);

@@ -1,0 +1,908 @@
+/* SMYL · Agenda profesional
+   Capa de composición: jerarquía sobria, una sola superficie operativa y
+   calendario visible desde el primer pliegue. No modifica eventos ni timeline. */
+
+body.smyl-ui-governed #p-agenda {
+  --agenda-ink: #142338;
+  --agenda-muted: #66758a;
+  --agenda-border: #d8e0e9;
+  --agenda-surface: #fff;
+  --agenda-subtle: #f6f8fa;
+  --agenda-primary: #18324d;
+  --agenda-primary-hover: #10263b;
+  --agenda-success: #157568;
+  --agenda-success-soft: #edf8f5;
+  --agenda-warning: #9a6211;
+  --agenda-warning-soft: #fff8ea;
+  --agenda-danger: #a33f36;
+  --agenda-radius: 12px;
+  --agenda-control-radius: 9px;
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+  margin-inline: auto;
+  color: var(--agenda-ink);
+  overflow-x: clip;
+}
+
+/* Cabecera de trabajo, no bloque promocional. */
+body.smyl-ui-governed #p-agenda .schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 68px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  overflow: visible;
+  border: 1px solid var(--agenda-border);
+  border-radius: var(--agenda-radius);
+  background: var(--agenda-surface);
+  box-shadow: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head > div:first-child,
+body.smyl-ui-governed #p-agenda .schedule-head-context {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-eyebrow,
+body.smyl-ui-governed #p-agenda .schedule-head > div:first-child > p:not(.schedule-head-date) {
+  display: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head h1 {
+  margin: 0;
+  color: var(--agenda-ink);
+  font-size: clamp(22px, 2vw, 26px);
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-date {
+  display: block;
+  margin: 0;
+  color: var(--agenda-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-sync {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin-top: 2px;
+  color: var(--agenda-success);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-sync::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-sync[data-state="pending"],
+body.smyl-ui-governed #p-agenda .schedule-head-sync[data-state="unknown"] {
+  color: var(--agenda-warning);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-sync[data-state="error"],
+body.smyl-ui-governed #p-agenda .schedule-head-sync[data-state="disconnected"] {
+  color: var(--agenda-danger);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-actions {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-actions .btn,
+body.smyl-ui-governed #p-agenda .schedule-more,
+body.smyl-ui-governed #p-agenda .schedule-settings-shortcut {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 1px solid var(--agenda-border) !important;
+  border-radius: var(--agenda-control-radius);
+  background: var(--agenda-surface) !important;
+  color: var(--agenda-ink) !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-actions .btn-primary,
+body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new {
+  border-color: var(--agenda-primary) !important;
+  background: var(--agenda-primary) !important;
+  color: #fff !important;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-head-actions .btn-primary:is(:hover, :focus-visible),
+body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new:is(:hover, :focus-visible) {
+  border-color: var(--agenda-primary-hover) !important;
+  background: var(--agenda-primary-hover) !important;
+  transform: none;
+}
+
+/* La acción contextual permanece disponible también en escritorio. */
+@media (min-width: 769px) {
+  body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new {
+    display: inline-flex !important;
+  }
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more {
+  gap: 7px;
+  cursor: pointer;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more::after {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more[aria-expanded="true"]::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: min(260px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--agenda-border);
+  border-radius: var(--agenda-radius);
+  background: var(--agenda-surface);
+  box-shadow: 0 14px 34px rgba(20, 35, 56, .14);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more-menu[hidden] {
+  display: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more-menu button {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--agenda-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-more-menu button:is(:hover, :focus-visible) {
+  background: var(--agenda-subtle);
+}
+
+/* Una sola franja para lo que requiere atención. */
+body.smyl-ui-governed #p-agenda .schedule-focus {
+  margin: 0 0 12px;
+  overflow: hidden;
+  border: 1px solid #ead9b8;
+  border-left: 3px solid var(--agenda-warning);
+  border-radius: var(--agenda-radius);
+  background: var(--agenda-surface);
+  box-shadow: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-head,
+body.smyl-ui-governed #p-agenda .schedule-focus.is-collapsed .schedule-focus-head {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 12px 8px 14px;
+  background: var(--agenda-surface);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-head span {
+  color: var(--agenda-warning);
+  font-size: 11px !important;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-head h2,
+body.smyl-ui-governed #p-agenda .schedule-focus.is-collapsed .schedule-focus-head h2 {
+  margin: 0;
+  color: var(--agenda-ink);
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.35;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-chips em {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--agenda-warning-soft);
+  color: #795016;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-actions :is(.btn, .schedule-focus-toggle) {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--agenda-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--agenda-ink);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-focus-list article {
+  min-height: 54px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--agenda-border);
+}
+
+/* Los indicadores dejan de ser tarjetas: acompañan, no dominan. */
+body.smyl-ui-governed #p-agenda .schedule-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0 0 10px;
+  padding: 0 2px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics[hidden] {
+  display: none !important;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics > span {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 12px;
+  border: 0;
+  border-right: 1px solid var(--agenda-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--agenda-muted);
+  box-shadow: none;
+  font-size: 12px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics > span:first-child {
+  padding-left: 0;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics > span:last-child {
+  border-right: 0;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics > span strong {
+  color: var(--agenda-ink);
+  font-size: 17px;
+  font-weight: 720;
+  letter-spacing: -.02em;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-metrics > span[data-tone="alert"] {
+  border-color: #dfc58e;
+  background: transparent;
+  color: var(--agenda-warning);
+}
+
+/* Pestañas operativas: navegación editorial, sin contenedor tipo píldora. */
+body.smyl-ui-governed #p-agenda .schedule-tabs[data-operational],
+body.smyl-ui-governed #p-agenda .schedule-tabs {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-height: 43px;
+  align-items: flex-end;
+  gap: 22px;
+  margin: 0;
+  padding: 0 14px;
+  overflow-x: auto;
+  border: 1px solid var(--agenda-border);
+  border-bottom: 0;
+  border-radius: var(--agenda-radius) var(--agenda-radius) 0 0;
+  background: var(--agenda-surface);
+  scrollbar-width: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-tabs > button {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 43px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--agenda-muted);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-tabs > button::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  content: "";
+}
+
+body.smyl-ui-governed #p-agenda .schedule-tabs > button[aria-selected="true"] {
+  background: transparent;
+  color: var(--agenda-ink);
+  box-shadow: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-tabs > button[aria-selected="true"]::after {
+  background: var(--agenda-primary);
+}
+
+body.smyl-ui-governed #p-agenda #schedule-request-count:not(:empty),
+body.smyl-ui-governed #p-agenda #schedule-waitlist-count:not(:empty),
+body.smyl-ui-governed #p-agenda #schedule-google-count:not(:empty) {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  margin-left: 4px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: #e8edf3;
+  color: var(--agenda-ink);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+/* Toolbar y calendario son una sola pieza. */
+body.smyl-ui-governed #p-agenda .schedule-toolbar {
+  display: grid;
+  grid-template-columns: minmax(250px, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--agenda-border);
+  border-radius: 0;
+  background: var(--agenda-surface);
+  box-shadow: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-period-nav {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 6px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-period-nav > button,
+body.smyl-ui-governed #p-agenda .schedule-view-toggle button,
+body.smyl-ui-governed #p-agenda .schedule-settings-shortcut {
+  min-height: 40px;
+  border: 1px solid var(--agenda-border);
+  border-radius: var(--agenda-control-radius);
+  background: var(--agenda-surface);
+  color: var(--agenda-ink);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 620;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-period-nav > button:first-child,
+body.smyl-ui-governed #p-agenda .schedule-period-nav > button:nth-child(3) {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 19px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-period-nav strong {
+  min-width: 150px;
+  margin: 0 0 0 5px;
+  color: var(--agenda-ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-filters {
+  display: flex;
+  min-width: 0;
+  align-items: end;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-filter {
+  display: grid;
+  min-width: 140px;
+  gap: 3px;
+  color: var(--agenda-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-filter select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--agenda-border);
+  border-radius: var(--agenda-control-radius);
+  background-color: var(--agenda-surface);
+  color: var(--agenda-ink);
+  font-size: 12px;
+  font-weight: 520;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-view-toggle {
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 2px;
+  border: 1px solid var(--agenda-border);
+  border-radius: var(--agenda-control-radius);
+  background: var(--agenda-subtle);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-view-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--agenda-muted);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-view-toggle button[aria-pressed="true"] {
+  background: var(--agenda-surface);
+  color: var(--agenda-ink);
+  box-shadow: inset 0 0 0 1px var(--agenda-border);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-calendar {
+  max-width: 100%;
+  min-height: 420px;
+  overflow-x: auto;
+  border: 1px solid var(--agenda-border);
+  border-top: 0;
+  border-radius: 0 0 var(--agenda-radius) var(--agenda-radius);
+  background: var(--agenda-surface);
+  box-shadow: none;
+  overscroll-behavior-inline: contain;
+}
+
+/* Estado vacío: mensaje útil, sin ilustración ni múltiples tarjetas. */
+body.smyl-ui-governed #p-agenda .schedule-calendar.week.is-empty {
+  min-height: 0;
+  overflow: visible;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 16px;
+  background: var(--agenda-surface);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty-copy {
+  display: block;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-empty-icon {
+  display: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty h3 {
+  margin: 0;
+  color: var(--agenda-ink);
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty p {
+  margin: 3px 0 0;
+  color: var(--agenda-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty-actions .btn {
+  min-height: 40px;
+  border-radius: var(--agenda-control-radius);
+  box-shadow: none;
+  font-size: 12px;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty-actions .btn-primary {
+  border-color: var(--agenda-primary) !important;
+  background: var(--agenda-primary) !important;
+  color: #fff !important;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(105px, 1fr));
+  overflow-x: auto;
+  border: 1px solid var(--agenda-border);
+  border-radius: 10px;
+  background: var(--agenda-surface);
+  scroll-snap-type: inline proximity;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability button {
+  min-width: 105px;
+  min-height: 68px;
+  padding: 10px;
+  border: 0;
+  border-right: 1px solid var(--agenda-border);
+  border-radius: 0;
+  background: var(--agenda-surface);
+  color: var(--agenda-ink);
+  text-align: left;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability button:last-child {
+  border-right: 0;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability button:is(:hover, :focus-visible) {
+  background: var(--agenda-subtle);
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability button[data-empty-settings] {
+  background: #fafbfc;
+  color: #8793a2;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability :is(span, strong, small) {
+  display: block;
+  font-size: 12px !important;
+  line-height: 1.35;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability span {
+  color: var(--agenda-muted);
+  font-weight: 700;
+  text-transform: none;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability strong {
+  margin-top: 5px;
+  color: var(--agenda-ink);
+  font-weight: 650;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-availability small {
+  margin-top: 2px;
+  color: var(--agenda-muted);
+  font-weight: 500;
+}
+
+body.smyl-ui-governed #p-agenda .schedule-week-empty footer {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--agenda-muted);
+  font-size: 11px;
+}
+
+body.smyl-ui-governed #p-agenda :is(button, select, input, textarea):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1024px) {
+  body.smyl-ui-governed #p-agenda .schedule-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-filters {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 760px) {
+  body.smyl-ui-governed #p-agenda {
+    overflow-x: hidden;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 62px;
+    align-items: center;
+    padding: 10px 12px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head h1 {
+    font-size: 21px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-date {
+    max-width: 58vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-sync {
+    display: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-actions {
+    width: auto;
+    flex-wrap: nowrap;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-actions > :not(#schedule-new):not(.schedule-more):not(.schedule-more-menu) {
+    display: none !important;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new,
+  body.smyl-ui-governed #p-agenda .schedule-more {
+    min-height: 42px;
+    padding-inline: 11px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-head,
+  body.smyl-ui-governed #p-agenda .schedule-focus.is-collapsed .schedule-focus-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-actions {
+    width: auto;
+    justify-content: flex-end;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-actions [data-focus-all] {
+    display: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-metrics {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-metrics::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-metrics > span {
+    flex: 0 0 auto;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-tabs[data-operational],
+  body.smyl-ui-governed #p-agenda .schedule-tabs {
+    gap: 18px;
+    padding-inline: 12px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-toolbar {
+    gap: 9px;
+    padding: 9px 10px 10px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-period-nav {
+    display: grid;
+    grid-template-columns: 40px auto 40px minmax(0, 1fr);
+    width: 100%;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-period-nav strong {
+    min-width: 0;
+    margin-left: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-filter {
+    min-width: 0;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-view-toggle {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-calendar {
+    min-height: 350px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-calendar.week.is-empty {
+    min-height: 0;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-empty {
+    grid-template-columns: 1fr;
+    padding: 14px 12px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-empty-actions {
+    justify-content: flex-start;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-availability,
+  body.smyl-ui-governed #p-agenda .schedule-week-empty footer {
+    grid-column: 1;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-availability {
+    grid-template-columns: repeat(7, 122px);
+    margin-inline: 0;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-empty footer::after {
+    content: "Desliza para ver la semana →";
+    color: var(--agenda-ink-soft);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 520px) {
+  body.smyl-ui-governed #p-agenda .schedule-head {
+    gap: 8px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new {
+    width: 42px;
+    min-width: 42px;
+    padding: 0;
+    overflow: hidden;
+    color: transparent !important;
+    font-size: 0;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-head-actions #schedule-new::before {
+    color: #fff;
+    content: "+";
+    font-size: 22px;
+    font-weight: 500;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-title {
+    display: grid;
+    gap: 2px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-chips {
+    display: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-toggle {
+    width: auto;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-focus-toggle span {
+    display: none;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-filters {
+    grid-template-columns: 1fr;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-view-toggle {
+    grid-column: auto;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-empty-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  body.smyl-ui-governed #p-agenda .schedule-week-empty-actions .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.smyl-ui-governed #p-agenda *,
+  body.smyl-ui-governed #p-agenda *::before,
+  body.smyl-ui-governed #p-agenda *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

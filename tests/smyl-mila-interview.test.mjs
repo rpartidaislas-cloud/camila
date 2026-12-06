@@ -15,6 +15,7 @@ import {
   normalizeHistory,
   quoteFound,
   splitDate,
+  summarizeKnownHistory,
   surfaceAllowed,
 } from '../supabase/functions/_shared/mila-interview-contract.mjs';
 
@@ -563,4 +564,13 @@ test('saludo: espera a que la sesión tenga las instrucciones de MILA y repite s
   // el asistente de la computadora también deja clara su identidad en el saludo
   assert.match(read('../mila.html'), /Eres MILA, la asistente del consultorio; no eres ChatGPT/);
   assert.equal(read('../mila.html'), read('../mobile/www/mila.html'));
+});
+
+test('lo que MILA ya sabe: alergias de los registros más las de la lista corta, sin repetir; «negó» solo si no hay ninguna', () => {
+  const k = (doc) => summarizeKnownHistory(doc).find((l) => /^Alergias/.test(l));
+  assert.equal(k({ allergies: ['Penicilina'] }), 'Alergias: Penicilina', 'documento viejo: solo lista corta');
+  assert.equal(k({ allergy_records: [{ substance: 'Penicilina' }], allergies: ['penicilina', 'Látex', 'látex', '', 7] }), 'Alergias: Penicilina, Látex');
+  assert.equal(k({ allergies: ['Látex'], allergies_status: 'no' }), 'Alergias: Látex', 'un nombre registrado gana sobre «negó»');
+  assert.equal(k({ allergies: [], allergies_status: 'no' }), 'Alergias: negó tener');
+  assert.equal(k({}), undefined);
 });

@@ -18,6 +18,14 @@
 - **Límites:** la comprobación de los otros módulos usa su estructura y CSS con contenido ficticio; no valida operaciones de negocio. No se probó en dispositivos físicos ni se desplegó. Sin backend ni migraciones. Rama `codex/sidebar-fluid-20261206`, worktree `work/sidebar-fluid-20261206`.
 - **Siguiente solicitud:** revisar Inicio para un dashboard más profesional. Se prepara propuesta visual separada; todavía no se cambió la composición de Inicio ni su lógica de datos. Oportunidades verificadas: separar prioridades de actividad normal, aclarar saldo actual versus cifras mensuales, reutilizar `daily[]` del reporte ejecutivo para tendencia real y refrescar al recibir cambios de citas o volver visible.
 
+## 2026-12-06 — Claude — MILA: lo que «ya sabe» incluye las alergias de la lista corta
+
+- **Qué pasaba:** en la entrevista de seguimiento y en la previa a la cita (`mila-interview`), MILA recibe lo ya registrado (`summarizeKnownHistory`) para confirmar en vez de preguntar todo. Ya incluía condiciones, medicamentos, cirugías, alertas y hábitos, pero las alergias salían solo de `allergy_records`: en un documento viejo con solo la lista corta `allergies` (p. ej. `['penicilina']`), MILA no sabía de esa alergia y podía decir «negó tener».
+- **Qué se hizo:** `supabase/functions/_shared/mila-interview-contract.mjs`: une a los registros los nombres de la lista corta que falten (sin repetir, sin importar mayúsculas), igual que la ficha (`smyl-history-model.js`) y `lana-inbox`. «Negó tener» solo si no hay ninguna. Bundles `mila-interview` y `smyl-intake-interview` regenerados.
+- **Pruebas:** nueva en `tests/smyl-mila-interview.test.mjs`.
+- **Despliegue:** redesplegar `mila-interview` (y `smyl-intake-interview`, que comparte el archivo, aunque ahí no cambia nada visible). Sin migración.
+- **No probado:** conversación real con un paciente de seguimiento. La entrevista inicial (sin paciente) no usa esta función.
+
 ## 2026-12-06 — Claude — Entrevista inicial: una urgencia sin atender ya no se pierde
 
 - **Problema:** revocar un enlace, descartar una entrevista enviada, borrar la copia temporal de una aceptada, abrir un enlace vencido o la depuración borraban el aviso de urgencia y el teléfono aunque nadie hubiera marcado «Ya la contactamos», sin advertir nada.
@@ -14876,3 +14884,15 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 
 ## 2026-12-04 · Claude · Ventana «Que firme desde su celular» centrada y más clara
 - `smyl-patient-privacy-panel.css` (v5): el diálogo `.pp-dialog` ahora lleva `margin:auto` (el reset global de márgenes lo dejaba pegado arriba a la izquierda), `max-height` con scroll en pantallas chicas, QR de 240 px con sombra suave, estado «Esperando su firma…» como pastilla con punto que pulsa (sin animación con `prefers-reduced-motion`), «Enviarlo por WhatsApp» a ancho completo y «Copiar enlace / Cerrar» en dos columnas. Sin cambios de JS. Sin SQL ni funciones. Pendiente conocido: `tests/privacidad-expediente.test.mjs` #6 falla desde antes por `smyl-patient-360.js?v=41`.
+
+## 2026-12-06 — Codex — Agenda clínica profesional y segura por sucursal
+
+- La Agenda se reorganizó como una herramienta operativa compacta: cabecera blanca, una acción principal «Nueva cita», menú «Más», métricas discretas, pestañas accesibles para Agenda / Por confirmar / Lista de espera y una sola superficie de calendario. Se eliminaron el hero, degradados y bloques redundantes. La adaptación móvil mantiene filtros, navegación, estados vacíos y horarios legibles sin desbordamiento.
+- Se agregó `smyl-schedule-shell.css` para aislar el acabado visual y `smyl-schedule-clock.js` para manejar fechas según la zona horaria de cada sucursal. Semana, día, mes, tablero, movimientos de citas, propuestas y Google Calendar ya no dependen de la zona horaria del dispositivo.
+- La carga quedó protegida frente a cambios rápidos de sucursal, vista o clínica: generación de carga, cola de recarga, validación del tenant, consulta multizona y filtrado por el día local de cada sucursal. Los identificadores nuevos usan UUID estable y el fingerprint remoto evita recargas innecesarias.
+- Google Calendar quedó integrado en «Más», con estado visible, aislamiento por clínica, revisión accesible de cambios externos y formato horario consistente con la sucursal. Su configuración, callback y actualización periódica sólo se habilitan para roles con `schedule.manage`. Tab y Shift+Tab cierran correctamente el menú al salir.
+- Archivos principales: `smyl-schedule.js` v74, `smyl-schedule-board.js` v4, `smyl-google-calendar.js` v4, nuevos `smyl-schedule-clock.js` v1 y `smyl-schedule-shell.css` v1, `app.html`, `sw.js` y copias equivalentes en `mobile/www/`. Caché PWA: `agenda-professional-v1`.
+- Pruebas nuevas: arquitectura profesional, reloj por zona horaria y concurrencia/cambio de sucursal. Se actualizaron las pruebas de calendario, tablero, Google, lista de espera, solicitudes, configuración, búsqueda de pacientes, llegada sin cita y continuidad operativa.
+- Ajustes oculta semánticamente el tablist operativo mientras está abierto y lo restaura al volver. Las horas locales inexistentes durante un cambio estacional se rechazan con un mensaje claro en citas y bloqueos en vez de recorrerse silenciosamente.
+- Verificación: 134/134 pruebas dirigidas aprobadas; recorridos de navegador para nueva cita, lista de espera, sugerencia de tres horarios y ajustes aprobados en escritorio y móvil; revisión visual en 1440, tableta, 430 y 390 px; `node --check`, `git diff --check` y paridad web/PWA correctos. Tras integrar `origin/main` hasta `63ab6d23`, la suite general ejecutó 3,976 pruebas: 3,522 aprobadas, 451 omitidas y únicamente 3 fallas ambientales por dependencias de Muse ausentes (`playwright`, `typescript`, `@electric-sql/pglite`); ninguna falla funcional de Agenda.
+- No se modificaron base de datos, migraciones ni Edge Functions. No se publicó. Antes de producción conviene una comprobación breve con citas y sucursales reales; la revisión de dependencias ambientales de Muse es independiente de este cambio.

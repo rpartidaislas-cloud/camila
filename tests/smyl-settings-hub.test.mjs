@@ -128,7 +128,7 @@ test('cada acceso abre el área exacta sin sondear ni simular clics repetidos', 
   assert.match(read('smyl-clinic-admin.js'), /data-ca-tab/);
   assert.match(read('smyl-finance.js'), /id="billing-setup"|sec\.id='billing-setup'/);
   assert.match(read('smyl-navigation.js'), /dataset\.connectionTab = entry\[0\]/);
-  assert.match(read('smyl-schedule.js'), /data-schedule-tab="settings"/);
+  assert.match(read('smyl-schedule.js'), /data-schedule-settings/);
   const source = read('smyl-settings-hub.js');
   assert.match(source, /Abrir centro de canales/);
   assert.match(source, /SmylConnectionsWorkspace/);
