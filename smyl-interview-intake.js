@@ -12,7 +12,7 @@
   var FN = '/functions/v1/smyl-intake-interview';
   var STATUS = { sent: 'Enviado', in_progress: 'En curso', submitted: 'Respondida', accepted: 'Aceptada', rejected: 'Rechazada', expired: 'Vencida', revoked: 'Revocada' };
   var REVOCABLE = { sent: true, in_progress: true };
-  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null, urgent: [], urgentBusy: {}, urgentError: '', unf: null, unfLoading: false, unfError: '', unfDenied: false, unfBusy: {}, metrics: null, metricsDays: 30, metricsLoading: false, metricsError: '', metricsDenied: false, metricsSeq: 0 };
+  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null, urgent: [], urgentBusy: {}, urgentError: '', unf: null, unfLoading: false, unfError: '', unfDenied: false, unfBusy: {}, remBusy: {}, metrics: null, metricsDays: 30, metricsLoading: false, metricsError: '', metricsDenied: false, metricsSeq: 0 };
   var pendingRelease = {};
   var doc = document;
 
@@ -310,7 +310,7 @@
   function renderUnfinished() {
     var box = el('section', 'ii-card');
     box.appendChild(el('h3', null, 'Entrevistas sin terminar'));
-    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la contacten; a esas personas puedes llamarles o mandarles un recordatorio por WhatsApp desde tu celular. De las demás, únicamente en qué paso se quedaron.'));
+    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la contacten; a esas personas puedes llamarles o mandarles un recordatorio por WhatsApp desde tu celular (al tocarlo queda anotado cuándo se abrió WhatsApp, para que el resto del equipo lo vea). De las demás, únicamente en qué paso se quedaron.'));
     if (state.unfDenied) { box.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol o tu sucursal no permiten ver las entrevistas sin terminar.')); return box; }
     if (state.unfError) { var ue = el('p', 'ii-error', state.unfError); ue.setAttribute('role', 'alert'); box.appendChild(ue); }
     box.appendChild(button(state.unfLoading ? 'Actualizando…' : 'Actualizar', 'btn ii-refresh', loadUnfinished, state.unfLoading));
@@ -334,15 +334,19 @@
       info.appendChild(el('span', 'ii-meta', 'Se quedó en: ' + (UNF_STEPS[it.step] || 'Preguntas de salud')));
       var when = fmtDateTime(it.last_at); if (when) info.appendChild(el('span', 'ii-meta', 'Última actividad: ' + when));
       var exp = fmtDate(it.expires_at); if (exp) info.appendChild(el('span', 'ii-meta', 'Vence: ' + exp));
+      var rem = it.followup_ok ? fmtDateTime(it.followup_reminded_at) : '', veces = Math.max(0, Math.floor(Number(it.followup_reminders) || 0));
+      if (rem) info.appendChild(el('span', 'ii-meta ii-reminded', 'Recordatorio por WhatsApp: ' + rem + (veces > 1 ? ' (' + veces + ' veces)' : '')));
       li.appendChild(info);
       if (it.followup_ok) {
         if (it.followup_done_at) li.appendChild(el('span', 'ii-chip', 'Contactada'));
         else {
           var wa = reminderUrl(it);
           if (wa) {
-            var w = el('a', 'btn ii-wa', 'Recordarle por WhatsApp');
+            var w = el('a', 'btn ii-wa', rem ? 'Recordarle otra vez' : 'Recordarle por WhatsApp');
             w.href = wa; w.target = '_blank'; w.rel = 'noopener noreferrer';
-            w.setAttribute('aria-label', 'Recordarle por WhatsApp a ' + urgentName(it));
+            w.setAttribute('aria-label', (rem ? 'Recordarle otra vez por WhatsApp a ' : 'Recordarle por WhatsApp a ') + urgentName(it));
+            // No se detiene el enlace: WhatsApp se abre igual. En paralelo se anota en SMYL para que el resto del equipo lo vea.
+            w.onclick = (function (row) { return function () { remindedUnfinished(row); }; })(it);
             li.appendChild(w);
           }
           var busy = !!state.unfBusy[it.id];
@@ -355,6 +359,20 @@
     });
     box.appendChild(ul);
     return box;
+  }
+  // Anota que se abrió un recordatorio por WhatsApp (fecha y contador). Si falla, WhatsApp ya se abrió: solo se avisa en la lista.
+  function remindedUnfinished(it) {
+    if (state.remBusy[it.id]) return;
+    state.remBusy[it.id] = true;
+    rpc('smyl_interview_intake_followup_reminded', { p_id: it.id }).then(function (r) {
+      delete state.remBusy[it.id];
+      if (r && r.ok === true) {
+        state.unfError = '';
+        it.followup_reminded_at = typeof r.reminded_at === 'string' ? r.reminded_at : new Date().toISOString();
+        it.followup_reminders = Math.max(Math.floor(Number(r.reminders) || 0), (Math.floor(Number(it.followup_reminders) || 0)) + 1);
+      } else state.unfError = 'No se pudo anotar el recordatorio. Actualiza la lista.';
+      render();
+    }, function (e) { delete state.remBusy[it.id]; state.unfError = 'No se pudo anotar el recordatorio. ' + ((e && e.message) || 'Revisa tu conexión.'); render(); });
   }
   function doneUnfinished(it) {
     if (state.unfBusy[it.id]) return;

@@ -295,7 +295,7 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=12/);
+  assert.match(app, /smyl-interview-intake\.js\?v=13/);
 });
 
 test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
@@ -323,7 +323,7 @@ test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pest
   assert.match(panel, /Urgencia en una entrevista inicial: /);
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML/);
   assert.match(app, /id="intake-urgent-badge"/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=12/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=13/);
   assert.match(sw, /-entrevista-urgencia-v1(?:-[a-z0-9]+)*';/);
   // la página pública no consulta urgencias
   assert.doesNotMatch(page, /urgent_list|urgent_ack/);
@@ -355,8 +355,8 @@ test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a 
   assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
   assert.match(sw, /-entrevista-etapas-v1[-';]/);
   assert.match(sw, /-entrevista-sin-terminar-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=12/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=12/);
+  assert.match(app, /smyl-interview-intake\.js\?v=13/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=13/);
   assert.match(page, /id="live-stage-choice"/);
   assert.match(page, /Seguir \(2 min\)/);
   assert.match(page, /stage2:'skipped'|b\.stage2='skipped'/);

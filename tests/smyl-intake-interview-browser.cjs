@@ -907,10 +907,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
           {id: 'f1', branch_id: 'b1', branch_name: 'Centro', created_at: '2026-12-04T10:00:00Z', expires_at: '2026-12-11T10:00:00Z', last_at: '2026-12-05T18:00:00Z', step: 'voz', followup_ok: true, followup_done_at: null, nombre: 'Marisol', apellido: '<i>Prueba</i>', telefono: '+52 55 1234 5678'},
           {id: 'f2', branch_id: 'b1', branch_name: 'Centro', created_at: '2026-12-04T11:00:00Z', expires_at: '2026-12-11T11:00:00Z', last_at: '2026-12-05T17:00:00Z', step: 'aviso', followup_ok: false, followup_done_at: null, nombre: null, apellido: null, telefono: null},
           {id: 'f3', branch_id: 'b1', branch_name: 'Centro', created_at: '2026-12-04T12:00:00Z', expires_at: '2026-12-11T12:00:00Z', last_at: '2026-12-05T16:00:00Z', step: 'datos_voz', followup_ok: false, followup_done_at: null, nombre: null, apellido: null, telefono: null}];
-        window.__dones = [];
+        window.__dones = []; window.__rems = [];
         window.__rpc = (name, args) => {
           if (name === 'smyl_interview_intake_unfinished_list') return {data: window.__unf, error: null};
           if (name === 'smyl_interview_intake_followup_done') { window.__dones.push(args.p_id); return {data: {ok: true}, error: null}; }
+          if (name === 'smyl_interview_intake_followup_reminded') { window.__rems.push(args.p_id); return {data: {ok: true, reminded_at: '2026-12-06T16:30:00Z', reminders: window.__rems.length}, error: null}; }
           return {data: [], error: null};
         };
       });
@@ -934,6 +935,14 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.locator('.ii-item:nth-child(2) button').count(), 0, 'sin botón si no autorizó');
       assert.match(rows[2], /Persona sin identificar/); assert.match(rows[2], /Se quedó en: Diciendo sus datos a MILA/); assert.match(rows[2], /Todavía no deja sus datos/); assert.doesNotMatch(rows[2], /5512|\+52/); assert.equal(await page.locator('.ii-item:nth-child(3) a, .ii-item:nth-child(3) button').count(), 0);
       assert.equal(await overflow(page), 0, 'desborde en sin terminar ' + label); await shot(page, label + '-panel-sin-terminar');
+      // Tocar «Recordarle por WhatsApp» abre WhatsApp (aquí se bloquea la navegación) y además lo anota en SMYL; la fila muestra cuándo.
+      assert.doesNotMatch(rows[0], /Recordatorio por WhatsApp:/);
+      await page.evaluate(() => document.addEventListener('click', (e) => { if (e.target.closest('a.ii-wa')) e.preventDefault(); }, true));
+      await page.click('.ii-item:nth-child(1) a.ii-wa'); await page.waitForFunction(() => /Recordatorio por WhatsApp:/.test(document.querySelector('.ii-body').textContent));
+      assert.deepEqual(await page.evaluate(() => window.__rems), ['f1']);
+      assert.match(await page.textContent('.ii-item:nth-child(1) a.ii-wa'), /Recordarle otra vez/);
+      await page.click('.ii-item:nth-child(1) a.ii-wa'); await page.waitForFunction(() => /\(2 veces\)/.test(document.querySelector('.ii-body').textContent));
+      assert.equal(await overflow(page), 0, 'desborde con recordatorio anotado ' + label); await shot(page, label + '-panel-sin-terminar-recordado');
       await page.click('text=Ya la contactamos'); await page.waitForFunction(() => /Contactada/.test(document.querySelector('.ii-body').textContent));
       assert.deepEqual(await page.evaluate(() => window.__dones), ['f1']); assert.equal(await page.locator('text=Ya la contactamos').count(), 0);
       if (se.length) problems.push(label + ' sin terminar: ' + se.join(' | '));

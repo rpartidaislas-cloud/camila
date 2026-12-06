@@ -5,6 +5,21 @@
 - **Pruebas:** `tests/smyl-platform-health*.test.mjs` y las que mencionan sentinels/smyl-platform, sin fallas.
 - **Falta:** aplicar la migración a mano en el SQL Editor de SMYL; mientras tanto LANA tolera que falten los campos. Desplegar `smyl-platform` no es necesario para esta migración (no cambia la Edge Function), solo el bundle por el sentinel.
 - **Tras revisión (reviewer, 2 rondas, APROBADO):** `route` solo si es nombre de pantalla (`^[a-z0-9_-]{1,40}$`; vacío o texto libre → null) y `file` solo si es nombre con extensión (descarta `blob:` con UUID). Contrato `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md` actualizado. Suite completa: 4370 pruebas, 4280 pasan, 1 falla (`Muse settings…`, preexistente en `origin/main`), 89 omitidas. Pareja en LANA: task-id `smyl-salud-alertas` (panel «Salud» y correo diario).
+## 2026-12-06 — Claude — «Sin terminar»: queda anotado cuándo se mandó el recordatorio por WhatsApp
+
+- **Qué:** al tocar «Recordarle por WhatsApp», además de abrir WhatsApp, SMYL anota la fecha, quién lo abrió y cuántas veces. La fila muestra «Recordatorio por WhatsApp: 6 dic, 4:30 p.m. (2 veces)» y el botón cambia a «Recordarle otra vez», para que otra persona del equipo no mande el mismo recordatorio sin saberlo.
+  - Se anota que se **abrió** WhatsApp, no que el mensaje se haya enviado: SMYL no puede saberlo.
+  - No es «Ya la contactamos»: eso se sigue marcando aparte.
+  - Si la anotación falla, WhatsApp se abre igual y la lista muestra «No se pudo anotar el recordatorio».
+- **Migración (aplicar A MANO):** `supabase/migrations/20270118110000_smyl_interview_intake_followup_reminded.sql`.
+  - Columnas nuevas: `followup_reminded_at`, `followup_reminded_by`, `followup_reminders` (contador, tope 1000).
+  - Función nueva `smyl_interview_intake_followup_reminded(p_id)`: `patients.manage` + alcance de sucursal, mismas condiciones que «Ya la contactamos» (abierta, vigente, sin depurar, con seguimiento autorizado y datos). Deja huella en `smyl_audit_events` sin nombre ni teléfono. No toca `updated_at`, para que «Última actividad» siga siendo la del paciente.
+  - `smyl_interview_intake_unfinished_list`: copia fiel de `20270115100000` que además devuelve `followup_reminded_at` y `followup_reminders`, solo de quien autorizó el seguimiento. Una prueba compara la copia con la anterior.
+  - Sentinel registrado.
+- **Cliente:** `smyl-interview-intake.js` (`?v=13`), `app.html`, `sw.js` (sufijo `-sin-terminar-recordado-v1`), copias en `mobile/www/`.
+- **Despliegue:** aplicar la migración primero; luego se publica con GitHub Pages. Redesplegar `smyl-platform` (sentinel). Si el panel nuevo llega antes que la migración, la anotación falla con aviso, pero WhatsApp se abre igual.
+- **Pruebas:** `tests/smyl-interview-intake-followup-reminded-pglite.test.mjs` (nueva), `tests/smyl-intake-interview-browser.cjs` (tocar el botón dos veces), `tests/smyl-intake-interview.test.mjs` (versión).
+- **No probado:** contra la base real ni en un celular real.
 ## 2026-12-06 — Claude — Pruebas de navegador que fallaban en Windows (6 → causas encontradas)
 
 Para reproducir la máquina lenta se usó `Emulation.setCPUThrottlingRate` de Chromium (precarga temporal, no queda en el repositorio) y una copia del repositorio en una carpeta con espacio («Ricardo Partida»). Solo cambian pruebas y su fixture; la app no cambia.
