@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const asset = new URL('../assets/chat/dental-conversation-background.jpg', import.meta.url);
@@ -25,7 +26,7 @@ test('el fondo está optimizado y se publica en web y PWA', () => {
   assert.equal(readFileSync(darkAsset).compare(readFileSync(mobileDarkAsset)), 0);
 
   for (const file of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(file), /smyl-inbox\.css\?v=85/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox.css', 86);
   }
 
   for (const file of ['sw.js', 'mobile/www/sw.js']) {

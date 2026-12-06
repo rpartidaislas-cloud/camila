@@ -46,7 +46,9 @@ test('las tarjetas se mueven arrastrando o con «Mover a» y solo con permiso', 
 });
 
 test('el pipeline no marca como leídas conversaciones que nadie abrió', () => {
-  assert.match(js, /window\.innerWidth > 760 && state\.view !== 'pipeline'/);
+  assert.doesNotMatch(js, /autoOpenFirst\(/);
+  const open = js.slice(js.indexOf('async function openConversation('), js.indexOf('function applyConversationResult('));
+  assert.match(open, /action: 'read'/);
 });
 
 for (const mobile of [false,true]) {
@@ -239,9 +241,9 @@ test('web, móvil y PWA publican el pipeline', () => {
     assert.match(shell, /serviceWorker\.register\('sw\.js\?v=sidebar-motion-continuity-v2',\s*\{\s*updateViaCache:\s*'none'\s*}/);
   }
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
-  assert.match(worker, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.css', 86);
 });
 
 test('sin canales conectados el Inbox muestra una sola explicación en lugar de lista, hilo y compositor vacíos', () => {

@@ -15,7 +15,7 @@ test('Ajustes sigue accesible desde + sin los tres enlaces del pie de la ficha',
   if (!browser) return t.skip('Se necesita Chromium.');
   const page = await browser.newPage({viewport:{width:1650,height:860}});
   t.after(() => page.close());
-  await page.goto(new URL('./fixtures/smyl-inbox-stage7-preview.html?focus',import.meta.url).href);
+  await page.goto(new URL('./fixtures/smyl-inbox-stage7-preview.html?focus&composer-tools',import.meta.url).href);
   await page.waitForSelector('html[data-preview-ready=true]');
   const panel = page.locator('[data-inbox-context-panel]');
   if (await panel.getAttribute('aria-hidden') !== 'false') await page.locator('[data-inbox-context]').click();

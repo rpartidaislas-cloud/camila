@@ -22,11 +22,10 @@ test('Mensajes expone prioridades y acciones clínicas sin ocultarlas en el pane
   assert.match(js, /SmylCareTasks\.open/);
 });
 
-test('el primer caso prioritario se abre en escritorio y la vista vacía conserva una acción explícita', () => {
-  assert.match(js, /didAutoOpen/);
-  assert.match(js, /window\.innerWidth > 760/);
+test('la bandeja espera una elección explícita y conserva el acceso al siguiente caso', () => {
+  assert.doesNotMatch(js, /didAutoOpen/);
   assert.match(js, /data-inbox-open-next/);
-  assert.match(js, /Continúa el siguiente caso/);
+  assert.match(js, /Elige una conversación/);
 });
 
 test('la distribución profesional mantiene contexto amplio y respuesta móvil', () => {
@@ -40,7 +39,7 @@ test('web, móvil y PWA entregan exactamente la misma optimización', () => {
   assert.equal(mobileJs, js);
   assert.equal(mobileCss, css);
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assertAssetVersionAtLeast(mobileApp, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
 });

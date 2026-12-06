@@ -24,7 +24,7 @@
   }
 
   var state = {
-    conversations: [], total: 0, offset: 0, limit: 30, hasMore: false, pipelineToday: false, pipelineHideEmpty: false,
+    conversations: [], total: 0, offset: 0, limit: 30, hasMore: false, pipelineToday: false, pipelineHideEmpty: true,
     filter: 'all', channel: '', search: '', selectedId: null, filterPanelOpen: false, branches: [], branchFilter: '', branchMenu: null,
     messages: {}, pages: {}, pending: {}, loadingList: false, loadingThread: false,
     listError: '', threadError: '', syncedAt: null, actor: null, stages: [], stageCatalogStatus: 'idle',
@@ -38,7 +38,7 @@
     bulkMode: false, bulkSelected: new Set(), bulkRunning: false,
     threadSearchResults: [], threadSearchPage: null, threadSearchLoading: false,
     sharedItems: [], sharedPage: null, sharedLoading: false,
-    notificationsEnabled: false, didAutoOpen: false,
+    notificationsEnabled: false,
     view: 'list', pipelineDragId: null, pipelineChatId: null, pipelineOpening: false, actionsOpenId: null, badgeFailures: 0,
     draftSaveTimer: null,
     recorder: null, recorderStream: null, recorderChunks: [], recorderStartedAt: 0, recorderTimer: null, recordingCancelled: false,
@@ -128,7 +128,7 @@
       state.conversations = []; state.operations = null;
       state.f360Tab = {}; state.f360Filter = {}; state.f360File = {}; state.f360Shared = {};
       state.messages = {}; state.clinical = {}; state.syncedAt = null; state.total = 0;
-      state.didAutoOpen = false; state.filter = 'all'; state.pipelineToday = false; renderNavBadge(0);
+      state.filter = 'all'; state.pipelineToday = false; renderNavBadge(0);
     }
     document.documentElement.dataset.smylChatAccess = mode;
     var status = document.querySelector('[data-chat-access-status]');
@@ -141,7 +141,10 @@
     if (accessRequest) return accessRequest;
     var epoch = accessEpoch;
     accessRequest = request('GET', { action: 'access' }).then(function (data) {
-      if (epoch === accessEpoch) setChatActor(data.actor);
+      if (epoch === accessEpoch) {
+        if (!data.actor || !['agent', 'coordinator'].includes(data.actor.chat_access)) purgeCurrentOutbox();
+        setChatActor(data.actor);
+      }
       return chatEnabled();
     }).catch(function () {
       if (epoch === accessEpoch) {
@@ -185,6 +188,216 @@
   }
 
   var DRAFT_STORE = 'smyl:inbox:encrypted-drafts:v1';
+  var OUTBOX_DB = 'smyl-inbox-outbox-v1';
+  var OUTBOX_MAX_ITEMS = 30;
+  var OUTBOX_MAX_FILE_BYTES = 25 * 1024 * 1024;
+  var outboxDbPromise = null;
+  var outboxCleanupPromise = null;
+  var activeOutboxScope = '';
+
+  // Un envío pendiente debe sobrevivir al cierre de la PWA sin guardar texto o
+  // archivos clínicos en claro. Cada registro guarda su clave AES-GCM no exportable
+  // en IDB para que al vencer se borren juntos el ciphertext y la clave.
+  function outboxScope() {
+    var tenant = String(window.tenantId || '');
+    var user = state.actor && state.actor.id;
+    return tenant && user ? tenant + ':' + user : '';
+  }
+
+  function openOutboxDb() {
+    if (!window.indexedDB || !window.crypto || !window.crypto.subtle) return Promise.reject(new Error('Almacenamiento seguro no disponible.'));
+    if (!outboxDbPromise) outboxDbPromise = new Promise(function (resolve, reject) {
+      var request = window.indexedDB.open(OUTBOX_DB, 1);
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains('keys')) db.createObjectStore('keys');
+        if (!db.objectStoreNames.contains('messages')) db.createObjectStore('messages');
+      };
+      request.onsuccess = function () { resolve(request.result); scheduleOutboxCleanup(request.result); };
+      request.onerror = function () { reject(request.error || new Error('No se pudo abrir el almacenamiento seguro.')); };
+      request.onblocked = function () { reject(new Error('El almacenamiento seguro está ocupado.')); };
+    }).catch(function (error) { outboxDbPromise = null; throw error; });
+    return outboxDbPromise;
+  }
+
+  function outboxRead(db, store, method, value) {
+    return new Promise(function (resolve, reject) {
+      var transaction = db.transaction(store, 'readonly');
+      var request = transaction.objectStore(store)[method](value);
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error || new Error('No se pudo leer el envío pendiente.')); };
+    });
+  }
+
+  function outboxWrite(db, store, method, value, key) {
+    return new Promise(function (resolve, reject) {
+      var transaction = db.transaction(store, 'readwrite');
+      transaction.oncomplete = function () { resolve(); };
+      transaction.onerror = function () { reject(transaction.error || new Error('No se pudo guardar el envío pendiente.')); };
+      transaction.onabort = function () { reject(transaction.error || new Error('No se pudo guardar el envío pendiente.')); };
+      var objectStore = transaction.objectStore(store);
+      if (method === 'delete') objectStore.delete(value);
+      else objectStore[method](value, key);
+    });
+  }
+
+  function cleanExpiredOutbox(db) {
+    return new Promise(function (resolve, reject) {
+      var transaction = db.transaction(['messages', 'keys'], 'readwrite');
+      var messages = transaction.objectStore('messages'), keys = transaction.objectStore('keys');
+      var rows = null, keyIds = null, applied = false;
+      function apply() {
+        if (applied || !rows || !keyIds) return;
+        applied = true;
+        var now = Date.now(), legacyScopes = new Set();
+        rows.forEach(function (record) {
+          if (Number(record.expires_at) > now) {
+            if (!record.crypto_key && record.scope) legacyScopes.add(record.scope);
+          } else messages.delete(record.id);
+        });
+        keyIds.forEach(function (scope) { if (!legacyScopes.has(scope)) keys.delete(scope); });
+      }
+      var recordsRequest = messages.getAll();
+      recordsRequest.onsuccess = function () { rows = recordsRequest.result || []; apply(); };
+      var keysRequest = keys.getAllKeys();
+      keysRequest.onsuccess = function () { keyIds = keysRequest.result || []; apply(); };
+      transaction.oncomplete = function () { resolve(); };
+      transaction.onerror = function () { reject(transaction.error || new Error('No se pudo limpiar el almacenamiento.')); };
+      transaction.onabort = function () { reject(transaction.error || new Error('No se pudo limpiar el almacenamiento.')); };
+    });
+  }
+
+  function scheduleOutboxCleanup(db) {
+    if (outboxCleanupPromise) return;
+    outboxCleanupPromise = Promise.resolve().then(function () { return cleanExpiredOutbox(db); })
+      .catch(function () {})
+      .finally(function () { outboxCleanupPromise = null; });
+  }
+
+  async function outboxCryptoKey(db, scope) {
+    var saved = await outboxRead(db, 'keys', 'get', scope);
+    if (saved) return saved;
+    var generated = await window.crypto.subtle.generateKey({ name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+    try { await outboxWrite(db, 'keys', 'add', generated, scope); return generated; }
+    catch (error) {
+      // Dos pestañas pudieron crear la clave al mismo tiempo. Usa la ganadora.
+      var concurrent = await outboxRead(db, 'keys', 'get', scope);
+      if (concurrent) return concurrent;
+      throw error;
+    }
+  }
+
+  function outboxRecordId(scope, conversationId, key) { return scope + ':' + conversationId + ':' + key; }
+
+  async function outboxRemove(conversationId, key, scope) {
+    var target = scope || outboxScope(); if (!target || !conversationId || !key) return;
+    try { await outboxWrite(await openOutboxDb(), 'messages', 'delete', outboxRecordId(target, conversationId, key)); }
+    catch (_) { /* La reconciliación también limpia el registro al volver a abrir. */ }
+  }
+
+  async function purgeOutbox(scope, conversationId) {
+    if (!scope) return;
+    try {
+      var db = await openOutboxDb();
+      var records = await outboxRead(db, 'messages', 'getAll');
+      var prefix = scope + ':' + (conversationId ? conversationId + ':' : '');
+      await Promise.all(records.filter(function (item) { return item.id.startsWith(prefix); }).map(function (item) {
+        return outboxWrite(db, 'messages', 'delete', item.id);
+      }));
+      if (!conversationId) await outboxWrite(db, 'keys', 'delete', scope);
+    } catch (_) {}
+  }
+
+  function syncOutboxScope() {
+    var current = outboxScope();
+    if (activeOutboxScope && current && activeOutboxScope !== current) purgeOutbox(activeOutboxScope);
+    if (current) activeOutboxScope = current;
+    return current;
+  }
+
+  function purgeCurrentOutbox() {
+    var scope = activeOutboxScope || (window.tenantId && accessUser ? String(window.tenantId) + ':' + accessUser : '');
+    if (scope) purgeOutbox(scope);
+    activeOutboxScope = '';
+  }
+
+  async function rememberPending(conversationId, pending) {
+    if (pending.outboxPrepared) return pending.outboxSaved;
+    pending.outboxPrepared = true;
+    var scope = syncOutboxScope();
+    if (!scope) return false;
+    try {
+      var db = await openOutboxDb(), records = await outboxRead(db, 'messages', 'getAll');
+      var own = records.filter(function (item) { return item.scope === scope && item.expires_at > Date.now(); });
+      if (own.length >= OUTBOX_MAX_ITEMS) throw new Error('Hay demasiados envíos pendientes en este dispositivo.');
+      var key = await window.crypto.subtle.generateKey({ name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+      var iv = window.crypto.getRandomValues(new Uint8Array(12));
+      var payload = { scope:scope, conversation_id:conversationId, key:pending.key, content:pending.content,
+        created_at:pending.created_at, reply_to:pending.reply_to || null, extra:pending.extra || null,
+        media_type:pending.media_type || 'text', upload_kind:pending.upload_kind || null, location:pending.location || null,
+        filename:pending.file && pending.file.name || '', filetype:pending.file && pending.file.type || '',
+        followup_key:pending.followupKey || '', followup_filename:pending.followupFile && pending.followupFile.name || '',
+        followup_filetype:pending.followupFile && pending.followupFile.type || '',
+        followup_upload_kind:pending.followupUploadKind || '', aftercare:pending.aftercare || null };
+      var ciphertext = await window.crypto.subtle.encrypt({ name:'AES-GCM', iv:iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
+      var fileCiphertext = null, fileIv = null, followupCiphertext = null, followupIv = null;
+      if (pending.file) {
+        if (pending.file.size > OUTBOX_MAX_FILE_BYTES) throw new Error('El archivo es demasiado grande para protegerlo en este dispositivo.');
+        fileIv = window.crypto.getRandomValues(new Uint8Array(12));
+        fileCiphertext = await window.crypto.subtle.encrypt({ name:'AES-GCM', iv:fileIv }, key, await pending.file.arrayBuffer());
+      }
+      if (pending.followupFile) {
+        if (pending.followupFile.size > OUTBOX_MAX_FILE_BYTES) throw new Error('El archivo preparado es demasiado grande para protegerlo en este dispositivo.');
+        followupIv = window.crypto.getRandomValues(new Uint8Array(12));
+        followupCiphertext = await window.crypto.subtle.encrypt({ name:'AES-GCM', iv:followupIv }, key, await pending.followupFile.arrayBuffer());
+      }
+      var record = { id:outboxRecordId(scope, conversationId, pending.key), scope:scope,
+        conversation_id:conversationId, expires_at:Date.now() + 7 * 86400000,
+        crypto_key:key, iv:iv, ciphertext:ciphertext, file_iv:fileIv, file_ciphertext:fileCiphertext,
+        followup_iv:followupIv, followup_ciphertext:followupCiphertext };
+      if (scope !== outboxScope()) return false;
+      await outboxWrite(db, 'messages', 'put', record, record.id);
+      pending.outboxScope = scope; pending.outboxSaved = true;
+      scheduleOutboxCleanup(db);
+      return true;
+    } catch (_) { pending.outboxSaved = false; return false; }
+  }
+
+  async function restorePending(conversationId) {
+    var scope = syncOutboxScope(); if (!scope || !conversationId) return;
+    try {
+      var db = await openOutboxDb();
+      var records = await outboxRead(db, 'messages', 'getAll');
+      var own = records.filter(function (item) { return item.scope === scope && item.conversation_id === conversationId; });
+      for (var record of own) {
+        if (record.expires_at <= Date.now()) { await outboxRemove(conversationId, record.id.split(':').pop(), scope); continue; }
+        try {
+          var key = record.crypto_key || await outboxCryptoKey(db, scope);
+          var plain = await window.crypto.subtle.decrypt({ name:'AES-GCM', iv:record.iv }, key, record.ciphertext);
+          var saved = JSON.parse(new TextDecoder().decode(plain));
+          if (saved.scope !== scope || saved.conversation_id !== conversationId || !saved.key) throw new Error('Envío pendiente no válido.');
+          if (scope !== outboxScope() || state.selectedId !== conversationId) return;
+          var pending = { id:'pending:' + saved.key, key:saved.key, client_request_id:saved.key,
+            role:'assistant', author_type:'team', content:saved.content, created_at:saved.created_at,
+            reply_to:saved.reply_to, extra:saved.extra, media_type:saved.media_type, upload_kind:saved.upload_kind, location:saved.location,
+            followupKey:saved.followup_key, followupUploadKind:saved.followup_upload_kind, aftercare:saved.aftercare,
+            status:'unknown', restored:true, outboxScope:scope, outboxPrepared:true, outboxSaved:true };
+          if (record.file_ciphertext) {
+            var binary = await window.crypto.subtle.decrypt({ name:'AES-GCM', iv:record.file_iv }, key, record.file_ciphertext);
+            pending.file = new File([binary], saved.filename || 'adjunto', { type:saved.filetype || 'application/octet-stream' });
+            try { pending.media_url = URL.createObjectURL(pending.file); } catch (_) {}
+          }
+          if (record.followup_ciphertext) {
+            var followupBinary = await window.crypto.subtle.decrypt({ name:'AES-GCM', iv:record.followup_iv }, key, record.followup_ciphertext);
+            pending.followupFile = new File([followupBinary], saved.followup_filename || 'adjunto', { type:saved.followup_filetype || 'application/octet-stream' });
+          }
+          var existing = state.pending[conversationId] || [];
+          if (!existing.some(function (item) { return item.key === pending.key; })) state.pending[conversationId] = existing.concat(pending);
+        } catch (_) { await outboxRemove(conversationId, record.id.split(':').pop(), scope); }
+      }
+      if (state.selectedId === conversationId) renderMessages(false);
+    } catch (_) { /* Se conserva el borrador de sesión si IDB no está disponible. */ }
+  }
 
   function draftEnvelope() {
     try { return JSON.parse(window.sessionStorage.getItem(DRAFT_STORE) || '{}') || {}; }
@@ -309,7 +522,8 @@
     var revision = threadEpoch.get(threadId);
     var params = new URLSearchParams(query || {});
     var controller = requestController || new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, timeoutMs || 20000);
+    var timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; controller.abort(); }, timeoutMs || 20000);
     try {
       var headers = { 'Authorization': 'Bearer ' + await token(), 'apikey': SUPA_KEY, 'Content-Type': 'application/json' };
       if (key) headers['Idempotency-Key'] = key;
@@ -324,14 +538,25 @@
       if (!response.ok) {
         var error = new Error(typeof data.error === 'string' ? data.error : 'No se pudo completar la operación.');
         error.code = data.code || ''; error.status = response.status;
-        if (error.code === 'chat_access_denied') setChatActor(null);
-        if (error.code === 'conversation_scope_denied') forgetChat((query && query.conversation_id) || (payload && payload.conversation_id));
+        if (error.code === 'chat_access_denied') { purgeCurrentOutbox(); setChatActor(null); }
+        if (error.code === 'conversation_scope_denied') {
+          var deniedId = (query && query.conversation_id) || (payload && payload.conversation_id);
+          purgeOutbox(activeOutboxScope, deniedId); forgetChat(deniedId);
+        }
         error.retryable = Boolean(data.retryable);
         throw error;
       }
       return data;
     } catch (error) {
-      if (error && error.name === 'AbortError') throw new Error('El servicio de mensajes tardó demasiado en responder. Intenta nuevamente.');
+      if (error && error.name === 'AbortError') {
+        var timeout = new Error(timedOut ? 'El servicio de mensajes tardó demasiado en responder.' : 'La consulta se interrumpió.');
+        timeout.code = method === 'POST' && key && timedOut ? 'send_unknown' : 'request_timeout';
+        throw timeout;
+      }
+      if (method === 'POST' && key && error instanceof TypeError) {
+        error.code = 'send_unknown';
+        error.message = 'Se perdió la conexión antes de confirmar el envío.';
+      }
       throw error;
     } finally {
       clearTimeout(timer);
@@ -341,21 +566,30 @@
   async function requestForm(form, key, timeoutMs) {
     var epoch = accessEpoch;
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, timeoutMs || 60000);
+    var timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; controller.abort(); }, timeoutMs || 60000);
     try {
       var headers = { 'Authorization': 'Bearer ' + await token(), 'apikey': SUPA_KEY, 'Idempotency-Key': key };
       var response = await fetch(SUPA_URL + '/functions/v1/lana-inbox', { method: 'POST', headers: headers, body: form, signal: controller.signal });
       var data = await response.json().catch(function () { return {}; });
       if (epoch !== accessEpoch) throw new Error('El acceso al chat cambió.');
       if (!response.ok) {
-        if (data.code === 'chat_access_denied') setChatActor(null);
-        if (data.code === 'conversation_scope_denied') forgetChat(form.get('conversation_id'));
+        if (data.code === 'chat_access_denied') { purgeCurrentOutbox(); setChatActor(null); }
+        if (data.code === 'conversation_scope_denied') { purgeOutbox(activeOutboxScope, form.get('conversation_id')); forgetChat(form.get('conversation_id')); }
         var error = new Error(typeof data.error === 'string' ? data.error : 'No se pudo enviar el adjunto.');
-        error.code = data.code || ''; error.retryable = Boolean(data.retryable); throw error;
+        error.code = data.code || ''; error.status = response.status; error.retryable = Boolean(data.retryable); throw error;
       }
       return data;
     } catch (error) {
-      if (error && error.name === 'AbortError') throw new Error('El adjunto tardó demasiado en enviarse. Intenta nuevamente.');
+      if (error && error.name === 'AbortError') {
+        var timeout = new Error('El adjunto tardó demasiado en confirmar su envío.');
+        timeout.code = timedOut ? 'send_unknown' : 'request_timeout';
+        throw timeout;
+      }
+      if (error instanceof TypeError) {
+        error.code = 'send_unknown';
+        error.message = 'Se perdió la conexión antes de confirmar el adjunto.';
+      }
       throw error;
     } finally { clearTimeout(timer); }
   }
@@ -416,7 +650,8 @@
   var transcriptClock = new Intl.DateTimeFormat('es-MX', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
 
   function messageStatus(item) {
-    var delivery = {sending: 'Enviando…', failed: 'No se envió', unknown: 'Confirmación pendiente'};
+    var delivery = {sending: 'Enviando…', checking: 'Comprobando envío…', failed: 'No se envió', unknown: 'Estado por confirmar',
+      file_ready:'Archivo pendiente', verify_action:'Verificación pendiente'};
     if (delivery[item.status]) return node('span', 'smyl-inbox-message-status', delivery[item.status]);
     var date = new Date(item.created_at || '');
     var stamp = node('time', 'smyl-inbox-message-status', '');
@@ -537,6 +772,33 @@
         '<dialog class="smyl-inbox-operations-dialog" data-operations-dialog><header><div><span class="smyl-inbox-eyebrow">OPERACIÓN Y PILOTO</span><h2>Estado del Inbox</h2><p>Métricas del tenant, consumo y bloqueos que deben resolverse antes del piloto.</p></div><button type="button" data-operations-close aria-label="Cerrar estado operativo">Cerrar</button></header><div data-operations-content></div><footer><span>La activación del piloto siempre es manual.</span><div><button type="button" class="btn btn-secondary" data-pilot-report disabled>Ver informe</button><button type="button" class="btn btn-secondary" data-operations-refresh>Actualizar estado</button></div></footer></dialog>' +
         '<dialog class="smyl-inbox-report-dialog" data-pilot-report-dialog><header><div><span class="smyl-inbox-eyebrow">INFORME OPERATIVO</span><h2>Resultado del piloto</h2><p>Resumen para dirección y soporte, sin conversaciones ni datos clínicos.</p></div><button type="button" data-pilot-report-close aria-label="Cerrar informe del piloto">Cerrar</button></header><div data-pilot-report-content></div><footer><span>Revisa la evidencia antes de compartir este documento.</span><div><button type="button" class="btn btn-secondary" data-pilot-report-back>Volver al estado</button><button type="button" class="btn btn-primary" data-pilot-report-print>Imprimir o guardar PDF</button></div></footer></dialog>' +
       '</div>';
+    page.querySelector('[data-inbox-search]').placeholder = 'Buscar chat';
+    var emptyTitle = page.querySelector('[data-inbox-thread-empty] h2');
+    if (emptyTitle) emptyTitle.textContent = 'Elige una conversación';
+    var filterPanel = page.querySelector('[data-inbox-filter-panel]');
+    var filterHead = node('div', 'smyl-inbox-filter-panel-head');
+    filterHead.append(node('strong', '', 'Más filtros'));
+    var clearFilters = node('button', '', 'Limpiar filtros');
+    clearFilters.type = 'button'; clearFilters.dataset.inboxFilterClear = '';
+    clearFilters.setAttribute('aria-label', 'Limpiar filtros');
+    filterHead.append(clearFilters); filterPanel.prepend(filterHead);
+    var person = page.querySelector('.smyl-inbox-thread-person');
+    var modeSummary = node('span', 'smyl-inbox-mode-summary', 'IA activa');
+    modeSummary.dataset.threadModeSummary = ''; modeSummary.dataset.state = 'active';
+    person.append(modeSummary);
+    var composeTools = page.querySelector('[data-compose-tools]');
+    [
+      ['Escribir', 'write', ['quick', 'rewrite', 'emoji']],
+      ['Adjuntar', 'attach', ['attach', 'record', 'location']],
+      ['Preparar', 'prepare', ['template', 'schedule']]
+    ].forEach(function (section) {
+      var group = node('div', 'smyl-inbox-tool-group');
+      group.dataset.composeToolGroup = section[1];
+      group.setAttribute('role', 'group'); group.setAttribute('aria-label', section[0]);
+      group.append(node('span', 'smyl-inbox-tool-group-label', section[0]));
+      section[2].forEach(function (name) { group.append(composeTools.querySelector('[data-compose-' + name + ']')); });
+      composeTools.append(group);
+    });
     return page;
   }
 
@@ -740,12 +1002,16 @@
       var width = head.clientWidth;
       if (!width) { closeThreadOptions(false); return; }
       var compact = width <= 700;
-      if (compact === head.classList.contains('is-compact')) return;
+      var hasResolve = Boolean(panel.querySelector('[data-thread-resolve]'));
+      trigger.hidden = !compact && !hasResolve;
+      if (compact === head.classList.contains('is-compact')) {
+        if (trigger.hidden) closeThreadOptions(false);
+        return;
+      }
       var focused = document.activeElement;
       var focusInControls = owner.contains(focused) || branch.contains(focused) || mode.contains(focused);
       if (state.branchMenu && state.branchMenu.wrap === branch) closeBranchMenu(false);
       closeThreadOptions(false);
-      trigger.hidden = !compact;
       head.classList.toggle('is-compact', compact);
       if (compact) {
         panel.append(owner, branch, mode);
@@ -928,7 +1194,7 @@
 
   function renderFilterControls() {
     document.querySelectorAll('[data-channel-value]').forEach(function (chip) { chip.setAttribute('aria-pressed', String(chip.dataset.channelValue === state.channel)); });
-    var advanced = ['paused', 'pinned', 'unassigned'].indexOf(state.filter) !== -1 || Boolean(state.channel);
+    var advanced = ['paused', 'pinned', 'unassigned'].indexOf(state.filter) !== -1 || Boolean(state.channel || state.branchFilter);
     document.querySelectorAll('[data-inbox-filter]').forEach(function (button) {
       var filter = button.dataset.inboxFilter;
       var coord = state.actor && state.actor.chat_access === 'coordinator';
@@ -954,6 +1220,8 @@
       toggle.title = toggle.getAttribute('aria-label');
     }
     if (panel) panel.hidden = !state.filterPanelOpen;
+    var clear = document.querySelector('[data-inbox-filter-clear]');
+    if (clear) clear.disabled = !advanced && state.filter === 'all';
   }
 
   function toggleInboxFilters() {
@@ -978,26 +1246,33 @@
 
   // Sin canales conectados (o sin respuesta del servicio de mensajería) no hay conversaciones ni hilo que mostrar:
   // se reemplaza todo el espacio de trabajo por una sola explicación con la acción para resolverlo.
+  function noConnectedChannels() {
+    var channels = state.operations && state.operations.channels;
+    return Array.isArray(channels) && !channels.some(function (item) { return item.connected; });
+  }
+
   function renderOffline(host) {
     host.innerHTML = '';
+    var disconnected = noConnectedChannels();
     var card = node('div', 'smyl-inbox-offline-card');
     var marks = node('div', 'smyl-inbox-offline-channels');
     ['whatsapp', 'instagram', 'messenger'].forEach(function (channel) {
       var mark = node('span', 'smyl-inbox-offline-mark'); mark.title = channelLabel(channel); mark.innerHTML = CHANNEL_MARKS[channel] || ''; marks.append(mark);
     });
     var detail = String(state.listError || '').replace(/\bde LANA\b/g, 'del servicio de mensajería').replace(/\bLANA\b/g, 'el servicio de mensajería').trim();
-    card.append(
-      marks,
-      node('span', 'smyl-inbox-eyebrow', 'MENSAJES'),
-      node('h2', '', 'Conecta tus canales para atender mensajes aquí'),
-      node('p', '', 'Cuando conectes WhatsApp, Instagram o Messenger, las conversaciones de tus pacientes aparecerán en este espacio y podrás responderlas sin salir de SMYL.')
-    );
+    card.append(marks, node('span', 'smyl-inbox-eyebrow', 'MENSAJES'),
+      node('h2', '', disconnected ? 'Conecta tus canales para atender mensajes aquí' : 'No pudimos cargar los mensajes'),
+      node('p', '', disconnected
+        ? 'Cuando conectes WhatsApp, Instagram o Messenger, las conversaciones de tus pacientes aparecerán aquí.'
+        : 'Tu bandeja no está disponible por ahora. Revisa la conexión e inténtalo de nuevo; tus conversaciones siguen guardadas.'));
     var actions = node('div', 'smyl-inbox-offline-actions');
     var connect = node('button', 'btn btn-primary', 'Conectar canales'); connect.type = 'button';
     connect.onclick = function () { if (typeof window.ir === 'function') window.ir('conexiones'); };
     var retry = node('button', 'btn btn-secondary', 'Intentar de nuevo'); retry.type = 'button';
     retry.onclick = function () { loadList(true); };
-    actions.append(connect, retry); card.append(actions);
+    if (disconnected) actions.append(connect, retry); else actions.append(retry, connect);
+    if (!disconnected) connect.textContent = 'Revisar canales';
+    card.append(actions);
     if (detail) card.append(node('small', 'smyl-inbox-offline-detail', 'Detalle: ' + detail));
     host.append(card);
   }
@@ -1017,7 +1292,7 @@
     }
     var workspace = document.querySelector('.smyl-inbox-workspace');
     var offlinePane = document.querySelector('[data-inbox-offline]');
-    var offline = Boolean(state.listError && !state.conversations.length);
+    var offline = Boolean(!state.conversations.length && (state.listError || noConnectedChannels()));
     if (workspace) { if (offline) workspace.dataset.state = 'offline'; else delete workspace.dataset.state; }
     if (offlinePane) { offlinePane.hidden = !offline; if (offline) renderOffline(offlinePane); }
     if (offline) { renderPipeline(); return; }
@@ -1454,6 +1729,64 @@
     return state.conversations.find(function (item) { return item.id === state.selectedId; }) || null;
   }
 
+  function stageFollowup(conversationId, pending) {
+    if (!pending.followupFile || !pending.followupKey) return;
+    var items = state.pending[conversationId] || [];
+    var existing = items.find(function (item) { return item.followupReady && item.key === pending.followupKey; });
+    if (existing) return existing;
+    var staged = { id:'followup:' + pending.followupKey, key:pending.followupKey,
+      conversation_id:conversationId, role:'assistant', author_type:'team',
+      content:'Archivo preparado: ' + pending.followupFile.name, media_type:'text',
+      created_at:pending.created_at, status:'file_ready', followupReady:true,
+      followupFile:pending.followupFile, followupUploadKind:pending.followupUploadKind || attachmentUploadKind(pending.followupFile),
+      outboxRecordKey:pending.key, outboxScope:pending.outboxScope };
+    items.push(staged);
+    state.pending[conversationId] = items;
+    return staged;
+  }
+
+  function stageTemplateVerification(conversationId, pending) {
+    if (!pending.aftercare) return;
+    var items = state.pending[conversationId] || [];
+    if (items.some(function (item) { return item.verifyAction && item.outboxRecordKey === pending.key; })) return;
+    var subject = pending.aftercare.kind === 'collection' ? 'el recordatorio de cobro'
+      : pending.aftercare.kind === 'quote' ? 'el seguimiento de la cotización' : 'la acción vinculada';
+    items.push({ id:'verify:' + pending.key, conversation_id:conversationId,
+      role:'assistant', author_type:'team', content:'Plantilla enviada. Comprueba ' + subject + ' en su módulo.',
+      media_type:'text', created_at:pending.created_at, status:'verify_action', verifyAction:true,
+      aftercare:pending.aftercare, outboxRecordKey:pending.key, outboxScope:pending.outboxScope });
+    state.pending[conversationId] = items;
+  }
+
+  function confirmPending(conversationId, pending) {
+    if (pending.confirmedHandled) return;
+    pending.confirmedHandled = true;
+    pending.reconciled = true;
+    if (pending.followupReady) { outboxRemove(conversationId, pending.outboxRecordKey, pending.outboxScope); return; }
+    if (pending.followupFile) {
+      var staged = stageFollowup(conversationId, pending);
+      // Conserva el flujo habitual mientras la sesión sigue abierta. Al restaurar
+      // la PWA, el archivo espera una decisión explícita de la persona.
+      if (staged && !pending.restored) setTimeout(function () { sendFollowupAttachment(staged); }, 0);
+      return;
+    }
+    if (pending.aftercare && pending.restored) { stageTemplateVerification(conversationId, pending); return; }
+    if (typeof pending.onSent === 'function') {
+      try {
+        Promise.resolve(pending.onSent()).then(function () {
+          outboxRemove(conversationId, pending.key, pending.outboxScope);
+        }).catch(function () {
+          stageTemplateVerification(conversationId, pending);
+          if (state.selectedId === conversationId) renderMessages(false);
+        });
+      } catch (_) {
+        stageTemplateVerification(conversationId, pending);
+      }
+      return;
+    }
+    outboxRemove(conversationId, pending.key, pending.outboxScope);
+  }
+
   function mergeMessages(conversationId, items, prepend) {
     var existing = state.messages[conversationId] || [];
     var map = new Map(existing.map(function (item) { return [String(item.id), item]; }));
@@ -1462,7 +1795,10 @@
       var localEcho = false;
       if (item.client_request_id) {
         (state.pending[conversationId] || []).forEach(function (pending) {
-          if (pending.key === item.client_request_id) { pending.reconciled = true; localEcho = true; pending.onMediaConfirmed?.(); }
+          if (pending.key === item.client_request_id) {
+            confirmPending(conversationId, pending); localEcho = true;
+            if (pending.media_url && pending.media_url.startsWith('blob:')) URL.revokeObjectURL(pending.media_url);
+          }
         });
       }
       if (!prepend && !item.deleted && !localEcho && !map.has(String(item.id))) added++;
@@ -2141,7 +2477,7 @@
       var date = new Date(item.created_at || Date.now()); var day = dayLabel(date);
       if (day !== lastDay) { wrap.append(node('div', 'smyl-inbox-day', day)); lastDay = day; previousSender = null; }
       var authorType = item.author_type || (item.role === 'user' ? 'patient' : 'assistant');
-      var hasError = item.status === 'failed' || item.status === 'unknown';
+      var hasError = item.status === 'failed' || item.status === 'unknown' || item.status === 'checking';
       var row = node('div', 'smyl-inbox-message is-' + authorType + (hasError ? ' has-error' : ''));
       row.dataset.messageId = String(item.id);
       var senderId = item.author_id || item.sender_id;
@@ -2168,8 +2504,43 @@
         bubble.classList.add('is-brief');
       }
       bubble.append(stamp);
-      if (item.status === 'failed') { var retryPendingButton = node('button', '', 'Reintentar'); retryPendingButton.type = 'button'; retryPendingButton.onclick = function () { retryPending(item); }; bubble.append(retryPendingButton); }
-      else if (item.status === 'unknown') { var refresh = node('button', '', 'Actualizar hilo'); refresh.type = 'button'; refresh.onclick = function () { loadThread(state.selectedId, false); }; bubble.append(refresh); }
+      if (item.followupReady) {
+        var followupButton = node('button', '', item.status === 'file_ready' ? 'Comprobar y enviar archivo' : 'Comprobar envío del archivo');
+        followupButton.type = 'button'; followupButton.disabled = item.status === 'checking' || item.status === 'sending';
+        followupButton.onclick = function () { sendFollowupAttachment(item); }; bubble.append(followupButton);
+        var dropFile = node('button', '', 'Descartar archivo'); dropFile.type = 'button';
+        dropFile.disabled = item.status === 'checking' || item.status === 'sending';
+        dropFile.onclick = function () {
+          if (!window.confirm('¿Descartar el archivo preparado? El texto ya fue enviado.')) return;
+          state.pending[state.selectedId] = (state.pending[state.selectedId] || []).filter(function (candidate) { return candidate !== item; });
+          outboxRemove(state.selectedId, item.outboxRecordKey, item.outboxScope); renderMessages(false);
+        }; bubble.append(dropFile);
+      }
+      else if (item.verifyAction) {
+        var routeLabel = item.aftercare && item.aftercare.route === 'caja' ? 'Finanzas'
+          : item.aftercare && item.aftercare.route === 'propuestas' ? 'Cotizaciones' : 'Agenda';
+        var openSource = node('button', '', 'Abrir ' + routeLabel); openSource.type = 'button';
+        openSource.onclick = function () { window.ir(item.aftercare.route || 'agenda'); }; bubble.append(openSource);
+        var reviewed = node('button', '', 'Ya verifiqué'); reviewed.type = 'button';
+        reviewed.onclick = function () {
+          if (!window.confirm('¿Comprobaste el registro vinculado en ' + routeLabel + '?')) return;
+          state.pending[state.selectedId] = (state.pending[state.selectedId] || []).filter(function (candidate) { return candidate !== item; });
+          outboxRemove(state.selectedId, item.outboxRecordKey, item.outboxScope); renderMessages(false);
+        }; bubble.append(reviewed);
+      }
+      else if (item.status === 'failed') {
+        var retryPendingButton = node('button', '', 'Comprobar y reenviar'); retryPendingButton.type = 'button'; retryPendingButton.onclick = function () { retryPending(item); }; bubble.append(retryPendingButton);
+        if (!item.file && !item.followupFile && !item.extra && !item.location) {
+          var editPendingButton = node('button', '', 'Editar respuesta'); editPendingButton.type = 'button';
+          editPendingButton.onclick = function () {
+            setComposerText(item.content);
+            state.pending[state.selectedId] = (state.pending[state.selectedId] || []).filter(function (candidate) { return candidate !== item; });
+            outboxRemove(state.selectedId, item.key, item.outboxScope); renderMessages(false);
+          };
+          bubble.append(editPendingButton);
+        }
+      }
+      else if (item.status === 'unknown') { var check = node('button', '', 'Comprobar y reenviar'); check.type = 'button'; check.onclick = function () { retryPending(item); }; bubble.append(check); }
       else if (!item.id.toString().startsWith('pending:') && !item.deleted) {
         var actions = messageActions(item, row);
         if (actions) { row.classList.add('has-message-actions'); row.append(actions); }
@@ -2314,15 +2685,16 @@
     } catch (error) { window.alert(error.message || 'No se pudo guardar la preferencia.'); }
   }
 
-  // Registra el recordatorio enviado (tope semanal compartido entre personas y dispositivos). Si falla, el envío ya se hizo: sólo se omite el registro.
+  // Registra el recordatorio enviado. Si falla, el mensaje queda pendiente de verificación manual.
   async function logCobroReminder(conversation, templateName) {
-    var info = state.accountContext && state.accountContext[conversation.id]; var patientId = info && info.patientId; if (!patientId) return;
+    var info = state.accountContext && state.accountContext[conversation.id]; var patientId = info && info.patientId;
+    if (!patientId) throw new Error('No se encontró el paciente vinculado para registrar el recordatorio.');
     try {
       var result = await window.sb.rpc('smyl_log_collection_reminder', { p_patient_id: patientId, p_template: templateName, p_conversation_id: conversation.id });
       if (result && result.error) throw result.error;
       info.lastReminder = { sent_at: new Date().toISOString(), template_name: templateName };
       if (state.selectedId === conversation.id) renderContext();
-    } catch (_) {}
+    } catch (error) { throw error; }
   }
 
   var QUOTE_PLANTILLAS = ['cotizacion_lista_v1', 'cotizacion_seguimiento_v1'];
@@ -2449,12 +2821,14 @@
     }
     var key = uuid(); var extra = { type: 'template', template_id: template.id, template_variables: variables };
     var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: content, created_at: new Date().toISOString(), status: 'sending', extra: extra };
-    if (isCobro) pending.onSent = function () { logCobroReminder(conversation, template.name); };
+    if (isCobro) pending.onSent = function () { return logCobroReminder(conversation, template.name); };
     var preset = state.templatePreset; state.templatePreset = null;
     if (preset && Array.isArray(preset.names) && preset.names.indexOf(template.name) !== -1 && typeof preset.onSent === 'function') {
       var previousSent = pending.onSent;
-      pending.onSent = function () { if (typeof previousSent === 'function') previousSent(); preset.onSent(); };
+      pending.onSent = function () { return Promise.all([typeof previousSent === 'function' ? previousSent() : null, preset.onSent()]); };
     }
+    if (pending.onSent) pending.aftercare = { kind:isCobro ? 'collection' : isQuote ? 'quote' : 'linked',
+      route:isCobro ? 'caja' : isQuote ? 'propuestas' : 'agenda', template:template.name };
     state.pending[conversation.id] = (state.pending[conversation.id] || []).concat(pending); dialog.close(); renderMessages(false); requestAnimationFrame(scrollThreadBottom);
     submitMessage(content, key, pending, extra);
   }
@@ -3866,11 +4240,18 @@
 
   function renderCareBar() {
     var host = document.querySelector('[data-thread-carebar]');
+    var options = document.querySelector('[data-thread-options-panel]');
+    var optionsTrigger = document.querySelector('[data-thread-options]');
+    var oldResolve = options && options.querySelector('[data-thread-resolve]');
+    if (oldResolve) oldResolve.remove();
     var conversation = selectedConversation();
     if (!host) return;
     host.innerHTML = '';
     host.hidden = !conversation;
-    if (!conversation) return;
+    if (!conversation) {
+      if (optionsTrigger && optionsTrigger.closest('.smyl-inbox-thread-head') && !optionsTrigger.closest('.smyl-inbox-thread-head').classList.contains('is-compact')) optionsTrigger.hidden = true;
+      return;
+    }
     var actions = permittedCareActions(conversation);
     var primary = primaryCareAction(conversation, actions);
     if (primary) {
@@ -3883,11 +4264,15 @@
       primaryButton.type = 'button'; primaryButton.dataset.threadPrimaryAction = primary.id; primaryButton.onclick = primary.run; host.append(primaryButton);
     }
     if (conversation.needs_human && canOperate(conversation, 'messages.manage')) {
-      var resolveButton = node('button', 'smyl-inbox-care-action is-resolve', 'Resolver');
+      var resolveButton = node('button', 'smyl-thread-resolve-option', 'Marcar como atendida');
       resolveButton.type = 'button'; resolveButton.dataset.threadResolve = '1';
       resolveButton.title = 'Quitar la marca «Por atender»';
-      resolveButton.onclick = function () { resolveAttention(conversation, false); };
-      host.append(resolveButton);
+      resolveButton.onclick = function () { closeThreadOptions(false); resolveAttention(conversation, false); };
+      options.append(resolveButton);
+    }
+    if (optionsTrigger && optionsTrigger.closest('.smyl-inbox-thread-head')) {
+      optionsTrigger.hidden = !optionsTrigger.closest('.smyl-inbox-thread-head').classList.contains('is-compact') && !options.querySelector('[data-thread-resolve]');
+      if (optionsTrigger.hidden) closeThreadOptions(false);
     }
   }
 
@@ -3916,7 +4301,7 @@
     if (!conversation) {
       if (empty) empty.hidden = false; if (thread) thread.hidden = true;
       var openNext = document.querySelector('[data-inbox-open-next]');
-      if (openNext) { openNext.disabled = !visibleConversations().length; openNext.onclick = function () { var next = visibleConversations()[0]; if (next) openConversation(next.id); }; }
+      if (openNext) { openNext.disabled = !visibleConversations().length; openNext.onclick = function () { var visible = visibleConversations(); var next = visible.find(function (item) { return item.needs_human; }) || visible[0]; if (next) openConversation(next.id); }; }
       renderCareBar(); renderContext(); return;
     }
     empty.hidden = true; thread.hidden = false;
@@ -3956,6 +4341,8 @@
     mode.setAttribute('aria-checked', conversation.paused ? 'false' : 'true');
     mode.setAttribute('aria-label', conversation.paused ? 'IA pausada: activar para que SMYL Asistente vuelva a responder' : 'IA activa: desactivar para tomar el control de la conversación');
     mode.disabled = !canOperate(conversation, 'messages.manage') || Boolean(state.copilotLoading[conversation.id]);
+    var modeSummary = document.querySelector('[data-thread-mode-summary]');
+    if (modeSummary) { modeSummary.textContent = stateLabel.textContent; modeSummary.dataset.state = conversation.paused ? 'paused' : 'active'; }
     var composer = document.querySelector('[data-inbox-composer]');
     Array.from(composer.elements).forEach(function (control) { control.disabled = !canOperate(conversation, 'messages.respond'); });
     renderChatOwner(conversation);
@@ -4867,15 +5254,6 @@
 
   // Abre la primera conversación solo cuando el Inbox está a la vista: abrirla marca como leída y no debe pasar
   // en segundo plano (pipeline, o precarga mientras la persona sigue en otro módulo).
-  function autoOpenFirst() {
-    if (state.didAutoOpen) return;
-    var page = document.getElementById('p-inbox');
-    if (!page || !page.classList.contains('activa')) return;
-    state.didAutoOpen = true;
-    var next = visibleConversations()[0];
-    if (next && window.innerWidth > 760 && state.view !== 'pipeline') openConversation(next.id);
-  }
-
   var listResetPending = false;
   async function loadList(reset) {
     if (!chatEnabled()) return;
@@ -4905,7 +5283,6 @@
       var refresh = listResetPending || revision !== routingRevision || epoch !== accessEpoch;
       listResetPending = false;
       if (refresh && chatEnabled()) loadList(true);
-      else if (reset) autoOpenFirst();
     }
   }
 
@@ -5009,6 +5386,7 @@
     render();
     if (fromBoard) page.querySelector('[data-inbox-back]').focus({preventScroll:true});
     if (previousId !== id) await restoreEncryptedDraft(id);
+    if (previousId !== id) await restorePending(id);
     if (sequence !== openSequence || state.selectedId !== id) return;
     var patientReady = prepareConversationPatient(id); loadScheduled(id); await loadThread(id, false, null, false, lookup); await patientReady;
     var conversation = selectedConversation();
@@ -5304,27 +5682,37 @@
   }
 
   async function submitMessage(content, key, pending, extra) {
-    var conversationId = state.selectedId;
+    var conversationId = pending.conversation_id || state.selectedId;
+    pending.conversation_id = conversationId; pending.extra = extra || pending.extra || null;
     var epoch = accessEpoch, revision = threadEpoch.get(conversationId);
     try {
+      if (!pending.outboxPrepared) await rememberPending(conversationId, pending);
+      if (epoch !== accessEpoch || revision !== threadEpoch.get(conversationId)) return;
       var payload = Object.assign({ action: 'send', type: 'text', conversation_id: conversationId, content: content }, extra || {});
       var data = await request('POST', {}, payload, key, 35000);
       if (epoch !== accessEpoch || revision !== threadEpoch.get(conversationId)) return;
-      pending.reconciled = true;
-      pending.onMediaConfirmed?.();
-      if (typeof pending.onSent === 'function') { try { pending.onSent(); } catch (_) {} }
+      confirmPending(conversationId, pending);
       mergeMessages(conversationId, data.message ? [data.message] : [], false);
       refreshSentConversation(conversationId, content, data.message?.created_at || pending.created_at);
+      if (pending.fromComposer && !pending.outboxSaved && state.selectedId === conversationId) {
+        var input = document.querySelector('[data-inbox-composer] [name="message"]');
+        if (input && input.value.trim() === content) { input.value = ''; fitComposerText(input); clearEncryptedDraft(conversationId); showSaveWarning(false); }
+      }
     } catch (error) {
-      pending.status = error.code === 'send_unknown' || error.code === 'send_in_progress' ? 'unknown' : 'failed';
+      pending.status = ambiguousSendError(error) ? 'unknown' : 'failed';
       pending.error = error.message;
       if (state.selectedId === conversationId) renderMessages(false);
     }
   }
 
-  function sendMessage(event) {
+  function ambiguousSendError(error) {
+    return ['send_unknown', 'send_in_progress', 'request_timeout'].includes(error && error.code) || Number(error && error.status) >= 500;
+  }
+
+  async function sendMessage(event) {
     event.preventDefault();
     var form = event.currentTarget;
+    if (form.dataset.sendPreparing === 'true') return;
     var input = form.elements.message;
     var content = input.value.trim();
     var conversation = selectedConversation();
@@ -5334,19 +5722,48 @@
     var mediaFile = state.attachment;
     if (mediaFile && (!suggestedAttachments.has(mediaFile) || !content)) { sendAttachment(mediaFile); return; }
     if (!content) return;
+    var unsavedPending = (state.pending[conversation.id] || []).find(function (item) {
+      return item.fromComposer && !item.reconciled && !item.outboxSaved && item.content === content;
+    });
+    if (unsavedPending) {
+      var pendingWarning = document.querySelector('[data-compose-save-warning]');
+      if (pendingWarning) pendingWarning.textContent = 'Esta respuesta sigue pendiente. Usa «Comprobar y reenviar» en el chat antes de enviarla otra vez.';
+      showSaveWarning(true); renderMessages(false);
+      return;
+    }
     var key = uuid();
     var reply = state.replyTo;
-    var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: content, reply_to: reply ? { id: reply.id, preview: replyPreview(reply), type: reply.media_type || 'text' } : null, created_at: new Date().toISOString(), status: 'sending' };
+    var pending = { id: 'pending:' + key, key: key, client_request_id: key, conversation_id: conversation.id, role: 'assistant', author_type: 'team', content: content, reply_to: reply ? { id: reply.id, preview: replyPreview(reply), type: reply.media_type || 'text' } : null, created_at: new Date().toISOString(), status: 'sending', fromComposer: true };
     if (mediaFile) {
-      var sendEpoch = accessEpoch;
-      state.attachment = null;
-      pending.onMediaConfirmed = function () {
-        pending.onMediaConfirmed = null;
-        if (sendEpoch === accessEpoch) sendAttachment(mediaFile, conversation);
-      };
+      pending.followupFile = mediaFile;
+      pending.followupKey = uuid();
+      pending.followupUploadKind = attachmentUploadKind(mediaFile);
+    }
+    var sendEpoch = accessEpoch;
+    form.dataset.sendPreparing = 'true';
+    var stored = await rememberPending(conversation.id, pending);
+    delete form.dataset.sendPreparing;
+    if (sendEpoch !== accessEpoch || !canOperate(conversation, 'messages.respond')) {
+      outboxRemove(conversation.id, key, pending.outboxScope);
+      return;
+    }
+    if (mediaFile && !stored) {
+      var fileWarning = document.querySelector('[data-compose-save-warning]');
+      if (fileWarning) fileWarning.textContent = 'No se pudo proteger el archivo. Vuelve a intentar cuando el almacenamiento esté disponible.';
+      showSaveWarning(true);
+      return;
     }
     state.pending[conversation.id] = (state.pending[conversation.id] || []).concat(pending);
-    input.value = ''; fitComposerText(input); clearEncryptedDraft(conversation.id); state.replyTo = null; renderComposerContext(); renderMessages(false); requestAnimationFrame(scrollThreadBottom);
+    if (stored && state.selectedId === conversation.id && input.value.trim() === content) {
+      input.value = ''; fitComposerText(input); clearEncryptedDraft(conversation.id); state.replyTo = null;
+      if (mediaFile && state.attachment === mediaFile) state.attachment = null;
+      renderComposerContext();
+    } else if (!stored && state.selectedId === conversation.id) {
+      var warning = document.querySelector('[data-compose-save-warning]');
+      if (warning) warning.textContent = 'No se pudo proteger este envío en el dispositivo. Mantén esta pantalla abierta hasta confirmarlo.';
+      showSaveWarning(true);
+    }
+    if (state.selectedId === conversation.id) { renderMessages(false); requestAnimationFrame(scrollThreadBottom); }
     submitMessage(content, key, pending, reply ? { reply_to_message_id: reply.id } : null);
   }
 
@@ -5373,17 +5790,25 @@
     var conversation = destination || selectedConversation(); if (!conversation || !file) return;
     var waWindow = liveWhatsappWindow(conversation); if (waWindow && !waWindow.freeform_allowed) { window.alert('La ventana de WhatsApp venció. Usa una plantilla aprobada.'); return; }
     var kind = attachmentKind(file); var key = uuid(); var previewUrl = ['image','audio','video'].includes(kind) ? URL.createObjectURL(file) : null;
-    var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: kind === 'video' ? 'Video' : kind === 'image' ? '📷 Imagen' : kind === 'audio' ? (suggestedAttachments.has(file) ? 'Audio' : '🎤 Nota de voz') : '📄 ' + file.name, media_type: kind, media_url: previewUrl, created_at: new Date().toISOString(), status: 'sending', file: file };
+    var pending = { id: 'pending:' + key, key: key, client_request_id: key, conversation_id:conversation.id, role: 'assistant', author_type: 'team', content: kind === 'video' ? 'Video' : kind === 'image' ? '📷 Imagen' : kind === 'audio' ? (suggestedAttachments.has(file) ? 'Audio' : '🎤 Nota de voz') : '📄 ' + file.name, media_type: kind, upload_kind:attachmentUploadKind(file), media_url: previewUrl, created_at: new Date().toISOString(), status: 'sending', file: file };
     state.pending[conversation.id] = (state.pending[conversation.id] || []).concat(pending);
-    if (!destination) state.attachment = null;
+    if (!destination && state.attachment === file) state.attachment = null;
     if (state.selectedId === conversation.id) { renderComposerContext(); renderMessages(false); requestAnimationFrame(scrollThreadBottom); }
     try {
-      var form = new FormData(); form.append('conversation_id', conversation.id); form.append('kind', attachmentUploadKind(file)); form.append('file', file, file.name);
+      var stored = await rememberPending(conversation.id, pending);
+      if (!stored && state.selectedId === conversation.id) {
+        var warning = document.querySelector('[data-compose-save-warning]');
+        if (warning) warning.textContent = 'El adjunto no se pudo proteger en el dispositivo. Mantén esta pantalla abierta hasta confirmarlo.';
+        showSaveWarning(true);
+      }
+      if (state.selectedId === conversation.id) renderComposerContext();
+      var form = new FormData(); form.append('conversation_id', conversation.id); form.append('kind', pending.upload_kind); form.append('file', file, file.name);
       var data = await requestForm(form, key, 60000); pending.reconciled = true;
+      outboxRemove(conversation.id, key, pending.outboxScope);
       mergeMessages(conversation.id, data.message ? [data.message] : [], false);
       refreshSentConversation(conversation.id, pending.content, data.message?.created_at || pending.created_at);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
-    } catch (error) { pending.status = error.code === 'send_unknown' || error.code === 'send_in_progress' ? 'unknown' : 'failed'; pending.error = error.message; if (state.selectedId === conversation.id) renderMessages(false); }
+    } catch (error) { pending.status = ambiguousSendError(error) ? 'unknown' : 'failed'; pending.error = error.message; if (state.selectedId === conversation.id) renderMessages(false); }
   }
 
   async function sendLocation() {
@@ -5400,27 +5825,81 @@
       var latitude = position.coords.latitude; var longitude = position.coords.longitude;
       var isWhatsapp = conversation.channel === 'whatsapp';
       var content = isWhatsapp ? '📍 Ubicación actual' : '📍 Ubicación actual\nhttps://www.google.com/maps?q=' + encodeURIComponent(latitude + ',' + longitude);
-      var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: content, media_type: isWhatsapp ? 'location' : 'text', location: { latitude: latitude, longitude: longitude }, created_at: new Date().toISOString(), status: 'sending' };
+      var pending = { id: 'pending:' + key, key: key, client_request_id: key, conversation_id:conversation.id, role: 'assistant', author_type: 'team', content: content, media_type: isWhatsapp ? 'location' : 'text', location: { latitude: latitude, longitude: longitude }, created_at: new Date().toISOString(), status: 'sending' };
       state.pending[conversation.id] = (state.pending[conversation.id] || []).concat(pending); renderMessages(false);
-      try {
-        if (isWhatsapp) {
-          var data = await request('POST', {}, { action: 'send', type: 'location', conversation_id: conversation.id, latitude: latitude, longitude: longitude, name: 'Ubicación actual' }, key, 35000);
-          pending.reconciled = true; mergeMessages(conversation.id, data.message ? [data.message] : [], false); render(); requestAnimationFrame(scrollThreadBottom);
-        } else {
-          submitMessage(content, key, pending);
-        }
-      } catch (error) { pending.status = error.code === 'send_unknown' ? 'unknown' : 'failed'; pending.error = error.message; renderMessages(false); }
+      submitMessage(content, key, pending, isWhatsapp ? { type:'location', latitude:latitude, longitude:longitude, name:'Ubicación actual' } : null);
     }, function () { window.alert('No se pudo obtener la ubicación. Revisa el permiso del navegador.'); }, { enableHighAccuracy: true, timeout: 12000 });
   }
 
-  function retryPending(item) {
-    item.status = 'sending'; renderMessages(false);
+  async function sendFollowupAttachment(item) {
+    var conversationId = item.conversation_id;
+    var conversation = state.conversations.find(function (row) { return row.id === conversationId; });
+    if (!item.followupReady || !conversation || !canOperate(conversation, 'messages.respond') ||
+        item.status === 'checking' || item.status === 'sending') return;
+    item.status = 'checking'; if (state.selectedId === conversationId) renderMessages(false);
+    try {
+      var since = new Date(new Date(item.created_at).getTime() - 60000);
+      var query = { action:'messages', conversation_id:conversationId, limit:100 };
+      if (Number.isFinite(since.getTime())) query.since = since.toISOString();
+      var result = await request('GET', query);
+      mergeMessages(conversationId, result.messages || [], false);
+      if (item.reconciled) { if (state.selectedId === conversationId) renderMessages(false); return; }
+    } catch (_) {
+      item.status = 'unknown'; item.error = 'No se pudo comprobar si el archivo ya llegó. Revisa la conexión antes de intentar de nuevo.';
+      if (state.selectedId === conversationId) renderMessages(false);
+      return;
+    }
+    var waWindow = liveWhatsappWindow(conversation);
+    if (waWindow && !waWindow.freeform_allowed) {
+      item.status = 'failed'; item.error = 'El archivo no figura como enviado. La ventana de WhatsApp venció; conserva el archivo y usa una plantilla aprobada para continuar.';
+      if (state.selectedId === conversationId) renderMessages(false);
+      return;
+    }
+    item.status = 'sending'; if (state.selectedId === conversationId) renderMessages(false);
+    try {
+      var form = new FormData(); form.append('conversation_id', conversationId);
+      form.append('kind', item.followupUploadKind || attachmentUploadKind(item.followupFile));
+      form.append('file', item.followupFile, item.followupFile.name);
+      var data = await requestForm(form, item.key, 60000);
+      confirmPending(conversationId, item);
+      mergeMessages(conversationId, data.message ? [data.message] : [], false);
+      refreshSentConversation(conversationId, item.content, data.message?.created_at || item.created_at);
+    } catch (error) {
+      item.status = ambiguousSendError(error) ? 'unknown' : 'failed'; item.error = error.message;
+      if (state.selectedId === conversationId) renderMessages(false);
+    }
+  }
+
+  async function retryPending(item) {
+    var conversationId = item.conversation_id || state.selectedId;
+    var conversation = state.conversations.find(function (row) { return row.id === conversationId; });
+    if (!conversation || !canOperate(conversation, 'messages.respond') || item.status === 'sending' || item.status === 'checking') return;
+    item.status = 'checking'; renderMessages(false);
+    try {
+      var since = new Date(new Date(item.created_at).getTime() - 60000);
+      var query = { action:'messages', conversation_id:conversationId, limit:100 };
+      if (Number.isFinite(since.getTime())) query.since = since.toISOString();
+      var result = await request('GET', query);
+      mergeMessages(conversationId, result.messages || [], false);
+      if (item.reconciled) { if (state.selectedId === conversationId) renderMessages(false); return; }
+    } catch (error) {
+      item.status = 'unknown'; item.error = 'No se pudo comprobar si llegó. Revisa la conexión e inténtalo de nuevo.';
+      if (state.selectedId === conversationId) renderMessages(false);
+      return;
+    }
+    var windowState = liveWhatsappWindow(conversation);
+    if (windowState && !windowState.freeform_allowed && !item.extra?.template_id) {
+      item.status = 'failed'; item.error = 'El mensaje no figura como enviado. La ventana de WhatsApp venció; usa una plantilla aprobada.';
+      if (state.selectedId === conversationId) renderMessages(false);
+      return;
+    }
+    item.status = 'sending'; if (state.selectedId === conversationId) renderMessages(false);
     if (item.file) {
-      var conversationId = state.selectedId; var kind = attachmentUploadKind(item.file); var form = new FormData();
+      var kind = item.upload_kind || attachmentUploadKind(item.file); var form = new FormData();
       form.append('conversation_id', conversationId); form.append('kind', kind); form.append('file', item.file, item.file.name);
       requestForm(form, item.key, 60000).then(function (data) {
-        item.reconciled = true; mergeMessages(conversationId, data.message ? [data.message] : [], false); render(); requestAnimationFrame(scrollThreadBottom);
-      }).catch(function (error) { item.status = error.code === 'send_unknown' || error.code === 'send_in_progress' ? 'unknown' : 'failed'; item.error = error.message; renderMessages(false); });
+        item.reconciled = true; outboxRemove(conversationId, item.key, item.outboxScope); mergeMessages(conversationId, data.message ? [data.message] : [], false); render(); requestAnimationFrame(scrollThreadBottom);
+      }).catch(function (error) { item.status = ambiguousSendError(error) ? 'unknown' : 'failed'; item.error = error.message; if (state.selectedId === conversationId) renderMessages(false); });
     } else submitMessage(item.content, item.key, item, item.extra || (item.reply_to ? { reply_to_message_id: item.reply_to.id } : null));
   }
 
@@ -5919,6 +6398,11 @@
     });
     page.querySelectorAll('[role="tablist"]').forEach(function (tablist) { tablist.addEventListener('keydown', rovingTabsKeydown); });
     page.querySelector('[data-inbox-filter-more]').addEventListener('click', toggleInboxFilters);
+    page.querySelector('[data-inbox-filter-clear]').addEventListener('click', function () {
+      state.filter = 'all'; state.channel = ''; state.branchFilter = ''; state.filterPanelOpen = false;
+      closeBranchMenu(false); renderFilterControls(); renderList(); loadList(true);
+      page.querySelector('[data-inbox-filter-more]').focus({ preventScroll:true });
+    });
     page.querySelector('[data-inbox-filter-panel]').addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       event.preventDefault(); state.filterPanelOpen = false; renderFilterControls(); page.querySelector('[data-inbox-filter-more]').focus();
@@ -5954,7 +6438,8 @@
     var savedView = null;
     try {
       savedView = window.sessionStorage.getItem('smyl_inbox_view');
-      state.pipelineHideEmpty = window.sessionStorage.getItem('smyl_inbox_pipeline_hide_empty') === '1';
+      var savedEmptyPreference = window.sessionStorage.getItem('smyl_inbox_pipeline_hide_empty');
+      state.pipelineHideEmpty = savedEmptyPreference === null ? true : savedEmptyPreference === '1';
       page.classList.toggle('pipeline-chat-wide', window.sessionStorage.getItem('smyl_inbox_pipeline_chat_wide') === '1');
     } catch (_) {}
     renderPipelineChatSize(page);
@@ -6023,7 +6508,7 @@
     var settings = node('button'); settings.type = 'button'; settings.dataset.threadSettings = '';
     settings.setAttribute('role', 'menuitem'); settings.setAttribute('aria-haspopup', 'dialog');
     settings.innerHTML = composeIcon('settings') + '<span><strong>Ajustes del chat</strong><small>Opciones de esta conversación</small></span>';
-    settings.onclick = openConversationSettings; page.querySelector('[data-compose-tools]').append(settings);
+    settings.onclick = openConversationSettings; page.querySelector('[data-compose-tool-group="prepare"]').append(settings);
     page.querySelector('[data-compose-tools]').addEventListener('click', function (event) { if (event.target.closest('button')) closeComposerTools(); });
     page.querySelector('[data-compose-tools]').addEventListener('keydown', function (event) { menuKeydown(event, event.currentTarget, closeComposerTools); });
     page.querySelector('[data-compose-emoji]').addEventListener('click', openEmojiDialog);
@@ -6165,7 +6650,7 @@
           if (!allowed || !page.classList.contains('activa')) return;
           if (state.stageCatalogStatus !== 'ready') loadStages();
           if (!state.conversations.length) { loadList(true); loadBranches(); loadOperations(true); }
-          else { sync(); loadOperations(false); autoOpenFirst(); }
+          else { sync(); loadOperations(false); }
         });
       } else {
         closeChatMedia(); closeThreadOptions(false);
@@ -6183,6 +6668,9 @@
       sb.auth.onAuthStateChange(function (event, session) {
         var id = session && session.user && session.user.id;
         if (id !== accessUser) {
+          var priorScope = activeOutboxScope || (window.tenantId && accessUser ? String(window.tenantId) + ':' + accessUser : '');
+          if (priorScope && (!id || !priorScope.endsWith(':' + id))) purgeOutbox(priorScope);
+          if (!id || !priorScope.endsWith(':' + id)) activeOutboxScope = '';
           accessUser = id; accessEpoch++; accessRequest = null; setChatActor(null);
           if (id) setTimeout(refreshAccess, 0);
         }

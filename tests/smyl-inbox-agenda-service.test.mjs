@@ -28,7 +28,7 @@ test('el aviso de configuración no ocupa un diálogo de pantalla completa y se 
   assert.match(css, /\.smyl-inbox-availability-dialog\.has-config-issue\{height:auto;min-height:0/);
   for (const file of ['app.html', 'sw.js']) {
     assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
-    assert.match(read(file), /smyl-inbox\.css\?v=85/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox.css', 86);
   }
   for (const file of ['smyl-inbox.js', 'smyl-inbox.css', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);
