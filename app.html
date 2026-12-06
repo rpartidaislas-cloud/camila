@@ -26,6 +26,8 @@
 <script src="vendor/supabase-js-2.117.3.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
+/* Resguardo: el reset de arriba quita el margen automático que centra las ventanas modales. Sin especificidad (:where) para que cualquier ventana con su propio margen o posición (cajones laterales, pantalla completa) conserve el suyo. */
+:where(dialog){margin:auto}
 :root{
   /* Clinical visual system — adapted from 21st.dev Harbor Blue for SMYL */
   --color-primary:#194391;
