@@ -48,7 +48,9 @@ test('the private lab can compare the saved draft with the active publication', 
 
 test('restoring a version replaces confirmed local edits and reloads the server draft', () => {
   assert.match(connections, /var restored = await trainingRequest\('POST', 'restore'/);
-  assert.match(connections, /state\.dirty = false;\s*state\.draftRevision = Number\(restored\.draft_revision\)/);
+  const restore = connections.slice(connections.indexOf('async function restoreTraining('), connections.indexOf('function previewStatus('));
+  assert.match(restore, /state\.draftRevision = Number\(restored\.draft_revision\)/);
+  assert.match(restore, /if \(\(state\.editSeq \|\| 0\) !== seq\)[\s\S]*?return;[\s\S]*?state\.dirty = false;[\s\S]*?await loadTraining\(true\)/);
   assert.match(connections, /await loadTraining\(true\)/);
 });
 

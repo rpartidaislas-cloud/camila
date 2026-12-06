@@ -1,3 +1,10 @@
+## 2026-12-06 — Codex — SMYL Asistente más compacto y protección de borradores
+
+- Versión local en `codex/asistente-espacio-smyl-20261206`. Sin publicación, migraciones ni cambios en cuentas o mensajes reales. La muestra local usa información ficticia y descarta los cambios al cerrar.
+- Se aprovechó el ancho junto al menú solo dentro del asistente. Información, Comportamiento, el simulador y la revisión aprovechan columnas en escritorio. En pantallas pequeñas se pueden desplegar los apartados de información. Se mantienen todos los campos, las ayudas y la edición de las listas completas. Búsqueda en preguntas y respuestas a partir de seis filas, también en modo de lectura.
+- Las preguntas incompletas quedan pendientes. Solo cuenta como prueba del borrador una respuesta a su revisión actual. La carga y la restauración comprueban si hubo ediciones posteriores, con aviso si falla la sincronización. El texto de prueba puede usar el borrador, los adjuntos siguen las reglas activas.
+- Verificación con datos ficticios a 1832 × 856, 1280, 820 y 390 px. A 1832 px, con el menú expandido, el margen izquierdo pasó de 229 a 27 px y la altura de página de Información de 3008 a 1193 px con el mismo ejemplo. Se comprobó también el menú contraído. Pasaron 310 pruebas de 46 archivos sin omisiones. Se actualizaron las referencias de caché (JS 40, CSS 27) y las copias de mobile/www.
+
 ## 2026-12-06 — Claude — «Sin terminar»: queda anotado cuándo se mandó el recordatorio por WhatsApp
 
 - **Qué:** al tocar «Recordarle por WhatsApp», además de abrir WhatsApp, SMYL anota la fecha, quién lo abrió y cuántas veces. La fila muestra «Recordatorio por WhatsApp: 6 dic, 4:30 p.m. (2 veces)» y el botón cambia a «Recordarle otra vez», para que otra persona del equipo no mande el mismo recordatorio sin saberlo.
