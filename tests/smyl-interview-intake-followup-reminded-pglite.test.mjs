@@ -1,4 +1,4 @@
-// Entrevista inicial: «Sin terminar» anota cuándo se abrió el recordatorio por WhatsApp (migración 20270118100000), contra PGlite.
+// Entrevista inicial: «Sin terminar» anota cuándo se abrió el recordatorio por WhatsApp (migración 20270118110000), contra PGlite.
 // La clínica (patients.manage + alcance de sucursal) anota fecha, quién y cuántas veces; la lista lo devuelve solo de quien autorizó el seguimiento.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE
 const MIGS = ['20270102110000_smyl_interview_intakes', '20270103100000_smyl_interview_intake_review', '20270104100000_smyl_interview_intake_voice', '20270105100000_smyl_interview_intake_voice_resume',
   '20270106100000_smyl_interview_intake_voice_review', '20270107110000_smyl_interview_intake_urgent', '20270110100000_smyl_interview_intake_followup', '20270112100000_smyl_interview_intake_screen_tts',
   '20270113100000_smyl_interview_intake_voice_profile', '20270114100000_smyl_interview_intake_metrics', '20270115100000_smyl_interview_intake_voice_datos', '20270116100000_smyl_interview_intake_urgent_keep', '20270117100000_smyl_interview_intake_voice_exempt'].map((n) => read(`supabase/migrations/${n}.sql`));
-const migration = read('supabase/migrations/20270118100000_smyl_interview_intake_followup_reminded.sql');
+const migration = read('supabase/migrations/20270118110000_smyl_interview_intake_followup_reminded.sql');
 const prev = read('supabase/migrations/20270115100000_smyl_interview_intake_voice_datos.sql');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -70,7 +70,7 @@ test('PostgreSQL: recordatorio anotado', { skip: pglite ? false : 'Define SMYL_P
   `);
   for (const m of MIGS) await exec(m);
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20270118100000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela dice que no');
+  assert.equal((await q(SENTINELAS['20270118110000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela dice que no');
 
   const T = uuid(), T2 = uuid(), recep = uuid(), recepT2 = uuid(), otra = uuid(), noPerm = uuid();
   const roleRecep = uuid(), roleT2 = uuid(), roleNone = uuid(), b1 = uuid(), b2 = uuid(), bT2 = uuid();
@@ -116,7 +116,7 @@ test('PostgreSQL: recordatorio anotado', { skip: pglite ? false : 'Define SMYL_P
   await admin();
   await exec(migration);
   await exec(migration); // idempotente
-  assert.equal((await q(SENTINELAS['20270118100000'].sentinel)).rows[0].ok, true);
+  assert.equal((await q(SENTINELAS['20270118110000'].sentinel)).rows[0].ok, true);
 
   await t.test('la lista es la misma de antes más followup_reminded_at y followup_reminders', async () => {
     const despues = await list();

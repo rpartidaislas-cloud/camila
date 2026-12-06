@@ -4,7 +4,7 @@
   - Se anota que se **abrió** WhatsApp, no que el mensaje se haya enviado: SMYL no puede saberlo.
   - No es «Ya la contactamos»: eso se sigue marcando aparte.
   - Si la anotación falla, WhatsApp se abre igual y la lista muestra «No se pudo anotar el recordatorio».
-- **Migración (aplicar A MANO):** `supabase/migrations/20270118100000_smyl_interview_intake_followup_reminded.sql`.
+- **Migración (aplicar A MANO):** `supabase/migrations/20270118110000_smyl_interview_intake_followup_reminded.sql`.
   - Columnas nuevas: `followup_reminded_at`, `followup_reminded_by`, `followup_reminders` (contador, tope 1000).
   - Función nueva `smyl_interview_intake_followup_reminded(p_id)`: `patients.manage` + alcance de sucursal, mismas condiciones que «Ya la contactamos» (abierta, vigente, sin depurar, con seguimiento autorizado y datos). Deja huella en `smyl_audit_events` sin nombre ni teléfono. No toca `updated_at`, para que «Última actividad» siga siendo la del paciente.
   - `smyl_interview_intake_unfinished_list`: copia fiel de `20270115100000` que además devuelve `followup_reminded_at` y `followup_reminders`, solo de quien autorizó el seguimiento. Una prueba compara la copia con la anterior.
