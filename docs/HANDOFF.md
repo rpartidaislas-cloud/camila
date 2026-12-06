@@ -1,3 +1,10 @@
+## 2026-12-06 — Codex — SMYL Asistente con cabecera única y preguntas plegables
+
+- Revisión visual posterior a la publicación de #500 en ae989319. Rama codex/asistente-estilo-smyl-20261206. Esta iteración queda en revisión local. No se publicaron versiones de clínicas, ni se cambió LANA.
+- En smyl-connections.js y .css, smyl-navigation.js y .css y smyl-media-replies.css se eliminó la tira superior de estados del asistente y se ocultó la cabecera del Centro sólo dentro de Asistente. Una cabecera, pestañas con iconos y etiquetas cortas para móvil. Los controles de encendido y autonomía siguen en Comportamiento, el autollenado en Información, el borrador y la versión en Revisar y publicar. Se conservan los avisos de errores y guardado.
+- Respuestas usa una lista de preguntas desplegables con resumen, edición a todo el ancho, apertura y foco al crear. Se conservan identificadores, formulario, permisos, biblioteca y guardado. Versiones en app.html y sw.js y sus espejos mobile/www. Se actualizaron las pruebas de diseño, niveles, autollenado y navegación/edición en el DOM.
+- Verificación local de 304 pruebas en 46 archivos, sin omisiones, con JSDOM y PGlite, ejecutadas en serie por limitaciones de memoria. Revisión visual con datos sintéticos y estilos de la aplicación en 1280, 820, 390 y 320 px. Las cinco pestañas quedan visibles sin desplazamiento horizontal. Se probó abrir y agregar preguntas, el foco y el control de IA. Se compararon las copias móviles y se revisó la sintaxis. Muestra local fuera del repositorio en SMYL-Asistente-vista-previa.html. Sin conversaciones reales ni pruebas de entrega a pacientes.
+
 ## 2026-12-06 — Codex — Publicación autorizada de SMYL Asistente; verificación pendiente
 
 - Ricardo autorizó publicar la mejora de SMYL Asistente. Rama integrada con main `e77d7e5e` (incluye PR #501), conservando el ajuste de caché/sidebar y los cambios de la entrevista inicial. Las direcciones del asistente quedan en connections JS38/CSS25, medios JS/CSS2 y navegación43; se conserva shell CSS4 y el registro del worker `sidebar-motion-continuity-v2`.
