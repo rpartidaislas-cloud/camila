@@ -1006,6 +1006,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
               if (args.p_link_existing) return {data: {ok: true, patient_id: args.p_link_existing, already: false, created: false, has_answers: true}, error: null};
               return {data: {ok: true, patient_id: 'p-new', already: false, created: true, has_answers: true}, error: null};
             }
+            if (name === 'smyl_interview_intake_reject' && new URLSearchParams(location.search).get('urg') === '1') return {data: null, error: {code: '55000', message: 'x'}};
             return {data: {ok: true}, error: null};
           };
         }, !!forbid);
@@ -1062,6 +1063,16 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.click('.ii-item:has-text("Marta Aceptada") .ii-review'); await pg.waitForSelector('[data-ii-open-history]');
         assert.equal(await pg.locator('[data-ii-accept]').count(), 0); assert.equal(await pg.locator('[data-ii-release]').count(), 1);
         if (errs.length) problems.push(label + ' revisión 2: ' + errs.join(' | '));
+        await pg.close();
+        // urgencia sin atender: descartar se rechaza con el aviso, no con «revisa tu conexión»
+        ({pg, errs} = await mountReview('?urg=1'));
+        await pg.click('[data-ii-tab=review]'); await pg.click('.ii-item:has-text("Rosa Prueba") .ii-review'); await pg.waitForSelector('[data-ii-discard]');
+        pg.once('dialog', d => d.accept()); await pg.click('[data-ii-discard]');
+        await pg.waitForFunction(() => /urgencia sin atender/.test((document.querySelector('.ii-detail') || {}).textContent || ''));
+        const urgTxt = await pg.textContent('.ii-detail');
+        assert.match(urgTxt, /Hay una urgencia sin atender en esta entrevista\. Márcala «Ya la contactamos» en «Urgencias» y vuelve a intentarlo\./);
+        assert.doesNotMatch(urgTxt, /Revisa tu conexión/);
+        if (errs.length) problems.push(label + ' revisión urgencia: ' + errs.join(' | '));
         await pg.close();
         // sin acceso: un bloque sin permiso lo dice
         ({pg, errs} = await mountReview('', true));
