@@ -37,7 +37,7 @@ export async function handleMedia({ secret, raw, signature, now = Date.now(), rp
       try {
         const [folder, name, ...rest] = String(row.asset || '').split('/');
         const valid = row.kind === 'image' ? /\.(?:jpe?g|png)$/i : row.kind === 'video' ? /\.mp4$/i : null;
-        if (!valid || folder !== b.tenant_id || rest.length || !/^[a-f0-9-]{36}~[a-zA-Z0-9._-]{1,120}$/.test(name || '') ||
+        if (!valid || folder !== b.tenant_id || rest.length || !/^[a-f0-9-]{36}(?:--|~)[a-zA-Z0-9._-]{1,120}$/.test(name || '') ||
             !valid.test(name) || typeof row.reply_text !== 'string' || !row.reply_text.trim() || row.reply_text.length > 1000) {
           await finish(args, 'failed');
           return reject(409);

@@ -129,6 +129,31 @@ test('la biblioteca lista solo formatos admitidos, pagina y muestra uso activo o
   h.api.dispose();
 });
 
+test('las cargas usan UUID y dos guiones, conservan los guiones del título y conviven con claves anteriores', async () => {
+  const h = harness(); await flush();
+  h.el('upload').files = [
+    new File(['foto'], 'carillas--antes-1.png', { type: 'image/png' }),
+    new File(['video'], 'diseño--carillas-2.mp4', { type: 'video/mp4' })
+  ];
+  await h.el('upload').onchange();
+  assert.equal(h.calls.upload.length, 2);
+  for (const [i, name] of ['carillas--antes-1.png', 'diseno--carillas-2.mp4'].entries()) {
+    const { path } = h.calls.upload[i];
+    assert.ok(path.startsWith(clinic + '/'));
+    const key = path.split('/')[1];
+    assert.match(key, /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}--/);
+    assert.equal(key.slice(38), name);
+    assert.ok(h.el('list').textContent.includes(name));
+    assert.ok(!h.el('list').textContent.includes(key.slice(0, 36)));
+  }
+  assert.match(h.el('detail').textContent, /diseno--carillas-2\.mp4/);
+  assert.match(h.el('list').textContent, /sonrisa\.mp4/);
+  assert.doesNotMatch(h.el('list').textContent, /33333333-3333|~/);
+  await h.el('detail').querySelector('.assistant-library-preview button').onclick();
+  assert.deepEqual(h.calls.signed, [[h.calls.upload[1].path, 600]]);
+  h.api.dispose();
+});
+
 test('sin propietario no consulta archivos o reglas ni habilita cargas', async () => {
   const h = harness({ user: other }); await flush();
   assert.match(h.el('status').textContent, /Solo el propietario/);
