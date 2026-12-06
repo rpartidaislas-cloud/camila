@@ -1,3 +1,9 @@
+## 2026-12-06 — Codex — Compatibilidad de archivos y prueba privada de WhatsApp
+
+- Una carga real autorizada reveló que Storage rechaza el separador `~`. La biblioteca crea objetos con UUID, dos guiones y el nombre. Los lectores y la política de carga conservan el formato anterior. La migración `20270121101500_smyl_materiales_compatibilidad.sql` mantiene las restricciones por propietario, clínica y carpeta. Las verificaciones de SMYL y LANA aceptan ambos formatos.
+- Las reglas internas con `private_trial` solo pueden reservar un envío en la conversación de WhatsApp autorizada antes de su vencimiento. Se vuelve a comprobar el alcance al firmar y enviar. Se excluyen de sugerencias y simulación generales. La prueba es temporal y no activa respuestas generales. Sin teléfonos ni identificadores de la clínica en el repositorio.
+- Pruebas locales de esta corrección en SMYL y LANA. Se comprobó la carga real de ambos tipos de archivo privados y la restricción de acceso con solicitudes de prueba.
+
 ## 2026-12-06 — Claude — Empaquetador: los sentinels con `pg_get_functiondef` ya no se rompen
 
 - `scripts/bundle-edge-function.mjs` anotaba con `: any` todo `function…(` de los `.mjs`, incluido `pg_get_functiondef(` dentro del SQL de los sentinels, que quedaba como `pg_get_function def(`. En los bundles de `smyl-platform`, `smyl-contacto` y `smyl-intake-interview` eso rompía las comprobaciones de `20261214100000`, `20261229110000`, `20261229120000`, `20261229130000` y `20270111100000`: al desplegar pegando el bundle, «Salud» las habría marcado con error aunque estén aplicadas. Desplegar con `supabase functions deploy` no usa el bundle y no estaba afectado.
