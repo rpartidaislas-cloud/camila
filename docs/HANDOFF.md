@@ -1,3 +1,15 @@
+## 2026-12-06 — Claude — «Resumen» de entrevistas: ¿sirven el recordatorio y la llamada?
+
+- **Qué:** en «Entrevista inicial → Resumen», sección nueva «Seguimiento de las que no terminaban»: «Les mandaron recordatorio por WhatsApp: 10 · terminaron después: 3 (30%)» y lo mismo para «Ya la contactamos». Solo conteos, de los enlaces creados en el periodo (7/30/90 días) y dentro del alcance de sucursal.
+  - «Terminaron después» = enviadas; solo se puede recordar o contactar antes de enviar, así que siempre es después.
+  - El recordatorio cuenta cuando alguien tocó el botón; SMYL no sabe si el mensaje se envió.
+  - Si la base no tiene la migración, el panel dice «Todavía no disponible: falta actualizar la base de datos.», nunca cero.
+- **Migración (aplicar A MANO, después de `20270118110000`):** `supabase/migrations/20270119100000_smyl_interview_intake_metrics_recordatorios.sql`. Solo reemplaza `smyl_interview_intake_metrics` con una copia fiel de `20270115100000` más `reminded`, `reminded_submitted`, `contacted`, `contacted_submitted`. Mismos permisos. Sentinel registrado.
+- **Cliente:** `smyl-interview-intake.js` (`?v=14`), `app.html`, `sw.js` (sufijo `-medir-recordatorios-v1`), copias en `mobile/www/`.
+- **Despliegue:** migración, luego GitHub Pages; redesplegar `smyl-platform` (sentinel).
+- **Pruebas:** `tests/smyl-interview-intake-metrics-recordatorios-pglite.test.mjs` (nueva: copia fiel, conteos, alcance, periodo), `tests/smyl-intake-interview-browser.cjs` (con y sin los conteos nuevos), `tests/smyl-intake-interview.test.mjs` (versión).
+- **Límite:** los recordatorios anteriores a `20270118110000` no se anotaron, así que no cuentan. Si la persona retira y vuelve a dar la autorización de seguimiento, su «Ya la contactamos» se limpia y deja de contarse (la huella queda en `smyl_audit_events`). No probado contra la base real.
+
 ## 2026-12-06 — Claude — «Sin terminar»: queda anotado cuándo se mandó el recordatorio por WhatsApp
 
 - **Qué:** al tocar «Recordarle por WhatsApp», además de abrir WhatsApp, SMYL anota la fecha, quién lo abrió y cuántas veces. La fila muestra «Recordatorio por WhatsApp: 6 dic, 4:30 p.m. (2 veces)» y el botón cambia a «Recordarle otra vez», para que otra persona del equipo no mande el mismo recordatorio sin saberlo.
