@@ -54,7 +54,7 @@
 .priv-check{display:flex;align-items:center;gap:8px;font-size:14px}
 .priv-purposes{display:grid;gap:6px}
 .priv-details{margin:0;padding:10px 12px;border-radius:10px;background:#f3f4f7;font-size:14px;line-height:1.5;white-space:pre-wrap}
-@media(max-width:700px){.priv-head{flex-direction:column}.priv-row{flex-wrap:wrap}.priv-purpose{grid-template-columns:1fr}.priv-dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0}}
+@media(max-width:700px){.priv-head{flex-direction:column}.priv-row{flex-wrap:wrap}.priv-purpose{grid-template-columns:1fr}.priv-dialog#priv-dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0}}
 .priv-card h2{margin:0;font-size:19px}
 .priv-switch{display:flex;align-items:center;gap:12px;min-height:48px;font-size:16px;font-weight:600;cursor:pointer}
 .priv-switch input{width:26px;height:26px;accent-color:#2a40d1}
