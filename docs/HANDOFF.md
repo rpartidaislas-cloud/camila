@@ -1,3 +1,9 @@
+## 2026-12-06 — Codex — Solicitudes de fotos y videos en lenguaje natural
+
+- La prueba privada de WhatsApp reveló que «Solicito foto de carillas» y la reiteración «La foto.» quedaban fuera de las peticiones reconocidas. La migración `20270121103000_smyl_solicitudes_naturales.sql` actualiza únicamente el selector. Se conservan las restricciones por clínica, tratamiento, canal, formato, autorización y duplicados.
+- El simulador conserva una solicitud explícita previa cuando se repite en breve el mismo formato. El servidor sigue decidiendo si hay una coincidencia autorizada. Si el archivo no puede adjuntarse, el asistente ofrece contacto opcional sin prometer gestiones que no realizó.
+- Se añadieron casos de solicitudes, rechazos, ausencia de contexto, formatos mezclados y referencias personales. La comprobación de selección en el servidor es independiente de la confirmación de entrega por WhatsApp.
+
 ## 2026-12-06 — Claude — Cada servicio declara su «Tipo de consulta» (en vez de adivinar por el nombre)
 
 - **Qué:** en Configuración › Servicios, al crear o editar un servicio aparece **«Tipo de consulta»**: Automático (por el nombre), Limpieza, Resina, Extracción, Endodoncia u Otro, con la ayuda «Define qué pide la consulta al atender este servicio». Al atender la cita, la Consulta usa el tipo del primer servicio; «Automático» (vacío) sigue adivinando por el nombre como hasta hoy. Mismas reglas de siempre: nunca cambia sola la plantilla después de que el doctor la eligió o capturó datos.
