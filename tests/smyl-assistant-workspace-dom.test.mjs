@@ -171,12 +171,17 @@ test('private simulator uses the last patient topic, signs only matching media, 
   const chat = d.querySelector('[data-lana-preview-chat]');
   const channel = d.querySelector('[data-preview-channel]');
   const queries = [];
+  const predictions = [];
   w.sb.rpc = async (name, params) => {
+    if (name === 'smyl_preview_auto_media') {
+      predictions.push(params);
+      return { data: { status: 'match', rule_id: 'file-1' } };
+    }
     assert.equal(name, 'smyl_suggest_media_reply');
     queries.push(params);
     if (!params.p_message.includes('carillas') || !params.p_message.includes('video')) return { data: [] };
     return { data: ['foto.jpg', 'clip.mp4', 'audio.mp3', 'otra.mp4'].map((file, i) => ({
-      title: 'Ejemplo ' + i, reply_text: 'Texto aprobado', asset: (i === 3 ? actor : clinic) + '/' + file,
+      id: 'file-' + i, title: 'Ejemplo ' + i, reply_text: 'Texto aprobado', asset: (i === 3 ? actor : clinic) + '/' + file,
     })) };
   };
   async function send(message) {
@@ -188,6 +193,10 @@ test('private simulator uses the last patient topic, signs only matching media, 
   await send('¿Tienes un video?');
   assert.equal(queries[1].p_message, 'Me interesan las carillas\n¿Tienes un video?');
   assert.equal(chat.querySelectorAll('video').length, 1);
+  assert.equal(predictions.length, 1);
+  assert.equal(predictions[0].p_message, queries[1].p_message);
+  assert.equal(predictions[0].p_channel, queries[1].p_channel);
+  assert.match(chat.textContent, /Envío automático previsto/);
   assert.match(chat.textContent, /mensaje anterior del paciente/);
   assert.deepEqual(calls.filter(call => call.storage === 'sign').map(call => call.asset), [clinic + '/clip.mp4']);
   const preview = calls.filter(call => call.body?.action === 'preview').at(-1).body;

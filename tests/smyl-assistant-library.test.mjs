@@ -123,7 +123,7 @@ test('la biblioteca lista solo formatos admitidos, pagina y muestra uso activo o
   assert.equal(h.el('list').children.length, 1);
   assert.match(h.el('list').textContent, /1 respuesta vinculada/);
   h.el('list').children[0].onclick();
-  assert.match(h.el('detail').textContent, /Sugerencia activa en el chat/);
+  assert.match(h.el('detail').textContent, /Sugerencia al equipo.*Regla activa/);
   assert.match(h.el('detail').textContent, /una persona revisa y envía/);
   assert.equal(h.calls.signed.length, 0, 'ningún archivo se abre automáticamente');
   h.api.dispose();
@@ -215,4 +215,18 @@ test('el cierre de alcance elimina el diálogo y descarta sus lecturas tardías'
   release({ data: h.files }); await pending;
   assert.equal(h.body.querySelector('.media-rule-dialog'), null);
   h.api.dispose();
+});
+
+test('el mismo archivo distingue una regla automática por canal de otra sugerencia manual sin activar nada', async () => {
+  const h = harness({ rules: [
+    { id: 'auto', revision: 2, active_revision: 1, draft: { title: 'Carillas pendientes', asset, auto_channels: [] }, active_version: { title: 'Carillas automáticas', asset, channels: ['whatsapp', 'instagram'], auto_channels: ['whatsapp'] } },
+    { id: 'manual', revision: 1, active_revision: 1, draft: { title: 'Ejemplos manuales', asset }, active_version: { title: 'Ejemplos manuales', asset, channels: ['instagram'], auto_channels: [] } }
+  ] });
+  await flush();
+  const detail = h.el('detail').textContent;
+  assert.match(detail, /Carillas automáticasEnvío automático: WhatsApp\. Sugerencia al equipo: Instagram\. Con cambios en borrador/);
+  assert.match(detail, /Ejemplos manualesSugerencia al equipo.*Regla activa/);
+  assert.equal(h.el('list').children.length, 1);
+  assert.match(h.el('list').textContent, /2 respuestas vinculadas/);
+  assert.equal(h.calls.upload.length, 0); assert.equal(h.calls.signed.length, 0); h.api.dispose();
 });

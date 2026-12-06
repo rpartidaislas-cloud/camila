@@ -7,6 +7,7 @@ import { File } from 'node:buffer';
 
 const source = readFileSync(new URL('../smyl-media-replies.js', import.meta.url), 'utf8');
 const clinic = '11111111-1111-4111-8111-111111111111';
+const treatment = '44444444-4444-4444-8444-444444444444';
 const video = clinic + '/id~ejemplo.mp4', photo = clinic + '/id~sonrisa.png', audio = clinic + '/id~indicaciones.m4a';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
@@ -70,29 +71,38 @@ class Element {
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this); }
 }
 
-function harness({ signed, helper, matched = true, assetPath = video } = {}) {
-  const body = new Element('body'), calls = { signed: [], rpc: [], events: [] };
-  const h = { now: Date.now(), calls, matched, sign: signed, rpc: null };
+function harness({ signed, helper, matched = true, autoMatched = true, assetPath = video, serviceId = '', autoChannels = [], allowedChannels = ['whatsapp'], services = [{ id: treatment, name: 'Carillas dentales' }], servicesError = false, active = false } = {}) {
+  const body = new Element('body'), calls = { signed: [], rpc: [], events: [], services: [], confirmations: [] };
+  const h = { now: Date.now(), calls, matched, autoMatched, sign: signed, rpc: null, services, servicesError, confirm: () => true };
   let rule = { id: 'rule-one', revision: 1, tested_revision: 1, active_revision: null, draft: {
-    title: 'Carillas', topics: ['carillas'], requests: ['video', 'foto'], exclude: [], channels: ['whatsapp'], asset: assetPath, text: 'Te comparto un ejemplo autorizado.'
+    title: 'Carillas', topics: ['carillas'], requests: ['video', 'foto'], exclude: [], channels: allowedChannels, service_id: serviceId, auto_channels: autoChannels, asset: assetPath, text: 'Te comparto un ejemplo autorizado.'
   } };
+  if (active) { rule.active_revision = rule.revision; rule.active_version = clone(rule.draft); }
   const store = {
     list: async () => ({ data: [{ name: video.split('/')[1], metadata: { mimetype: 'video/mp4' } }, { name: photo.split('/')[1], metadata: { mimetype: 'image/png' } }, { name: audio.split('/')[1], metadata: { mimetype: 'audio/mp4' } }] }),
     createSignedUrl: async (path, seconds) => { calls.signed.push({ path, seconds }); return h.sign ? h.sign(path) : { data: { signedUrl: 'https://private.example.invalid/' + encodeURIComponent(path) } }; }
   };
   const window = {
     tenantId: clinic, miUsuario: { id: 'owner-one' }, SmylMediaContext: helper,
-    confirm: () => true, dispatchEvent: event => calls.events.push(event.type),
+    confirm: message => { calls.confirmations.push(message); return h.confirm(message); }, dispatchEvent: event => calls.events.push(event.type),
     sb: {
       storage: { from: name => { assert.equal(name, 'smyl-assistant-media'); return store; } },
-      from: () => ({ select: () => ({ eq: (_, tenant) => { assert.equal(tenant, clinic); return { order: async () => ({ data: [clone(rule)] }) }; } }) }),
+      from: table => ({ select: columns => {
+        const query = { filters: [], eq(key, value) { query.filters.push([key, value]); return query; }, async order(column) {
+          assert.deepEqual(query.filters[0], ['tenant_id', clinic]);
+          if (table === 'smyl_services') { calls.services.push({ columns, filters: query.filters, order: column }); return h.servicesError ? { error: { message: 'Catálogo sin conexión.' } } : { data: clone(h.services) }; }
+          return { data: [clone(rule)] };
+        } };
+        return query;
+      } }),
       rpc: async (name, params) => {
         assert.equal(name, 'smyl_edit_media_rule'); calls.rpc.push(clone(params));
         if (h.rpc) return h.rpc(params);
         if (params.p_action === 'save') { rule.draft = clone(params.p_draft); rule.revision++; rule.tested_revision = null; }
         if (params.p_action === 'test') rule.tested_revision = rule.revision;
-        if (params.p_action === 'activate') rule.active_revision = rule.revision;
-        return { data: { rule: clone(rule), matched: h.matched } };
+        if (params.p_action === 'activate') { rule.active_revision = rule.revision; rule.active_version = clone(rule.draft); }
+        if (params.p_action === 'pause') { rule.active_revision = null; rule.active_version = null; }
+        return { data: { rule: clone(rule), matched: h.matched, auto_matched: h.autoMatched } };
       }
     }
   };
@@ -105,6 +115,7 @@ function harness({ signed, helper, matched = true, assetPath = video } = {}) {
   h.dialog = () => body.querySelector('.media-rule-dialog');
   h.el = name => h.dialog().querySelector('[data-' + name + ']');
   h.input = (name, value) => { const target = h.el(name); target.value = value; h.dialog().oninput({ target }); };
+  h.toggle = (name, channel, checked) => { const target = h.el(name).querySelector('input[data-' + (name === 'auto-channels' ? 'auto-channel' : 'rule-channel') + '="' + channel + '"]'); target.checked = checked; h.dialog().oninput({ target }); return target; };
   h.loaded = () => { const media = h.el('response-preview').querySelector('img,video,audio'); assert.ok(media); if (media.tagName === 'img') { media.complete = true; media.naturalWidth = 200; media.onload(); } else { media.readyState = 1; media.onloadedmetadata(); } return media; };
   h.close = () => window.SmylMediaReplies.closeEditor();
   return h;
@@ -253,4 +264,139 @@ test('edits made while a draft save is pending remain unsaved and cannot inherit
   assert.equal(h.el('text').value, 'Newer edit while saving');
   assert.equal(h.el('activate').disabled, true); assert.equal(h.calls.rpc.length, 1);
   assert.match(h.el('status').textContent, /cambió durante el guardado/); h.close();
+});
+
+test('automatic delivery saves the selected treatment and channels and requires a detailed confirmation', async () => {
+  const h = await harness({ allowedChannels: ['whatsapp', 'instagram'] }).open(); h.loaded();
+  assert.deepEqual(h.calls.services, [{ columns: 'id,name', filters: [['tenant_id', clinic], ['active', true]], order: 'name' }]);
+  assert.equal(h.el('service').value, '');
+  assert.equal(h.el('auto-channels').querySelectorAll('input').some(input => input.checked), false);
+  h.input('service', treatment); h.toggle('auto-channels', 'whatsapp', true);
+  h.input('previous', 'Quiero saber de carillas'); h.input('example', '¿Tienen un video?');
+  await h.el('test').onclick();
+  assert.deepEqual(h.calls.rpc.map(call => call.p_action), ['save', 'test']);
+  const draft = h.calls.rpc[0].p_draft;
+  assert.equal(draft.service_id, treatment); assert.deepEqual(draft.auto_channels, ['whatsapp']);
+  assert.deepEqual(draft.channels, ['whatsapp', 'instagram']);
+  assert.equal(h.calls.rpc[1].p_message, 'Quiero saber de carillas\n¿Tienen un video?');
+  assert.equal(h.calls.rpc[1].p_channel, 'whatsapp');
+  assert.equal(h.el('activate').disabled, false);
+  assert.equal(h.calls.confirmations.length, 0, 'a private test does not confirm or activate automatic delivery');
+  await h.el('activate').onclick();
+  assert.equal(h.calls.confirmations.length, 1);
+  assert.match(h.calls.confirmations[0], /Archivo: ejemplo\.mp4/);
+  assert.match(h.calls.confirmations[0], /Tratamiento: Carillas dentales/);
+  assert.match(h.calls.confirmations[0], /Canales automáticos: WhatsApp\n/);
+  assert.match(h.calls.confirmations[0], /sin intervención del equipo/);
+  assert.match(h.calls.confirmations[0], /WhatsApp incluye el mensaje\. Instagram y Messenger reciben solo el archivo/);
+  assert.deepEqual(h.calls.rpc.at(-1).p_draft, { auto_confirmed: true, service_id: treatment, auto_channels: ['whatsapp'], asset: video });
+  assert.match(h.el('active-mode').textContent, /Envío automático: WhatsApp\. Sugerencia al equipo: Instagram/);
+  assert.ok(!h.calls.rpc.some(call => /send|message|deliver/i.test(call.p_action))); h.close();
+});
+
+test('old manual rules remain manual and activation sends no automatic acknowledgement', async () => {
+  const h = await harness().open(); h.loaded();
+  h.input('text', 'Sugerencia manual actualizada'); await h.el('test').onclick();
+  assert.equal(h.calls.rpc[0].p_draft.service_id, ''); assert.deepEqual(h.calls.rpc[0].p_draft.auto_channels, []);
+  await h.el('activate').onclick();
+  assert.equal(h.calls.confirmations.length, 0);
+  assert.equal(h.calls.rpc.at(-1).p_draft, undefined);
+  assert.match(h.el('active-mode').textContent, /Sugerencia al equipo/); h.close();
+});
+
+test('automatic delivery cannot activate unless the server confirms both the rule and its automatic match', async () => {
+  for (const response of [{ matched: true, autoMatched: false }, { matched: true, autoMatched: undefined }, { matched: false, autoMatched: true }]) {
+    const h = await harness({ serviceId: treatment, autoChannels: ['whatsapp'] }).open(); h.loaded();
+    h.matched = response.matched; h.autoMatched = response.autoMatched;
+    await h.el('test').onclick();
+    assert.equal(h.el('activate').disabled, true);
+    await h.el('activate').onclick();
+    assert.equal(h.calls.rpc.filter(call => call.p_action === 'activate').length, 0);
+    assert.equal(h.calls.confirmations.length, 0); h.close();
+  }
+});
+
+test('automatic delivery requires an active treatment from this clinic and a photo or video', async () => {
+  for (const serviceId of ['', 'not-a-uuid', '55555555-5555-4555-8555-555555555555']) {
+    const h = await harness({ serviceId, autoChannels: ['whatsapp'] }).open(); h.loaded();
+    await h.el('test').onclick(); assert.equal(h.calls.rpc.length, 0);
+    assert.equal(h.el('activate').disabled, true); assert.match(h.el('status').textContent, /tratamiento activo/); h.close();
+  }
+  const h = await harness({ serviceId: treatment, autoChannels: ['whatsapp'], assetPath: audio }).open(); h.loaded();
+  await h.el('test').onclick(); assert.equal(h.calls.rpc.length, 0);
+  assert.match(h.el('status').textContent, /solo admite fotos o videos/);
+  h.toggle('auto-channels', 'whatsapp', false); await h.el('test').onclick();
+  assert.equal(h.el('activate').disabled, false, 'audio remains available as a manual suggestion'); h.close();
+});
+
+test('a catalog failure preserves manual suggestions, blocks automation and allows an explicit refresh', async () => {
+  const h = await harness({ servicesError: true }).open(); h.loaded();
+  assert.match(h.el('service-status').textContent, /sugerencias manuales siguen disponibles/);
+  await h.el('test').onclick(); assert.equal(h.el('activate').disabled, false);
+  h.input('service', treatment); h.toggle('auto-channels', 'whatsapp', true);
+  const previousCalls = h.calls.rpc.length;
+  await h.el('test').onclick(); assert.equal(h.calls.rpc.length, previousCalls);
+  assert.match(h.el('status').textContent, /No se pudieron comprobar/);
+  h.servicesError = false; await h.el('services-refresh').onclick();
+  assert.match(h.el('service-status').textContent, /tratamientos activos/);
+  await h.el('test').onclick(); assert.equal(h.el('activate').disabled, false); h.close();
+});
+
+test('automatic channels remain a subset of enabled channels and a manual-only test channel is rejected', async () => {
+  const h = await harness({ allowedChannels: ['whatsapp', 'instagram'], serviceId: treatment, autoChannels: ['whatsapp', 'instagram'] }).open(); h.loaded();
+  h.toggle('channels', 'instagram', false);
+  const instagramAuto = h.el('auto-channels').querySelector('[data-auto-channel="instagram"]');
+  assert.equal(instagramAuto.checked, false); assert.equal(instagramAuto.disabled, true);
+  await h.el('test').onclick(); assert.deepEqual(h.calls.rpc[0].p_draft.auto_channels, ['whatsapp']);
+  h.input('channel', 'messenger'); const count = h.calls.rpc.length;
+  await h.el('test').onclick(); assert.equal(h.calls.rpc.length, count);
+  assert.match(h.el('status').textContent, /uno de los canales/);
+  assert.equal(h.el('activate').disabled, true); h.close();
+});
+
+test('cancelling automatic confirmation or changing actor during confirmation does not activate', async () => {
+  for (const changeActor of [false, true]) {
+    const h = await harness({ serviceId: treatment, autoChannels: ['whatsapp'] }).open(); h.loaded(); await h.el('test').onclick();
+    h.confirm = () => { if (changeActor) h.window.miUsuario = { id: 'other-actor' }; return changeActor; };
+    await h.el('activate').onclick();
+    assert.equal(h.calls.rpc.filter(call => call.p_action === 'activate').length, 0);
+    if (changeActor) assert.equal(h.dialog(), null); else { assert.equal(h.el('activate').disabled, false); h.close(); }
+  }
+});
+
+test('a backend that drops new automation fields cannot report a saved or activatable automatic draft', async () => {
+  const h = await harness().open(); h.loaded();
+  h.input('service', treatment); h.toggle('auto-channels', 'whatsapp', true);
+  h.rpc = async params => ({ data: { rule: { id: 'rule-one', revision: 2, tested_revision: 2, draft: { ...params.p_draft, service_id: undefined, auto_channels: undefined } }, matched: true } });
+  await h.el('test').onclick();
+  assert.equal(h.calls.rpc.length, 1); assert.equal(h.calls.rpc[0].p_action, 'save');
+  assert.match(h.el('status').textContent, /servidor no conservó/);
+  assert.equal(h.el('service').value, treatment);
+  assert.equal(h.el('auto-channels').querySelector('[data-auto-channel="whatsapp"]').checked, true);
+  assert.equal(h.el('activate').disabled, true); h.close();
+});
+
+test('an active automatic rule displays its channel mode and can be paused without sending anything', async () => {
+  const h = await harness({ active: true, allowedChannels: ['whatsapp', 'instagram'], serviceId: treatment, autoChannels: ['instagram'] }).open(); h.loaded();
+  assert.match(h.el('active-mode').textContent, /Envío automático: Instagram\. Sugerencia al equipo: WhatsApp/);
+  assert.equal(h.el('pause').hidden, false);
+  await h.el('pause').onclick(); assert.deepEqual(h.calls.rpc.map(call => call.p_action), ['pause']);
+  assert.equal(h.el('pause').hidden, true); assert.match(h.el('status').textContent, /No habrá sugerencias ni envíos automáticos/); h.close();
+});
+
+test('the automatic acknowledgement preserves the exact saved channel order', async () => {
+  const h = await harness({ serviceId: treatment, allowedChannels: ['instagram', 'whatsapp'], autoChannels: ['instagram', 'whatsapp'] }).open(); h.loaded();
+  await h.el('test').onclick(); await h.el('activate').onclick();
+  assert.deepEqual(h.calls.rpc.at(-1).p_draft.auto_channels, ['instagram', 'whatsapp']);
+  assert.equal(h.calls.rpc.at(-1).p_action, 'activate'); h.close();
+});
+
+test('choosing a treatment seeds an empty topic and a contextual example without replacing a personal question', async () => {
+  const h = await harness().open(); h.loaded();
+  h.input('topics', ''); h.input('service', treatment);
+  assert.equal(h.el('topics').value, 'Carillas dentales');
+  assert.match(h.el('example').value, /video de Carillas dentales/);
+  h.input('example', 'Mi consulta original'); h.input('service', '');
+  assert.equal(h.el('example').value, 'Mi consulta original');
+  assert.equal(h.el('topics').value, 'Carillas dentales'); h.close();
 });

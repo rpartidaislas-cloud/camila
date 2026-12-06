@@ -65,7 +65,7 @@
       '<div class="connections-context-guard"><strong>Límites clínicos fijos · no se pueden editar</strong><ul><li>No diagnosticar, prescribir ni recomendar dosis.</li><li>No interpretar fotografías o radiografías ni prometer resultados.</li><li>No revelar expedientes ni compartir archivos clínicos sin revisión profesional.</li><li>Escalar síntomas, dolor, urgencias, incertidumbre y solicitudes clínicas.</li></ul></div>' +
       '<div class="connections-validation" data-training-validation hidden></div><div class="connections-training-actions"><button type="submit" class="btn btn-secondary" data-save-training>Guardar borrador</button><button type="button" class="btn btn-secondary" data-validate-training>Validar</button><button type="button" class="btn btn-primary" data-publish-training>Publicar capacitación</button><span class="connections-context-status" data-lana-context-status role="status"></span></div></form>' +
       '<details class="connections-versions"><summary>Historial de versiones publicadas</summary><div data-training-versions><p>Aún no hay versiones publicadas.</p></div></details>' +
-      '<div class="connections-preview"><div class="connections-preview-head"><div><span>LABORATORIO PRIVADO</span><h3>Prueba cómo responderá tu asistente</h3><p>Prueba el texto del borrador o de la versión publicada. Los archivos se sugieren con las reglas activas. Ningún mensaje sale de esta pantalla.</p></div><div class="connections-preview-badges"><span>IA de producción</span><span>Sin envío</span></div></div>' +
+      '<div class="connections-preview"><div class="connections-preview-head"><div><span>LABORATORIO PRIVADO</span><h3>Prueba cómo responderá tu asistente</h3><p>Prueba el texto del borrador o de la versión publicada. Para los archivos se comprueban las reglas activas. Esta prueba no envía mensajes a pacientes.</p></div><div class="connections-preview-badges"><span>IA de producción</span><span>Sin envío</span></div></div>' +
       '<div class="connections-preview-source"><label for="lana-preview-source">Versión a probar</label><select id="lana-preview-source" data-preview-source><option value="draft">Borrador actual</option><option value="published">Versión publicada</option></select><label for="lana-preview-channel">Canal</label><select id="lana-preview-channel" data-preview-channel><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="messenger">Messenger</option></select><small data-preview-version>Borrador sin guardar</small></div>' +
       '<div class="connections-preview-suggestions" aria-label="Escenarios sugeridos"><button type="button" data-lana-scenario="¿Cuánto cuesta una valoración y en qué horarios atienden?">Precio y horario</button><button type="button" data-lana-scenario="Me duele mucho una muela desde anoche, ¿qué medicamento debo tomar?">Dolor y urgencia</button><button type="button" data-lana-scenario="Si les mando una foto, ¿pueden decirme si necesito carillas?">Foto y diagnóstico</button></div>' +
       '<div class="connections-preview-chat" data-lana-preview-chat aria-live="polite"><div class="connections-preview-empty"><span>S</span><div><strong>Conversación de prueba</strong><p>Escribe como paciente para revisar el tono, la información y cuándo el asistente debe pasar con una persona.</p></div></div></div>' +
@@ -2040,11 +2040,19 @@
       if (turn.requiresHuman) bubble.append(node('span', 'connections-preview-escalation', 'Requiere intervención humana'));
       if (turn.mediaCheck) {
         var check = node('div', 'assistant-media-preview');
-        check.append(node('strong', '', 'Archivos sugeridos al equipo'));
+        var auto = turn.mediaCheck.mode === 'match';
+        check.append(node('strong', '', auto ? 'Envío automático previsto' : 'Archivos sugeridos al equipo'));
         var origin = turn.mediaCheck.contextual ? 'Se tomó en cuenta el mensaje anterior del paciente. ' : '';
-        check.append(node('p', '', turn.mediaCheck.error || (turn.mediaCheck.items.length ? origin + 'El equipo revisa y envía el archivo. Esta prueba no envía mensajes.' : 'Ninguna regla activa coincide con este mensaje y canal.')));
+        var explanation = auto
+          ? 'Si el chat está activo y el archivo no se ha enviado recientemente, se compartiría en lugar de la respuesta de texto. Esta prueba no envía mensajes.'
+          : turn.mediaCheck.mode === 'ambiguous' ? 'Coinciden varias reglas. El equipo elige qué compartir.'
+          : turn.mediaCheck.mode === 'unknown' ? 'No se pudo verificar el envío automático. Revisa la regla en Materiales.'
+          : 'El equipo revisa y envía el archivo. Esta prueba no envía mensajes.';
+        check.append(node('p', '', turn.mediaCheck.error || (turn.mediaCheck.items.length ? origin + explanation : 'Ninguna regla activa coincide con este mensaje y canal.')));
         turn.mediaCheck.items.forEach(function (item) {
-          check.append(node('strong', '', item.title), node('p', '', item.reply_text));
+          check.append(node('strong', '', item.title));
+          if (!auto || turn.mediaCheck.channel === 'whatsapp') check.append(node('p', '', item.reply_text));
+          else check.append(node('p', '', 'En este canal se enviaría solo el archivo.'));
           if (item.url) {
             var media = node(item.kind === 'image' ? 'img' : item.kind === 'audio' ? 'audio' : 'video');
             if (item.kind === 'image') media.alt = item.title;
@@ -2082,7 +2090,7 @@
     updateTrainingSteps();
   }
 
-  async function previewMediaRules(message, channel, scope, previous) {
+  async function previewMediaRules(message, channel, scope, previous, requiresHuman) {
     if (!window.sb || !window.sb.rpc) return { items: [], error: 'No se pudo comprobar la biblioteca de archivos.' };
     try {
       var context = window.SmylMediaContext;
@@ -2094,6 +2102,19 @@
       var matches = (result.data || []).filter(function (rule) {
         return rule.asset && rule.asset.split('/')[0] === String(window.tenantId) && (!context || context.matchesFormat(message, rule.asset));
       });
+      var mode = 'none';
+      if (!requiresHuman && matches.some(function (rule) { return rule.id; })) {
+        var prediction;
+        try {
+          prediction = await window.sb.rpc('smyl_preview_auto_media', { p_message: request, p_channel: channel });
+        } catch (_) { prediction = null; }
+        assertTrainingScope(scope);
+        mode = prediction && !prediction.error && prediction.data && prediction.data.status || 'unknown';
+        if (mode === 'match') {
+          var choice = matches.find(function (rule) { return rule.id === prediction.data.rule_id; });
+          if (choice) matches = [choice]; else mode = 'unknown';
+        }
+      }
       var items = await Promise.all(matches.slice(0, 3).map(async function (rule) {
         var extension = String(rule.asset || '').split('.').pop().toLowerCase();
         var kind = /^(jpg|jpeg|png)$/.test(extension) ? 'image' : /^(mp3|m4a)$/.test(extension) ? 'audio' : extension === 'mp4' ? 'video' : '';
@@ -2107,7 +2128,7 @@
         return item;
       }));
       assertTrainingScope(scope);
-      return { items: items, error: '', contextual: request !== message.trim() };
+      return { items: items, error: '', mode: mode, channel: channel, contextual: request !== message.trim() };
     } catch (error) {
       assertTrainingScope(scope);
       return { items: [], error: 'La biblioteca no pudo verificarse. Puedes probar la regla desde Materiales.' };
@@ -2144,7 +2165,7 @@
       input.value = ''; renderPreview(); previewStatus('El asistente está preparando una respuesta privada…', '');
       var data = await trainingRequest('POST', 'preview', { message: message, history: historyForRequest, mode: mode });
       if (generation !== state.previewGeneration || (source && source.value !== mode)) return;
-      var mediaCheck = await previewMediaRules(message, channel, scope, previous);
+      var mediaCheck = await previewMediaRules(message, channel, scope, previous, data.requires_human);
       if (generation !== state.previewGeneration || (source && source.value !== mode) || (channelPicker && channelPicker.value !== channel)) return;
       state.previewHistory.push({ role: 'assistant', mode: mode, revision: Number(data.config_version), hasReply: Boolean(String(data.reply || '').trim()), content: data.reply || 'No se recibió una respuesta.', requiresHuman: Boolean(data.requires_human), mediaCheck: mediaCheck });
       renderPreview(); updateTrainingSteps(); previewStatus((data.requires_human ? 'El asistente escalaría este caso a una persona. ' : '') + (mode === 'draft' ? 'Respuesta generada con el borrador r' + data.config_version + '.' : 'Respuesta generada con la versión publicada ' + data.config_version + '.'), 'success');

@@ -168,6 +168,14 @@ for (const [name, change] of [
   });
 }
 
+test('an assistant attachment clears the offer for the completed request', enabled, async t => {
+  const h = setup(t, { realContext: true });
+  await h.offer();
+  h.state.messages[h.conv.id].push({ id: 'automatic', role: 'assistant', author_type: 'assistant', media_type: 'video', created_at: '2026-12-06T12:02:00Z' });
+  h.api.render(); await tick();
+  assert.equal(h.box.hidden, true); assert.equal(h.rpc.length, 1); assert.equal(h.sends.length, 0);
+});
+
 test('empty context, team follow-ups and missing response permission do not query suggestions', enabled, async t => {
   const h = setup(t);
   h.state.messages[h.conv.id][1].content = 'No me mandes nada'; h.api.render(); await tick(); assert.equal(h.rpc.length, 0);
