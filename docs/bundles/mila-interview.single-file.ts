@@ -1331,7 +1331,14 @@ function summarizeKnownHistory(doc: any) {
   const list = (v) => (Array.isArray(v) ? v : []);
   const t = (v, max = 120) => text(v, max);
   const out = [];
+  // Misma lectura que la ficha (smyl-history-model.js) y lana-inbox: los registros más los nombres de la lista corta `allergies`
+  // que no estén en ellos (documentos viejos guardaban solo la lista corta). Sin repetir, sin importar mayúsculas.
   const allergies = list(d.allergy_records).map((r) => t(r && r.substance)).filter(Boolean);
+  const seenAllergy = new Set(allergies.map((a) => a.toLowerCase()));
+  for (const v of list(d.allergies)) {
+    const name = typeof v === 'string' ? t(v) : '';
+    if (name && !seenAllergy.has(name.toLowerCase())) { seenAllergy.add(name.toLowerCase()); allergies.push(name); }
+  }
   if (allergies.length) out.push(`Alergias: ${allergies.join(', ')}`);
   else if (d.allergies_status === 'no') out.push('Alergias: negó tener');
   const alerts = list(d.alerts).map((a) => t(a)).filter(Boolean);

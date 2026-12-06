@@ -1,3 +1,11 @@
+## 2026-12-06 — Claude — MILA: lo que «ya sabe» incluye las alergias de la lista corta
+
+- **Qué pasaba:** en la entrevista de seguimiento y en la previa a la cita (`mila-interview`), MILA recibe lo ya registrado (`summarizeKnownHistory`) para confirmar en vez de preguntar todo. Ya incluía condiciones, medicamentos, cirugías, alertas y hábitos, pero las alergias salían solo de `allergy_records`: en un documento viejo con solo la lista corta `allergies` (p. ej. `['penicilina']`), MILA no sabía de esa alergia y podía decir «negó tener».
+- **Qué se hizo:** `supabase/functions/_shared/mila-interview-contract.mjs`: une a los registros los nombres de la lista corta que falten (sin repetir, sin importar mayúsculas), igual que la ficha (`smyl-history-model.js`) y `lana-inbox`. «Negó tener» solo si no hay ninguna. Bundles `mila-interview` y `smyl-intake-interview` regenerados.
+- **Pruebas:** nueva en `tests/smyl-mila-interview.test.mjs`.
+- **Despliegue:** redesplegar `mila-interview` (y `smyl-intake-interview`, que comparte el archivo, aunque ahí no cambia nada visible). Sin migración.
+- **No probado:** conversación real con un paciente de seguimiento. La entrevista inicial (sin paciente) no usa esta función.
+
 ## 2026-12-06 — Claude — Entrevista inicial: una urgencia sin atender ya no se pierde
 
 - **Problema:** revocar un enlace, descartar una entrevista enviada, borrar la copia temporal de una aceptada, abrir un enlace vencido o la depuración borraban el aviso de urgencia y el teléfono aunque nadie hubiera marcado «Ya la contactamos», sin advertir nada.
