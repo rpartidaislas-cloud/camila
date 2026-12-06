@@ -56,7 +56,7 @@ function publicServer(page, log, opts = {}) {
     if (b.action === 'submit') { st.submitted = b.answers; return json(route, 200, {ok: true}); }
     if (b.action === 'voice_consent') { st.voiceConsent = true; return json(route, 200, {ok: true}); }
     if (b.action === 'realtime') {
-      if (opts.realtimeStatus) return json(route, opts.realtimeStatus, {ok: false, error: 'detalle interno que no debe verse'});
+      if (opts.realtimeStatus) return json(route, opts.realtimeStatus, opts.realtimeError ? {ok: false, error: opts.realtimeError} : {ok: false});
       if (!/^v=0/.test(b.sdp || '')) return json(route, 400, {ok: false, error: 'SDP inválido'});
       return json(route, 200, {ok: true, answer_sdp: 'v=0\r\ns=fake\r\n', started_at: '2026-12-04T18:00:00Z', remaining_seconds: 300, turn_control: 'client', voice: 'openai'});
     }
@@ -263,7 +263,8 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.click('#vconsent-go'); await pg.waitForSelector('#v-mictest:not([hidden])');
         assert.equal(vlog.filter(l => l.body.action === 'realtime').length, 0, 'la prueba de micrófono va antes de la conversación'); assert.equal(await pg.evaluate(() => window.__gum.calls), 0, 'no se pide el micrófono hasta tocar «Probar el micrófono»');
         assert.equal(await pg.textContent('#steps'), 'Paso 3 de 3 · Sus datos y preguntas de salud');
-        assert.match(await pg.textContent('#v-mictest'), /Le va a salir un mensaje pidiendo usar el micrófono\. Toque «Permitir»\./);
+        assert.match(await pg.textContent('#v-mictest'), /su celular le mostrará un aviso parecido al de esta imagen\. En ese aviso, toque «Permitir»\./);
+        assert.match(await pg.textContent('.fp-sample .fp-tag'), /Ejemplo · solo es una imagen/); assert.equal(await pg.evaluate(() => getComputedStyle(document.querySelector('.fp-sample')).pointerEvents), 'none', 'el ejemplo no se puede tocar');
         assert.match(await pg.textContent('.fakeprompt'), /Bloquear.*Permitir/); assert.equal(await pg.isVisible('#mic-write'), true); assert.equal(await pg.isVisible('#mic-go'), false);
         assert.equal(await overflow(pg), 0, 'desborde en prueba de micrófono ' + label); await shot(pg, label + '-voz-2b-microfono');
         await pg.click('#mic-start'); await pg.waitForFunction(() => document.getElementById('mic-say').textContent === '¡Le escuchamos bien!');
@@ -490,11 +491,15 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.waitForSelector('#v-live:not([hidden])'); await pg.waitForFunction(() => !document.getElementById('live-end').disabled);
         assert.equal(vlog.filter(l => l.body.action === 'voice_consent').length, 0); await pg.close();
 
-        // sin tiempo / límite / interruptor (409, 429, 503): se ofrece el formulario escrito con un mensaje amable
+        // sin tiempo / límite / interruptor (409, 429, 503): se ofrece el formulario escrito; si el servidor dijo por qué, se muestra esa razón
+        const WHY = {429: 'Hay demasiados intentos de conversación desde esta conexión. Intente de nuevo en un rato o use el formulario.', 409: 'Ya hay una conversación con MILA abierta en este enlace.'};
         for (const code of [503, 429, 409]) {
-          ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), realtimeStatus: code}));
+          ({pg, ve} = await voicePage({voice: Object.assign({}, VOICE, {consent: true}), realtimeStatus: code, realtimeError: WHY[code]}));
           await toVoice(pg); await pg.waitForSelector('#v-vconsent:not([hidden])'); await pg.click('#vconsent-go'); await passMic(pg); await pg.waitForSelector('#choose-error:not([hidden])');
-          const m = await pg.textContent('#choose-error'); assert.match(m, /no está disponible por ahora.*formulario escrito/); assert.ok(!m.includes('detalle interno'));
+          const m = await pg.textContent('#choose-error');
+          if (code === 503) assert.match(m, /no está disponible por ahora.*formulario escrito/, 'sin razón del servidor: mensaje general');
+          else if (code === 429) assert.equal(m, WHY[429], 'la razón ya menciona el formulario: no se repite');
+          else assert.equal(m, WHY[409] + ' Puede contestar el formulario escrito.');
           assert.equal(await pg.isVisible('#choose-voice'), false, 'sin botón de voz tras ' + code);
           if (code === 503) { assert.equal(await overflow(pg), 0, 'desborde en aviso de voz no disponible ' + label); await shot(pg, label + '-voz-503'); }
           await pg.click('#choose-write'); await pg.waitForSelector('#v-contact:not([hidden])'); assert.equal(await pg.textContent('#contact-title'), 'Sus datos', 'sin voz, los datos se escriben');

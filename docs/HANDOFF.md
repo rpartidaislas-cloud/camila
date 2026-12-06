@@ -1,3 +1,11 @@
+## 2026-12-06 — Claude — Entrevista inicial: ejemplo del permiso de micrófono y razón real cuando la voz no abre
+
+- **Ejemplo del permiso:** en «Probemos su micrófono», la imagen del aviso se confundía con el aviso real del sistema y la gente intentaba tocarla. Ahora va dentro de un marco punteado con la etiqueta «Ejemplo · solo es una imagen», más pequeña, inclinada, atenuada y sin poder tocarse (`pointer-events:none`). Texto: «Al tocar «Probar el micrófono», su celular le mostrará un aviso parecido al de esta imagen. En ese aviso, toque «Permitir».»
+- **Razón real:** si la conversación no abre, la página mostraba siempre «La conversación con MILA no está disponible por ahora…» y escondía la razón que da la Edge Function (son textos fijos en español, nunca el error crudo): 6 intentos por hora desde la misma conexión, tiempo del día de la clínica agotado (`SMYL_INTAKE_VOICE_DAILY_SECONDS_PER_CLINIC`, 3600 s por defecto, día UTC), conversación abierta, tiempo del enlace usado. Ahora muestra esa razón (agrega «Puede contestar el formulario escrito.» si no lo menciona); sin razón del servidor o con falla de WebRTC, el mensaje general. `daily_limit` tiene texto propio: «Por hoy ya no queda tiempo para conversar con MILA en esta clínica. Puede contestar con el formulario.»
+- **Archivos:** `entrevista-inicial.html` (+ `mobile/www/`), `supabase/functions/_shared/smyl-intake-core.mjs`, bundle `smyl-intake-interview`, pruebas `smyl-intake-interview-browser.cjs` y `smyl-intake-voice.test.mjs`.
+- **Despliegue:** la página sale con GitHub Pages; redesplegar `smyl-intake-interview` para el texto de `daily_limit`. Sin migración.
+- **No probado:** en un iPhone real; la causa exacta del caso reportado (las pruebas del día pudieron agotar el límite por conexión o el tiempo diario de la clínica).
+
 ## 2026-12-06 — Codex — Evitar caché vieja en la corrección del sidebar
 
 - GitHub Pages publicó el cambio del sidebar en PR #497, pero las direcciones `smyl-navigation.js?v=41` y `smyl-shell.css?v=3` se consultaron mientras aún se construía. La caché pública guardó los archivos anteriores durante hasta cuatro horas. La descarga sin esa dirección versionada ya coincidía con el código corregido.
