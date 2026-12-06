@@ -1,3 +1,23 @@
+## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
+
+- **Qué:** en la pestaña «Sin terminar» del panel, quien autorizó el seguimiento tiene ahora un botón «Recordarle por WhatsApp».
+  - El botón abre `wa.me` en el WhatsApp de quien lo toca; SMYL no envía nada ni usa plantillas de Meta.
+  - Mensaje: «Hola {nombre de pila}, le escribimos de {sucursal}. Vimos que empezó su entrevista inicial y no la terminó. Puede retomarla con el mismo enlace que le enviamos; está disponible hasta el {fecha}. Si prefiere, con gusto le ayudamos por teléfono.»
+  - El mensaje no lleva datos de salud.
+  - No incluye el enlace: SMYL solo guarda el sha256 del token, así que no puede reenviarlo.
+  - Lada: 10 dígitos → `52`; `521` + 10 → `52` + 10.
+- **Texto para el paciente:** la casilla de seguimiento ahora dice «…puede llamarme o escribirme por WhatsApp para ayudarme.».
+  - Ojo: quien autorizó antes vio solo «llamarme».
+  - Debe revisarlo el responsable legal.
+- **Archivos:**
+  - `smyl-interview-intake.js` (`?v=9`) y `.css` (`?v=4`)
+  - `entrevista-inicial.html`
+  - `app.html` y `sw.js` (sufijo `-recordatorio-whatsapp-v1`)
+  - copias en `mobile/www/`
+  - `tests/smyl-intake-interview-browser.cjs` y `tests/smyl-intake-interview.test.mjs`
+- **Despliegue:** sin migración ni funciones; se publica con GitHub Pages. Esta rama incluye también el tope de «Escuchar», que requiere redesplegar `smyl-intake-interview`.
+- **Falta:** el botón no marca «Ya la contactamos» por sí solo; si hace falta un enlace nuevo, la clínica crea uno desde «Enlaces».
+
 ## 2026-12-06 — Claude — «Escuchar» con tope por hora propio y service worker solo GET
 
 - **Tope de «Escuchar»:** `tts_screen` manda `usuarioHora: cfg.ttsScreenHourly` a `generarVoz`.
