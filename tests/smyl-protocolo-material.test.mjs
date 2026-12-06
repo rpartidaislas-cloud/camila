@@ -135,7 +135,7 @@ async function withPage(width, fn, height = 800) {
   try {
     await page.setContent('<div id="host"></div>');
     await page.addStyleTag({ content: read('smyl-dental-record.css') });
-    for (const f of ['smyl-procedure-safety.js', 'smyl-tooth-map.js', 'smyl-protocol-checklist.js']) await page.addScriptTag({ content: read(f) });
+    for (const f of ['smyl-procedure-safety.js', 'smyl-tooth-map.js', 'smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js']) await page.addScriptTag({ content: read(f) });
     await page.addStyleTag({ content: read('smyl-protocol-checklist.css') });
     await page.addScriptTag({ content: FAKE });
     await fn(page);
@@ -148,14 +148,14 @@ test('selector de material: lista con existencias, tope por existencia, sin cadu
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready() });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       r.rows = [...host.querySelectorAll('.pc-mrow .pc-mname')].map((e) => e.textContent); r.units = [...host.querySelectorAll('.pc-munit')].map((e) => e.textContent);
       const plusOf = (name) => host.querySelector('[aria-label="Más ' + name + '"]'), qtyOf = (id) => host.querySelector('[data-pc-mqty="' + id + '"]').textContent;
       for (let i = 0; i < 5; i++) plusOf('Guantes').click();
       r.guantesTope = qtyOf('guantes'); r.guantesPlusOff = plusOf('Guantes').disabled;
       plusOf('Resina A2').click();
       r.chips = [...host.querySelectorAll('.pc-mat-chip')].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
-      r.summary = q('[data-step=materials] .pc-dat').textContent; r.count = q('.pc-count').textContent;
+      r.summary = q('[data-step=materials] .pc-dat').textContent;
       const search = q('input[type=search]'); search.value = 'resi'; search.dispatchEvent(new Event('input', { bubbles: true }));
       r.filtered = [...host.querySelectorAll('.pc-mrow .pc-mname')].map((e) => e.textContent);
       search.value = 'zzz'; search.dispatchEvent(new Event('input', { bubbles: true })); r.none = q('.pc-picker').textContent.includes('Ningún material coincide');
@@ -167,7 +167,7 @@ test('selector de material: lista con existencias, tope por existencia, sin cadu
     assert.deepEqual(out.rows, ['Articaína cartucho · 13 disponibles', 'Guantes · 2 disponibles', 'Resina A2 · 14 disponibles'], 'el lote caducado no suma, el producto solo con caducados y el agotado no salen');
     assert.equal(out.guantesTope, '2', 'el tope es la existencia'); assert.ok(out.guantesPlusOff);
     assert.deepEqual(out.chips, ['Guantes ×2 ✕', 'Resina A2 ×1 ✕']);
-    assert.equal(out.summary, 'Guantes ×2, Resina A2 ×1'); assert.equal(out.count, '5 de 6 pasos');
+    assert.equal(out.summary, 'Guantes ×2, Resina A2 ×1');
     assert.deepEqual(out.filtered, ['Resina A2 · 14 disponibles']); assert.ok(out.none);
     assert.equal(out.noPostYet, 0, 'elegir material no descuenta nada'); assert.deepEqual(out.loc, ['L1']);
   });
@@ -178,7 +178,7 @@ test('se descuenta solo después de guardar la nota: un solo movimiento, lotes p
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready() });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement');
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       for (let i = 0; i < 5; i++) host.querySelector('[aria-label="Más Articaína cartucho"]').click();
       host.querySelector('[aria-label="Más Resina A2"]').click();
       q('.pc-save').click(); r.prefill = window.__saves[0].prefill; r.postsBeforeSave = posts().length;
@@ -205,7 +205,7 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement');
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); host.querySelector('[aria-label="Más Resina A2"]').click();
       q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       // La respuesta se perdió pero el servidor sí lo registró: se confirma por su clave y no se vuelve a enviar.
@@ -218,7 +218,7 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'before' } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement');
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); host.querySelector('[aria-label="Más Resina A2"]').click();
       q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       r.retryText = q('.pc-retry').textContent; r.retryShown = !q('.pc-retry').hidden; r.saveHidden = q('.pc-save').hidden;
@@ -241,7 +241,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
     const out = await page.evaluate(async (pre) => {
       window.__boot({ state: window.__ready(), cfg: { postDelay: 120 } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click();
       window.__saves[0].done();                       // onSaved; el descuento queda en curso
       await window.__wait(20);
@@ -261,7 +261,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { postDelay: 80 } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click();
       window.__remount(); const h2 = document.getElementById('host2');
       window.__saves[0].done(); await window.__wait(250);
@@ -277,7 +277,7 @@ test('reintento después de un éxito con respuesta perdida y la existencia ya a
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 1 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Guantes"]').click(); host.querySelector('[aria-label="Más Guantes"]').click();   // todo lo que hay: 2
       q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       r.primero = q('.pc-retry').textContent; r.hay = window.__fake.lots.find((l) => l.item_id === 'guantes').on_hand;
@@ -295,7 +295,7 @@ test('«Cerrar sin descontar» primero comprueba la clave: si el movimiento ya e
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 1 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       q('.pc-retry .pc-btn:not(.pc-primary)').click(); await window.__wait(60);
       r.text = host.textContent; r.movs = window.__fake.log.movements.length;
@@ -311,7 +311,7 @@ test('si no se puede comprobar la clave no se afirma nada: «Descuento sin confi
       // El POST llega al servidor pero la respuesta se pierde; la comprobación por clave falla tres veces seguidas.
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 3 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, lotCalls = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_inventory_lot_stock').length;
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Guantes"]').click(); host.querySelector('[aria-label="Más Guantes"]').click();
       q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       r.t1 = q('.pc-retry').textContent; r.lots1 = lotCalls();
@@ -331,7 +331,7 @@ test('si no se puede comprobar la clave no se afirma nada: «Descuento sin confi
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 2 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s);
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
       q('.pc-retry .pc-primary').click(); await window.__wait(80); const mid = q('.pc-retry').hidden;
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
@@ -346,7 +346,7 @@ test('una sucursal sin ubicaciones no ofrece las de otras: «No hay ubicaciones�
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { locations: [{ id: 'L9', name: 'Otra sucursal', branch_id: 'b2', active: true }] } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s);
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       return { text: q('.pc-picker').textContent, rows: host.querySelectorAll('.pc-mrow').length, snap: window.__fake.log.rpc.filter((c) => c[0] === 'smyl_inventory_snapshot').length, nota: !!q('[data-step=materials] input:not([type=search])') };
     });
     assert.match(out.text, /No hay ubicaciones de inventario para esta sucursal/); assert.equal(out.rows, 0); assert.equal(out.snap, 0); assert.ok(out.nota);
@@ -358,7 +358,7 @@ test('el servidor rechaza el descuento: se dice por qué y se puede cerrar sin d
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 5, mode: 'before', error: Object.assign(new Error('Existencia insuficiente en la ubicación y lote seleccionados.'), { code: '23514' }) } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(60);
       r.text = q('.pc-retry').textContent; q('.pc-retry .pc-btn:not(.pc-primary)').click(); await window.__wait();
       r.after = host.textContent; r.items = window.__st.materials.items.length; r.noted = window.__st.materials.noteSaved;
@@ -374,7 +374,7 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), canInventory: false });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
-      q('[data-step=materials] .pc-hbtn').click();
+      
       r.hasAdd = !!q('.pc-add-mat'); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
       const i = q('[data-step=materials] input'); i.value = 'resina A2'; i.dispatchEvent(new Event('input', { bubbles: true }));
       q('.pc-save').click(); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
@@ -391,7 +391,7 @@ test('con permiso en pantalla pero el servidor niega la consulta: «Sin acceso»
     const out = await page.evaluate(async () => {
       window.__boot({ state: window.__ready(), cfg: { snapshotError: Object.assign(new Error('No tienes permiso para consultar inventario.'), { code: '42501' }) } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s);
-      q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
+      q('.pc-add-mat').click(); await window.__wait();
       return { text: q('.pc-picker').textContent, rows: host.querySelectorAll('.pc-mrow').length, otros: !!q('[data-step=materials] input:not([type=search])') };
     });
     assert.match(out.text, /Sin acceso a inventario: el material se anota pero no se descuenta/); assert.equal(out.rows, 0); assert.ok(out.otros, 'queda el campo de texto');
@@ -406,7 +406,7 @@ test('«Sin material»: con cita se declara al guardar; sin cita no se llama a n
         document.getElementById('host').replaceChildren();
         window.__boot({ state: window.__ready(), appointment: appt });
         const host = document.getElementById('host'), q = (s) => host.querySelector(s);
-        q('[data-step=materials] .pc-hbtn').click(); q('[data-step=materials] .pc-na').click();
+        q('[data-step=materials] .pc-na').click();
         r[k + 'Done'] = q('[data-step=materials]').dataset.state; r[k + 'Early'] = window.__fake.log.rpc.length;
         q('.pc-save').click(); r[k + 'Prefill'] = window.__saves[0].prefill.did; window.__saves[0].done(); await window.__wait(40);
         r[k + 'Calls'] = window.__fake.log.rpc.map((c) => [c[0], c[1].p_appointment_id]);
@@ -424,7 +424,6 @@ test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar,
       const s = window.__ready(); s.service = window.__svc(); s.site = { tooth: '', confirmed: false, at: null, proposed: false };
       window.__boot({ state: s });
       const host = document.getElementById('host'), q = (x) => host.querySelector(x), r = {}, tap = (n) => host.querySelector('.pc-map [data-tooth="' + n + '"]').click();
-      r.openAtStart = [...host.querySelectorAll('.pc-row')].filter((e) => e.dataset.open === 'true').map((e) => e.dataset.step);
       r.mapHiddenAtStart = q('.pc-map').hidden;
       q('.pc-map-btn').click(); r.teethInMap = host.querySelectorAll('.pc-map .dr-tooth').length; r.dentition = q('.pc-map').dataset.dentition;
       tap('36'); tap('37'); tap('16');
@@ -438,7 +437,7 @@ test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar,
       q('.pc-save').click(); r.prefillTooth = window.__saves[0].prefill.tooth; r.siteConfirmedInPrefill = window.__saves[0].prefill.siteConfirmed;
       return r;
     });
-    assert.deepEqual(out.openAtStart, ['site']); assert.ok(out.mapHiddenAtStart, 'el odontograma está plegado hasta pedirlo');
+    assert.ok(out.mapHiddenAtStart, 'el odontograma está plegado hasta pedirlo');
     assert.equal(out.teethInMap, 32); assert.equal(out.dentition, 'permanent');
     assert.equal(out.input, '16, 36, 37'); assert.deepEqual(out.chips, ['16', '36', '37']); assert.deepEqual(out.pressed, ['16', '36', '37']);
     assert.equal(out.afterOff, '36, 37'); assert.equal(out.summary, 'Pieza 36, 37 · falta confirmar');
@@ -447,24 +446,24 @@ test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar,
   });
 });
 
-test('la tarjeta cabe: cerrada ocupa menos de una pantalla y abierta no pasa de 1.3 pantallas (1366×768 y 390 px)', { skip }, async () => {
+test('la tarjeta no crece sin control: con «Otro» cabe en 2.2 pantallas y con odontograma o selector abiertos en 3.2 (1366×768 y 390 px)', { skip }, async () => {
   for (const [w, h] of [[1366, 768], [390, 844]]) {
     await withPage(w, async (page) => {
       const out = await page.evaluate(async () => {
         window.__boot({ state: window.__ready({ materials: { text: '', na: false, items: [{ item_id: 'resina', name: 'Resina A2', unit: 'j', qty: 1, cap: 14 }], location: 'L1', noteSaved: false, op: null } }) });
         const host = document.getElementById('host'), r = {}, q = (s) => host.querySelector(s);
-        q('[data-step=materials] .pc-hbtn').click(); q('[data-step=materials] .pc-hbtn').click();
+        
         r.closed = host.getBoundingClientRect().height; r.vh = window.innerHeight;
-        q('[data-step=site] .pc-hbtn').click(); q('.pc-map-btn').click(); r.mapOpen = host.getBoundingClientRect().height;
-        q('[data-step=materials] .pc-hbtn').click(); q('.pc-add-mat').click(); await window.__wait();
-        q('[data-step=site] .pc-hbtn').click(); r.picker = host.getBoundingClientRect().height;
+        q('.pc-map-btn').click(); r.mapOpen = host.getBoundingClientRect().height;
+        q('.pc-add-mat').click(); await window.__wait();
+        r.picker = host.getBoundingClientRect().height;
         r.noHScroll = document.documentElement.scrollWidth <= window.innerWidth;
         r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth')).map((b) => b.getBoundingClientRect().height));
         return r;
       });
-      assert.ok(out.closed < out.vh, `${w}: cerrada ${out.closed} < ${out.vh}`);
-      assert.ok(out.mapOpen <= out.vh * 1.3, `${w}: con odontograma ${out.mapOpen} <= ${out.vh * 1.3}`);
-      assert.ok(out.picker <= out.vh * 1.3, `${w}: con selector ${out.picker} <= ${out.vh * 1.3}`);
+      assert.ok(out.closed <= out.vh * 2.2, `${w}: base ${out.closed} <= ${out.vh * 2.2}`);
+      assert.ok(out.mapOpen <= out.vh * 3.2, `${w}: con odontograma ${out.mapOpen} <= ${out.vh * 3.2}`);
+      assert.ok(out.picker <= out.vh * 3.2, `${w}: con selector ${out.picker} <= ${out.vh * 3.2}`);
       assert.ok(out.noHScroll); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
     }, h);
   }
@@ -482,5 +481,5 @@ test('revisión estática: el selector usa el inventario real y el descuento sol
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /canInventoryConsume=owner\|\|perms\.has\('inventory\.manage'\)\|\|perms\.has\('inventory\.consume'\)/);
   assert.match(p360, /canInventory:!!s\.canInventoryConsume/);
-  for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js']) assert.equal(read(f), read('mobile/www/' + f), f);
+  for (const f of ['smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js']) assert.equal(read(f), read('mobile/www/' + f), f);
 });

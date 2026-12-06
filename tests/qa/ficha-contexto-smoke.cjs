@@ -191,40 +191,39 @@ server.listen(0, '127.0.0.1', async () => {
         smyl_inventory_lot_stock: () => Promise.resolve({ data: [{ location_id: 'loc-1', item_id: 'it-1', lot_id: null, lot_code: '', expires_on: null, on_hand: 14 }, { location_id: 'loc-1', item_id: 'it-2', lot_id: 'l-1', lot_code: 'L1', expires_on: '2099-01-01', on_hand: 9 }], error: null })
       });
     });
-    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), cuenta: h && h.querySelector('.pc-count') ? h.querySelector('.pc-count').textContent : '', mila: !!(h && [...h.querySelectorAll('button')].some((x) => /Hablar con MILA/.test(x.textContent))) }; });
+    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), titulo: h && h.querySelector('.pc-title h3') ? h.querySelector('.pc-title h3').textContent : '', conteoViejo: !!(h && (h.querySelector('.pc-bar, .pc-count, .pc-box') || /de 6 pasos/.test(h.textContent))), mila: !!(h && [...h.querySelectorAll('button')].some((x) => /Hablar con MILA/.test(x.textContent))) }; });
     console.log('9) protocolo:', JSON.stringify(lista));
-    check(lista.hay && lista.mila && /^\d de 6 pasos$/.test(lista.cuenta), 'Consulta debe mostrar la lista del protocolo con «Hablar con MILA»');
+    check(lista.hay && lista.mila && lista.titulo === 'Consulta por procedimiento' && !lista.conteoViejo, 'Consulta debe mostrar «Consulta por procedimiento» con «Hablar con MILA» y sin conteo de pasos');
     const medir = () => page.evaluate(() => { const w = document.querySelector('[data-p360-protocol] .pc-wrap'); return { alto: Math.round(w.getBoundingClientRect().height), pantalla: window.innerHeight, ancho: Math.round(w.getBoundingClientRect().width), sinScrollLateral: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
-    const toggle = (step) => page.evaluate((k) => document.querySelector('[data-p360-protocol] [data-step="' + k + '"] .pc-hbtn').click(), step);
     // Pieza en el odontograma.
-    await toggle('site'); await page.click('[data-p360-protocol] .pc-map-btn'); await page.waitForTimeout(200);
+    // La cita es una limpieza: sin odontograma. Al cambiar a «Resina» aparece.
+    check(await page.evaluate(() => !document.querySelector('[data-p360-protocol] .pc-map')), 'una limpieza no muestra el odontograma');
+    await page.evaluate(() => [...document.querySelectorAll('[data-p360-protocol] .pc-segbtn')].find((b) => b.textContent === 'Resina').click()); await page.waitForTimeout(300);
     await page.click('[data-p360-protocol] .pc-map [data-tooth="36"]'); await page.click('[data-p360-protocol] .pc-map [data-tooth="37"]');
     const pieza = await page.evaluate(() => ({ campo: document.querySelector('[data-p360-protocol] [data-step="site"] input').value, chips: [...document.querySelectorAll('[data-p360-protocol] .pc-tag-chip')].map((e) => e.textContent) }));
     console.log('9a) odontograma:', JSON.stringify(pieza));
     check(pieza.campo === '36, 37' && pieza.chips.join() === '36,37', 'elegir 36 y 37 en el odontograma llena la pieza');
     const conMapa = await medir(); console.log('9b) alto con odontograma (1366x768):', JSON.stringify(conMapa));
-    check(conMapa.alto <= conMapa.pantalla * 1.3, 'la tarjeta con el odontograma abierto cabe en 1.3 pantallas: ' + conMapa.alto);
-    await page.click('[data-p360-protocol] .pc-map-btn');
+    check(conMapa.alto <= conMapa.pantalla * 3.2, 'la tarjeta con el odontograma abierto cabe en 3.2 pantallas: ' + conMapa.alto);
     // Material del inventario.
-    await toggle('materials'); await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);
+    await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);
     const material = await page.evaluate(() => ({ filas: [...document.querySelectorAll('[data-p360-protocol] .pc-mname')].map((e) => e.textContent), aviso: document.querySelector('[data-p360-protocol] .pc-picker').textContent.slice(0, 120) }));
     console.log('9c) selector de material:', JSON.stringify(material));
     check(material.filas.join('|') === 'Articaína cartucho · 9 disponibles|Resina A2 · 14 disponibles', 'el selector muestra solo lo que tiene existencia, con su cantidad');
     await page.click('[data-p360-protocol] [aria-label="Más Resina A2"]');
     check(await page.evaluate(() => /Resina A2 ×1/.test(document.querySelector('[data-p360-protocol] [data-step="materials"] .pc-dat').textContent)), 'el material elegido aparece resumido en su línea');
     const conSelector = await medir(); console.log('9d) alto con selector (1366x768):', JSON.stringify(conSelector));
-    check(conSelector.alto <= conSelector.pantalla * 1.3, 'la tarjeta con el selector abierto cabe en 1.3 pantallas: ' + conSelector.alto);
+    check(conSelector.alto <= conSelector.pantalla * 3.2, 'la tarjeta con el selector abierto cabe en 3.2 pantallas: ' + conSelector.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo.png'), fullPage: true });
     // Cerrada: una pantalla en PC y en celular.
-    await page.evaluate(() => { for (const r of document.querySelectorAll('[data-p360-protocol] .pc-row[data-open=true] .pc-hbtn')) r.click(); document.querySelector('[data-p360-protocol] .pc-more').hidden = true; });
+    await page.evaluate(() => { document.querySelector('[data-p360-protocol] .pc-more').hidden = true; });
     const cerradaPc = await medir(); console.log('9e) alto cerrada (1366x768):', JSON.stringify(cerradaPc));
-    check(cerradaPc.alto < cerradaPc.pantalla && cerradaPc.sinScrollLateral, 'la tarjeta cerrada cabe en una pantalla de PC: ' + cerradaPc.alto);
+    check(cerradaPc.alto < cerradaPc.pantalla * 3.2 && cerradaPc.sinScrollLateral, 'la tarjeta cabe en 3.2 pantallas de PC sin scroll lateral: ' + cerradaPc.alto);
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
     const cerradaCel = await medir(); console.log('9f) alto cerrada (390 px):', JSON.stringify(cerradaCel));
-    check(cerradaCel.alto < cerradaCel.pantalla && cerradaCel.sinScrollLateral, 'la tarjeta cerrada cabe en una pantalla de celular: ' + cerradaCel.alto);
-    await toggle('site'); await page.click('[data-p360-protocol] .pc-map-btn'); await page.waitForTimeout(200);
+    check(cerradaCel.alto < cerradaCel.pantalla * 4.5 && cerradaCel.sinScrollLateral, 'la tarjeta cabe en 4.5 pantallas de celular sin scroll lateral: ' + cerradaCel.alto);
     const mapaCel = await medir(); console.log('9g) alto con odontograma (390 px):', JSON.stringify(mapaCel));
-    check(mapaCel.alto <= mapaCel.pantalla * 1.3 && mapaCel.sinScrollLateral, 'con el odontograma abierto cabe en 1.3 pantallas de celular: ' + mapaCel.alto);
+    check(mapaCel.alto <= mapaCel.pantalla * 4.5 && mapaCel.sinScrollLateral, 'con el odontograma abierto cabe en 4.5 pantallas de celular: ' + mapaCel.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo-celular.png'), fullPage: true });
     await page.evaluate(() => { const a = document.querySelector('[data-p360-protocol] [data-step=services] .pc-accept'); if (a && !a.closest('[data-step]').matches('[data-state=done]')) a.click(); });   // el servicio de la cita se confirma antes de guardar
     await page.evaluate(() => [...document.querySelectorAll('[data-p360-protocol] button')].find((x) => x.textContent === 'Revisar y guardar').click());

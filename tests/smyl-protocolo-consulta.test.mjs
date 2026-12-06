@@ -126,12 +126,12 @@ test('revisión estática: sin innerHTML, copias idénticas, versiones y prefill
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML/);
   assert.doesNotMatch(js, /localStorage|sessionStorage/);
   assert.doesNotMatch(read('smyl-protocol-checklist.css'), /font-size\s*:\s*(?:[0-9]|1[01])(?:\.\d+)?px/, 'sin microtexto');
-  for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-procedure-safety.js', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
+  for (const f of ['smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-procedure-safety.js', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
   const ps = read('smyl-procedure-safety.js');
   assert.match(ps, /var pf = !o\.note && o\.prefill && typeof o\.prefill === 'object' \? o\.prefill : null;/);
   for (const f of ['app.html', 'sw.js']) {
     const t = read(f);
-    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 3, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 3, f);
+    assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 4, f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 4, f); assertAssetVersionAtLeast(t, 'smyl-consulta-plantillas.js', 1, f);
     assertAssetVersionAtLeast(t, 'smyl-procedure-safety.js', 10, f); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 66, f);
   }
   assert.match(read('sw.js'), /-protocolo-consulta-v1/); assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
@@ -141,65 +141,76 @@ test('revisión estática: sin innerHTML, copias idénticas, versiones y prefill
 
 const chromium = (() => { try { return require('playwright').chromium; } catch { return null; } })();
 
-test('en pantalla: tocar pasos avanza, MILA propone y «Revisar y guardar» abre el registro prellenado', { skip: !chromium && 'Playwright no está instalado' }, async () => {
+test('en pantalla: tocar opciones llena la nota, MILA propone y «Revisar y guardar» abre el registro prellenado', { skip: !chromium && 'Playwright no está instalado' }, async () => {
   const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 390, height: 800 } }); page.setDefaultTimeout(5000);
   try {
     await page.setContent('<div id="host"></div>');
     await page.addScriptTag({ content: read('smyl-procedure-safety.js') });
+    await page.addScriptTag({ content: read('smyl-consulta-plantillas.js') });
     await page.addScriptTag({ content: read('smyl-protocol-checklist.js') });
     await page.addStyleTag({ content: read('smyl-protocol-checklist.css') });
     const out = await page.evaluate(async () => {
       const calls = []; let saved = null, appt = null, scheduled = 0;
       const host = document.getElementById('host');
-      const api = window.SmylProtocolChecklist.mount(host, { patient: 'p1', tenant: 't1', safety: () => ({ allergyText: 'Sin alergias referidas' }),
+      const api = window.SmylProtocolChecklist.mount(host, { patient: 'p1', tenant: 't1', safety: () => ({ allergyText: 'Sin alergias referidas', tone: 'clear' }),
         openProcedure: (prefill, done) => { calls.push(prefill); saved = done; }, onSchedule: () => { scheduled++; appt = 'mar 9 dic'; },
         nextAppointment: () => appt, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [{ id: 's1', name: 'Resina' }], seeded: true, proposed: false, kit: {} } }), onChange: () => {} });
       const q = (s) => host.querySelector(s), row = (k) => q('[data-step="' + k + '"]');
-      const count = () => q('.pc-count').textContent, fire = (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-      const open = () => [...host.querySelectorAll('.pc-row')].filter((r) => r.dataset.open === 'true').map((r) => r.dataset.step);
-      const r = { start: count(), openAtStart: open(), collapsed: [...host.querySelectorAll('.pc-row')].filter((e) => e.offsetParent).map((e) => e.dataset.step), allergyText: row('allergies').textContent.includes('Sin alergias referidas') };
-      row('allergies').querySelector('button.pc-step-btn').click(); r.afterAllergy = count(); r.openAfterAllergy = open();
+      const fire = (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+      const opt = (label) => [...host.querySelectorAll('.pc-opt')].find((b) => b.textContent === label);
+      const r = { proc: [...host.querySelectorAll('.pc-segbtn')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent), allergyText: row('allergies').textContent.includes('Sin alergias referidas'),
+        noCounter: !/de 6 pasos/.test(host.textContent) && !host.querySelector('.pc-bar, .pc-count, .pc-box'), mapShown: !!host.querySelector('.pc-map') };
+      r.missing0 = q('.pc-missing').textContent;
+      row('allergies').querySelector('button.pc-step-btn').click(); r.allergyBtn = row('allergies').querySelector('button.pc-step-btn').textContent;
       const nums = row('bp').querySelectorAll('input'); fire(nums[0], '80'); fire(nums[1], '120');
-      r.bpError = row('bp').querySelector('.pc-err').textContent; fire(nums[0], '120'); fire(nums[1], '80'); r.afterBp = count(); r.bpSummary = row('bp').querySelector('.pc-dat').textContent;
+      r.bpError = row('bp').querySelector('.pc-err').textContent; fire(nums[0], '120'); fire(nums[1], '80'); r.bpSummary = row('bp').querySelector('.pc-dat').textContent;
       fire(row('site').querySelector('input'), '19'); r.siteError = row('site').querySelector('.pc-err').textContent;
-      fire(row('site').querySelector('input'), '36'); row('site').querySelector('button.pc-step-btn[aria-pressed]').click(); r.afterSite = count(); r.openAfterSite = open();
+      fire(row('site').querySelector('input'), '36'); row('site').querySelector('button.pc-step-btn[aria-pressed]').click(); r.siteDat = row('site').querySelector('.pc-dat').textContent;
+      [...host.querySelectorAll('.pc-surf-b')].filter((b) => ['O', 'D'].includes(b.textContent)).forEach((b) => b.click());
       row('anesthesia').querySelectorAll('.pc-chip')[1].click(); row('anesthesia').querySelector('[aria-label="Más cartuchos"]').click();
-      r.carts = q('[data-pc-carts]').textContent; r.afterAnesthesia = count(); r.anesSummary = row('anesthesia').querySelector('.pc-dat').textContent;
-      fire(row('did').querySelector('textarea'), 'Apertura cameral'); r.afterDid = count();
-      fire(row('materials').querySelector('input'), 'Resina A2'); r.afterMat = count(); r.matNotice = row('materials').textContent.includes('Sin acceso a inventario: el material se anota pero no se descuenta');
-      row('instructions').querySelector('.pc-na').click(); r.afterNa = count();
-      row('next').querySelector('button.pc-step-btn').click(); r.scheduled = scheduled; r.afterNext = count();
-      r.nextShown = row('next').textContent.includes('mar 9 dic');
+      r.carts = q('[data-pc-carts]').textContent; r.anesSummary = row('anesthesia').querySelector('.pc-dat').textContent;
+      opt('Absoluto').click(); opt('A2').click(); r.pressed = opt('A2').getAttribute('aria-pressed');
+      fire(row('did').querySelector('textarea'), 'Sin molestias');
+      const paperText = () => [...q('.pc-paper').children].map((e) => e.textContent).join(' '); r.paper = paperText();
+      fire(row('materials').querySelector('input'), 'Resina A2'); r.matNotice = row('materials').textContent.includes('Sin acceso a inventario: el material se anota pero no se descuenta');
+      q('.pc-more-btn').click(); row('instructions').querySelector('.pc-na').click();
+      row('next').querySelector('button.pc-step-btn').click(); r.scheduled = scheduled; r.nextShown = row('next').textContent.includes('mar 9 dic');
+      r.missing1 = q('.pc-missing').textContent;
       r.noHScroll = document.documentElement.scrollWidth <= 390;
       r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height));
       q('.pc-save').click(); r.prefill = calls[0];
-      // MILA: dictado en una lista nueva
-      host.replaceChildren(); const api2 = window.SmylProtocolChecklist.mount(host, { patient: 'p1', onChange: () => {} });
-      api2.receive('presión 130/85 pieza 46 lidocaína dos cartuchos');
-      r.proposed = [...host.querySelectorAll('.pc-row[data-state=proposed]')].map((e) => e.dataset.step);
-      r.moreOpenForProposed = !host.querySelector('.pc-more').hidden;
-      r.milaCount = host.querySelector('.pc-count').textContent; r.said = host.querySelector('.pc-mila').textContent.includes('Tú dijiste') && host.querySelector('.pc-mila').textContent.includes('Lo que anoté');
-      host.querySelector('[data-step="bp"] .pc-box').click(); r.afterConfirm = host.querySelector('.pc-count').textContent; r.bpAccepted = host.querySelector('[data-step="bp"]').dataset.state;
+      // nota editada a mano y vuelta al texto automático
+      q('.pc-edit-note').click(); fire(q('.pc-note-ta'), 'Texto del doctor'); r.edited = q('.pc-paper').hidden; q('.pc-edit-note').click(); r.editedPaper = paperText();
+      q('.pc-save').click(); r.prefillEdited = calls[1].did;
+      q('.pc-auto-note').click(); q('.pc-save').click(); r.prefillAuto = calls[2].did;
+      // MILA: dictado en una consulta nueva
+      host.replaceChildren(); window.SmylProtocolChecklist.mount(host, { patient: 'p1', onChange: () => {} }).receive('presión 130/85 pieza 46 lidocaína dos cartuchos');
+      r.proposed = [...host.querySelectorAll('[data-step][data-state=proposed]')].map((e) => e.dataset.step);
+      r.moreOpenForProposed = !host.querySelector('.pc-more').hidden; r.said = host.querySelector('.pc-mila').textContent.includes('Tú dijiste') && host.querySelector('.pc-mila').textContent.includes('Lo que anoté');
+      host.querySelector('[data-step="bp"] .pc-accept').click(); r.bpAccepted = host.querySelector('[data-step="bp"]').dataset.state;
       r.allergyTouched = host.querySelector('[data-step="allergies"]').dataset.state;
       saved && saved(); await new Promise((ok) => setTimeout(ok, 20)); r.afterSave = host.textContent.includes('Nota guardada') && host.textContent.includes('Revisa y firma la nota en «Por terminar»');
       return r;
     });
-    assert.equal(out.start, '1 de 6 pasos'); assert.ok(out.allergyText);
-    assert.deepEqual(out.openAtStart, ['allergies'], 'solo el primer paso pendiente está abierto');
-    assert.equal(out.afterAllergy, '2 de 6 pasos'); assert.deepEqual(out.openAfterAllergy, ['site']);
-    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.afterBp, '2 de 6 pasos'); assert.equal(out.bpSummary, '120/80');
-    assert.match(out.siteError, /piezas válidas/); assert.equal(out.afterSite, '3 de 6 pasos'); assert.deepEqual(out.openAfterSite, ['anesthesia']);
-    assert.equal(out.carts, '2'); assert.equal(out.afterAnesthesia, '4 de 6 pasos'); assert.equal(out.anesSummary, 'Articaína 4% ×2');
-    assert.equal(out.afterDid, '5 de 6 pasos'); assert.equal(out.afterMat, '6 de 6 pasos'); assert.ok(out.matNotice, 'sin inventario: aviso y campo de texto');
-    assert.equal(out.afterNa, '6 de 6 pasos');
-    assert.equal(out.scheduled, 1); assert.equal(out.afterNext, '6 de 6 pasos'); assert.ok(out.nextShown);
+    assert.deepEqual(out.proc, ['Resina']); assert.ok(out.allergyText); assert.ok(out.noCounter, 'sin barra, círculos ni «N de 6 pasos»'); assert.ok(out.mapShown, 'una resina muestra el odontograma');
+    assert.match(out.missing0, /^Para guardar falta: la pieza, .*la anestesia \(o «Sin anestesia»\), revisar las alergias\.$/);
+    assert.equal(out.allergyBtn, '✓ Revisadas hoy');
+    assert.match(out.bpError, /la sistólica debe ser mayor/); assert.equal(out.bpSummary, '120/80');
+    assert.match(out.siteError, /piezas válidas/); assert.equal(out.siteDat, 'Pieza 36 · confirmada');
+    assert.equal(out.carts, '2'); assert.equal(out.anesSummary, 'Articaína 4% ×2'); assert.equal(out.pressed, 'true');
+    assert.equal(out.paper, 'Restauración con resina, pieza 36, caras O-D. Anestesia: Articaína 4%, 2 cartuchos. Aislamiento absoluto. Resina color A2. Observaciones: Sin molestias.');
+    assert.ok(out.matNotice, 'sin inventario: aviso y campo de texto');
+    assert.equal(out.scheduled, 1); assert.ok(out.nextShown);
+    assert.equal(out.missing1, 'Todo listo para revisar y guardar.');
     assert.ok(out.noHScroll, 'sin scroll horizontal a 390 px'); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
     assert.equal(out.prefill.type, 'anesthesia'); assert.equal(out.prefill.tooth, '36'); assert.equal(out.prefill.siteConfirmed, true);
     assert.equal(out.prefill.agent, 'articaine'); assert.equal(out.prefill.cartridges, 2); assert.equal(out.prefill.systolic, '120');
-    assert.equal(out.prefill.did, 'Apertura cameral\nServicios: Resina\nMateriales: Resina A2'); assert.equal(out.prefill.allergiesReviewed, true);
+    assert.equal(out.prefill.did, 'Restauración con resina, pieza 36, caras O-D. Anestesia: Articaína 4%, 2 cartuchos. Aislamiento absoluto. Resina color A2. Observaciones: Sin molestias.\nServicios: Resina\nMateriales: Resina A2'); assert.equal(out.prefill.allergiesReviewed, true);
+    assert.ok(out.edited); assert.equal(out.editedPaper, 'Texto del doctor'); assert.match(out.prefillEdited, /^Texto del doctor\nServicios: Resina/);
+    assert.match(out.prefillAuto, /^Restauración con resina, pieza 36/);
     assert.deepEqual([...out.proposed].sort(), ['anesthesia', 'bp', 'did', 'site']);
-    assert.ok(out.moreOpenForProposed, 'lo propuesto en «Más» se muestra abierto'); assert.equal(out.milaCount, '0 de 6 pasos'); assert.ok(out.said);
-    assert.equal(out.afterConfirm, '0 de 6 pasos'); assert.equal(out.bpAccepted, 'done'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
+    assert.ok(out.moreOpenForProposed, 'lo propuesto en «Más» se muestra abierto'); assert.ok(out.said);
+    assert.equal(out.bpAccepted, 'done'); assert.equal(out.allergyTouched, 'todo'); assert.ok(out.afterSave);
   } finally { await browser.close(); }
 });
 

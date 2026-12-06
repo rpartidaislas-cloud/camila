@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixture · Consulta por procedimiento</title>
+<link rel="stylesheet" href="../../smyl-dental-record.css">
+<link rel="stylesheet" href="../../smyl-protocol-checklist.css">
+<style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui,sans-serif;background:#f6f7f8}#host{margin:0 auto}</style>
+</head><body>
+<!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error -->
+<div id="host"></div>
+<script src="../../smyl-procedure-safety.js"></script>
+<script src="../../smyl-tooth-map.js"></script>
+<script src="../../smyl-consulta-plantillas.js"></script>
+<script src="../../smyl-protocol-checklist.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), host = document.getElementById('host');
+  if (q.get('ancho')) host.style.width = q.get('ancho') + 'px';
+  var tono = q.get('alergia') || 'alert';
+  window.__saves = [];
+  var st = window.SmylProtocolChecklist.blank();
+  st.service = { items: [{ id: 's1', name: q.get('servicio') || 'Limpieza dental' }], seeded: true, proposed: true, kit: {} };
+  window.__api = window.SmylProtocolChecklist.mount(host, {
+    patient: 'p-demo', tenant: 't-demo', state: st, canInventory: false,
+    safety: function () { return tono === 'error' ? null : { tone: tono, allergyText: tono === 'alert' ? 'Alergias: Penicilina (grave)' : tono === 'clear' ? 'Sin alergias referidas' : 'Alergias sin confirmar: pregunta antes de empezar' }; },
+    openProcedure: function (prefill, done) { window.__saves.push({ prefill: prefill, done: done }); },
+    nextAppointment: function () { return null; }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1' }; }, onChange: function () {}
+  });
+})();
+</script></body></html>

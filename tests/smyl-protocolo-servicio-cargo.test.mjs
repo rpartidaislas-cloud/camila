@@ -21,8 +21,8 @@ const MUTATIONS = {
   kit_sin_aviso_existencia: () => mutate("if (!it) { notes.push('Sin existencia: ' + nm); return; }", 'if (!it) return;'),
   kit_sin_acceso_como_error: () => mutate("return isNoAccess(e) ? { status: 'noaccess'", "return false ? { status: 'noaccess'"),
   material_se_marca_solo: () => mutate("if (st.materials.proposed && st.materials.items.length) return 'proposed';", ''),
-  guarda_sin_confirmar_kit: () => mutate("if (st.materials.proposed && st.materials.items.length) { openKey", 'if (false) { openKey'),
-  guarda_sin_confirmar_servicio: () => mutate("if (st.service.proposed && st.service.items.length) { openKey", 'if (false) { openKey'),
+  guarda_sin_confirmar_kit: () => mutate("if (st.materials.proposed && st.materials.items.length) { st.message", 'if (false) { st.message'),
+  guarda_sin_confirmar_servicio: () => mutate("if (st.service.proposed && st.service.items.length) { st.message", 'if (false) { st.message'),
   cobra_servicio_sin_confirmar: () => mutate("if (st.service.proposed && ids.length) return chargeSkip(NO_CONFIRMED_SERVICE_TEXT);", ''),
   sin_cerrar_sin_cuenta: () => mutate("st.charge.status = 'final'; st.charge.error = CLOSED_CHARGE_TEXT;", "st.charge.status = 'error';"),
   catalogo_vacio_dice_no_hay: () => mutate("No hay servicios visibles: sin acceso al catálogo o catálogo vacío.", 'No hay servicios activos en el catálogo.'),
@@ -68,7 +68,7 @@ test('chargeOutcome y chargeSummary: un resumen compacto, una línea por servici
   assert.ok(!r2.lines.some((l) => /\$0/.test(l)));
 });
 
-test('prefill: el texto de servicios viaja a la nota junto al material; el avance es «de 6»', () => {
+test('prefill: el texto de servicios viaja a la nota junto al material; ya no hay conteo de pasos', () => {
   const s = C.blank(); s.did.text = 'Resina clase I'; s.service.items = [{ id: 'a', name: 'Resina' }, { id: 'b', name: 'Limpieza' }];
   s.materials.items = [{ item_id: 'i', name: 'Guantes', qty: 2, cap: 3 }];
   assert.equal(C.prefill(s).did, 'Resina clase I\nServicios: Resina, Limpieza\nMateriales: Guantes ×2');
@@ -150,7 +150,7 @@ window.__boot = (o) => {
   cur.save = async () => { cur.q('.pc-save').click(); await window.__wait(5); };
   cur.saved = async (ms) => { cur.q('.pc-save').click(); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
   cur.addService = async (name) => {
-    cur.q('[data-step=services] .pc-hbtn').click(); const open = cur.q('.pc-svc-picker').hidden; if (open) cur.q('.pc-add-svc').click(); await window.__wait(20);
+    const open = cur.q('.pc-svc-picker').hidden; if (open) cur.q('.pc-add-svc').click(); await window.__wait(20);
     const b = [...host.querySelectorAll('.pc-svc-row')].find((x) => x.textContent.startsWith(name)); b.click(); await window.__wait(60);
   };
   window.__cur = cur; return cur;
@@ -166,6 +166,7 @@ async function withPage(width, fn, height = 844) {
     await page.addStyleTag({ content: read('smyl-dental-record.css') });
     await page.addScriptTag({ content: read('smyl-procedure-safety.js') });
     await page.addScriptTag({ content: read('smyl-tooth-map.js') });
+    await page.addScriptTag({ content: read('smyl-consulta-plantillas.js') });
     await page.addScriptTag({ content: source });
     await page.addStyleTag({ content: read('smyl-protocol-checklist.css') });
     await page.addScriptTag({ content: FAKE });
@@ -177,25 +178,25 @@ test('servicio de la cita: viene precargado «por confirmar», llena el kit sin 
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ state: window.__ready() }), r = {}; await window.__wait(120);
     r.chips = c.svc(); r.svcState = c.q('[data-step=services]').dataset.state; r.svcDatum = c.q('[data-step=services] .pc-dat').textContent;
-    r.matChips = c.chips(); r.matState = c.q('[data-step=materials]').dataset.state; r.count = c.q('.pc-count').textContent; r.matDatum = c.q('[data-step=materials] .pc-dat').textContent;
+    r.matChips = c.chips(); r.matState = c.q('[data-step=materials]').dataset.state; r.matDatum = c.q('[data-step=materials] .pc-dat').textContent;
     r.notes = c.notes(); r.posts = c.fake.log.movements.length; r.charges = c.fake.log.charges.length;
-    await c.save(); r.svcBlocked = [c.saves.length, c.msg(), c.q('[data-step=services]').dataset.open]; c.q('[data-step=services] .pc-accept').click(); r.svcAfter = c.q('[data-step=services]').dataset.state;
-    await c.save(); r.blockedSaves = c.saves.length; r.blockedMsg = c.msg(); r.materialsOpen = c.q('[data-step=materials]').dataset.open;
-    c.q('[data-step=materials] .pc-accept').click(); r.afterConfirm = [c.q('[data-step=materials]').dataset.state, c.q('.pc-count').textContent];
+    await c.save(); r.svcBlocked = [c.saves.length, c.msg(), document.activeElement === c.q('[data-step=services] .pc-accept'), c.q('.pc-missing').textContent]; c.q('[data-step=services] .pc-accept').click(); r.svcAfter = c.q('[data-step=services]').dataset.state;
+    await c.save(); r.blockedSaves = c.saves.length; r.blockedMsg = c.msg(); r.materialsOpen = document.activeElement === c.q('[data-step=materials] .pc-accept'); r.blockedMissing = c.q('.pc-missing').textContent;
+    c.q('[data-step=materials] .pc-accept').click(); r.afterConfirm = [c.q('[data-step=materials]').dataset.state];
     await c.save(); r.saves = c.saves.length; r.prefill = c.saves[0].prefill.did; r.chargesBeforeNote = c.fake.log.charges.length;
     c.saves[0].done(); await window.__wait(80);
     r.charges2 = c.fake.log.charges; r.movs = c.fake.log.movements.length; r.final = c.msg(); r.lines = c.lines();
     return r;
   }));
-  assert.deepEqual(out.chips, ['Resina ✕']); assert.equal(out.svcState, 'proposed'); assert.equal(out.svcDatum, 'De la cita: Resina');
+  assert.deepEqual(out.chips, ['Resina ✕']); assert.equal(out.svcState, 'proposed'); assert.equal(out.svcDatum, 'Tomado de la cita: Resina');
   assert.deepEqual(out.matChips, ['Resina A2 ×1 · del kit ✕', 'Guantes ×2 · del kit ✕']);
-  assert.equal(out.matState, 'proposed', 'el material del kit no se marca hecho solo'); assert.equal(out.count, '4 de 6 pasos'); assert.match(out.matDatum, /^Del kit, por confirmar: /);
+  assert.equal(out.matState, 'proposed', 'el material del kit no se marca hecho solo'); assert.match(out.matDatum, /^Del kit, por confirmar: /);
   assert.deepEqual(out.notes, ['Resina: Material del kit agregado: confírmalo en «Material»']);
   assert.equal(out.posts, 0); assert.equal(out.charges, 0, 'elegir servicio no deja ninguna cuenta');
-  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, 'true', 'done']); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
+  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Para guardar falta: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
   assert.equal(out.blockedSaves, 0, 'con material del kit sin confirmar no se abre el registro (se descontaría sin que el doctor lo viera)');
-  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, 'true');
-  assert.deepEqual(out.afterConfirm, ['done', '6 de 6 pasos']);
+  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Para guardar falta: confirmar el material del kit/);
+  assert.deepEqual(out.afterConfirm, ['done']);
   assert.equal(out.saves, 1); assert.equal(out.prefill, 'Resina clase I\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2');
   assert.equal(out.chargesBeforeNote, 0, 'la cuenta no se deja al abrir el registro, solo cuando la nota se guardó');
   assert.equal(out.charges2.length, 1); assert.deepEqual(out.charges2[0].p_service_ids, ['s-resina']); assert.equal(out.charges2[0].p_appointment_id, 'cita1'); assert.match(out.charges2[0].p_idempotency_key, /^[0-9a-f-]{36}$/);
@@ -209,9 +210,9 @@ test('agregar y quitar servicios suma y resta el kit; lo puesto a mano se queda;
     await c.addService('Endodoncia'); r.endo = [c.svc(), c.chips()];
     await c.addService('Resina'); r.dos = [c.svc(), c.chips()];
     // A mano: un anestésico más.
-    c.q('[data-step=materials] .pc-hbtn').click(); c.q('.pc-add-mat').click(); await window.__wait(60);
+    c.q('.pc-add-mat').click(); await window.__wait(60);
     c.q('[aria-label="Más Anestésico"]').click(); r.mano = c.chips();
-    c.q('[data-step=services] .pc-hbtn').click();
+    
     c.q('[aria-label="Quitar Endodoncia"]').click(); r.sinEndo = [c.svc(), c.chips()];
     c.q('[aria-label="Quitar Resina"]').click(); r.sinTodo = [c.svc(), c.chips(), c.q('[data-step=services]').dataset.state];
     r.sinOpen = c.q('[data-step=materials]').dataset.state;
@@ -235,7 +236,7 @@ test('tope por existencia: pone lo que hay y dice «Solo hay N»; el insumo sin 
     await c.addService('Sellador');                       // ionómero sin existencia
     r.agot = [c.chips(), c.notes().filter((n) => /Sin existencia/.test(n))];
     // Quitar el que topó resta solo lo que puso (1), no los 5 que pedía.
-    c.q('[data-step=services] .pc-hbtn').click(); c.q('[aria-label="Quitar Blanqueamiento"]').click(); r.quita = c.chips();
+    c.q('[aria-label="Quitar Blanqueamiento"]').click(); r.quita = c.chips();
     return r;
   }));
   assert.deepEqual(out.mucho[0], ['Resina A2 ×1 · del kit ✕', 'Guantes ×3 · del kit ✕']);
@@ -265,7 +266,7 @@ test('servicios: máximo 10 sin repetir, buscador sobre el catálogo activo y si
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ id: 'x' + i, name: 'Servicio ' + String.fromCharCode(65 + i), active: true })).concat([{ id: 'off', name: 'Inactivo', active: false }]);
     const c = window.__boot({ canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, cfg: { services: many } }), r = {}; await window.__wait(30);
-    c.q('[data-step=services] .pc-hbtn').click(); c.q('.pc-add-svc').click(); await window.__wait(30);
+    c.q('.pc-add-svc').click(); await window.__wait(30);
     const search = c.q('.pc-svc-picker input'); search.value = 'inact'; search.dispatchEvent(new Event('input', { bubbles: true })); r.inactivo = c.q('.pc-svc-picker').textContent;
     search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true }));
     const primero = c.host.querySelector('.pc-svc-row'); primero.click(); primero.click();   // un segundo toque sobre el mismo botón no lo repite
@@ -273,10 +274,10 @@ test('servicios: máximo 10 sin repetir, buscador sobre el catálogo activo y si
     for (let i = 0; i < 12; i++) { const b = c.host.querySelector('.pc-svc-row'); if (b) b.click(); await window.__wait(5); }
     r.n = c.svc().length; r.ids = new Set(c.st.service.items.map((x) => x.id)).size; r.aviso = c.q('.pc-svc-picker').textContent.includes('Máximo 10');
     const d = window.__boot({ patient: 'z', canInventory: false, appointment: null, cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } }); await window.__wait(30);
-    d.q('[data-step=services] .pc-hbtn').click(); d.q('.pc-add-svc').click(); await window.__wait(40); r.sinCatalogo = d.q('.pc-svc-picker').textContent;
-    d.q('[data-step=services] .pc-hbtn').click();
+    d.q('.pc-add-svc').click(); await window.__wait(40); r.sinCatalogo = d.q('.pc-svc-picker').textContent;
+    
     const e = window.__boot({ patient: 'v', canInventory: false, appointment: null, cfg: { services: [] } }); await window.__wait(30);
-    e.q('[data-step=services] .pc-hbtn').click(); e.q('.pc-add-svc').click(); await window.__wait(40); r.vacio = e.q('.pc-svc-picker').textContent;
+    e.q('.pc-add-svc').click(); await window.__wait(40); r.vacio = e.q('.pc-svc-picker').textContent;
     return r;
   }));
   assert.match(out.vacio, /No hay servicios visibles: sin acceso al catálogo o catálogo vacío/); assert.doesNotMatch(out.vacio, /activos/);
@@ -444,6 +445,6 @@ test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versi
   const p360 = read('smyl-patient-360.js'), co = read('smyl-consultorio.js');
   assert.match(p360, /serviceId:r\.service_id\|\|'',status:r\.status\|\|''/); assert.match(co, /serviceId: cur\.service_id \|\| '', status: cur\.status \|\| ''/); assert.match(co, /onCharged: function \(\) \{ scheduleRefresh\(dr\.id\); \}/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
-  for (const f of ['app.html', 'sw.js']) { const t = read(f); assert.match(t, /smyl-protocol-checklist\.js\?v=3/); assert.match(t, /smyl-protocol-checklist\.css\?v=3/); assert.match(t, /smyl-patient-360\.js\?v=66/); assert.match(t, /smyl-consultorio\.js\?v=20/); }
+  for (const f of ['app.html', 'sw.js']) { const t = read(f); assert.match(t, /smyl-protocol-checklist\.js\?v=5/); assert.match(t, /smyl-protocol-checklist\.css\?v=4/); assert.match(t, /smyl-patient-360\.js\?v=66/); assert.match(t, /smyl-consultorio\.js\?v=20/); }
   assert.match(read('sw.js'), /-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });
