@@ -49,7 +49,7 @@ test('los nombres de estado son los de la ficha (VISIT_STATUS) y el panel no arm
 });
 test('las copias móviles son idénticas y la versión sube', () => {
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-consultorio\.js\?v=19/);
+  assert.match(read('app.html'), /smyl-consultorio\.js\?v=20/);
   assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });
 test('el panel no usa migraciones nuevas: solo funciones y tablas que ya existen', () => {
@@ -67,7 +67,7 @@ probar('encabezado, cuatro números y marcas por estado: verde listo, ámbar pen
   assert.deepEqual(await page.$$eval('.co-kpi', (n) => n.map((x) => x.dataset.kpi + '=' + x.querySelector('b').textContent)), ['today=4', 'done=1', 'open=1', 'material=1']);
   assert.deepEqual(await page.$$eval('.co-kpi small:not(.co-kpi-note)', (n) => n.map((x) => x.textContent)), ['Pacientes hoy', 'Atendidos', 'Consultas sin cerrar', 'Material descontado hoy']);
   assert.deepEqual(await filas(page), ['a5', 'a1', 'a2', 'a3', 'a4']);
-  const listo = ['note:ok', 'material:ok', 'next:ok'], nada = ['note:pending', 'material:pending', 'next:pending'], gris = ['note:na', 'material:na', 'next:na'];
+  const listo = ['note:ok', 'material:ok', 'next:ok', 'billing:ok'], nada = ['note:pending', 'material:pending', 'next:pending', 'billing:pending'], gris = ['note:na', 'material:na', 'next:na', 'billing:na'];
   assert.deepEqual(await marcas(page, 'a5'), listo);      // Terminada: nota por cita, «Sin material» declarado, próxima cita
   assert.deepEqual(await marcas(page, 'a1'), listo);      // En consulta: nota por la atención (encounter_id), consumo vigente
   assert.deepEqual(await marcas(page, 'a2'), nada);       // Ya llegó: todo pendiente
@@ -86,8 +86,8 @@ probar('la marca Material acepta consumo vigente o «Sin material»; un consumo 
     return window.SmylConsultorio.reload();
   });
   await page.waitForFunction(() => document.querySelector('[data-appt=a1] [data-mark=material]').dataset.s === 'pending');
-  assert.deepEqual(await marcas(page, 'a1'), ['note:pending', 'material:pending', 'next:pending']);
-  assert.deepEqual(await marcas(page, 'a5'), ['note:pending', 'material:ok', 'next:pending']);
+  assert.deepEqual(await marcas(page, 'a1'), ['note:pending', 'material:pending', 'next:pending', 'billing:ok']);
+  assert.deepEqual(await marcas(page, 'a5'), ['note:pending', 'material:ok', 'next:pending', 'billing:ok']);
   assert.equal(await page.textContent('[data-appt=a5] .co-drow-go'), 'Cerrar');
   assert.equal(await kpi(page, 'open'), '3');
   assert.equal(await kpi(page, 'material'), '1');
@@ -155,13 +155,14 @@ probar('sin acceso dice «Sin acceso», nunca 0: material, nota y los números q
   ({ page } = await abrir('rol=staff&mat=noaccess'));   // sin permisos clínicos ni de inventario
   assert.equal(await kpi(page, 'open'), 'Sin acceso');
   assert.equal(await kpi(page, 'material'), 'Sin acceso');
-  assert.deepEqual(await marcas(page, 'a1'), ['note:noaccess', 'material:noaccess', 'next:ok']);
+  assert.deepEqual(await marcas(page, 'a1'), ['note:noaccess', 'material:noaccess', 'next:ok', 'billing:noaccess']);
   assert.equal(await page.locator('[data-alert]').count(), 0);
+  assert.equal(await page.evaluate(() => window.__log.filter((x) => x[0] === 'rpc' && x[1] === 'smyl_appointment_billing').length), 0, 'sin finance.read no se llama a la función de cuenta');
   const lecturas = await page.evaluate(() => window.__log.filter((x) => x[0] === 'lee').map((x) => x[1]));
   assert.ok(!lecturas.includes('smyl_clinical_notes') && !lecturas.includes('smyl_patient_histories') && !lecturas.includes('smyl_encounters'), 'sin clinical.read no se consulta lo clínico: ' + lecturas);
   await page.close();
   ({ page } = await abrir('nota=noaccess'));            // la base la niega aunque el navegador crea tener permiso
-  assert.deepEqual(await marcas(page, 'a1'), ['note:noaccess', 'material:ok', 'next:ok']);
+  assert.deepEqual(await marcas(page, 'a1'), ['note:noaccess', 'material:ok', 'next:ok', 'billing:ok']);
   await page.close();
 });
 
@@ -172,13 +173,14 @@ probar('«Por cerrar hoy» lista lo incompleto de las citas ya atendidas, con la
   const items = await page.$$eval('[data-co-pending] .co-prow', (n) => n.map((x) => [x.dataset.appt, x.dataset.pend, x.textContent]));
   assert.equal(items.length, 1);
   assert.equal(items[0][0], 'a2');
-  assert.equal(items[0][1], 'note,material,next');
+  assert.equal(items[0][1], 'note,material,next,billing');
   for (const t of ['María Rodríguez de la Garza', 'Sin nota', 'Sin material registrado', 'Sin próxima cita', 'Cerrar']) assert.match(items[0][2], new RegExp(t));
   // Lo que ya está completo no aparece: al registrar nota, material y próxima cita de a2 la lista queda vacía.
   await page.evaluate(() => {
     window.__notes.push({ id: 'n9', appointment_id: 'a2', encounter_id: null, status: 'signed' });
     window.__mat.push({ appointment_id: 'a2', live_count: 0, reversed_count: 0, declared_none: true });
     window.__next.push({ id: 'f2', patient_id: 'p2', starts_at: new Date(Date.now() + 5 * 864e5).toISOString(), status: 'confirmed' });
+    window.__billing.find((b) => b.appointment_id === 'a2').billing_state = 'paid';
     return window.SmylConsultorio.reload();
   });
   await page.waitForFunction(() => /No hay consultas por cerrar/.test(document.querySelector('[data-co-pending]').textContent));
@@ -200,12 +202,12 @@ probar('una cita «Ya llegó» sin atención abierta no se cuenta como por cerra
   });
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=note]').dataset.s === 'ok');
   assert.equal(await kpi(page, 'open'), '0');                                   // le falta solo la próxima cita
-  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'next');
+  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'next,billing');
   await page.close();
 });
 
 probar('si un bloque falla, ese bloque dice «No se pudo cargar» y el resto sigue', async () => {
-  for (const [param, marca, ok] of [['nota=error', 'note', ['material:ok', 'next:ok']], ['mat=error', 'material', ['note:ok', 'next:ok']], ['sig=error', 'next', ['note:ok', 'material:ok']]]) {
+  for (const [param, marca, ok] of [['nota=error', 'note', ['material:ok', 'next:ok', 'billing:ok']], ['mat=error', 'material', ['note:ok', 'next:ok', 'billing:ok']], ['sig=error', 'next', ['note:ok', 'material:ok', 'billing:ok']], ['cta=error', 'billing', ['note:ok', 'material:ok', 'next:ok']]]) {
     const { page, errores } = await abrir(param);
     const m = await marcas(page, 'a1');
     assert.ok(m.includes(marca + ':error'), param + ' ' + m);
@@ -216,7 +218,7 @@ probar('si un bloque falla, ese bloque dice «No se pudo cargar» y el resto sig
     assert.equal(await kpi(page, 'today'), '4');
     if (marca === 'note') assert.equal(await kpi(page, 'open'), 'No se pudo cargar');
     if (marca === 'material') { assert.equal(await kpi(page, 'material'), 'No se pudo cargar'); assert.equal(await kpi(page, 'open'), 'No se pudo cargar'); }
-    if (marca === 'next') { assert.equal(await kpi(page, 'open'), '1'); assert.equal(await kpi(page, 'material'), '1'); }
+    if (marca === 'next' || marca === 'billing') { assert.equal(await kpi(page, 'open'), '1'); assert.equal(await kpi(page, 'material'), '1'); }
     assert.deepEqual(errores, []);
     await page.close();
   }
@@ -271,15 +273,15 @@ probar('al guardar desde el panel se refresca la fila: la nota y el material pas
   });
   await page.click('[data-appt=a2] .co-drow-main');
   await page.waitForSelector('[data-co-drawer] .pc-save');
-  assert.deepEqual(await marcas(page, 'a2'), ['note:pending', 'material:pending', 'next:pending']);
+  assert.deepEqual(await marcas(page, 'a2'), ['note:pending', 'material:pending', 'next:pending', 'billing:pending']);
   await page.click('[data-co-drawer] [data-step=services] .pc-accept');
   await page.click('[data-co-drawer] .pc-save');
   const abiertos = await page.evaluate(() => window.__abiertos);
   assert.equal(abiertos.length, 1);
   assert.equal(abiertos[0].patient, 'p2'); assert.equal(abiertos[0].appointmentId, 'a2'); assert.equal(abiertos[0].tenant, '11111111-1111-4111-8111-111111111111'); assert.equal(abiertos[0].prefill, true);
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=note]').dataset.s === 'ok', null, { timeout: 5000 });
-  assert.deepEqual(await marcas(page, 'a2'), ['note:ok', 'material:ok', 'next:pending']);
-  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'next');
+  assert.deepEqual(await marcas(page, 'a2'), ['note:ok', 'material:ok', 'next:pending', 'billing:pending']);
+  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'next,billing');
   await page.close();
 });
 
@@ -356,5 +358,129 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=material]').dataset.s === 'ok', null, { timeout: 8000 });
   assert.equal(await page.evaluate(() => window.__movs.length), 1);
   assert.deepEqual(errores, []);
+  await page.close();
+});
+
+const textoMarca = (page, cita, marca) => page.textContent('[data-co-list] [data-appt=' + cita + '] [data-mark=' + marca + ']');
+const estadoCuenta = async (estado, cargado, cita = 'a2') => {
+  const { page } = await abrir();
+  await page.evaluate(([e, c, a]) => { const b = window.__billing.find((x) => x.appointment_id === a); b.billing_state = e; b.charged_amount = c; return window.SmylConsultorio.reload(); }, [estado, cargado, cita]);
+  await page.waitForFunction(([e, a]) => !!document.querySelector('[data-appt=' + a + ']'), [estado, cita]);
+  await page.waitForFunction(() => !document.querySelector('.co-mk[data-s=loading]'));
+  return page;
+};
+
+probar('la marca Cuenta: verde con paid, no_charge, covered o due con cargo; ámbar con pending, no_show_pending o due sin cargo; gris antes de llegar', async () => {
+  const casos = [['paid', 0, 'ok', 'Cuenta ✓'], ['no_charge', 0, 'ok', 'Cuenta ✓'], ['covered', 0, 'ok', 'Cuenta ✓'], ['due', 300, 'ok', 'Cuenta ✓'], ['due', 0, 'pending', 'Cuenta pendiente'], ['pending', 0, 'pending', 'Cuenta pendiente'], ['no_show_pending', 0, 'pending', 'Cuenta pendiente']];
+  for (const [estado, cargado, s, texto] of casos) {
+    const page = await estadoCuenta(estado, cargado);
+    assert.equal(await page.getAttribute('[data-appt=a2] [data-mark=billing]', 'data-s'), s, estado + '/' + cargado);
+    assert.equal(await textoMarca(page, 'a2', 'billing'), texto, estado + '/' + cargado);
+    await page.close();
+  }
+  const { page } = await abrir();
+  assert.equal(await textoMarca(page, 'a3', 'billing'), 'Cuenta –');            // aún no llega: gris
+  assert.equal(await page.getAttribute('[data-appt=a3] [data-mark=billing]', 'data-s'), 'na');
+  assert.deepEqual(await page.$$eval('[data-appt=a5] .co-mk', (n) => n.map((x) => x.dataset.mark)), ['note', 'material', 'next', 'billing']);
+  await page.close();
+});
+
+probar('la marca Cuenta nunca muestra importes aunque la función los devuelva', async () => {
+  const { page } = await abrir();
+  const html = await page.evaluate(() => document.querySelector('#p-consultorio').textContent);
+  assert.doesNotMatch(html, /1500|1,500|800|\$/);
+  assert.match(read('smyl-consultorio.js'), /charged: Number\(x\.charged_amount \|\| 0\) > 0/);   // solo guarda si hay cargo, no el importe
+  assert.doesNotMatch(read('smyl-consultorio.js'), /due_amount/);
+  await page.close();
+});
+
+probar('Cuenta: 42501 dice «Sin acceso» y cualquier otro error «No se pudo cargar», nunca vacío ni cero; lo demás sigue', async () => {
+  for (const [param, texto, estado] of [['cta=noaccess', 'Cuenta: Sin acceso', 'noaccess'], ['cta=error', 'Cuenta: No se pudo cargar', 'error']]) {
+    const { page, errores } = await abrir(param);
+    for (const cita of ['a5', 'a1', 'a2']) { assert.equal(await textoMarca(page, cita, 'billing'), texto, param); assert.equal(await page.getAttribute('[data-appt=' + cita + '] [data-mark=billing]', 'data-s'), estado); }
+    assert.equal(await textoMarca(page, 'a3', 'billing'), 'Cuenta –');
+    assert.deepEqual((await marcas(page, 'a1')).slice(0, 3), ['note:ok', 'material:ok', 'next:ok']);
+    assert.equal(await page.locator('[data-co-pending] [data-block=billing]').count(), 1);
+    assert.equal(await kpi(page, 'open'), '1');
+    assert.deepEqual(errores, []);
+    await page.close();
+  }
+});
+
+probar('«Sin cuenta» sale en «Por cerrar» como aviso y no cambia «Consultas sin cerrar»', async () => {
+  const { page } = await abrir();
+  await page.evaluate(() => {   // a2 completa en nota, material y próxima cita; solo le falta la cuenta
+    window.__notes.push({ id: 'n9', appointment_id: 'a2', encounter_id: null, status: 'signed' });
+    window.__mat.push({ appointment_id: 'a2', live_count: 1, reversed_count: 0, declared_none: false });
+    window.__next.push({ id: 'f2', patient_id: 'p2', starts_at: new Date(Date.now() + 5 * 864e5).toISOString(), status: 'confirmed' });
+    return window.SmylConsultorio.reload();
+  });
+  await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=note]').dataset.s === 'ok');
+  assert.equal(await kpi(page, 'open'), '0');
+  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'billing');
+  assert.match(await page.textContent('[data-co-pending] .co-prow'), /Sin cuenta/);
+  await page.close();
+});
+
+probar('Cuenta se refresca al avisar que se cobró desde el panel y va en tandas de 100', async () => {
+  const { page } = await abrir('muchas=230');
+  assert.deepEqual(await page.evaluate(() => window.__lotesCuenta.slice().sort((a, b) => a - b)), [35, 100, 100]);
+  await page.close();
+  const r = await abrir();
+  await r.page.evaluate(() => { const C = window.SmylProtocolChecklist, m = C.mount; C.mount = (h, c) => { window.__ctx = c; return m(h, c); }; });
+  await r.page.click('[data-appt=a2] .co-drow-main'); await r.page.waitForSelector('[data-co-drawer] .pc-wrap');
+  assert.equal(await r.page.getAttribute('[data-appt=a2] [data-mark=billing]', 'data-s'), 'pending');
+  const antes = await r.page.evaluate(() => window.__lotesCuenta.length);
+  await r.page.evaluate(() => { window.__billing.find((b) => b.appointment_id === 'a2').billing_state = 'paid'; });
+  // El checklist avisa con onCharged al dejar la cuenta: se llama al mismo gancho que el panel le pasó al montarlo.
+  await r.page.evaluate(() => window.__ctx.onCharged());
+  await r.page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=billing]').dataset.s === 'ok', null, { timeout: 5000 });
+  assert.ok((await r.page.evaluate(() => window.__lotesCuenta.length)) > antes);
+  assert.equal(await textoMarca(r.page, 'a2', 'billing'), 'Cuenta ✓');
+  await r.page.close();
+});
+
+const conCuenta = async (param, preparar) => {
+  const { page } = await abrir(param);
+  await page.evaluate((f) => { new Function(f)(); return window.SmylConsultorio.reload(); }, preparar);
+  await page.waitForFunction(() => !document.querySelector('.co-mk[data-s=loading]'));
+  return page;
+};
+
+probar('Cuenta con finance.read: una cita iniciada sin fila es «Sin acceso» (fuera del alcance de finanzas), no pendiente', async () => {
+  const page = await conCuenta('fin=si&rol=staff', "window.__billing = window.__billing.filter((b) => b.appointment_id !== 'a2');");
+  assert.equal(await textoMarca(page, 'a2', 'billing'), 'Cuenta: Sin acceso');
+  assert.equal(await textoMarca(page, 'a5', 'billing'), 'Cuenta ✓');
+  assert.equal(await page.evaluate(() => window.__log.filter((x) => x[0] === 'rpc' && x[1] === 'smyl_appointment_billing').length > 0), true);
+  await page.close();
+});
+
+probar('Cuenta: «free» es verde y checked_in (que la función no devuelve) es gris', async () => {
+  let page = await conCuenta('', "window.__billing.find((b) => b.appointment_id === 'a2').billing_state = 'free';");
+  assert.equal(await textoMarca(page, 'a2', 'billing'), 'Cuenta ✓');
+  await page.close();
+  page = await conCuenta('', "window.__citasHoy.find((c) => c.id === 'a2').status = 'checked_in'; window.__billing = window.__billing.filter((b) => b.appointment_id !== 'a2');");
+  assert.equal(await textoMarca(page, 'a2', 'billing'), 'Cuenta –');
+  assert.equal(await page.getAttribute('[data-appt=a2] [data-mark=billing]', 'data-s'), 'na');
+  assert.equal(await page.getAttribute('[data-appt=a2] [data-mark=note]', 'data-s'), 'pending');   // las otras marcas no cambian
+  await page.close();
+});
+
+probar('«Sin cuenta» en «Por cerrar» solo sale con cuenta realmente pendiente, no con Sin acceso ni gris', async () => {
+  let { page } = await abrir();
+  assert.match(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), /billing/);   // pendiente real
+  await page.close();
+  ({ page } = await abrir('cta=noaccess'));
+  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'note,material,next');
+  assert.doesNotMatch(await page.textContent('[data-co-pending]'), /Sin cuenta/);
+  await page.close();
+  page = await conCuenta('', "window.__citasHoy.find((c) => c.id === 'a2').status = 'checked_in';");
+  assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'note,material,next');
+  assert.doesNotMatch(await page.textContent('[data-co-pending]'), /Sin cuenta/);
+  await page.close();
+  ({ page } = await abrir('fin=si&rol=staff'));
+  await page.evaluate(() => { window.__billing = window.__billing.filter((b) => b.appointment_id !== 'a2'); return window.SmylConsultorio.reload(); });
+  await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=billing]').dataset.s === 'noaccess');
+  assert.doesNotMatch(await page.textContent('[data-co-pending]'), /Sin cuenta/);
   await page.close();
 });
