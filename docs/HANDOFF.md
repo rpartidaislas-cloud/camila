@@ -18,7 +18,7 @@
   - `lana-inbox` (`historyAllergies`) hace la misma unión; bundle `docs/bundles/lana-inbox.single-file.ts` regenerado.
 - **Pruebas:** nuevas `tests/smyl-alergias-una-fuente.test.mjs` y `tests/smyl-history-keep-short-list-pglite.test.mjs` (Postgres real). Ajustadas `smyl-history-model`, `smyl-consulta-sin-duplicados` y las que fijan versiones. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (5 preexistentes; 1 de chat intermitente que pasa sola). Prueba en navegador «Todo bien». Revisión de Opus: cambios pedidos (pérdida de gravedad al confirmar un nombre ya existente, prueba vieja) aplicados.
 - **Nota del entorno:** PGlite no está en `node_modules` del contenedor; sin `SMYL_PGLITE_DIR` las pruebas SQL se saltan (247 «skip»). Se instaló aparte en el scratchpad para esta tarea.
-- **Falta (de Ricardo):** aplicar la migración `20270111100000` en el SQL Editor de SMYL y volver a desplegar `lana-inbox`. La ficha ya muestra bien las alergias sin la migración; la migración evita que el servidor pierda nombres al confirmar.
+- **Aplicado en SMYL (2026-12-06):** migración `20270111100000` (el sentinel da `true`). **Falta:** volver a desplegar `lana-inbox`. La ficha ya muestra bien las alergias sin la migración; la migración evita que el servidor pierda nombres al confirmar.
 - **No probado:** con pacientes reales; la franja en rojo con datos reales (solo en pruebas).
 - **Pendiente anotado:** `supabase/functions/_shared/mila-interview-contract.mjs` (`summarizeKnownHistory`, lo que MILA «ya sabe») todavía lee solo `allergy_records`; reglas `.p360-today-allergy` sin uso en `smyl-encounter-panel.css`.
 
