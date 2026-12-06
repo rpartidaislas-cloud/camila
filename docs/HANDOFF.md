@@ -5,6 +5,14 @@
 - **Pruebas:** nueva `tests/smyl-estados-cita.test.mjs`; `patient-context-summary` actualizada. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (2 del chat intermitentes que pasan solas). Smoke «Todo bien»; captura revisada.
 - **No probado:** con datos reales. Otros módulos (chat: `smyl-inbox.js` usa «No asistió») tienen sus propios nombres; no se tocaron.
 
+## 2026-12-06 — Claude — Sentinelas: la clave 20261206100000 revisaba otra migración; faltaban las de 100500, 110000 y 120000
+
+- **Qué pasaba:** en `supabase/functions/_shared/migration-sentinels.mjs` la clave `20261206100000` (seguimiento automático de cotizaciones) tenía la comprobación de plantillas de tratamiento, que es `20261206100500`. Si las plantillas estaban aplicadas y el seguimiento no, el registro del historial habría marcado como aplicada una migración que no lo estaba. `20261206100500`, `20261206110000` y `20261206120000` no tenían sentinela (salían como «desconocida»).
+- **Cambio:** `20261206100000` ahora comprueba `smyl_reminder_settings.quote_enabled`/`quote_since`, `smyl_quote_followup_messages`, `smyl_quote_followup_waiting` y `smyl_claim_quote_followups`; la de plantillas pasa a `20261206100500` sin cambios; `20261206110000` comprueba `smyl_encounter_evidence_links`, `smyl_set_encounter_evidence` y el trigger `smyl_encounter_evidence_link_guard`; `20261206120000`, `smyl_encounter_evidence_summary`. Se regeneraron `docs/bundles/smyl-platform.single-file.ts` y `docs/bundles/smyl-intake-interview.single-file.ts` (incluyen la lista).
+- **Prueba nueva:** `tests/migration-sentinels-match.test.mjs`: toda clave tiene archivo; cada sentinela solo nombra objetos que aparecen en su propia migración (con la lista anterior fallaba justo en `20261206100000`); en PGlite con todas las migraciones las cuatro dan `ok` y dan `false` si falta cualquiera de sus objetos.
+- **Probado:** suite completa 4169 pruebas, 0 fallas nuevas; la única falla fue `smyl-inbox-composer-dialogs-browser` (emoji, intermitente: pasa sola y falla en otra anchura en otra corrida).
+- **Pendiente:** la Edge Function `smyl-platform` en producción sigue con la lista vieja hasta que se vuelva a publicar (CLI o pegando el bundle). No se consultó producción para saber cuáles de estas cuatro migraciones están aplicadas. 204 de 295 migraciones no tienen sentinela (es opcional por diseño); entre las recientes: `20261201100000`–`20261201600000`, `20261204100000`, `20261207100000`–`20261213100000`.
+
 ## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
 
 - **Qué:** en la pestaña «Sin terminar» del panel, quien autorizó el seguimiento tiene ahora un botón «Recordarle por WhatsApp».
