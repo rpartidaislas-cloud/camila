@@ -43,6 +43,7 @@
         var code = String(r.error.code || ''), e;
         if (code === '42501') e = Object.assign(new Error('Sin acceso. Tu rol o tu sucursal no permiten esta acción.'), { status: 403 });
         else if (code === 'P0002') e = Object.assign(new Error('La entrevista ya no existe o no tienes acceso a ella.'), { status: 404 });
+        else if (code === '55000') e = Object.assign(new Error('Hay una urgencia sin atender en esta entrevista. Márcala «Ya la contactamos» en «Urgencias» y vuelve a intentarlo.'), { status: 409 });
         else if (code === '23514') e = Object.assign(new Error('Esta entrevista cambió de estado. Actualiza la lista.'), { status: 409 });
         else if (code === 'PGRST202') e = Object.assign(new Error('Esta función aún no está disponible. Pide a quien administra el sistema que termine la actualización.'), { status: 501 });
         else e = Object.assign(new Error('No se pudo completar. Revisa tu conexión e intenta de nuevo.'), { status: 500 });
