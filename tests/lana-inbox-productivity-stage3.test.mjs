@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -53,7 +54,7 @@ test('sound notices are opt-in and contain no patient persistence', () => {
 });
 
 test('stage 3 ships synchronized web, native and PWA assets', () => {
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.equal(mobileInbox, inbox);

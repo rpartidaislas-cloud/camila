@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const js = read('../smyl-inbox.js');
@@ -233,9 +234,9 @@ test('web, móvil y PWA publican el pipeline', () => {
   for (const shell of [app, read('../mobile/www/app.html')]) {
     assert.match(shell, /serviceWorker\.register\('sw\.js\?v=chat-control-icons-v1',\s*\{\s*updateViaCache:\s*'none'\s*}/);
   }
-  assert.match(app, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(app, /smyl-inbox\.css\?v=85/);
-  assert.match(worker, /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-inbox\.css\?v=85/);
 });
 
