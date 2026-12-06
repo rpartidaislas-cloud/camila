@@ -215,7 +215,7 @@
     return nav;
   }
   // ---- Sin terminar: entrevistas empezadas y no enviadas. Nombre y teléfono SOLO de quien autorizó que la llamen --------------------
-  var UNF_STEPS = { aviso: 'Aviso de privacidad', datos: 'Sus datos', voz: 'Hablando con MILA', cortada: 'Se cortó la conversación', resumen: 'Resumen sin enviar', preguntas: 'Preguntas de salud' };
+  var UNF_STEPS = { aviso: 'Aviso de privacidad', datos: 'Sus datos', datos_voz: 'Diciendo sus datos a MILA', voz: 'Hablando con MILA', cortada: 'Se cortó la conversación', resumen: 'Resumen sin enviar', preguntas: 'Preguntas de salud' };
   function loadUnfinished() {
     if (state.unfLoading) return;
     state.unfLoading = true; state.unfError = ''; state.unfDenied = false; render();
@@ -275,7 +275,7 @@
     var open = 0;
     box.appendChild(el('h4', 'ii-sub-h', 'Dónde se quedan las que siguen abiertas'));
     var dl = el('dl', 'ii-facts ii-stops');
-    ['aviso', 'datos', 'preguntas', 'voz', 'cortada', 'resumen'].forEach(function (key) { open += num(st[key]); fact(dl, UNF_STEPS[key], String(num(st[key]))); });
+    ['aviso', 'datos', 'datos_voz', 'preguntas', 'voz', 'cortada', 'resumen'].forEach(function (key) { open += num(st[key]); fact(dl, UNF_STEPS[key], String(num(st[key]))); });
     if (!open) box.appendChild(el('p', 'ii-empty', 'No hay entrevistas abiertas sin terminar.')); else box.appendChild(dl);
     box.appendChild(el('h4', 'ii-sub-h', 'Otros datos'));
     var dl2 = el('dl', 'ii-facts');
@@ -327,7 +327,7 @@
       } else {
         info.appendChild(el('strong', null, 'Persona sin identificar'));
         // En aviso y datos la persona todavía no ha visto la casilla de seguimiento.
-        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la contacten'));
+        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' || it.step === 'datos_voz' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la contacten'));
       }
       if (it.branch_name) info.appendChild(el('span', 'ii-meta', 'Sucursal: ' + txt(it.branch_name)));
       info.appendChild(el('span', 'ii-meta', 'Se quedó en: ' + (UNF_STEPS[it.step] || 'Preguntas de salud')));
@@ -367,7 +367,7 @@
 
   // ---- Urgencias: personas que dijeron un síntoma urgente durante la entrevista (aunque no la hayan enviado) -------------------
   function urgentName(it) {
-    return [txt(it.nombre), txt(it.apellido)].filter(function (x) { return x; }).join(' ') || 'Persona sin nombre';
+    return [txt(it.nombre), txt(it.apellido)].filter(function (x) { return x; }).join(' ') || 'Persona sin datos todavía';
   }
   function fmtDateTime(iso) {
     var d = new Date(iso); if (isNaN(d.getTime())) return '';
@@ -387,7 +387,7 @@
       if (it.telefono) {
         if (tel) { var a = el('a', null, txt(it.telefono)); a.href = 'tel:' + tel; line.appendChild(a); }
         else line.appendChild(doc.createTextNode(txt(it.telefono)));
-      } else line.appendChild(doc.createTextNode('Sin teléfono'));
+      } else line.appendChild(doc.createTextNode(txt(it.nombre) || txt(it.apellido) ? 'Sin teléfono' : 'Aún no dejó su teléfono'));
       var parts = [];
       if (it.branch_name) parts.push(it.branch_name);
       if (it.at) parts.push(fmtDateTime(it.at));

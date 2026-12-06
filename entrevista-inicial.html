@@ -243,6 +243,10 @@
     .meter{height:22px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 14px}
     .meter i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#55aaf0,#7fd8b0)}
     #v-mictest.heard .mic-say{color:#7fd8b0}
+    /* con MILA, «Sus datos» aparece como tarjeta encima de la conversación (mismo formulario; el micrófono sigue abierto) */
+    #v-contact.sheet{position:fixed;left:0;right:0;bottom:0;z-index:45;max-width:560px;margin:0 auto;max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;border-color:rgba(241,230,207,.35);background:#0d1b3f;box-shadow:0 -12px 40px rgba(0,0,0,.55);padding:16px 18px calc(16px + env(safe-area-inset-bottom))}
+    #v-contact.sheet .listen{display:none}
+    #v-contact.sheet h2{font-size:23px}
   </style>
 </head>
 <body>
@@ -284,7 +288,7 @@
   <section class="card" id="v-contact" hidden>
     <h2 id="contact-title" tabindex="-1">Sus datos</h2>
     <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. La clínica le contactará a su teléfono; el correo es opcional.</p>
-    <p class="info" id="contact-voice-note" hidden>Solo lo necesario para que su clínica pueda contactarle. Las preguntas de salud se las hace MILA.</p>
+    <p class="info" id="contact-voice-note" hidden></p>
     <form id="contact-form" novalidate>
       <div class="grid2">
         <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" placeholder="Ej. María" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
@@ -300,6 +304,7 @@
       <p class="muted" id="c-followup-note">Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.</p>
       <p class="error" id="contact-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary" id="contact-go">Continuar</button>
+      <button type="button" class="btn" id="contact-back" hidden>Volver</button>
     </form>
   </section>
 
@@ -330,7 +335,7 @@
   <section class="card" id="v-vconsent" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
-    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación. Si indicó su sexo y su fecha de nacimiento, se usan solo para que MILA no le haga preguntas que no le aplican; esos datos no se envían a esos proveedores, solo la indicación de qué preguntar. No se guarda el audio.</p>
+    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Todo lo que diga durante la conversación se envía a esos proveedores: su nombre completo, su teléfono celular, su fecha de nacimiento y su sexo (si los dice) y sus respuestas sobre su salud. No se guarda el audio. Antes de enviar sus respuestas a su clínica, usted revisa y corrige sus datos en la pantalla. Si menciona una urgencia, la clínica la verá aunque no haya terminado.</p>
     <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. En el siguiente paso probaremos su micrófono. Puede terminar cuando quiera y contestar por escrito.</p>
     <p class="error" id="vconsent-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
@@ -486,18 +491,20 @@
   'use strict';
   var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pida uno nuevo a su clínica.';
-  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false};
+  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false,card:{open:false,calls:[],last:{}},afterContact:null,lostReason:''};
   var $=function(id){return document.getElementById(id);};
   var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-mictest','v-live','v-lost','v-review','v-form','v-thanks'];
-  // Con voz disponible se elige primero cómo contestar (4 pasos); sin voz, el orden es aviso → datos → formulario (3 pasos).
+  // Con voz disponible se elige primero cómo contestar. Si elige HABLAR con MILA son 3 pasos: cómo contestar → aviso → «Sus datos y preguntas de salud»
+  // (MILA pide los datos por voz y la persona los confirma en una tarjeta). Si elige escribir son 4 pasos; sin voz, 3 (aviso → datos → formulario).
   var STEP_NAME={'v-choose':'Cómo contestar','v-notice':'Aviso de privacidad','v-contact':'Sus datos','v-vconsent':'Preguntas de salud','v-mictest':'Preguntas de salud','v-live':'Preguntas de salud','v-lost':'Preguntas de salud','v-review':'Preguntas de salud','v-form':'Preguntas de salud'};
   var STEP_NUM={'v-choose':0,'v-notice':1,'v-contact':2,'v-vconsent':3,'v-mictest':3,'v-live':3,'v-lost':3,'v-review':3,'v-form':3};
   // Una sola función pinta «Paso N de 4», la barra y el nombre del paso (3 pasos si no se ofrece voz).
   function updateStepper(view){
     var box=$('stepper');
     if(!(view in STEP_NUM)){box.hidden=true;$('steps').textContent='';return;}
-    var four=st.offeredVoice,total=four?4:3,n=Math.max(1,Math.min(total,STEP_NUM[view]+(four?1:0)));
-    $('steps').textContent='Paso '+n+' de '+total+' · '+STEP_NAME[view];
+    var byVoice=st.offeredVoice&&st.mode==='voice',four=st.offeredVoice&&!byVoice,total=four?4:3;
+    var n=byVoice?(view==='v-choose'?1:view==='v-notice'?2:3):Math.max(1,Math.min(total,STEP_NUM[view]+(four?1:0)));
+    $('steps').textContent='Paso '+n+' de '+total+' · '+(byVoice&&n===3?'Sus datos y preguntas de salud':STEP_NAME[view]);
     $('stepfill').style.width=Math.round(n/total*100)+'%';
     var bar=$('stepbar');bar.setAttribute('aria-valuemax',String(total));bar.setAttribute('aria-valuenow',String(n));
     box.hidden=false;
@@ -505,6 +512,7 @@
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
   function show(view,focusEl){
     stopListen();
+    $('v-contact').classList.remove('sheet');st.card.open=false;
     if(view!=='v-mictest')stopMicTest();
     VIEWS.forEach(function(id){$(id).hidden=id!==view;});
     st.step=view;
@@ -596,18 +604,32 @@
     if(first&&!st.contactDone&&!st.consentDone)return welcome();
     next(false);
   }
+  // Hablando con MILA no hay pantalla «Sus datos»: ella los pide por voz y la persona los confirma en una tarjeta durante la conversación.
+  // La pantalla «Sus datos» solo se usa al escribir, o cuando hay que pedirlos antes de enviar (askDataThen).
   function next(tap){
     if(!st.mode&&canVoice())return showChoose('');
     if(!st.consentDone)return showNotice();
-    if(!st.contactDone)return showContact();
-    if(st.mode==='voice'&&canVoice())return voiceStep(tap);
+    var byVoice=st.mode==='voice'&&canVoice();
+    if(!st.contactDone&&!byVoice)return showContact();
+    if(byVoice)return voiceStep(tap);
     openForm();
   }
-  function showContact(){
-    var voice=st.mode==='voice';
-    $('contact-form').classList.toggle('short',voice);$('contact-voice-note').hidden=!voice;
+  // Texto de la pantalla/tarjeta de datos: card = tarjeta «Revise sus datos» sobre la conversación; note = aviso opcional.
+  function setContactTexts(card,note){
+    $('contact-title').textContent=card?'Revise sus datos':'Sus datos';
+    $('contact-go').textContent=card?'Son correctos':'Continuar';
+    var n=$('contact-voice-note');n.textContent=card?'MILA escribió aquí lo que usted le dijo. Revise cada dato y corrija lo que esté mal; también puede volver a decírselo a MILA.':(note||'');n.hidden=!n.textContent;
+  }
+  function showContact(after,note){
+    st.afterContact=after||null;
+    setContactTexts(false,note);$('contact-back').hidden=!after;$('contact-error').hidden=true;
     show('v-contact',$('c-nombre'));
   }
+  // Antes de enviar nada a la clínica hacen falta los datos confirmados: se piden en la pantalla «Sus datos» y luego se sigue con la función que se le pase.
+  function askDataThen(then){
+    showContact(then,'Para enviar lo que contestó necesitamos sus datos de contacto. Escríbalos aquí.');
+  }
+  $('contact-back').onclick=function(){st.afterContact=null;showLost(st.lostReason||'network','');};
   function welcome(){
     $('welcome-text').textContent='Su clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', le pide contestar esta entrevista antes de su atención.';
     var d=fmtDate(st.expires);$('welcome-expiry').textContent=d?'El enlace vence el '+d+' y solo sirve para una persona.':'El enlace solo sirve para una persona.';
@@ -667,12 +689,81 @@
   $('contact-form').onsubmit=function(ev){
     ev.preventDefault();var err=$('contact-error');err.hidden=true;
     var c=validateContact();if(!c)return;
+    var card=st.card.open,label=card?'Son correctos':'Continuar';
     var b=$('contact-go');b.disabled=true;b.textContent='Guardando…';
     api({action:'contact',id:st.id,device:st.device,contact:c,followup:$('c-followup').checked===true}).then(function(){
-      st.contactDone=true;store();b.disabled=false;b.textContent='Continuar';
-      next(false);
-    },function(e){handleStepError(e,err,b,'Continuar');});
+      st.contactDone=true;store();b.disabled=false;b.textContent=label;
+      if(card){cardConfirmed(c);return;}
+      var f=st.afterContact;st.afterContact=null;
+      if(f)f();else next(false);
+    },function(e){
+      // Con la tarjeta abierta la conversación sigue activa: si el enlace ya no sirve, se corta antes de mostrar el error.
+      if(card&&!(isInline(e)||(e&&(e.network||e.status>=500))))stopVoice();
+      handleStepError(e,err,b,label);
+      if(card&&!err.hidden){try{err.scrollIntoView({block:'nearest'});}catch(x){}}
+    });
   };
+
+  // ---- tarjeta «Revise sus datos» (datos_contacto): lo que MILA entendió, escrito en pantalla para que la persona lo corrija y confirme.
+  // Es el mismo formulario de «Sus datos» (mismos campos y misma validación); el servidor valida igual que siempre al guardar (acción contact).
+  function cleanTxt(v,max){return String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,max);}
+  function fmtPhone(v){var d=String(v==null?'':v).replace(/\D/g,'').slice(0,15);return d.length===10?d.slice(0,2)+' '+d.slice(2,6)+' '+d.slice(6):d;}
+  function okDate(f){
+    f=String(f==null?'':f).trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(f))return '';
+    var d=new Date(f+'T00:00:00');
+    if(isNaN(d.getTime())||d.getDate()!==+f.slice(8,10)||d.getTime()>Date.now()||+f.slice(0,4)<1900)return '';
+    return f;
+  }
+  function pilaName(n){return String(n==null?'':n).trim().split(/\s+/)[0].replace(/[^A-Za-zÀ-ÖØ-öø-ÿ'-]/g,'').slice(0,40);}
+  function openCard(a,callId){
+    var c=st.card,L=c.last,v={nombre:cleanTxt(a.nombre,80),apellido:cleanTxt(a.apellido,80),telefono:fmtPhone(a.telefono),fecha:okDate(a.fecha_nacimiento),genero:(a.sexo==='femenino'||a.sexo==='masculino')?a.sexo:''};
+    c.calls.push(callId);
+    // Solo se pisa lo que MILA cambió respecto a su aviso anterior: lo que la persona corrigió a mano y MILA no tocó se conserva.
+    if(L.nombre!==v.nombre)$('c-nombre').value=v.nombre;
+    if(L.apellido!==v.apellido)$('c-apellido').value=v.apellido;
+    if(L.telefono!==v.telefono)$('c-telefono').value=v.telefono;
+    if(L.fecha!==v.fecha)setDob(v.fecha);
+    if(L.genero!==v.genero)$('c-genero').value=v.genero;
+    c.last=v;
+    ['c-nombre','c-telefono','c-email','c-fecha'].forEach(function(id){fieldErr(id,'');});
+    $('contact-error').hidden=true;$('contact-back').hidden=true;st.afterContact=null;
+    setContactTexts(true);
+    var b=$('contact-go');b.disabled=false;
+    $('v-contact').hidden=false;$('v-contact').classList.add('sheet');c.open=true;
+    $('v-contact').scrollTop=0;
+    try{$('contact-title').focus({preventScroll:true});}catch(e){}
+  }
+  function closeCard(){
+    st.card.open=false;$('v-contact').classList.remove('sheet');
+    if(st.step!=='v-contact')$('v-contact').hidden=true;
+  }
+  // Misma regla que embarazoDecision del servidor (smyl-intake-voice.mjs). A MILA solo se le manda la indicación, nunca el sexo ni la edad.
+  var EMB={
+    no:'- Embarazo y lactancia. No preguntes por embarazo ni lactancia: por los datos que dio no aplica. Salta esa pregunta de la guía y no la menciones.',
+    si:'- Embarazo y lactancia. Haz la pregunta normal de la guía: «¿Está embarazada o en lactancia?».',
+    tal_vez:'- Embarazo y lactancia. Pregúntalo con cuidado, con estas palabras: «Si aplica en su caso, ¿está embarazada o en lactancia?». No supongas nada por su nombre ni por su voz.'
+  };
+  function embarazoKey(c){
+    if(c.genero==='masculino')return 'no';
+    var f=c.fecha_nacimiento;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(f||'')){
+      var n=new Date(),edad=n.getFullYear()-(+f.slice(0,4));
+      if(n.getMonth()+1<+f.slice(5,7)||(n.getMonth()+1===+f.slice(5,7)&&n.getDate()<+f.slice(8,10)))edad--;
+      if(edad>=0&&(edad<10||edad>60))return 'no';
+    }
+    return c.genero==='femenino'?'si':'tal_vez';
+  }
+  // Datos guardados: se cierra la tarjeta y MILA recibe el resultado de su llamada (una sola respuesta nueva, aunque haya llamado varias veces).
+  function cardConfirmed(c){
+    var calls=st.card.calls.slice();st.card.calls=[];
+    closeCard();
+    if(!rt.active||!calls.length)return;
+    var last=calls.pop();
+    calls.forEach(function(id){sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:id,output:JSON.stringify({ok:true,nota:'Reemplazada por una versión más reciente de los datos.'})}});});
+    var name=pilaName(c.nombre);
+    sendRt({type:'conversation.item.create',item:{type:'function_call_output',call_id:last,output:JSON.stringify({ok:true,mensaje:'Datos confirmados.'+(name?' Nombre de pila: '+name+'.':'')+' '+EMB[embarazoKey(c)]+' Ahora sigue con la primera pregunta de la guía.'})}});
+    sendRt({type:'response.create'});
+  }
 
   // ---- paso 2: aviso de privacidad (texto existente de smyl-privacy-notice.js; huella SHA-256 del texto mostrado)
   var noticeText='';
@@ -924,6 +1015,7 @@
     function waitIce(pc){return new Promise(function(resolve){if(pc.iceGatheringState==='complete')return resolve();var done=function(){if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);resolve();}};pc.addEventListener('icegatheringstatechange',done);setTimeout(resolve,3000);});}
 
   function connectVoice(){
+    st.card.calls=[];
     show('v-live',$('live-title'));
     $('live-text').textContent='';$('live-who').textContent='';$('live-timer').textContent='';
     $('live-sos').hidden=true;$('live-stage-choice').hidden=true;updateStageLine();
@@ -968,7 +1060,7 @@
     if(rt.downFor>=6){lostVoice('network');return;}
     if(down)return;
     // Para no consumir de más: 60 s sin voz o 5 min en pausa la conversación se detiene (sin enviarse) y se puede continuar.
-    if(rt.state==='mila'||rt.state==='listening'||rt.state==='thinking')rt.last=now;
+    if(rt.state==='mila'||rt.state==='listening'||rt.state==='thinking'||st.card.open)rt.last=now;
     var quiet=now-(rt.muted?rt.pausedAt:rt.last),limit=rt.muted?300000:60000;
     if(quiet>=limit){lostVoice('quiet');return;}
     if(!rt.muted&&quiet>=45000)$('live-state').textContent='Sin conversación · se pausará en '+Math.ceil((limit-quiet)/1000)+' s';
@@ -1002,7 +1094,7 @@
   }
   // Resumen escrito de lo que MILA entendió: la persona lo revisa, puede dejar una nota y solo entonces se envía. Todo con textContent.
   function showReview(review){
-    st.offeredVoice=true;
+    st.offeredVoice=true;if(!st.mode)st.mode='voice';
     var pend=$('review-pending');
     if(st.stage2==='skipped'){pend.textContent='Las preguntas de la segunda parte quedaron pendientes. Las podrá completar en su consulta.';pend.hidden=false;}else{pend.textContent='';pend.hidden=true;}
     var list=$('review-list');
@@ -1033,6 +1125,8 @@
   };
   function finishVoice(){
     if(!rt.active||rt.finishing)return;
+    // Nada se envía a la clínica sin datos confirmados: la conversación se pausa (se conserva lo dicho) y se piden en «Sus datos».
+    if(!st.contactDone){lostVoice('data');return;}
     rt.finishing=true;
     var usage=usageBody(),queue=rt.turnQueue;
     stopVoice();
@@ -1058,14 +1152,17 @@
     rt.finishing=true;
     var usage=usageBody(),queue=rt.turnQueue,started=rt.startedAt;
     stopVoice();
-    st.lostUsage=usage;st.lostSending=false;
+    st.lostUsage=usage;st.lostSending=false;st.lostReason=reason;
     st.suspendP=queue.then(function(){return api({action:'realtime_suspend',id:st.id,device:st.device,started_at:started,usage:usage});}).then(function(){},function(){});
+    if(reason==='data'){askDataThen(sendLost);return;}
     showLost(reason,'');
   }
   function showLost(reason,err){
-    $('lost-title').textContent=reason==='quiet'?'La conversación se pausó':'Se cortó la conversación';
+    $('lost-title').textContent=reason==='quiet'||reason==='data'?'La conversación se pausó':'Se cortó la conversación';
     $('lost-msg').textContent=reason==='quiet'
       ?'No se escuchó nada por un rato, así que pausamos a MILA. Lo que alcanzó a contestar quedó guardado.'
+      :reason==='data'
+      ?'Pausamos a MILA. Lo que alcanzó a contestar quedó guardado. Para enviarlo a su clínica necesitamos sus datos de contacto.'
       :'Parece que se perdió la conexión a internet. Lo que alcanzó a contestar quedó guardado; cuando tenga señal, continúe con MILA donde se quedaron.';
     if(st.lostSending)$('lost-msg').textContent='Se perdió la conexión mientras enviábamos sus respuestas. Cuando tenga señal, vuelva a intentar el envío.';
     $('lost-resume').hidden=!!st.lostSending;
@@ -1083,6 +1180,10 @@
   };
   $('lost-write').onclick=function(){goWrite();};
   $('lost-send').onclick=function(){
+    if(!st.contactDone){askDataThen(sendLost);return;}
+    sendLost();
+  };
+  function sendLost(){
     var usage=st.lostUsage||{input_tokens:0,output_tokens:0};
     $('v-loading').querySelector('p').textContent='Enviando sus respuestas…';show('v-loading');
     afterSuspend().then(function(){return api(stageBody({action:'realtime_finish',id:st.id,device:st.device,usage:usage,review:true}));}).then(function(out){
@@ -1096,7 +1197,7 @@
       setFormNote('No pudimos procesar la conversación. Conteste el formulario escrito.');
       openForm();
     });
-  };
+  }
   // Si cierran la pestaña a media conversación: un solo aviso best-effort para cerrarla SIN enviarla (al volver a abrir el enlace
   // se puede continuar); no se reintenta nada.
   window.addEventListener('pagehide',function(){
@@ -1123,8 +1224,10 @@
   function nudgeRt(text){sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:text}]}});sendRt({type:'response.create'});}
   function greetRt(){
     if(rt.greeted)return;rt.greeted=true;clearTimeout(rt.greetT);rt.greetT=0;
-    var n=($('c-nombre').value||'').trim().split(/\s+/)[0]||'';
-    nudgeRt('Eres MILA, la asistente del consultorio'+(st.clinic?' de '+st.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. Empieza: saluda'+(n?' a '+n:' a la persona')+', preséntate como MILA y explica en una frase lo que harás. Luego haz la primera pregunta.');
+    var n=st.contactDone?pilaName($('c-nombre').value):'';
+    var intro='Eres MILA, la asistente del consultorio'+(st.clinic?' de '+st.clinic:'')+'. No eres ChatGPT ni otro asistente: si te presentas, di que eres MILA. Empieza: saluda'+(n?' a '+n:' a la persona')+', preséntate como MILA y explica en una frase lo que harás. ';
+    // Sin datos confirmados: lo primero es pedirlos (la indicación completa está en las instrucciones de la sesión).
+    nudgeRt(st.contactDone?intro+'Luego haz la primera pregunta.':intro+'Luego pídele su nombre y apellidos, como indican tus instrucciones sobre los datos de contacto.');
   }
   // los roles del contrato del servidor son 'mila' y 'paciente'
   function chat(role,text){
@@ -1207,6 +1310,10 @@
     if(name==='registrar_alerta'){
       if(args.tipo==='urgencia')showSos();
       api({action:'realtime_alert',id:st.id,device:st.device,tipo:args.tipo,detalle:args.detalle}).then(function(){reply({ok:true});},function(){reply({ok:false});});
+    }else if(name==='datos_contacto'){
+      // La respuesta a la llamada NO se manda ahora: se manda cuando la persona toca «Son correctos» (cardConfirmed). Mientras, MILA espera.
+      if(st.contactDone){reply({ok:true,mensaje:'Los datos ya están confirmados. Sigue con las preguntas de la guía.'});return;}
+      openCard(args,callId);
     }else if(name==='fin_etapa_1'){
       if(!st.stage2)showStage();
       reply({ok:true});

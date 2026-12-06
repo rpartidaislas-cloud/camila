@@ -8,7 +8,7 @@ import { topesTts } from '../supabase/functions/_shared/mila-tts-core.mjs';
 import { manejarIntake } from '../supabase/functions/_shared/smyl-intake-core.mjs';
 import {
   voiceConfig, voiceAvailable, buildVoiceInstructions, embarazoDecision, buildRealtimeSession, openRealtimeCall, interpretTranscript,
-  VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP,
+  VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, EMBARAZO_TEXT,
 } from '../supabase/functions/_shared/smyl-intake-voice.mjs';
 
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -159,7 +159,7 @@ test('realtime: el SDP se reenvía a OpenAI con la clave del servidor y el promp
   assert.equal(init.body.get('sdp'), SDP);
   const session = JSON.parse(init.body.get('session'));
   assert.equal(session.audio.output.voice, 'marin');
-  assert.deepEqual(session.tools.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2']);
+  assert.deepEqual(session.tools.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2', 'datos_contacto']);
   assert.match(session.instructions, /llamada Marisol/);
   assert.match(session.instructions, /AÚN NO ES PACIENTE/);
   assert.doesNotMatch(session.instructions, /PACIENTE DE SEGUIMIENTO|ESTA ES UNA CONTINUACIÓN|ENTREVISTA PREVIA \(/, 'sin historia conocida ni datos previos a la cita');
@@ -963,7 +963,7 @@ test('etapas: sin intake el prompt no tiene etapas ni cambia la pregunta (clíni
 
 test('etapas: INTAKE_TOOLS suma fin_etapa_1 y decision_etapa_2; INTERVIEWER_TOOLS no cambia', () => {
   assert.deepEqual(INTERVIEWER_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa']);
-  assert.deepEqual(INTAKE_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2']);
+  assert.deepEqual(INTAKE_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa', 'fin_etapa_1', 'decision_etapa_2', 'datos_contacto']);
   const d = INTAKE_TOOLS.find((x) => x.name === 'decision_etapa_2');
   assert.deepEqual(d.parameters.properties.decision.enum, ['seguir', 'enviar']);
   assert.deepEqual(INTAKE_TOOLS.find((x) => x.name === 'fin_etapa_1').parameters.properties, {});
@@ -1039,5 +1039,80 @@ test('realtime: pide el perfil a la base con id y dispositivo y a MILA solo le l
     assert.equal(r2.status, 200, 'la falla del perfil no rompe la conversación');
     assert.match(JSON.parse(f.net.sent[0].init.body.get('session')).instructions, /Si aplica en su caso, ¿está embarazada o en lactancia\?/);
   }
-  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v2');
+  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v3');
+});
+
+// ---- Datos de contacto por voz: MILA los pide, la persona los confirma en pantalla ------------------------------------------------
+test('datos por voz: datos_contacto es una herramienta con nombre, apellido, teléfono, fecha y sexo; solo nombre y teléfono son obligatorios', () => {
+  const d = INTAKE_TOOLS.find((x) => x.name === 'datos_contacto');
+  assert.ok(d, 'existe la herramienta');
+  assert.deepEqual(Object.keys(d.parameters.properties), ['nombre', 'apellido', 'telefono', 'fecha_nacimiento', 'sexo']);
+  assert.deepEqual(d.parameters.required, ['nombre', 'telefono']);
+  assert.deepEqual(d.parameters.properties.sexo.enum, ['femenino', 'masculino', '']);
+  assert.equal(d.parameters.additionalProperties, false);
+  assert.deepEqual(INTERVIEWER_TOOLS.map((x) => x.name), ['registrar_alerta', 'entrevista_completa'], 'las herramientas de otras funciones de MILA no cambian');
+});
+
+test('datos por voz: sin contacto el prompt pide los datos, llama datos_contacto y espera; con contacto es el de siempre', () => {
+  const con = buildVoiceInstructions('Ana', '', { sexo: 'femenino', edad: 30 });
+  assert.doesNotMatch(con, /datos_contacto|DATOS DE CONTACTO/, 'con contacto no se piden los datos');
+  assert.equal(buildVoiceInstructions('Ana', '', { sexo: 'femenino', edad: 30 }, false), con);
+  const sin = buildVoiceInstructions('', '', null, true);
+  assert.match(sin, /DATOS DE CONTACTO \(esta conversación empieza SIN sus datos confirmados\)/);
+  assert.match(sin, /nombre\(s\) y sus apellidos[\s\S]*teléfono celular[\s\S]*de dos en dos[\s\S]*fecha de nacimiento[\s\S]*mujer u hombre/);
+  assert.match(sin, /si prefiere no decirlo, no hay problema/);
+  assert.match(sin, /Revise sus datos en la pantalla y, si están bien, toque “Son correctos”\. Si algo está mal, corríjalo ahí mismo\./);
+  assert.match(sin, /llama a datos_contacto/);
+  assert.match(sin, /no hagas más preguntas: espera/);
+  assert.match(sin, /No sigas con las preguntas de salud hasta recibir el resultado «Datos confirmados»/);
+  assert.match(sin, /usando su nombre de pila/);
+  // la pregunta de embarazo espera la indicación que llega con la confirmación: ninguna de las tres frases fijas va en el prompt
+  assert.match(sin, /espera la indicación sobre embarazo que recibirás junto con «Datos confirmados»/);
+  for (const t of Object.values(EMBARAZO_TEXT)) assert.ok(!sin.includes(t));
+});
+
+test('datos por voz: las tres indicaciones de embarazo son las mismas que usa la página al confirmar los datos', () => {
+  assert.deepEqual(Object.keys(EMBARAZO_TEXT).sort(), ['no', 'si', 'tal_vez']);
+  const html = read('entrevista-inicial.html');
+  for (const t of Object.values(EMBARAZO_TEXT)) assert.ok(html.includes(t.replace(/\\/g, '\\\\')), 'la página trae la indicación: ' + t.slice(0, 40));
+  assert.equal(embarazoDecision({ sexo: 'masculino', edad: 40 }), 'no');
+  assert.ok(buildVoiceInstructions('Ana', '', { sexo: 'masculino', edad: 40 }).includes(EMBARAZO_TEXT.no));
+});
+
+test('datos por voz: una conversación retomada sin datos confirmados vuelve a pedirlos con lo que ya dijo', () => {
+  const p = buildVoiceInstructions('', 'Paciente: me llamo Ana López', null, true);
+  assert.match(p, /CONVERSACIÓN RETOMADA/);
+  assert.match(p, /AÚN NO están confirmados en pantalla aunque ya los haya dicho/);
+  assert.doesNotMatch(buildVoiceInstructions('Ana', 'Paciente: hola', null, false), /AÚN NO están confirmados/);
+});
+
+test('datos por voz: realtime sin contacto (first_name nulo) manda el prompt de datos; con contacto no; el rechazo ya no habla de «sus datos»', async () => {
+  const sin = armar({ rpcs: { smyl_interview_intake_voice_start: () => ({ ok: true, tenant_id: TENANT, started_at: '2026-12-04T12:00:00.000Z', started_ms: 1796385600000, first_name: null, remaining_seconds: 900, abandoned: null }) } });
+  const r = await sin.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(r.status, 200);
+  const s = JSON.parse(sin.net.sent[0].init.body.get('session'));
+  assert.match(s.instructions, /DATOS DE CONTACTO/);
+  assert.ok(s.tools.some((x) => x.name === 'datos_contacto'));
+  assert.doesNotMatch(s.instructions, /llamada \S/);
+  const con = armar();
+  await con.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.doesNotMatch(JSON.parse(con.net.sent[0].init.body.get('session')).instructions, /DATOS DE CONTACTO/);
+  const rej = armar({ rpcs: { smyl_interview_intake_voice_start: () => ({ ok: false, reason: 'consent_required' }) } });
+  const r2 = await rej.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(r2.status, 409);
+  assert.match(r2.body.error, /aviso de privacidad y su autorización/);
+  assert.doesNotMatch(r2.body.error, /sus datos/);
+});
+
+test('finish: sin datos de contacto confirmados responde 409 sin cerrar, sin interpretar y sin cobrar', async () => {
+  const t = armar({ rpcs: { smyl_interview_intake_voice_profile: { ok: true, sexo: null, edad: null, has_contact: false } } });
+  const r = await t.run({ action: 'realtime_finish', ...base });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.ok, false);
+  assert.equal(t.by('smyl_interview_intake_voice_end').length, 0, 'no se cierra la conversación');
+  assert.equal(t.net.sent.filter((s) => s.url.endsWith('/responses')).length, 0, 'no se interpreta con OpenAI');
+  assert.equal(t.billed.length, 0);
+  // con contacto (o base anterior sin el campo) sigue el camino normal
+  const ok = armar({ rpcs: { smyl_interview_intake_voice_profile: { ok: true, sexo: null, edad: null, has_contact: true } } });
+  assert.equal((await ok.run({ action: 'realtime_finish', ...base })).status, 200);
 });
