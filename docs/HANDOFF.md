@@ -5,6 +5,20 @@
 - **Archivos:** `smyl-interview-intake.js` (v=10) y `.css` (v=5) + copias en `mobile/www/`, `app.html`, `sw.js` (`-entrevista-metricas-v1`), `supabase/functions/_shared/migration-sentinels.mjs`, pruebas `tests/smyl-interview-intake-metrics-pglite.test.mjs`, `tests/smyl-intake-interview-browser.cjs`, `tests/smyl-intake-interview.test.mjs`.
 - **Límites:** la depuración y revocar borran `contact`, `answers`, `device_hash` (y `urgent_alert` al vencer/revocar/rechazar). Una entrevista vencida o revocada (sin enviar) ya depurada cuenta como «creada» y, si aceptó el aviso, como «aviso», pero no como «datos»; las urgencias y «sin etapa 2» solo cuentan lo que sigue guardado. La depuración no está programada, así que hoy el efecto es pequeño.
 - **No probado:** la migración contra el Supabase real de SMYL (solo PGlite); el panel en un dispositivo real.
+## 2026-12-06 — Claude — Estados de cita en español, un solo nombre en toda la ficha
+
+- **Qué pasaba:** «Citas y materiales» mostraba el código en inglés (COMPLETED, NO_SHOW, CONFIRMED) y la ficha tenía otros dos juegos de nombres («Completada/No asistió/En atención» y «Terminada/No vino/En consulta»).
+- **Qué se hizo:** `smyl-patient-360.js` (v64): `VISIT_STATUS` es la única lista y coincide con la Agenda (`smyl-schedule.js`): Confirmada, Ya llegó, En consulta, Terminada, No vino, Cancelada; más Agendada, Pendiente y Cambio de horario. `appointmentStatus()` la usa en toda la ficha y, si llega un estado desconocido, dice «Registrada», nunca el código. `smyl-patient-360.css` (v43): la etiqueta ya no va en mayúsculas y sube de 9 a 12 px, con color por estado.
+- **Pruebas:** nueva `tests/smyl-estados-cita.test.mjs`; `patient-context-summary` actualizada. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (2 del chat intermitentes que pasan solas). Smoke «Todo bien»; captura revisada.
+- **No probado:** con datos reales. Otros módulos (chat: `smyl-inbox.js` usa «No asistió») tienen sus propios nombres; no se tocaron.
+
+## 2026-12-06 — Claude — Sentinelas: la clave 20261206100000 revisaba otra migración; faltaban las de 100500, 110000 y 120000
+
+- **Qué pasaba:** en `supabase/functions/_shared/migration-sentinels.mjs` la clave `20261206100000` (seguimiento automático de cotizaciones) tenía la comprobación de plantillas de tratamiento, que es `20261206100500`. Si las plantillas estaban aplicadas y el seguimiento no, el registro del historial habría marcado como aplicada una migración que no lo estaba. `20261206100500`, `20261206110000` y `20261206120000` no tenían sentinela (salían como «desconocida»).
+- **Cambio:** `20261206100000` ahora comprueba `smyl_reminder_settings.quote_enabled`/`quote_since`, `smyl_quote_followup_messages`, `smyl_quote_followup_waiting` y `smyl_claim_quote_followups`; la de plantillas pasa a `20261206100500` sin cambios; `20261206110000` comprueba `smyl_encounter_evidence_links`, `smyl_set_encounter_evidence` y el trigger `smyl_encounter_evidence_link_guard`; `20261206120000`, `smyl_encounter_evidence_summary`. Se regeneraron `docs/bundles/smyl-platform.single-file.ts` y `docs/bundles/smyl-intake-interview.single-file.ts` (incluyen la lista).
+- **Prueba nueva:** `tests/migration-sentinels-match.test.mjs`: toda clave tiene archivo; cada sentinela solo nombra objetos que aparecen en su propia migración (con la lista anterior fallaba justo en `20261206100000`); en PGlite con todas las migraciones las cuatro dan `ok` y dan `false` si falta cualquiera de sus objetos.
+- **Probado:** suite completa 4169 pruebas, 0 fallas nuevas; la única falla fue `smyl-inbox-composer-dialogs-browser` (emoji, intermitente: pasa sola y falla en otra anchura en otra corrida).
+- **Pendiente:** la Edge Function `smyl-platform` en producción sigue con la lista vieja hasta que se vuelva a publicar (CLI o pegando el bundle). No se consultó producción para saber cuáles de estas cuatro migraciones están aplicadas. 204 de 295 migraciones no tienen sentinela (es opcional por diseño); entre las recientes: `20261201100000`–`20261201600000`, `20261204100000`, `20261207100000`–`20261213100000`.
 
 ## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
 
@@ -89,6 +103,7 @@
 - **Antes:** consulta de comprobación de dependencias, todo `true` y 0 acciones de bitácora CFDI fuera de la lista.
 - **Verificado:** pestaña «Salud» de la consola de LANA → Comprobadas 75, Aplicadas 75, Pendientes 0, Con error 0.
 - **Sigue pendiente:** 13 secretos de SMYL sin configurar (Google Calendar, Stripe consumibles, Facturapi, Claude, LANA webhook, Meta, radiografías, Banxico/FX); sin ellos esas funciones no operan. No se probó en navegador que finanzas/inventario/tablero ya respeten la sucursal con un usuario de sucursal.
+
 ## 2026-12-05 — Claude — Consulta: lista del protocolo con MILA (lista general)
 
 - **Qué es:** en Consulta › «Consulta de hoy», «Protocolo de hoy»: 8 pasos en 3 grupos (Antes: alergias revisadas, presión arterial, pieza y zona confirmadas · Durante: anestesia o «Sin anestesia», lo que se hizo, materiales · Al terminar: indicaciones, próxima cita) y «Revisar y guardar». Barra «n de 8 pasos»; «No aplica» en los pasos opcionales. Diseño aprobado en el lienzo (tablero 7).
@@ -109,7 +124,7 @@
   - `lana-inbox` (`historyAllergies`) hace la misma unión; bundle `docs/bundles/lana-inbox.single-file.ts` regenerado.
 - **Pruebas:** nuevas `tests/smyl-alergias-una-fuente.test.mjs` y `tests/smyl-history-keep-short-list-pglite.test.mjs` (Postgres real). Ajustadas `smyl-history-model`, `smyl-consulta-sin-duplicados` y las que fijan versiones. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (5 preexistentes; 1 de chat intermitente que pasa sola). Prueba en navegador «Todo bien». Revisión de Opus: cambios pedidos (pérdida de gravedad al confirmar un nombre ya existente, prueba vieja) aplicados.
 - **Nota del entorno:** PGlite no está en `node_modules` del contenedor; sin `SMYL_PGLITE_DIR` las pruebas SQL se saltan (247 «skip»). Se instaló aparte en el scratchpad para esta tarea.
-- **Falta (de Ricardo):** aplicar la migración `20270111100000` en el SQL Editor de SMYL y volver a desplegar `lana-inbox`. La ficha ya muestra bien las alergias sin la migración; la migración evita que el servidor pierda nombres al confirmar.
+- **Aplicado en SMYL (2026-12-06):** migración `20270111100000` (el sentinel da `true`). **Falta:** volver a desplegar `lana-inbox`. La ficha ya muestra bien las alergias sin la migración; la migración evita que el servidor pierda nombres al confirmar.
 - **No probado:** con pacientes reales; la franja en rojo con datos reales (solo en pruebas).
 - **Pendiente anotado:** `supabase/functions/_shared/mila-interview-contract.mjs` (`summarizeKnownHistory`, lo que MILA «ya sabe») todavía lee solo `allergy_records`; reglas `.p360-today-allergy` sin uso en `smyl-encounter-panel.css`.
 
