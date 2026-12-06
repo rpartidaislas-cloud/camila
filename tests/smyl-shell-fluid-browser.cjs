@@ -200,12 +200,21 @@ async function checkRouteGeometry(browser) {
       } else {
         near(geometry.left, 32, route + ' gets shared left gutter');
         near(geometry.right, 32, route + ' gets shared right gutter');
-        near(geometry.root.width, route === 'configuracion' ? Math.min(1280, geometry.content.width - 64) : geometry.content.width - 64, route + ' content width');
+        // The separately approved professional Agenda intentionally caps its calendar at 1440px.
+        // Keep that centered composition, as with settings forms, while other workspaces remain fluid.
+        const availableWidth = geometry.content.width - 64;
+        const widthLimit = route === 'configuracion' ? 1280 : route === 'agenda' ? 1440 : Infinity;
+        near(geometry.root.width, Math.min(widthLimit, availableWidth), route + ' content width');
+        if (route === 'agenda') {
+          near(geometry.root.x - geometry.main.x, geometry.main.right - geometry.root.right, 'Agenda stays centered as sidebar changes');
+        }
       }
       measurements.push({ route, collapsed, geometry });
       if (!collapsed) await screenshot(page, 'route-' + route + '-1920');
     }
   }
+  const agenda = measurements.filter(item => item.route === 'agenda');
+  near(agenda[0].geometry.root.x - agenda[1].geometry.root.x, 76, 'Capped Agenda follows the center of the expanded workspace');
   assert.deepEqual(errors, []);
   await page.close();
   return measurements;
