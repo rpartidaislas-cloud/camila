@@ -4,8 +4,8 @@
   body.smyl-ui-governed.smyl-management-v3 {
     --smyl-page-max: 100%;
     --smyl-shell-gutter: clamp(20px, 2vw, 32px);
-    --smyl-sidebar-duration: 420ms;
-    --smyl-sidebar-ease: cubic-bezier(.45, 0, .25, 1);
+    --smyl-sidebar-duration: 600ms;
+    --smyl-sidebar-ease: cubic-bezier(.4, 0, .2, 1);
     --smyl-account-action-size: 32px;
   }
   body.smyl-ui-governed.smyl-management-v3 .layout {
@@ -53,15 +53,13 @@
     opacity: 1;
     transform: translateX(0);
     transition: max-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
-      opacity 140ms ease 70ms, transform var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+      opacity 240ms ease 100ms, transform var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
   }
   body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar :is(.pro-nav-label, .pro-nav-group-label, .smyl-sidebar-quick-label, .sb-branch-value, .sb-user-info) {
     display: block;
-    flex: 0 1 auto;
     max-width: 0;
     opacity: 0;
     transform: translateX(-6px);
-    transition-delay: 0ms;
   }
   body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-nav-flyout .pro-nav-label {
     max-width: 180px;
@@ -97,10 +95,72 @@
     min-height: 52px;
     padding: 14px;
     align-items: center;
+    gap: 0;
   }
-  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo > div { position: static; width: auto; }
-  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo > div { width: 0; flex: 0; overflow: hidden; }
+  /* The compact monogram and the wordmark occupy the same track throughout
+     the resize. Toggling display/position made the logo jump before width moved. */
+  body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .sidebar .sb-logo::before,
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo::before {
+    display: grid;
+    flex: 0 0 0;
+    width: 0;
+    height: 28px;
+    border-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: flex-basis var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      border-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      opacity 180ms ease;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo::before {
+    flex-basis: 26px;
+    width: 26px;
+    border-width: 1px;
+    opacity: 1;
+    transition-delay: 0ms, 0ms, 0ms, 300ms;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo > div {
+    position: static;
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 180px;
+    overflow: hidden;
+    opacity: 1;
+    transition: max-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      opacity 240ms ease 300ms, transform var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .sb-logo > div {
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 0;
+    opacity: 0;
+    transition-delay: 0ms, 80ms, 0ms;
+  }
   body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo img { visibility: visible; }
+
+  /* Small accessories also fade and contract; display:none was removing their
+     width on the first frame and pulling neighbouring text and icons across. */
+  body.smyl-ui-governed.smyl-management-v3 .sidebar :is(.sb-branch-chev, .smyl-sidebar-quick-key) {
+    display: block;
+    max-width: 48px;
+    overflow: hidden;
+    opacity: 1;
+    transition: max-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      opacity 240ms ease 100ms, padding var(--smyl-sidebar-duration) var(--smyl-sidebar-ease),
+      border-width var(--smyl-sidebar-duration) var(--smyl-sidebar-ease);
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar :is(.sb-branch-chev, .smyl-sidebar-quick-key) {
+    display: block;
+    max-width: 0;
+    opacity: 0;
+  }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .smyl-sidebar-quick-key {
+    padding-inline: 0;
+    border-width: 0;
+  }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .pro-nav-chevron { display: grid; opacity: 1; transition: opacity 240ms ease 100ms; }
+  body.smyl-ui-governed.smyl-management-v3.smyl-sidebar-collapsed .sidebar .pro-nav-chevron { display: grid; opacity: 0; }
 
   /* Keep account controls on stable tracks instead of switching flex-direction.
      The second row opens gradually as the menu becomes an icon rail. */
@@ -151,5 +211,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   body.smyl-ui-governed.smyl-management-v3 .sidebar,
-  body.smyl-ui-governed.smyl-management-v3 .sidebar * { transition: none !important; }
+  body.smyl-ui-governed.smyl-management-v3 .sidebar *,
+  body.smyl-ui-governed.smyl-management-v3 .sidebar .sb-logo::before { transition: none !important; }
 }

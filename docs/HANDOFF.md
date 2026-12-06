@@ -1,3 +1,11 @@
+## 2026-12-06 — Codex — Continuidad visual al contraer el sidebar
+
+- **Reporte:** tras publicar el ajuste anterior, el menú aún parecía contraerse de golpe. La prueba de navegador confirmó que el ancho sí recorría 216 → 64 px, pero el monograma, el nombre, el selector de sede y el atajo desaparecían o aparecían en el primer fotograma. A los 150 ms los rótulos ya estaban invisibles mientras el ancho seguía a mitad del recorrido.
+- **Corrección:** en `smyl-shell.css` la transición dura 600 ms con una curva menos acelerada y el logo, los rótulos y los accesorios permanecen en el flujo mientras se desvanecen y contraen. En `smyl-navigation.js` el respaldo de fin de animación pasa a 700 ms. Se conserva la preferencia de movimiento reducido y la carga inicial sin animación.
+- **Distribución:** versiones `smyl-shell.css?v=3` y `smyl-navigation.js?v=41` en `app.html`; nuevo sufijo `-sidebar-motion-continuity-v1` en `sw.js`; copias sincronizadas en `mobile/www/`. La prueba de navegador ahora verifica que el logo y los controles no salten en el primer fotograma y que texto y panel sigan visibles durante el desplazamiento.
+- **Verificación:** 27 pruebas dirigidas aprobadas; recorrido Chromium de sidebar en 1920/1440/1024/820/390/320 px, clics rápidos, teclado, movimiento reducido y rutas de Inicio, Pacientes, Finanzas, Agenda, Configuración y Chat. Se revisó la captura a mitad de transición en 1440 px, además de los estados finales.
+- **Alcance:** frontend web y PWA; sin cambios en Agenda, backend ni configuración nativa.
+
 ## 2026-12-06 — Codex — Orden de Inicio y contracción más suave del sidebar
 
 - **Pedido:** «Por resolver» queda después de «Conversaciones» en la columna derecha y en la PWA. Se cambió el orden real del documento, por lo que la lectura y el teclado siguen el mismo recorrido visual.
