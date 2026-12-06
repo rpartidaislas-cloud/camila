@@ -32,7 +32,7 @@ export const INTAKE_TOOLS = INTERVIEWER_TOOLS.concat([
   },
 ]);
 
-export const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-borrador";
+export const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-v2";
 export const DEFAULT_LINK_SECONDS = 900;
 export const DEFAULT_DAILY_SECONDS = 3600;
 export const REALTIME_PER_HOUR_PER_IP = 6;
@@ -88,7 +88,25 @@ export function tokenCount(v) {
 // Indicaciones de MILA: las de la entrevista normal, SIN historia conocida ni datos previos a la cita, y una nota final.
 export const RESUME_MAX_CHARS = 6000;
 
-export function buildVoiceInstructions(nombre, resumeTranscript) {
+// Decisión sobre la pregunta de embarazo/lactancia. Recibe sexo y edad SOLO para decidir; al modelo nunca se le envían.
+export function embarazoDecision(perfil) {
+  const sexo = perfil && typeof perfil.sexo === "string" ? perfil.sexo : "";
+  const n = perfil && perfil.edad !== null && perfil.edad !== undefined && perfil.edad !== "" ? Number(perfil.edad) : NaN;
+  const edad = Number.isFinite(n) && n >= 0 ? n : null;
+  if (sexo === "masculino") return "no";
+  if (edad !== null && (edad < 10 || edad > 60)) return "no";
+  if (sexo === "femenino") return "si";
+  return "tal_vez";
+}
+
+function embarazoSection(perfil) {
+  const d = embarazoDecision(perfil);
+  if (d === "no") return "- Embarazo y lactancia. No preguntes por embarazo ni lactancia: por los datos que dio no aplica. Salta esa pregunta de la guía y no la menciones.";
+  if (d === "si") return "- Embarazo y lactancia. Haz la pregunta normal de la guía: «¿Está embarazada o en lactancia?».";
+  return "- Embarazo y lactancia. Pregúntalo con cuidado, con estas palabras: «Si aplica en su caso, ¿está embarazada o en lactancia?». No supongas nada por su nombre ni por su voz.";
+}
+
+export function buildVoiceInstructions(nombre, resumeTranscript, perfil) {
   const base = buildInterviewerInstructions(firstName(nombre), { intake: true });
   return `${base}
 
@@ -100,9 +118,10 @@ ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Empieza por el motivo con la primera pregunta de la guía, tal cual («Cuénteme…, ¿qué le molesta o qué le gustaría que le revisemos?»), usando su nombre si lo tienes. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».
 - Alergias, anticoagulantes y medicamentos: al final de ese tema confirma con una pregunta cerrada lo que entendiste («Entonces es alérgica a la penicilina, ¿correcto?»). Si un nombre de medicamento no se entendió, pide que lo deletree.
-- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Ya tengo lo más importante, muchas gracias. Me faltan unas preguntas más, como 2 minutos. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
+- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Muchas gracias. Con esto ya tenemos lo necesario para abrir su expediente. Aun así, es importante conocer un poco más de su salud, así que le invito a seguir con unas preguntas más, como 2 minutos. Si prefiere, lo enviamos así y esa información la completa después, en su consulta. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
 - Si responde por voz, llama a decision_etapa_2 con decision «seguir» o «enviar». Con «seguir», continúa con la ETAPA 2. Con «enviar», haz el resumen breve SOLO de lo que contestó, pregunta «¿Es correcto o quiere corregir algo?», despídete como se indicó y llama a entrevista_completa.
 - Si recibes una indicación de que la persona tocó «Seguir» o «Enviar así», hazle caso sin volver a preguntar.
+${embarazoSection(perfil)}
 - Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».
 ${resumeSection(resumeTranscript)}`;
 }

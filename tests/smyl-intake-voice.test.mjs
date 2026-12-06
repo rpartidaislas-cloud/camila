@@ -7,7 +7,7 @@ import { generarVoz } from '../supabase/functions/_shared/mila-tts-run.ts';
 import { topesTts } from '../supabase/functions/_shared/mila-tts-core.mjs';
 import { manejarIntake } from '../supabase/functions/_shared/smyl-intake-core.mjs';
 import {
-  voiceConfig, voiceAvailable, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript,
+  voiceConfig, voiceAvailable, buildVoiceInstructions, embarazoDecision, buildRealtimeSession, openRealtimeCall, interpretTranscript,
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP,
 } from '../supabase/functions/_shared/smyl-intake-voice.mjs';
 
@@ -51,6 +51,7 @@ function armar({ cfg = CFG, rpcs = {}, rateAllowed = true, voiceRate = true, voi
     smyl_interview_intake_voice_consent: () => ({ ok: true }),
     smyl_interview_intake_voice_start: () => ({ ok: true, tenant_id: TENANT, started_at: '2026-12-04T12:00:00.000Z', started_ms: 1796385600000, first_name: 'Marisol', remaining_seconds: 900, abandoned: null }),
     smyl_interview_intake_voice_provider: () => ({ ok: true }),
+    smyl_interview_intake_voice_profile: () => ({ ok: true, sexo: null, edad: null }),
     smyl_interview_intake_voice_tts_check: () => ({ ok: true, tenant_id: TENANT }),
     smyl_interview_intake_screen_tts_check: () => ({ ok: true, tenant_id: TENANT, voice_consent: false }),
     smyl_interview_intake_voice_turn: () => ({ ok: true }),
@@ -945,7 +946,7 @@ test('etapas: el prompt intake trae la pregunta nueva (con y sin nombre) y los e
   }
   const v = buildVoiceInstructions('Ana', '');
   assert.match(v, /fin_etapa_1/);
-  assert.match(v, /Ya tengo lo más importante, muchas gracias\. Me faltan unas preguntas más, como 2 minutos\. ¿Seguimos o lo enviamos así\?/);
+  assert.ok(v.includes('«Muchas gracias. Con esto ya tenemos lo necesario para abrir su expediente. Aun así, es importante conocer un poco más de su salud, así que le invito a seguir con unas preguntas más, como 2 minutos. Si prefiere, lo enviamos así y esa información la completa después, en su consulta. ¿Seguimos o lo enviamos así?»'));
   assert.match(v, /decision_etapa_2/);
 });
 
@@ -999,4 +1000,41 @@ test('tts: prev/next se limpian, se recortan (prev: últimos 300; next: primeros
   } finally { globalThis.fetch = real; }
   assert.equal(cuerpos[0].previous_text, ctx.prev); assert.equal(cuerpos[0].next_text, ctx.next);
   assert.ok(!('previous_text' in cuerpos[1]) && !('next_text' in cuerpos[1]));
+});
+
+test('embarazo: la decisión sale de sexo y edad, y el prompt lleva solo la instrucción (nunca el sexo ni la edad)', () => {
+  const NO = /No preguntes por embarazo ni lactancia: por los datos que dio no aplica\./;
+  const SI = /Haz la pregunta normal de la guía: «¿Está embarazada o en lactancia\?»/;
+  const TAL = /«Si aplica en su caso, ¿está embarazada o en lactancia\?»/;
+  const casos = [
+    [{ sexo: 'masculino', edad: 40 }, 'no', NO], [{ sexo: 'masculino', edad: null }, 'no', NO], [{ sexo: 'femenino', edad: 9 }, 'no', NO],
+    [{ sexo: 'femenino', edad: 61 }, 'no', NO], [{ sexo: null, edad: 70 }, 'no', NO], [{ sexo: 'otro', edad: 5 }, 'no', NO],
+    [{ sexo: 'femenino', edad: 10 }, 'si', SI], [{ sexo: 'femenino', edad: 60 }, 'si', SI], [{ sexo: 'femenino', edad: 33 }, 'si', SI], [{ sexo: 'femenino', edad: null }, 'si', SI],
+    [{ sexo: 'otro', edad: 33 }, 'tal_vez', TAL], [{ sexo: null, edad: 33 }, 'tal_vez', TAL], [{ sexo: null, edad: null }, 'tal_vez', TAL], [null, 'tal_vez', TAL], [undefined, 'tal_vez', TAL],
+  ];
+  for (const [perfil, dec, re] of casos) {
+    assert.equal(embarazoDecision(perfil), dec, dump(perfil));
+    const p = buildVoiceInstructions('Ana', '', perfil);
+    assert.match(p, re, dump(perfil));
+    for (const otro of [NO, SI, TAL]) if (otro !== re) assert.doesNotMatch(p, otro, dump(perfil));
+    assert.doesNotMatch(p, /masculino|femenino|\b33\b|\b61\b|años de edad/i, 'ni sexo ni edad en el prompt');
+  }
+  assert.equal(buildVoiceInstructions('Ana', ''), buildVoiceInstructions('Ana', '', null), 'sin perfil = tal_vez');
+});
+
+test('realtime: pide el perfil a la base con id y dispositivo y a MILA solo le llega la decisión; si la RPC falla, la conversación sigue', async () => {
+  const t = armar({ rpcs: { smyl_interview_intake_voice_profile: () => ({ ok: true, sexo: 'masculino', edad: 41 }) } });
+  const r = await t.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(r.status, 200);
+  assert.deepEqual(t.by('smyl_interview_intake_voice_profile')[0].args, { p_id: ID, p_device_hash: sha(device) });
+  const ins = JSON.parse(t.net.sent[0].init.body.get('session')).instructions;
+  assert.match(ins, /No preguntes por embarazo ni lactancia/);
+  assert.doesNotMatch(ins, /masculino|\b41\b/);
+  for (const rp of [() => new Error('base caída'), () => ({ ok: false }), () => null]) {
+    const f = armar({ rpcs: { smyl_interview_intake_voice_profile: rp } });
+    const r2 = await f.run({ action: 'realtime', ...base, sdp: SDP });
+    assert.equal(r2.status, 200, 'la falla del perfil no rompe la conversación');
+    assert.match(JSON.parse(f.net.sent[0].init.body.get('session')).instructions, /Si aplica en su caso, ¿está embarazada o en lactancia\?/);
+  }
+  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v2');
 });

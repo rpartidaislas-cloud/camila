@@ -153,7 +153,7 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /st\.voice=p\.voice&&typeof p\.voice==='object'\?p\.voice:null/);
   // el consentimiento de voz es una pantalla aparte, posterior al aviso de privacidad, con el texto acordado
   assert.match(page, /<section class="card" id="v-vconsent" hidden>/);
-  assert.match(page, /Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz\. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación\. No se guarda el audio\./);
+  assert.match(page, /Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz\. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación\. Si indicó su sexo y su fecha de nacimiento, se usan solo para que MILA no le haga preguntas que no le aplican; esos datos no se envían a esos proveedores, solo la indicación de qué preguntar\. No se guarda el audio\./);
   assert.match(page, /BORRADOR pendiente de revisión legal/);
   assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
   // ya consentida, la voz arranca directo solo si venimos de un toque (iOS habilita el audio así); si no, un botón «Hablar con MILA»
@@ -205,7 +205,8 @@ test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no
   const nx = page.slice(page.indexOf('function next(tap){'), page.indexOf('function showContact(){'));
   assert.ok(nx.indexOf('showChoose') < nx.indexOf('showNotice') && nx.indexOf('showNotice') < nx.indexOf('showContact') && nx.indexOf('showContact') < nx.indexOf('voiceStep'), nx);
   assert.match(page, /\$\('choose-voice'\)\.onclick=function\(\)\{st\.mode='voice';next\(true\);\};/);
-  assert.match(page, /#contact-form\.short \.full-only\{display:none\}/);
+  assert.doesNotMatch(page, /full-only/, 'fecha de nacimiento y sexo se piden también con MILA');
+  assert.match(page, /id="c-genero"[^>]*>.*?<option value="femenino">Mujer<\/option><option value="masculino">Hombre<\/option>/s);
   assert.match(page, /action:'contact',id:st\.id,device:st\.device,contact:c/);
   assert.match(page, /action:'submit',id:st\.id,device:st\.device,answers:answers/);
 });
@@ -359,6 +360,6 @@ test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a 
   assert.match(page, /id="live-stage-choice"/);
   assert.match(page, /Seguir \(2 min\)/);
   assert.match(page, /stage2:'skipped'|b\.stage2='skipped'/);
-  assert.match(page, /Las preguntas de la segunda parte quedaron pendientes\. La clínica las completará con usted\./);
+  assert.match(page, /Las preguntas de la segunda parte quedaron pendientes\. Las podrá completar en su consulta\./);
   assert.match(page, /La persona tocó «Enviar así»: haz el resumen breve de lo contestado, confirma, despídete y llama a entrevista_completa\./);
 });
