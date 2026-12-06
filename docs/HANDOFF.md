@@ -1,3 +1,11 @@
+## 2026-12-06 — Claude — Entrevista inicial: resumen de abandono (métricas)
+
+- **Qué:** nueva pestaña «Resumen» (al final) en el panel de entrevistas iniciales. Periodo 7 / 30 / 90 días (por defecto 30), embudo Creados → Abiertos → Aceptaron aviso → Dejaron datos → Enviadas (número y % sobre creados, barras CSS), «Dónde se quedan» (abiertas vigentes por paso, mismas etiquetas que «Sin terminar»), vencidas sin enviar, revocadas, eligieron MILA, enviaron sin etapa 2, urgencias y revisadas. Solo conteos, sin datos personales. Estados: cargando, error, «Sin acceso» (403), «Todavía no hay entrevistas en este periodo».
+- **Migración (aplicar A MANO en el SQL Editor de SMYL):** `supabase/migrations/20270114100000_smyl_interview_intake_metrics.sql`. Solo agrega `smyl_interview_intake_metrics(p_days)` (lectura; patients.manage + alcance de sucursal; p_days solo 7/30/90). Sentinel registrado. Hasta que se aplique, el panel muestra «Esta función aún no está disponible…».
+- **Archivos:** `smyl-interview-intake.js` (v=10) y `.css` (v=5) + copias en `mobile/www/`, `app.html`, `sw.js` (`-entrevista-metricas-v1`), `supabase/functions/_shared/migration-sentinels.mjs`, pruebas `tests/smyl-interview-intake-metrics-pglite.test.mjs`, `tests/smyl-intake-interview-browser.cjs`, `tests/smyl-intake-interview.test.mjs`.
+- **Límites:** la depuración y revocar borran `contact`, `answers`, `device_hash` (y `urgent_alert` al vencer/revocar/rechazar). Una entrevista vencida o revocada (sin enviar) ya depurada cuenta como «creada» y, si aceptó el aviso, como «aviso», pero no como «datos»; las urgencias y «sin etapa 2» solo cuentan lo que sigue guardado. La depuración no está programada, así que hoy el efecto es pequeño.
+- **No probado:** la migración contra el Supabase real de SMYL (solo PGlite); el panel en un dispositivo real.
+
 ## 2026-12-06 — Claude — «Sin terminar»: recordatorio por WhatsApp
 
 - **Qué:** en la pestaña «Sin terminar» del panel, quien autorizó el seguimiento tiene ahora un botón «Recordarle por WhatsApp».
