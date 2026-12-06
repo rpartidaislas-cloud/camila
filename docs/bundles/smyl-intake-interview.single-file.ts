@@ -351,6 +351,7 @@ const SENTINELAS = {
   '20270109100000': { sentinel: `select (${proc('smyl_platform_check_sentinels')} and ${proc('smyl_platform_client_errors_summary')}) as ok` },
   '20270110100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_ok_at') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_done_at') and ${proc('smyl_interview_intake_followup')} and ${proc('smyl_interview_intake_unfinished_list')} and ${proc('smyl_interview_intake_followup_done')}) as ok` },
   '20270112100000': { sentinel: `select (${proc('smyl_interview_intake_screen_tts_check')}) as ok` },
+  '20270113100000': { sentinel: `select (${proc('smyl_interview_intake_voice_profile')}) as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_function def(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -1504,7 +1505,7 @@ return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, T
 })();
 
 // ── _shared/smyl-intake-voice.mjs ──
-const { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
+const { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
 // SMYL · Entrevista inicial SIN paciente (fase 4): voz de MILA. Pieza pura (sin Deno): recibe `fetchImpl` y la configuración, así se prueba
 // con una red simulada. Reutiliza el contrato de la entrevista de MILA (_shared/mila-interview-contract.mjs); aquí NO entra nada de
 // pacientes existentes: ni historia conocida (`known`) ni datos previos a la cita (`previsit`).
@@ -1531,7 +1532,7 @@ const INTAKE_TOOLS = INTERVIEWER_TOOLS.concat([
   },
 ]);
 
-const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-borrador";
+const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-v2";
 const DEFAULT_LINK_SECONDS = 900;
 const DEFAULT_DAILY_SECONDS = 3600;
 const REALTIME_PER_HOUR_PER_IP = 6;
@@ -1587,7 +1588,25 @@ function tokenCount(v: any) {
 // Indicaciones de MILA: las de la entrevista normal, SIN historia conocida ni datos previos a la cita, y una nota final.
 const RESUME_MAX_CHARS = 6000;
 
-function buildVoiceInstructions(nombre: any, resumeTranscript: any) {
+// Decisión sobre la pregunta de embarazo/lactancia. Recibe sexo y edad SOLO para decidir; al modelo nunca se le envían.
+function embarazoDecision(perfil: any) {
+  const sexo = perfil && typeof perfil.sexo === "string" ? perfil.sexo : "";
+  const n = perfil && perfil.edad !== null && perfil.edad !== undefined && perfil.edad !== "" ? Number(perfil.edad) : NaN;
+  const edad = Number.isFinite(n) && n >= 0 ? n : null;
+  if (sexo === "masculino") return "no";
+  if (edad !== null && (edad < 10 || edad > 60)) return "no";
+  if (sexo === "femenino") return "si";
+  return "tal_vez";
+}
+
+function embarazoSection(perfil: any) {
+  const d = embarazoDecision(perfil);
+  if (d === "no") return "- Embarazo y lactancia. No preguntes por embarazo ni lactancia: por los datos que dio no aplica. Salta esa pregunta de la guía y no la menciones.";
+  if (d === "si") return "- Embarazo y lactancia. Haz la pregunta normal de la guía: «¿Está embarazada o en lactancia?».";
+  return "- Embarazo y lactancia. Pregúntalo con cuidado, con estas palabras: «Si aplica en su caso, ¿está embarazada o en lactancia?». No supongas nada por su nombre ni por su voz.";
+}
+
+function buildVoiceInstructions(nombre: any, resumeTranscript: any, perfil: any) {
   const base = buildInterviewerInstructions(firstName(nombre), { intake: true });
   return `${base}
 
@@ -1599,9 +1618,10 @@ ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Empieza por el motivo con la primera pregunta de la guía, tal cual («Cuénteme…, ¿qué le molesta o qué le gustaría que le revisemos?»), usando su nombre si lo tienes. Lo demás viene después.
 - Si dice «no sé», «no me acuerdo» o «prefiero no decirlo», acéptalo sin insistir y pasa a la siguiente pregunta. Nunca lo tomes como un «no».
 - Alergias, anticoagulantes y medicamentos: al final de ese tema confirma con una pregunta cerrada lo que entendiste («Entonces es alérgica a la penicilina, ¿correcto?»). Si un nombre de medicamento no se entendió, pide que lo deletree.
-- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Ya tengo lo más importante, muchas gracias. Me faltan unas preguntas más, como 2 minutos. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
+- Dos etapas. Al terminar la última pregunta de la ETAPA 1 llama a la función fin_etapa_1 y luego di exactamente: «Muchas gracias. Con esto ya tenemos lo necesario para abrir su expediente. Aun así, es importante conocer un poco más de su salud, así que le invito a seguir con unas preguntas más, como 2 minutos. Si prefiere, lo enviamos así y esa información la completa después, en su consulta. ¿Seguimos o lo enviamos así?». La persona también verá dos botones en su pantalla.
 - Si responde por voz, llama a decision_etapa_2 con decision «seguir» o «enviar». Con «seguir», continúa con la ETAPA 2. Con «enviar», haz el resumen breve SOLO de lo que contestó, pregunta «¿Es correcto o quiere corregir algo?», despídete como se indicó y llama a entrevista_completa.
 - Si recibes una indicación de que la persona tocó «Seguir» o «Enviar así», hazle caso sin volver a preguntar.
+${embarazoSection(perfil)}
 - Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».
 ${resumeSection(resumeTranscript)}`;
 }
@@ -1737,7 +1757,7 @@ function reviewSections(answers: any) {
   return out;
 }
 
-return { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
+return { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
 })();
 
 // ── _shared/smyl-intake-core.mjs ──
@@ -2146,8 +2166,14 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     const wantEleven = cfg.elevenlabs === true;
     try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: wantEleven ? "elevenlabs" : "openai" }); }
     catch { await release(resumeText !== ""); return fail(500, MSG_BUSY); }
+    // Sexo y edad (calculada en la base) solo deciden si MILA pregunta por embarazo; si no se pueden leer, la conversación sigue sin perfil.
+    let perfil = null;
+    try {
+      const pr = await deps.rpc("smyl_interview_intake_voice_profile", { p_id: id, p_device_hash: deviceHash });
+      if (pr && pr.ok === true) perfil = { sexo: pr.sexo, edad: pr.edad };
+    } catch { perfil = null; }
     let call;
-    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText), wantEleven); } catch { call = null; }
+    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil), wantEleven); } catch { call = null; }
     if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }

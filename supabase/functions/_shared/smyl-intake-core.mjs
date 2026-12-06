@@ -409,8 +409,14 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     const wantEleven = cfg.elevenlabs === true;
     try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: wantEleven ? "elevenlabs" : "openai" }); }
     catch { await release(resumeText !== ""); return fail(500, MSG_BUSY); }
+    // Sexo y edad (calculada en la base) solo deciden si MILA pregunta por embarazo; si no se pueden leer, la conversación sigue sin perfil.
+    let perfil = null;
+    try {
+      const pr = await deps.rpc("smyl_interview_intake_voice_profile", { p_id: id, p_device_hash: deviceHash });
+      if (pr && pr.ok === true) perfil = { sexo: pr.sexo, edad: pr.edad };
+    } catch { perfil = null; }
     let call;
-    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText), wantEleven); } catch { call = null; }
+    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil), wantEleven); } catch { call = null; }
     if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }

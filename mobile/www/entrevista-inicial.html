@@ -56,6 +56,7 @@
     .seg3 input:checked+span{background:rgba(27,104,247,.22);border-color:var(--blue);color:var(--text)}
     .seg3 input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
     .ck{display:flex!important;gap:10px;align-items:center;min-height:44px;margin:4px 0!important}
+    .ck[hidden]{display:none!important}
     .ck input{width:24px;height:24px;accent-color:var(--teal);flex:none}
     .rows{display:grid;gap:8px;margin-top:8px}
     .rowx{display:grid;gap:6px;padding:10px;border-radius:14px;background:rgba(0,0,0,.18)}
@@ -98,8 +99,6 @@
     .seg3 span{border-radius:14px;border-color:rgba(255,255,255,.16)}
     .seg3 input:checked+span{background:rgba(241,230,207,.1);border-color:rgba(241,230,207,.55);color:#fff}
     .add{border-radius:999px;color:#55aaf0}
-    /* si eligió hablar con MILA, los datos se piden en corto: nombre, apellidos, teléfono y correo opcional */
-    #contact-form.short .full-only{display:none}
     h2[tabindex="-1"]:focus{outline:none}
     /* elegir y consentimiento de voz: la perla de MILA arriba, centrado */
     #v-choose,#v-lost{text-align:center}
@@ -166,6 +165,7 @@
     .sos-close{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid rgba(255,255,255,.6);border-radius:12px;background:transparent;color:#fff;font:inherit;font-size:14px;cursor:pointer}
     .stagebox{position:fixed;left:16px;right:16px;bottom:104px;z-index:40;max-width:420px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px;border-radius:20px;background:rgba(20,24,36,.92);border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.35);box-sizing:border-box}
     .stagebox[hidden]{display:none}
+    .stagebox .stage-note{grid-column:1/-1;margin:2px 4px 0;font-size:14px;line-height:1.35;color:#fff}
     .stagebox button{min-height:56px;padding:8px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;overflow-wrap:anywhere}
     .stagebox button.go{background:#fff;color:#111}
     .live-note{grid-area:note;margin:10px 0 0;text-align:center;font-size:13px;color:var(--soft)}
@@ -290,9 +290,10 @@
       </div>
       <div class="field"><label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Ej. 55 1234 5678" required aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
       <div class="field"><label for="c-email">Correo electrónico (opcional)</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" placeholder="Ej. maria@correo.com" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
-      <div class="field full-only"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
-      <div class="field full-only"><label for="c-genero">Género (opcional)</label>
-        <select id="c-genero"><option value="">Prefiero no decirlo</option><option value="femenino">Femenino</option><option value="masculino">Masculino</option><option value="otro">Otro</option></select></div>
+      <div class="field"><label for="c-fecha">Fecha de nacimiento</label><input type="date" id="c-fecha" autocomplete="bday" aria-describedby="c-fecha-err"><p class="field-error" id="c-fecha-err" hidden></p></div>
+      <div class="field"><label for="c-genero">Sexo (opcional)</label>
+        <select id="c-genero" aria-describedby="c-genero-note"><option value="">Prefiero no decirlo</option><option value="femenino">Mujer</option><option value="masculino">Hombre</option><option value="otro">Otro</option></select>
+        <p class="muted" id="c-genero-note">Nos ayuda a no hacerle preguntas que no le aplican.</p></div>
       <label class="consent" for="c-followup"><input type="checkbox" id="c-followup"><span>Si no termino la entrevista, la clínica puede llamarme para ayudarme.</span></label>
       <p class="muted" id="c-followup-note">Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.</p>
       <p class="error" id="contact-error" role="alert" hidden></p>
@@ -327,7 +328,7 @@
   <section class="card" id="v-vconsent" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
-    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación. No se guarda el audio.</p>
+    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Su nombre de pila y lo que diga se envían a esos proveedores durante la conversación. Si indicó su sexo y su fecha de nacimiento, se usan solo para que MILA no le haga preguntas que no le aplican; esos datos no se envían a esos proveedores, solo la indicación de qué preguntar. No se guarda el audio.</p>
     <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. En el siguiente paso probaremos su micrófono. Puede terminar cuando quiera y contestar por escrito.</p>
     <p class="error" id="vconsent-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
@@ -368,6 +369,7 @@
       <button type="button" class="sos-close" id="sos-close">Seguir con la entrevista</button>
     </div>
     <div class="stagebox" id="live-stage-choice" role="group" aria-label="Seguir con más preguntas o enviar" hidden>
+      <p class="stage-note">Ya tenemos lo necesario para abrir su expediente. Le invitamos a seguir; si no, lo completa en su consulta.</p>
       <button type="button" class="go" id="stage-go">Seguir (2 min)</button>
       <button type="button" id="stage-send">Enviar así</button>
     </div>
@@ -687,12 +689,30 @@
     var f={allergies:[['substance','¿A qué?','Ej. penicilina'],['reaction','¿Qué le pasó?','Ej. ronchas'],['severity','sev']],conditions:[['name','Enfermedad','Ej. diabetes'],['since','¿Desde cuándo?','Ej. 2019']],medications:[['name','Medicamento','Nombre'],['dose','Dosis','Ej. 500 mg'],['frequency','¿Cada cuánto?','Ej. cada 12 horas']],surgeries:[['procedure','¿De qué?','Ej. apéndice'],['when','¿Cuándo?','Ej. 2018']]}[kind];
     return '<div class="rowx">'+f.map(function(x){return x[1]==='sev'?'<select data-k="severity" aria-label="Gravedad"><option value="">¿Qué tan grave fue?</option><option value="low">Leve</option><option value="moderate">Moderada</option><option value="high">Grave (fui a urgencias o me costó respirar)</option></select>':'<input type="text" data-k="'+x[0]+'" placeholder="'+x[1]+(x[2]?' · '+x[2]:'')+'" aria-label="'+x[1]+'" maxlength="160">';}).join('')+'</div>';
   }
+  // La opción de embarazo se oculta si eligió Hombre o si la edad es menor de 10 o mayor de 60; sin sexo ni fecha, se muestra.
+  function embarazoAplica(){
+    if($('c-genero').value==='masculino')return false;
+    var f=$('c-fecha').value;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(f)){
+      var n=new Date(),y=+f.slice(0,4),m=+f.slice(5,7),d=+f.slice(8,10),edad=n.getFullYear()-y;
+      if(n.getMonth()+1<m||(n.getMonth()+1===m&&n.getDate()<d))edad--;
+      if(edad>=0&&(edad<10||edad>60))return false;
+    }
+    return true;
+  }
+  function applyEmbarazoVisibility(){
+    var cb=document.querySelector('#alert-opts input[value="embarazo"]');if(!cb)return;
+    var ok=embarazoAplica(),lab=cb.parentNode;
+    if(!ok)cb.checked=false;
+    lab.hidden=!ok;
+  }
   var formReady=false,draftTimer=null;
   function openForm(){
     if(!formReady){formReady=true;
       document.querySelectorAll('[data-yn]').forEach(function(el){seg(el,[['yes','Sí'],['no','No']]);});
       document.querySelectorAll('[data-ynu]').forEach(function(el){seg(el,[['yes','Sí'],['no','No'],['unknown','No sé']]);});
       $('alert-opts').innerHTML=FORM_ALERTS.map(function(o){return '<label class="ck"><input type="checkbox" name="alerts" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
+      applyEmbarazoVisibility();
       $('habit-opts').innerHTML=FORM_HABITS.map(function(o){return '<label class="ck"><input type="checkbox" name="habits" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
       var f=$('pv-form-el');
       f.addEventListener('change',function(e){var t=e.target;
@@ -709,6 +729,7 @@
       f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
       restoreDraft();
     }
+    applyEmbarazoVisibility();
     show('v-form',$('form-top'));
   }
   // El borrador vive solo en sessionStorage (se borra al cerrar la pestaña y al enviar).
@@ -960,7 +981,7 @@
   function showReview(review){
     st.offeredVoice=true;
     var pend=$('review-pending');
-    if(st.stage2==='skipped'){pend.textContent='Las preguntas de la segunda parte quedaron pendientes. La clínica las completará con usted.';pend.hidden=false;}else{pend.textContent='';pend.hidden=true;}
+    if(st.stage2==='skipped'){pend.textContent='Las preguntas de la segunda parte quedaron pendientes. Las podrá completar en su consulta.';pend.hidden=false;}else{pend.textContent='';pend.hidden=true;}
     var list=$('review-list');
     while(list.firstChild)list.removeChild(list.firstChild);
     (review&&review.sections||[]).forEach(function(sec){
