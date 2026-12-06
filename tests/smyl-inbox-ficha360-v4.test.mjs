@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -74,7 +75,7 @@ test('web, móvil y PWA publican la ficha 360 v4', () => {
     assert.match(read(file), /smyl-inbox-ficha\.js\?v=12/);
     assert.match(read(file), /smyl-inbox\.js\?v=104/);
     assert.match(read(file), /smyl-inbox\.css\?v=85/);
-    assert.match(read(file), /smyl-schedule\.js\?v=72/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   }
   assert.match(read('sw.js'), /-ficha360-v4-finanzas-workspace-v5-datos-paciente-v1-expediente-orden-v2-constancia-domicilio-v1-constancia-chat-v1[-';]/);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const finance = readFileSync(new URL('../smyl-finance.js', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
@@ -24,7 +25,8 @@ test('si la migración aún no se aplicó, la pantalla sigue funcionando sin el 
 });
 
 test('el módulo del plan carga antes que Cobros y caja y viaja en la PWA', () => {
-  assert.match(app, /smyl-payment-plan-model\.js\?v=1"><\/script>[\s\S]{0,200}<script defer src="smyl-finance\.js\?v=104"/);
+  assert.match(app, /smyl-payment-plan-model\.js\?v=1"><\/script>[\s\S]{0,200}<script defer src="smyl-finance\.js\?v=\d+"/);
+  assertAssetVersionAtLeast(app, 'smyl-finance.js', 104);
   assert.match(sw, /smyl-payment-plan-model\.js\?v=1/);
   assert.match(sw, /plan-de-pagos-v1/);
 });

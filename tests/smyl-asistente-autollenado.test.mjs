@@ -109,8 +109,8 @@ test("estilos, carga del script y copia móvil con versiones coherentes", () => 
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`);
     assertAssetVersionAtLeast(app, "smyl-connections.js", 34, `${base}app.html`);
-    assert.ok(app.indexOf("smyl-training-autofill.js?v=1") > 0 && app.indexOf("smyl-training-autofill.js?v=1") < assetIndex(app, "smyl-connections.js"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
-    assert.match(read(`${base}sw.js`), /\/camila\/smyl-training-autofill\.js\?v=1/);
+    assert.ok(assetIndex(app, "smyl-training-autofill.js") > 0 && assetIndex(app, "smyl-training-autofill.js") < assetIndex(app, "smyl-connections.js"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), "/camila/smyl-training-autofill.js", 1);
   }
   for (const f of ["smyl-training-autofill.js", "smyl-connections.js", "smyl-navigation.css"]) assert.equal(read(`mobile/www/${f}`), read(f), f);
   assert.match(read("mobile/scripts/sync-web.js"), /smyl-training-autofill\.js/);

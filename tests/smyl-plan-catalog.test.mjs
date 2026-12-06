@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const T = createRequire(import.meta.url)('../smyl-plan-templates.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -80,6 +81,7 @@ test('la pantalla se llama Servicios y plantillas, separa la biblioteca y conect
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
   const app = read('app.html');
-  assert.match(app, /smyl-plan-templates\.js\?v=4[\s\S]{0,80}smyl-plan-catalog\.js\?v=2[\s\S]{0,200}smyl-clinic\.js\?v=39/, 'orden de carga');
+  assert.match(app, /smyl-plan-templates\.js\?v=4[\s\S]{0,80}smyl-plan-catalog\.js\?v=2[\s\S]{0,200}smyl-clinic\.js\?v=\d+/, 'orden de carga');
+  assertAssetVersionAtLeast(app, 'smyl-clinic.js', 39);
   assert.match(read('sw.js'), /smyl-plan-catalog\.js\?v=2/);
 });

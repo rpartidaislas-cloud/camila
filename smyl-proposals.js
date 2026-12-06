@@ -107,7 +107,7 @@
       if(list===undefined||!input)return;
       input.value=(Math.round(list*(1-pct/100))/100).toFixed(2);row.dataset.priceManual=pct>0?'1':'';if(pct>0)row.dataset.listCents=String(list);else delete row.dataset.listCents;changed_++;
     });
-    if(!changed_){feedback('Ningún concepto tiene precio de lista para descontar. Ponle precio a los servicios en Servicios y planes.',true);return;}
+    if(!changed_){feedback('Ningún concepto tiene precio de lista para descontar. Ponle precio a los servicios en Servicios y plantillas.',true);return;}
     feedback(pct>0?'Descuento de '+pct+' % aplicado a '+changed_+(changed_===1?' concepto':' conceptos')+'.':'Precios de lista restaurados.');changed();
   }
   // Muestra, por concepto y en el resumen, cuánto se descuenta frente al precio de lista.

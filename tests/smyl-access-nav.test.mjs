@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const require = createRequire(import.meta.url);
@@ -55,8 +56,8 @@ test('sólo lectura, sin almacenamiento local, y publicado en web, móvil y PWA'
   assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|innerHTML/);
   assert.doesNotMatch(src, /\.(insert|update|upsert|delete|rpc)\(/);
   assert.match(src, /r\.active !== false/, 'sólo roles activos, igual que el servidor');
-  for (const file of ['app.html', 'mobile/www/app.html']) { const html = read(file); assert.match(html, /smyl-access-nav\.css\?v=1/); assert.match(html, /smyl-access-nav\.js\?v=1/); }
-  for (const file of ['sw.js', 'mobile/www/sw.js']) { const sw = read(file); assert.match(sw, /smyl-access-nav\.css\?v=1/); assert.match(sw, /smyl-access-nav\.js\?v=1/); }
+  for (const file of ['app.html', 'mobile/www/app.html']) { const html = read(file); assert.match(html, /smyl-access-nav\.css\?v=1/); assertAssetVersionAtLeast(html, 'smyl-access-nav.js', 1); }
+  for (const file of ['sw.js', 'mobile/www/sw.js']) { const sw = read(file); assert.match(sw, /smyl-access-nav\.css\?v=1/); assertAssetVersionAtLeast(sw, 'smyl-access-nav.js', 1); }
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-access-nav\.js/);
   for (const f of ['smyl-access-nav.js', 'smyl-access-nav.css', 'smyl-clinic-admin.js', 'smyl-clinic-admin.css']) assert.equal(read(f), read('mobile/www/' + f), f);
   assert.match(read('smyl-access-nav.css'), /\[data-access-hidden\]\{display:none!important\}/);

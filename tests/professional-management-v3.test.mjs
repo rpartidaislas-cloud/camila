@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const navigation=read('../smyl-navigation.js');
 const shell=read('../smyl-professional-v3.js');
@@ -52,7 +53,7 @@ test('las tareas frecuentes se resuelven por proceso y paciente',()=>{
 
 test('web, móvil y PWA entregan el mismo panel profesional',()=>{
   assert.match(app,/smyl-professional-v3\.css\?v=17/);
-  assert.match(app,/smyl-professional-v3\.js\?v=18/);
+  assertAssetVersionAtLeast(app, 'smyl-professional-v3.js', 18);
   assert.match(app,/smyl-navigation\.js\?v=(?:9|[1-3][0-9])/);
   assert.match(worker,/smyl-v263-lana-connection-recovery/);
   assert.equal(shell,read('../mobile/www/smyl-professional-v3.js'));

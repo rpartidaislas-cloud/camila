@@ -47,7 +47,7 @@ test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
     assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 61, file);
     assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 40, file);
-    assert.match(read(file), /smyl-professional-v3\.js\?v=18/);
+    assertAssetVersionAtLeast(read(file), 'smyl-professional-v3.js', 18);
     assert.match(read(file), /smyl-professional-v3\.css\?v=17/);
   }
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'smyl-professional-v3.css', 'app.html', 'sw.js']) {

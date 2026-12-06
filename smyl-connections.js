@@ -704,7 +704,7 @@
       hours: list.map(function (b) { var h = sched(b); return h ? b.name + ': ' + h : ''; }).filter(Boolean).join(' · ')
     };
   }
-  // ── Sucursales, ubicación, horarios y servicios: SIEMPRE salen de Mi clínica y de Servicios y planes. ──
+  // ── Sucursales, ubicación, horarios y servicios: SIEMPRE salen de Mi clínica y de Servicios y plantillas. ──
   // No se escriben aquí: los campos ocultos del formulario solo cargan el documento que se guarda y se publica.
   // El asistente usa la versión publicada, así que lo nuevo le llega al publicar (el paso final avisa qué cambió).
   var AUTO_FACTS_TTL_MS = 60000;
@@ -762,7 +762,7 @@
   function goEdit(route) { if (typeof window.ir === 'function') window.ir(route); }
   function autoHead(title, route, label) {
     var head = node('div', 'connections-auto-head'), copy = node('div');
-    copy.append(node('strong', '', title), node('small', '', 'Se toma de ' + (route === 'clinica' ? 'Mi clínica' : 'Servicios y planes') + '. No hay que escribirlo aquí.'));
+    copy.append(node('strong', '', title), node('small', '', 'Se toma de ' + (route === 'clinica' ? 'Mi clínica' : 'Servicios y plantillas') + '. No hay que escribirlo aquí.'));
     var edit = node('button', 'btn btn-secondary', label); edit.type = 'button'; edit.addEventListener('click', function () { goEdit(route); });
     head.append(copy, edit); return head;
   }
@@ -799,14 +799,14 @@
     if (hostS) {
       hostS.innerHTML = ''; hostS.append(autoHead('Servicios y precios', 'precios', 'Editar servicios y tarifas'));
       var rows = facts ? facts.services : collectRepeatRows('[data-service-list]', 'service');
-      if (!rows.length) hostS.append(node('p', 'connections-auto-empty', state.autoFactsError ? 'No se pudo consultar Servicios y planes. Se conserva lo último guardado.' : 'Todavía no hay servicios activos. El asistente no podrá hablar de tratamientos ni precios hasta que los agregues.'));
+      if (!rows.length) hostS.append(node('p', 'connections-auto-empty', state.autoFactsError ? 'No se pudo consultar Servicios y plantillas. Se conserva lo último guardado.' : 'Todavía no hay servicios activos. El asistente no podrá hablar de tratamientos ni precios hasta que los agregues.'));
       else {
         var servicesList = node('ul', 'connections-auto-list');
         rows.forEach(function (row) { var item = node('li'); item.append(node('b', '', row.name), node('span', '', [row.description, row.pricing_note].filter(Boolean).join(' '))); servicesList.append(item); });
         hostS.append(servicesList);
         if (facts && facts.over) hostS.append(node('p', 'connections-auto-empty', 'Hay ' + facts.over + ' servicio' + (facts.over === 1 ? '' : 's') + ' más que no caben (máximo ' + SERVICE_IMPORT_LIMIT + ').'));
       }
-      hostS.append(node('p', 'connections-fieldset-help', 'Si un servicio no tiene precio, el asistente dice que requiere valoración. Para que mencione un servicio, debe estar activo en Servicios y planes.'));
+      hostS.append(node('p', 'connections-fieldset-help', 'Si un servicio no tiene precio, el asistente dice que requiere valoración. Para que mencione un servicio, debe estar activo en Servicios y plantillas.'));
       var noteS = driftRow('services'); if (noteS) hostS.append(noteS);
     }
     if (hostL) hostL.textContent = 'Ubicación y horarios: ' + (facts && (facts.location || facts.hours) ? 'se toman de tus sucursales en Mi clínica.' : 'agrega una sucursal en Mi clínica y se llenan solos.');
