@@ -8,7 +8,7 @@
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
 import { validateLead } from "./smyl-platform-core.mjs";
 import { buildFromForm, ALERT_TYPES } from "./mila-interview-contract.mjs";
-import { limpiarTextoVoz } from "./mila-tts-core.mjs";
+import { limpiarTextoVoz, contextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
   voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretTranscript, reviewSections,
@@ -20,7 +20,7 @@ export const RATE_LIMIT_PER_HOUR = 240; // por IP; una clínica comparte conexi�
 export const BAD_TOKEN_LIMIT_PER_HOUR = 10; // intentos de enlace inválido por IP
 export const RATE_WINDOW_SEC = 3600;
 export const VOICE_IO_LIMIT_PER_HOUR = 1500; // por IP: turnos, alertas y voz de conversaciones en curso (aparte del general)
-const VOICE_IO_ACTIONS = ["realtime_turn", "realtime_alert", "tts"];
+const VOICE_IO_ACTIONS = ["realtime_turn", "realtime_alert", "tts", "tts_screen"];
 // Versiones del aviso de privacidad que el servidor acepta. Debe incluir la vigente de smyl-privacy-notice.js (hay una prueba que lo vigila).
 export const NOTICE_VERSIONS = ["smyl-integral-2026-11-v3"];
 export const NOTICE_VERSION_VIGENTE = "smyl-integral-2026-11-v3";
@@ -35,7 +35,10 @@ const GENEROS = ["femenino", "masculino", "otro"];
 const CONTACT_KEYS = ["nombre", "apellido", "telefono", "email", "fecha_nacimiento", "genero"];
 const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
-const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts"];
+const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts", "tts_screen"];
+
+// Pantallas de la página que el botón «Escuchar» puede leer (ids de LISTEN_VIEWS en entrevista-inicial.html).
+const SCREEN_IDS = ["v-welcome", "v-choose", "v-notice", "v-contact", "v-vconsent", "v-mictest", "v-review", "v-thanks", "v-lost", "v-error"];
 
 const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe uno nuevo.";
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
@@ -218,7 +221,7 @@ async function manejarPublico(action, body, req) {
         notice_version: NOTICE_VERSION_VIGENTE, contact: r.contact && typeof r.contact === "object" ? r.contact : null, consent: r.consent === true,
         // Estado de la voz, sin datos personales: available = interruptor global + IA configurada.
         voice: {
-          available: voiceAvailable(deps.voice), consent: !!(r.voice && r.voice.consent === true),
+          available: voiceAvailable(deps.voice), screen_tts: voiceAvailable(deps.voice) && deps.voice.elevenlabs === true, consent: !!(r.voice && r.voice.consent === true),
           used_seconds: Math.max(0, Number(r.voice && r.voice.used_seconds) || 0), active: !!(r.voice && r.voice.active === true),
           limit_seconds: deps.voice ? deps.voice.linkSeconds : 0,
         },
@@ -261,7 +264,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
   const deps = req.deps;
   const cfg = deps.voice;
   const nowMs = () => (deps.now ? deps.now() : Date.now());
-  if (action === "voice_consent" || action === "realtime" || action === "tts") {
+  if (action === "voice_consent" || action === "realtime" || action === "tts" || action === "tts_screen") {
     if (!voiceAvailable(cfg)) return fail(503, MSG_VOICE_OFF);
   } else if (action === "realtime_finish" || action === "realtime_suspend") {
     if (!cfg || !cfg.apiKey) return fail(503, MSG_VOICE_OFF);
@@ -290,7 +293,34 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (!Number.isFinite(usadas)) return fail(503, MSG_VOICE_OFF);
       if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
-    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}` });
+    const contexto = contextoVoz(body.prev, body.next);
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}`, ...(contexto ? { contexto } : {}) });
+    return { status: resp.status, body: null, passthrough: resp };
+  }
+
+  // Voz de ElevenLabs para «Escuchar» una PANTALLA de la página (no es una frase de la conversación). No exige conversación abierta.
+  // Privacidad: las pantallas solo muestran textos fijos de la página y mensajes del sistema, sin datos del paciente; el texto del
+  // formulario escrito nunca se manda. La única excepción es «v-review» (lo que MILA entendió de su salud): ahí se exige que la persona
+  // haya dado el consentimiento de voz en esta entrevista; si no, 409 y el cliente lee con la voz local del navegador.
+  // Clave de uso distinta («ii:<id>:p») para no gastar el tope por hora de la conversación; cuenta igual en el tope diario («ii:%») y por clínica.
+  if (action === "tts_screen") {
+    const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
+    if (!texto) return fail(400, "No hay texto para decir.");
+    if (typeof body.screen !== "string" || !SCREEN_IDS.includes(body.screen)) return fail(400, "Los datos enviados no son válidos.");
+    // Solo si el operador eligió ElevenLabs como voz de MILA (MILA_REALTIME_VOICE_PROVIDER): con otro proveedor no se manda texto a ElevenLabs.
+    if (!cfg.elevenlabs) return reply(503, { ok: false, error: MSG_VOICE_OFF, code: "tts_not_configured" });
+    const c = await deps.rpc("smyl_interview_intake_screen_tts_check", { p_id: id, p_device_hash: deviceHash });
+    if (!c || c.ok !== true || !c.tenant_id) return await enlaceInvalido();
+    if (body.screen === "v-review" && c.voice_consent !== true) return reply(409, { ok: false, error: "La voz de MILA no está activa en esta conversación.", code: "tts_not_active" });
+    if (!deps.tts) return fail(503, MSG_VOICE_OFF);
+    if (deps.ttsUsageToday) {
+      let usadas;
+      try { usadas = Number(await deps.ttsUsageToday(c.tenant_id)); } catch { return fail(503, MSG_VOICE_OFF); }
+      if (!Number.isFinite(usadas)) return fail(503, MSG_VOICE_OFF);
+      if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
+    }
+    const contexto = contextoVoz(body.prev, body.next);
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, ...(contexto ? { contexto } : {}) });
     return { status: resp.status, body: null, passthrough: resp };
   }
 

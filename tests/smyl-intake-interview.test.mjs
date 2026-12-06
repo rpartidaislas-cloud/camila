@@ -179,7 +179,7 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   // degradación: 503/429/409 y fallo del cierre abren el formulario escrito
   assert.match(page, /st\.voiceBlocked=true;showChoose\(NO_VOICE_MSG\)/);
   assert.match(page, /No pudimos procesar la conversación\. Conteste el formulario escrito\./);
-  assert.match(page, /smyl-mila-rt-voice\.js\?v=1/);
+  assert.match(page, /smyl-mila-rt-voice\.js\?v=3/);
   assert.match(page, /TTS_CODES=\{402:'tts_provider_quota',409:'tts_not_active',429:'tts_quota',503:'tts_not_configured'\}/);
   // lo que viene del servidor o de la conversación se pinta con textContent
   assert.match(page, /\$\('live-text'\)\.textContent=text/);
@@ -200,7 +200,7 @@ test('entrevista-inicial voz: JavaScript ES5 (sin ?., ??, flechas, let, const ni
 
 test('entrevista-inicial voz: usa la misma biblioteca de voz que mila-movil y no cambia el flujo de contacto/consentimiento/envío', () => {
   assert.equal(read('mobile/www/smyl-mila-rt-voice.js'), read('smyl-mila-rt-voice.js'));
-  assert.match(read('mila-movil.html'), /smyl-mila-rt-voice\.js\?v=1/);
+  assert.match(read('mila-movil.html'), /smyl-mila-rt-voice\.js\?v=3/);
   // orden: (elegir voz o escrito) → aviso → datos → voz o formulario; la voz nunca antes del aviso y los datos
   const nx = page.slice(page.indexOf('function next(tap){'), page.indexOf('function showContact(){'));
   assert.ok(nx.indexOf('showChoose') < nx.indexOf('showNotice') && nx.indexOf('showNotice') < nx.indexOf('showContact') && nx.indexOf('showContact') < nx.indexOf('voiceStep'), nx);
@@ -353,7 +353,7 @@ test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a 
   assert.match(panel, /a\.stage2 === 'skipped'/);
   assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
   assert.match(sw, /-entrevista-etapas-v1[-';]/);
-  assert.match(sw, /-entrevista-sin-terminar-v1';/);
+  assert.match(sw, /-entrevista-sin-terminar-v1(?:-[a-z0-9]+)*';/);
   assert.match(app, /smyl-interview-intake\.js\?v=7/);
   assert.match(sw, /smyl-interview-intake\.js\?v=7/);
   assert.match(page, /id="live-stage-choice"/);

@@ -19,6 +19,8 @@ export type OpcionesVoz = {
   /** Topes ya resueltos (por defecto los de entorno). */
   topes?: ReturnType<typeof topesTts>;
   enforced: boolean;
+  /** Frase anterior / siguiente (ya limpias) para que la entonación continúe; no cuentan para los topes ni el cobro. */
+  contexto?: { prev?: string; next?: string } | null;
   env: { get(k: string): string | undefined };
 };
 
@@ -71,7 +73,7 @@ export async function generarVoz(o: OpcionesVoz): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
     try {
-      return await fetch(urlElevenLabs(ajustes), { method: "POST", signal: controller.signal, headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify(cuerpoElevenLabs(texto, ajustes, conIdioma)) });
+      return await fetch(urlElevenLabs(ajustes), { method: "POST", signal: controller.signal, headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify(cuerpoElevenLabs(texto, ajustes, conIdioma, o.contexto)) });
     } finally { clearTimeout(timer); }
   };
   try {

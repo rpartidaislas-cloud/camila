@@ -5,6 +5,38 @@
 - **Pruebas:** nueva `tests/smyl-estados-cita.test.mjs`; `patient-context-summary` actualizada. Suite completa con PGlite contra `origin/main`: sin fallas nuevas (2 del chat intermitentes que pasan solas). Smoke «Todo bien»; captura revisada.
 - **No probado:** con datos reales. Otros módulos (chat: `smyl-inbox.js` usa «No asistió») tienen sus propios nombres; no se tocaron.
 
+## 2026-12-06 — Claude — «Escuchar» de la entrevista inicial con la voz de MILA (ElevenLabs)
+
+- **Qué:** el botón «Escuchar» de `entrevista-inicial.html` ahora lee la pantalla con la MISMA voz de ElevenLabs que MILA usa en la conversación (acción nueva `tts_screen`). Si ElevenLabs no está disponible, falla o no hay cupo, cae a la voz LOCAL del navegador como antes; sin voz local, silencio y el botón vuelve a «Escuchar». Nunca se usa una voz en red del navegador para «Escuchar» (opción nueva `browserVoice` del reproductor).
+- **Servidor:** `smyl-intake-core.mjs`: `tts_screen` (pantalla de una lista cerrada, texto con `limpiarTextoVoz`, clave de uso `ii:<id>:p` para no gastar el tope por hora de la conversación; sí cuenta en el tope diario `ii:%` y en los topes por clínica; 429 `tts_quota`). La pantalla `v-review` (lo que MILA entendió de su salud) exige consentimiento de voz en la base: si no, 409 `tts_not_active` y el cliente lee con la voz local. Migración `20270112100000_smyl_interview_intake_screen_tts.sql` (función `smyl_interview_intake_screen_tts_check`, solo lectura, solo `service_role`; sentinel registrado).
+- **Cliente:** `entrevista-inicial.html` (reproductor propio por lectura, no comparte el de la conversación; en `v-review` sin consentimiento va directo a la voz local sin llamar al servidor; el botón se muestra si hay voz de MILA disponible o voz local); `smyl-mila-rt-voice.js` (`?v=3`, también en `mila-movil.html`, copias en `mobile/www/`; sin `browserVoice` la conversación se comporta igual); `sw.js` (sufijo `-escuchar-voz-mila-v1`).
+- **Pruebas:** `tests/smyl-intake-voice.test.mjs`, `tests/smyl-interview-intake-screen-tts-pglite.test.mjs` (nueva), `tests/smyl-mila-rt-voice.test.mjs`, `tests/smyl-intake-interview.test.mjs`, `tests/smyl-intake-interview-browser.cjs`. Bundles regenerados: `smyl-intake-interview` y `smyl-platform` (por el sentinel).
+- **Despliegue:** aplicar la migración A MANO en el SQL Editor de SMYL y redesplegar `smyl-intake-interview` (y `smyl-platform` para el sentinel). Hasta aplicar la migración, `tts_screen` falla y el cliente cae a la voz local.
+- **Costo:** cada «Escuchar» gasta caracteres de ElevenLabs y créditos de IA de la clínica (hasta el tope diario de entrevistas, `MILA_TTS_INTAKE_DAILY_LIMIT`, y los topes por clínica). Pantallas largas (aviso de privacidad resumido, revisión) cuestan más.
+- **Límites:** el texto de pantalla se manda a ElevenLabs (un tercero) solo para pantallas con texto fijo; el aviso completo y el formulario escrito no se leen ni se mandan. El texto del paciente del formulario nunca se manda.
+- **Proveedor:** `tts_screen` solo llama a ElevenLabs si `MILA_REALTIME_VOICE_PROVIDER=elevenlabs` está activo (`cfg.elevenlabs`); si no, 503 `tts_not_configured`. `pair` devuelve `voice.screen_tts` y el cliente lo exige para mostrar la voz de MILA (hallazgo del reviewer, corregido; veredicto final APROBADO).
+- **Pendiente sugerido:** un tope por hora propio y bajo para `ii:<id>:p` (p. ej. 60/h); hoy comparte el tope diario de entrevistas con la conversación.
+- **No probado:** audio real de ElevenLabs ni reproducción en iPhone/Android; migración en la base real (solo PGlite).
+
+## 2026-12-06 — Claude — Voz de MILA más continua (ElevenLabs): menos trabas entre frases
+
+- **Problema:** en la entrevista por voz MILA «habla bien y de repente se traba». Producción usa ElevenLabs (`MILA_REALTIME_VOICE_PROVIDER=elevenlabs`, modelo `eleven_multilingual_v2`, deducido por la huella del secreto). Cada frase se sintetizaba aparte, sin contexto, y sonaba con un solo `Audio` (hueco al cambiar de frase).
+- **Qué:** `smyl-mila-rt-voice.js` (`?v=2`, también en `mila-movil.html`):
+  - Dos elementos de audio alternados con precarga: el trozo siguiente se carga mientras suena el actual.
+  - La primera frase de cada respuesta sale sola (arranque rápido); las demás se agrupan en trozos de hasta 220 caracteres.
+  - `fetchAudio` recibe `{prev, next}`.
+  - Un reintento ante fallo de red antes de usar la voz del navegador; `FIRST_BYTE_MS` 10 s.
+- **Servidor:** `mila-tts-core.mjs` (`contextoVoz`, `cuerpoElevenLabs` con `previous_text`/`next_text` solo si vienen), `mila-tts-run.ts`, acción `tts` de `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts`, `mila-interview/index.ts` (acepta prev/next; `mila-movil.html` aún no los manda). Bundles `smyl-intake-interview`, `mila-interview`, `mila-tts` regenerados. El contexto no cuenta para topes ni cobro.
+- **Despliegue:** sin migración; redesplegar `smyl-intake-interview` (y `mila-interview`, `mila-tts` para mantenerlos al día).
+- **No probado:** audio real en iPhone/Android ni llamadas reales a ElevenLabs. Alternativa sin código: `ELEVENLABS_MODEL=eleven_flash_v2_5` (arranca más rápido, algo menos de calidad).
+
+## 2026-12-05 — Claude — SMYL: 6 migraciones pendientes aplicadas en producción
+
+- **Aplicadas a mano por Ricardo** en el SQL Editor de SMYL, en orden: `20261024090000_smyl_consumables_checkout`, `20261114130000_smyl_proposal_followups` (envuelta en `begin/commit`), `20261117170000_smyl_cfdi_cancellation` (versión corregida en #479, conserva `'email'`), `20261220110000_smyl_fx_auto_update`, `20261229110000_smyl_alcance_finanzas`, `20261229120000_smyl_alcance_inventario_dashboard`.
+- **Antes:** consulta de comprobación de dependencias, todo `true` y 0 acciones de bitácora CFDI fuera de la lista.
+- **Verificado:** pestaña «Salud» de la consola de LANA → Comprobadas 75, Aplicadas 75, Pendientes 0, Con error 0.
+- **Sigue pendiente:** 13 secretos de SMYL sin configurar (Google Calendar, Stripe consumibles, Facturapi, Claude, LANA webhook, Meta, radiografías, Banxico/FX); sin ellos esas funciones no operan. No se probó en navegador que finanzas/inventario/tablero ya respeten la sucursal con un usuario de sucursal.
+
 ## 2026-12-05 — Claude — Consulta: lista del protocolo con MILA (lista general)
 
 - **Qué es:** en Consulta › «Consulta de hoy», «Protocolo de hoy»: 8 pasos en 3 grupos (Antes: alergias revisadas, presión arterial, pieza y zona confirmadas · Durante: anestesia o «Sin anestesia», lo que se hizo, materiales · Al terminar: indicaciones, próxima cita) y «Revisar y guardar». Barra «n de 8 pasos»; «No aplica» en los pasos opcionales. Diseño aprobado en el lienzo (tablero 7).

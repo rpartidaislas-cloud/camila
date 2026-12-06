@@ -318,7 +318,7 @@ return { TOPES_RADIOGRAFIA_PREDETERMINADOS, leerTopesRadiografia, evaluarTope, i
 })();
 
 // ── _shared/mila-tts-core.mjs ──
-const { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, enteroEnPalabras, numerosAPalabras, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor } = (() => {
+const { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, enteroEnPalabras, numerosAPalabras, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, TTS_CONTEXTO_MAX, contextoVoz, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor } = (() => {
 // Voz de MILA con ElevenLabs (sin Deno ni red). La función mila-tts recibe TEXTO que MILA ya va a decir, lo manda a ElevenLabs y devuelve el audio.
 // Nada se guarda: ni el texto ni el audio. El texto nunca se escribe en logs.
 const TTS_MAX_CHARS = 500;
@@ -457,10 +457,25 @@ function urlElevenLabs(a: any) {
   return `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(a.voiceId)}/stream?output_format=${encodeURIComponent(a.format)}`;
 }
 /** Cuerpo de la petición. `conIdioma` agrega language_code=es (algunos modelos lo rechazan: se reintenta sin él). */
-function cuerpoElevenLabs(texto: any, a: any, conIdioma = true) {
+function cuerpoElevenLabs(texto: any, a: any, conIdioma = true, ctx = null) {
   const body = { text: texto, model_id: a.model, voice_settings: { stability: a.stability, similarity_boost: a.similarity, speed: a.speed } };
   if (conIdioma) body.language_code = "es";
+  // Continuidad de entonación entre frases (parámetros oficiales de ElevenLabs). Sin contexto el cuerpo queda idéntico.
+  if (ctx && typeof ctx.prev === "string" && ctx.prev) body.previous_text = ctx.prev;
+  if (ctx && typeof ctx.next === "string" && ctx.next) body.next_text = ctx.next;
   return body;
+}
+
+const TTS_CONTEXTO_MAX = 300;
+/** Limpia el contexto de entonación que manda el celular: prev = últimos 300 caracteres, next = primeros 300; lo que no sea cadena se ignora. Devuelve null si no queda nada. */
+function contextoVoz(prev: any, next: any) {
+  const p = limpiarTextoVoz(typeof prev === "string" ? prev : "").slice(-TTS_CONTEXTO_MAX).trim();
+  const n = limpiarTextoVoz(typeof next === "string" ? next : "").slice(0, TTS_CONTEXTO_MAX).trim();
+  if (!p && !n) return null;
+  const ctx = {};
+  if (p) ctx.prev = p;
+  if (n) ctx.next = n;
+  return ctx;
 }
 
 function topesTts(env: any) {
@@ -518,7 +533,7 @@ function codigoProveedor(status: any) {
   return { http: 502, code: "tts_provider_error", error: "No se pudo generar la voz de MILA." };
 }
 
-return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, enteroEnPalabras, numerosAPalabras, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor };
+return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, TTS_TOPES_PREDETERMINADOS, esUuid, enteroEnPalabras, numerosAPalabras, limpiarTextoVoz, ajustesVoz, urlElevenLabs, cuerpoElevenLabs, TTS_CONTEXTO_MAX, contextoVoz, topesTts, evaluarTopesTts, nombresPropios, coincidePaciente, creditosTts, codigoProveedor };
 })();
 
 // ── _shared/mila-tts-run.ts ──
@@ -542,6 +557,8 @@ type OpcionesVoz = {
   /** Topes ya resueltos (por defecto los de entorno). */
   topes?: ReturnType<typeof topesTts>;
   enforced: boolean;
+  /** Frase anterior / siguiente (ya limpias) para que la entonación continúe; no cuentan para los topes ni el cobro. */
+  contexto?: { prev?: string; next?: string } | null;
   env: { get(k: string): string | undefined };
 };
 
@@ -594,7 +611,7 @@ async function generarVoz(o: OpcionesVoz): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
     try {
-      return await fetch(urlElevenLabs(ajustes), { method: "POST", signal: controller.signal, headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify(cuerpoElevenLabs(texto, ajustes, conIdioma)) });
+      return await fetch(urlElevenLabs(ajustes), { method: "POST", signal: controller.signal, headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify(cuerpoElevenLabs(texto, ajustes, conIdioma, o.contexto)) });
     } finally { clearTimeout(timer); }
   };
   try {
