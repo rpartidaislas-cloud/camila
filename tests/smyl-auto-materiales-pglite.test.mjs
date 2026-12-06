@@ -11,6 +11,7 @@ try { ({ PGlite } = require('@electric-sql/pglite')); }
 catch (error) { if (process.env.SMYL_REQUIRE_PGLITE === '1') throw error; }
 const oldMigration = readFileSync(new URL('../supabase/migrations/20261122210000_smyl_assistant_media_replies.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../supabase/migrations/20270121100000_smyl_auto_materiales.sql', import.meta.url), 'utf8');
+const compatibility = readFileSync(new URL('../supabase/migrations/20270121101500_smyl_materiales_compatibilidad.sql', import.meta.url), 'utf8');
 const event = text => createHash('sha256').update(text).digest('hex');
 
 // Also reusable by the isolated, offline Edge integration harness.
@@ -45,6 +46,8 @@ export async function createAutoMediaFixture(t) {
   await db.exec(oldMigration);
   await db.exec(migration);
   await db.exec(migration); // Safe migration reapplication must preserve grants/data.
+  await db.exec(compatibility);
+  await db.exec(compatibility);
   for (const [id, linked] of [[clinic, lana], [other, otherLana]]) {
     await db.query('insert into camila_tenants(id,config) values($1,$2)', [id, JSON.stringify({ integraciones: { lana: { estado: 'conectada', lana_tenant_id: linked.toUpperCase() } } })]);
   }
@@ -85,6 +88,35 @@ export async function createAutoMediaFixture(t) {
 }
 
 if (process.env.SMYL_AUTO_MEDIA_FIXTURE_ONLY !== '1') {
+test('Storage uses safe names and private trials only reach the intended active WhatsApp conversation', {skip: !PGlite}, async t=>{
+  const f=await createAutoMediaFixture(t);
+  const path=f.clinic+'/'+randomUUID()+'--foto-carillas.png';
+  const upload=name=>f.db.query("insert into storage.objects values ('smyl-assistant-media',$1,$2)",[name, JSON.stringify({mimetype:'image/png'})]);
+  await upload(path);
+  await assert.rejects(upload(path.replace(f.clinic,f.other)),/row-level security/i);
+  await assert.rejects(upload(path.replace('--','-')),/row-level security/i);
+  const id=await f.activate(f.draft({asset:path,auto_channels:['whatsapp','instagram']}),'¿Me muestras fotos de carillas?','whatsapp');
+  const scope=async value=>{
+    await f.admin();
+    await f.db.query("update smyl_media_rules set active_version=jsonb_set(active_version,'{private_trial}',$1) where id=$2",[JSON.stringify(value),id]);
+  };
+  await scope({chat:f.conversation,until_epoch:Math.floor(Date.now()/1000)+300});
+  await f.owner();
+  assert.equal((await f.db.query("select * from smyl_suggest_media_reply('Fotos de carillas','whatsapp')")).rows.length,0);
+  assert.equal((await f.preview('Fotos de carillas','whatsapp')).status,'none');
+  await f.server();
+  const claim=(key,c=f.conversation,channel='whatsapp')=>f.claim(key,'¿Me muestras fotos de carillas?',{conversation:c,channel});
+  assert.equal((await claim('wrong',randomUUID())).status,'none');
+  assert.equal((await claim('instagram',f.conversation,'instagram')).status,'none');
+  const allowed=await claim('right');
+  assert.equal(allowed.status,'claimed');assert.equal(await f.check(allowed.claim_id),true);
+  for(const trial of [{chat:f.conversation,until_epoch:1},null,{}, {chat:f.conversation,until_epoch:'9999999999'}]){
+    await scope(trial);await f.server();
+    assert.equal((await claim('invalid')).status,'none');
+    assert.equal(await f.check(allowed.claim_id),false);
+  }
+});
+
 test('automatic drafts preserve legacy manual behavior and validate tenant/service/format choices', { skip: !PGlite }, async t => {
   const f = await createAutoMediaFixture(t);
   await t.test('legacy clients normalize to manual and cannot inherit auto flags', async () => {

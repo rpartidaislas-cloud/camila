@@ -51,6 +51,17 @@ test('only a current claim can sign a single approved asset in the private clini
   const revoked=await run(request,{allowed:false});
   assert.equal(revoked.calls.at(-1).args.p_status,'cancelled');assert.equal(revoked.body.url,undefined);
 });
+test('private uploads using the Storage-compatible separator are signed without widening the folder scope',async()=>{
+  for (const [kind, ext] of [['image','png'],['video','mp4']]) {
+    const asset=uuid(1)+'/'+uuid(5)+'--prueba-de-carillas.'+ext;
+    const good=await run(request,{row:{...row,asset,kind}});
+    assert.equal(good.calls.at(-1).key,asset);
+    for (const path of [asset.replace('--','-'),asset.replace('--','--../'),asset.replace(uuid(1),uuid(8))]) {
+      const bad=await run(request,{row:{...row,asset:path,kind}});
+      assert.ok(!bad.calls.some(c=>c.name==='sign'));
+    }
+  }
+});
 test('no-match, repeat, ambiguity and duplicate cannot mint an attachment link',async()=>{
   for(const status of ['none','ambiguous','repeat','duplicate']) {
     const result=await run(request,{row:{status}});

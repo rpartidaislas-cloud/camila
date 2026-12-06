@@ -6,7 +6,11 @@
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let activeEditorClose = null;
     const list = value => [...new Set(value.split(/[,\n]/).map(x => x.trim()).filter(Boolean))];
-    const filename = path => path.split('/').pop().replace(/^[^~]+~/, '');
+    function filename(path) {
+        const name = path.split('/').pop();
+        if (name.startsWith('--', 36) && uuid.test(name.slice(0, 36))) return name.slice(38);
+        return name.replace(/^[^~]+~/, '');
+    }
     function option(value, title) { return new Option(title, value); }
     const automaticChannels = draft => Array.isArray(draft?.auto_channels) ? draft.auto_channels.filter(channel => Object.hasOwn(channels, channel)) : [];
     function deliveryMode(draft) {
@@ -44,7 +48,7 @@
     }
     function uploadPath(clinic, file) {
         const name = file.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-120) || 'archivo';
-        return clinic + '/' + crypto.randomUUID() + '~' + name;
+        return clinic + '/' + crypto.randomUUID() + '--' + name;
     }
     async function readLibrary(db, clinic, guard = () => {}) {
         const entries = [], store = db.storage.from(bucket);
