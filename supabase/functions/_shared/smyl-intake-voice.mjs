@@ -68,6 +68,8 @@ export function voiceConfig(get) {
     elevenlabs: g("MILA_REALTIME_VOICE_PROVIDER").toLowerCase() === "elevenlabs" && !!g("ELEVENLABS_API_KEY") && /^[A-Za-z0-9]{10,40}$/.test(g("ELEVENLABS_VOICE_ID")),
     // Tope diario de peticiones de voz (ElevenLabs) de las entrevistas iniciales por clínica, aparte del contador del personal.
     ttsIntakeDaily: intIn(g("MILA_TTS_INTAKE_DAILY_LIMIT"), 300, 1, 100000),
+    // Tope por hora del botón «Escuchar» (clave «ii:<id>:p»), aparte y más bajo que el de la conversación.
+    ttsScreenHourly: intIn(g("MILA_TTS_SCREEN_HOURLY_LIMIT"), 60, 10, 400),
     ttsHourlyPerInterview: Math.max(60, Number(g("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400),
   };
 }

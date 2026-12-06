@@ -1,3 +1,13 @@
+## 2026-12-06 — Claude — «Escuchar» con tope por hora propio y service worker solo GET
+
+- **Tope de «Escuchar»:** `tts_screen` manda `usuarioHora: cfg.ttsScreenHourly` a `generarVoz`.
+  - Son 60 lecturas por hora por entrevista con la clave `ii:<id>:p`. Se cambia con `MILA_TTS_SCREEN_HOURLY_LIMIT` (entre 10 y 400).
+  - Así «Escuchar» no puede agotar el cupo de la conversación. El tope diario de entrevistas (`ii:%`) sigue compartido.
+  - Archivos: `smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts` y el bundle.
+- **Service worker:** `sw.js` y su copia ignoran las peticiones que no son GET. Antes intentaba guardar en caché el POST del beacon de Cloudflare y llenaba la consola con «Request method 'POST' is unsupported». `CACHE_VERSION` lleva el sufijo `-sw-solo-get-v1`.
+- **Despliegue:** sin migración. Redesplegar `smyl-intake-interview`; el service worker se publica con GitHub Pages.
+- **Pruebas:** suite completa con 4158 pasando. Hubo 1 falla, en la tipografía de la bandeja a 390 px; ese archivo pasa 12/12 solo, así que es la intermitencia conocida.
+
 ## 2026-12-06 — Claude — Panel de entrevistas: «Género» pasa a «Sexo»
 
 - **Qué:** en la ficha de la entrevista del panel (`smyl-interview-intake.js`, `?v=8`) el dato se llama «Sexo» con Mujer / Hombre / Otro, igual que el formulario del paciente. Los valores guardados no cambian (`femenino/masculino/otro`).
