@@ -184,6 +184,12 @@
       (await gather(ids, function (b) { return rpc('smyl_inventory_appointment_material', { p_appointment_ids: b }); })).forEach(function (r) { by[r.appointment_id] = { live: Number(r.live_count || 0), declared: !!r.declared_none }; });
       return by;
     });
+    /* Cuenta: solo el estado y si ya hay cargo; los importes que devuelve la función no se guardan ni se muestran. */
+    var billing = block(!!state.access && !can('finance.read'), async function () {
+      var by = {};
+      (await gather(ids, function (b) { return rpc('smyl_appointment_billing', { p_appointment_ids: b }); })).forEach(function (x) { by[x.appointment_id] = { s: String(x.billing_state || ''), charged: Number(x.charged_amount || 0) > 0 }; });
+      return by;
+    });
     var next = block(false, async function () {
       var by = {};
       (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at }); });
@@ -196,18 +202,23 @@
     });
     var apptKeys = ids, patKeys = pids;
     await Promise.all([
-      enc.then(function (v) { put('enc', v, apptKeys); }), note.then(function (v) { put('note', v, apptKeys); }), material.then(function (v) { put('material', v, apptKeys); }),
+      enc.then(function (v) { put('enc', v, apptKeys); }), note.then(function (v) { put('note', v, apptKeys); }), material.then(function (v) { put('material', v, apptKeys); }), billing.then(function (v) { put('billing', v, apptKeys); }),
       next.then(function (v) { put('next', v, patKeys); }), hist.then(function (v) { put('hist', v, patKeys); })
     ]);
   }
   /* Lo que se ve de una marca: 'na' (aún no llegó) | 'loading' | 'ok' | 'pending' | 'noaccess' | 'error'. */
   function markOf(kind, r) {
     if (STARTED.indexOf(r.status) < 0) return 'na';
+    if (kind === 'billing' && r.status === 'checked_in') return 'na';   // la función de cuenta no devuelve este estado
     var b = state.blocks && state.blocks[kind];
     if (!b) return 'loading';
     if (b.status !== 'ok') return b.status;
     if (kind === 'note') return (b.by[r.id] || 0) > 0 ? 'ok' : 'pending';
     if (kind === 'material') { var m = b.by[r.id]; return m && (m.live > 0 || m.declared) ? 'ok' : 'pending'; }
+    if (kind === 'billing') {
+      var c = b.by[r.id]; if (!c) return 'noaccess';   // con permiso, una cita iniciada sin fila = fuera del alcance de finanzas del paciente
+      return c.s === 'paid' || c.s === 'free' || c.s === 'no_charge' || c.s === 'covered' || (c.s === 'due' && c.charged) ? 'ok' : 'pending';
+    }
     if (!r.patient_id) return 'na';
     return (b.by[r.patient_id] || []).some(function (x) { return x.id !== r.id; }) ? 'ok' : 'pending';
   }
@@ -232,7 +243,7 @@
   }
 
   /* ── Pantalla ── */
-  var MARKS = [['note', 'Nota'], ['material', 'Material'], ['next', 'Próx. cita']];
+  var MARKS = [['note', 'Nota'], ['material', 'Material'], ['next', 'Próx. cita'], ['billing', 'Cuenta']];
   var MARK_TEXT = { ok: ' ✓', pending: ' pendiente', na: ' –', loading: ' …', noaccess: ': Sin acceso', error: ': No se pudo cargar' };
   var MARK_SPOKEN = { ok: 'listo', pending: 'pendiente', na: 'no aplica aún', loading: 'cargando', noaccess: 'Sin acceso', error: 'No se pudo cargar' };
   function markNode(kind, label, status) {
@@ -343,7 +354,7 @@
     host.hidden = !state.loaded || !!state.error; host.replaceChildren(); if (host.hidden) return;
     host.append(el('h2', 'co-heading', 'Por cerrar hoy'), el('p', 'co-note co-rule', 'Una consulta se cierra cuando tiene nota guardada y material registrado (o «Sin material»).'));
     var B = state.blocks || {};
-    [['note', 'Notas'], ['material', 'Material'], ['next', 'Próximas citas']].forEach(function (k) {
+    [['note', 'Notas'], ['material', 'Material'], ['next', 'Próximas citas'], ['billing', 'Cuenta']].forEach(function (k) {
       var b = B[k[0]]; if (b && b.status !== 'ok') { var m = el('p', 'co-note co-blockmsg', k[1] + ': ' + (b.status === 'noaccess' ? 'Sin acceso' : 'No se pudo cargar')); m.dataset.block = k[0]; host.append(m); }
     });
     if (!B.note || !B.material) { host.append(el('p', 'co-note', 'Revisando lo pendiente…')); return; }
@@ -351,7 +362,7 @@
       var miss = []; MARKS.forEach(function (m) { if (markOf(m[0], r) === 'pending') miss.push(m[0]); }); return { r: r, miss: miss };
     }).filter(function (x) { return x.miss.length; });
     if (!items.length) { if (B.note.status === 'ok' || B.material.status === 'ok') host.append(el('p', 'co-note', 'No hay consultas por cerrar.')); return; }
-    var LABEL = { note: 'Sin nota', material: 'Sin material registrado', next: 'Sin próxima cita' };
+    var LABEL = { note: 'Sin nota', material: 'Sin material registrado', next: 'Sin próxima cita', billing: 'Sin cuenta' };
     var list = el('ul', 'co-day co-pend');
     items.forEach(function (x) {
       var r = x.r, p = state.names[r.patient_id], name = p ? Q.listName(p) : 'Paciente', li = el('li', 'co-drow co-prow'); li.dataset.appt = r.id; li.dataset.pend = x.miss.join(',');

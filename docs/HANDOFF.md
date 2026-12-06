@@ -1,3 +1,10 @@
+## 2026-12-06 — Claude — «Mi consulta de hoy»: 4.ª marca «Cuenta»
+
+- **Qué:** cada fila lleva «Cuenta» junto a Nota / Material / Próx. cita. Fuente: `smyl_appointment_billing(p_appointment_ids)` en tandas de 100. Definición vigente en `20261229110000_smyl_alcance_finanzas.sql`: exige `finance.read` y alcance de finanzas por paciente; sin permiso devuelve vacío (sin error). Por eso sin `finance.read` el panel no llama a la función y muestra «Cuenta: Sin acceso»; con permiso, una cita iniciada sin fila también es «Sin acceso». `free` cuenta como verde; `checked_in` (que la función no devuelve) queda gris. Verde «Cuenta ✓»: `paid`, `no_charge`, `covered` o `due` con cargo ya hecho; ámbar «Cuenta pendiente»: `pending`, `no_show_pending` o `due` sin cargo; gris antes de llegar; 42501 «Cuenta: Sin acceso»; otro error «Cuenta: No se pudo cargar». No se guarda ni se muestra ningún importe.
+- **Por cerrar hoy:** etiqueta «Sin cuenta» (aviso, igual que «Sin próxima cita»): no cuenta para «Consultas sin cerrar». Se refresca con `onCharged` y tras guardar, por el mismo set de citas pendientes.
+- **Archivos:** `smyl-consultorio.js` (`?v=20`), `app.html`, `sw.js` (sufijo `-marca-cuenta-v1`), copias en `mobile/www/`, fixture y `tests/smyl-consultorio-panel.test.mjs`, más las pruebas que fijaban `?v=19`. Sin migración.
+- **No probado:** cuentas reales; `onCharged` solo se llamó con el mismo gancho que el panel le pasa al checklist (no un cobro real).
+
 ## 2026-12-06 — Claude — «Protocolo de hoy»: paso Servicio, kit sugerido y cuenta lista al guardar
 
 - **Qué:** la lista de Consulta empieza con **«Servicio»** (el avance es «N de 6»). Viene el servicio de la cita de hoy «por confirmar» (`De la cita: Resina`); se cambia o se agrega otro con «+ Servicio» (máx. 10, sin repetir; buscador sobre `smyl_services` activos). El texto viaja a la nota («Servicios: …») como ya viaja el material.
