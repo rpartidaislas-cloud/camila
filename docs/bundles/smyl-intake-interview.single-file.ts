@@ -358,6 +358,7 @@ const SENTINELAS = {
   '20270114100000': { sentinel: `select (${proc('smyl_interview_intake_metrics')}) as ok` },
   '20270115100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_start' and p.pronargs = 5 and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_tts_check' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_unfinished_list' and p.prosrc like '%smyl:datos-por-voz%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_metrics' and p.prosrc like '%smyl:datos-por-voz%')) as ok` },
   '20270116100000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_wipe' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_revoke' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_reject' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_release' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_pair' and p.prosrc like '%smyl:urgencia-se-conserva%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_purge_expired_interview_intakes' and p.prosrc like '%smyl:urgencia-se-conserva%')) as ok` },
+  '20270117100000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_voice_exempt' and p.pronargs = 3 and p.prosrc like '%smyl:voz-cuentas-de-prueba%') as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_function def(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -1593,6 +1594,9 @@ function voiceConfig(get: any) {
     eagerness: ["low", "medium", "high", "auto"].includes(g("OPENAI_MILA_VAD_EAGERNESS").toLowerCase()) ? g("OPENAI_MILA_VAD_EAGERNESS").toLowerCase() : "medium",
     speed: Number.isFinite(speed) ? Math.min(1.25, Math.max(0.8, speed)) : 1.06,
     consumablesEnforced: g("SMYL_CONSUMABLES_ENFORCED") === "true",
+    // Cuentas de prueba: los enlaces que CREÓ una de estas cuentas (correos separados por coma) no tienen el límite de intentos por
+    // conexión, ni el tiempo diario de voz por clínica, ni el tope diario de voz de ElevenLabs de entrevistas. El tope por enlace sigue.
+    unlimitedEmails: g("SMYL_INTAKE_VOICE_UNLIMITED_EMAILS").toLowerCase().split(/[\s,;]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254).slice(0, 20),
     // Voz de ElevenLabs (mismo modo que la entrevista de MILA): OpenAI escucha y piensa pero responde con TEXTO y cada frase se convierte en voz.
     // Solo si está elegido el proveedor y existen la clave y la voz; si no, voz de OpenAI.
     elevenlabs: g("MILA_REALTIME_VOICE_PROVIDER").toLowerCase() === "elevenlabs" && !!g("ELEVENLABS_API_KEY") && /^[A-Za-z0-9]{10,40}$/.test(g("ELEVENLABS_VOICE_ID")),
@@ -2091,6 +2095,14 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
 
   // Voz de ElevenLabs para UNA frase de MILA. Solo con conversación abierta, consentida y con proveedor elevenlabs (lo decide la base).
   // Los topes por hora de ESTA entrevista (claveUso "ii:<id>"), diario/mensual por clínica y el cobro de créditos los aplica deps.tts (generarVoz) y fallan cerrado.
+  // ¿El enlace lo creó una cuenta de prueba (SMYL_INTAKE_VOICE_UNLIMITED_EMAILS)? La base compara el correo de quien lo creó; si no se
+  // puede saber, NO está exento (los límites siguen).
+  const exentoDePruebas = async () => {
+    if (!cfg || !Array.isArray(cfg.unlimitedEmails) || cfg.unlimitedEmails.length === 0) return false;
+    try { return (await deps.rpc("smyl_interview_intake_voice_exempt", { p_id: id, p_device_hash: deviceHash, p_emails: cfg.unlimitedEmails })) === true; }
+    catch { return false; }
+  };
+
   if (action === "tts") {
     const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
     if (!texto) return fail(400, "No hay texto para decir.");
@@ -2103,7 +2115,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       let usadas;
       try { usadas = Number(await deps.ttsUsageToday(c.tenant_id)); } catch { return fail(503, MSG_VOICE_OFF); }
       if (!Number.isFinite(usadas)) return fail(503, MSG_VOICE_OFF);
-      if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
+      if (usadas >= cfg.ttsIntakeDaily && !(await exentoDePruebas())) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
     const contexto = contextoVoz(body.prev, body.next);
     const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}`, ...(contexto ? { contexto } : {}) });
@@ -2129,7 +2141,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       let usadas;
       try { usadas = Number(await deps.ttsUsageToday(c.tenant_id)); } catch { return fail(503, MSG_VOICE_OFF); }
       if (!Number.isFinite(usadas)) return fail(503, MSG_VOICE_OFF);
-      if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
+      if (usadas >= cfg.ttsIntakeDaily && !(await exentoDePruebas())) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
     const contexto = contextoVoz(body.prev, body.next);
     const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, usuarioHora: cfg.ttsScreenHourly, ...(contexto ? { contexto } : {}) });
@@ -2194,12 +2206,15 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
   if (action === "realtime") {
     const sdp = body.sdp;
     if (!isText(sdp) || sdp.length < 20 || sdp.length > MAX_SDP_CHARS || !/^v=0/.test(sdp)) return fail(400, "No se pudo iniciar el audio. Revise el permiso del micrófono e intente de nuevo.");
-    // Límite por IP de conversaciones nuevas; si no se puede verificar, se rechaza (falla cerrado).
-    try {
-      const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-voice:" + (req.ip || "sin-ip"), p_limite: REALTIME_PER_HOUR_PER_IP, p_ventana_seg: RATE_WINDOW_SEC });
-      if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intente de nuevo en un rato o use el formulario.");
-    } catch { return fail(503, MSG_BUSY); }
-    const s = await deps.rpc("smyl_interview_intake_voice_start", { p_id: id, p_device_hash: deviceHash, ...lim, p_daily_seconds: cfg.dailySeconds, p_resume: body.resume === true });
+    const exento = await exentoDePruebas();
+    // Límite por IP de conversaciones nuevas; si no se puede verificar, se rechaza (falla cerrado). No aplica a enlaces de cuentas de prueba.
+    if (!exento) {
+      try {
+        const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-voice:" + (req.ip || "sin-ip"), p_limite: REALTIME_PER_HOUR_PER_IP, p_ventana_seg: RATE_WINDOW_SEC });
+        if (allowed !== true) return fail(429, "Hay demasiados intentos de conversación desde esta conexión. Intente de nuevo en un rato o use el formulario.");
+      } catch { return fail(503, MSG_BUSY); }
+    }
+    const s = await deps.rpc("smyl_interview_intake_voice_start", { p_id: id, p_device_hash: deviceHash, ...lim, p_daily_seconds: exento ? 86400 : cfg.dailySeconds, p_resume: body.resume === true });
     if (s && s.suspended && s.suspended.started_ms && Number(s.suspended.seconds) > 0) await charge(s.suspended.tenant_id, s.suspended.started_ms, Number(s.suspended.seconds) || 0, null, false, "smyl_intake_voice_suspended");
     if (s && s.abandoned && s.abandoned.started_ms && Number(s.abandoned.seconds) > 0) await charge(s.abandoned.tenant_id, s.abandoned.started_ms, Number(s.abandoned.seconds) || 0, null, true);
     if (!s || s.ok !== true) {

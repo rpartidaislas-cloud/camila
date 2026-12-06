@@ -1116,3 +1116,46 @@ test('finish: sin datos de contacto confirmados responde 409 sin cerrar, sin int
   const ok = armar({ rpcs: { smyl_interview_intake_voice_profile: { ok: true, sexo: null, edad: null, has_contact: true } } });
   assert.equal((await ok.run({ action: 'realtime_finish', ...base })).status, 200);
 });
+
+test('cuentas de prueba: la lista sale del secreto (correos válidos, en minúsculas, máximo 20); vacía por defecto', () => {
+  assert.deepEqual(CFG.unlimitedEmails, []);
+  const c = voiceConfig((k) => ({ SMYL_INTAKE_VOICE_UNLIMITED_EMAILS: ' Prueba@Ejemplo.MX, no-es-correo ; otra@ejemplo.mx\nx@y' })[k]);
+  assert.deepEqual(c.unlimitedEmails, ['prueba@ejemplo.mx', 'otra@ejemplo.mx']);
+  const muchos = voiceConfig((k) => ({ SMYL_INTAKE_VOICE_UNLIMITED_EMAILS: Array.from({ length: 30 }, (_, i) => `p${i}@ejemplo.mx`).join(',') })[k]);
+  assert.equal(muchos.unlimitedEmails.length, 20);
+});
+
+test('cuentas de prueba: enlace exento sin límite por conexión y con tiempo diario 86400; no exento o sin lista, todo igual', async () => {
+  const PRUEBA = { ...CFG, unlimitedEmails: ['prueba@ejemplo.mx'] };
+  // exento: no consulta el límite por conexión (aunque esté agotado) y pide el máximo diario; el tope por enlace sigue
+  const ex = armar({ cfg: PRUEBA, voiceRate: false, rpcs: { smyl_interview_intake_voice_exempt: () => true } });
+  const r = await ex.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(r.status, 200);
+  assert.deepEqual(ex.by('smyl_interview_intake_voice_exempt')[0].args, { p_id: ID, p_device_hash: sha(device), p_emails: ['prueba@ejemplo.mx'] });
+  assert.equal(ex.by('camila_anon_rate_check').filter((c) => c.args.p_ip.startsWith('smyl-intake-voice:')).length, 0);
+  assert.deepEqual([ex.by('smyl_interview_intake_voice_start')[0].args.p_daily_seconds, ex.by('smyl_interview_intake_voice_start')[0].args.p_link_seconds], [86400, 900]);
+  // no exento (otra cuenta) o la base falla: límites normales
+  for (const h of [() => false, () => { throw new Error('db'); }, () => ({ ok: true })]) {
+    const no = armar({ cfg: PRUEBA, voiceRate: false, rpcs: { smyl_interview_intake_voice_exempt: h } });
+    assert.equal((await no.run({ action: 'realtime', ...base, sdp: SDP })).status, 429);
+  }
+  const ok = armar({ cfg: PRUEBA, rpcs: { smyl_interview_intake_voice_exempt: () => false } });
+  await ok.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(ok.by('smyl_interview_intake_voice_start')[0].args.p_daily_seconds, 3600);
+  // sin lista: ni siquiera se pregunta a la base
+  const sin = armar();
+  await sin.run({ action: 'realtime', ...base, sdp: SDP });
+  assert.equal(sin.by('smyl_interview_intake_voice_exempt').length, 0);
+});
+
+test('cuentas de prueba: el tope diario de voz de ElevenLabs (tts y «Escuchar») no aplica al enlace exento; a los demás sí', async () => {
+  const PRUEBA = { ...ELEVEN, unlimitedEmails: ['prueba@ejemplo.mx'] };
+  for (const [accion, exento, status] of [['tts', true, 200], ['tts', false, 429], ['tts_screen', true, 200], ['tts_screen', false, 429]]) {
+    const extra = accion === 'tts_screen' ? { screen: 'v-welcome' } : {};
+    const r = await manejarIntake({ method: 'POST', ip: '1.1.1.1', readBody: async () => JSON.stringify({ action: accion, ...base, ...extra, text: 'Hola' }), deps: {
+      rpc: async (n) => (n === 'smyl_interview_intake_voice_exempt' ? exento : n === 'camila_anon_rate_check' ? true : { ok: true, tenant_id: TENANT }),
+      sha256: async (x) => sha(x), voice: PRUEBA, ttsUsageToday: async () => 300, tts: async () => ({ status: 200 }),
+    } });
+    assert.equal(r.status, status, `${accion} exento=${exento}`);
+  }
+});
