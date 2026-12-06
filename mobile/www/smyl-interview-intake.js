@@ -12,7 +12,7 @@
   var FN = '/functions/v1/smyl-intake-interview';
   var STATUS = { sent: 'Enviado', in_progress: 'En curso', submitted: 'Respondida', accepted: 'Aceptada', rejected: 'Rechazada', expired: 'Vencida', revoked: 'Revocada' };
   var REVOCABLE = { sent: true, in_progress: true };
-  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null, urgent: [], urgentBusy: {}, urgentError: '', unf: null, unfLoading: false, unfError: '', unfDenied: false, unfBusy: {} };
+  var state = { dialog: null, items: null, error: '', forbidden: false, branches: [], branchId: '', created: null, busy: false, notice: '', loading: false, tab: 'links', detail: null, urgent: [], urgentBusy: {}, urgentError: '', unf: null, unfLoading: false, unfError: '', unfDenied: false, unfBusy: {}, metrics: null, metricsDays: 30, metricsLoading: false, metricsError: '', metricsDenied: false, metricsSeq: 0 };
   var pendingRelease = {};
   var doc = document;
 
@@ -71,7 +71,7 @@
     if (state.dialog) return state.dialog;
     var d = doc.createElement('dialog');
     d.id = 'smyl-intake-dialog'; d.className = 'ii-dialog'; d.setAttribute('aria-labelledby', 'ii-title');
-    d.addEventListener('close', function () { state.created = null; state.notice = ''; state.detail = null; state.tab = 'links'; state.unf = null; });
+    d.addEventListener('close', function () { state.created = null; state.notice = ''; state.detail = null; state.tab = 'links'; state.unf = null; state.metrics = null; state.metricsError = ''; state.metricsDenied = false; state.metricsLoading = false; state.metricsSeq += 1; });
     doc.body.appendChild(d); state.dialog = d; return d;
   }
   function button(text, cls, fn, disabled) {
@@ -96,6 +96,8 @@
       if (state.tab === 'urgent' && !state.urgent.length) state.tab = 'links';
       if (state.tab === 'unfinished') {
         body.appendChild(renderUnfinished());
+      } else if (state.tab === 'metrics') {
+        body.appendChild(renderMetrics());
       } else
       if (state.tab === 'urgent') {
         if (state.urgentError) { var ue = el('p', 'ii-error', state.urgentError); ue.setAttribute('role', 'alert'); body.appendChild(ue); }
@@ -203,10 +205,10 @@
     var nav = el('div', 'ii-tabs'); nav.setAttribute('role', 'tablist');
     var n = reviewItems().length;
     var nu = state.unf ? state.unf.length : 0;
-    var tabs = [['links', 'Enlaces'], ['unfinished', nu ? 'Sin terminar (' + nu + ')' : 'Sin terminar'], ['review', n ? 'Por revisar (' + n + ')' : 'Por revisar']];
+    var tabs = [['links', 'Enlaces'], ['unfinished', nu ? 'Sin terminar (' + nu + ')' : 'Sin terminar'], ['review', n ? 'Por revisar (' + n + ')' : 'Por revisar'], ['metrics', 'Resumen']];
     if (state.urgent.length) tabs.unshift(['urgent', 'Urgencias (' + state.urgent.length + ')']);
     tabs.forEach(function (t) {
-      var b = button(t[1], 'ii-tab', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.detail = null; state.notice = ''; state.error = ''; render(); if (t[0] === 'unfinished') loadUnfinished(); } });
+      var b = button(t[1], 'ii-tab', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.detail = null; state.notice = ''; state.error = ''; render(); if (t[0] === 'unfinished') loadUnfinished(); if (t[0] === 'metrics') loadMetrics(); } });
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(state.tab === t[0])); b.setAttribute('data-ii-tab', t[0]);
       nav.appendChild(b);
     });
@@ -225,10 +227,89 @@
       render();
     });
   }
+  // ---- Resumen: métricas de abandono (solo conteos; el servidor no devuelve ningún dato personal) ---------------------------------
+  function loadMetrics() {
+    var seq = ++state.metricsSeq, days = state.metricsDays;
+    state.metricsLoading = true; state.metricsError = ''; state.metricsDenied = false; render();
+    rpc('smyl_interview_intake_metrics', { p_days: days }).then(function (m) {
+      if (seq !== state.metricsSeq) return;
+      state.metricsLoading = false;
+      if (!m || typeof m !== 'object' || typeof m.created !== 'number') { state.metrics = null; state.metricsError = 'No se pudo cargar el resumen.'; } else state.metrics = m;
+      render();
+    }, function (e) {
+      if (seq !== state.metricsSeq) return;
+      state.metricsLoading = false; state.metrics = null;
+      if (e && e.status === 403) state.metricsDenied = true; else state.metricsError = (e && e.message) || 'No se pudo cargar el resumen.';
+      render();
+    });
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+  function pctOf(n, total) { return total > 0 ? Math.round(num(n) * 100 / total) : 0; }
+  function renderMetrics() {
+    var box = el('section', 'ii-card ii-metrics');
+    box.appendChild(el('h3', null, 'Resumen de entrevistas'));
+    box.appendChild(el('p', 'ii-hint', 'Cuántas personas abren su enlace y hasta dónde llegan. Son solo conteos de los enlaces creados en el periodo: no muestran nombres ni respuestas.'));
+    var per = el('div', 'ii-periods'); per.setAttribute('role', 'group'); per.setAttribute('aria-label', 'Periodo');
+    [7, 30, 90].forEach(function (d) {
+      var b = button(d + ' días', 'ii-period', function () { if (state.metricsDays !== d) { state.metricsDays = d; loadMetrics(); } }, false);
+      b.setAttribute('data-ii-days', String(d)); b.setAttribute('aria-pressed', String(state.metricsDays === d));
+      per.appendChild(b);
+    });
+    box.appendChild(per);
+    if (state.metricsDenied) { box.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol o tu sucursal no permiten ver el resumen de entrevistas.')); return box; }
+    if (state.metricsError) { var me = el('p', 'ii-error', state.metricsError); me.setAttribute('role', 'alert'); box.appendChild(me); }
+    var m = state.metrics;
+    if (!m) { if (state.metricsLoading) box.appendChild(el('p', 'ii-empty', 'Cargando…')); return box; }
+    if (state.metricsLoading) box.appendChild(el('p', 'ii-hint', 'Actualizando…'));
+    var total = num(m.created);
+    if (!total) { box.appendChild(el('p', 'ii-empty', 'Todavía no hay entrevistas en este periodo.')); return box; }
+    var f = el('ol', 'ii-funnel');
+    [['Enlaces creados', m.created], ['Abiertos', m.opened], ['Aceptaron el aviso', m.privacy], ['Dejaron sus datos', m.contact], ['Enviadas', m.submitted]].forEach(function (r) {
+      var n = num(r[1]), p = pctOf(n, total), li = el('li', 'ii-fn');
+      var top = el('div', 'ii-fn-top'); top.appendChild(el('span', 'ii-fn-label', r[0])); top.appendChild(el('strong', 'ii-fn-num', n + ' · ' + p + '%'));
+      var bar = el('div', 'ii-bar'), fill = el('span', 'ii-bar-fill'); fill.style.width = Math.min(100, p) + '%'; bar.appendChild(fill);
+      li.appendChild(top); li.appendChild(bar); f.appendChild(li);
+    });
+    box.appendChild(f);
+    var st = m.stopped && typeof m.stopped === 'object' ? m.stopped : {};
+    var open = 0;
+    box.appendChild(el('h4', 'ii-sub-h', 'Dónde se quedan las que siguen abiertas'));
+    var dl = el('dl', 'ii-facts ii-stops');
+    ['aviso', 'datos', 'preguntas', 'voz', 'cortada', 'resumen'].forEach(function (key) { open += num(st[key]); fact(dl, UNF_STEPS[key], String(num(st[key]))); });
+    if (!open) box.appendChild(el('p', 'ii-empty', 'No hay entrevistas abiertas sin terminar.')); else box.appendChild(dl);
+    box.appendChild(el('h4', 'ii-sub-h', 'Otros datos'));
+    var dl2 = el('dl', 'ii-facts');
+    fact(dl2, 'Vencieron sin enviar', String(num(m.expired_unsent)));
+    fact(dl2, 'Revocadas por la clínica', String(num(m.revoked)));
+    fact(dl2, 'Eligieron hablar con MILA', String(num(m.voice)));
+    fact(dl2, 'Enviaron sin la segunda parte', String(num(m.stage2_skipped)));
+    fact(dl2, 'Urgencias', String(num(m.urgent)));
+    fact(dl2, 'Ya revisadas por la clínica', String(num(m.reviewed)));
+    box.appendChild(dl2);
+    box.appendChild(el('p', 'ii-hint', 'Las entrevistas vencidas o revocadas que ya se depuraron cuentan como creadas, pero no muestran hasta dónde llegaron; las urgencias y las enviadas sin la segunda parte solo cuentan las que siguen guardadas (todavía sin aplicar ni descartar).'));
+    return box;
+  }
+  // Recordatorio por WhatsApp (se abre en el WhatsApp de quien lo manda; no se envía nada desde SMYL). Sin datos de salud en el texto:
+  // solo el nombre de pila, la sucursal y hasta cuándo sirve el enlace. El enlace no se reenvía (SMYL no guarda el token en claro).
+  function waDigits(v) {
+    var d = txt(v).replace(/\D/g, '');
+    if (d.length === 13 && d.indexOf('521') === 0) d = '52' + d.slice(3);
+    else if (d.length === 10) d = '52' + d;
+    return /^\d{11,15}$/.test(d) ? d : '';
+  }
+  function reminderText(it) {
+    var nombre = txt(it.nombre).split(/\s+/)[0] || '', exp = '';
+    var d = new Date(it.expires_at);
+    if (!isNaN(d.getTime())) { try { exp = d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }); } catch (e) { exp = ''; } }
+    return 'Hola' + (nombre ? ' ' + nombre : '') + ', le escribimos de ' + (it.branch_name ? txt(it.branch_name) : 'su clínica dental') +
+      '. Vimos que empezó su entrevista inicial y no la terminó. Puede retomarla con el mismo enlace que le enviamos' +
+      (exp ? '; está disponible hasta el ' + exp : '') + '. Si prefiere, con gusto le ayudamos por teléfono.';
+  }
+  function reminderUrl(it) { var d = waDigits(it.telefono); return d ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(reminderText(it)) : ''; }
   function renderUnfinished() {
     var box = el('section', 'ii-card');
     box.appendChild(el('h3', null, 'Entrevistas sin terminar'));
-    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la llamen; de las demás, únicamente en qué paso se quedaron.'));
+    box.appendChild(el('p', 'ii-hint', 'Personas que abrieron su enlace y no enviaron la entrevista. Solo ves nombre y teléfono de quien autorizó que la contacten; a esas personas puedes llamarles o mandarles un recordatorio por WhatsApp desde tu celular. De las demás, únicamente en qué paso se quedaron.'));
     if (state.unfDenied) { box.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol o tu sucursal no permiten ver las entrevistas sin terminar.')); return box; }
     if (state.unfError) { var ue = el('p', 'ii-error', state.unfError); ue.setAttribute('role', 'alert'); box.appendChild(ue); }
     box.appendChild(button(state.unfLoading ? 'Actualizando…' : 'Actualizar', 'btn ii-refresh', loadUnfinished, state.unfLoading));
@@ -246,7 +327,7 @@
       } else {
         info.appendChild(el('strong', null, 'Persona sin identificar'));
         // En aviso y datos la persona todavía no ha visto la casilla de seguimiento.
-        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la llamen'));
+        info.appendChild(el('span', 'ii-meta', it.step === 'aviso' || it.step === 'datos' ? 'Todavía no deja sus datos' : 'La persona no autorizó que la contacten'));
       }
       if (it.branch_name) info.appendChild(el('span', 'ii-meta', 'Sucursal: ' + txt(it.branch_name)));
       info.appendChild(el('span', 'ii-meta', 'Se quedó en: ' + (UNF_STEPS[it.step] || 'Preguntas de salud')));
@@ -256,6 +337,13 @@
       if (it.followup_ok) {
         if (it.followup_done_at) li.appendChild(el('span', 'ii-chip', 'Contactada'));
         else {
+          var wa = reminderUrl(it);
+          if (wa) {
+            var w = el('a', 'btn ii-wa', 'Recordarle por WhatsApp');
+            w.href = wa; w.target = '_blank'; w.rel = 'noopener noreferrer';
+            w.setAttribute('aria-label', 'Recordarle por WhatsApp a ' + urgentName(it));
+            li.appendChild(w);
+          }
           var busy = !!state.unfBusy[it.id];
           var ok = button(busy ? 'Guardando…' : 'Ya la contactamos', 'btn btn-primary ii-review', function () { doneUnfinished(it); }, busy);
           ok.setAttribute('aria-label', 'Ya contactamos a ' + urgentName(it));

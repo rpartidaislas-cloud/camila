@@ -320,7 +320,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
     const contexto = contextoVoz(body.prev, body.next);
-    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, ...(contexto ? { contexto } : {}) });
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, usuarioHora: cfg.ttsScreenHourly, ...(contexto ? { contexto } : {}) });
     return { status: resp.status, body: null, passthrough: resp };
   }
 

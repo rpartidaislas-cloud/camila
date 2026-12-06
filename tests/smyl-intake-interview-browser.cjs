@@ -123,7 +123,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('c-nombre')).fontSize) >= 18 && document.getElementById('c-nombre').offsetHeight >= 56), 'campos grandes');
       // permiso opcional de seguimiento: casilla grande, desmarcada por defecto, con su aclaración
       assert.equal(await page.isVisible('#c-followup'), true); assert.equal(await page.isChecked('#c-followup'), false, 'desmarcada por defecto');
-      assert.equal(await page.textContent('label[for=c-followup]'), 'Si no termino la entrevista, la clínica puede llamarme para ayudarme.');
+      assert.equal(await page.textContent('label[for=c-followup]'), 'Si no termino la entrevista, la clínica puede llamarme o escribirme por WhatsApp para ayudarme.');
       assert.equal(await page.textContent('#c-followup-note'), 'Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.');
       assert.ok(await page.evaluate(() => document.getElementById('c-followup').offsetWidth >= 24 && parseFloat(getComputedStyle(document.querySelector('label[for=c-followup]')).fontSize) >= 15), 'casilla grande');
       assert.equal(await overflow(page), 0, 'desborde con la casilla ' + label);
@@ -730,6 +730,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await page.locator('.ii-body i').count(), 0, 'el texto del servidor no se interpreta como HTML');
       assert.equal(await page.getAttribute('.ii-item:nth-child(1) a[href^="tel:"]', 'href'), 'tel:+525512345678');
       assert.match(await page.textContent('.ii-item:nth-child(1) a'), /Llamar/);
+      const wa = await page.getAttribute('.ii-item:nth-child(1) a.ii-wa', 'href');
+      assert.match(wa, /^https:\/\/wa\.me\/525512345678\?text=/, 'recordatorio por WhatsApp con lada 52');
+      const waText = decodeURIComponent(wa.split('?text=')[1]);
+      assert.match(waText, /^Hola Marisol, le escribimos de Centro\. Vimos que empezó su entrevista inicial y no la terminó\. Puede retomarla con el mismo enlace que le enviamos; está disponible hasta el .+\. Si prefiere, con gusto le ayudamos por teléfono\.$/);
+      assert.equal(await page.getAttribute('.ii-item:nth-child(1) a.ii-wa', 'rel'), 'noopener noreferrer');
       assert.match(rows[1], /Todavía no deja sus datos/); assert.match(rows[1], /Se quedó en: Aviso de privacidad/);
       assert.equal(await page.locator('.ii-item:nth-child(2) a').count(), 0, 'sin teléfono si no autorizó'); assert.doesNotMatch(rows[1], /5512|\+52/);
       assert.equal(await page.locator('.ii-item:nth-child(2) button').count(), 0, 'sin botón si no autorizó');
@@ -744,6 +749,48 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=unfinished]'); await page.click('[data-ii-tab=unfinished]');
       await page.waitForFunction(() => /Sin acceso/.test(document.querySelector('.ii-body').textContent));
       assert.equal(await page.locator('.ii-item').count(), 0); await page.close();
+
+      // --- Resumen: métricas de abandono (solo conteos; RPC simulada con datos sintéticos)
+      page = await ctx.newPage();
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => {
+        window.__mlog = [];
+        window.__rpc = (name, args) => {
+          if (name !== 'smyl_interview_intake_metrics') return {data: [], error: null};
+          window.__mlog.push(args.p_days);
+          if (args.p_days === 90) return {data: {days: 90, created: 0, opened: 0, privacy: 0, contact: 0, voice: 0, submitted: 0, reviewed: 0, stage2_skipped: 0, urgent: 0, revoked: 0, expired_unsent: 0, stopped: {aviso: 0, datos: 0, preguntas: 0, voz: 0, cortada: 0, resumen: 0}}, error: null};
+          const k = args.p_days === 7 ? 1 : 4;
+          return {data: {days: args.p_days, created: 20 * k, opened: 15 * k, privacy: 12 * k, contact: 10 * k, voice: 6 * k, submitted: 8 * k, reviewed: 5 * k, stage2_skipped: 2 * k, urgent: 1 * k, revoked: 1 * k, expired_unsent: 3 * k,
+            stopped: {aviso: 2 * k, datos: 1 * k, preguntas: 0, voz: 1 * k, cortada: 1 * k, resumen: 0}}, error: null};
+        };
+      });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=metrics]');
+      assert.equal((await page.locator('.ii-tab').allTextContents()).pop(), 'Resumen', 'pestaña Resumen al final');
+      await page.click('[data-ii-tab=metrics]'); await page.waitForSelector('.ii-funnel');
+      assert.deepEqual(await page.evaluate(() => window.__mlog), [30], 'por defecto 30 días');
+      assert.equal(await page.getAttribute('[data-ii-days="30"]', 'aria-pressed'), 'true');
+      let mt = await page.textContent('.ii-metrics');
+      assert.match(mt, /Enlaces creados80 · 100%/); assert.match(mt, /Abiertos60 · 75%/); assert.match(mt, /Aceptaron el aviso48 · 60%/); assert.match(mt, /Dejaron sus datos40 · 50%/); assert.match(mt, /Enviadas32 · 40%/);
+      assert.match(mt, /Aviso de privacidad8/); assert.match(mt, /Hablando con MILA4/); assert.match(mt, /Vencieron sin enviar12/); assert.match(mt, /Eligieron hablar con MILA24/); assert.match(mt, /Enviaron sin la segunda parte8/); assert.match(mt, /Urgencias4/);
+      assert.equal(await page.locator('.ii-bar-fill').nth(3).evaluate(e => e.style.width), '50%');
+      assert.equal(await overflow(page), 0, 'desborde en resumen ' + label); await shot(page, label + '-panel-resumen');
+      await page.click('[data-ii-days="7"]'); await page.waitForFunction(() => /Enlaces creados20 · 100%/.test(document.querySelector('.ii-metrics').textContent));
+      assert.deepEqual(await page.evaluate(() => window.__mlog), [30, 7], 'cambiar de periodo llama la RPC con p_days');
+      assert.equal(await page.getAttribute('[data-ii-days="7"]', 'aria-pressed'), 'true');
+      await page.click('[data-ii-days="90"]'); await page.waitForFunction(() => /Todavía no hay entrevistas en este periodo/.test(document.querySelector('.ii-metrics').textContent));
+      assert.equal(await page.locator('.ii-funnel').count(), 0, 'sin embudo cuando no hay entrevistas'); assert.deepEqual(await page.evaluate(() => window.__mlog), [30, 7, 90]);
+      await page.close();
+      page = await ctx.newPage();
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => { window.__rpc = (name) => (name === 'smyl_interview_intake_metrics' ? {data: null, error: {code: '42501'}} : {data: [], error: null}); });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=metrics]'); await page.click('[data-ii-tab=metrics]');
+      await page.waitForFunction(() => /Sin acceso/.test(document.querySelector('.ii-body').textContent));
+      assert.equal(await page.locator('.ii-funnel').count(), 0); assert.doesNotMatch(await page.textContent('.ii-metrics'), /· 0%/); await page.close();
+      page = await ctx.newPage();
+      await page.route('https://fake-project.supabase.test/functions/v1/smyl-intake-interview', route => json(route, 200, {ok: true, items: []}));
+      await page.addInitScript(() => { window.__rpc = (name) => (name === 'smyl_interview_intake_metrics' ? {data: null, error: {code: 'XX000'}} : {data: [], error: null}); });
+      await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=metrics]'); await page.click('[data-ii-tab=metrics]');
+      await page.waitForSelector('.ii-metrics .ii-error'); assert.match(await page.textContent('.ii-metrics .ii-error'), /No se pudo completar/); await page.close();
 
       // --- fase 2: por revisar (RPC simuladas en la página; datos sintéticos)
       const reviewItems = () => [

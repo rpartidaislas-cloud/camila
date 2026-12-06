@@ -316,9 +316,12 @@ const SENTINELAS = {
   '20261205150000': { sentinel: `select (to_regclass('public.smyl_history_proposals') is not null and ${proc('smyl_propose_history_change')} and ${proc('smyl_decide_history_proposal')} and ${proc('smyl_withdraw_history_proposal')}) as ok` },
   '20261205160000': { sentinel: `select (${proc('smyl_appointment_clinical_overview')} and ${proc('smyl_consulta_migration_report')}) as ok` },
   '20261205170000': { sentinel: `select (${proc('smyl_ensure_encounter')} and ${proc('smyl_encounter_has_content')}) as ok` },
-  '20261206100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='revision') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='archived_at') and ${proc('smyl_plan_template_archive')}) as ok` },
   '20261205180000': { sentinel: `select (${proc('smyl_procedure_block_draft_issue')} and ${proc('smyl_update_procedure_note')}) as ok` },
   '20261205190000': { sentinel: `select (to_regclass('public.smyl_clinical_policies') is not null and ${proc('smyl_get_clinical_policy')} and ${proc('smyl_set_clinical_policy')} and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_history_proposals' and column_name = 'self_confirmed')) as ok` },
+  '20261206100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_reminder_settings' and column_name='quote_enabled') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_reminder_settings' and column_name='quote_since') and to_regclass('public.smyl_quote_followup_messages') is not null and ${proc('smyl_quote_followup_waiting')} and ${proc('smyl_claim_quote_followups')}) as ok` },
+  '20261206100500': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='revision') and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_plan_templates' and column_name='archived_at') and ${proc('smyl_plan_template_archive')}) as ok` },
+  '20261206110000': { sentinel: `select (to_regclass('public.smyl_encounter_evidence_links') is not null and ${proc('smyl_set_encounter_evidence')} and exists(select 1 from pg_trigger t where t.tgrelid = to_regclass('public.smyl_encounter_evidence_links') and t.tgname = 'smyl_encounter_evidence_link_guard' and not t.tgisinternal)) as ok` },
+  '20261206120000': { sentinel: `select ${proc('smyl_encounter_evidence_summary')} as ok` },
   '20261216100000': { sentinel: `select (to_regclass('public.smyl_simulation_consents') is not null and to_regclass('public.smyl_simulation_generations') is not null and ${proc('smyl_record_simulation_consent')} and ${proc('smyl_simulation_generation_feedback')} and ${proc('smyl_simulation_cost_summary')} and ${proc('smyl_simulation_generations_guard')}) as ok` },
   '20261217112000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_record_simulation_consent' and p.prosrc like '%sim-consent-v2%') as ok` },
   '20261217101000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'analysis') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_simulation_generations' and column_name = 'analysis_request_id') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_simulation_cost_summary' and p.prosrc like '%analyze_smile_case_v1%')) as ok` },
@@ -352,6 +355,7 @@ const SENTINELAS = {
   '20270110100000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_ok_at') and exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'smyl_interview_intakes' and column_name = 'followup_done_at') and ${proc('smyl_interview_intake_followup')} and ${proc('smyl_interview_intake_unfinished_list')} and ${proc('smyl_interview_intake_followup_done')}) as ok` },
   '20270112100000': { sentinel: `select (${proc('smyl_interview_intake_screen_tts_check')}) as ok` },
   '20270113100000': { sentinel: `select (${proc('smyl_interview_intake_voice_profile')}) as ok` },
+  '20270114100000': { sentinel: `select (${proc('smyl_interview_intake_metrics')}) as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_function def(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -1568,6 +1572,8 @@ function voiceConfig(get: any) {
     elevenlabs: g("MILA_REALTIME_VOICE_PROVIDER").toLowerCase() === "elevenlabs" && !!g("ELEVENLABS_API_KEY") && /^[A-Za-z0-9]{10,40}$/.test(g("ELEVENLABS_VOICE_ID")),
     // Tope diario de peticiones de voz (ElevenLabs) de las entrevistas iniciales por clínica, aparte del contador del personal.
     ttsIntakeDaily: intIn(g("MILA_TTS_INTAKE_DAILY_LIMIT"), 300, 1, 100000),
+    // Tope por hora del botón «Escuchar» (clave «ii:<id>:p»), aparte y más bajo que el de la conversación.
+    ttsScreenHourly: intIn(g("MILA_TTS_SCREEN_HOURLY_LIMIT"), 60, 10, 400),
     ttsHourlyPerInterview: Math.max(60, Number(g("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400),
   };
 }
@@ -2077,7 +2083,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       if (usadas >= cfg.ttsIntakeDaily) return reply(429, { ok: false, error: "Se alcanzó el límite diario de voz de MILA. Sigo respondiendo por texto.", code: "tts_quota" });
     }
     const contexto = contextoVoz(body.prev, body.next);
-    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, ...(contexto ? { contexto } : {}) });
+    const resp = await deps.tts({ tenantId: c.tenant_id, texto, claveUso: `ii:${id}:p`, usuarioHora: cfg.ttsScreenHourly, ...(contexto ? { contexto } : {}) });
     return { status: resp.status, body: null, passthrough: resp };
   }
 
@@ -2513,8 +2519,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
     // Voz de ElevenLabs de una frase (mismo motor y topes que MILA: anota el uso antes, aplica topes fallando cerrado y consume ai_credits).
     // Los topes por hora se cuentan por entrevista (claveUso "ii:<id>"); el diario y el mensual, por clínica.
-    tts: (o: { tenantId: string; texto: string; claveUso: string; contexto?: { prev?: string; next?: string } }) =>
-      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, contexto: o.contexto, topes: { ...topesTts(Deno.env), usuarioHora: VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
+    tts: (o: { tenantId: string; texto: string; claveUso: string; usuarioHora?: number; contexto?: { prev?: string; next?: string } }) =>
+      generarVoz({ admin, cors: CORS, tenantId: o.tenantId, texto: o.texto, claveUso: o.claveUso, contexto: o.contexto, topes: { ...topesTts(Deno.env), usuarioHora: o.usuarioHora || VOICE.ttsHourlyPerInterview }, enforced: VOICE.consumablesEnforced, env: Deno.env }),
     // Peticiones de voz de entrevistas iniciales de la clínica en el día UTC (solo las de clave «ii:», no las del personal).
     ttsUsageToday: async (tenantId: string) => {
       const { count, error } = await admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true })
