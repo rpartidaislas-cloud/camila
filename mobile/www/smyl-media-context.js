@@ -26,6 +26,16 @@
     return /\b(?:no|nunca|tampoco|basta|baja|cancelar|cancela|olvidalo|detente|rechazo|sin (?:fotos?|videos?|audios?|imagenes|imagen|ejemplos?))\b/.test(text);
   }
 
+  // An explicit request can only be reiterated by naming the same format.
+  // Keep the original words for the server's topic and exclusion checks.
+  function repeatsRequest(now, topic, prior) {
+    if (!/^(?:la foto|las fotos|la fotografia|las fotografias|la imagen|las imagenes|el video|los videos|el clip|los clips)(?: por favor| porfa)?$/.test(now)) return false;
+    if (/[\d@/:;,\n]|www\.|[a-z]\.[a-z]/i.test(prior) || formats.audio.test(topic) ||
+        formats.image.test(now) !== formats.image.test(topic) || formats.video.test(now) !== formats.video.test(topic)) return false;
+    if (/\b(?:mi|mis|mio|mia|tus|su|sus|pacientes?|expediente|radiografias?|rayos|tomografia|receta|diagnostico|dolor|duele|sangrado|fiebre|hinchazon|urgencia|urgente|inflamacion|simulacion|asesor|asesora|doctor|doctora|humano|persona|clinica|cita|agendar|precio|pago|presupuesto|cotizacion|queja|problema|sin|y|e|o|u|pero|ahora|mejor|tambien|otra|otro|correo|telefono|whatsapp)\b/.test(topic)) return false;
+    return /^(?:hola )?(?:por favor )?(?:solicito|quiero|quisiera|me gustaria|me mandas|me envias|me compartes|mandame|enviame|comparteme|muestrame|tienes|tienen)(?: ver| recibir)? (?:(?:un|una|unas|unos|la|las|el|los) )?(?:fotos?|fotografias?|imagen|imagenes|videos?|clips?) (?:de|del) [a-z]+(?: [a-z]+){0,5}$/.test(topic);
+  }
+
   function requestText(message, previous) {
     const current = String(message || '').trim();
     const now = words(current);
@@ -34,8 +44,8 @@
     if (!prior || current.length > 220 || prior.length > 480 || !request.test(now) ||
         !now.split(' ').every(word => followUpWords.has(word))) return current;
     const topic = words(prior);
-    // Do not carry over a prior media request, rejection, link or contact detail.
-    if (!topic || declined(topic) || request.test(topic) || /@|https?:|(?:\d[\s().+-]*){7}/i.test(prior)) return current;
+    if (!topic || declined(topic) || /@|https?:|(?:\d[\s().+-]*){7}/i.test(prior)) return current;
+    if (request.test(topic) && !repeatsRequest(now, topic, prior)) return current;
     return prior + '\n' + current;
   }
 

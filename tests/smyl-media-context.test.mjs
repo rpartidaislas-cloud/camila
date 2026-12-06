@@ -49,6 +49,32 @@ test('only a short follow-up requesting media may borrow the previous subject', 
   assert.equal(requestText(last.content, 'Tengo dolor con las carillas'), 'Tengo dolor con las carillas\n' + last.content);
 });
 
+test('a short same-format reminder can repeat an explicit request in the same patient thread', () => {
+  for (const [before, again] of [
+    ['Solicito foto de carillas', 'La foto.'], ['Solicito un vídeo de carillas', 'El video.'],
+    ['¿Me mandas una foto de carillas?', 'La foto por favor.'], ['Quisiera ver imágenes de ortodoncia', 'Las imágenes.']
+  ]) {
+    const previous = { ...first, content: before }, reminder = { ...last, content: again };
+    assert.equal(requestText(again, prior(previous, assistant, reminder)), before + '\n' + again);
+    assert.equal(requestText(again, prior(previous, { ...assistant, author_type: 'staff' }, reminder)), again);
+    assert.equal(requestText(again, prior({ ...previous, tenant_id: 'other' }, reminder)), again);
+  }
+});
+
+test('reiteration never borrows a mixed, private, sensitive, unrelated or merely descriptive request', () => {
+  for (const before of ['Solicito video de carillas', 'No quiero una foto de carillas', 'Solicito foto de carillas y video',
+    'Solicito foto de carillas e implantes', 'Solicito foto de carillas con dolor', 'Solicito foto de mi expediente',
+    'Solicito foto de carillas para el doctor', 'Solicito foto de la clínica', 'Solicito foto de carillas con a@b.com',
+    'Solicito foto de carillas 33 1234 5678', 'Solicito foto de carillas www.ejemplo.com', 'Vi una foto de carillas',
+    'Te envío una foto de carillas', 'Solicito foto de carillas o blanqueamiento', 'La foto.']) {
+    assert.equal(requestText('La foto.', before), 'La foto.', before);
+  }
+  for (const again of ['El video.', 'Una foto de implantes.', '¿Me mandas una foto?', 'La foto y el video.', 'La foto de mi caso.']) {
+    assert.equal(requestText(again, 'Solicito foto de carillas'), again);
+  }
+  assert.equal(requestText('Ya no quiero la foto.', 'Solicito foto de carillas'), '');
+});
+
 test('an explicit file type cannot be substituted by another format', () => {
   assert.equal(matchesFormat('¿Videos?', 'foo.mp4'), true);
   assert.equal(matchesFormat('¿Una foto?', 'foo.mp4'), false);

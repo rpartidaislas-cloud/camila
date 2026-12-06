@@ -11,6 +11,7 @@ try { ({ PGlite } = require('@electric-sql/pglite')); }
 catch (error) { if (process.env.SMYL_REQUIRE_PGLITE === '1') throw error; }
 const oldMigration = readFileSync(new URL('../supabase/migrations/20261122210000_smyl_assistant_media_replies.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../supabase/migrations/20270121100000_smyl_auto_materiales.sql', import.meta.url), 'utf8');
+const natural = readFileSync(new URL('../supabase/migrations/20270121103000_smyl_solicitudes_naturales.sql', import.meta.url), 'utf8');
 const compatibility = readFileSync(new URL('../supabase/migrations/20270121101500_smyl_materiales_compatibilidad.sql', import.meta.url), 'utf8');
 const event = text => createHash('sha256').update(text).digest('hex');
 
@@ -48,6 +49,8 @@ export async function createAutoMediaFixture(t) {
   await db.exec(migration); // Safe migration reapplication must preserve grants/data.
   await db.exec(compatibility);
   await db.exec(compatibility);
+  await db.exec(natural);
+  await db.exec(natural);
   for (const [id, linked] of [[clinic, lana], [other, otherLana]]) {
     await db.query('insert into camila_tenants(id,config) values($1,$2)', [id, JSON.stringify({ integraciones: { lana: { estado: 'conectada', lana_tenant_id: linked.toUpperCase() } } })]);
   }
@@ -203,6 +206,18 @@ test('preview and claim share safe automatic candidates, never mutate or retain 
   const f = await createAutoMediaFixture(t);
   const imageRule = await f.activate();
   const videoRule = await f.activate(f.draft({ asset: f.assets.video }), 'Video de carillas por favor');
+  await t.test('direct requests and short follow-ups keep the format and require a treatment', async () => {
+    for (const m of ['Solicito foto de carillas', 'Hola, solicito una foto de carillas', 'Solicito foto de carillas\nLa foto.', 'Carillas\nSolicito la foto']) {
+      assert.deepEqual(await f.preview(m), { status: 'match', rule_id: imageRule }, m);
+    }
+    for (const m of ['Solicito video de carillas', 'Solicito video de carillas\nEl video.', 'Necesito ver un video de carillas']) {
+      assert.deepEqual(await f.preview(m), { status: 'match', rule_id: videoRule }, m);
+    }
+    for (const m of ['La foto.', 'El video.', 'La foto de carillas me gusto', 'Solicito borrar la foto de carillas', 'No solicito foto de carillas', 'Te mando foto de carillas\nLa foto.', 'Solicito foto de carillas con dolor', 'Solicito foto y video de carillas', 'Solicito foto de mis carillas']) {
+      assert.deepEqual(await f.preview(m), { status: 'none' }, m);
+    }
+  });
+
   await t.test('explicit nominal and conversational requests match the requested kind', async () => {
     for (const message of ['Fotos de carillas', '¿Me muestras imágenes de carillas?', 'Quiero ver fotos de carillas', 'Fotos antes y después de carillas']) {
       assert.deepEqual(await f.preview(message), { status: 'match', rule_id: imageRule });

@@ -1,3 +1,9 @@
+## 2026-12-06 — Codex — Solicitudes de fotos y videos en lenguaje natural
+
+- La prueba privada de WhatsApp reveló que «Solicito foto de carillas» y la reiteración «La foto.» quedaban fuera de las peticiones reconocidas. La migración `20270121103000_smyl_solicitudes_naturales.sql` actualiza únicamente el selector. Se conservan las restricciones por clínica, tratamiento, canal, formato, autorización y duplicados.
+- El simulador conserva una solicitud explícita previa cuando se repite en breve el mismo formato. El servidor sigue decidiendo si hay una coincidencia autorizada. Si el archivo no puede adjuntarse, el asistente ofrece contacto opcional sin prometer gestiones que no realizó.
+- Se añadieron casos de solicitudes, rechazos, ausencia de contexto, formatos mezclados y referencias personales. La comprobación de selección en el servidor es independiente de la confirmación de entrega por WhatsApp.
+
 ## 2026-12-06 — Codex — Compatibilidad de archivos y prueba privada de WhatsApp
 
 - Una carga real autorizada reveló que Storage rechaza el separador `~`. La biblioteca crea objetos con UUID, dos guiones y el nombre. Los lectores y la política de carga conservan el formato anterior. La migración `20270121101500_smyl_materiales_compatibilidad.sql` mantiene las restricciones por propietario, clínica y carpeta. Las verificaciones de SMYL y LANA aceptan ambos formatos.
