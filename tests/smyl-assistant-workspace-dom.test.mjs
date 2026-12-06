@@ -37,7 +37,7 @@ function visible(w, element) {
   return true;
 }
 
-async function setup(t, owner = true, tab = 'assistant') {
+async function setup(t, owner = true, tab = 'assistant', options = {}) {
   const errors = [], calls = [];
   const virtual = new VirtualConsole();
   virtual.on('jsdomError', error => { if (error.type === 'unhandled-exception') errors.push(error); });
@@ -48,7 +48,7 @@ async function setup(t, owner = true, tab = 'assistant') {
   w.SUPA_URL = 'https://api.example.invalid'; w.SUPA_KEY = 'test-only'; w.TITULOS = {};
   w.tenantId = clinic; w.miUsuario = { id: owner ? clinic : actor }; w.miRolEquipo = owner ? 'dueño' : 'equipo';
   w.confirm = () => true;
-  w.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  w.matchMedia = query => ({ matches: Boolean(options.narrow && query === '(max-width: 1000px)'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   w.HTMLElement.prototype.scrollIntoView = function () {};
   w.HTMLMediaElement.prototype.pause = function () {};
   w.HTMLMediaElement.prototype.load = function () {};
@@ -56,7 +56,7 @@ async function setup(t, owner = true, tab = 'assistant') {
   const training = { schema_version: 2, assistant: { name: 'Asistente de prueba', tone: 'profesional', welcome_message: 'Hola, soy un asistente virtual de prueba.' },
     clinic: { description: 'Clínica sintética para comprobar la interfaz.', location: 'Centro de prueba', hours: 'Horario de prueba', specialties: '', contact_channels: '', access_info: '', minor_policy: '', languages: 'Español' },
     services: [{ id: 'service-demo', name: 'Valoración', description: 'Revisión profesional.', pricing_note: 'Requiere valoración.' }],
-    faq: [{ id: 'faq-demo', question: '¿Cómo consulto?', answer: 'El equipo te orienta.' }],
+    faq: options.faq || [{ id: 'faq-demo', question: '¿Cómo consulto?', answer: 'El equipo te orienta.' }],
     attention: { objective: 'Orientar', appointment_policy: 'El equipo confirma.', pricing_policy: 'Referencia sujeta a valoración.', intake_questions: 'Nombre', handoff_rules: 'Hablar con una persona.' }, operations: {}, autonomy_level: 1 };
   let draft = clone(training), revision = 1;
   const response = value => ({ ok: true, status: 200, json: async () => clone(value) });
@@ -75,9 +75,9 @@ async function setup(t, owner = true, tab = 'assistant') {
     return { ok: false, status: 404, json: async () => ({ error: 'Unmocked route' }) };
   };
   const rows = table => ({
-    smyl_branches: [{ id: 'branch-demo', name: 'Sucursal de prueba', is_default: true, address_line: 'Dirección de prueba', city: 'Ciudad', state: 'Estado', phone: '0000000000', active: true }],
+    smyl_branches: options.longCatalog ? Array.from({ length: 4 }, (_, i) => ({ id: 'branch-' + i, name: 'Clínica ' + i, address_line: 'Dirección de ejemplo', active: true })) : [{ id: 'branch-demo', name: 'Sucursal de prueba', is_default: true, address_line: 'Dirección de prueba', city: 'Ciudad', state: 'Estado', phone: '0000000000', active: true }],
     smyl_clinic_hours: [{ branch_id: 'branch-demo', weekday: 1, starts_at: '09:00', ends_at: '18:00', active: true }],
-    smyl_services: [{ id: 'service-demo', name: 'Valoración', category: 'General', duration_minutes: 30, reference_price: null, active: true }],
+    smyl_services: options.longCatalog ? Array.from({ length: 8 }, (_, i) => ({ id: 'service-' + i, name: 'Servicio ' + i, active: true })) : [{ id: 'service-demo', name: 'Valoración', category: 'General', duration_minutes: 30, reference_price: null, active: true }],
     smyl_media_rules: [],
   }[table] || []);
   const query = table => {
@@ -95,7 +95,7 @@ async function setup(t, owner = true, tab = 'assistant') {
   for (const file of ['smyl-connections.css', 'smyl-navigation.css', 'smyl-media-replies.css']) {
     const style = d.createElement('style'); style.textContent = read(file); d.head.append(style);
   }
-  for (const file of ['smyl-connections.js', 'smyl-media-replies.js', 'smyl-navigation.js']) w.eval(read(file));
+  for (const file of ['smyl-media-context.js', 'smyl-connections.js', 'smyl-media-replies.js', 'smyl-navigation.js']) w.eval(read(file));
   await until(() => w.SmylConnectionsWorkspace && d.querySelector('.assistant-workspace'));
   w.SmylConnectionsWorkspace.open(tab);
   await until(() => d.querySelector('[data-training-version]')?.textContent.includes('Versión 1'));
@@ -163,6 +163,51 @@ test('area switching preserves edits and the library uses its private storage wi
   assert.equal(d.querySelector('[data-assistant-materials]').hidden, true);
   assert.ok(calls.some(call => call.storage === 'list'));
   assert.ok(!calls.some(call => call.body?.action === 'send' || call.body?.action === 'publish'));
+});
+
+test('private simulator uses the last patient topic, signs only matching media, and resets on channel change', enabled, async t => {
+  const { w, d, calls } = await setup(t, true, 'lab');
+  const form = d.querySelector('[data-lana-preview-form]');
+  const chat = d.querySelector('[data-lana-preview-chat]');
+  const channel = d.querySelector('[data-preview-channel]');
+  const queries = [];
+  const predictions = [];
+  w.sb.rpc = async (name, params) => {
+    if (name === 'smyl_preview_auto_media') {
+      predictions.push(params);
+      return { data: { status: 'match', rule_id: 'file-1' } };
+    }
+    assert.equal(name, 'smyl_suggest_media_reply');
+    queries.push(params);
+    if (!params.p_message.includes('carillas') || !params.p_message.includes('video')) return { data: [] };
+    return { data: ['foto.jpg', 'clip.mp4', 'audio.mp3', 'otra.mp4'].map((file, i) => ({
+      id: 'file-' + i, title: 'Ejemplo ' + i, reply_text: 'Texto aprobado', asset: (i === 3 ? actor : clinic) + '/' + file,
+    })) };
+  };
+  async function send(message) {
+    form.elements.message.value = message;
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await until(() => !d.querySelector('[data-send-lana-preview]').disabled);
+  }
+  await send('Me interesan las carillas');
+  await send('¿Tienes un video?');
+  assert.equal(queries[1].p_message, 'Me interesan las carillas\n¿Tienes un video?');
+  assert.equal(chat.querySelectorAll('video').length, 1);
+  assert.equal(predictions.length, 1);
+  assert.equal(predictions[0].p_message, queries[1].p_message);
+  assert.equal(predictions[0].p_channel, queries[1].p_channel);
+  assert.match(chat.textContent, /Envío automático previsto/);
+  assert.match(chat.textContent, /mensaje anterior del paciente/);
+  assert.deepEqual(calls.filter(call => call.storage === 'sign').map(call => call.asset), [clinic + '/clip.mp4']);
+  const preview = calls.filter(call => call.body?.action === 'preview').at(-1).body;
+  assert.equal(preview.message, '¿Tienes un video?');
+  assert.deepEqual(Object.keys(preview.history[0]).sort(), ['content', 'role']);
+  channel.value = 'instagram'; channel.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await send('¿Tienes un video?');
+  assert.equal(queries[2].p_message, '¿Tienes un video?');
+  assert.equal(queries[2].p_channel, 'instagram');
+  assert.equal(chat.querySelectorAll('video').length, 0);
+  assert.equal(calls.some(call => ['send', 'publish', 'activate'].includes(call.body?.action)), false);
 });
 
 test('the legacy lab route opens the same preview inside the assistant and updates its deep link', enabled, async t => {
@@ -258,12 +303,147 @@ test('a new FAQ opens and focuses its question and can be removed before publica
 });
 
 test('a team member can read but cannot edit, publish or administer the private library', enabled, async t => {
-  const { w, d, calls } = await setup(t, false);
+  const faq = Array.from({ length: 6 }, (_, i) => ({ id: 'faq-' + i, question: 'Pregunta ' + i, answer: 'Respuesta ' + i }));
+  const { w, d, calls } = await setup(t, false, 'assistant', { faq });
   assert.equal(d.querySelector('[name="assistant_name"]').disabled, true);
   assert.equal(d.querySelector('[data-publish-training]').disabled, true);
   for (const selector of ['[data-autofill]', '[data-autofill-redo]', '[data-add-faq]', '[name="faq_question"]', '[name="faq_answer"]', '[data-faq-list] .connections-remove-row']) assert.equal(d.querySelector(selector).disabled, true, selector);
+  w.SmylConnections.openAssistantSection('answers');
+  const search = d.querySelector('[data-faq-search]');
+  assert.equal(search.disabled, false);
+  search.value = 'Respuesta 3';
+  search.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(d.querySelectorAll('[data-faq-list] details:not([hidden])').length, 1);
+  d.querySelector('[data-faq-search-clear]').click();
+  assert.equal(d.querySelectorAll('[data-faq-list] details:not([hidden])').length, 6);
+  assert.equal(d.querySelector('[name="faq_answer"]').disabled, true);
   w.SmylConnections.openAssistantSection('materials');
   await until(() => d.querySelector('[data-library-status]')?.textContent.includes('propietario'));
   assert.equal(d.querySelector('[data-library-upload]').disabled, true);
   assert.equal(calls.filter(call => call.storage === 'list').length, 0);
+});
+
+test('FAQ search matches questions and answers without accents, preserves edits and never changes the draft', enabled, async t => {
+  const { w, d, calls } = await setup(t);
+  d.querySelector('#assistant-tab-answers').click();
+  const list = d.querySelector('[data-faq-list]');
+  const filter = d.querySelector('[data-faq-filter]'), search = filter.querySelector('[data-faq-search]');
+  assert.ok(filter); assert.equal(filter.hidden, true, 'one FAQ does not need a search field');
+  const original = list.firstElementChild;
+  original.open = true;
+  const question = original.querySelector('[name="faq_question"]'), answer = original.querySelector('[name="faq_answer"]');
+  question.value = '¿Necesito valoración?'; question.dispatchEvent(new w.Event('input', { bubbles: true }));
+  answer.value = 'Sí, confirma el miércoles.'; answer.dispatchEvent(new w.Event('input', { bubbles: true }));
+  for (let i = 1; i < 6; i++) {
+    d.querySelector('[data-add-faq]').click();
+    const row = list.lastElementChild;
+    row.querySelector('[name="faq_question"]').value = 'Pregunta de prueba ' + i;
+    row.querySelector('[name="faq_answer"]').value = 'Respuesta de prueba ' + i;
+    row.querySelector('[name="faq_answer"]').dispatchEvent(new w.Event('input', { bubbles: true }));
+  }
+  await until(() => !filter.hidden);
+  const form = d.querySelector('[data-lana-training-form]');
+  form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await until(() => !d.querySelector('[data-save-training]').disabled && /Borrador guardado/.test(d.querySelector('[data-training-state]').textContent));
+  const writes = calls.filter(call => call.body?.action === 'draft').length;
+  const snapshot = () => Array.from(list.children).map(row => ({ id: row.dataset.rowId,
+    question: row.querySelector('[name="faq_question"]').value, answer: row.querySelector('[name="faq_answer"]').value, open: row.open }));
+  const before = snapshot();
+  const query = value => { search.value = value; search.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  query('MIERCOLES');
+  assert.equal(Array.from(list.children).filter(row => !row.hidden).length, 1, 'answer text is searchable without accents');
+  assert.equal(original.hidden, false);
+  query('valoracion'); assert.equal(original.hidden, false, 'question text is searchable without accents');
+  query('ninguna coincidencia'); assert.ok(Array.from(list.children).every(row => row.hidden));
+  assert.match(filter.querySelector('[data-faq-search-status]').textContent, /No encontramos/);
+  query('   '); assert.ok(Array.from(list.children).every(row => !row.hidden));
+  search.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const enter = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  search.dispatchEvent(enter); assert.equal(enter.defaultPrevented, true, 'search Enter cannot submit the training form');
+  assert.deepEqual(snapshot(), before); assert.equal(list.firstElementChild, original);
+  form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(resolve => w.setTimeout(resolve, 0));
+  assert.equal(calls.filter(call => call.body?.action === 'draft').length, writes, 'searching must not dirty or save the draft');
+  query('no coincide'); d.querySelector('[data-add-faq]').click();
+  await until(() => search.value === '' && !list.lastElementChild.hidden);
+  assert.ok(Array.from(list.children).every(row => !row.hidden));
+  assert.equal(d.activeElement, list.lastElementChild.querySelector('[name="faq_question"]'));
+  assert.equal(question.value, before[0].question); assert.equal(answer.value, before[0].answer);
+  assert.ok(!calls.some(call => call.body?.action === 'publish' || call.body?.action === 'send'));
+});
+
+test('FAQ search handles an empty list, blank new rows and the six-question threshold', enabled, async t => {
+  const { w, d } = await setup(t);
+  d.querySelector('#assistant-tab-answers').click();
+  const list = d.querySelector('[data-faq-list]'), filter = d.querySelector('[data-faq-filter]');
+  const search = filter.querySelector('[data-faq-search]');
+  list.firstElementChild.querySelector('.connections-remove-row').click();
+  await until(() => list.children.length === 0 && filter.hidden);
+  assert.equal(search.value, ''); assert.equal(visible(w, d.querySelector('.assistant-faq-empty')), true);
+  for (let i = 0; i < 5; i++) d.querySelector('[data-add-faq]').click();
+  await new Promise(resolve => w.setTimeout(resolve, 0));
+  assert.equal(filter.hidden, true, 'five questions keep the compact layout');
+  d.querySelector('[data-add-faq]').click(); await until(() => !filter.hidden);
+  assert.ok(Array.from(list.children).every(row => !row.hidden));
+  search.value = 'texto'; search.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.ok(Array.from(list.children).every(row => row.hidden), 'blank rows are safe to filter');
+  filter.querySelector('[data-faq-search-clear]').click();
+  assert.equal(search.value, ''); assert.ok(Array.from(list.children).every(row => !row.hidden));
+  list.lastElementChild.querySelector('.connections-remove-row').click();
+  await until(() => filter.hidden); assert.ok(Array.from(list.children).every(row => !row.hidden));
+});
+
+test('compact layout retains a single form, field examples and all catalog rows on small screens', enabled, async t => {
+  const { w, d } = await setup(t, true, 'assistant', { narrow: true, longCatalog: true });
+  const form = d.querySelector('[data-lana-training-form]');
+  const groups = d.querySelectorAll('.assistant-information .assistant-fold');
+  assert.equal(groups.length, 3);
+  assert.ok([...groups].every(group => !group.open));
+  assert.equal(form.querySelectorAll('[name="clinic_description"]').length, 1);
+  d.querySelector('#assistant-review-button').click();
+  d.querySelector('[data-train-review] [data-train-go="2"]').click();
+  assert.equal(groups[0].open, true, 'review opens the correct collapsed group');
+  const example = d.querySelector('[data-example-open="clinic_description"]');
+  example.click();
+  assert.equal(example.getAttribute('aria-expanded'), 'true');
+  assert.equal(d.getElementById(example.getAttribute('aria-controls')).hidden, false);
+  d.querySelector('[data-example-close="clinic_description"]').click();
+  assert.equal(example.getAttribute('aria-expanded'), 'false');
+  assert.equal(d.activeElement, example);
+  await until(() => d.querySelector('[data-auto-services] .assistant-catalog-toggle'));
+  for (const [key, shown, count] of [['branches', 2, 4], ['services', 3, 8]]) {
+    const host = d.querySelector('[data-auto-' + key + ']');
+    const toggle = host.querySelector('.assistant-catalog-toggle');
+    const visibleCount = () => host.querySelectorAll('li:not([hidden])').length;
+    assert.equal(visibleCount(), shown);
+    toggle.click(); assert.equal(visibleCount(), count);
+    toggle.click(); assert.equal(visibleCount(), shown);
+  }
+  assert.equal(form.querySelectorAll('[data-service-list] .connections-repeat-row').length, 8);
+  assert.equal(d.querySelector('[data-ia-interruptor-slot]').closest('form'), null);
+  assert.equal(w.document.querySelectorAll('.assistant-information').length, 1);
+});
+
+test('review rejects empty FAQ answers and only credits a completed preview of the current draft', enabled, async t => {
+  const { w, d } = await setup(t);
+  const choose = section => d.querySelector('#assistant-tab-' + section).click();
+  const review = () => d.querySelector('#assistant-review-button').click();
+  const testState = () => [...d.querySelectorAll('[data-ready-list] li')].find(row => row.textContent.includes('Borrador probado')).dataset.state;
+  const preview = async mode => {
+    choose('test');
+    const picker = d.querySelector('[data-preview-source]');
+    picker.value = mode; picker.dispatchEvent(new w.Event('change', { bubbles:true }));
+    const form = d.querySelector('[data-lana-preview-form]');
+    form.elements.message.value = 'Horario de ejemplo';
+    form.dispatchEvent(new w.Event('submit', { bubbles:true, cancelable:true }));
+    await until(() => d.querySelector('[data-lana-preview-chat]').textContent.includes('Respuesta sintética.'));
+  };
+  await preview('published'); review(); assert.equal(testState(), 'pending');
+  await preview('draft'); review(); assert.equal(testState(), 'done');
+  choose('answers');
+  const answer = d.querySelector('[name="faq_answer"]');
+  answer.value = ' '; answer.dispatchEvent(new w.Event('input', { bubbles:true }));
+  review();
+  assert.equal(d.querySelector('[data-train-review] [data-train-go="4"]').closest('li').dataset.state, 'pending');
+  assert.equal(testState(), 'pending');
 });

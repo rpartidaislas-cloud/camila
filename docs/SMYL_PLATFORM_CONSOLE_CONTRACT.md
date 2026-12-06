@@ -71,6 +71,25 @@ Respuesta: `{ "clinic": { id, nombre, email, plan, activo, vence_en, internal, c
 - `audit`: las últimas 30 filas de la bitácora de la clínica `{ created_at, actor, action, motivo, before, after }`. Incluye también las filas de prospecto ligadas a la clínica (`lead_create`/`lead_update`), cuyo `before`/`after` trae los campos del prospecto (nombre, teléfono, correo, notas): son datos de la clínica como cliente, no de pacientes. `notes`: las últimas 50 `{ id, created_at, actor, nota }`.
 - Nunca incluye `config`, datos de pacientes ni identificadores de personas.
 
+### `clinic.activity` (solo lectura)
+```json
+{ "action": "clinic.activity", "tenant_id": "uuid" }
+```
+Respuesta: `{ "activity": {...}, "monthly_price_mxn": 899 | null }`. Uso real de la clínica en los últimos 30 días, **solo conteos y totales: sin nombres, ids ni correos de pacientes ni de personas**. No escribe nada. Clínica inexistente → 404 `not_found`; `tenant_id` no válido → 400 `invalid_request`.
+```json
+{ "period_days": 30, "since": "ISO",
+  "appointments": { "scheduled": 0, "completed": 0, "no_show": 0, "cancelled": 0, "upcoming_7d": 0, "prev_scheduled": 0 },
+  "encounters_closed": 0, "prev_encounters_closed": 0,
+  "patients_total": 0, "patients_new": 0, "team_total": 0, "team_active": 0,
+  "ai_cost_usd": 0, "fx_usd_mxn": 18.5, "billing": { "plan_key": "profesional", "periodo": "mensual", "status": "active" } }
+```
+- `appointments`: citas por `starts_at` en `[since, ahora)`. `scheduled` = todas del periodo salvo canceladas (incluye completadas y no asistió); `completed`, `no_show`, `cancelled` por estado; `upcoming_7d` = de ahora a 7 días, no canceladas; `prev_scheduled` = mismo criterio que `scheduled` en los 30 días anteriores a `since`.
+- `encounters_closed` / `prev_encounters_closed`: atenciones cerradas (`closed_at`) en el periodo y en el anterior.
+- `patients_total`; `patients_new` = creados desde `since`. `team_total` = personas activas del equipo (no cuenta a las desactivadas); `team_active` = activas con último inicio de sesión en los últimos 30 días.
+- `ai_cost_usd`: suma del costo **estimado** de IA del periodo. `fx_usd_mxn`: tipo de cambio configurado (`null` si no hay).
+- `billing`: suscripción de **producción** (`null` si no tiene). `monthly_price_mxn`: precio mensual de catálogo de ese plan (anual / 12) o `null`; con `fx_usd_mxn` y `ai_cost_usd` permite un margen **estimado** (no incluye descuentos, impuestos ni otros costos).
+- Requiere la migración `20270120100000`; si falta, 503 `migration_pending` («La migración 20270120100000 no está aplicada.»).
+
 ### `clinic.set_expiry`
 ```json
 { "action": "clinic.set_expiry", "tenant_id": "uuid", "vence_en": "2027-02-01T00:00:00Z", "motivo": "Cortesía por migración" }
@@ -147,9 +166,9 @@ No existe ninguna acción para cambiar el correo de la cuenta del titular. Quien
 ```json
 { "since": "2026-12-02T10:00:00Z", "total": 12, "unknown_tenant": 2,
   "clinics": [{ "tenant_id": "uuid", "nombre": "Clínica A", "total": 10, "users": 3, "last_at": "2026-12-05T09:00:00Z",
-                "top": [{ "message": "TypeError: x is undefined", "count": 6 }] }] }
+                "top": [{ "message": "TypeError: x is undefined", "count": 6, "route": "conexiones", "file": "smyl-connections.js", "line": 394 }] }] }
 ```
-Resumen de los errores de JavaScript del navegador (`smyl_client_errors`) por clínica: ordenado por `total` descendente, máximo 100 clínicas, `top` con los 3 mensajes más frecuentes, `users` = usuarios distintos, `unknown_tenant` = errores sin clínica. **Nunca** devuelve `stack`, `user_id`, `user_agent` ni `source`. `total` incluye los de `unknown_tenant`. Los `message` son **texto libre del navegador**: se enmascaran (valores entre comillas → `"…"`, correos → `[correo]`, UUID → `[id]`, números de 4 o más dígitos → `[n]`), se agrupan por el mensaje ya enmascarado y se recortan a 160 caracteres, pero **no se garantiza que estén libres de datos personales**. LANA debe mostrarlos con `textContent` (nunca como HTML). Con `days` fuera de rango la base responde `22023` → 400 `invalid_request`. Si falta la migración, 503 `migration_pending`.
+Resumen de los errores de JavaScript del navegador (`smyl_client_errors`) por clínica: ordenado por `total` descendente, máximo 100 clínicas, `top` con los 3 mensajes más frecuentes, `users` = usuarios distintos, `unknown_tenant` = errores sin clínica. Desde la migración `20270119100000`, cada elemento de `top` trae además `route` (la pantalla más frecuente de ese mensaje, solo si es un nombre de pantalla `[a-z0-9_-]{1,40}`; si no, `null`), `file` (solo el nombre del archivo de `source` con extensión, sin dominio, ruta ni query, máx. 120; si no, `null`) y `line` (la más frecuente para ese mensaje y archivo; `null` si es 0). Antes de esa migración no vienen. **Nunca** devuelve `stack`, `user_id`, `user_agent`, `app_version` ni el `source` completo. `total` incluye los de `unknown_tenant`. Los `message` son **texto libre del navegador**: se enmascaran (valores entre comillas → `"…"`, correos → `[correo]`, UUID → `[id]`, números de 4 o más dígitos → `[n]`), se agrupan por el mensaje ya enmascarado y se recortan a 160 caracteres, pero **no se garantiza que estén libres de datos personales**. LANA debe mostrarlos, igual que `route` y `file`, con `textContent` (nunca como HTML). Con `days` fuera de rango la base responde `22023` → 400 `invalid_request`. Si falta la migración, 503 `migration_pending`.
 
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.

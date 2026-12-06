@@ -57,7 +57,7 @@
   // La columna prep_instructions llega con la migración 20261122120000: sin ella el campo no se muestra ni se envía (así guardar servicios nunca falla).
   function prepFieldAvailable(existing){var rows=existing?[existing]:state.services||[];return !rows.length||rows.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'prep_instructions');});}
 
-  // «Tipo de consulta»: qué plantilla pide la Consulta al atender este servicio. La columna llega con la migración 20270119100000:
+  // «Tipo de consulta»: qué plantilla pide la Consulta al atender este servicio. La columna llega con la migración 20270122100000:
   // sin ella (el catálogo se lee con select('*')) el campo no se muestra ni se envía, así guardar servicios nunca falla.
   var CONSULTA_TIPOS=[['','Automático (por el nombre)'],['limpieza','Limpieza'],['resina','Resina'],['extraccion','Extracción'],['endodoncia','Endodoncia'],['otro','Otro']];
   function ctOk(){return state.services.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'consulta_tipo');});}

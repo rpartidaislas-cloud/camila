@@ -13,7 +13,8 @@ const linked = read('../supabase/functions/_shared/lana-linked.ts');
 
 test('SMYL includes a private assistant response laboratory with suggested clinical scenarios', () => {
   assert.match(connections, /LABORATORIO PRIVADO/);
-  assert.match(connections, /Ningún mensaje sale de esta pantalla/);
+  assert.match(connections, /Esta prueba no envía mensajes a pacientes/);
+  assert.match(connections, /Para los archivos se comprueban las reglas activas/);
   assert.match(connections, /Precio y horario/);
   assert.match(connections, /Dolor y urgencia/);
   assert.match(connections, /Foto y diagnóstico/);

@@ -763,7 +763,7 @@
       if (catalog.status !== 'idle') return;
       if (!root.sb) { catalog.status = 'error'; return; }
       catalog.status = 'loading';
-      // consulta_tipo llega con la migración 20270119100000: sin ella se lee el catálogo como antes (la plantilla sale del nombre).
+      // consulta_tipo llega con la migración 20270122100000: sin ella se lee el catálogo como antes (la plantilla sale del nombre).
       function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
       function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo/i.test(str(e.message) + ' ' + str(e.details))); }
       read('id,name,active,consulta_tipo').then(function (r) {

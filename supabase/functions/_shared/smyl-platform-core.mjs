@@ -187,6 +187,8 @@ export function validateLead(input) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Acciones que dependen de una migración posterior al contrato base: si falta la función, 503 migration_pending.
+const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000" };
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
@@ -255,6 +257,11 @@ export async function manejar(req) {
         if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
         const data = await rpc("smyl_platform_clinic_detail", { p_tenant: body.tenant_id.toLowerCase() });
         return reply(200, { clinic: data });
+      }
+      case "clinic.activity": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const activity = await rpc("smyl_platform_clinic_activity", { p_tenant: body.tenant_id.toLowerCase() });
+        return reply(200, { activity, monthly_price_mxn: monthlyPriceMxn(activity?.billing) });
       }
       case "clinic.set_expiry": {
         if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
@@ -405,8 +412,9 @@ export async function manejar(req) {
         return fail(400, "unknown_action", "Acción desconocida.");
     }
   } catch (error) {
-    // Función de la fase 2 inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
-    if ((body.action === "platform.health" || body.action === "platform.errors") && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", "La migración 20270109100000 no está aplicada.");
+    // Función inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
+    const pendingVersion = Object.hasOwn(MIGRATION_BY_ACTION, body.action) ? MIGRATION_BY_ACTION[body.action] : undefined;
+    if (pendingVersion && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", `La migración ${pendingVersion} no está aplicada.`);
     return mapDbError(error);
   }
 }

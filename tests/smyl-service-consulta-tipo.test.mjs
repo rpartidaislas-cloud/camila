@@ -38,9 +38,9 @@ test('versiones y copias: ?v= subidos en app.html y sw.js, sufijo de CACHE_VERSI
   for (const [f, v] of [['smyl-service-catalog.js', 24], ['smyl-consulta-plantillas.js', 2], ['smyl-protocol-checklist.js', 5]]) {
     assert.match(app, new RegExp(f.replace('.', '\\.') + '\\?v=' + v + '"'), f + ' en app.html'); assert.match(sw, new RegExp("'/camila/" + f.replace('.', '\\.') + '\\?v=' + v + "'"), f + ' en sw.js');
   }
-  assert.match(sw, /const CACHE_VERSION = '[^']+-servicio-tipo-consulta-v1';/);
+  assert.match(sw, /const CACHE_VERSION = '[^']+-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-service-catalog.js', 'smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
-  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270119100000': \{ sentinel:/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270122100000': \{ sentinel:/);
 });
 
 /* ---------- La Consulta (checklist) con un Supabase de mentira ---------- */

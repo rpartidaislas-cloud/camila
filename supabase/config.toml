@@ -158,6 +158,10 @@ verify_jwt = false
 [functions.lana-scheduling]
 verify_jwt = false
 
+# Solo LANA. Firma del cuerpo con dominio propio y verificación de vínculo en cada operación.
+[functions.lana-auto-media]
+verify_jwt = false
+
 # Consola de la plataforma (servidor a servidor, solo LANA). verify_jwt=false: la autentica el secreto SMYL_PLATFORM_ADMIN_SECRET.
 [functions.smyl-platform]
 verify_jwt = false

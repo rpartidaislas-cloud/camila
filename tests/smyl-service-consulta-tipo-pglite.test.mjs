@@ -1,4 +1,4 @@
-// Servicios · «Tipo de consulta» (migración 20270119100000) en Postgres real en memoria (PGlite).
+// Servicios · «Tipo de consulta» (migración 20270122100000) en Postgres real en memoria (PGlite).
 // Requiere @electric-sql/pglite: SMYL_PGLITE_DIR=/ruta/con/node_modules node --test tests/smyl-service-consulta-tipo-pglite.test.mjs
 // Datos sintéticos. Los disparadores de smyl_services se cargan con su definición vigente (tomada de las migraciones que las crean).
 // Mutaciones: SMYL_MUTATE=sin_check|check_incompleto|sin_idempotencia|backfill|sentinel_sin_check prueba que la suite cae.
@@ -20,7 +20,7 @@ const pglite = await loadPglite();
 if (!pglite && process.env.SMYL_REQUIRE_PGLITE === '1') throw new Error('SMYL_REQUIRE_PGLITE=1 pero @electric-sql/pglite no está disponible.');
 const skip = pglite ? false : 'Instala @electric-sql/pglite o define SMYL_PGLITE_DIR para correr esta suite.';
 
-const MIG = 'supabase/migrations/20270119100000_smyl_service_consulta_tipo.sql';
+const MIG = 'supabase/migrations/20270122100000_smyl_service_consulta_tipo.sql';
 const MUTATE = process.env.SMYL_MUTATE || '';
 let migrationSql = read(MIG);
 const mutate = (from, to) => { assert.ok(migrationSql.includes(from), 'mutación no aplicable: ' + from); migrationSql = migrationSql.replace(from, to); };
@@ -68,7 +68,7 @@ if (!skip) {
   await db.exec(migrationSql);
   await db.exec(migrationSql); // idempotente
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
-  sentinelSql = SENTINELAS['20270119100000'] && SENTINELAS['20270119100000'].sentinel;
+  sentinelSql = SENTINELAS['20270122100000'] && SENTINELAS['20270122100000'].sentinel;
 }
 
 test('la columna existe, es texto y las filas anteriores quedan en null (sin backfill)', { skip }, async () => {
@@ -125,7 +125,7 @@ test('la migración no agrega permisos, políticas, funciones ni borra datos (qu
 });
 
 test('el centinela reconoce la migración aplicada', { skip }, async () => {
-  assert.ok(sentinelSql, 'hay centinela para 20270119100000');
+  assert.ok(sentinelSql, 'hay centinela para 20270122100000');
   let s = sentinelSql; if (MUTATE === 'sentinel_sin_check') s = "select exists(select 1 from information_schema.columns where table_name='smyl_services') as ok";
   assert.equal((await q(s)).rows[0].ok, true);
   const fresh = new pglite.PGlite();
