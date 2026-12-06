@@ -49,8 +49,8 @@ test('la historia clínica muestra una sección a la vez y renumera por orden re
 
 test('se publica con versiones, SW y copias móviles', () => {
   const app = readFileSync(new URL('app.html', root), 'utf8'), sw = readFileSync(new URL('sw.js', root), 'utf8');
-  assert.match(app, /smyl-history-tabs\.js\?v=5/);
-  assert.match(sw, /smyl-history-tabs\.js\?v=5/);
+  assert.match(app, /smyl-history-tabs\.js\?v=6/);
+  assert.match(sw, /smyl-history-tabs\.js\?v=6/);
   assert.match(readFileSync(new URL('smyl-patient-360.js', root), 'utf8'), /SmylHistoryTabs\.attach\(host\)/);
 });
 
@@ -122,4 +122,10 @@ test('«Por confirmar» solo existe con propuestas y trae su aviso; Exploración
     await page.evaluate(() => { document.getElementById('p360-hc-proposals').hidden = true; });
     await page.waitForFunction(() => document.querySelector('[data-hc-goto="proposals"]').hidden);
   } finally { await browser.close(); }
+});
+
+test('smyl-history-tabs: la fábrica no usa el «root» del envoltorio (ReferenceError en producción)', () => {
+  const fabrica = tabs.slice(tabs.indexOf('function () {'));
+  assert.doesNotMatch(fabrica, /\broot\./);
+  assert.match(fabrica, /globalThis\.matchMedia/);
 });

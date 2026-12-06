@@ -393,8 +393,12 @@
     var button = event.currentTarget;
     var popup = window.open('', 'smyl-lana-' + selected + '-' + connectionMode, 'width=560,height=760');
     if (!popup) { setMessage('Permite las ventanas emergentes para conectar este canal.', 'error'); return; }
-    popup.document.title = 'Preparando conexión…';
-    popup.document.body.textContent = 'Preparando conexión segura con el canal…';
+    /* Si ya había una ventana con ese nombre abierta en LANA o Meta, window.open la devuelve y su documento es de
+       otro origen: leerlo lanza SecurityError. Solo se escribe el aviso cuando la ventana es nueva (about:blank). */
+    try {
+      popup.document.title = 'Preparando conexión…';
+      popup.document.body.textContent = 'Preparando conexión segura con el canal…';
+    } catch (crossOrigin) { try { popup.focus(); } catch (ignored) {} }
     button.disabled = true;
     setMessage(connectionMode === 'coexistence' ? 'Preparando tu número actual…' : 'Preparando la conexión de ' + selected + '…', '');
     try {
