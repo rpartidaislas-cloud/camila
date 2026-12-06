@@ -1,3 +1,14 @@
+## 2026-12-06 — Claude — Pruebas de navegador que fallaban en Windows (6 → causas encontradas)
+
+Para reproducir la máquina lenta se usó `Emulation.setCPUThrottlingRate` de Chromium (precarga temporal, no queda en el repositorio) y una copia del repositorio en una carpeta con espacio («Ricardo Partida»). Solo cambian pruebas y su fixture; la app no cambia.
+
+- **`inventory-accuracy-browser` (bug de la prueba):** calculaba la raíz con `new URL(import.meta.url).pathname`, que en Windows da `/C:/…` y deja el espacio como `%20`; el servidor de la prueba no encontraba ningún archivo y la página nunca cargaba (tiempo agotado en `busy`). Reproducido en Linux con la carpeta con espacio; ahora usa `fileURLToPath` y pasa en ambas.
+- **Fixture `tests/fixtures/smyl-inbox-stage7-preview.html` (causa de `smyl-inbox-new-message-jump` a 390 px):** esperaba 180 ms fijos y hacía clic en la conversación; en una máquina lenta la lista aún no cargaba, en celular la conversación no se abría y la vista se marcaba lista igual. Ahora espera a que la lista termine (máximo 15 s). Con CPU ×10: antes fallaba, ahora pasa. La prueba además espera a que el historial tenga contenido antes de desplazarlo.
+- **`smyl-inbox-pipeline` (205 tarjetas):** suponía un solo sondeo por fase; en una máquina lenta el temporizador de 5 s dispara otro (la app no los encima: `state.polling`). El mock numera cada sondeo y la prueba analiza solo el primero de cada fase. Con CPU ×4: la versión anterior falla 2 de 2, la nueva pasa.
+- **`smyl-inbox-composer-dialogs-browser` (emoji, «Siguiente» no aparece):** no se reproduce aquí (ni con CPU ×10 ni con espacio en la ruta). La falla ahora dice qué muestra la ventana (estado, botones, cuántos emojis); si dice «No se pudo cargar el catálogo.», el problema es la carga de `assets/emoji/catalog-es-v1.json` en ese equipo.
+- **Resultado aquí:** suite completa 4202, 4197 pasan, 0 fallas, 5 omitidas; las 15 pruebas de navegador juntas, 2 de 2 sin fallas.
+- **Pendiente:** confirmar en Windows; las 20 omitidas en Windows (contra 5 aquí) no se han revisado.
+
 ## 2026-12-06 — Claude — Pruebas de navegador intermitentes: dos fallas reales del chat y una espera en la prueba
 
 - **Respuestas rápidas — sesión perdida (bug real, causa de la falla intermitente de `smyl-inbox-composer-dialogs-browser`):** el evento `close` de `<dialog>` llega en una tarea aparte. Si la ventana se volvía a abrir antes (escribir «/atajo» justo después de cerrarla), ese cierre atrasado ejecutaba el `onclose` de la sesión NUEVA y la soltaba: la ventana se veía bien, pero elegir una respuesta no insertaba nada (la caja se quedaba en «/saludo»). Se reprodujo con diagnóstico (el clic llegaba al botón correcto, sin cambios en la lista) corriendo juntas las 14 pruebas de navegador: 2 de 3 corridas fallaban; con el arreglo, 4 de 4 pasan. Arreglo: `onclose` no hace nada si la ventana ya está abierta otra vez.

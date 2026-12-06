@@ -52,6 +52,8 @@ for (const width of [390, 1440]) {
       await page.waitForFunction(prev => window.jumpResponse > prev,prev);
       await page.evaluate(() => new Promise(r => requestAnimationFrame(()=>requestAnimationFrame(r))));
     };
+    // En celular el hilo se abre después de «preview-ready»; en una máquina lenta aún mide 0 px. Se espera a que tenga historial que desplazar.
+    await page.waitForFunction(() => { const el = document.querySelector('[data-thread-body]'); return el && el.clientHeight > 0 && el.scrollHeight > el.clientHeight * 2; }, null, {timeout:15000});
     assert.equal(await jump.isVisible(),false);
     await body.evaluate(el => { el.scrollTop = el.scrollHeight / 3; });
     await jump.waitFor();

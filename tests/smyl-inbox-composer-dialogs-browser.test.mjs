@@ -61,7 +61,16 @@ for (const [width, height] of sizes) {
     await openTool(page, 'emoji');
     const emoji = page.locator('[data-emoji-dialog][open]');
     const next = emoji.getByRole('button', {name:'Siguiente', exact:true});
-    await next.waitFor();
+    // Si no aparece, la falla dice qué muestra la ventana (p. ej. «No se pudo cargar el catálogo.» si falla la carga del JSON).
+    await next.waitFor().catch(async (error) => {
+      const seen = await page.evaluate(() => {
+        const d = document.querySelector('[data-emoji-dialog]');
+        return { abierta: Boolean(d && d.open), estado: d?.querySelector('.smyl-emoji-status')?.textContent || null,
+          botones: Array.from(d?.querySelectorAll('.smyl-emoji-footer button') || []).map((b) => b.textContent + (b.hidden ? ' (oculto)' : '')),
+          emojis: d?.querySelectorAll('.smyl-emoji-item').length || 0 };
+      });
+      throw new Error('No apareció «Siguiente» en la ventana de emoji: ' + JSON.stringify(seen) + ' — ' + error.message.split('\n')[0]);
+    });
     t.diagnostic('Catálogo ' + JSON.stringify(await checkLayout(page, emoji, 'catalogo', width)));
     const first = await emoji.locator('.smyl-emoji-item').first().textContent();
     await next.click();
