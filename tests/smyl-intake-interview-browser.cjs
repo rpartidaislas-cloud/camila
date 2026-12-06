@@ -118,7 +118,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       const expected = await page.evaluate(() => { const t = window.SmylPrivacyNotice.render('Clínica Demo', {}).text; return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('')); });
       assert.equal(st.consent.notice_sha256, expected, 'huella SHA-256 del texto mostrado');
       // datos completos (escrito): validación mínima
-      assert.equal(await page.isVisible('#c-fecha'), true); assert.equal(await page.isVisible('#contact-voice-note'), false);
+      assert.equal(await page.isVisible('#c-dia'), true); assert.equal(await page.isVisible('#contact-voice-note'), false);
       assert.equal(await page.getAttribute('#c-nombre', 'placeholder'), 'Ej. María'); assert.equal(await page.getAttribute('#c-telefono', 'placeholder'), 'Ej. 55 1234 5678');
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('c-nombre')).fontSize) >= 18 && document.getElementById('c-nombre').offsetHeight >= 56), 'campos grandes');
       // permiso opcional de seguimiento: casilla grande, desmarcada por defecto, con su aclaración
@@ -129,7 +129,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.equal(await overflow(page), 0, 'desborde con la casilla ' + label);
       await page.click('#contact-go'); assert.equal(await page.textContent('#c-nombre-err'), 'Escriba su nombre.');
       assert.equal(log.filter(l => l.body.action === 'contact').length, 0);
-      await page.fill('#c-nombre', 'Ana'); await page.fill('#c-apellido', 'Prueba'); await page.fill('#c-telefono', '5512345678'); await page.fill('#c-email', 'ana@example.com'); await page.fill('#c-fecha', '1990-05-01'); await page.selectOption('#c-genero', 'femenino');
+      await page.fill('#c-nombre', 'Ana'); await page.fill('#c-apellido', 'Prueba'); await page.fill('#c-telefono', '5512345678'); await page.fill('#c-email', 'ana@example.com'); await page.selectOption('#c-anio', '1990'); await page.selectOption('#c-mes', '05'); await page.selectOption('#c-dia', '01'); await page.selectOption('#c-genero', 'femenino');
       assert.equal(await overflow(page), 0, 'desborde en datos ' + label); await shot(page, label + '-2-datos');
       await page.click('#contact-go'); await page.waitForSelector('#v-form:not([hidden])');
       assert.equal(await page.textContent('#steps'), 'Paso 3 de 3 · Preguntas de salud');
@@ -221,11 +221,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         await pg.check('#notice-check'); await pg.click('#notice-go');
         await pg.waitForSelector('#v-contact:not([hidden])');
         const short = (pick || '#choose-voice') === '#choose-voice';
-        assert.equal(await pg.isVisible('#c-fecha'), true, 'fecha de nacimiento visible también en modo voz'); assert.equal(await pg.isVisible('#c-genero'), true, 'sexo visible también en modo voz'); assert.equal(await pg.textContent('label[for=c-genero]'), 'Sexo (opcional)'); assert.equal(await pg.textContent('#c-genero-note'), 'Nos ayuda a no hacerle preguntas que no le aplican.'); assert.deepEqual(await pg.$$eval('#c-genero option', o => o.map(x => x.value + '=' + x.textContent)), ['=Prefiero no decirlo', 'femenino=Mujer', 'masculino=Hombre', 'otro=Otro']); assert.equal(await pg.isVisible('#contact-voice-note'), short);
+        assert.equal(await pg.isVisible('#c-dia'), true, 'fecha de nacimiento visible también en modo voz'); assert.equal(await pg.isVisible('#c-genero'), true, 'sexo visible también en modo voz'); assert.equal(await pg.textContent('label[for=c-genero]'), 'Sexo (opcional)'); assert.equal(await pg.textContent('#c-genero-note'), 'Nos ayuda a no hacerle preguntas que no le aplican.'); assert.deepEqual(await pg.$$eval('#c-genero option', o => o.map(x => x.value + '=' + x.textContent)), ['=Elija una opción', 'femenino=Mujer', 'masculino=Hombre']); assert.equal(await pg.isVisible('#contact-voice-note'), short);
         if (opts && opts.shoot) { assert.equal(await overflow(pg), 0, 'desborde en datos cortos ' + label); await shot(pg, label + '-voz-1b-datos'); }
         assert.equal(await pg.isVisible('#c-apellido'), true); assert.equal(await pg.textContent('#steps'), 'Paso 3 de 4 · Sus datos');
         await pg.fill('#c-nombre', 'Ana'); await pg.fill('#c-apellido', 'Prueba'); await pg.fill('#c-telefono', '5512345678');
-        if (opts && opts.genero) await pg.selectOption('#c-genero', opts.genero); if (opts && opts.fecha) await pg.fill('#c-fecha', opts.fecha);
+        if (opts && opts.genero) await pg.selectOption('#c-genero', opts.genero); if (opts && opts.fecha) { await pg.selectOption('#c-anio', opts.fecha.slice(0, 4)); await pg.selectOption('#c-mes', opts.fecha.slice(5, 7)); await pg.selectOption('#c-dia', opts.fecha.slice(8, 10)); }
         await pg.click('#contact-go');
       };
       const voicePage = async (opts, rtc = true) => {
@@ -366,7 +366,7 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         assert.equal(vlog.filter(l => /^(voice_consent|realtime)/.test(l.body.action)).length, 0); await pg.close();
 
         // formulario escrito: la opción de embarazo se oculta con Hombre, con menor de 10 años o mayor de 60; sin datos se muestra
-        for (const [opts2, visible] of [[{genero: 'masculino'}, false], [{genero: 'femenino', fecha: '2021-01-01'}, false], [{genero: 'femenino', fecha: '1950-01-01'}, false], [{genero: 'femenino', fecha: '1990-01-01'}, true], [{genero: 'otro'}, true], [{}, true]]) {
+        for (const [opts2, visible] of [[{genero: 'masculino'}, false], [{genero: 'femenino', fecha: '2021-01-01'}, false], [{genero: 'femenino', fecha: '1950-01-01'}, false], [{genero: 'femenino', fecha: '1990-01-01'}, true], [{genero: 'femenino'}, true], [{}, true]]) {
           ({pg, ve, vlog} = await voicePage({voice: VOICE}));
           await toVoice(pg, '#choose-write', opts2); await pg.waitForSelector('#v-form:not([hidden])');
           assert.equal(await pg.isVisible('#alert-opts input[value=embarazo]'), visible, 'embarazo ' + JSON.stringify(opts2));
