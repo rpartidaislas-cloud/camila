@@ -1,3 +1,14 @@
+## 2026-12-06 — Claude — «Resumen» de entrevistas: ¿sirven el recordatorio y la llamada?
+
+- **Qué:** en «Entrevista inicial → Resumen», sección nueva «Seguimiento de las que no terminaban»: «Les mandaron recordatorio por WhatsApp: 10 · terminaron después: 3 (30%)» y lo mismo para «Ya la contactamos». Solo conteos, de los enlaces creados en el periodo (7/30/90 días) y dentro del alcance de sucursal.
+  - «Terminaron después» = enviadas; solo se puede recordar o contactar antes de enviar, así que siempre es después.
+  - El recordatorio cuenta cuando alguien tocó el botón; SMYL no sabe si el mensaje se envió.
+  - Si la base no tiene la migración, el panel dice «Todavía no disponible: falta actualizar la base de datos.», nunca cero.
+- **Migración (aplicar A MANO, después de `20270118110000`):** `supabase/migrations/20270119110000_smyl_interview_intake_metrics_recordatorios.sql`. Solo reemplaza `smyl_interview_intake_metrics` con una copia fiel de `20270115100000` más `reminded`, `reminded_submitted`, `contacted`, `contacted_submitted`. Mismos permisos. Sentinel registrado.
+- **Cliente:** `smyl-interview-intake.js` (`?v=14`), `app.html`, `sw.js` (sufijo `-medir-recordatorios-v1`), copias en `mobile/www/`.
+- **Despliegue:** migración, luego GitHub Pages; redesplegar `smyl-platform` (sentinel).
+- **Pruebas:** `tests/smyl-interview-intake-metrics-recordatorios-pglite.test.mjs` (nueva: copia fiel, conteos, alcance, periodo), `tests/smyl-intake-interview-browser.cjs` (con y sin los conteos nuevos), `tests/smyl-intake-interview.test.mjs` (versión).
+- **Límite:** los recordatorios anteriores a `20270118110000` no se anotaron, así que no cuentan. Si la persona retira y vuelve a dar la autorización de seguimiento, su «Ya la contactamos» se limpia y deja de contarse (la huella queda en `smyl_audit_events`). No probado contra la base real.
 ## 2026-12-06 — Claude — Consola de LANA: cada error del navegador dice en qué pantalla y archivo ocurre
 
 - **Migración (a mano en el SQL Editor):** `supabase/migrations/20270119100000_smyl_platform_errors_context.sql` redefine `smyl_platform_client_errors_summary(integer)` (misma firma y permisos: solo service_role; mismo enmascarado del mensaje, mismos campos por clínica, tope de 3). Cada elemento de `top` agrega `route` (ruta más frecuente del mensaje), `file` (solo el nombre del archivo de `source`, sin dominio, ruta, query ni fragmento; máx. 120) y `line` (línea más frecuente para mensaje+archivo; null si es 0). Sigue sin devolver stack, user_id, user_agent, app_version ni el source completo. Sentinel registrado (marcador `smyl:errores-con-contexto`).

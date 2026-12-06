@@ -287,6 +287,17 @@
     fact(dl2, 'Urgencias', String(num(m.urgent)));
     fact(dl2, 'Ya revisadas por la clínica', String(num(m.reviewed)));
     box.appendChild(dl2);
+    // Seguimiento: ¿sirven el recordatorio por WhatsApp y la llamada? Si el servidor aún no manda estos conteos (migración sin aplicar), se dice.
+    box.appendChild(el('h4', 'ii-sub-h', 'Seguimiento de las que no terminaban'));
+    if (typeof m.reminded !== 'number' || typeof m.contacted !== 'number') box.appendChild(el('p', 'ii-empty', 'Todavía no disponible: falta actualizar la base de datos.'));
+    else {
+      var dl3 = el('dl', 'ii-facts ii-followup-metrics');
+      var after = function (n, done) { n = num(n); return n ? n + ' · terminaron después: ' + num(done) + ' (' + pctOf(done, n) + '%)' : '0'; };
+      fact(dl3, 'Les mandaron recordatorio por WhatsApp', after(m.reminded, m.reminded_submitted));
+      fact(dl3, 'Marcadas «Ya la contactamos»', after(m.contacted, m.contacted_submitted));
+      box.appendChild(dl3);
+      box.appendChild(el('p', 'ii-hint', 'El recordatorio cuenta cuando alguien del equipo tocó «Recordarle por WhatsApp» (SMYL no sabe si el mensaje se envió). Una misma persona puede estar en las dos filas.'));
+    }
     box.appendChild(el('p', 'ii-hint', 'Las entrevistas vencidas o revocadas que ya se depuraron cuentan como creadas, pero no muestran hasta dónde llegaron; las urgencias y las enviadas sin la segunda parte solo cuentan las que siguen guardadas (todavía sin aplicar ni descartar).'));
     return box;
   }

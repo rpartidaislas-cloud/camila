@@ -964,8 +964,10 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
           window.__mlog.push(args.p_days);
           if (args.p_days === 90) return {data: {days: 90, created: 0, opened: 0, privacy: 0, contact: 0, voice: 0, submitted: 0, reviewed: 0, stage2_skipped: 0, urgent: 0, revoked: 0, expired_unsent: 0, stopped: {aviso: 0, datos: 0, preguntas: 0, voz: 0, cortada: 0, resumen: 0}}, error: null};
           const k = args.p_days === 7 ? 1 : 4;
-          return {data: {days: args.p_days, created: 20 * k, opened: 15 * k, privacy: 12 * k, contact: 10 * k, voice: 6 * k, submitted: 8 * k, reviewed: 5 * k, stage2_skipped: 2 * k, urgent: 1 * k, revoked: 1 * k, expired_unsent: 3 * k,
-            stopped: {aviso: 2 * k, datos: 1 * k, datos_voz: 1 * k, preguntas: 0, voz: 1 * k, cortada: 1 * k, resumen: 0}}, error: null};
+          // Con 30 días el servidor ya manda los conteos de seguimiento; con 7 días simula la base sin la migración nueva.
+          const seg = args.p_days === 30 ? {reminded: 10, reminded_submitted: 3, contacted: 0, contacted_submitted: 0} : {};
+          return {data: Object.assign(seg, {days: args.p_days, created: 20 * k, opened: 15 * k, privacy: 12 * k, contact: 10 * k, voice: 6 * k, submitted: 8 * k, reviewed: 5 * k, stage2_skipped: 2 * k, urgent: 1 * k, revoked: 1 * k, expired_unsent: 3 * k,
+            stopped: {aviso: 2 * k, datos: 1 * k, datos_voz: 1 * k, preguntas: 0, voz: 1 * k, cortada: 1 * k, resumen: 0}}), error: null};
         };
       });
       await page.goto(base + '/tests/fixtures/smyl-intake-panel-preview.html'); await page.click('#open'); await page.waitForSelector('[data-ii-tab=metrics]');
@@ -977,9 +979,11 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
       assert.match(mt, /Enlaces creados80 · 100%/); assert.match(mt, /Abiertos60 · 75%/); assert.match(mt, /Aceptaron el aviso48 · 60%/); assert.match(mt, /Dejaron sus datos40 · 50%/); assert.match(mt, /Enviadas32 · 40%/);
       assert.match(mt, /Aviso de privacidad8/); assert.match(mt, /Diciendo sus datos a MILA4/); assert.match(mt, /Hablando con MILA4/); assert.match(mt, /Vencieron sin enviar12/); assert.match(mt, /Eligieron hablar con MILA24/); assert.match(mt, /Enviaron sin la segunda parte8/); assert.match(mt, /Urgencias4/);
       assert.equal(await page.locator('.ii-bar-fill').nth(3).evaluate(e => e.style.width), '50%');
+      assert.match(mt, /Les mandaron recordatorio por WhatsApp10 · terminaron después: 3 \(30%\)/); assert.match(mt, /Marcadas «Ya la contactamos»0/);
       assert.equal(await overflow(page), 0, 'desborde en resumen ' + label); await shot(page, label + '-panel-resumen');
       await page.click('[data-ii-days="7"]'); await page.waitForFunction(() => /Enlaces creados20 · 100%/.test(document.querySelector('.ii-metrics').textContent));
       assert.deepEqual(await page.evaluate(() => window.__mlog), [30, 7], 'cambiar de periodo llama la RPC con p_days');
+      assert.match(await page.textContent('.ii-metrics'), /Todavía no disponible: falta actualizar la base de datos\./, 'sin los conteos nuevos lo dice, no muestra cero');
       assert.equal(await page.getAttribute('[data-ii-days="7"]', 'aria-pressed'), 'true');
       await page.click('[data-ii-days="90"]'); await page.waitForFunction(() => /Todavía no hay entrevistas en este periodo/.test(document.querySelector('.ii-metrics').textContent));
       assert.equal(await page.locator('.ii-funnel').count(), 0, 'sin embudo cuando no hay entrevistas'); assert.deepEqual(await page.evaluate(() => window.__mlog), [30, 7, 90]);
