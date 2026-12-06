@@ -12,10 +12,21 @@ const require = createRequire(import.meta.url);
 let pglite;
 try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env.SMYL_PGLITE_DIR ? [path.resolve(process.env.SMYL_PGLITE_DIR)] : []), path.resolve('.')] }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
-const migration = read('supabase/migrations/20270109100000_smyl_platform_health.sql');
+const migrationBase = read('supabase/migrations/20270109100000_smyl_platform_health.sql');
+const migration = read('supabase/migrations/20270119100000_smyl_platform_errors_context.sql');
+
+test('contrato de código de 20270119100000: sin escrituras, sin anon/authenticated, sin campos sensibles', () => {
+  const code = migration.replace(/--.*$/gm, '');
+  assert.doesNotMatch(code, /\bdelete\s+from\b|\btruncate\s+table\b|\bdrop\s+table\b|\bupdate\s+public\.|\binsert\s+into\b/i);
+  assert.doesNotMatch(code, /grant [^;]* to [^;]*\b(anon|authenticated)\b/i);
+  assert.doesNotMatch(code, /'stack'|'user_agent'|'user_id'|'source'|'app_version'/);
+  assert.match(code, /revoke all on function public\.smyl_platform_client_errors_summary\(integer\) from public, anon, authenticated;/);
+  assert.match(code, /^begin;$/m);
+  assert.match(code, /^commit;$/m);
+});
 
 test('contrato de código: aditiva, solo lectura de datos, solo rol de servicio', () => {
-  const code = migration.replace(/--.*$/gm, '');
+  const code = migrationBase.replace(/--.*$/gm, '');
   assert.doesNotMatch(code, /\bdelete\s+from\b|\btruncate\s+table\b|\bdrop\s+table\b|\bupdate\s+public\.|\binsert\s+into\b/i);
   assert.doesNotMatch(code, /grant [^;]* to [^;]*\b(anon|authenticated)\b/i);
   assert.doesNotMatch(code, /\bstack\b\s*,|\buser_agent\b\s*,|'user_id'|'source'/);
@@ -39,11 +50,13 @@ test('PostgreSQL: sentinelas y resumen de errores', { skip: pglite ? false : 'De
     create table public.t_escritura (n integer);
     create function public.f_escribe() returns boolean language sql volatile as 'insert into public.t_escritura values (1) returning true';
   `);
+  await exec(migrationBase);
   await exec(migration);
   await exec(migration); // idempotente
   await exec('grant all on all tables in schema public, auth to service_role; alter role service_role bypassrls; grant all on all tables in schema public to authenticated, anon');
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20270109100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENTINELAS['20270119100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la definición con contexto');
 
   const check = async (checks) => (await q('select public.smyl_platform_check_sentinels($1::jsonb) r', [JSON.stringify(checks)])).rows[0].r;
 
@@ -117,6 +130,7 @@ test('PostgreSQL: sentinelas y resumen de errores', { skip: pglite ? false : 'De
     assert.deepEqual(r.filter((x) => x.status === 'invalid'), []);
     assert.ok(r.every((x) => ['applied', 'pending', 'error'].includes(x.status)));
     assert.equal(r.find((x) => x.version === '20270109100000').status, 'applied');
+    assert.equal(r.find((x) => x.version === '20270119100000').status, 'applied');
   });
 
   await t.test('la función es security invoker y service_role obtiene los mismos estados que el superusuario en todas las SENTINELAS', async () => {
@@ -147,8 +161,8 @@ test('PostgreSQL: sentinelas y resumen de errores', { skip: pglite ? false : 'De
     await q('insert into auth.users(id) values ($1),($2),($3),($4),($5)', [A, B, U1, U2, U3]);
     await q("insert into camila_tenants(id,nombre) values ($1,'Clínica Demo A'),($2,'Clínica Demo B')", [A, B]);
     const ins = (tenant, user, msg, n, ago = '1 hour') => q(
-      `insert into smyl_client_errors(tenant_id,user_id,kind,message,source,stack,user_agent,route,created_at)
-       select $1,$2,'error',$3,'https://secreto.example.test/app.js','STACK-SECRETO','UA-SECRETO','/agenda', now() - $5::interval from generate_series(1,$4)`, [tenant, user, msg, n, ago]);
+      `insert into smyl_client_errors(tenant_id,user_id,kind,message,source,line,stack,user_agent,route,created_at)
+       select $1,$2,'error',$3,'https://secreto.example.test/app.js',12,'STACK-SECRETO','UA-SECRETO','agenda', now() - $5::interval from generate_series(1,$4)`, [tenant, user, msg, n, ago]);
     await ins(A, U1, 'Error uno', 5); await ins(A, U2, 'Error dos', 3); await ins(A, U2, 'Error tres', 2); await ins(A, U3, 'Error cuatro', 1);
     await ins(A, U1, 'Error viejo', 4, '20 days');
     await ins(B, U1, 'Solo B', 1);
@@ -158,16 +172,59 @@ test('PostgreSQL: sentinelas y resumen de errores', { skip: pglite ? false : 'De
     assert.equal(r7.total, 14);
     assert.equal(r7.unknown_tenant, 2);
     assert.deepEqual(r7.clinics.map((c) => [c.nombre, c.total, c.users]), [['Clínica Demo A', 11, 3], ['Clínica Demo B', 1, 1]]);
-    assert.deepEqual(r7.clinics[0].top, [{ message: 'Error uno', count: 5 }, { message: 'Error dos', count: 3 }, { message: 'Error tres', count: 2 }]);
+    assert.deepEqual(r7.clinics[0].top, [
+      { message: 'Error uno', count: 5, route: 'agenda', file: 'app.js', line: 12 },
+      { message: 'Error dos', count: 3, route: 'agenda', file: 'app.js', line: 12 },
+      { message: 'Error tres', count: 2, route: 'agenda', file: 'app.js', line: 12 }]);
     assert.ok(r7.clinics[0].last_at && r7.since);
     const texto = JSON.stringify(r7);
-    for (const prohibido of ['STACK-SECRETO', 'UA-SECRETO', 'secreto.example', U1, U2, 'stack', 'user_agent', 'user_id', 'source']) assert.ok(!texto.includes(prohibido), prohibido);
+    for (const prohibido of ['STACK-SECRETO', 'UA-SECRETO', 'secreto.example', 'https://', U1, U2, 'stack', 'user_agent', 'user_id', 'source', 'app_version']) assert.ok(!texto.includes(prohibido), prohibido);
     assert.deepEqual(Object.keys(r7.clinics[0]).sort(), ['last_at', 'nombre', 'tenant_id', 'top', 'total', 'users']);
+    assert.deepEqual(Object.keys(r7.clinics[0].top[0]).sort(), ['count', 'file', 'line', 'message', 'route']);
     await q("insert into smyl_client_errors(tenant_id,user_id,kind,message) values ($1,$2,'error',$3)", [B, U1, `Fallo para ana.perez@demo.example.test tel 5512345678 valor "secreto uno" y 'otro' id ${uuid()}`]);
     const rb = (await get(7)).clinics.find((c) => c.nombre === 'Clínica Demo B');
     assert.ok(rb.top.some((x) => x.message === 'Fallo para [correo] tel [n] valor "…" y "…" id [id]'), JSON.stringify(rb.top));
     assert.ok(!JSON.stringify(rb).match(/ana\.perez|5512345678|secreto uno/));
     await q('delete from smyl_client_errors where message like $1', ['Fallo para%']);
+    {
+      const C = uuid();
+      await q('insert into auth.users(id) values ($1)', [C]);
+      await q("insert into camila_tenants(id,nombre) values ($1,'Clínica Demo C')", [C]);
+      const add = (msg, n, source, line, route) => q(
+        `insert into smyl_client_errors(tenant_id,kind,message,source,line,route,stack,user_agent,app_version)
+         select $1,'error',$2,$3,$4,$5,'STACK-X','UA-X','v-secreta' from generate_series(1,$6)`, [C, msg, source, line, route, n]);
+      await add('Con query', 2, 'https://app.smyldesign.ai/camila/smyl-connections.js?v=35&media=1#frag', 77, 'conexiones');
+      await add('Sin source', 2, null, 5, null);
+      await add('Linea cero', 2, 'https://x.test/a/b/c.js', 0, 'agenda');
+      await add('Moda', 3, 'https://x.test/m.js', 9, 'r1');
+      await add('Moda', 2, 'https://x.test/m.js', 3, 'r2');
+      await add('Moda', 1, 'https://x.test/otro.js', 4, 'r2');
+      await add('Vacio', 1, '', 8, '');
+      const top = (await get(7)).clinics.find((c) => c.tenant_id === C).top;
+      assert.equal(top.length, 3);
+      const por = Object.fromEntries(top.map((x) => [x.message, x]));
+      assert.deepEqual(por['Moda'], { message: 'Moda', count: 6, route: 'r1', file: 'm.js', line: 9 });
+      const todos = (await q("select public.smyl_platform_client_errors_summary(7) r")).rows[0].r;
+      assert.ok(!JSON.stringify(todos).match(/STACK-X|UA-X|v-secreta|smyldesign|https:|\?v=35|#frag/));
+      await q('delete from smyl_client_errors where tenant_id = $1', [C]);
+      await add('Con query', 2, 'https://app.smyldesign.ai/camila/smyl-connections.js?v=35&media=1#frag', 77, 'conexiones');
+      await add('Sin source', 1, null, 5, null);
+      await add('Linea cero', 1, 'https://x.test/a/b/c.js', 0, 'agenda');
+      const t2 = Object.fromEntries((await get(7)).clinics.find((c) => c.tenant_id === C).top.map((x) => [x.message, x]));
+      assert.deepEqual(t2['Con query'], { message: 'Con query', count: 2, route: 'conexiones', file: 'smyl-connections.js', line: 77 });
+      assert.deepEqual(t2['Sin source'], { message: 'Sin source', count: 1, route: null, file: null, line: 5 });
+      assert.deepEqual(t2['Linea cero'], { message: 'Linea cero', count: 1, route: 'agenda', file: 'c.js', line: null });
+      await q('delete from smyl_client_errors where tenant_id = $1', [C]);
+      // route la declara el navegador: vacía o texto libre → null; file sin extensión (blob: con UUID) → null.
+      await add('Vacio', 1, '', 8, '');
+      await add('Ruta libre', 1, 'blob:https://app.smyldesign.ai/0a1b2c3d-1111-4222-8333-444455556666', 2, '/paciente/Ana Pérez');
+      const t3 = Object.fromEntries((await get(7)).clinics.find((c) => c.tenant_id === C).top.map((x) => [x.message, x]));
+      assert.deepEqual(t3['Vacio'], { message: 'Vacio', count: 1, route: null, file: null, line: 8 });
+      assert.deepEqual(t3['Ruta libre'], { message: 'Ruta libre', count: 1, route: null, file: null, line: 2 });
+      assert.ok(!JSON.stringify(t3).match(/Ana P|0a1b2c3d/));
+      await q('delete from smyl_client_errors where tenant_id = $1', [C]);
+      await q('delete from camila_tenants where id = $1', [C]);
+    }
     const r30 = await get(30);
     assert.equal(r30.total, 18);
     assert.equal(r30.clinics[0].total, 15);

@@ -233,3 +233,34 @@ test('la Edge Function: sin CORS, verify_jwt=false, bundle generado', () => {
   const bundle = readFileSync(new URL('../docs/bundles/smyl-platform.single-file.ts', import.meta.url), 'utf8');
   assert.match(bundle, /clinic\.suspend/); assert.match(bundle, /SMYL_PLATFORM_ADMIN_SECRET/);
 });
+
+test('clinic.activity: valida el UUID, llama la RPC y agrega el precio mensual del plan', async () => {
+  const inv = mk();
+  for (const tenant_id of [undefined, 'x', 123]) {
+    const r = await inv.run({ action: 'clinic.activity', tenant_id });
+    assert.equal(r.status, 400); assert.equal(r.body.code, 'invalid_request');
+  }
+  assert.equal(inv.calls.length, 0);
+  const activity = { period_days: 30, appointments: { scheduled: 3 }, billing: { plan_key: 'profesional', periodo: 'mensual', status: 'active' } };
+  const m = mk({}, () => activity);
+  const r = await m.run({ action: 'clinic.activity', tenant_id: TENANT.toUpperCase() });
+  assert.equal(r.status, 200);
+  assert.deepEqual(m.calls, [['smyl_platform_clinic_activity', { p_tenant: TENANT }]]);
+  assert.deepEqual(r.body.activity, activity);
+  assert.equal(r.body.monthly_price_mxn, monthlyPriceMxn({ plan_key: 'profesional', periodo: 'mensual' }));
+  assert.ok(r.body.monthly_price_mxn > 0);
+  const sinPlan = await mk({}, () => ({ period_days: 30, billing: null })).run({ action: 'clinic.activity', tenant_id: TENANT });
+  assert.equal(sinPlan.body.monthly_price_mxn, null);
+});
+
+test('clinic.activity: función ausente → 503 migration_pending (20270120100000); P0002 → 404; otro error → 500', async () => {
+  for (const code of ['42883', 'PGRST202']) {
+    const r = await mk({}, () => { throw Object.assign(new Error('x'), { code }); }).run({ action: 'clinic.activity', tenant_id: TENANT });
+    assert.equal(r.status, 503); assert.equal(r.body.code, 'migration_pending');
+    assert.equal(r.body.error, 'La migración 20270120100000 no está aplicada.');
+  }
+  const nf = await mk({}, () => { throw Object.assign(new Error('x'), { code: 'P0002' }); }).run({ action: 'clinic.activity', tenant_id: TENANT });
+  assert.equal(nf.status, 404); assert.equal(nf.body.code, 'not_found');
+  const ot = await mk({}, () => { throw Object.assign(new Error('x'), { code: '08006' }); }).run({ action: 'clinic.activity', tenant_id: TENANT });
+  assert.equal(ot.status, 500);
+});
