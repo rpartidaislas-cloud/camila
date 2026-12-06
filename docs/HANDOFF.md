@@ -2,7 +2,14 @@
 
 - **Qué:** en la ficha de la entrevista del panel (`smyl-interview-intake.js`, `?v=8`) el dato se llama «Sexo» con Mujer / Hombre / Otro, igual que el formulario del paciente. Los valores guardados no cambian (`femenino/masculino/otro`).
 - **Archivos:** `smyl-interview-intake.js`, `app.html`, `sw.js` (`?v=8` y sufijo `-panel-sexo-v1`), copias en `mobile/www/`, `tests/smyl-intake-interview.test.mjs`.
+- **Formulario del paciente (`entrevista-inicial.html`):**
+  - Sexo con solo dos opciones: Mujer y Hombre. Sigue siendo opcional, con «Elija una opción» como valor vacío. El servidor y el panel siguen aceptando `otro` en datos viejos.
+  - La fecha de nacimiento pasa a tres listas (Día, Mes, Año). Motivo: en iPhone el selector de fecha se salía del recuadro, mostraba la fecha de hoy como si estuviera llena y obligaba a recorrer décadas.
+  - `#c-fecha` queda oculto y guarda AAAA-MM-DD.
+  - Si se elige solo una parte de la fecha, o una fecha que no existe (31 de febrero), se muestra un aviso.
+  - `CACHE_VERSION` lleva el sufijo `-fecha-listas-v1`.
 - **Despliegue:** sin migración ni funciones; se publica con GitHub Pages.
+- **No probado:** iPhone real (la captura de prueba es Chromium a 390 px). El aviso de fecha parcial o inexistente no tiene prueba de navegador propia.
 
 ## 2026-12-06 — Claude — Entrevista inicial: sexo y fecha de nacimiento también con MILA; MILA no pregunta embarazo si no aplica; nuevo cierre de la ETAPA 1
 

@@ -71,7 +71,7 @@ test('entrevista-inicial: accesibilidad básica', () => {
   assert.match(page, /role="alert"/);
   assert.match(page, /:focus-visible\{outline:3px/);
   assert.match(page, /min-height:48px/);
-  for (const id of ['c-nombre', 'c-apellido', 'c-telefono', 'c-email', 'c-fecha', 'c-genero']) assert.match(page, new RegExp('<label for="' + id + '"'));
+  for (const id of ['c-nombre', 'c-apellido', 'c-telefono', 'c-email', 'c-dia', 'c-genero']) assert.match(page, new RegExp('<label for="' + id + '"'));
 });
 
 test('panel: el enlace solo sale de la respuesta de create y nunca de la lista', () => {
