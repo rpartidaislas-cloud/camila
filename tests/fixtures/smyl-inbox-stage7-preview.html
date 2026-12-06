@@ -248,7 +248,13 @@
   <script>
     window.addEventListener('load', function () {
       window.ir('inbox');
-      setTimeout(function () {
+      // Antes se esperaban 180 ms fijos: en una máquina lenta la lista aún no cargaba, no se abría la conversación
+      // (en celular hace falta el clic) y la vista se marcaba lista de todos modos. Ahora se espera a que la lista termine.
+      var listStarted = Date.now();
+      setTimeout(function openPreviewConversation() {
+        var list = document.querySelector('[data-inbox-list]');
+        var listReady = list && (list.querySelector('[data-conversation-id]') || (list.childElementCount && !/Cargando conversaciones/.test(list.textContent)));
+        if (!listReady && Date.now() - listStarted < 15000) { setTimeout(openPreviewConversation, 50); return; }
         var row = document.querySelector('[data-conversation-id="c-preview"]');
         if (row && !pipelineDemo) row.click();
         setTimeout(function () {

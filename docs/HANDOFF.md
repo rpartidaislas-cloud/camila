@@ -1,3 +1,13 @@
+## 2026-12-06 — Claude — Pruebas de navegador que fallaban en Windows (6 → causas encontradas)
+
+Para reproducir la máquina lenta se usó `Emulation.setCPUThrottlingRate` de Chromium (precarga temporal, no queda en el repositorio) y una copia del repositorio en una carpeta con espacio («Ricardo Partida»). Solo cambian pruebas y su fixture; la app no cambia.
+
+- **`inventory-accuracy-browser` (bug de la prueba):** calculaba la raíz con `new URL(import.meta.url).pathname`, que en Windows da `/C:/…` y deja el espacio como `%20`; el servidor de la prueba no encontraba ningún archivo y la página nunca cargaba (tiempo agotado en `busy`). Reproducido en Linux con la carpeta con espacio; ahora usa `fileURLToPath` y pasa en ambas.
+- **Fixture `tests/fixtures/smyl-inbox-stage7-preview.html` (causa de `smyl-inbox-new-message-jump` a 390 px):** esperaba 180 ms fijos y hacía clic en la conversación; en una máquina lenta la lista aún no cargaba, en celular la conversación no se abría y la vista se marcaba lista igual. Ahora espera a que la lista termine (máximo 15 s). Con CPU ×10: antes fallaba, ahora pasa. La prueba además espera a que el historial tenga contenido antes de desplazarlo.
+- **`smyl-inbox-pipeline` (205 tarjetas):** suponía un solo sondeo por fase; en una máquina lenta el temporizador de 5 s dispara otro (la app no los encima: `state.polling`). El mock numera cada sondeo y la prueba analiza solo el primero de cada fase. Con CPU ×4: la versión anterior falla 2 de 2, la nueva pasa.
+- **`smyl-inbox-composer-dialogs-browser` (emoji, «Siguiente» no aparece):** no se reproducía aquí; se agregó un diagnóstico y en Windows dijo «No se pudo cargar el catálogo.»: Chromium en Windows no deja que una página abierta como `file://` lea `assets/emoji/catalog-es-v1.json` con `fetch`. La prueba ahora sirve el fixture por HTTP local (como `inventory-accuracy-browser`); el diagnóstico se conserva. En producción no aplica (la app se sirve por https).
+- **Resultado aquí:** suite completa 4202, 4197 pasan, 0 fallas, 5 omitidas; las 15 pruebas de navegador juntas, 2 de 2 sin fallas.
+- **Pendiente:** confirmar en Windows; las 20 omitidas en Windows (contra 5 aquí) no se han revisado.
 ## 2026-12-06 — Codex — SMYL Asistente con cabecera única y preguntas plegables
 
 - Revisión visual posterior a la publicación de #500 en ae989319. Rama codex/asistente-estilo-smyl-20261206. Ricardo autorizó publicar la interfaz. Se integró la actualización de Consultorio de main sin modificar sus archivos ni sus versiones de recursos. No se publicaron versiones de clínicas, ni se cambió LANA.
