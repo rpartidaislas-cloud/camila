@@ -1,4 +1,4 @@
-// smyl-asistente-layout: pantalla «SMYL Asistente» (Canales): barra de estado, pasos en una fila, interruptor dentro de la pestaña.
+// SMYL Asistente: encabezado discreto, herramientas contextuales y cinco áreas.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,23 +10,22 @@ const nav = read("smyl-navigation.js");
 const css = read("smyl-navigation.css");
 const ia = read("smyl-ia-interruptor.js");
 
-test("la barra de estado trae el chip de la IA, los canales y el acceso a la prueba, sin quitar los data-* que usa la lógica", () => {
-  const bar = conn.slice(conn.indexOf('<div class="connections-training-bar"'), conn.indexOf("<form data-lana-training-form"));
-  for (const sel of ["data-training-state", "data-training-version", "data-training-score", "data-assistant-ia", "data-assistant-channels", 'data-select-workspace="lab"']) {
-    assert.ok(bar.includes(sel), `la barra debe conservar/traer ${sel}`);
-  }
-  assert.match(bar, /role="status"/);
+test("el encabezado no duplica chips ni score y los estados permanecen en la revisión", () => {
+  assert.match(conn, /<h2 id="lana-training-title">SMYL Asistente<\/h2>/);
+  assert.doesNotMatch(conn, /<div class="connections-training-bar"/);
+  assert.doesNotMatch(conn, /data-assistant-(?:ia|channels|level)(?:[=\s>])/);
+  assert.doesNotMatch(conn, /<[^>]+data-training-score/);
+  for (const selector of ['data-training-state', 'data-training-version']) assert.ok(conn.includes(selector), selector);
+  assert.match(conn, /assistantReviewMeta|data-assistant-review-meta/);
 });
 
-test("el chip de la IA lee el resumen del interruptor, se oculta sin mensajería y abre/cierra la tarjeta", () => {
-  const fn = conn.slice(conn.indexOf("function renderAssistantBar()"), conn.indexOf("function renderTrainingMeta()"));
-  assert.match(fn, /SmylIaInterruptor\.summary/);
-  assert.match(fn, /if \(!summary \|\| !summary\.available\) \{ chip\.hidden = true; return; \}/, "sin interruptor disponible el chip no se muestra");
-  assert.match(fn, /summary\.apagada \|\| summary\.programada/, "se abre sola si la IA está apagada o programada");
-  assert.match(conn, /event\.target\.closest\('\[data-assistant-ia\]'\)/);
-  assert.match(conn, /smyl:ia-interruptor-changed/);
-  // Se actualiza con el estado, los canales y la capacitación.
-  assert.ok((conn.match(/renderAssistantBar\(\);/g) || []).length >= 4);
+test("el autollenado conserva sus dos acciones y permisos sin depender de chips", () => {
+  for (const selector of ['data-autofill', 'data-autofill-redo']) assert.ok(conn.includes(selector), selector);
+  assert.match(conn, /assistantImport|data-assistant-import/);
+  assert.match(conn, /state\.status && state\.status\.connected && state\.status\.can_manage && state\.trainingLoaded && !state\.autofillBusy/);
+  assert.match(conn, /event\.target\.closest\('\[data-autofill\]'\)/);
+  assert.match(conn, /event\.target\.closest\('\[data-autofill-redo\]'\)/);
+  assert.match(conn, /window\.confirm\('Esto vuelve a llenar los campos autollenables/);
 });
 
 test("el módulo del interruptor expone un resumen sin datos internos y avisa cuando carga", () => {
@@ -37,11 +36,10 @@ test("el módulo del interruptor expone un resumen sin datos internos y avisa cu
   assert.match(ia, /renderBanner\(\);\n    window\.dispatchEvent\(new CustomEvent\('smyl:ia-interruptor-changed'\)\);/);
 });
 
-test("la pestaña del asistente aloja el interruptor plegado y el encabezado repetido se oculta en ella", () => {
-  assert.match(nav, /trainingBar\.after\(iaSlot\)/);
-  assert.match(nav, /iaSlot\.hidden = true/);
+test("el mismo interruptor conserva su slot y el hero general se oculta sólo dentro del asistente", () => {
+  assert.doesNotMatch(nav, /trainingBar\.after\(iaSlot\)/);
   assert.match(nav, /shell\.dataset\.connectionsActive = name;/);
-  assert.match(css, /\.connections-shell\[data-connections-active=assistant\] \.connections-hero\{display:none\}/);
+  assert.match(css, /\.connections-shell\[data-connections-active=assistant\] \.connections-hero\{display:none(?:!important)?\}/);
   // El slot literal sigue en el markup (lo monta smyl-ia-interruptor.js).
   assert.match(conn, /<div data-ia-interruptor-slot><\/div>/);
 });
@@ -52,13 +50,16 @@ test("el espacio profesional reúne cinco áreas y la misma prueba, con revisió
   assert.match(conn, /window\.SmylMediaReplies\.mountLibrary/);
   assert.match(nav, /window\.SmylConnections\.connectAssistantPreview\(preview\)/);
   const base = read("smyl-connections.css");
-  assert.match(base, /\.assistant-section-tabs\{display:flex;gap:25px;overflow-x:auto/);
+  assert.match(base, /\.assistant-section-tabs\{[^}]*display:flex[^}]*overflow-x:auto/);
   assert.match(base, /\.assistant-workspace \[data-train-steps\]/, 'el recorrido anterior se conserva como contrato, sin duplicar la navegación visible');
   assert.match(base, /\.assistant-workspace\[data-assistant-section=information\] \[data-train-step="3"\]/);
   assert.match(base, /@media\(max-width:760px\)/);
+  assert.match(base, /container:assistant-tabs \/ inline-size/);
+  assert.match(base, /@container assistant-tabs \(max-width:480px\)/);
+  assert.match(base, /@container assistant-tabs \(max-width:278px\)/);
+  assert.match(base, /input\[type=checkbox\]\{flex:0 0 18px/, 'la casilla conserva su tamaño con textos largos');
   assert.match(base, /\[data-lana-training-form\]:not\(\[data-step="6"\]\) \[data-validate-training\]/);
-  assert.doesNotMatch(conn, /<span data-training-score>0%/);
-  assert.match(conn, /Revisión del borrador/);
+  assert.doesNotMatch(conn, /<[^>]+data-training-score/);
 });
 
 test("copia móvil y versiones de caché", () => {
