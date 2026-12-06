@@ -193,7 +193,7 @@
   // ---- Fase 2: por revisar ---------------------------------------------------------------------------------------------------
   var COV = { yes: 'Sí', no: 'No', unknown: 'No sabe', not_asked: 'Sin responder' };
   var SEV = { low: 'leve', moderate: 'moderada', high: 'grave' };
-  var GENERO = { femenino: 'Femenino', masculino: 'Masculino', otro: 'Otro' };
+  var GENERO = { femenino: 'Mujer', masculino: 'Hombre', otro: 'Otro' };
   function arr(v) { return Object.prototype.toString.call(v) === '[object Array]' ? v : []; }
   function txt(v) { return v == null ? '' : String(v); }
   function reviewItems() {
@@ -471,7 +471,7 @@
     var dl = el('dl', 'ii-facts');
     fact(dl, 'Nombre', [c.nombre, c.apellido].filter(function (x) { return x; }).join(' '));
     fact(dl, 'Teléfono', c.telefono); fact(dl, 'Correo', c.email);
-    fact(dl, 'Fecha de nacimiento', c.fecha_nacimiento ? fmtDate(c.fecha_nacimiento + 'T12:00:00') : ''); fact(dl, 'Género', GENERO[c.genero] || '');
+    fact(dl, 'Fecha de nacimiento', c.fecha_nacimiento ? fmtDate(c.fecha_nacimiento + 'T12:00:00') : ''); fact(dl, 'Sexo', GENERO[c.genero] || '');
     sc.appendChild(dl); box.appendChild(sc);
 
     var a = r.answers;
