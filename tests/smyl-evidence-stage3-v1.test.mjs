@@ -47,6 +47,6 @@ test('web y móvil publican los mismos archivos con versiones nuevas', () => {
   for (const f of ['smyl-evidence-center.js', 'smyl-evidence-center.css', 'smyl-evidence-center-integration.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'smyl-patient-360.js', 'app.html', 'sw.js']) {
     assert.equal(read(f), read(`mobile/www/${f}`), `${f} debe ser idéntico en mobile/www`);
   }
-  assert.match(read('app.html'), /smyl-patient-360\.js\?v=64/);
+  assert.match(read('app.html'), /smyl-patient-360\.js\?v=66/);
   assert.match(read('sw.js'), /evidencia-miniaturas-comparar-cita-v1/);
 });

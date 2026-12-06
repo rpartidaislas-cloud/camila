@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// fileURLToPath y no URL.pathname: en Windows pathname da «/C:/…» y deja los espacios como %20 (la página no cargaba).
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch (e) { chromium = null; }
 const shots = process.env.SMYL_QA_SHOTS || '';

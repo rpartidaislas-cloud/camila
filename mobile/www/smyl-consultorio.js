@@ -1,4 +1,7 @@
-/* SMYL · Consultorio: la mesa de trabajo cuando el paciente está presente.
+/* SMYL · Consultorio: «Mi consulta de hoy», el panel de control del dentista, y la mesa de trabajo cuando el paciente está presente.
+ * Panel: cuatro números, la lista del día (una fila por cita con las marcas Nota / Material / Próx. cita), «Por cerrar hoy» y,
+ * al tocar una fila, un panel lateral con la lista compacta del protocolo (SmylProtocolChecklist) de ese paciente. Todo se lee con las
+ * funciones y tablas que ya existen y con sus permisos; un bloque que no se puede leer dice «Sin acceso» o «No se pudo cargar», nunca 0.
  * Etapa 1: dar de alta a quien llega (solo con teléfono), buscar pacientes, ver quién está hoy en el consultorio y
  * llegar al simulador. Solo junta lo que ya existe (expediente, enlace de registro, simulador); no duplica lógica clínica.
  * Se abre con ir('consultorio'), con ?ir=consultorio y, en la app instalada, es la pantalla de arranque. */
@@ -12,6 +15,7 @@
   var state = { tenant: null, loaded: false, loading: false, error: '', rows: [], names: {}, services: {}, access: null, accessTenant: null, done: 0, seq: 0, timer: null, visit: null };
   var MEMORY_KEY = 'smyl_visit', MEMORY_HOURS = 6;
   state.interview = null; state.notice = '';
+  state.me = null; state.meTenant = null; state.branches = {}; state.blocks = null; state.blockSeq = 0; state.drawer = null; state.protocol = {};
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function skHtml(kind, opts) { return window.SmylSkeleton ? window.SmylSkeleton.html(kind, opts) : '<p class="co-note-dark">' + ((opts && opts.label) || 'Cargando') + '…</p>'; }
@@ -80,6 +84,34 @@
     for (var i = 0; i < unique.length; i += 100) out = out.concat((await query(window.sb.from('camila_pacientes').select('id,nombre,apellido,telefono').eq('tenant_id', state.tenant).in('id', unique.slice(i, i + 100)))) || []);
     return out;
   }
+  /* Nombres de estado: los mismos que VISIT_STATUS de smyl-patient-360.js (una prueba los compara). */
+  var VISIT = { confirmed: 'Confirmada', arrived: 'Ya llegó', in_progress: 'En consulta', completed: 'Terminada', no_show: 'No vino', cancelled: 'Cancelada', scheduled: 'Agendada', pending: 'Pendiente', checked_in: 'Ya llegó', rescheduled: 'Cambio de horario' };
+  var STARTED = ['arrived', 'checked_in', 'in_progress', 'completed'];
+  function visitLabel(status) { return VISIT[status] || 'Registrada'; }
+  function isDenied(e) { return !!e && (e.code === '42501' || /permission|row-level security|No tienes (permiso|acceso)/i.test(String(e.message || ''))); }
+  function batches(ids) { var u = Array.from(new Set((ids || []).filter(Boolean))), out = []; for (var i = 0; i < u.length; i += 100) out.push(u.slice(i, i + 100)); return out; }
+  async function gather(ids, fn) { var parts = await Promise.all(batches(ids).map(fn)); return [].concat.apply([], parts.map(function (p) { return p || []; })); }
+  /* Un bloque de datos: {status:'ok', by:{…}} | {status:'noaccess'} | {status:'error'}. Nunca lanza: un bloque caído no tumba a los demás. */
+  async function block(denied, run) {
+    if (denied) return { status: 'noaccess' };
+    try { return { status: 'ok', by: await run() }; } catch (e) { return { status: isDenied(e) ? 'noaccess' : 'error' }; }
+  }
+  function mineFlag(value) { try { var k = 'smyl_home_mine_' + (window.tenantId || ''); if (value === undefined) return window.localStorage.getItem(k); window.localStorage.setItem(k, value); } catch (e) {} return null; }
+  /* Mismo criterio que «Mis citas» de smyl-daily-home.js: vinculada a un profesional y sin schedule.manage = solo las suyas; con schedule.manage, el interruptor. */
+  function mineOnly() { if (!state.me) return false; return can('schedule.manage') ? mineFlag() === '1' : true; }
+  function visibleRows() { var m = mineOnly() ? state.me.id : null; return state.rows.filter(function (r) { return !m || r.professional_id === m; }); }
+
+  async function loadMe() {
+    if (state.meTenant === state.tenant) return;
+    var tenant = state.tenant;
+    try {
+      var user = await window.sb.auth.getUser(), uid = user && user.data && user.data.user && user.data.user.id;
+      if (!uid) throw new Error('sin sesión');
+      var rows = await query(window.sb.from('smyl_professionals').select('id,display_name').eq('tenant_id', tenant).eq('user_id', uid).eq('active', true).limit(1));
+      state.me = rows && rows[0] ? { id: rows[0].id, name: String(rows[0].display_name || '') } : null;
+      state.meTenant = tenant;
+    } catch (e) { state.me = null; }
+  }
   async function load(force) {
     if (!window.tenantId || !window.sb || state.loading) return;
     if (state.loaded && state.tenant === window.tenantId && !force) return;
@@ -88,54 +120,322 @@
     var start = startDay(new Date()), end = new Date(start); end.setDate(end.getDate() + 1);
     try {
       var res = await Promise.all([
-        query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,service_id,starts_at,status').eq('tenant_id', state.tenant).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')),
-        query(window.sb.from('smyl_services').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; })
+        query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,service_id,professional_id,starts_at,status').eq('tenant_id', state.tenant).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')),
+        query(window.sb.from('smyl_services').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; }),
+        query(window.sb.from('smyl_branches').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; })
       ]);
-      state.rows = (res[0] || []).filter(function (r) { return r.status !== 'cancelled'; });
+      state.rows = (res[0] || []).filter(function (r) { return r.status !== 'cancelled'; }).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
       state.services = {}; (res[1] || []).forEach(function (s) { state.services[s.id] = s.name; });
+      state.branches = {}; (res[2] || []).forEach(function (b) { state.branches[b.id] = b.name; });
       state.done = state.rows.filter(function (r) { return r.status === 'completed'; }).length;
       if (!state.access || state.accessTenant !== state.tenant) await loadAccess();
+      await loadMe();
       state.names = {}; (await namesFor(state.rows.map(function (r) { return r.patient_id; }))).forEach(function (p) { state.names[p.id] = p; });
       state.loaded = true;
     } catch (e) { state.error = errorText(e); }
     finally { state.loading = false; }
     renderAll();
+    if (state.loaded) loadBlocks();
+  }
+
+  /* ── Datos de las marcas, en tandas de 100 y en paralelo; cada bloque falla por separado ── */
+  async function loadBlocks(scope) {
+    var seq = scope ? state.blockSeq : ++state.blockSeq, tenant = state.tenant;
+    var rows = scope ? state.rows.filter(function (r) { return r.id === scope; }) : state.rows;
+    var ids = rows.map(function (r) { return r.id; }), pids = rows.map(function (r) { return r.patient_id; }).filter(Boolean);
+    var denied = !!state.access && !can('clinical.read');
+    if (!scope) { state.blocks = {}; renderBoard(); }
+    function put(kind, fresh, keys) {
+      if (seq !== state.blockSeq || tenant !== state.tenant || !state.blocks) return;
+      var cur = state.blocks[kind];
+      if (scope) {
+        if (fresh.status !== 'ok') return;
+        if (cur && cur.status === 'ok') { keys.forEach(function (k) { delete cur.by[k]; }); Object.assign(cur.by, fresh.by); }
+        else state.blocks[kind] = fresh;
+      } else state.blocks[kind] = fresh;
+      renderBoard();
+    }
+    var enc = block(denied, async function () {
+      var by = {};
+      (await gather(ids, function (b) { return query(window.sb.from('smyl_encounters').select('id,appointment_id,status').eq('tenant_id', tenant).in('appointment_id', b)); })).forEach(function (e) {
+        var x = by[e.appointment_id] || (by[e.appointment_id] = { ids: [], open: false }); x.ids.push(e.id); if (e.status === 'open') x.open = true;
+      });
+      return by;
+    });
+    var note = (async function () {
+      var e = await enc;
+      return block(denied, async function () {
+        var toAppt = {}; if (e.status === 'ok') Object.keys(e.by).forEach(function (a) { e.by[a].ids.forEach(function (i) { toAppt[i] = a; }); });
+        var encIds = Object.keys(toAppt);
+        var lists = await Promise.all([
+          gather(ids, function (b) { return query(window.sb.from('smyl_clinical_notes').select('id,appointment_id,encounter_id,status').eq('tenant_id', tenant).in('appointment_id', b)); }),
+          encIds.length ? gather(encIds, function (b) { return query(window.sb.from('smyl_clinical_notes').select('id,appointment_id,encounter_id,status').eq('tenant_id', tenant).in('encounter_id', b)); }) : Promise.resolve([])
+        ]);
+        var seen = {}, by = {};
+        lists[0].concat(lists[1]).forEach(function (n) {
+          if (!n || n.status === 'voided' || seen[n.id]) return; seen[n.id] = true;
+          var a = n.appointment_id || toAppt[n.encounter_id]; if (a) by[a] = (by[a] || 0) + 1;
+        });
+        return by;
+      });
+    })();
+    var material = block(false, async function () {
+      var by = {};
+      (await gather(ids, function (b) { return rpc('smyl_inventory_appointment_material', { p_appointment_ids: b }); })).forEach(function (r) { by[r.appointment_id] = { live: Number(r.live_count || 0), declared: !!r.declared_none }; });
+      return by;
+    });
+    var next = block(false, async function () {
+      var by = {};
+      (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at }); });
+      return by;
+    });
+    var hist = block(denied || !window.SmylHistoryModel, async function () {
+      var by = {};
+      (await gather(pids, function (b) { return query(window.sb.from('smyl_patient_histories').select('patient_id,document').eq('tenant_id', tenant).in('patient_id', b)); })).forEach(function (h) { by[h.patient_id] = h.document || {}; });
+      return by;
+    });
+    var apptKeys = ids, patKeys = pids;
+    await Promise.all([
+      enc.then(function (v) { put('enc', v, apptKeys); }), note.then(function (v) { put('note', v, apptKeys); }), material.then(function (v) { put('material', v, apptKeys); }),
+      next.then(function (v) { put('next', v, patKeys); }), hist.then(function (v) { put('hist', v, patKeys); })
+    ]);
+  }
+  /* Lo que se ve de una marca: 'na' (aún no llegó) | 'loading' | 'ok' | 'pending' | 'noaccess' | 'error'. */
+  function markOf(kind, r) {
+    if (STARTED.indexOf(r.status) < 0) return 'na';
+    var b = state.blocks && state.blocks[kind];
+    if (!b) return 'loading';
+    if (b.status !== 'ok') return b.status;
+    if (kind === 'note') return (b.by[r.id] || 0) > 0 ? 'ok' : 'pending';
+    if (kind === 'material') { var m = b.by[r.id]; return m && (m.live > 0 || m.declared) ? 'ok' : 'pending'; }
+    if (!r.patient_id) return 'na';
+    return (b.by[r.patient_id] || []).some(function (x) { return x.id !== r.id; }) ? 'ok' : 'pending';
+  }
+  function allergyLine(patientId) {
+    var h = state.blocks && state.blocks.hist, H = window.SmylHistoryModel;
+    if (!patientId || !h || h.status !== 'ok' || !H || !h.by[patientId]) return '';
+    var band = H.safetyBand(h.by[patientId]);
+    return band.allergies.length ? 'Alergia: ' + band.allergies.map(function (x) { return x.name + (x.high ? ' (grave)' : ''); }).join(', ') : '';
+  }
+  /* Si la historia no se pudo leer, «sin alergia» y «no sé» no pueden verse igual: se dice por qué. */
+  function histProblem() {
+    var h = state.blocks && state.blocks.hist;
+    if (!h) return '';
+    if (h.status === 'noaccess') return 'Sin acceso';
+    return h.status === 'error' || !window.SmylHistoryModel ? 'No se pudo cargar' : '';
+  }
+  /* Un refresco por cita: se juntan los ids pendientes y ninguno se descarta. */
+  function scheduleRefresh(apptId) {
+    state.refreshIds = state.refreshIds || {}; state.refreshIds[apptId] = true;
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = setTimeout(function () { var ids = Object.keys(state.refreshIds); state.refreshIds = {}; ids.forEach(function (id) { loadBlocks(id); }); }, 500);
   }
 
   /* ── Pantalla ── */
+  var MARKS = [['note', 'Nota'], ['material', 'Material'], ['next', 'Próx. cita']];
+  var MARK_TEXT = { ok: ' ✓', pending: ' pendiente', na: ' –', loading: ' …', noaccess: ': Sin acceso', error: ': No se pudo cargar' };
+  var MARK_SPOKEN = { ok: 'listo', pending: 'pendiente', na: 'no aplica aún', loading: 'cargando', noaccess: 'Sin acceso', error: 'No se pudo cargar' };
+  function markNode(kind, label, status) {
+    var n = el('span', 'co-mk', label + MARK_TEXT[status]); n.dataset.mark = kind; n.dataset.s = status;
+    n.setAttribute('aria-label', label + ': ' + MARK_SPOKEN[status]); return n;
+  }
+  function fullDate(v) { var t = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(v); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function branchLabel() {
+    var scope = window.SmylBranchScope && typeof window.SmylBranchScope.get === 'function' ? window.SmylBranchScope.get() : '';
+    if (scope && scope !== 'all' && state.branches[scope]) return state.branches[scope];
+    var used = Array.from(new Set(state.rows.map(function (r) { return r.branch_id; }).filter(Boolean)));
+    if (used.length === 1 && state.branches[used[0]]) return state.branches[used[0]];
+    var all = Object.keys(state.branches);
+    return all.length > 1 ? 'Todas las sucursales' : all.length === 1 ? state.branches[all[0]] : '';
+  }
   function renderAll() {
-    var title = $('[data-co-greeting]'), sub = $('[data-co-sub]');
-    if (title) title.textContent = greeting();
-    var live = state.rows.filter(function (r) { return ORDER.indexOf(r.status) >= 0; });
-    var inRoom = live.filter(function (r) { return r.status === 'in_progress'; }).length;
-    if (sub) sub.textContent = state.loaded ? (state.rows.length ? 'Hoy: ' + state.rows.length + (state.rows.length === 1 ? ' cita' : ' citas') + (inRoom ? ', ' + inRoom + ' en consulta.' : '.') : 'Hoy no hay citas en la agenda.') : '';
+    var title = $('[data-co-greeting]'), sub = $('[data-co-sub]'), when = $('[data-co-when]');
+    if (title) title.textContent = 'Mi consulta de hoy' + (state.me && state.me.name ? ' · ' + state.me.name : '');
+    if (when) when.textContent = [fullDate(new Date()), state.loaded ? branchLabel() : ''].filter(Boolean).join(' · ');
+    var rows = visibleRows();
+    var inRoom = rows.filter(function (r) { return r.status === 'in_progress'; }).length;
+    if (sub) sub.textContent = state.loaded ? (rows.length ? 'Hoy: ' + rows.length + (rows.length === 1 ? ' cita' : ' citas') + (inRoom ? ', ' + inRoom + ' en consulta.' : '.') : mineOnly() ? 'No tienes citas asignadas hoy.' : 'Hoy no hay citas en la agenda.') : '';
     var newBtn = $('[data-co-new]'); if (newBtn) newBtn.hidden = !can('patients.manage');
+    var mine = $('[data-co-mine]'); if (mine) { var canToggle = !!state.me && can('schedule.manage') && state.loaded; mine.hidden = !canToggle; mine.setAttribute('aria-pressed', String(mineOnly())); }
     renderResume();
     renderFlash();
-    renderList();
+    renderBoard();
+  }
+  function renderBoard() { renderKpis(); renderList(); renderPending(); }
+
+  function kpiValue(kind, rows) {
+    var B = state.blocks || {};
+    if (kind === 'today') { var seen = {}, n = 0; rows.forEach(function (r) { if (!r.patient_id) n++; else if (!seen[r.patient_id]) { seen[r.patient_id] = true; n++; } }); return { v: String(n) }; }
+    if (kind === 'done') return { v: String(rows.filter(function (r) { return r.status === 'completed'; }).length) };
+    if (kind === 'material') {
+      var m = B.material; if (!m) return { v: '…' };
+      if (m.status === 'noaccess') return { v: 'Sin acceso', text: true }; if (m.status === 'error') return { v: 'No se pudo cargar', text: true };
+      return { v: String(rows.filter(function (r) { var x = m.by[r.id]; return x && x.live > 0; }).length) };
+    }
+    var nt = B.note, mt = B.material;
+    if (!nt || !mt) return { v: '…' };
+    if (nt.status === 'error' || mt.status === 'error') return { v: 'No se pudo cargar', text: true };
+    if (nt.status === 'noaccess' && mt.status === 'noaccess') return { v: 'Sin acceso', text: true };
+    var count = closeCandidates().filter(function (r) { return markOf('note', r) === 'pending' || markOf('material', r) === 'pending'; }).length;
+    return { v: String(count), note: nt.status === 'noaccess' ? 'Solo por material' : mt.status === 'noaccess' ? 'Solo por nota' : '' };
+  }
+  function renderKpis() {
+    var host = $('[data-co-kpis]'); if (!host) return;
+    host.hidden = !state.loaded; host.replaceChildren(); if (!state.loaded) return;
+    var rows = visibleRows();
+    [['today', 'Pacientes hoy'], ['done', 'Atendidos'], ['open', 'Consultas sin cerrar'], ['material', 'Material descontado hoy']].forEach(function (k) {
+      var d = kpiValue(k[0], rows), box = el('div', 'co-kpi'); box.dataset.kpi = k[0];
+      var val = el('b', d.text ? 'co-kpi-text' : '', d.v); if (d.text) val.dataset.s = d.v === 'Sin acceso' ? 'noaccess' : 'error';
+      box.append(val, el('small', '', k[1])); if (d.note) box.append(el('small', 'co-kpi-note', d.note));
+      host.append(box);
+    });
+  }
+  function actionFor(r) {
+    if (!r.patient_id) return { label: 'Abrir', go: function () { openClinicalTools({ appointmentId: r.id, branchId: r.branch_id }); } };
+    if (r.status === 'in_progress') return { label: 'Abrir', go: function () { openVisit(r.patient_id, r.id); } };
+    if (r.status === 'completed' || r.status === 'no_show') {
+      var missing = markOf('note', r) === 'pending' || markOf('material', r) === 'pending';
+      return { label: missing ? 'Cerrar' : 'Abrir', go: function (b) { openDrawer(r.id, b); } };
+    }
+    return { label: 'Atender', go: function () { openVisit(r.patient_id, r.id); } };
   }
   function renderList() {
     var host = $('[data-co-list]'); if (!host) return;
     host.replaceChildren();
     if (state.loading && !state.loaded) { host.append(skNode('list', { rows: 4, action: true, label: 'Cargando la jornada' })); return; }
     if (state.error) { var b = el('button', 'co-retry', 'Intentar de nuevo'); b.type = 'button'; b.onclick = function () { load(true); }; host.append(el('p', 'co-note', state.error), b); return; }
-    var live = state.rows.filter(function (r) { return ORDER.indexOf(r.status) >= 0; }).sort(function (a, b) { return ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || new Date(a.starts_at) - new Date(b.starts_at); });
-    if (!live.length) { host.append(el('p', 'co-note', state.done ? 'Ya terminaste las ' + state.rows.length + ' citas de hoy.' : 'Nadie por atender ahora. Da de alta a quien llegue con el botón de arriba.')); return; }
-    var list = el('ul', 'co-people');
-    live.forEach(function (r) {
-      var p = state.names[r.patient_id], name = p ? Q.listName(p) : r.patient_id ? 'Paciente' : 'Cita sin paciente vinculado', li = el('li');
-      var btn = el('button', 'co-person'); btn.type = 'button'; btn.dataset.status = r.status;
-      btn.setAttribute('aria-label', r.patient_id ? 'Empezar la visita de ' + name + ', ' + STATUS[r.status] : 'Ver cita sin paciente vinculado');
-      var info = el('span', 'co-q'); info.append(el('b', '', name), el('small', '', fmtTime(r.starts_at) + (p && Q.isPending(p) && p.telefono ? ', ' + p.telefono : state.services[r.service_id] ? ', ' + state.services[r.service_id] : '')));
-      btn.append(el('span', 'co-av', Q.initials(p && Q.isPending(p) ? '' : name)), info, el('span', 'co-chip', STATUS[r.status]));
-      btn.onclick = function () {
-        if (r.patient_id) openVisit(r.patient_id, r.id);
-        else openClinicalTools({appointmentId:r.id,branchId:r.branch_id});
-      };
-      li.append(btn); list.append(li);
+    var rows = visibleRows();
+    if (!rows.length) { host.append(el('p', 'co-note', mineOnly() ? 'No tienes citas asignadas hoy.' : 'Hoy no hay citas en la agenda. Da de alta a quien llegue con el botón «Paciente nuevo».')); return; }
+    var hp = histProblem();
+    if (hp && rows.some(function (r) { return STARTED.indexOf(r.status) >= 0; })) { var warn = el('p', 'co-note co-blockmsg', 'Alergias: ' + hp + '. Pregunta por alergias antes de empezar.'); warn.dataset.block = 'hist'; host.append(warn); }
+    var list = el('ul', 'co-day');
+    rows.forEach(function (r) {
+      var p = state.names[r.patient_id], name = p ? Q.listName(p) : r.patient_id ? 'Paciente' : 'Cita sin paciente vinculado', li = el('li', 'co-drow');
+      li.dataset.appt = r.id; li.dataset.status = r.status;
+      if (state.drawer && state.drawer.id === r.id) li.dataset.selected = 'true';
+      var main = el('button', 'co-drow-main'); main.type = 'button';
+      main.setAttribute('aria-label', r.patient_id ? 'Ver el protocolo de ' + name + ', ' + visitLabel(r.status) : 'Ver cita sin paciente vinculado');
+      var who = el('span', 'co-dwho'); who.append(el('b', '', name));
+      var alert = allergyLine(r.patient_id), problem = STARTED.indexOf(r.status) >= 0 ? histProblem() : '';
+      if (alert) { var al = el('span', 'co-dalert', alert); al.dataset.alert = ''; who.append(al); }
+      else if (problem) { var off = el('span', 'co-dalert-off', 'Alergias: ' + problem); off.dataset.allergyState = problem === 'Sin acceso' ? 'noaccess' : 'error'; who.append(off); }
+      else if (p && Q.isPending(p) && p.telefono) who.append(el('small', '', p.telefono));
+      else if (state.services[r.service_id]) who.append(el('small', '', state.services[r.service_id]));
+      var chip = el('span', 'co-chip', visitLabel(r.status)); chip.dataset.status = r.status;
+      var marks = el('span', 'co-dmarks'); MARKS.forEach(function (m) { marks.append(markNode(m[0], m[1], markOf(m[0], r))); });
+      main.append(el('span', 'co-dtime', fmtTime(r.starts_at)), who, chip, marks);
+      main.onclick = function () { if (r.patient_id) openDrawer(r.id, main); else openClinicalTools({ appointmentId: r.id, branchId: r.branch_id }); };
+      var act = actionFor(r), go = el('button', 'co-drow-go', act.label); go.type = 'button'; go.setAttribute('aria-label', act.label + ': ' + name);
+      go.onclick = function () { act.go(go); };
+      li.append(main, go); list.append(li);
     });
     host.append(list);
-    if (state.done) host.append(el('p', 'co-note co-muted', state.done + (state.done === 1 ? ' cita terminada hoy.' : ' citas terminadas hoy.')));
+  }
+  function closeCandidates() {
+    return visibleRows().filter(function (r) {
+      if (r.status === 'completed' || r.status === 'in_progress') return true;
+      if (r.status === 'arrived' || r.status === 'checked_in') { var e = state.blocks && state.blocks.enc; return !!(e && e.status === 'ok' && e.by[r.id] && e.by[r.id].open); }
+      return false;
+    });
+  }
+  function renderPending() {
+    var host = $('[data-co-pending]'); if (!host) return;
+    host.hidden = !state.loaded || !!state.error; host.replaceChildren(); if (host.hidden) return;
+    host.append(el('h2', 'co-heading', 'Por cerrar hoy'), el('p', 'co-note co-rule', 'Una consulta se cierra cuando tiene nota guardada y material registrado (o «Sin material»).'));
+    var B = state.blocks || {};
+    [['note', 'Notas'], ['material', 'Material'], ['next', 'Próximas citas']].forEach(function (k) {
+      var b = B[k[0]]; if (b && b.status !== 'ok') { var m = el('p', 'co-note co-blockmsg', k[1] + ': ' + (b.status === 'noaccess' ? 'Sin acceso' : 'No se pudo cargar')); m.dataset.block = k[0]; host.append(m); }
+    });
+    if (!B.note || !B.material) { host.append(el('p', 'co-note', 'Revisando lo pendiente…')); return; }
+    var items = closeCandidates().map(function (r) {
+      var miss = []; MARKS.forEach(function (m) { if (markOf(m[0], r) === 'pending') miss.push(m[0]); }); return { r: r, miss: miss };
+    }).filter(function (x) { return x.miss.length; });
+    if (!items.length) { if (B.note.status === 'ok' || B.material.status === 'ok') host.append(el('p', 'co-note', 'No hay consultas por cerrar.')); return; }
+    var LABEL = { note: 'Sin nota', material: 'Sin material registrado', next: 'Sin próxima cita' };
+    var list = el('ul', 'co-day co-pend');
+    items.forEach(function (x) {
+      var r = x.r, p = state.names[r.patient_id], name = p ? Q.listName(p) : 'Paciente', li = el('li', 'co-drow co-prow'); li.dataset.appt = r.id; li.dataset.pend = x.miss.join(',');
+      var who = el('span', 'co-dwho'); who.append(el('b', '', name)); if (p && Q.isPending(p) && p.telefono) who.append(el('small', '', p.telefono)); var tags = el('span', 'co-dmarks');
+      x.miss.forEach(function (k) { var t = el('span', 'co-mk', LABEL[k]); t.dataset.s = 'pending'; t.dataset.mark = k; tags.append(t); });
+      var info = el('span', 'co-drow-main co-pinfo'); info.append(el('span', 'co-dtime', fmtTime(r.starts_at)), who, el('span', 'co-chip', visitLabel(r.status)), tags);
+      var go = el('button', 'co-drow-go', 'Cerrar'); go.type = 'button'; go.setAttribute('aria-label', 'Cerrar: ' + name);
+      go.onclick = function () { if (r.patient_id) openDrawer(r.id, go); };
+      if (r.patient_id) li.append(info, go); else li.append(info);
+      list.append(li);
+    });
+    host.append(list);
+  }
+
+  /* ── Panel lateral: la lista compacta del protocolo de ESE paciente (la misma que en la ficha) ── */
+  function apptRow(id) { return state.rows.find(function (r) { return r.id === id; }) || null; }
+  function openFicha(patientId) {
+    closeDrawer(true);
+    Promise.resolve(typeof window.verPaciente === 'function' ? window.verPaciente(patientId) : openPatient(patientId)).then(function () {
+      setTimeout(function () { if (window.SmylPatient360 && typeof window.SmylPatient360.open === 'function') window.SmylPatient360.open('visits'); }, 700);
+    }).catch(function () {});
+  }
+  function canConsumeInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0 || a.perms.indexOf('inventory.consume') >= 0); }
+  function openDrawer(apptId, trigger) {
+    var r = apptRow(apptId), host = $('[data-co-drawer]'); if (!r || !r.patient_id || !host) return;
+    closeDrawer(true);
+    var prev = state.protocol[apptId];
+    state.drawer = { id: apptId, ctl: null, saved: !!(prev && prev.materials && prev.materials.noteSaved) };
+    host.hidden = false; root().classList.add('co-drawer-open');
+    renderDrawer(); renderList();
+    var x = host.querySelector('[data-co-drawer-close]'); if (x) x.focus();
+  }
+  function closeDrawer(silent) {
+    var dr = state.drawer; state.drawer = null;
+    if (dr && dr.ctl && typeof dr.ctl.dispose === 'function') { try { dr.ctl.dispose(); } catch (e) {} }
+    var host = $('[data-co-drawer]'); if (host) { host.hidden = true; host.replaceChildren(); }
+    var r = root(); if (r) r.classList.remove('co-drawer-open');
+    if (dr && !silent) { renderList(); var again = $('[data-appt="' + dr.id + '"] .co-drow-main'); if (again) again.focus(); }
+  }
+  function renderDrawer() {
+    var dr = state.drawer, host = $('[data-co-drawer]'), r = dr && apptRow(dr.id); if (!host || !r) return;
+    host.replaceChildren();
+    var p = state.names[r.patient_id], name = p ? Q.listName(p) : 'Paciente';
+    var head = el('div', 'co-dhead'), t = el('div', 'co-q'), h = el('h2', '', name); h.id = 'co-drawer-title';
+    t.append(h, el('small', '', [p && Q.isPending(p) && p.telefono ? p.telefono : '', fmtTime(r.starts_at) + ' · ' + visitLabel(r.status)].filter(Boolean).join(' · ')));
+    var x = el('button', 'co-dclose', 'Cerrar'); x.type = 'button'; x.dataset.coDrawerClose = ''; x.setAttribute('aria-label', 'Cerrar el panel de ' + name); x.onclick = function () { closeDrawer(); };
+    head.append(t, x); host.append(head);
+    var al = allergyLine(r.patient_id); if (al) { var a = el('p', 'co-dalert co-dalert-box', al); a.dataset.alert = ''; host.append(a); }
+    else if (STARTED.indexOf(r.status) >= 0 && histProblem()) { var off = el('p', 'co-dalert-off', 'Alergias: ' + histProblem()); off.dataset.allergyState = 'unknown'; host.append(off); }
+    var acts = el('div', 'co-dacts');
+    var ficha = el('button', 'co-sec', 'Abrir ficha › Consulta'); ficha.type = 'button'; ficha.dataset.coDrawerFicha = ''; ficha.onclick = function () { openFicha(r.patient_id); };
+    var visit = el('button', 'co-sec', 'Recorrido de la visita'); visit.type = 'button'; visit.onclick = function () { closeDrawer(true); openVisit(r.patient_id, r.id); };
+    acts.append(ficha, visit); host.append(acts);
+    var C = window.SmylProtocolChecklist, PS = window.SmylProcedureSafety;
+    var why = r.status === 'no_show' ? 'Esta cita quedó como «No vino»: no hay protocolo que llenar.'
+      : !C || !PS || !PS.open ? 'La lista del protocolo no está disponible en esta pantalla. Ábrela desde la ficha.'
+      : state.access && !(can('clinical.read') && can('clinical.write')) ? 'Tu rol no puede registrar la consulta. Abre la ficha para ver lo que sí tienes permitido.' : '';
+    if (why) { var m = el('p', 'co-note', why); m.dataset.coDrawerWhy = ''; host.append(m); return; }
+    var box = el('div', 'co-dproto'); box.dataset.coProtocol = ''; host.append(box);
+    var tenant = state.tenant, patient = r.patient_id;
+    function procOpts() { var cur = apptRow(dr.id) || r; return { tenant: tenant, patient: patient, patientName: name, appointmentId: dr.id, encounterId: (window.SmylEncounterPanel && window.SmylEncounterPanel.openEncounterId && window.SmylEncounterPanel.openEncounterId(tenant, patient)) || null, branchId: cur.branch_id || null }; }
+    function nextText() {
+      var n = state.blocks && state.blocks.next; var list = n && n.status === 'ok' ? (n.by[patient] || []).filter(function (z) { return z.id !== dr.id; }) : [];
+      return list.length ? fmtLong(list[0].starts_at) : null;
+    }
+    dr.ctl = C.mount(box, {
+      patient: patient, tenant: tenant,
+      safety: function () {
+        var h = state.blocks && state.blocks.hist, H = window.SmylHistoryModel;
+        if (!H || !h || h.status !== 'ok') return { allergyText: 'No se pudo leer la historia clínica: revisa las alergias en la ficha.' };
+        return H.safetyBand(h.by[patient] || {});
+      },
+      openProcedure: function (prefill, done) { PS.open(Object.assign(procOpts(), { prefill: prefill, onSaved: function () { if (typeof done === 'function') done(); scheduleRefresh(dr.id); } })); },
+      onSchedule: function () { closeDrawer(true); if (typeof window.ir === 'function') window.ir('agenda'); },
+      nextAppointment: nextText, canInventory: canConsumeInventory(),
+      appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '' } : null; },
+      onCharged: function () { scheduleRefresh(dr.id); },
+      state: state.protocol[dr.id],
+      onChange: function (st) {
+        state.protocol[dr.id] = st;
+        var saved = !!(st && st.materials && st.materials.noteSaved);
+        if (saved !== dr.saved) { dr.saved = saved; scheduleRefresh(dr.id); }
+      }
+    });
   }
 
   /* ── Búsqueda ── */
@@ -241,6 +541,8 @@
     if (iv) iv.hidden = which !== 'interview';
     if (cl) cl.hidden = which !== 'close';
     if (cs) cs.hidden = which !== 'consent';
+    var wrap = $('.co-wrap'); if (wrap) wrap.dataset.coView = which;
+    if (which !== 'home') closeDrawer(true);
     var r = root(); if (r && r.scrollIntoView) { try { r.scrollIntoView({ block: 'start' }); } catch (e) {} }
   }
   function fmtDay(v) { return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(v)); }
@@ -316,7 +618,7 @@
     if (v.error) { var retry = el('button', 'co-retry', 'Intentar de nuevo'); retry.type = 'button'; retry.onclick = function () { loadVisit(v.id); }; host.append(el('p', 'co-note', v.error), retry); return; }
     var p = v.patient, appt = appointmentOf(p.id,v.appointmentId), label = Q.listName(p), model = modelFor(v);
     var head = el('div', 'co-vhead'), who = el('div', 'co-q');
-    who.append(el('h1', 'co-vname', label), el('small', '', [p.telefono, appt ? STATUS[appt.status] + ', ' + fmtTime(appt.starts_at) : ''].filter(Boolean).join('. ')));
+    who.append(el('h1', 'co-vname', label), el('small', '', [p.telefono, appt ? visitLabel(appt.status) + ', ' + fmtTime(appt.starts_at) : ''].filter(Boolean).join('. ')));
     head.append(el('span', 'co-av co-av-lg', Q.initials(Q.isPending(p) ? '' : Q.displayName(p))), who); host.append(head);
     var bar = el('div', 'co-bar'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(model.total)); bar.setAttribute('aria-valuenow', String(model.done)); bar.setAttribute('aria-label', 'Avance de la visita');
     var fill = el('i'); fill.style.width = Math.round(model.done / model.total * 100) + '%'; bar.append(fill);
@@ -870,16 +1172,21 @@
     var host = document.querySelector('.contenido');
     if (!host || root()) return;
     var page = el('section', 'pantalla consultorio'); page.id = 'p-consultorio'; page.setAttribute('aria-labelledby', 'co-title');
-    page.innerHTML = '<div class="co-wrap"><header class="co-head"><span class="co-logo">SMYL</span><button type="button" class="co-link-btn" data-co-panel>Panel completo</button></header>'
-      + '<div data-co-home><h1 id="co-title" data-co-greeting>Consultorio</h1><p class="co-sub" data-co-sub></p><p class="co-flash" data-co-flash role="status" hidden></p><div data-co-resume hidden></div>'
-      + '<div class="co-pair"><button type="button" class="co-primary" data-co-new><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.5 3-6 7-6M18 8v6M15 11h6"/></svg>Paciente nuevo</button>'
-      + '<button type="button" class="co-tile" data-co-agenda><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>Agenda</button></div>'
-      + '<div class="co-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-co-q placeholder="Buscar paciente" aria-label="Buscar paciente" autocomplete="off" spellcheck="false"></div>'
+    page.innerHTML = '<div class="co-wrap" data-co-view="home"><header class="co-head"><span class="co-logo">SMYL</span><button type="button" class="co-link-btn" data-co-panel>Panel completo</button></header>'
+      + '<div data-co-home><div class="co-top"><div><h1 id="co-title" data-co-greeting>Mi consulta de hoy</h1><p class="co-when" data-co-when></p><p class="co-sub" data-co-sub></p></div>'
+      + '<button type="button" class="co-mine" data-co-mine aria-pressed="false" hidden>Solo mis citas</button></div>'
+      + '<p class="co-flash" data-co-flash role="status" hidden></p><div data-co-resume hidden></div>'
+      + '<div class="co-kpis" data-co-kpis role="group" aria-label="Resumen del día" hidden></div>'
+      + '<div class="co-quick"><button type="button" class="co-primary" data-co-new><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.5 3-6 7-6M18 8v6M15 11h6"/></svg>Paciente nuevo</button>'
+      + '<button type="button" class="co-tile" data-co-agenda><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>Agenda</button>'
+      + '<div class="co-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-co-q placeholder="Buscar paciente" aria-label="Buscar paciente" autocomplete="off" spellcheck="false"></div></div>'
       + '<ul class="co-results" data-co-results hidden></ul>'
+      + '<h2 class="co-heading" id="co-day-heading">Lista del día</h2><div data-co-list aria-labelledby="co-day-heading"></div>'
+      + '<section data-co-pending aria-label="Por cerrar hoy" hidden></section>'
       + '<section aria-labelledby="co-tools-heading"><h2 class="co-heading" id="co-tools-heading">Herramientas clínicas</h2><div data-co-clinical-tools></div></section>'
-      + '<h2 class="co-heading">En el consultorio</h2><div data-co-list></div>'
       + '<footer class="co-foot"><button type="button" class="co-link-btn" data-co-logout>Cerrar sesión</button></footer></div>'
       + '<div data-co-visit hidden></div><div data-co-interview hidden></div><div data-co-close hidden></div><div data-co-consent hidden></div></div>'
+      + '<aside class="co-drawer" data-co-drawer role="dialog" aria-modal="false" aria-labelledby="co-drawer-title" hidden></aside>'
       + '<dialog id="co-dialog" class="co-dialog"></dialog>';
     host.append(page);
     var toolsHost = page.querySelector('[data-co-clinical-tools]');
@@ -890,13 +1197,15 @@
     page.querySelector('[data-co-agenda]').onclick = function () { if (typeof window.ir === 'function') window.ir('agenda'); };
     page.querySelector('[data-co-logout]').onclick = function () { if (typeof window.cerrarSesion === 'function') window.cerrarSesion(); };
     page.querySelector('[data-co-q]').addEventListener('input', onSearch);
+    page.querySelector('[data-co-mine]').onclick = function () { mineFlag(mineOnly() ? '0' : '1'); renderAll(); };
+    page.addEventListener('keydown', function (e) { if (e.key === 'Escape' && state.drawer && !e.defaultPrevented && !(dialog() && dialog().open) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('dialog[open]'))) { e.stopPropagation(); closeDrawer(); } });
     page.querySelector('#co-dialog').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeDialog(); });
   }
   function init() {
     build();
     if (window.TITULOS) window.TITULOS.consultorio = 'Consultorio';
     var previous = window.ir;
-    if (typeof previous === 'function') window.ir = function (name) { var result = previous(name); if (name === 'consultorio') { var q = $('[data-co-q]'); if (q) { q.value = ''; renderResults(null); } state.visit = null; state.interview = null; stopQr(); stopConsent(); showView('home'); renderResume(); load(true); } renderPill(name); return result; };
+    if (typeof previous === 'function') window.ir = function (name) { var result = previous(name); if (name === 'consultorio') { var q = $('[data-co-q]'); if (q) { q.value = ''; renderResults(null); } state.visit = null; state.interview = null; closeDrawer(true); stopQr(); stopConsent(); showView('home'); renderResume(); load(true); } renderPill(name); return result; };
     window.addEventListener('smyl:appointments-changed', function () { if (state.loaded) load(true); });
   }
   window.SmylConsultorio = { reload: function () { return load(true); }, openVisit: openVisit, accessFor:accessFor };
