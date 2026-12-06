@@ -56,10 +56,13 @@ server.listen(0, '127.0.0.1', async () => {
     if (process.env.VER) { console.log(' arregladas:', arregladas.join(', ')); console.log(' no centradas (propias):', mal.map(n => n + JSON.stringify(con[n])).join(' | ')); }
     check(empeoradas.length === 0, `${name}: la regla no descentra ninguna ventana que ya lo estaba ${JSON.stringify(empeoradas)}`);
     // Las ventanas con tamaño propio y sin posición propia (como las de Privacidad o Consultorio) ya no quedan pegadas a la izquierda.
-    // Excepción conocida y anotada en HANDOFF: en celular `.priv-dialog` choca entre smyl-privacy-rights.css (100 %) y smyl-privacy-inbox.css (100vw - 32px).
-    const CONOCIDAS = new Set(['priv-dialog']);
+    const CONOCIDAS = new Set();
     const pegadas = nombres.filter(n => !CONOCIDAS.has(n) && con[n].l < 4 && con[n].w < innerWidthSafe(w) - 40);
     check(pegadas.length === 0, `${name}: ninguna ventana más angosta que la pantalla queda pegada a la izquierda ${JSON.stringify(pegadas)}`);
+    // Privacidad y derechos: pantalla completa en celular; la ventana del buzón de privacidad (misma clase, sin id) queda centrada.
+    const derechos = await page.evaluate(() => { const d = document.createElement('dialog'); d.className = 'priv-dialog'; d.id = 'priv-dialog'; d.innerHTML = '<form><p>x</p></form>'; document.body.append(d); d.showModal(); const r = d.getBoundingClientRect(); const o = { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight }; d.close(); d.remove(); return o; });
+    if (w <= 700) check(derechos.w === derechos.vw && derechos.h === derechos.vh, `${name}: «Privacidad y derechos» ocupa toda la pantalla ${JSON.stringify(derechos)}`);
+    else check(derechos.w < derechos.vw, `${name}: «Privacidad y derechos» es una ventana centrada ${JSON.stringify(derechos)}`);
     await ctx.close();
   }
   await b.close(); server.close();
