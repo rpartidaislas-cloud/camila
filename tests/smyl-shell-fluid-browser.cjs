@@ -133,7 +133,8 @@ async function checkAnimatedCollapse(page) {
       const avatar = document.querySelector('.sb-avatar').getBoundingClientRect();
       const logo = document.querySelector('.sb-logo').getBoundingClientRect();
       const foot = document.querySelector('.sb-foot').getBoundingClientRect();
-      return { width: document.querySelector('.sidebar').getBoundingClientRect().width,
+      return { time: performance.now() - started,
+        width: document.querySelector('.sidebar').getBoundingClientRect().width,
         main: document.querySelector('.main').getBoundingClientRect().x,
         avatar: { x: avatar.x, y: avatar.y, width: avatar.width },
         logo: { x: logo.x, y: logo.y, height: logo.height },
@@ -152,6 +153,10 @@ async function checkAnimatedCollapse(page) {
     requestAnimationFrame(sample);
   }));
   assert(samples.some(sample => sample.width > 66 && sample.width < 214 && sample.moving), 'Sidebar has intermediate animated widths');
+  const firstHundred = samples.find(sample => sample.time >= 100);
+  const thirdHundred = samples.find(sample => sample.time >= 300);
+  assert(firstHundred && firstHundred.width > 145, 'Collapse does not rush most of its travel in the first 100 ms');
+  assert(thirdHundred && thirdHundred.width > 67, 'Collapse continues easing into its final position');
   near(samples[1].avatar.x, samples[0].avatar.x, 'Avatar does not jump horizontally when collapse starts');
   near(samples[1].avatar.y, samples[0].avatar.y, 'Avatar does not jump vertically when collapse starts');
   near(samples[1].foot.height, samples[0].foot.height, 'Account footer starts from its current height');

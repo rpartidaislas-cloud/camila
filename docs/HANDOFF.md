@@ -1,3 +1,11 @@
+## 2026-12-06 — Codex — Orden de Inicio y contracción más suave del sidebar
+
+- **Pedido:** «Por resolver» queda después de «Conversaciones» en la columna derecha y en la PWA. Se cambió el orden real del documento, por lo que la lectura y el teclado siguen el mismo recorrido visual.
+- **Movimiento:** la contracción del sidebar pasa de 280 a 420 ms y usa una curva equilibrada; el temporizador de respaldo pasa a 520 ms para no cortar la transición. Se conserva movimiento reducido y la preferencia del usuario. La prueba de navegador mide que el menú recorra sólo una parte al principio y siga desacelerando al final.
+- **Archivos:** `smyl-daily-home.js?v=25`, `smyl-navigation.js?v=40`, `smyl-shell.css?v=2`, `app.html`, `sw.js` (sufijo `-home-order-sidebar-motion-v1`) y copias idénticas en `mobile/www/`; se actualizaron los contratos de versiones, orden y animación en las pruebas de Inicio y sidebar.
+- **Validación:** 26 pruebas dirigidas, Chromium en 1920/1440/1024/390/320 px para Inicio y menú, clics rápidos, teclado, movimiento reducido y PWA. Capturas revisadas en `output/home-dashboard/` y mediciones en `output/sidebar-fluid/` (no versionadas). No se tocó Agenda, backend ni configuración nativa.
+- **Estado:** publicación solicitada; se integra con el respaldo sin conexión del service worker y se verifican Inicio, sidebar y PWA antes del despliegue.
+
 ## 2026-12-06 — Codex — Publicación autorizada de Inicio/PWA y sidebar (PR #493)
 
 - **Entrega:** commits `044f52da` y `191f0c69`, integrados con main hasta `c24d8664` (Agenda profesional y ajuste de MILA incluidos). PR: https://github.com/rpartidaislas-cloud/camila/pull/493. GitHub Pages confirmado en `main`, raíz `/`, dominio `app.smyldesign.ai`. No requiere migraciones, funciones ni compilación nativa.

@@ -80,19 +80,19 @@
             </section>
           </div>
           <div class="daily-home-secondary-column">
-            <section class="daily-home-card daily-home-priorities" aria-labelledby="daily-home-priorities-title">
-              <header>
-                <h2 id="daily-home-priorities-title" data-home-priority-title>Por resolver</h2>
-                <span data-home-priority-count hidden></span>
-              </header>
-              <div data-home-priorities></div>
-            </section>
             <section class="daily-home-card daily-home-chats" aria-labelledby="daily-home-chats-title">
               <header>
                 <div><h2 id="daily-home-chats-title">Conversaciones</h2><span data-home-inbox-line hidden></span></div>
                 <button type="button" data-home-open-inbox>Abrir bandeja</button>
               </header>
               <div class="daily-home-chat-strip" data-home-chats></div>
+            </section>
+            <section class="daily-home-card daily-home-priorities" aria-labelledby="daily-home-priorities-title">
+              <header>
+                <h2 id="daily-home-priorities-title" data-home-priority-title>Por resolver</h2>
+                <span data-home-priority-count hidden></span>
+              </header>
+              <div data-home-priorities></div>
             </section>
           </div>
         </div>
