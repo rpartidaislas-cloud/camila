@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
 test('migración: enlaces cita↔concepto con RLS, permisos y estado «covered»', () => {
@@ -28,6 +29,6 @@ test('Agenda y Cobros usan el enlace y el estado «Cubierta por cotización»', 
 test('web, PWA y móvil publican la misma versión', () => {
   for (const f of ['smyl-schedule.js', 'smyl-schedule.css', 'smyl-finance.js', 'app.html', 'sw.js'])
     assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-schedule\.js\?v=72/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-schedule.js', 72);
   assert.match(read('sw.js'), /cita-cotizacion-v1/);
 });

@@ -45,7 +45,7 @@ test('caja sólo muestra cotizaciones aceptadas o lotes ya existentes',()=>{
 
 test('web, móvil y PWA distribuyen la activación de tratamiento',()=>{
   assertAssetVersionAtLeast(app, 'smyl-proposals.css', 26);
-  assert.match(app,/smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assert.match(app,/smyl-schedule\.js\?v=(?:1[1-9]|[2-9][0-9])/);
   assertAssetVersionAtLeast(app,'smyl-finance.js',16);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);

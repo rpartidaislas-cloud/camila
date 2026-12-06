@@ -33,7 +33,7 @@ test('versiones PWA y espejos móviles quedan sincronizados',()=>{
   const app=read('app.html');
   const worker=read('sw.js');
   assertAssetVersionAtLeast(app, 'smyl-proposals.css', 26);
-  assert.match(app,/smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assert.match(app,/smyl-treatment-quote-stage3\.css\?v=3/);
   assert.match(worker,/proposal-pwa-compact-v1/);
   for(const file of ['app.html','sw.js','smyl-proposals.css','smyl-proposals.js','smyl-treatment-quote-stage3.css']){

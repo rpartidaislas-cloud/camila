@@ -159,9 +159,9 @@ test('web, móvil y PWA publican el asistente', () => {
   for (const file of ['smyl-schedule-setup.js', 'smyl-schedule-setup.css', 'app.html', 'sw.js']) {
     assert.equal(read(path.join('mobile', 'www', file)), read(file), `${file} difiere en mobile/www`);
   }
-  assert.match(read('app.html'), /<script defer src="smyl-schedule-setup\.js\?v=2"><\/script>/);
+  assert.match(read('app.html'), /<script defer src="smyl-schedule-setup\.js\?v=3"><\/script>/);
   assert.match(read('app.html'), /<link rel="stylesheet" href="smyl-schedule-setup\.css\?v=2">/);
-  assert.match(read('sw.js'), /\/camila\/smyl-schedule-setup\.js\?v=2/);
+  assert.match(read('sw.js'), /\/camila\/smyl-schedule-setup\.js\?v=3/);
   assert.match(read('sw.js'), /\/camila\/smyl-schedule-setup\.css\?v=2/);
   const css = read('smyl-schedule-setup.css');
   assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|10)px/, 'texto de al menos 11 px');

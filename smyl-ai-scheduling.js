@@ -1,7 +1,7 @@
 /* SMYL · Agenda con IA (ajustes). Apagado por defecto. Nivel «sugerir»: el asistente de LANA consulta horarios libres reales
    (Edge Function lana-scheduling) y propone hasta 3 opciones; no agenda ni aparta nada. Nivel «request» (opcional): además, con la
    autorización del paciente, deja una SOLICITUD en «Agenda → Por aprobar»; nunca se confirma sola. Nivel «book» (opcional, con candados): confirma
-   la cita cuando el paciente acepta un horario ofrecido, solo si el chat está vinculado a un paciente y bajo un tope diario. Aquí la clínica lo enciende; los servicios que puede ofrecer se marcan en Servicios y planes («La IA puede ofrecerlo»). */
+   la cita cuando el paciente acepta un horario ofrecido, solo si el chat está vinculado a un paciente y bajo un tope diario. Aquí la clínica lo enciende; los servicios que puede ofrecer se marcan en Servicios y plantillas («La IA puede ofrecerlo»). */
 (function () {
   'use strict';
   var state = { settings: null, allowed: 0, loading: false, saving: false, error: '', ok: '', canManage: false };
@@ -41,7 +41,7 @@
     var lead = parseInt(card.querySelector('[data-ai-lead]').value, 10);
     var horizon = parseInt(card.querySelector('[data-ai-horizon]').value, 10);
     state.error = ''; state.ok = '';
-    if (on && !state.allowed) { state.error = 'Marca primero al menos un servicio con «La IA puede ofrecerlo» en Servicios y planes.'; return render(); }
+    if (on && !state.allowed) { state.error = 'Marca primero al menos un servicio con «La IA puede ofrecerlo» en Servicios y plantillas.'; return render(); }
     var level = on ? (wantsBook ? 'book' : (wantsRequest ? 'request' : 'suggest')) : 'off';
     // Pasar a «agendar solo» es una decisión importante: se pide confirmación una vez.
     if (level === 'book' && (state.settings || {}).level !== 'book' && !window.confirm('La IA podrá CONFIRMAR citas sin que nadie las apruebe, solo con pacientes ya vinculados y hasta ' + cap + ' por día. Las verás marcadas «Agendada por la IA» y podrás cancelarlas o moverlas. ¿Activarlo?')) return;
@@ -67,7 +67,7 @@
       '<label class="ai-switch ai-switch-sub"><input type="checkbox" data-ai-request' + (s.level === 'request' || s.level === 'book' ? ' checked' : '') + (on ? '' : ' disabled') + dis + '> <span><strong>También puede dejar la solicitud en «Por aprobar»</strong><small>El paciente elige uno de los horarios y, con su autorización, el asistente deja una solicitud con su nombre y medio de contacto. Tú la aceptas o la rechazas: nunca se confirma sola.</small></span></label>' +
       '<label class="ai-switch ai-switch-sub ai-switch-book"><input type="checkbox" data-ai-book' + (s.level === 'book' ? ' checked' : '') + (s.level === 'request' || s.level === 'book' ? '' : ' disabled') + dis + '> <span><strong>Puede confirmar la cita por sí sola</strong><small>Cuando el paciente acepta un horario que la IA le ofreció, la cita queda confirmada al momento, sin que nadie la apruebe. Solo si el chat ya está vinculado a un paciente; si no, queda en «Por aprobar». Las citas quedan marcadas «Agendada por la IA» y puedes cancelarlas o moverlas.</small>' +
       '<label class="ai-cap">Máximo de citas por día <select data-ai-cap' + (s.level === 'book' ? '' : ' disabled') + dis + '>' + [3, 5, 10, 15, 20, 30].map(function (n) { return '<option value="' + n + '"' + ((s.book_daily_cap || 10) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label></span></label>' +
-      '<div class="ai-services-note"><span><strong>Servicios que puede ofrecer: ' + state.allowed + '</strong><small>' + (state.allowed ? 'Se eligen en Servicios y planes con la casilla «La IA puede ofrecerlo» (o varios a la vez con «Editar varios»).' : 'Todavía no hay ninguno. Márcalos en Servicios y planes con «La IA puede ofrecerlo»; recomendado al empezar: solo la valoración inicial.') + '</small></span><button type="button" class="btn btn-secondary" data-ai-go>Elegir servicios</button></div>' +
+      '<div class="ai-services-note"><span><strong>Servicios que puede ofrecer: ' + state.allowed + '</strong><small>' + (state.allowed ? 'Se eligen en Servicios y plantillas con la casilla «La IA puede ofrecerlo» (o varios a la vez con «Editar varios»).' : 'Todavía no hay ninguno. Márcalos en Servicios y plantillas con «La IA puede ofrecerlo»; recomendado al empezar: solo la valoración inicial.') + '</small></span><button type="button" class="btn btn-secondary" data-ai-go>Elegir servicios</button></div>' +
       '<div class="ai-row"><label>Anticipación mínima <select data-ai-lead' + dis + '>' + [1, 2, 4, 8, 24, 48].map(function (h) { return '<option value="' + h + '"' + (s.min_lead_hours === h ? ' selected' : '') + '>' + h + ' h</option>'; }).join('') + '</select></label>' +
       '<label>Hasta cuántos días <select data-ai-horizon' + dis + '>' + [7, 14, 21, 30].map(function (d) { return '<option value="' + d + '"' + (s.horizon_days === d ? ' selected' : '') + '>' + d + ' días</option>'; }).join('') + '</select></label></div>' +
       (state.error ? '<p class="ai-note ai-error" role="alert">' + esc(state.error) + '</p>' : '') + (state.ok ? '<p class="ai-note ai-ok" role="status">' + esc(state.ok) + '</p>' : '') +

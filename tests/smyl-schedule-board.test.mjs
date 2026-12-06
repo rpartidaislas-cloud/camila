@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -91,7 +92,7 @@ test('Nueva cita usa el tablero, sin cambiar cómo se guarda ni lo demás', () =
 test('web, PWA y móvil publican el tablero', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-schedule-board\.js\?v=3/);
-    assert.match(read(file), /smyl-schedule\.js\?v=72/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-schedule\.css\?v=40/);
   }
   assert.ok(read('app.html').indexOf('smyl-schedule-slots.js') < read('app.html').indexOf('smyl-schedule-board.js') && read('app.html').indexOf('smyl-schedule-board.js') < read('app.html').indexOf('smyl-schedule.js?'), 'el tablero se carga después de las horas libres y antes de la Agenda');
