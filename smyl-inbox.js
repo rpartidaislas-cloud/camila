@@ -3056,6 +3056,31 @@
     });
   }
 
+  // The inbox only learns that a clinical review is pending. Details stay in the signed encounter.
+  var aftercareCheck;
+  function appendAftercareNotice(host, conversation, ficha) {
+    var care = window.SmylAftercare, id = conversation.id;
+    if (!state.contextOpen || !care || !care.pendingReview || conversation.channel !== 'whatsapp' ||
+        !ficha || !ficha.linked || !hasPermission('messages.read')) return;
+    var token = [state.actor && state.actor.id, id, conversation.last_message_at].join('/');
+    var notice = node('section', 'smyl-inbox-context-card smyl-aftercare-alert');
+    notice.hidden = true;
+    host.append(notice);
+    if (!aftercareCheck || aftercareCheck.token !== token || Date.now() - aftercareCheck.at > 20000) {
+      aftercareCheck = { token: token, at: Date.now(), result: care.pendingReview(id) };
+    }
+    aftercareCheck.result.then(function (pending) {
+      if (!pending || !notice.isConnected || !aftercareCheck || aftercareCheck.token !== token ||
+          !selectedConversation() || selectedConversation().id !== id) return;
+      notice.append(node('h3', '', 'Seguimiento por revisar'));
+      if (hasPermission('clinical.read')) {
+        var open = node('button', 'btn btn-secondary btn-sm', 'Abrir expediente');
+        open.type = 'button'; open.onclick = function () { aftercareCheck = null; openPatientContext(id); }; notice.append(open);
+      } else notice.append(node('p', '', 'Solicita la revisión del equipo clínico.'));
+      notice.hidden = false;
+    });
+  }
+
   function renderContext() {
     var wrap = document.querySelector('[data-inbox-context-content]');
     if (!wrap) return;
@@ -3083,6 +3108,7 @@
       content.append(buildFichaFiles(conversation, ficha));
       if (state.contextOpen) loadFicha360Files(conversation.id, false);
     } else {
+      appendAftercareNotice(content, conversation, ficha);
       renderProfileView(content, conversation, ficha);
       prepareFicha360Data(conversation, ficha);
     }

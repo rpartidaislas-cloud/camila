@@ -1,3 +1,10 @@
+## 2026-12-06 — Codex — Galerías de tratamientos y seguimiento posconsulta
+
+- Materiales agrupa las respuestas de galería por servicio y categoría. Requiere activación explícita y confirmación de autorización en casos reales. Se alterna un adjunto por solicitud en los canales elegidos. Las reglas anteriores conservan su comportamiento. Cambios en smyl-media-replies, lana-auto-media y la migración 20270123100000.
+- El propietario configura indicaciones, archivo opcional, plazos, plantillas y alcance en Materiales → Después de la consulta. Desde una nota firmada, un profesional autorizado revisa y elige cada acción. No se copian archivos clínicos ni se activan protocolos por defecto. smyl-aftercare, smyl-patient-360 y smyl-inbox muestran el historial y la revisión pendiente. Versiones web y mobile/www sincronizadas.
+- Las migraciones 20270123110000 y 20270123111000 y la función lana-aftercare mantienen la cola y el registro por nota. El programador usa la credencial de recordatorios una vez por minuto si hay trabajo pendiente. Pausar o editar el protocolo cancela los pendientes. El envío verifica el consentimiento, la clínica, el vínculo y el teléfono. Fuera de sesión solo se admite una plantilla de utilidad estática aprobada, sin sustituir texto personalizado. Una entrega incierta se revisa manualmente.
+- LANA camila-api y los webhooks incorporan el transporte y la respuesta firmada. Las molestias y solicitudes de contacto pasan al equipo. El expediente recibe una categoría y la fecha, sin transcripción del chat. Pruebas con datos ficticios, sin envíos a pacientes. Verificar una plantilla real con la clínica antes de habilitar seguimientos fuera de sesión.
+
 ## 2026-12-06 — Codex — Solicitudes de fotos y videos en lenguaje natural
 
 - La prueba privada de WhatsApp reveló que «Solicito foto de carillas» y la reiteración «La foto.» quedaban fuera de las peticiones reconocidas. La migración `20270121103000_smyl_solicitudes_naturales.sql` actualiza únicamente el selector. Se conservan las restricciones por clínica, tratamiento, canal, formato, autorización y duplicados.

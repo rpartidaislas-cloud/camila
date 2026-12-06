@@ -4,6 +4,8 @@
     const types = { 'image/jpeg': 'Foto', 'image/png': 'Foto', 'audio/mpeg': 'Audio', 'audio/mp4': 'Audio', 'video/mp4': 'Video' };
     const channels = { whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger' };
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const galleryNames = { overview: 'Presentación general', results: 'Resultados y antes y después', procedure: 'Procedimiento', types: 'Tipos de tratamiento', care: 'Cuidados' };
+    const sameGallery = (a, b) => a?.category === b?.category && a?.origin === b?.origin && a?.consent === b?.consent;
     let activeEditorClose = null;
     const list = value => [...new Set(value.split(/[,\n]/).map(x => x.trim()).filter(Boolean))];
     function filename(path) {
@@ -90,12 +92,18 @@
             '<fieldset><legend>Cuándo sugerir</legend><label>Nombre de la regla<input data-title maxlength="80"></label><div class="media-rule-grid"><label>Tema del mensaje<input data-topics placeholder="carillas, carilla"></label><label>Qué pide el paciente<input data-requests placeholder="fotos, ejemplos, cómo se ven"></label></div><small>Incluye una palabra o frase de cada campo. Separa las alternativas con comas.</small>' +
             '<details><summary>Excepciones y canales</summary><label>Omitir si menciona<input data-exclude placeholder="dolor, en mí"></label><div data-channels class="media-rule-channels"></div></details></fieldset>' +
             '<fieldset><legend>Respuesta y archivo</legend><label>Mensaje<textarea data-text rows="2" maxlength="1000"></textarea></label><div class="media-rule-select"><label>Archivo de la biblioteca<select data-assets></select></label><label class="media-rule-upload">Subir archivos<input type="file" multiple data-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4"></label></div><small>JPG o PNG hasta 5 MB. Audio MP3 o M4A y video MP4 hasta 16 MB. Usa material autorizado para compartir con pacientes.</small><section class="media-rule-response-preview" aria-label="Vista previa de la respuesta"><div class="media-rule-preview-heading"><strong>Vista previa</strong><button type="button" data-preview-refresh>Volver a cargar</button></div><p data-response-preview-status role="status" aria-live="polite"></p><div data-response-preview></div><small>El archivo es privado. Esta vista no envía mensajes ni activa la regla.</small></section></fieldset>' +
-            '<fieldset class="media-rule-automation"><legend>Cómo se comparte</legend><p data-active-mode class="media-rule-active-mode" role="status"></p><label>Tratamiento relacionado<select data-service></select></label><div class="media-rule-service-state"><small data-service-status role="status"></small><button type="button" data-services-refresh>Actualizar tratamientos</button></div><div><strong class="media-rule-auto-label" id="media-rule-auto-label">Enviar automáticamente en</strong><div data-auto-channels class="media-rule-channels" role="group" aria-labelledby="media-rule-auto-label"></div></div><small>Sin canales seleccionados, la regla funciona como sugerencia para el equipo. Cada respuesta tiene sus propios canales, incluso si comparte el archivo con otra regla.</small><p data-auto-help class="media-rule-auto-help">Solo fotos y videos de un tratamiento activo. El paciente debe pedir explícitamente una foto o un video y mencionar el tratamiento aquí o en su mensaje anterior. Si coinciden varias reglas, se omite el envío automático. WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. El mismo material se comparte automáticamente una sola vez por conversación en 24 horas.</p></fieldset>' +
+            '<fieldset class="media-rule-automation"><legend>Cómo se comparte</legend><p data-active-mode class="media-rule-active-mode" role="status"></p><label>Tratamiento relacionado<select data-service></select></label><div class="media-rule-service-state"><small data-service-status role="status"></small><button type="button" data-services-refresh>Actualizar tratamientos</button></div><div><strong class="media-rule-auto-label" id="media-rule-auto-label">Enviar automáticamente en</strong><div data-auto-channels class="media-rule-channels" role="group" aria-labelledby="media-rule-auto-label"></div></div><small>Sin canales seleccionados, la regla funciona como sugerencia para el equipo. Cada respuesta tiene sus propios canales, incluso si comparte el archivo con otra regla.</small><p data-auto-help class="media-rule-auto-help">Solo fotos y videos de un tratamiento activo. El paciente debe pedir explícitamente una foto o un video y mencionar el tratamiento aquí o en su mensaje anterior. Si coinciden varias reglas, solo se alternan las de una misma galería y categoría. WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. El mismo material se comparte automáticamente una sola vez por conversación en 24 horas.</p></fieldset>' +
+            '<fieldset class="media-gallery-options"><legend>Galería por tratamiento</legend>' +
+            '<label>Incluir en la galería<select data-gallery><option value="">Fuera de la galería</option></select></label>' +
+            '<div data-gallery-fields hidden><label>Origen del material<select data-gallery-origin><option value="">Selecciona el origen</option><option value="educational">Contenido educativo sin pacientes identificables</option><option value="case">Caso real autorizado</option></select></label>' +
+            '<label data-gallery-permission hidden><input type="checkbox" data-gallery-consent>Confirmo que la clínica conserva el consentimiento para compartir este caso en los canales seleccionados.</label>' +
+            '<small>Usa una respuesta por archivo. Conserva «foto» o «video» entre las palabras que pide el paciente para que funcione el menú. Cuando pidan otro ejemplo, SMYL alternará los archivos de la misma categoría sin repetirlos en 24 horas. Si falta el formato, ofrecerá las opciones disponibles.</small></div></fieldset>' +
             '<fieldset><legend>Prueba privada</legend><details class="media-rule-context"><summary>Agregar un mensaje anterior del paciente</summary><label>Mensaje anterior (opcional)<textarea data-previous rows="2" maxlength="1000" placeholder="Quiero información de carillas"></textarea></label></details><div class="media-rule-test"><label>Solicitud actual<input data-example maxlength="1000" placeholder="¿Tienen un video?"></label><label>Canal<select data-channel></select></label><button type="button" data-test>Probar respuesta</button></div><small>Comprueba cómo respondería esta regla. Si la editas, vuelve a probar antes de activarla.</small><div data-preview role="status" aria-live="polite" hidden></div></fieldset></div>' +
             '<footer><span data-status role="status"></span><div><button type="button" data-pause hidden>Pausar regla</button><button type="button" data-save>Guardar borrador</button><button type="button" class="btn btn-primary" data-activate>Activar sugerencia</button></div></footer>';
         document.body.append(dialog);
         dialog.showModal();
         const el = name => dialog.querySelector('[data-' + name + ']');
+        for (const [key, name] of Object.entries(galleryNames)) el('gallery').append(option(key, name));
         let rules = [], files = [], services = [], servicesReady = false, servicesError = '', row, dirty = false, busy = false, operational = false, closed = false;
         let previewRequest = 0, responsePreview = null, testedSelection = null, editSequence = 0, ruleSelection = 0, previewLoading = false, exampleEdited = false;
         const signedFiles = new Map();
@@ -113,6 +121,8 @@
             el('auto-channels').querySelectorAll('input').forEach(check => {
                 check.disabled = busy || !operational || !draft.channels.includes(check.value) || ((!servicesReady || !file || !/^(image|video)\//.test(file.mime)) && !check.checked);
             });
+            el('gallery-fields').hidden = !draft.gallery;
+            el('gallery-permission').hidden = draft.gallery?.origin !== 'case';
             el('preview-refresh').disabled = busy || !operational || previewLoading || !files.some(file => file.path === el('assets').value);
             el('activate').textContent = automatic ? 'Activar envío automático' : 'Activar sugerencia';
             el('activate').disabled = busy || !operational || dirty || !row.revision || row.tested_revision !== row.revision || row.active_revision === row.revision || !currentPreview() || !currentTest() || Boolean(automationError(draft));
@@ -132,11 +142,17 @@
             return Boolean(testedSelection && testedSelection.selection === selection() && testedSelection.revision === row.revision && testedSelection.message === el('example').value.trim() && testedSelection.previous === el('previous').value.trim() && testedSelection.channel === el('channel').value && (!automatic.length || (testedSelection.autoMatched && automatic.includes(testedSelection.channel))));
         }
         function automationError(draft) {
+            if (draft.gallery) {
+                if (!draft.auto_channels.length) return 'Selecciona un canal automático o deja el material fuera de la galería.';
+                if (!draft.gallery.origin) return 'Indica si se trata de contenido educativo o un caso real.';
+                if (draft.gallery.origin === 'case' && !draft.gallery.consent) return 'Confirma que tienes la autorización para compartir este caso real.';
+            }
             if (!draft.auto_channels.length) return '';
             if (!servicesReady) return 'No se pudieron comprobar los tratamientos. Actualízalos o deja la regla como sugerencia al equipo.';
             if (!uuid.test(draft.service_id) || !services.some(service => service.id === draft.service_id)) return 'Elige un tratamiento activo para habilitar el envío automático.';
             const file = files.find(file => file.path === draft.asset);
             if (!file || !/^(image|video)\//.test(file.mime)) return 'El envío automático solo admite fotos o videos. El audio puede usarse como sugerencia al equipo.';
+            if (draft.gallery && !draft.requests.some(word => word.toLowerCase() === (file.mime.startsWith('image/') ? 'foto' : 'video'))) return 'Para usar el menú de galería, incluye «' + (file.mime.startsWith('image/') ? 'foto' : 'video') + '» en «Qué pide el paciente».';
             if (draft.auto_channels.some(channel => !draft.channels.includes(channel))) return 'Los canales automáticos deben estar habilitados en esta regla.';
             return '';
         }
@@ -263,6 +279,9 @@
             el('auto-channels').querySelectorAll('input').forEach(x => { x.checked = automaticChannels(d).includes(x.value) && d.channels.includes(x.value); });
             updateServices(typeof d.service_id === 'string' ? d.service_id : '');
             updateFiles(d.asset);
+            el('gallery').value = d.gallery?.category || '';
+            el('gallery-origin').value = d.gallery?.origin || '';
+            el('gallery-consent').checked = d.gallery?.origin === 'case' && d.gallery.consent === true;
             el('channel').value = automaticChannels(d).find(channel => d.channels.includes(channel)) || d.channels[0] || 'whatsapp';
             exampleEdited = false; suggestExample();
             el('previous').value = '';
@@ -275,7 +294,9 @@
         function mark() { dirty = true; ++editSequence; suggestExample(); clearPreview(); status(row.active_revision ? 'Cambios pendientes. La versión activa sigue disponible. Guarda y vuelve a probar.' : 'Cambios pendientes. Guarda y prueba esta respuesta antes de activar.'); controls(); renderResponsePreview(); }
         function values() {
             const allowed = [...el('channels').querySelectorAll('input')].filter(input => input.checked).map(input => input.value);
-            return { title: el('title').value.trim(), text: el('text').value.trim(), topics: list(el('topics').value),
+            const gallery = el('gallery').value ? { category: el('gallery').value, origin: el('gallery-origin').value,
+                consent: el('gallery-origin').value === 'case' && el('gallery-consent').checked === true } : null;
+            return { ...(gallery ? { gallery } : {}), title: el('title').value.trim(), text: el('text').value.trim(), topics: list(el('topics').value),
                 requests: list(el('requests').value), exclude: list(el('exclude').value), asset: el('assets').value,
                 service_id: el('service').value, auto_channels: [...el('auto-channels').querySelectorAll('input')].filter(input => input.checked && allowed.includes(input.value)).map(input => input.value), channels: allowed };
         }
@@ -303,7 +324,7 @@
             await edit('save', { p_draft: draft });
             dirty = sequence !== editSequence;
             if (dirty) throw new Error('La respuesta cambió durante el guardado. Guarda y vuelve a probar esta versión.');
-            if ((row.draft.service_id || '') !== draft.service_id || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) {
+            if (!sameGallery(row.draft.gallery, draft.gallery) || (row.draft.service_id || '') !== draft.service_id || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) {
                 dirty = true; clearPreview();
                 throw new Error('El servidor no conservó la configuración del tratamiento y los canales automáticos. No se activó el envío. Actualiza la aplicación antes de continuar.');
             }
@@ -350,7 +371,14 @@
                 const service = services.find(service => service.id === el('service').value);
                 if (service) el('topics').value = service.name;
             }
-            if (e.target.matches('[data-title],[data-text],[data-topics],[data-requests],[data-exclude],[data-assets],[data-service],[type=checkbox]'))
+            if (e.target.matches('[data-gallery],[data-assets]') && el('gallery').value) {
+                const file = files.find(f => f.path === el('assets').value);
+                const request = file?.mime.startsWith('image/') ? 'foto' : file?.mime.startsWith('video/') ? 'video' : '';
+                const words = list(el('requests').value);
+                if (request && !words.some(w => w.toLowerCase() === request)) el('requests').value = [...words, request].join(', ');
+            }
+            if (e.target.matches('[data-assets],[data-service],[data-gallery-origin],[data-rule-channel],[data-auto-channel],[data-gallery]')) el('gallery-consent').checked = false;
+            if (e.target.matches('[data-gallery],[data-gallery-origin],[data-title],[data-text],[data-topics],[data-requests],[data-exclude],[data-assets],[data-service],[type=checkbox]'))
                 mark();
         };
         el('rules').onchange = () => { const next = rules.find(r => r.id === el('rules').value); if (next && discard())
@@ -372,6 +400,7 @@
                 await result(db.storage.from(bucket).upload(path, f, { contentType: f.type, upsert: false }));
                 files.push({ path, mime: f.type });
                 updateFiles(path);
+                el('gallery-consent').checked = false;
                 mark();
             }
             status('Archivos guardados. Elige el que acompañará esta respuesta.');
@@ -428,11 +457,13 @@
             let extra = {};
             if (draft.auto_channels.length) {
                 const service = services.find(service => service.id === draft.service_id), snapshot = selection();
-                if (!window.confirm('¿Activar el envío automático?\n\nArchivo: ' + filename(draft.asset) + '\nTratamiento: ' + service.name + '\nCanales automáticos: ' + draft.auto_channels.map(channel => channels[channel]).join(', ') + '\n\nSMYL enviará este archivo sin intervención del equipo cuando el paciente lo solicite y coincida una sola regla. WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. Los demás canales habilitados seguirán como sugerencias. Esta confirmación no envía ningún mensaje ahora.')) return;
+                const method = draft.gallery ? '\nGalería: ' + galleryNames[draft.gallery.category] + (draft.gallery.origin === 'case' ? ' · Caso real autorizado' : '') + '\n\nSMYL alternará este archivo con los de la misma categoría sin intervención del equipo, cuando el paciente lo solicite.'
+                    : '\n\nSMYL enviará este archivo sin intervención del equipo cuando el paciente lo solicite y coincida una sola regla.';
+                if (!window.confirm('¿Activar el envío automático?\n\nArchivo: ' + filename(draft.asset) + '\nTratamiento: ' + service.name + '\nCanales automáticos: ' + draft.auto_channels.map(channel => channels[channel]).join(', ') + method + ' WhatsApp incluye el mensaje. Instagram y Messenger reciben solo el archivo. Los demás canales habilitados seguirán como sugerencias. Esta confirmación no envía ningún mensaje ahora.')) return;
                 currentClinic();
                 if (snapshot !== selection() || !currentPreview() || !currentTest()) throw new Error('La regla o su vista previa cambió. Revisa y vuelve a probar antes de activar.');
-                if ((row.draft.service_id || '') !== draft.service_id || row.draft.asset !== draft.asset || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) throw new Error('La configuración guardada no coincide con la respuesta actual. Guarda y vuelve a probar antes de activar.');
-                extra = { p_draft: { auto_confirmed: true, service_id: row.draft.service_id, auto_channels: automaticChannels(row.draft), asset: row.draft.asset } };
+                if (!sameGallery(row.draft.gallery, draft.gallery) || (row.draft.service_id || '') !== draft.service_id || row.draft.asset !== draft.asset || JSON.stringify(automaticChannels(row.draft).slice().sort()) !== JSON.stringify(draft.auto_channels.slice().sort())) throw new Error('La configuración guardada no coincide con la respuesta actual. Guarda y vuelve a probar antes de activar.');
+                extra = { p_draft: { ...(draft.gallery ? { gallery: draft.gallery } : {}), auto_confirmed: true, service_id: row.draft.service_id, auto_channels: automaticChannels(row.draft), asset: row.draft.asset } };
             }
             await edit('activate', extra); window.dispatchEvent(new Event('smyl:media-rules-changed')); status('Regla activa. ' + deliveryMode(row.active_version || row.draft));
         });
@@ -449,6 +480,8 @@
             else if (requestedAsset) {
                 const next = newRule(false);
                 next.draft.asset = requestedAsset.path;
+                if (requestedAsset.mime.startsWith('image/')) next.draft.requests = ['foto', 'fotos', 'imagen', 'imágenes'];
+                if (requestedAsset.mime.startsWith('video/')) next.draft.requests = ['video', 'videos'];
                 next.draft.title = filename(requestedAsset.path).replace(/\.[^.]+$/, '').slice(0, 80);
                 show(next);
                 mark();
@@ -460,8 +493,11 @@
         if (!host) return { refresh: async () => {}, dispose() {} };
         const db = window.sb, clinic = window.tenantId, actor = String(window.miUsuario?.id || '');
         let disposed = false, busy = false, refreshQueued = false, ready = false, request = 0, previewRequest = 0, selected = '', files = [], rules = [];
+        let services = [], aftercare = null, galleryFilter = '';
         host.classList.add('assistant-library');
         host.innerHTML = '<div class="assistant-library-heading"><div><h3>Material para compartir</h3><p>Configura fotos y videos para el asistente o crea sugerencias para tu equipo, también con audio.</p></div><label class="assistant-library-upload">Agregar material<input type="file" multiple data-library-upload accept=".jpg,.jpeg,.png,.mp3,.m4a,.mp4,image/jpeg,image/png,audio/mpeg,audio/mp4,video/mp4" disabled></label></div>' +
+            '<div data-library-aftercare></div>' +
+            '<div class="assistant-gallery-nav" data-library-galleries aria-label="Galerías por tratamiento"></div>' +
             '<div class="assistant-library-tools"><label>Buscar material<input type="search" data-library-search placeholder="Nombre del archivo" disabled></label><button type="button" data-library-refresh>Actualizar</button></div>' +
             '<p class="assistant-library-status" data-library-status role="status" aria-live="polite">Cargando biblioteca privada…</p>' +
             '<div class="assistant-library-layout"><div><div class="assistant-library-list" data-library-list role="group" aria-label="Archivos de la clínica"></div><p class="assistant-library-note">JPG o PNG hasta 5 MB. MP4, MP3 o M4A hasta 16 MB. Subir un archivo no activa su envío.</p></div><aside class="assistant-library-detail" data-library-detail aria-label="Material seleccionado"><p>Selecciona un material para verlo y consultar sus respuestas.</p></aside></div>' +
@@ -498,9 +534,44 @@
             el('detail').replaceChildren();
         }
         function bytes(size) { return size ? new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 }).format(size / 1048576) + ' MB' : ''; }
+        function galleryRules() {
+            return rules.filter(rule => rule.active_version?.gallery && !rule.active_version.private_trial && automaticChannels(rule.active_version).length && services.some(s => s.id === rule.active_version.service_id));
+        }
+        function renderGalleries() {
+            const nav = el('galleries'), active = galleryRules(), groups = new Map();
+            for (const { active_version: item } of active) {
+                if (!files.some(file => file.path === item.asset)) continue;
+                if (!groups.has(item.service_id)) groups.set(item.service_id, new Set());
+                groups.get(item.service_id).add(item.asset);
+            }
+            if (!groups.has(galleryFilter)) galleryFilter = '';
+            nav.replaceChildren();
+            if (!groups.size) {
+                nav.append(text('p', 'assistant-library-note', 'Para crear una galería, elige un archivo y configura su tratamiento y categoría en la respuesta.'));
+                return;
+            }
+            nav.append(text('strong', '', 'Galerías por tratamiento'));
+            const filters = text('div', 'assistant-gallery-filters');
+            for (const service of [{ id: '', name: 'Toda la biblioteca' }, ...services.filter(s => groups.has(s.id))]) {
+                const count = service.id ? groups.get(service.id).size : files.length;
+                const control = text('button', '', service.name + ' · ' + count); control.type = 'button';
+                control.setAttribute('aria-pressed', String(service.id === galleryFilter));
+                control.onclick = () => {
+                    if (busy || !ready || !current()) return;
+                    galleryFilter = service.id; el('search').value = '';
+                    for (const btn of filters.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn === control));
+                    renderList(); renderDetail();
+                };
+                filters.append(control);
+            }
+            nav.append(filters);
+        }
         function renderList() {
             const query = el('search').value.trim().toLocaleLowerCase('es-MX');
-            const shown = files.filter(file => filename(file.path).toLocaleLowerCase('es-MX').includes(query));
+            const active = galleryRules().map(rule => rule.active_version).filter(item => !galleryFilter || item.service_id === galleryFilter);
+            const labels = path => [...new Set(active.filter(item => item.asset === path).map(item => galleryNames[item.gallery.category]))];
+            const shown = files.filter(file => (!galleryFilter || labels(file.path).length) && [filename(file.path), ...labels(file.path)].join(' ').toLocaleLowerCase('es-MX').includes(query));
+            if (!shown.some(file => file.path === selected)) selected = shown[0]?.path || '';
             const container = el('list'); container.replaceChildren();
             if (!shown.length) {
                 container.append(text('p', 'assistant-library-empty', query ? 'No hay materiales con ese nombre.' : 'Todavía no hay materiales. Agrega un archivo para vincularlo a una respuesta.'));
@@ -512,6 +583,8 @@
                 const kind = text('span', 'assistant-library-filetype', types[file.mime]);
                 const info = text('span', 'assistant-library-fileinfo');
                 info.append(text('strong', '', filename(file.path)), text('small', '', [file.mime.split('/')[1].toUpperCase(), bytes(file.size)].filter(Boolean).join(' · ')));
+                const categories = labels(file.path);
+                if (categories.length) info.append(text('small', 'assistant-gallery-category', categories.join(' · ')));
                 const count = uses(file.path).length;
                 info.append(text('small', 'assistant-library-usage', count ? count + (count === 1 ? ' respuesta vinculada' : ' respuestas vinculadas') : 'Sin respuesta vinculada'));
                 button.append(kind, info);
@@ -564,16 +637,33 @@
             busy = true; controls(); const expected = ++request;
             try {
                 await owner();
-                const next = await Promise.all([readLibrary(db, clinic, guard), result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id'))]);
+                const catalog = async () => {
+                    try {
+                        const data = await result(db.from('smyl_services').select('id,name,active').eq('tenant_id', clinic).eq('active', true).order('name'));
+                        return data.filter(s => uuid.test(String(s.id)) && s.active !== false && typeof s.name === 'string' && s.name.trim());
+                    } catch (_) { return null; }
+                };
+                const next = await Promise.all([readLibrary(db, clinic, guard), result(db.from('smyl_media_rules').select('*').eq('tenant_id', clinic).order('id')), catalog()]);
                 guard(); if (expected !== request) return;
-                [files, rules] = next;
+                [files, rules] = next; services = next[2] || [];
+                const care = el('aftercare');
+                if (!next[2]) {
+                    aftercare?.dispose?.(); aftercare = null;
+                    care.textContent = 'No se pudieron cargar los tratamientos. Actualiza la biblioteca para ver las galerías y los cuidados.';
+                } else if (aftercare) aftercare.update?.({ files, rules, services });
+                else {
+                    care.replaceChildren();
+                    aftercare = window.SmylAftercare?.mountSettings?.(care, { db, clinic, actor, current, services, files, rules, filename });
+                }
+                renderGalleries();
                 ready = true;
                 if (!files.some(file => file.path === selected)) selected = files[0]?.path || '';
                 renderList(); renderDetail();
                 status(files.length ? files.length + (files.length === 1 ? ' material en la biblioteca.' : ' materiales en la biblioteca.') : 'Biblioteca lista para agregar material.');
             } catch (error) {
                 if (!disposed && expected === request) {
-                    ready = false; cleanPreview(); el('list').replaceChildren();
+                    ready = false; cleanPreview(); el('list').replaceChildren(); el('galleries').replaceChildren();
+                    aftercare?.dispose?.(); aftercare = null; el('aftercare').replaceChildren();
                     status(error.message || 'No se pudo cargar la biblioteca. Intenta actualizar.', 'error');
                 }
             } finally {
@@ -584,12 +674,13 @@
                 }
             }
         }
-        el('search').oninput = renderList;
+        el('search').oninput = () => { const old = selected; renderList(); if (old !== selected) renderDetail(); };
         el('refresh').onclick = refresh;
         el('upload').onchange = async () => {
             if (busy || !ready || !current()) return;
             const batch = Array.from(el('upload').files, normalizeUpload); el('upload').value = '';
             if (!batch.length) return;
+            galleryFilter = ''; el('search').value = '';
             busy = true; controls(); let saved = 0, failure = '';
             try {
                 await owner(); batch.forEach(validateUpload);
@@ -614,7 +705,7 @@
         window.addEventListener('smyl:assistant-library-changed', onChange);
         const api = { refresh, dispose() {
             if (disposed) return;
-            cleanPreview(); disposed = true; request++;
+            cleanPreview(); disposed = true; request++; aftercare?.dispose?.(); aftercare = null;
             window.removeEventListener('smyl:media-rules-changed', onChange);
             window.removeEventListener('smyl:assistant-library-changed', onChange);
             host.replaceChildren();

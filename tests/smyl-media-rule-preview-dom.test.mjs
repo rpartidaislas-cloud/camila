@@ -400,3 +400,19 @@ test('choosing a treatment seeds an empty topic and a contextual example without
   assert.equal(h.el('example').value, 'Mi consulta original');
   assert.equal(h.el('topics').value, 'Carillas dentales'); h.close();
 });
+
+test('la galería exige consentimiento del caso, lo verifica al publicar y lo invalida al cambiar archivo', async () => {
+  const h = await harness({ serviceId:treatment, autoChannels:['whatsapp'] }).open();
+  h.input('gallery','results'); h.input('gallery-origin','case'); await flush(); h.loaded();
+  await h.el('test').onclick();
+  assert.equal(h.calls.rpc.length,0); assert.match(h.el('status').textContent,/autorización/);
+  const consent=h.el('gallery-consent');consent.checked=true;h.dialog().oninput({target:consent});
+  await flush(); h.loaded(); h.input('example','¿Tienen un video de carillas?');
+  await h.el('test').onclick();
+  assert.deepEqual(h.calls.rpc[0].p_draft.gallery,{category:'results',origin:'case',consent:true});
+  await h.el('activate').onclick();
+  assert.deepEqual(h.calls.rpc.at(-1).p_draft.gallery,h.calls.rpc[0].p_draft.gallery);
+  assert.equal(h.calls.rpc.at(-1).p_action,'activate');
+  assert.match(h.calls.confirmations[0],/Caso real autorizado/);
+  h.input('assets',photo); assert.equal(consent.checked,false);h.close();
+});
