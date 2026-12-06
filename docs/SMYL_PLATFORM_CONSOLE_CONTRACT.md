@@ -71,6 +71,25 @@ Respuesta: `{ "clinic": { id, nombre, email, plan, activo, vence_en, internal, c
 - `audit`: las últimas 30 filas de la bitácora de la clínica `{ created_at, actor, action, motivo, before, after }`. Incluye también las filas de prospecto ligadas a la clínica (`lead_create`/`lead_update`), cuyo `before`/`after` trae los campos del prospecto (nombre, teléfono, correo, notas): son datos de la clínica como cliente, no de pacientes. `notes`: las últimas 50 `{ id, created_at, actor, nota }`.
 - Nunca incluye `config`, datos de pacientes ni identificadores de personas.
 
+### `clinic.activity` (solo lectura)
+```json
+{ "action": "clinic.activity", "tenant_id": "uuid" }
+```
+Respuesta: `{ "activity": {...}, "monthly_price_mxn": 899 | null }`. Uso real de la clínica en los últimos 30 días, **solo conteos y totales: sin nombres, ids ni correos de pacientes ni de personas**. No escribe nada. Clínica inexistente → 404 `not_found`; `tenant_id` no válido → 400 `invalid_request`.
+```json
+{ "period_days": 30, "since": "ISO",
+  "appointments": { "scheduled": 0, "completed": 0, "no_show": 0, "cancelled": 0, "upcoming_7d": 0, "prev_scheduled": 0 },
+  "encounters_closed": 0, "prev_encounters_closed": 0,
+  "patients_total": 0, "patients_new": 0, "team_total": 0, "team_active": 0,
+  "ai_cost_usd": 0, "fx_usd_mxn": 18.5, "billing": { "plan_key": "profesional", "periodo": "mensual", "status": "active" } }
+```
+- `appointments`: citas por `starts_at` en `[since, ahora)`. `scheduled` = todas del periodo salvo canceladas (incluye completadas y no asistió); `completed`, `no_show`, `cancelled` por estado; `upcoming_7d` = de ahora a 7 días, no canceladas; `prev_scheduled` = mismo criterio que `scheduled` en los 30 días anteriores a `since`.
+- `encounters_closed` / `prev_encounters_closed`: atenciones cerradas (`closed_at`) en el periodo y en el anterior.
+- `patients_total`; `patients_new` = creados desde `since`. `team_total` = personas activas del equipo (no cuenta a las desactivadas); `team_active` = activas con último inicio de sesión en los últimos 30 días.
+- `ai_cost_usd`: suma del costo **estimado** de IA del periodo. `fx_usd_mxn`: tipo de cambio configurado (`null` si no hay).
+- `billing`: suscripción de **producción** (`null` si no tiene). `monthly_price_mxn`: precio mensual de catálogo de ese plan (anual / 12) o `null`; con `fx_usd_mxn` y `ai_cost_usd` permite un margen **estimado** (no incluye descuentos, impuestos ni otros costos).
+- Requiere la migración `20270120100000`; si falta, 503 `migration_pending` («La migración 20270120100000 no está aplicada.»).
+
 ### `clinic.set_expiry`
 ```json
 { "action": "clinic.set_expiry", "tenant_id": "uuid", "vence_en": "2027-02-01T00:00:00Z", "motivo": "Cortesía por migración" }

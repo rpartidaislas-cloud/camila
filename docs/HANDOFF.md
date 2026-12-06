@@ -1,3 +1,10 @@
+## 2026-12-06 — Claude — Consola de LANA: acción `clinic.activity` (uso de 30 días por clínica)
+
+- **Qué:** acción de solo lectura `clinic.activity` en `smyl-platform`: citas (programadas, completadas, no asistió, canceladas, próximas 7 días, periodo anterior), atenciones cerradas (y periodo anterior), pacientes (total y nuevos), equipo (total y activo), costo de IA, tipo de cambio y suscripción de producción; el núcleo agrega `monthly_price_mxn`. Solo conteos: sin datos de pacientes ni de personas.
+- **Migración (aplicar A MANO):** `supabase/migrations/20270120100000_smyl_platform_clinic_activity.sql` (función nueva `smyl_platform_clinic_activity(uuid)`, stable, security definer, solo service_role; clínica inexistente → P0002). Sentinel registrado.
+- **Archivos:** la migración; `supabase/functions/_shared/smyl-platform-core.mjs` (acción y 503 `migration_pending` ahora por acción: `MIGRATION_BY_ACTION`); `migration-sentinels.mjs`; bundles `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados; `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`; pruebas `tests/smyl-platform-clinic-activity-pglite.test.mjs` (nueva), `smyl-platform-core.test.mjs`, `smyl-platform-deploy.test.mjs`.
+- **Falta:** aplicar `20270120100000` en el SQL Editor de SMYL y **redesplegar `smyl-platform`**; después, la ficha en LANA. `smyl_encounters` y `smyl_ai_usage_log` no tienen índice por (tenant, fecha): aceptable para consulta puntual de la consola. No probado contra la base real.
+
 ## 2026-12-06 — Claude — «Resumen» de entrevistas: ¿sirven el recordatorio y la llamada?
 
 - **Qué:** en «Entrevista inicial → Resumen», sección nueva «Seguimiento de las que no terminaban»: «Les mandaron recordatorio por WhatsApp: 10 · terminaron después: 3 (30%)» y lo mismo para «Ya la contactamos». Solo conteos, de los enlaces creados en el periodo (7/30/90 días) y dentro del alcance de sucursal.

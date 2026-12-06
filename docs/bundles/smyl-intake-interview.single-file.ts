@@ -363,6 +363,7 @@ const SENTINELAS = {
   '20270118110000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_unfinished_list' and p.prosrc like '%smyl:recordatorio-whatsapp%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_followup_reminded' and p.pronargs = 1) as ok` },
   '20270119100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_platform_client_errors_summary' and p.prosrc like '%smyl:errores-con-contexto%') as ok" },
   '20270119110000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_metrics' and p.pronargs = 1 and p.prosrc like '%smyl:medir-recordatorios%') as ok` },
+  '20270120100000': { sentinel: `select ${proc('smyl_platform_clinic_activity')} as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_function def(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -572,6 +573,8 @@ function validateLead(input: any) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Acciones que dependen de una migración posterior al contrato base: si falta la función, 503 migration_pending.
+const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000" };
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
@@ -640,6 +643,11 @@ async function manejar(req: any) {
         if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
         const data = await rpc("smyl_platform_clinic_detail", { p_tenant: body.tenant_id.toLowerCase() });
         return reply(200, { clinic: data });
+      }
+      case "clinic.activity": {
+        if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
+        const activity = await rpc("smyl_platform_clinic_activity", { p_tenant: body.tenant_id.toLowerCase() });
+        return reply(200, { activity, monthly_price_mxn: monthlyPriceMxn(activity?.billing) });
       }
       case "clinic.set_expiry": {
         if (typeof body.tenant_id !== "string" || !UUID.test(body.tenant_id)) return fail(400, "invalid_request", "El identificador de la clínica no es válido.");
@@ -790,8 +798,9 @@ async function manejar(req: any) {
         return fail(400, "unknown_action", "Acción desconocida.");
     }
   } catch (error) {
-    // Función de la fase 2 inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
-    if ((body.action === "platform.health" || body.action === "platform.errors") && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", "La migración 20270109100000 no está aplicada.");
+    // Función inexistente (42883 en Postgres, PGRST202 en PostgREST): la migración todavía no se aplicó.
+    const pendingVersion = Object.hasOwn(MIGRATION_BY_ACTION, body.action) ? MIGRATION_BY_ACTION[body.action] : undefined;
+    if (pendingVersion && (error?.code === "42883" || error?.code === "PGRST202")) return fail(503, "migration_pending", `La migración ${pendingVersion} no está aplicada.`);
     return mapDbError(error);
   }
 }
