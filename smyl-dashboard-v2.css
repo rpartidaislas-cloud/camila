@@ -1,20 +1,23 @@
-/* Inicio editorial. Esta hoja es la capa final del módulo, después de la plantilla global. */
+/* Inicio: indicadores visibles, jornada clínica y decisiones en su propia columna. */
 #smyl-daily-home {
   --home-ink: #182d40;
   --home-muted: #607385;
-  --home-line: #d9e2e8;
-  --home-line-soft: #e8edf1;
+  --home-line: #dce4ef;
+  --home-line-soft: #e9edf3;
   --home-surface: #fff;
-  --home-subtle: #f5f7f9;
-  --home-teal: #2d3a9e;
-  --home-teal-soft: #eceffe;
-  --home-amber: #946014;
+  --home-subtle: #f5f7fb;
+  --home-teal: #393db5;
+  --home-teal-soft: #f0f0ff;
+  --home-amber: #8b5b12;
   --home-amber-soft: #fff4e2;
+  --home-success: #17695d;
+  --home-success-soft: #eaf6f0;
+  --home-shadow: 0 4px 18px rgba(22, 43, 64, .035);
   container: clinic-home / inline-size;
   display: grid;
   gap: 0;
   width: 100%;
-  max-width: 1320px;
+  max-width: none;
   min-width: 0;
   margin: 0 auto 28px;
   color: var(--home-ink);
@@ -22,93 +25,101 @@
 }
 #smyl-daily-home *, #smyl-daily-home *::before, #smyl-daily-home *::after { box-sizing: border-box; }
 #smyl-daily-home [hidden] { display: none !important; }
+#smyl-daily-home button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
-/* Cabecera: fecha y alcance claros, sin banner de bienvenida ni ornamentos. */
+/* La sucursal es contexto; su selector sigue estando en la navegación. */
 #smyl-daily-home .daily-home-bar {
-  display: flex;
-  align-items: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0 0 26px;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--home-line);
+  gap: 12px 24px;
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
 }
 #smyl-daily-home .daily-home-bar-copy { min-width: 0; }
 #smyl-daily-home .daily-home-bar h1 {
   margin: 0;
   color: var(--home-ink);
-  font-size: clamp(23px, 2.15vw, 28px);
+  font-size: clamp(24px, 2.15vw, 30px);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.035em;
 }
-#smyl-daily-home .daily-home-bar p,
-#smyl-daily-home .daily-home-bar small {
+#smyl-daily-home .daily-home-bar p, #smyl-daily-home .daily-home-bar small {
   margin: 5px 0 0;
   color: var(--home-muted);
   font-size: 12px;
   line-height: 1.45;
 }
+#smyl-daily-home .daily-home-bar-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 9px; margin-top: 8px; }
+#smyl-daily-home .daily-home-bar-context :is([data-home-date],[data-home-scope]) { margin: 0; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-bar-context [data-home-scope]:not([hidden]) + [data-home-date]::before { content: '·'; margin-right: 9px; }
+#smyl-daily-home .daily-home-bar-status { min-width: 0; max-width: 290px; text-align: right; }
+#smyl-daily-home .daily-home-bar-status small { display: block; white-space: normal; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-access-note { margin: 0; padding: 20px; border: 1px solid var(--home-line); border-radius: 14px; background: var(--home-surface); color: var(--home-ink); }
+#smyl-daily-home .daily-home-access-note strong { display: block; font-size: 15px; font-weight: 600; }
+#smyl-daily-home .daily-home-access-note p { margin: 6px 0 0; max-width: 62ch; color: var(--home-muted); font-size: 13px; line-height: 1.5; }
 
-/* Dos pilas reales: la lista de pendientes ya no estira la agenda vacía. */
+/* Las métricas preceden el trabajo diario; cada columna conserva su altura natural. */
 body.smyl-ui-governed #smyl-daily-home .daily-home-workbench,
 #smyl-daily-home .daily-home-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  gap: 22px;
   min-width: 0;
   align-items: start;
 }
 body.smyl-ui-governed #smyl-daily-home .daily-home-columns,
 #smyl-daily-home .daily-home-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
-  gap: clamp(26px, 3vw, 40px);
+  grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+  gap: 20px;
   align-items: start;
   min-width: 0;
 }
 #smyl-daily-home .daily-home-primary-column,
-#smyl-daily-home .daily-home-secondary-column { display: grid; gap: 23px; min-width: 0; align-content: start; }
-#smyl-daily-home .daily-home-primary-column:has(> .daily-home-now-card[hidden]):has(> .daily-home-chats[hidden]) { display: none; }
+#smyl-daily-home .daily-home-secondary-column { display: grid; gap: 20px; min-width: 0; align-content: start; }
+#smyl-daily-home .daily-home-secondary-column { container: home-side / inline-size; }
+#smyl-daily-home .daily-home-primary-column:has(> .daily-home-now-card[hidden]) { display: none; }
 body.smyl-ui-governed #smyl-daily-home .daily-home-workbench.is-solo .daily-home-columns { grid-template-columns: minmax(0, 1fr); }
 
-/* Secciones abiertas: una regla fina organiza el contenido; las filas llevan la estructura. */
+/* Superficies sobrias, sin alturas artificiales ni barras internas de desplazamiento. */
 body.smyl-ui-governed #smyl-daily-home .daily-home-card,
 #smyl-daily-home .daily-home-card,
-body.smyl-ui-governed #smyl-daily-home .daily-home-month,
-#smyl-daily-home .daily-home-month {
+#smyl-daily-home .daily-home-chart {
   min-width: 0;
   margin: 0;
-  padding: 15px 0 0;
-  border: 0;
-  border-top: 1px solid var(--home-line);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
+  padding: 0;
+  border: 1px solid var(--home-line);
+  border-radius: 16px;
+  background: var(--home-surface);
+  box-shadow: var(--home-shadow);
+  overflow: clip;
   color: var(--home-ink);
 }
 #smyl-daily-home .daily-home-card > header,
 #smyl-daily-home .daily-home-month > header,
-#smyl-daily-home .daily-home-now-card > header {
+#smyl-daily-home .daily-home-chart > header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-height: 0;
-  margin: 0 0 12px;
-  padding: 0;
+  margin: 0;
+  padding: 18px 20px 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
-#smyl-daily-home .daily-home-card > header > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; }
+#smyl-daily-home .daily-home-card > header > div:first-child { display: grid; gap: 3px; min-width: 0; }
 #smyl-daily-home .daily-home-card > header h2,
 #smyl-daily-home .daily-home-month > header h2,
-#smyl-daily-home .daily-home-now-card > header h2 {
+#smyl-daily-home .daily-home-chart > header h2 {
   margin: 0;
   color: var(--home-ink);
   font-size: 17px;
@@ -123,110 +134,103 @@ body.smyl-ui-governed #smyl-daily-home .daily-home-month,
   color: var(--home-muted);
   background: transparent;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.4;
   letter-spacing: 0;
   text-transform: none;
 }
 #smyl-daily-home .daily-home-priorities > header [data-home-priority-count] {
-  padding: 0;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--home-amber-soft);
   color: var(--home-amber);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
+  white-space: nowrap;
 }
-#smyl-daily-home .daily-home-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#smyl-daily-home .daily-home-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 #smyl-daily-home .daily-home-card-actions button,
-#smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle,
 #smyl-daily-home .daily-home-card > header > button,
-#smyl-daily-home .daily-home-month > header button {
+#smyl-daily-home .daily-home-month > header button,
+#smyl-daily-home .daily-home-chart > header button {
   min-height: 36px;
-  margin: -5px 0;
-  padding: 4px 5px;
+  margin: 0;
+  padding: 5px 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--home-teal);
-  font: 650 12px/1.4 Inter, system-ui, sans-serif;
+  font: 600 12px/1.4 Inter, system-ui, sans-serif;
   white-space: nowrap;
   cursor: pointer;
 }
 #smyl-daily-home .daily-home-card-actions button:hover,
 #smyl-daily-home .daily-home-card > header > button:hover,
-#smyl-daily-home .daily-home-month > header button:hover { background: var(--home-teal-soft); }
+#smyl-daily-home .daily-home-month > header button:hover,
+#smyl-daily-home .daily-home-chart > header button:hover { background: var(--home-teal-soft); }
 #smyl-daily-home .daily-home-card-actions button[aria-pressed="true"]::before { content: "✓ "; }
+#smyl-daily-home .daily-home-card > header > button > span { display: inline; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; }
 
-/* Jornada: cronología legible y estado vacío de altura natural. */
-#smyl-daily-home .daily-home-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 14px;
-  padding: 0 0 11px;
-  border: 0;
-  background: transparent;
-}
+/* Jornada: una atención destacada y las siguientes citas sin repetir al paciente. */
+#smyl-daily-home .daily-home-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 0 20px 16px; border: 0; background: transparent; }
 #smyl-daily-home .daily-home-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 26px;
-  padding: 0;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--home-subtle);
   color: var(--home-muted);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
 }
 #smyl-daily-home .daily-home-chip i { width: 6px; height: 6px; border-radius: 50%; background: #8498a7; }
-#smyl-daily-home .daily-home-chip[data-tone="active"] { color: #17695d; background: transparent; }
-#smyl-daily-home .daily-home-chip[data-tone="active"] i { background: #25846f; }
-#smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle {
-  margin: 0 0 0 auto;
-  padding: 3px 9px;
-  border: 1px solid var(--home-line);
-  border-radius: 6px;
-  background: var(--home-surface);
-  color: var(--home-ink);
-  font-size: 12px;
-  cursor: pointer;
-}
+#smyl-daily-home .daily-home-chip[data-tone="active"] { color: var(--home-success); background: var(--home-success-soft); }
+#smyl-daily-home .daily-home-chip[data-tone="active"] i { background: var(--home-success); }
+#smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle { padding: 5px 9px; border: 1px solid var(--home-line); background: var(--home-surface); color: var(--home-ink); cursor: pointer; }
 #smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle:hover { border-color: #a8b7c4; }
 #smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle[aria-pressed="true"] { border-color: var(--home-teal); background: var(--home-teal-soft); color: var(--home-teal); }
-#smyl-daily-home .daily-home-next-empty {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 0;
-  padding: 9px 0 4px;
-  background: transparent;
-}
-#smyl-daily-home .daily-home-next-empty > span {
+#smyl-daily-home .daily-home-featured {
   display: grid;
-  place-items: center;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
+  gap: 13px;
+  width: calc(100% - 32px);
+  margin: 0 16px 18px;
+  padding: 18px;
+  border: 1px solid #e0dffc;
+  border-left: 3px solid var(--home-teal);
+  border-radius: 12px;
   background: var(--home-teal-soft);
-  color: var(--home-teal);
+  color: var(--home-ink);
+  text-align: left;
+  cursor: pointer;
 }
-#smyl-daily-home .daily-home-next-empty strong,
-#smyl-daily-home .daily-home-empty strong { font-size: 14px; font-weight: 600; line-height: 1.45; }
-#smyl-daily-home .daily-home-next-empty p,
-#smyl-daily-home .daily-home-empty p { margin: 2px 0 0; color: var(--home-muted); font-size: 12px; line-height: 1.45; }
+#smyl-daily-home .daily-home-featured:hover { border-color: #aaa9e8; }
+#smyl-daily-home .daily-home-featured-label { color: var(--home-teal); font-size: 12px; font-weight: 600; line-height: 1.4; }
+#smyl-daily-home .daily-home-featured-main { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 3px 14px; min-width: 0; }
+#smyl-daily-home .daily-home-featured-main > span { min-width: 0; }
+#smyl-daily-home .daily-home-featured-main time { align-self: center; color: var(--home-teal); font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#smyl-daily-home .daily-home-featured-main strong { color: var(--home-ink); font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-featured-main small { display: block; color: var(--home-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-featured-action { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid #deddF5; color: var(--home-teal); font-size: 12px; font-weight: 600; }
+#smyl-daily-home .daily-home-upcoming-label { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 20px 9px; color: var(--home-muted); font-size: 12px; font-weight: 500; }
+#smyl-daily-home .daily-home-next-empty { display: flex; align-items: flex-start; gap: 12px; min-height: 0; padding: 14px 20px 24px; background: transparent; }
+#smyl-daily-home .daily-home-next-empty > span { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 9px; background: var(--home-teal-soft); color: var(--home-teal); }
+#smyl-daily-home .daily-home-next-empty > div { display: grid; gap: 4px; margin: 0; min-width: 0; }
+#smyl-daily-home .daily-home-next-empty strong, #smyl-daily-home .daily-home-empty strong { font-size: 14px; font-weight: 600; line-height: 1.45; }
+#smyl-daily-home .daily-home-next-empty p, #smyl-daily-home .daily-home-empty p { margin: 0; color: var(--home-muted); font-size: 12px; line-height: 1.45; }
 #smyl-daily-home .daily-home-next-list.daily-home-timeline { display: block; }
 #smyl-daily-home .daily-home-timeline > button {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) auto;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
   align-items: center;
   gap: 11px;
   width: 100%;
-  min-height: 58px;
-  padding: 10px 0;
+  min-height: 70px;
+  padding: 14px 20px;
   border: 0;
   border-top: 1px solid var(--home-line-soft);
   border-radius: 0;
@@ -235,222 +239,173 @@ body.smyl-ui-governed #smyl-daily-home .daily-home-month,
   text-align: left;
   cursor: pointer;
 }
-#smyl-daily-home .daily-home-timeline > button:first-child { border-top: 0; }
 #smyl-daily-home .daily-home-timeline > button:hover { background: var(--home-subtle); }
-#smyl-daily-home .daily-home-timeline > button time { color: var(--home-ink); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#smyl-daily-home .daily-home-timeline > button strong { display: block; color: var(--home-ink); font-size: 14px; font-weight: 650; line-height: 1.4; }
-#smyl-daily-home .daily-home-timeline > button small { display: block; margin-top: 2px; color: var(--home-muted); font-size: 12px; line-height: 1.4; }
-#smyl-daily-home .daily-home-timeline > button em {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--home-muted);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 600;
-  white-space: nowrap;
-}
-#smyl-daily-home .daily-home-timeline > button[data-next="1"] em { color: var(--home-teal); background: transparent; }
-#smyl-daily-home .daily-home-timeline > button[data-status="arrived"] em,
-#smyl-daily-home .daily-home-timeline > button[data-status="in_progress"] em { color: var(--home-amber); background: transparent; }
-#smyl-daily-home .daily-home-timeline > button[data-status="in_progress"] { background: #f5f8ff; box-shadow: inset 2px 0 var(--home-teal); }
-#smyl-daily-home .daily-home-timeline > button.daily-home-more {
-  display: block;
-  min-height: 36px;
-  padding: 4px 5px;
-  color: var(--home-teal);
-  font: 650 12px/1.4 Inter, system-ui, sans-serif;
-}
-#smyl-daily-home .daily-home-now { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--home-muted); font-size: 12px; letter-spacing: 0; text-transform: none; }
+#smyl-daily-home .daily-home-timeline > button time { color: var(--home-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#smyl-daily-home .daily-home-timeline > button strong { display: block; color: var(--home-ink); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-timeline > button small { display: block; margin-top: 3px; color: var(--home-muted); font-size: 12px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-timeline > button em { padding: 4px 7px; border: 0; border-radius: 6px; background: var(--home-subtle); color: var(--home-muted); font-size: 12px; font-style: normal; font-weight: 500; white-space: nowrap; }
+#smyl-daily-home .daily-home-timeline > button[data-next="1"] em { color: var(--home-teal); background: var(--home-teal-soft); }
+#smyl-daily-home .daily-home-timeline > button[data-status="arrived"] em, #smyl-daily-home .daily-home-timeline > button[data-status="in_progress"] em { color: var(--home-success); background: var(--home-success-soft); }
+#smyl-daily-home .daily-home-timeline > button.daily-home-more { display: block; min-height: 40px; padding: 10px 20px; color: var(--home-teal); font: 600 12px/1.4 Inter, system-ui, sans-serif; }
+#smyl-daily-home .daily-home-now { display: flex; align-items: center; gap: 8px; padding: 6px 20px; color: var(--home-muted); font-size: 12px; letter-spacing: 0; text-transform: none; }
 #smyl-daily-home .daily-home-now::before, #smyl-daily-home .daily-home-now::after { content: ""; height: 1px; flex: 1; background: var(--home-line-soft); }
-#smyl-daily-home .daily-home-fold,
-#smyl-daily-home .daily-home-inbox-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--home-line-soft); background: transparent; color: var(--home-muted); font-size: 12px; }
-#smyl-daily-home .daily-home-fold button,
-#smyl-daily-home .daily-home-inbox-line button,
-#smyl-daily-home .daily-home-more { min-height: 36px; padding: 4px 5px; border: 0; border-radius: 6px; background: transparent; color: var(--home-teal); font: 650 12px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
-#smyl-daily-home .daily-home-more { width: 100%; text-align: left; border-top: 1px solid var(--home-line-soft); }
+#smyl-daily-home .daily-home-fold, #smyl-daily-home .daily-home-inbox-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--home-line-soft); background: transparent; color: var(--home-muted); font-size: 12px; }
+#smyl-daily-home .daily-home-fold > span { min-width: 0; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-fold button, #smyl-daily-home .daily-home-inbox-line button, #smyl-daily-home .daily-home-more { min-height: 36px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--home-teal); font: 600 12px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
+#smyl-daily-home .daily-home-more { width: 100%; padding: 12px 20px; text-align: left; border-top: 1px solid var(--home-line-soft); border-radius: 0; }
 #smyl-daily-home .daily-home-more:hover { background: var(--home-teal-soft); }
 
-/* Pendientes: una lista de decisiones, no tres tarjetas con botones pesados. */
-#smyl-daily-home .daily-home-priority-list article {
-  display: grid;
-  grid-template-columns: 7px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 5px 11px;
-  padding: 12px 0;
-  border-top: 1px solid var(--home-line-soft);
-}
-#smyl-daily-home .daily-home-priority-list article:first-child { border-top: 0; padding-top: 2px; }
+/* Pendientes: decisiones y excepciones; actividad normal vive en agenda y conversaciones. */
+#smyl-daily-home .daily-home-priority-list article { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: start; gap: 5px 10px; padding: 14px 20px; border-top: 1px solid var(--home-line-soft); }
 #smyl-daily-home .daily-home-priority-list article i { width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: #b47a24; }
 #smyl-daily-home .daily-home-priority-list article[data-urgent="1"] i { background: #b84b3c; }
 #smyl-daily-home .daily-home-priority-list article > div { min-width: 0; }
-#smyl-daily-home .daily-home-priority-list article span { display: block; margin: 0 0 2px; color: var(--home-muted); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-#smyl-daily-home .daily-home-priority-list article strong { display: block; color: var(--home-ink); font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
-#smyl-daily-home .daily-home-priority-list article small { display: block; margin-top: 3px; color: var(--home-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-#smyl-daily-home .daily-home-priority-list article > button {
-  align-self: center;
-  min-height: 36px;
-  margin: 0 -5px 0 0;
-  padding: 4px 5px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--home-teal);
-  font: 650 12px/1.4 Inter, system-ui, sans-serif;
-  white-space: nowrap;
-  cursor: pointer;
-}
+#smyl-daily-home .daily-home-priority-list article span { display: block; margin: 0 0 3px; color: var(--home-muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+#smyl-daily-home .daily-home-priority-list article strong { display: block; color: var(--home-ink); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-priority-list article small { display: block; margin-top: 4px; color: var(--home-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-priority-list article > button { align-self: center; min-height: 36px; margin: 0 -6px 0 0; padding: 5px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--home-teal); font: 600 12px/1.4 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
 #smyl-daily-home .daily-home-priority-list article > button:hover { background: var(--home-teal-soft); }
-#smyl-daily-home .daily-home-priorities .daily-home-empty { min-height: 0; padding: 14px 0; }
-#smyl-daily-home .daily-home-empty { display: flex; align-items: center; gap: 10px; padding: 14px 0; }
-#smyl-daily-home .daily-home-empty > span { display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 29px; border-radius: 50%; background: #e6f3eb; color: #247452; }
+#smyl-daily-home .daily-home-empty { display: flex; align-items: center; gap: 10px; min-height: 0; padding: 12px 20px 20px; }
+#smyl-daily-home .daily-home-empty > span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; background: var(--home-success-soft); color: var(--home-success); }
 
-/* Conversaciones: mismo ritmo de filas, con la vista previa como segunda línea. */
-#smyl-daily-home .daily-home-chat-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
-body.smyl-ui-governed #smyl-daily-home .daily-home-chat,
-#smyl-daily-home .daily-home-chat {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  min-height: 62px;
-  margin: 0;
-  padding: 10px 0;
-  border: 0;
-  border-top: 1px solid var(--home-line-soft);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-#smyl-daily-home .daily-home-chat:first-child { border-top: 0; }
+/* Conversaciones: una lista vertical, también en PWA; sin carruseles que oculten pacientes. */
+#smyl-daily-home .daily-home-chat-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; overflow: visible; scroll-snap-type: none; }
+body.smyl-ui-governed #smyl-daily-home .daily-home-chat, #smyl-daily-home .daily-home-chat { display: flex; align-items: center; gap: 11px; width: 100%; max-width: none; min-height: 76px; margin: 0; padding: 14px 20px; border: 0; border-top: 1px solid var(--home-line-soft); border-radius: 0; background: transparent; box-shadow: none; color: inherit; text-align: left; cursor: pointer; }
 body.smyl-ui-governed #smyl-daily-home .daily-home-chat:hover { background: var(--home-subtle); }
-#smyl-daily-home .daily-home-chat .smyl-inbox-avatar { width: 32px; height: 32px; flex: 0 0 32px; font-size: 12px; }
-#smyl-daily-home .daily-home-chat-copy { display: grid; gap: 1px; min-width: 0; flex: 1; }
+#smyl-daily-home .daily-home-chat .smyl-inbox-avatar { width: 34px; height: 34px; flex: 0 0 34px; font-size: 12px; }
+#smyl-daily-home .daily-home-chat-copy { display: grid; gap: 3px; min-width: 0; flex: 1; }
 #smyl-daily-home .daily-home-chat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-#smyl-daily-home .daily-home-chat-top strong { color: var(--home-ink); font-size: 14px; font-weight: 650; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#smyl-daily-home .daily-home-chat-top time { flex: none; color: var(--home-muted); font-size: 12px; line-height: 1.35; }
-#smyl-daily-home .daily-home-chat-preview { display: block; overflow: hidden; color: var(--home-muted); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-#smyl-daily-home .daily-home-chat-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; margin: 1px 0 0; }
-#smyl-daily-home .daily-home-chat-channel { color: var(--home-muted); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+#smyl-daily-home .daily-home-chat-top strong { color: var(--home-ink); font-size: 14px; font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#smyl-daily-home .daily-home-chat-top time { flex: none; color: var(--home-muted); font-size: 12px; line-height: 1.4; }
+#smyl-daily-home .daily-home-chat-preview { display: block; overflow: hidden; color: var(--home-muted); font-size: 12px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+#smyl-daily-home .daily-home-chat-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+#smyl-daily-home .daily-home-chat-channel { color: var(--home-muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 #smyl-daily-home .daily-home-chat-flag { padding: 0; border: 0; border-radius: 0; background: transparent; color: #a74737; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 #smyl-daily-home .daily-home-chat-flag.is-unread { background: transparent; color: var(--home-teal); }
-body.smyl-ui-governed #smyl-daily-home .daily-home-chats-note { border: 0; border-radius: 0; padding: 14px 0; box-shadow: none; color: var(--home-muted); font-size: 12px; }
+body.smyl-ui-governed #smyl-daily-home .daily-home-chats-note { border: 0; border-radius: 0; padding: 14px 20px 20px; box-shadow: none; color: var(--home-muted); font-size: 12px; }
 
-/* Mes: cifras en una banda uniforme, sin tarjetas ni una celda huérfana. */
-body.smyl-ui-governed #smyl-daily-home .daily-home-month,
-#smyl-daily-home .daily-home-month { container: monthly-summary / inline-size; margin-top: 27px; }
-#smyl-daily-home .daily-home-month > header { margin-bottom: 17px; }
-body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month,
-#smyl-daily-home .daily-home-month .daily-home-metrics-month {
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-  gap: 0;
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat,
-#smyl-daily-home .daily-home-month .daily-home-stat {
+/* Tarjetas del resumen: los periodos se conservan en la etiqueta y el detalle. */
+body.smyl-ui-governed #smyl-daily-home .daily-home-month, #smyl-daily-home .daily-home-month { margin: 0; padding: 0; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+#smyl-daily-home .daily-home-month > header { padding: 0 0 10px; }
+#smyl-daily-home .daily-home-month > header h2 { color: var(--home-muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month, #smyl-daily-home .daily-home-month .daily-home-metrics-month { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 14px; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat, #smyl-daily-home .daily-home-month .daily-home-stat {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 7px;
   min-width: 0;
-  min-height: 78px;
+  min-height: 134px;
   margin: 0;
-  padding: 0 20px;
-  border: 0;
-  border-left: 1px solid var(--home-line);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 18px;
+  border: 1px solid var(--home-line);
+  border-radius: 14px;
+  background: var(--home-surface);
+  box-shadow: var(--home-shadow);
   color: inherit;
   text-align: left;
   cursor: pointer;
 }
-#smyl-daily-home .daily-home-month .daily-home-stat:first-child { padding-left: 0; border-left: 0; }
-#smyl-daily-home .daily-home-month .daily-home-stat:hover { background: var(--home-subtle); }
+body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat:hover,
+#smyl-daily-home .daily-home-month .daily-home-stat:hover { border-color: #a8a8de; background: #fbfbff; }
 #smyl-daily-home .daily-home-month .daily-home-stat > span { color: var(--home-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
-#smyl-daily-home .daily-home-month .daily-home-stat > strong { color: var(--home-ink); font-size: 23px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-#smyl-daily-home .daily-home-month .daily-home-stat > small { color: var(--home-muted); font-size: 12px; line-height: 1.4; }
+#smyl-daily-home .daily-home-month .daily-home-stat > strong { color: var(--home-ink); font-size: clamp(23px, 3cqi, 30px); font-weight: 700; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-month .daily-home-stat > small { display: block; margin-top: auto; color: var(--home-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 #smyl-daily-home .daily-home-month .daily-home-stat .trend.up { color: #176b4c; }
 #smyl-daily-home .daily-home-month .daily-home-stat .trend.down { color: #a74737; }
+#smyl-daily-home .daily-home-month-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; color: var(--home-muted); font-size: 12px; }
+#smyl-daily-home .daily-home-month-note button { min-height: 36px; padding: 5px 8px; border: 1px solid var(--home-line); border-radius: 8px; background: var(--home-surface); color: var(--home-teal); font: 600 12px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
 
-/* Estados de carga/error discretos; botones siempre accesibles. */
-#smyl-daily-home .daily-home-loading { padding: 9px 0; }
-#smyl-daily-home .daily-home-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; background: transparent; }
+/* Tendencia real del reporte: escala propia y separación de la operación del día. */
+#smyl-daily-home .daily-home-chart > header p { margin: 4px 0 0; color: var(--home-muted); font-size: 12px; line-height: 1.4; }
+#smyl-daily-home .daily-home-chart-figure { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; margin: 0; padding: 8px 20px 18px; }
+#smyl-daily-home .daily-home-chart-scale { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding-bottom: 25px; color: var(--home-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+#smyl-daily-home .daily-home-chart-canvas { min-width: 0; }
+#smyl-daily-home .daily-home-chart-plot { display: block; width: 100%; min-width: 0; height: 140px; padding: 0; overflow: visible; }
+#smyl-daily-home .daily-home-chart-grid { fill: none; stroke: var(--home-line-soft); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#smyl-daily-home .daily-home-chart-zero { fill: none; stroke: var(--home-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#smyl-daily-home .daily-home-chart-bar { fill: var(--home-teal); }
+#smyl-daily-home .daily-home-chart-bar.is-negative { fill: #b65743; }
+#smyl-daily-home .daily-home-chart-dates { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--home-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#smyl-daily-home .daily-home-chart-caption { margin: 0; padding: 0 20px 14px; color: var(--home-muted); font-size: 12px; }
+#smyl-daily-home .daily-home-chart-values { padding: 0 20px; border-top: 1px solid var(--home-line-soft); }
+#smyl-daily-home .daily-home-chart-values summary { min-height: 42px; padding: 12px 0; color: var(--home-teal); font-size: 12px; font-weight: 600; cursor: pointer; }
+#smyl-daily-home .daily-home-chart-values table { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: 12px; }
+#smyl-daily-home .daily-home-chart-values :is(th,td) { padding: 8px 0; border: 0; border-bottom: 1px solid var(--home-line-soft); color: var(--home-ink); background: transparent; font-size: 12px; text-align: left; }
+#smyl-daily-home .daily-home-chart-values th { font-weight: 500; }
+#smyl-daily-home .daily-home-chart-values thead th { color: var(--home-muted); }
+#smyl-daily-home .daily-home-chart-values :is(th,td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#smyl-daily-home .daily-home-chart-empty { padding: 0 20px 20px; color: var(--home-muted); font-size: 12px; }
+
+/* Cargas y fallos mantienen su lugar sin bloquear el resto del panel. */
+#smyl-daily-home .daily-home-loading { padding: 12px 20px 20px; }
+#smyl-daily-home .daily-home-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; background: #fff8f7; }
 #smyl-daily-home .daily-home-error button { min-height: 36px; }
-#smyl-daily-home .daily-home-chat-skeleton { height: 62px; border-radius: 4px; }
-#smyl-daily-home button:focus-visible { outline: 2px solid var(--home-teal); outline-offset: 2px; }
+#smyl-daily-home .daily-home-chat-skeleton { height: 76px; margin: 0 20px 16px; border-radius: 8px; }
+#smyl-daily-home .daily-home-skeleton { height: 134px; border-radius: 14px; }
+#smyl-daily-home button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--home-teal); outline-offset: -3px; }
 
-/* Recordatorio opcional: no compite con el trabajo de la jornada. */
-#smyl-daily-home #smyl-compliance-nudge {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 25px 0 0;
-  padding: 13px 0 0;
-  border: 0;
-  border-top: 1px solid var(--home-line);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--home-muted);
-}
+/* Revisión diaria opcional: una línea de apoyo después del dashboard. */
+#smyl-daily-home #smyl-compliance-nudge { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 22px 0 0; padding: 13px 0 0; border: 0; border-top: 1px solid var(--home-line); border-radius: 0; background: transparent; box-shadow: none; color: var(--home-muted); }
 #smyl-daily-home #smyl-compliance-nudge .clinic-compliance-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; min-width: 0; flex: 1; }
-#smyl-daily-home #smyl-compliance-nudge .clinic-compliance-kicker { color: var(--home-muted); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+#smyl-daily-home #smyl-compliance-nudge .clinic-compliance-kicker { color: var(--home-muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 #smyl-daily-home #smyl-compliance-nudge .clinic-compliance-title { color: var(--home-ink); font-size: 12px; font-weight: 600; }
 #smyl-daily-home #smyl-compliance-nudge .clinic-compliance-next { color: var(--home-muted); font-size: 12px; line-height: 1.4; white-space: normal; }
-#smyl-daily-home #smyl-compliance-nudge :is(.clinic-compliance-action,.clinic-compliance-dismiss) { min-height: 36px; padding: 4px 5px; border: 0; border-radius: 6px; background: transparent; color: var(--home-teal); font: 650 12px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
+#smyl-daily-home #smyl-compliance-nudge :is(.clinic-compliance-action,.clinic-compliance-dismiss) { min-height: 36px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--home-teal); font: 600 12px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
 #smyl-daily-home #smyl-compliance-nudge .clinic-compliance-dismiss { color: var(--home-muted); }
 #smyl-daily-home #smyl-compliance-nudge :is(.clinic-compliance-action,.clinic-compliance-dismiss):hover { background: var(--home-teal-soft); }
 
+@container home-side (max-width: 370px) {
+  #smyl-daily-home .daily-home-priority-list article { grid-template-columns: 7px minmax(0, 1fr); }
+  #smyl-daily-home .daily-home-priority-list article > button { grid-column: 2; justify-self: start; margin: 0 0 0 -6px; }
+}
 @container clinic-home (max-width: 760px) {
-  body.smyl-ui-governed #smyl-daily-home .daily-home-columns,
-  #smyl-daily-home .daily-home-columns { grid-template-columns: minmax(0, 1fr); gap: 22px; }
-  #smyl-daily-home .daily-home-secondary-column { grid-row: 1; }
-  #smyl-daily-home .daily-home-primary-column { grid-row: 2; }
-  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month,
-  #smyl-daily-home .daily-home-month .daily-home-metrics-month { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 0; }
-  #smyl-daily-home .daily-home-month .daily-home-stat:nth-child(2n+1) { padding-left: 0; border-left: 0; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-columns, #smyl-daily-home .daily-home-columns { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #smyl-daily-home .daily-home-primary-column, #smyl-daily-home .daily-home-secondary-column { grid-row: auto; gap: 18px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month, #smyl-daily-home .daily-home-month .daily-home-metrics-month { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+  #smyl-daily-home .daily-home-metrics-month[data-count="3"] .daily-home-stat:last-child { grid-column: 1 / -1; }
+  #smyl-daily-home .daily-home-bar { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
+  #smyl-daily-home .daily-home-bar-status { text-align: left; max-width: none; width: 100%; }
 }
 @container clinic-home (max-width: 480px) {
-  #smyl-daily-home .daily-home-bar { margin-bottom: 20px; }
-  #smyl-daily-home .daily-home-bar h1 { font-size: 23px; line-height: 1.22; }
-  #smyl-daily-home .daily-home-card > header,
-  #smyl-daily-home .daily-home-month > header { align-items: start; }
-  #smyl-daily-home .daily-home-priority-list article { grid-template-columns: 7px minmax(0, 1fr); }
-  #smyl-daily-home .daily-home-priority-list article > button { grid-column: 2; justify-self: start; margin: -3px 0 0 -5px; }
-  #smyl-daily-home .daily-home-timeline > button { grid-template-columns: 62px minmax(0, 1fr); gap: 7px; }
+  #smyl-daily-home .daily-home-bar { margin-bottom: 18px; }
+  #smyl-daily-home .daily-home-bar h1 { font-size: 24px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-workbench, #smyl-daily-home .daily-home-workbench { gap: 18px; }
+  #smyl-daily-home .daily-home-card > header, #smyl-daily-home .daily-home-chart > header { align-items: start; padding: 16px 14px 12px; }
+  #smyl-daily-home .daily-home-card-actions { gap: 4px; }
+  #smyl-daily-home .daily-home-chips { padding: 0 14px 14px; }
+  #smyl-daily-home .daily-home-featured { width: calc(100% - 24px); margin: 0 12px 16px; padding: 15px; gap: 11px; }
+  #smyl-daily-home .daily-home-featured-main { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #smyl-daily-home .daily-home-featured-main time { grid-row: auto; margin-bottom: 2px; font-size: 13px; }
+  #smyl-daily-home .daily-home-featured-main strong { font-size: 16px; }
+  #smyl-daily-home .daily-home-upcoming-label { padding-inline: 14px; }
+  #smyl-daily-home .daily-home-timeline > button { grid-template-columns: 74px minmax(0, 1fr); padding: 13px 14px; gap: 5px 9px; border-right: 0; }
   #smyl-daily-home .daily-home-timeline > button em { grid-column: 2; justify-self: start; }
-  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month,
-  #smyl-daily-home .daily-home-month .daily-home-metrics-month { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat,
-  #smyl-daily-home .daily-home-month .daily-home-stat,
-  #smyl-daily-home .daily-home-month .daily-home-stat:nth-child(2n+1) { min-height: 0; padding: 10px 0; border: 0; border-top: 1px solid var(--home-line-soft); }
-  #smyl-daily-home .daily-home-month .daily-home-stat:first-child { border-top: 0; }
+  #smyl-daily-home .daily-home-next-empty, #smyl-daily-home .daily-home-fold, #smyl-daily-home .daily-home-empty, #smyl-daily-home .daily-home-error { padding-inline: 14px; }
+  #smyl-daily-home .daily-home-priority-list article { padding-inline: 14px; grid-template-columns: 7px minmax(0, 1fr); }
+  #smyl-daily-home .daily-home-priority-list article > button { grid-column: 2; justify-self: start; margin: 0 0 0 -6px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-chat { padding: 14px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-metrics-month { gap: 10px; }
+  body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat { min-height: 142px; padding: 13px; gap: 8px; }
+  #smyl-daily-home .daily-home-month .daily-home-stat > span { min-height: 34px; }
+  #smyl-daily-home .daily-home-month .daily-home-stat > strong { font-size: 23px; }
+  #smyl-daily-home .daily-home-chart-figure { grid-template-columns: 65px minmax(0, 1fr); gap: 8px; padding-inline: 14px; }
+  #smyl-daily-home .daily-home-chart-values, #smyl-daily-home .daily-home-chart-caption { padding-inline: 14px; }
   #smyl-daily-home #smyl-compliance-nudge .clinic-compliance-copy { flex-basis: 100%; }
 }
 @media (pointer: coarse) {
   #smyl-daily-home .daily-home-card-actions button,
-  #smyl-daily-home .daily-home-card-actions .daily-home-chip.is-toggle,
-  #smyl-daily-home .daily-home-chip.is-toggle,
   #smyl-daily-home .daily-home-card > header > button,
   #smyl-daily-home .daily-home-month > header button,
+  #smyl-daily-home .daily-home-chart > header button,
+  #smyl-daily-home .daily-home-chart-values summary,
+  #smyl-daily-home .daily-home-month-note button,
   #smyl-daily-home .daily-home-priority-list article > button,
   #smyl-daily-home .daily-home-timeline > button,
   #smyl-daily-home .daily-home-timeline > button.daily-home-more,
   #smyl-daily-home .daily-home-chat,
-  #smyl-daily-home .daily-home-stat,
   body.smyl-ui-governed #smyl-daily-home .daily-home-month .daily-home-stat,
-  #smyl-daily-home .daily-home-month .daily-home-stat,
   #smyl-daily-home .daily-home-more,
   #smyl-daily-home .daily-home-fold button,
   #smyl-daily-home .daily-home-inbox-line button,
