@@ -1,0 +1,206 @@
+// «Tipo de consulta» por servicio (cliente): procedureFor, la Consulta que lo usa y el editor del catálogo (Configuración › Servicios).
+// El SQL tiene su propia prueba: smyl-service-consulta-tipo-pglite.test.mjs. Datos sintéticos, Supabase de mentira.
+// Mutaciones (SMYL_MUTATE): procedure_ignora_tipo | sin_respaldo_columna | editor_envia_sin_columna | auto_pisa_manual
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = (f) => readFileSync(root + f, 'utf8');
+const chromium = (() => { try { return require('playwright').chromium; } catch { return null; } })();
+const skip = !chromium && 'Playwright no está instalado';
+const SHOTS = process.env.SMYL_SHOTS || '';
+const MUTATE = process.env.SMYL_MUTATE || '';
+
+const src = { plantillas: read('smyl-consulta-plantillas.js'), checklist: read('smyl-protocol-checklist.js'), catalog: read('smyl-service-catalog.js') };
+const mutate = (k, from, to) => { assert.ok(src[k].includes(from), 'mutación no aplicable: ' + from); src[k] = src[k].replace(from, to); };
+if (MUTATE === 'procedure_ignora_tipo') mutate('plantillas', "if (t && Object.prototype.hasOwnProperty.call(PROCEDURES, t)) return t;", '');
+if (MUTATE === 'sin_respaldo_columna') mutate('checklist', "if (r && r.error && noColumn(r.error)) return read('id,name,active');", '');
+if (MUTATE === 'editor_envia_sin_columna') mutate('catalog', 'if(ctOk())row.consulta_tipo=', 'if(true)row.consulta_tipo=');
+if (MUTATE === 'auto_pisa_manual') mutate('checklist', 'if (!T || !st.proc.auto) return false;', 'if (!T) return false;');
+
+const T = (() => { const m = { exports: {} }; new Function('module', 'exports', 'window', src.plantillas).call(null, m, m.exports, {}); return m.exports; })();
+
+test('procedureFor: el tipo declarado manda; sin tipo (o desconocido) se adivina por el nombre', () => {
+  assert.equal(T.procedureFor({ name: 'Consulta general', consulta_tipo: 'endodoncia' }), 'endodoncia', 'el tipo declarado gana al nombre');
+  assert.equal(T.procedureFor({ name: 'Limpieza dental', consulta_tipo: 'resina' }), 'resina', 'aunque el nombre diga otra cosa');
+  for (const v of [null, undefined, '', 'inventado', 'toString', '__proto__', 'Resina']) assert.equal(T.procedureFor({ name: 'Limpieza dental', consulta_tipo: v }), 'limpieza', String(v));
+  assert.equal(T.procedureFor({ name: 'Blanqueamiento' }), 'otro'); assert.equal(T.procedureFor(null), 'otro'); assert.equal(T.procedureFor(undefined), 'otro');
+  for (const id of Object.keys(T.PROCEDURES)) assert.equal(T.procedureFor({ name: 'x', consulta_tipo: id }), id, id);
+});
+
+test('versiones y copias: ?v= subidos en app.html y sw.js, sufijo de CACHE_VERSION al final, copias idénticas en mobile/www', () => {
+  const app = read('app.html'), sw = read('sw.js');
+  for (const [f, v] of [['smyl-service-catalog.js', 24], ['smyl-consulta-plantillas.js', 2], ['smyl-protocol-checklist.js', 5]]) {
+    assert.match(app, new RegExp(f.replace('.', '\\.') + '\\?v=' + v + '"'), f + ' en app.html'); assert.match(sw, new RegExp("'/camila/" + f.replace('.', '\\.') + '\\?v=' + v + "'"), f + ' en sw.js');
+  }
+  assert.match(sw, /const CACHE_VERSION = '[^']+-servicio-tipo-consulta-v1';/);
+  for (const f of ['smyl-service-catalog.js', 'smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270119100000': \{ sentinel:/);
+});
+
+/* ---------- La Consulta (checklist) con un Supabase de mentira ---------- */
+const FAKE = `
+window.__wait = (ms) => new Promise((ok) => setTimeout(ok, ms || 30));
+window.__mk = (cfg) => {
+  const log = { selects: [] };
+  const table = (name) => {
+    let cols = '*'; const q = { select: (c) => { cols = c; return q; }, eq: () => q, order: () => q,
+      then: (ok, ko) => {
+        if (name !== 'smyl_services') return Promise.resolve({ data: [], error: null }).then(ok, ko);
+        log.selects.push(cols);
+        if (cols.includes('consulta_tipo') && cfg.sinColumna) return Promise.resolve({ data: null, error: { code: cfg.codigo || '42703', message: cfg.mensaje || 'column smyl_services.consulta_tipo does not exist' } }).then(ok, ko);
+        return Promise.resolve({ data: cfg.services.map((s) => { const r = Object.assign({}, s); if (!cols.includes('consulta_tipo')) delete r.consulta_tipo; return r; }), error: null }).then(ok, ko);
+      } };
+    return q;
+  };
+  return { sb: { from: table, rpc: async () => ({ data: [], error: null }) }, log };
+};
+window.__boot = (o) => {
+  const fake = window.__mk(o.cfg); window.sb = fake.sb;
+  const host = document.createElement('div'); document.body.append(host);
+  const cur = { host, fake, states: [], st: Object.assign(window.SmylProtocolChecklist.blank(), o.state || {}) };
+  cur.opts = { patient: 'pac1', tenant: 't1', canInventory: false, appointment: () => o.appointment, safety: () => ({ allergyText: 'Sin alergias' }), openProcedure: () => {}, onChange: (s) => { cur.st = s; cur.states.push(s.proc && s.proc.id); }, onCharged: () => {} };
+  cur.api = window.SmylProtocolChecklist.mount(host, Object.assign({}, cur.opts, { state: cur.st }));
+  cur.proc = () => cur.st.proc.id; cur.names = () => cur.st.service.items.map((x) => x.name);
+  cur.activo = () => [...host.querySelectorAll('[aria-pressed="true"], .pc-proc [aria-checked="true"], .pc-on')].map((e) => e.textContent.trim());
+  return cur;
+};
+`;
+async function withPage(fn) {
+  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1000, height: 900 } }); page.setDefaultTimeout(5000);
+  try {
+    await page.setContent('<div id="host"></div>');
+    await page.addStyleTag({ content: read('smyl-dental-record.css') });
+    for (const f of ['smyl-procedure-safety.js', 'smyl-tooth-map.js']) await page.addScriptTag({ content: read(f) });
+    await page.addScriptTag({ content: src.plantillas }); await page.addScriptTag({ content: src.checklist });
+    await page.addStyleTag({ content: read('smyl-protocol-checklist.css') }); await page.addScriptTag({ content: FAKE });
+    return await fn(page);
+  } finally { await browser.close(); }
+}
+const APPT = { id: 'cita1', branchId: 'b1', serviceId: 's1', status: 'arrived' };
+
+test('la Consulta toma la plantilla del tipo declarado en el catálogo, aunque el nombre diga otra cosa', { skip }, async () => {
+  const out = await withPage((page) => page.evaluate(async ({ APPT }) => {
+    const r = {};
+    const a = window.__boot({ appointment: APPT, cfg: { services: [{ id: 's1', name: 'Limpieza profunda', active: true, consulta_tipo: 'endodoncia' }] } }); await window.__wait(80);
+    r.conTipo = [a.proc(), a.fake.log.selects, a.names()];
+    const b = window.__boot({ appointment: APPT, cfg: { services: [{ id: 's1', name: 'Limpieza profunda', active: true, consulta_tipo: null }] } }); await window.__wait(80);
+    r.automatico = b.proc();
+    const c = window.__boot({ appointment: APPT, cfg: { services: [{ id: 's1', name: 'Consulta general', active: true, consulta_tipo: 'resina' }] } }); await window.__wait(80);
+    r.otroNombre = c.proc();
+    return r;
+  }, { APPT }));
+  assert.equal(out.conTipo[0], 'endodoncia'); assert.match(out.conTipo[1][0], /consulta_tipo/); assert.deepEqual(out.conTipo[2], ['Limpieza profunda'], 'el nombre también se resuelve');
+  assert.equal(out.automatico, 'limpieza', 'null = por el nombre'); assert.equal(out.otroNombre, 'resina');
+});
+
+test('sin la columna (migración sin aplicar) el catálogo se lee como antes y la plantilla sale del nombre', { skip }, async () => {
+  const out = await withPage((page) => page.evaluate(async ({ APPT }) => {
+    const r = {};
+    for (const [k, cfg] of Object.entries({ pg: {}, postgrest: { codigo: 'PGRST204', mensaje: "Could not find the 'consulta_tipo' column of 'smyl_services' in the schema cache" } })) {
+      const a = window.__boot({ appointment: APPT, cfg: Object.assign({ sinColumna: true, services: [{ id: 's1', name: 'Extracción simple', active: true, consulta_tipo: 'resina' }] }, cfg) }); await window.__wait(100);
+      r[k] = [a.proc(), a.names(), a.fake.log.selects];
+    }
+    return r;
+  }, { APPT }));
+  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,consulta_tipo', 'id,name,active'], k + ': reintenta con el select de antes'); }
+});
+
+test('el tipo del catálogo no pisa lo que el doctor ya eligió a mano', { skip }, async () => {
+  const out = await withPage((page) => page.evaluate(async ({ APPT }) => {
+    const st = window.SmylProtocolChecklist.blank(); st.proc.id = 'otro'; st.proc.auto = false; st.service.items = [{ id: 's1', name: '' }]; st.service.seeded = true;
+    const a = window.__boot({ appointment: APPT, state: st, cfg: { services: [{ id: 's1', name: 'Resina', active: true, consulta_tipo: 'endodoncia' }] } }); await window.__wait(80);
+    return [a.proc(), a.st.proc.auto];
+  }, { APPT }));
+  assert.deepEqual(out, ['otro', false]);
+});
+
+/* ---------- Editor del catálogo (Configuración › Servicios) ---------- */
+const PAGE = '<!doctype html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="/smyl-service-catalog.css"><link rel="stylesheet" href="/smyl-service-catalog-stage1.css"></head><body><div id="p-precios"></div></body></html>';
+async function withCatalog(fn) {
+  const server = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split('?')[0]);
+    if (u === '/page.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(PAGE); }
+    if (u === '/smyl-service-catalog.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(src.catalog); }
+    const f = root + u.slice(1);
+    if (!existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': u.endsWith('.css') ? 'text/css' : 'text/javascript' }); res.end(readFileSync(f));
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const browser = await chromium.launch(); const page = await (await browser.newContext({ viewport: { width: 1000, height: 1000 }, serviceWorkers: 'block' })).newPage(); page.setDefaultTimeout(5000);
+  try {
+    await page.goto('http://127.0.0.1:' + server.address().port + '/page.html');
+    return await fn(page);
+  } finally { await browser.close(); server.close(); }
+}
+async function boot(page, withColumn) {
+  await page.evaluate((withColumn) => {
+    window.__updates = []; window.__inserts = []; window.tenantId = 't1'; window.miRolEquipo = 'dueño'; window.TITULOS = {}; window.ir = () => {};
+    const mk = (id, name, extra) => Object.assign({ id, tenant_id: 't1', template_key: null, name, patient_name: name, category: 'restorative', scope_type: 'session', pricing_mode: 'fixed', duration_minutes: 30, reference_price: 500, currency: 'MXN', active: true,
+      sat_product_service_code: '85121800', sat_unit_code: 'E48', tax_object_code: '02', tax_treatment: 'exempt', fiscal_status: 'pending', prep_instructions: '' }, withColumn ? { consulta_tipo: null } : {}, extra || {});
+    let rows = [mk('a', 'Resina de prueba', withColumn ? { consulta_tipo: 'resina' } : {}), mk('b', 'Servicio B')];
+    window.__rows = () => rows;
+    const builder = (table) => {
+      const q = { filters: {}, op: 'select', patch: null };
+      const api = { select() { return api; }, eq(k, v) { q.filters[k] = v; return api; }, in(k, v) { q.filters[k] = v; return api; }, order() { return api; }, update(p) { q.op = 'update'; q.patch = p; return api; }, insert(r) { q.op = 'insert'; q.patch = r; return api; }, upsert() { return api; }, delete() { return api; },
+        then(ok, ko) {
+          if (table !== 'smyl_services') return Promise.resolve({ data: [], error: null }).then(ok, ko);
+          if (q.op === 'update') { window.__updates.push({ id: q.filters.id, patch: q.patch }); rows = rows.map((r) => r.id === q.filters.id ? Object.assign({}, r, q.patch) : r); return Promise.resolve({ data: [], error: null }).then(ok, ko); }
+          if (q.op === 'insert') { window.__inserts.push(q.patch); return Promise.resolve({ data: [], error: null }).then(ok, ko); }
+          return Promise.resolve({ data: rows, error: null }).then(ok, ko);
+        } };
+      return api;
+    };
+    window.sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: builder, rpc: async () => ({ data: [], error: null }), functions: { invoke: async () => ({ data: {}, error: null }) } };
+  }, withColumn);
+  for (const f of ['smyl-service-catalog-model.js', 'smyl-service-catalog.js']) await page.addScriptTag({ url: '/' + f });
+  await page.evaluate(() => window.SmylServiceCatalog.reload()); await page.waitForSelector('.catalog-service', { state: 'attached' });
+}
+const openEdit = async (page, name) => { await page.evaluate((n) => [...document.querySelectorAll('.catalog-service')].find((a) => a.querySelector('h3') && a.querySelector('h3').textContent.trim() === n).querySelector('[data-edit]').click(), name); await page.waitForSelector('#catalog-dialog[open]'); };
+
+test('editor del catálogo: muestra «Tipo de consulta», guarda el valor y «Automático» guarda null', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, true); await openEdit(page, 'Resina de prueba');
+    const r = {};
+    r.opciones = await page.$$eval('#catalog-dialog [name="consulta_tipo"] option', (os) => os.map((o) => [o.value, o.textContent]));
+    r.actual = await page.inputValue('#catalog-dialog [name="consulta_tipo"]');
+    r.ayuda = await page.textContent('#catalog-dialog .catalog-consulta-tipo');
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.evaluate(() => document.querySelector('#catalog-dialog [name="consulta_tipo"]').scrollIntoView({ block: 'center' })); await page.locator('#catalog-dialog').screenshot({ path: SHOTS + '/servicio-tipo-consulta.png' }); }
+    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', 'endodoncia'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.guardo = await page.evaluate(() => window.__updates[0].patch.consulta_tipo);
+    await openEdit(page, 'Resina de prueba'); r.recargado = await page.inputValue('#catalog-dialog [name="consulta_tipo"]');
+    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', ''); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 2);
+    r.auto = await page.evaluate(() => [window.__updates[1].patch.consulta_tipo, 'consulta_tipo' in window.__updates[1].patch]);
+    // servicio nuevo
+    await page.click('#catalog-custom'); await page.waitForSelector('#catalog-dialog[open]');
+    await page.fill('#catalog-dialog [name="patient_name"]', 'Servicio nuevo'); await page.fill('#catalog-dialog [name="duration_minutes"]', '30');
+    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', 'limpieza'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__inserts.length === 1);
+    r.nuevo = await page.evaluate(() => window.__inserts[0].consulta_tipo);
+    return r;
+  });
+  assert.deepEqual(out.opciones, [['', 'Automático (por el nombre)'], ['limpieza', 'Limpieza'], ['resina', 'Resina'], ['extraccion', 'Extracción'], ['endodoncia', 'Endodoncia'], ['otro', 'Otro']]);
+  assert.equal(out.actual, 'resina'); assert.match(out.ayuda, /Define qué pide la consulta al atender este servicio\./);
+  assert.equal(out.guardo, 'endodoncia'); assert.equal(out.recargado, 'endodoncia'); assert.deepEqual(out.auto, [null, true]); assert.equal(out.nuevo, 'limpieza');
+});
+
+test('editor del catálogo sin la columna: no muestra el campo, no la envía y guardar sigue funcionando', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, false); await openEdit(page, 'Servicio B');
+    const r = { campo: await page.locator('#catalog-dialog [name="consulta_tipo"]').count() };
+    await page.fill('#catalog-dialog [name="duration_minutes"]', '45'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.patch = await page.evaluate(() => Object.keys(window.__updates[0].patch)); r.error = await page.textContent('#catalog-dialog .catalog-form-error').catch(() => '');
+    return r;
+  });
+  assert.equal(out.campo, 0); assert.ok(!out.patch.includes('consulta_tipo'), 'no se envía la columna: ' + out.patch.join(',')); assert.equal(out.error, '');
+});
+
+test('otros lugares que escriben servicios no tocan la columna (insertan sin ella y los cambios en bloque solo cambian lo pedido)', () => {
+  const setup = read('smyl-schedule-setup.js'), sch = read('smyl-schedule.js');
+  assert.doesNotMatch(setup, /consulta_tipo/); assert.doesNotMatch(sch, /consulta_tipo/);
+  assert.match(src.catalog, /bulkWrite\(ids,\{reference_price:price\}\)/); assert.doesNotMatch(read('smyl-service-catalog-model.js'), /consulta_tipo/);
+});

@@ -447,6 +447,12 @@
     }
     function matDone(result) { st.materials.result = result; persist(); tryFinish(); }
     function firstServiceName() { var x = st.service.items[0]; return x ? str(x.name) : ''; }
+    // Primer servicio con el tipo de consulta que declara el catálogo (si ya se leyó y la columna existe).
+    function firstService() {
+      var x = st.service.items[0]; if (!x) return { name: '' };
+      var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0];
+      return { name: str(x.name) || (f ? str(f.name) : ''), consulta_tipo: f ? f.consulta_tipo : null };
+    }
     // Cambia el procedimiento. La zona de una limpieza ocupa el lugar de la pieza (siempre válida para SmylProcedureSafety.siteError).
     function setProc(id, auto) {
       var T = plantillas(), nd = T && T.PROCEDURES[id]; if (!nd) return;
@@ -459,13 +465,13 @@
     // Procedimiento tomado del servicio mientras el doctor no lo cambie a mano. true = cambió.
     function reguess() {
       var T = plantillas(); if (!T || !st.proc.auto) return false;
-      var g = T.guessProcedure(firstServiceName());
+      var g = T.procedureFor(firstService());
       if (g === st.proc.id) return false;
       setProc(g, true); return true;
     }
     function initProc() {
       var T = plantillas(); if (!T) return;
-      if (!st.proc.id) setProc(T.guessProcedure(firstServiceName()), true); else reguess();
+      if (!st.proc.id) setProc(T.procedureFor(firstService()), true); else reguess();
       if (st.proc.id && procDef(st) && procDef(st).site === 'scope' && st.site.tooth !== st.proc.scope && !st.site.tooth.trim()) { st.site.tooth = st.proc.scope; }
       persist();
     }
@@ -757,7 +763,13 @@
       if (catalog.status !== 'idle') return;
       if (!root.sb) { catalog.status = 'error'; return; }
       catalog.status = 'loading';
-      Promise.resolve(sb().from('smyl_services').select('id,name,active').eq('tenant_id', c.tenant).eq('active', true)).then(function (r) {
+      // consulta_tipo llega con la migración 20270119100000: sin ella se lee el catálogo como antes (la plantilla sale del nombre).
+      function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
+      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo/i.test(str(e.message) + ' ' + str(e.details))); }
+      read('id,name,active,consulta_tipo').then(function (r) {
+        if (r && r.error && noColumn(r.error)) return read('id,name,active');
+        return r;
+      }).then(function (r) {
         if (r && r.error) throw r.error;
         catalog.rows = ((r && r.data) || []).filter(function (x) { return x && x.id && x.active !== false; }).sort(function (a, b) { return str(a.name).localeCompare(str(b.name)); });
         catalog.status = 'ok';

@@ -77,6 +77,13 @@
     for (var i = 0; i < KEYWORDS.length; i++) if (KEYWORDS[i][1].test(n)) return KEYWORDS[i][0];
     return 'otro';
   }
+  // Plantilla de un servicio del catálogo: la que el servicio declara (consulta_tipo) y, si no declara ninguna
+  // («Automático»), la que sale del nombre. Un valor desconocido se ignora.
+  function procedureFor(service) {
+    var s = service || {}, t = str(s.consulta_tipo);
+    if (t && Object.prototype.hasOwnProperty.call(PROCEDURES, t)) return t;
+    return guessProcedure(s.name);
+  }
 
   /* ---------- Redacción ---------- */
   // Minúscula inicial, salvo siglas (EDTA) y códigos (A2).
@@ -194,5 +201,5 @@
   }
 
   return { PROCEDURES: PROCEDURES, ORDER: ORDER, SCOPES: SCOPES, SCOPE_DEFAULT: SCOPE_DEFAULT, SURFACES: SURFACES, MAX_TEXT: MAX_TEXT,
-    guessProcedure: guessProcedure, noteText: noteText, noteParts: noteParts, missing: missing, hasContent: hasContent, clean: clean, siteLabel: siteLabel };
+    guessProcedure: guessProcedure, procedureFor: procedureFor, noteText: noteText, noteParts: noteParts, missing: missing, hasContent: hasContent, clean: clean, siteLabel: siteLabel };
 });
