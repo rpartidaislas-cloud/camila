@@ -1,3 +1,9 @@
+## 2026-12-06 — Claude — Empaquetador: los sentinels con `pg_get_functiondef` ya no se rompen
+
+- `scripts/bundle-edge-function.mjs` anotaba con `: any` todo `function…(` de los `.mjs`, incluido `pg_get_functiondef(` dentro del SQL de los sentinels, que quedaba como `pg_get_function def(`. En los bundles de `smyl-platform`, `smyl-contacto` y `smyl-intake-interview` eso rompía las comprobaciones de `20261214100000`, `20261229110000`, `20261229120000`, `20261229130000` y `20270111100000`: al desplegar pegando el bundle, «Salud» las habría marcado con error aunque estén aplicadas. Desplegar con `supabase functions deploy` no usa el bundle y no estaba afectado.
+- Arreglo: el patrón solo toma la palabra clave `function` (`(?<![\w$])`). Se regeneraron los 53 bundles: solo cambian esos tres. Prueba nueva `tests/bundles-sentinelas-intactas.test.mjs` (falla sin el arreglo).
+- Sin migraciones ni cambios de permisos. No probé pegar un bundle en el panel de Supabase.
+
 ## 2026-12-06 — Codex — Materiales automáticos a solicitud del paciente
 
 - Autorizado por el usuario para SMYL y LANA. La actualización conserva las reglas manuales. En Asistente → Materiales, la cuenta propietaria elige una foto JPG/PNG o un video MP4, un tratamiento activo y los canales de envío automático dentro de los canales de la regla. Debe ver el archivo, probar una solicitud válida y confirmar la versión con su tratamiento, archivo y canales. Sin selección continúa la sugerencia manual. El audio sigue siendo manual.
