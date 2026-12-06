@@ -4,7 +4,8 @@
   body.smyl-ui-governed.smyl-management-v3 {
     --smyl-page-max: 100%;
     --smyl-shell-gutter: clamp(20px, 2vw, 32px);
-    --smyl-sidebar-duration: 280ms;
+    --smyl-sidebar-duration: 420ms;
+    --smyl-sidebar-ease: cubic-bezier(.45, 0, .25, 1);
     --smyl-account-action-size: 32px;
   }
   body.smyl-ui-governed.smyl-management-v3 .layout {

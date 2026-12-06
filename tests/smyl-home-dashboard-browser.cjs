@@ -76,14 +76,15 @@ async function layout(page, home, width) {
   assert.equal(await home.locator('.daily-home-primary-column > .daily-home-now-card').count(), 1);
   assert.equal(await home.locator('.daily-home-primary-column > .daily-home-chats').count(), 0);
   assert.equal(await home.locator('.daily-home-secondary-column > .daily-home-chats').count(), 1);
-  assert(chats.y >= priorities.y + priorities.height - 1, 'Conversations follow pending tasks');
+  assert(priorities.y >= chats.y + chats.height - 1, 'Pending tasks follow conversations');
+  assert.equal(await home.locator('.daily-home-secondary-column > section').first().getAttribute('aria-labelledby'), 'daily-home-chats-title', 'Conversations lead the right column in DOM and keyboard order');
   const rootBounds = await home.boundingBox();
   if (rootBounds.width > 760) {
-    near(agenda.y, priorities.y, 'Desktop columns align at the top');
-    assert(priorities.x >= agenda.x + agenda.width, 'Pending tasks appear to the right of agenda');
+    near(agenda.y, chats.y, 'Desktop columns align at the top');
+    assert(chats.x >= agenda.x + agenda.width, 'Conversations appear to the right of agenda');
   } else {
-    assert(agenda.y + agenda.height <= priorities.y + 1, 'Mobile agenda comes before pending tasks');
-    near(agenda.x, priorities.x, 'Mobile panels share left gutter');
+    assert(agenda.y + agenda.height <= chats.y + 1, 'Mobile agenda comes before conversations');
+    near(agenda.x, chats.x, 'Mobile panels share left gutter');
   }
   const tiles = await home.locator('[data-home-month] > button').evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, right: box.right, bottom: box.bottom };

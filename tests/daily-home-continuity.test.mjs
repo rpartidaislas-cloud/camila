@@ -80,7 +80,7 @@ test('el resumen mensual conserva los ceros reales y distingue los datos ausente
 
 test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
   assert.match(app, /smyl-daily-home\.css\?v=17/);
-  assert.match(app, /smyl-daily-home\.js\?v=24/);
+  assert.match(app, /smyl-daily-home\.js\?v=25/);
   assert.match(app, /smyl-dashboard-v2\.css\?v=4/);
   const template = app.indexOf('smyl-ui-template-v3.css?v=');
   assert.ok(template >= 0 && app.indexOf('smyl-dashboard-v2.css?v=4') > template, 'la capa del dashboard debe gobernar después de la plantilla global');
@@ -88,7 +88,7 @@ test('La mesa de trabajo se distribuye en web, PWA y vista de QA', () => {
   assert.match(app, /smyl-lana-attention\.js\?v=6/);
   assert.match(worker, /meta-cards-v13/);
   assert.match(worker, /patient-simulations-v70/);
-  assert.match(worker, /smyl-daily-home\.js\?v=24/);
+  assert.match(worker, /smyl-daily-home\.js\?v=25/);
   assert.match(worker, /smyl-daily-home\.css\?v=17/);
   assert.match(worker, /inicio-sin-nueva-cita-v1/);
   assert.match(worker, /smyl-dashboard-v2\.css\?v=4/);
