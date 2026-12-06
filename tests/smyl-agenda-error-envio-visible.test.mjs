@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
 function cargar(invoke) {
@@ -34,7 +35,7 @@ test("sin cuerpo legible se conserva el mensaje original, y el éxito y los erro
 
 test("la versión del script está sincronizada en web y móvil", () => {
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-schedule\.js\?v=72/); assert.match(read(`${base}sw.js`), /smyl-schedule\.js\?v=72/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-schedule.js', 72); assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-schedule.js', 72);
     assert.match(read(`${base}sw.js`), /agenda-error-envio-visible-v1/);
   }
   assert.equal(read("mobile/www/smyl-schedule.js"), read("smyl-schedule.js"));

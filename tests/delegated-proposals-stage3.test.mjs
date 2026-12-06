@@ -43,7 +43,7 @@ test('la interfaz habilita capacidades de lectura, escritura y aprobación', () 
 });
 
 test('web, móvil y PWA publican la delegación segura', () => {
-  assert.match(app, /smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 53);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   for (const file of ['app.html','sw.js','smyl-proposals.js','smyl-case-workspace.js']) {

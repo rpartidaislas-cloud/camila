@@ -129,7 +129,7 @@ test('la política visual conserva jerarquía, una CTA visible, tactilidad y res
 
 test('web, móvil y PWA distribuyen la misma implementación', () => {
   assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 23);
-  assert.match(app, /smyl-clinic\.js\?v=39/);
+  assertAssetVersionAtLeast(app, 'smyl-clinic.js', 39);
   assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 37);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 53);

@@ -38,7 +38,7 @@ test('la interfaz registra medio, nota y estado sin afirmar consentimiento',()=>
 
 test('web, móvil y PWA publican la misma etapa de seguimiento',()=>{
   assertAssetVersionAtLeast(app, 'smyl-proposals.css', 26);
-  assert.match(app,/smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   assert.equal(app,read('mobile/www/app.html'));
   assert.equal(ui,read('mobile/www/smyl-proposals.js'));

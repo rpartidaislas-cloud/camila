@@ -29,7 +29,7 @@
       { title: 'Recordatorios de cita', desc: 'Aviso automático antes de cada cita.', group: 'Avisos al paciente', icon: 'bell', action: 'Configurar', route: 'agenda', embed: true, element: '#schedule-reminders-card', check: 'reminders' }
     ] },
     { id: 'catalogo', title: 'Catálogo', blurb: 'Servicios, precios y materiales.', icon: 'catalog', items: [
-      { title: 'Servicios y planes', desc: 'Tratamientos, duración, precios y datos fiscales.', group: 'Atención', icon: 'service', action: 'Administrar', route: 'precios', check: 'services' },
+      { title: 'Servicios y plantillas', desc: 'Tratamientos, duración, precios y datos fiscales.', group: 'Atención', icon: 'service', action: 'Administrar', route: 'precios', check: 'services' },
       { title: 'Materiales e inventario', desc: 'Existencias, compras y material por tratamiento.', group: 'Operación', icon: 'inventory', action: 'Abrir', route: 'inventario' }
     ] },
     { id: 'canales', title: 'Canales', blurb: 'Administra las cuentas y los mensajes de tu clínica.', icon: 'channels', items: [

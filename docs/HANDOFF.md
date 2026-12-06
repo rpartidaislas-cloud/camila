@@ -1,3 +1,12 @@
+## 2026-12-06 — Claude — Renombre «Servicios y planes» → «Servicios y plantillas» completo
+
+- **Qué pasaba:** 1e7a41a5 cambió el título de la pantalla y el menú lateral a «Servicios y plantillas», pero el nombre viejo seguía en 28 textos de 14 módulos: configuración (`smyl-settings-hub.js`), menú «Ir a» (`smyl-command-menu.js`), encabezado (`smyl-professional-v3.js`), permisos por rol (`smyl-access-nav.js`), agenda (`smyl-schedule.js`, `smyl-schedule-setup.js`, `smyl-ai-scheduling.js`), plan y cotizaciones (`smyl-clinic.js`, `smyl-proposals.js`), cobros (`smyl-finance.js`), canales y asistente (`smyl-connections.js`, `smyl-training-autofill.js`), simulaciones (`smyl-patient-cases.js`) y administración (`smyl-clinic-admin.js`). Todos apuntan a la misma pantalla (`precios`); ningún código compara contra el texto.
+- **Versiones:** los 14 suben un `?v=` (`smyl-connections.js` a 37: main ya lo había subido a 36 en paralelo) en `app.html` y `sw.js` (y `smyl-patient-cases.js` en `simulacion-rapida.html`); `CACHE_VERSION` + `-servicios-y-plantillas-v1`; copias idénticas en `mobile/www/`.
+- **Pruebas:** 4 pruebas que fijaban el nombre viejo usan el nuevo; ≈40 pines de versión exacta de esos módulos pasan a `assertAssetVersionAtLeast`/`assetIndex` (el orden de carga se sigue comprobando).
+- **Resultado:** suite completa 4176, 4167 pasan, 5 omitidas; fallaron 2 pruebas de navegador del chat ya conocidas como intermitentes, que pasan solas (15/15).
+- **Queda igual a propósito:** el comentario `/* Servicios y planes v2` de la CSS del catálogo (no se muestra), los títulos de pruebas viejas y el fixture `tests/fixtures/smyl-professional-management-v3-preview.html`.
+- **No probado:** revisión visual en navegador.
+
 ## 2026-12-06 — Claude — Historia clínica: «root is not defined» al cambiar de sección
 
 - **Qué es:** la pestaña «Salud» de la consola de LANA mostró `Uncaught ReferenceError: root is not defined` (3× en una clínica). Causa: `smyl-history-tabs.js`, función `select()`, usaba `root.matchMedia`, pero `root` es el parámetro del envoltorio UMD, no existe dentro de la fábrica. Al elegir una sección del índice de Historia clínica se lanzaba el error justo después de enfocar la banda, y en celular nunca se desplazaba a la sección.

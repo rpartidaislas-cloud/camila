@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -13,7 +14,7 @@ const mobileStyles = read('../mobile/www/smyl-clinic-admin.css');
 
 test('Mi clínica is loaded as a first-class panel module', () => {
   assert.match(app, /smyl-clinic-admin\.css\?v=28/);
-  assert.match(app, /smyl-clinic-admin\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-clinic-admin.js', 37);
   assert.match(script, /window\.TITULOS\.clinica = 'Mi clínica'/);
   assert.match(script, /navButton\('Mi clínica', 'clinica'\)/);
   assert.match(script, /Sucursales y horarios/);
@@ -58,7 +59,7 @@ test('web, mobile and offline cache include the same clinic module', () => {
   assert.equal(script, mobileScript);
   assert.equal(styles, mobileStyles);
 assert.match(worker, /professional-invitations/);
-  assert.match(worker, /smyl-clinic-admin\.js\?v=37/);
+  assertAssetVersionAtLeast(worker, 'smyl-clinic-admin.js', 37);
   assert.match(worker, /smyl-clinic-admin\.css\?v=28/);
 });
 
@@ -68,7 +69,7 @@ test('el perfil del profesional permite asignar los servicios activos de la clí
     assert.match(src, /from\('smyl_services'\)\.select\('id,name,active'\)\.eq\('tenant_id', tenant\)\.eq\('active', true\)/, 'solo servicios activos del catálogo');
     assert.match(src, /from\('smyl_professional_services'\)\.upsert\(/); assert.match(src, /from\('smyl_professional_services'\)\.delete\(\)\.eq\('tenant_id', state\.tenant\)\.eq\('professional_id', professionalId\)\.in\('service_id', ids\)/);
     assert.match(src, /box\.disabled = !canEdit/); assert.doesNotMatch(src, /box\.disabled = [^;]*state\.mutating/, 'las casillas no se bloquean por el estado global de guardado (bug: quedaban todas deshabilitadas)');
-    assert.match(src, /Primero activa los servicios de la clínica en Servicios y planes/);
+    assert.match(src, /Primero activa los servicios de la clínica en Servicios y plantillas/);
     assert.match(src, /Marcar todos/); assert.match(src, /Quitar todos/); assert.match(src, /Buscar servicio/); assert.match(src, /servicesQueue/, 'las escrituras se serializan');
     assert.match(src, /No se pudo guardar el cambio/, 'si falla se revierte y se avisa');
   }

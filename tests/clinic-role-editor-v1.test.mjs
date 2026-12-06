@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assetIndex } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const admin = read('smyl-clinic-admin.js');
@@ -52,7 +53,7 @@ test('la ventana es amplia en computadora; en celular ocupa toda la pantalla con
 });
 
 test('el módulo carga antes del panel y se precarga; web y móvil son idénticos', () => {
-  assert.ok(app.indexOf('smyl-role-access.js?v=2') > -1 && app.indexOf('smyl-role-access.js?v=2') < app.indexOf('smyl-clinic-admin.js?v=37'));
+  assert.ok(app.indexOf('smyl-role-access.js?v=2') > -1 && app.indexOf('smyl-role-access.js?v=2') < assetIndex(app, 'smyl-clinic-admin.js'));
   assert.match(sw, /\/camila\/smyl-role-access\.js\?v=2/);
   assert.match(sw, /roles-niveles-plantillas-v1/);
   for (const f of ['smyl-role-access.js', 'smyl-clinic-admin.js', 'smyl-clinic-admin.css', 'app.html', 'sw.js']) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
