@@ -30,7 +30,7 @@
   }
 
   /**
-   * opciones: fetchAudio(texto, signal, { prev, next }) -> Promise<Blob> (rechaza con { code } si falla), onspeaking(bool), onerror(code, detalle).
+   * opciones: fetchAudio(texto, signal, { prev, next }) -> Promise<Blob> (rechaza con { code } si falla), onspeaking(bool), onerror(code, detalle), browserVoice() -> SpeechSynthesisVoice|null (opcional: si existe, el respaldo del navegador usa SOLO esa voz y, si devuelve null, no habla).
    * Devuelve { push(delta), flush(), cancel(), unlock(), idle(), speaking(), destroy() }.
    */
   function create(opts) {
@@ -112,8 +112,12 @@
       if (mi !== gen) return;
       limpiarAudio(); // también descarta lo precargado: se vuelve a asignar cuando le toque
       if (!browserTts()) { terminarFrase(mi); return; }
+      // Con opts.browserVoice solo se habla con la voz que esa función devuelva (p. ej. una voz LOCAL); sin voz, la frase termina en silencio.
+      var bv = null;
+      if (opts.browserVoice) { try { bv = opts.browserVoice(); } catch (e0) { bv = null; } if (!bv) { terminarFrase(mi); return; } }
       try {
         var u = new root.SpeechSynthesisUtterance(it.texto); u.lang = 'es-MX';
+        if (bv) { u.voice = bv; u.lang = bv.lang || 'es-MX'; }
         u.onstart = function () { if (mi === gen) setHablando(true); };
         u.onend = u.onerror = function () { terminarFrase(mi); };
         root.speechSynthesis.cancel(); root.speechSynthesis.speak(u);
