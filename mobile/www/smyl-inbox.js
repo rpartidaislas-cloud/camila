@@ -2364,7 +2364,7 @@
     var conversation = selectedConversation(); if (!conversation || conversation.channel !== 'whatsapp' || !canOperate(conversation, 'messages.respond')) return;
     try { await loadTemplates(); } catch (error) { window.alert(error.message || 'No se pudieron cargar las plantillas.'); return; }
     var dialog = document.querySelector('[data-template-dialog]'); var select = dialog.querySelector('[data-template-select]');
-    if (!dialog.dataset.presetBound) { dialog.dataset.presetBound = '1'; dialog.addEventListener('close', function () { setTimeout(function () { state.templatePreset = null; }, 0); }); }
+    if (!dialog.dataset.presetBound) { dialog.dataset.presetBound = '1'; dialog.addEventListener('close', function () { var closed = state.templatePreset; setTimeout(function () { if (!dialog.open && state.templatePreset === closed) state.templatePreset = null; }, 0); }); }
     fillTemplateSelect(select);
     if (Array.isArray(preferred)) {
       var match = null;
@@ -5470,7 +5470,7 @@
 
   function renderQuickReplies(session) {
     var dialog = session.dialog;
-    var list = dialog.querySelector('[data-quick-list]'); list.replaceChildren();
+    var list = dialog.querySelector('[data-quick-list]');
     var search = normalizeText(dialog.querySelector('[data-quick-search]').value.trim());
     var replies = session.team.concat(session.legacy).filter(function (item) {
       return item && typeof item.text === 'string' && typeof item.shortcut === 'string' &&
@@ -5478,6 +5478,12 @@
     });
     var summary = dialog.querySelector('[data-quick-summary]');
     if (summary) summary.textContent = session.loading.size ? 'Actualizando biblioteca…' : replies.length + (replies.length === 1 ? ' respuesta disponible' : ' respuestas disponibles');
+    // Si lo que se muestra no cambió, no se reconstruye la lista: al terminar de cargar una fuente, reemplazar los botones
+    // mientras alguien los pulsa hace que el clic se pierda (la pulsación cae en el botón viejo y la liberación en el nuevo).
+    var renderKey = JSON.stringify([session.canManage, session.errors.size, replies.length ? 0 : session.loading.size, search ? 1 : 0,
+      replies.map(function (item) { return [session.team.includes(item) ? 1 : 0, item]; })]);
+    if (session.renderKey === renderKey && list.childNodes.length) return;
+    session.renderKey = renderKey; list.replaceChildren();
     replies.forEach(function (item) {
       var row = node('div', 'smyl-quick-item');
       var insert = node('button', 'smyl-inbox-quick-row'); insert.type = 'button';
@@ -5621,6 +5627,9 @@
       else { quickNotice(session, 'Escribe el mensaje que quieres insertar.'); form.elements.replyText.focus(); }
     };
     dialog.onclose = function () {
+      // El evento close llega en una tarea aparte: si la ventana ya se volvió a abrir (p. ej. escribiendo «/atajo» justo
+      // después de cerrarla), es el cierre anterior y no debe soltar la sesión nueva.
+      if (dialog.open) return;
       if (state.quickSession === session) state.quickSession = null;
       if (input && !input.disabled) input.focus();
     };

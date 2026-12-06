@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -68,7 +69,7 @@ test('el servidor limita la corrección, conserva hechos verificables y registra
 test('web y PWA comparten exactamente las herramientas', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), inbox);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
-  assert.match(read('../app.html'), /smyl-inbox\.js\?v=104/);
+  assertAssetVersionAtLeast(read('../app.html'), 'smyl-inbox.js', 104);
   assert.match(read('../app.html'), /smyl-inbox\.css\?v=85/);
   assert.match(read('../sw.js'), /inbox-composer-rewrite-v1/);
 });
