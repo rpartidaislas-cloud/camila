@@ -426,7 +426,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false;
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false, svcTab = '';
     var catalog = { status: 'idle', rows: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -868,8 +868,8 @@
       // consulta_tipo (20270122100000) y en_consulta (20270123120000): sin las columnas se lee el catálogo como antes.
       function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
       function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo|en_consulta/i.test(str(e.message) + ' ' + str(e.details))); }
-      read('id,name,active,consulta_tipo,en_consulta').then(function (r) {
-        if (r && r.error && noColumn(r.error)) return read('id,name,active,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active') : r2; });
+      read('id,name,active,category,consulta_tipo,en_consulta').then(function (r) {
+        if (r && r.error && noColumn(r.error)) return read('id,name,active,category,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active,category') : r2; });
         return r;
       }).then(function (r) {
         if (r && r.error) throw r.error;
@@ -881,39 +881,67 @@
     // Formato de nota que daría un servicio (lo decide procedureFor: «Tipo de consulta» del servicio y, si no, su nombre).
     function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
     function svcRow(x) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; return { id: x.id, name: str(x.name) || (f ? str(f.name) : ''), consulta_tipo: f ? f.consulta_tipo : null }; }
-    // Fichas del servicio de hoy: primero el de la cita y lo ya elegido, luego los servicios que la clínica activó con «Mostrar como botón en la consulta» (en el orden del catálogo); máximo 11 (lo elegido nunca se oculta). «Más servicios…» busca en todo el catálogo.
-    function svcTiles() {
-      var out = [], seen = {}, a = appt(), MAX_TILES = 11;
-      function put(r, force) { if (!r || !r.id || seen[r.id] || (!force && out.length >= MAX_TILES)) return; seen[r.id] = 1; out.push(r); }
-      if (a && a.serviceId) { var hit = st.service.items.filter(function (x) { return x.id === a.serviceId; })[0], f0 = catalog.rows.filter(function (y) { return y.id === a.serviceId; })[0]; put(hit ? svcRow(hit) : f0 ? { id: f0.id, name: str(f0.name), consulta_tipo: f0.consulta_tipo } : null); }
-      st.service.items.forEach(function (x) { put(svcRow(x), true); });
-      catalog.rows.forEach(function (f) { if (f.en_consulta === true) put({ id: f.id, name: str(f.name), consulta_tipo: f.consulta_tipo }); });
-      return out;
+    // Categorías de la clínica (las mismas de Servicios, en su orden). Una clave desconocida o vacía cae en «Otros».
+    function categoryList() { var M = root.SmylServiceCatalogModel; return M && M.categories ? M.categories : [['other', 'Otros']]; }
+    function catKey(row) { var k = str(row && row.category), l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i][0] === k) return k; return 'other'; }
+    function catLabel(k) { var l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i][0] === k) return l[i][1]; return 'Otros'; }
+    // Pestañas: «★ Frecuentes» (servicios con en_consulta) solo si hay alguno; luego solo las categorías con servicios activos.
+    function svcTabs() {
+      var tabs = [], rows = catalog.rows;
+      if (rows.some(function (f) { return f.en_consulta === true; })) tabs.push({ key: 'fav', label: '★ Frecuentes' });
+      categoryList().forEach(function (cat) { if (rows.some(function (f) { return catKey(f) === cat[0]; })) tabs.push({ key: cat[0], label: cat[1] }); });
+      return tabs;
     }
-    function toggleTile(r) { if (frozen()) return; if (inSvc(r.id)) removeService(r.id); else addService({ id: r.id, name: r.name }); }
+    // Pestaña inicial: Frecuentes si hay; si no, la categoría del servicio de la cita; si no, la primera.
+    function defaultTab(tabs) {
+      if (!tabs.length) return 'search';
+      if (tabs[0].key === 'fav') return 'fav';
+      var a = appt(), f = a && a.serviceId ? catalog.rows.filter(function (y) { return y.id === a.serviceId; })[0] : null;
+      if (f) { var k = catKey(f); if (tabs.some(function (t) { return t.key === k; })) return k; }
+      return tabs[0].key;
+    }
+    function svcOptRow(f) { return { id: f.id, name: str(f.name), consulta_tipo: f.consulta_tipo }; }
+    function toggleOpt(r) { if (frozen()) return; if (inSvc(r.id)) removeService(r.id); else addService({ id: r.id, name: r.name }); }
+    function paintServiceBrowser() {
+      var box = els.svcBrowser, tabsBox = els.svcTabs, list = els.svcOpts, q = els.svcQ, say = els.svcStatus;
+      var ok = catalog.status === 'ok' && catalog.rows.length;
+      var msg = catalog.status === 'loading' || catalog.status === 'idle' ? 'Cargando servicios…' : catalog.status === 'noaccess' ? 'Sin acceso al catálogo' : catalog.status === 'error' ? 'Sin acceso al catálogo (no se pudo cargar)' : !catalog.rows.length ? 'El catálogo no tiene servicios activos' : '';
+      els.svcMsg.textContent = msg; els.svcMsg.hidden = !msg;
+      tabsBox.replaceChildren(); list.replaceChildren(); say.hidden = true;
+      tabsBox.hidden = q.hidden = !ok; if (!ok) { q.hidden = true; return; }
+      var tabs = svcTabs();
+      if (!svcTab || (svcTab !== 'search' && !tabs.some(function (t) { return t.key === svcTab; }))) svcTab = defaultTab(tabs);
+      tabs.concat([{ key: 'search', label: '⌕ Buscar' }]).forEach(function (t) {
+        var on = svcTab === t.key, b = btn(t.label, 'nt-svc-tab' + (on ? ' is-sel' : '') + (t.key === 'search' ? ' nt-svc-tab-s' : ''), function () { svcTab = t.key; if (t.key === 'search') { paintServiceBrowser(); try { q.focus(); } catch (e) { /* sin foco */ } } else paintServiceBrowser(); });
+        b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(on)); b.setAttribute('data-tab', t.key); b.disabled = frozen(); tabsBox.append(b);
+      });
+      q.hidden = svcTab !== 'search'; q.disabled = frozen();
+      if (st.service.items.length >= MAX_SERVICES) { say.textContent = 'Máximo ' + MAX_SERVICES + ' servicios.'; say.hidden = false; }
+      var rows, term = plain(q.value.trim());
+      if (svcTab === 'search') {
+        if (!term) { say.textContent = 'Escribe el nombre del servicio.'; say.hidden = false; return; }
+        rows = catalog.rows.filter(function (f) { return plain(f.name).indexOf(term) >= 0; });
+        if (!rows.length) { say.textContent = 'Ningún servicio coincide con «' + q.value.trim() + '».'; say.hidden = false; return; }
+      } else rows = catalog.rows.filter(function (f) { return svcTab === 'fav' ? f.en_consulta === true : catKey(f) === svcTab; });
+      rows.slice(0, 30).forEach(function (f) {
+        var r = svcOptRow(f), on = inSvc(r.id), o = btn('', 'nt-svc-opt' + (on ? ' is-on' : ''), function () { toggleOpt(r); });
+        o.append(el('span', 'nt-opt-n', r.name), el('span', 'nt-opt-f', (svcTab === 'search' ? catLabel(catKey(f)) + ' · ' : '') + formatLabel(r)));
+        o.setAttribute('aria-pressed', String(on)); o.setAttribute('data-svc', r.id); o.disabled = frozen(); list.append(o);
+      });
+    }
     function paintServiceChips() {
-      var items = st.service.items, open = !items.length || svcForce, T = plantillas();
-      if (!open) els.svcPicker.hidden = true;
-      els.svcGrid.hidden = !open; els.svcRow.hidden = open; els.svcDone.hidden = !(open && items.length); els.svcChange.disabled = frozen();
-      els.svcGrid.replaceChildren(); els.svcChips.replaceChildren();
-      if (open) {
-        svcTiles().forEach(function (r) {
-          var on = inSvc(r.id), t = btn('', 'nt-svc-tile' + (on ? ' is-on' : ''), function () { toggleTile(r); });
-          t.append(el('span', 'nt-tile-n', r.name || 'Servicio de la cita'), el('span', 'nt-tile-f', formatLabel(r)));
-          t.setAttribute('aria-pressed', String(on)); t.setAttribute('data-svc', r.id); t.disabled = frozen(); els.svcGrid.append(t);
-        });
-        var more = btn('', 'nt-svc-tile nt-svc-more', function () { els.togglePicker(); });
-        more.append(el('span', 'nt-tile-n', 'Más servicios…'), el('span', 'nt-tile-f', 'Buscar')); more.setAttribute('aria-expanded', String(!!(els.svcPicker && !els.svcPicker.hidden))); more.disabled = frozen(); els.svcGrid.append(more);
-        var msg = catalog.status === 'loading' || catalog.status === 'idle' ? 'Cargando servicios…' : catalog.status === 'noaccess' ? 'Sin acceso al catálogo' : catalog.status === 'error' ? 'Sin acceso al catálogo (no se pudo cargar)' : !catalog.rows.length ? 'El catálogo no tiene servicios activos' : (!catalog.rows.some(function (f) { return f.en_consulta === true; }) && root.miRolEquipo === 'dueño') ? 'Elige qué servicios salen aquí en Configuración › Servicios' : '';
-        els.svcMsg.textContent = msg; els.svcMsg.hidden = !msg;
-      } else {
-        els.svcMsg.hidden = true;
-        items.forEach(function (x) {
-          var r = svcRow(x), chip = btn(r.name || 'Servicio de la cita', 'pc-btn nt-svc-chip pc-svc-chip', function () { removeService(x.id); });
-          chip.append(el('span', 'nt-chip-f', ' · ' + formatLabel(r)), el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
-          chip.setAttribute('aria-label', 'Quitar ' + (r.name || 'servicio de la cita')); chip.disabled = frozen(); els.svcChips.append(chip);
-        });
-      }
+      var items = st.service.items, open = !items.length || svcForce, a = appt();
+      els.svcBrowser.hidden = !open; els.svcRow.hidden = !items.length; els.svcChange.hidden = open; els.svcDone.hidden = !(open && items.length);
+      els.svcChange.disabled = frozen();
+      els.svcChips.replaceChildren();
+      items.forEach(function (x) {
+        var r = svcRow(x), chip = btn(r.name || 'Servicio de la cita', 'pc-btn nt-svc-chip pc-svc-chip', function () { removeService(x.id); });
+        chip.append(el('span', 'nt-chip-f', ' · ' + formatLabel(r)), el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
+        chip.setAttribute('aria-label', 'Quitar ' + (r.name || 'servicio de la cita')); chip.disabled = frozen();
+        if (a && a.serviceId && x.id === a.serviceId) els.svcChips.append(el('span', 'nt-svc-cita', 'De la cita:'));
+        els.svcChips.append(chip);
+      });
+      if (open) paintServiceBrowser(); else els.svcMsg.hidden = true;
       if (els.hintQue) els.hintQue.hidden = !!items.length;
       els.svcNotes.replaceChildren();
       items.forEach(function (x) {
@@ -922,25 +950,6 @@
         if (rec.status === 'ok' && (rec.c || []).length) lines.unshift('Material del kit agregado: confírmalo en «Material»');
         lines.forEach(function (t) { var p = el('p', 'pc-hint pc-kit-note', svcLabel(x) + ': ' + t, { 'data-kit-note': rec.status }); els.svcNotes.append(p); });
         if (rec.status === 'error') els.svcNotes.append(btn('Reintentar kit', 'pc-btn pc-step-btn', function () { applyKit(x.id); }));
-      });
-      if (els.syncPick) els.syncPick();
-      if (els.svcList) paintServiceList();
-    }
-    function paintServiceList() {
-      els.svcList.replaceChildren();
-      var say = function (t) { els.svcStatus.textContent = t || ''; els.svcStatus.hidden = !t; };
-      if (catalog.status === 'loading' || catalog.status === 'idle') { say('Cargando servicios…'); els.svcSearch.hidden = true; return; }
-      if (catalog.status !== 'ok') { say(catalog.status === 'noaccess' ? 'Sin acceso al catálogo de servicios' : 'No se pudo cargar el catálogo de servicios'); els.svcSearch.hidden = true; return; }
-      els.svcSearch.hidden = false;
-      // Los ya elegidos no se vuelven a ofrecer.
-      var q = plain(els.svcSearch.value.trim()), rows = catalog.rows.filter(function (x) { return !inSvc(x.id) && (!q || plain(x.name).indexOf(q) >= 0); });
-      if (!catalog.rows.length) { say('No hay servicios visibles: sin acceso al catálogo o catálogo vacío.'); return; }
-      if (!rows.length && !q) { say('Ya elegiste todos los servicios del catálogo.'); return; }
-      if (st.service.items.length >= MAX_SERVICES) { say('Máximo ' + MAX_SERVICES + ' servicios.'); return; }
-      say(!rows.length ? 'Ningún servicio coincide con «' + els.svcSearch.value.trim() + '».' : rows.length > 8 ? 'Mostrando 8 de ' + rows.length + ': escribe para buscar.' : '');
-      rows.slice(0, 8).forEach(function (x) {
-        var b = btn(str(x.name), 'pc-btn pc-step-btn pc-svc-row', function () { addService(x); });
-        b.disabled = frozen(); els.svcList.append(b);
       });
     }
     function buildPicker(box) {
@@ -1334,21 +1343,19 @@
     function servicesBlock() {
       var w = sec('services', 'Servicio', 'pc-svc nt-svcsec');
       var head = el('div', 'nt-sec-head'); head.append(el('span', 'nt-sec-label', 'Servicio de hoy'), acceptBtn('services'));
-      els.svcGrid = el('div', 'nt-svc-grid', null, { role: 'group', 'aria-label': 'Servicio de hoy' });
       els.svcMsg = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcMsg.hidden = true;
       els.svcChips = el('div', 'nt-svc-chips'); els.svcNotes = el('div', 'pc-svc-notes nt-kitnote', null, { 'aria-live': 'polite' });
-      els.svcDone = btn('Listo', 'pc-btn nt-link nt-svc-done', function () { svcForce = false; els.svcPicker.hidden = true; paintServiceChips(); });
-      els.svcChange = btn('Cambiar servicio', 'pc-btn nt-svc-change', function () { if (frozen()) return; svcForce = true; ensureCatalog(); paintServiceChips(); });
-      els.svcRow = el('div', 'nt-svc-row'); els.svcRow.append(els.svcChips, els.svcChange);
-      var sp = el('div', 'pc-svc-picker'); sp.hidden = true; els.svcPicker = sp;
-      els.svcStatus = el('p', 'pc-hint', '', { role: 'status' }); els.svcStatus.hidden = true;
-      els.svcSearch = el('input', 'pc-input', null, { type: 'text', placeholder: 'Buscar servicio por nombre', 'aria-label': 'Buscar servicio', autocomplete: 'off' });
-      els.svcList = el('div', 'pc-mlist pc-svc-list', null, { role: 'list' });
-      els.svcSearch.addEventListener('input', paintServiceList);
-      sp.append(els.svcStatus, els.svcSearch, els.svcList, btn('Listo', 'pc-btn pc-step-btn', function () { sp.hidden = true; els.syncPick(); }));
-      els.syncPick = function () { var o = String(!sp.hidden), m = els.svcGrid.querySelector('.nt-svc-more'); if (m) m.setAttribute('aria-expanded', o); };
-      els.togglePicker = function () { if (frozen()) return; sp.hidden = !sp.hidden; els.syncPick(); if (!sp.hidden) { ensureCatalog(); paintServiceList(); } };
-      w.append(head, els.svcGrid, els.svcMsg, els.svcRow, els.svcDone, sp);
+      els.svcDone = btn('Listo', 'pc-btn nt-link nt-svc-done', function () { svcForce = false; paintServiceChips(); });
+      els.svcChange = btn('+ Otro servicio', 'pc-btn nt-link nt-svc-change', function () { if (frozen()) return; svcForce = true; ensureCatalog(); paintServiceChips(); });
+      els.svcRow = el('div', 'nt-svc-row'); els.svcRow.append(els.svcChips, els.svcChange, els.svcDone);
+      var bx = el('div', 'nt-svc-browser pc-svc-picker'); els.svcBrowser = bx;
+      els.svcTabs = el('div', 'nt-svc-tabs', null, { role: 'tablist', 'aria-label': 'Categorías de servicios' });
+      els.svcQ = el('input', 'pc-input nt-svc-q', null, { type: 'text', placeholder: 'Buscar servicio por nombre', 'aria-label': 'Buscar servicio', autocomplete: 'off' }); els.svcQ.hidden = true;
+      els.svcStatus = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcStatus.hidden = true;
+      els.svcOpts = el('div', 'nt-svc-opts', null, { role: 'group', 'aria-label': 'Servicios' });
+      els.svcQ.addEventListener('input', paintServiceBrowser);
+      bx.append(els.svcTabs, els.svcQ, els.svcStatus, els.svcOpts);
+      w.append(head, els.svcMsg, els.svcRow, bx);
       return w;
     }
     // Lleva al doctor al botón que falta confirmar.

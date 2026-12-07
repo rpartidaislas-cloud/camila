@@ -107,7 +107,7 @@ test('sin la columna (migración sin aplicar) el catálogo se lee como antes y l
     }
     return r;
   }, { APPT }));
-  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,consulta_tipo,en_consulta', 'id,name,active,consulta_tipo', 'id,name,active'], k + ': reintenta con el select de antes'); }
+  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,category,consulta_tipo,en_consulta', 'id,name,active,category,consulta_tipo', 'id,name,active,category'], k + ': reintenta con el select de antes'); }
 });
 
 test('el tipo del catálogo manda: el formato sigue al servicio aunque la nota ya se hubiera tocado (no hay menú de procedimiento)', { skip }, async () => {
@@ -166,24 +166,24 @@ test('editor del catálogo: muestra «Tipo de consulta», guarda el valor y «Au
   const out = await withCatalog(async (page) => {
     await boot(page, true); await openEdit(page, 'Resina de prueba');
     const r = {};
-    r.opciones = await page.$$eval('#catalog-dialog [name="consulta_tipo"] option', (os) => os.map((o) => [o.value, o.textContent]));
-    r.actual = await page.inputValue('#catalog-dialog [name="consulta_tipo"]');
+    r.opciones = await page.$$eval('#catalog-dialog [name="consulta_tipo"]', (os) => os.map((o) => [o.value, o.closest('label').textContent.trim()]));
+    const marcado = () => page.$eval('#catalog-dialog [name="consulta_tipo"]:checked', (e) => e.value); r.actual = await marcado();
     r.ayuda = await page.textContent('#catalog-dialog .catalog-consulta-tipo');
-    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.evaluate(() => document.querySelector('#catalog-dialog [name="consulta_tipo"]').scrollIntoView({ block: 'center' })); await page.locator('#catalog-dialog').screenshot({ path: SHOTS + '/servicio-tipo-consulta.png' }); }
-    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', 'endodoncia'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.evaluate(() => document.querySelector('#catalog-dialog .catalog-consulta-tipo').scrollIntoView({ block: 'center' })); await page.locator('#catalog-dialog').screenshot({ path: SHOTS + '/servicio-tipo-consulta.png' }); }
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Endodoncia")'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
     r.guardo = await page.evaluate(() => window.__updates[0].patch.consulta_tipo);
-    await openEdit(page, 'Resina de prueba'); r.recargado = await page.inputValue('#catalog-dialog [name="consulta_tipo"]');
-    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', ''); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 2);
+    await openEdit(page, 'Resina de prueba'); r.recargado = await marcado();
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Automático")'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 2);
     r.auto = await page.evaluate(() => [window.__updates[1].patch.consulta_tipo, 'consulta_tipo' in window.__updates[1].patch]);
     // servicio nuevo
     await page.click('#catalog-custom'); await page.waitForSelector('#catalog-dialog[open]');
     await page.fill('#catalog-dialog [name="patient_name"]', 'Servicio nuevo'); await page.fill('#catalog-dialog [name="duration_minutes"]', '30');
-    await page.selectOption('#catalog-dialog [name="consulta_tipo"]', 'limpieza'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__inserts.length === 1);
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Limpieza")'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__inserts.length === 1);
     r.nuevo = await page.evaluate(() => window.__inserts[0].consulta_tipo);
     return r;
   });
-  assert.deepEqual(out.opciones, [['', 'Automático (por el nombre)'], ['limpieza', 'Limpieza'], ['resina', 'Resina'], ['extraccion', 'Extracción'], ['endodoncia', 'Endodoncia'], ['otro', 'Otro']]);
-  assert.equal(out.actual, 'resina'); assert.match(out.ayuda, /Define qué pide la consulta al atender este servicio\./);
+  assert.deepEqual(out.opciones, [['', 'Automático'], ['limpieza', 'Limpieza'], ['resina', 'Resina'], ['extraccion', 'Extracción'], ['endodoncia', 'Endodoncia'], ['otro', 'Nota libre']]);
+  assert.equal(out.actual, 'resina'); assert.match(out.ayuda, /Formato de nota/); assert.match(out.ayuda, /Define qué nota se llena al atender este servicio\./);
   assert.equal(out.guardo, 'endodoncia'); assert.equal(out.recargado, 'endodoncia'); assert.deepEqual(out.auto, [null, true]); assert.equal(out.nuevo, 'limpieza');
 });
 
@@ -218,9 +218,35 @@ test('editor del catálogo: «Mostrar como botón en la consulta» se muestra, s
     return r;
   });
   assert.deepEqual(out.insignias, [['Resina de prueba', true], ['Servicio B', false]]);
-  assert.match(out.texto, /Mostrar como botón en la consulta/); assert.match(out.texto, /Aparece como botón al llenar la nota del paciente\./);
+  assert.match(out.texto, /Frecuente en la consulta/); assert.match(out.texto, /Sale en «★ Frecuentes» al elegir el servicio de hoy\./);
   assert.equal(out.marcado0, false, 'un servicio sin decidir no sale en la consulta'); assert.equal(out.cercaDeTipo, true, 'va junto a «Tipo de consulta»');
   assert.equal(out.guardo, true); assert.equal(out.recargado, true); assert.equal(out.quito, false); assert.equal(out.nuevoMarcado, false); assert.equal(out.nuevo, true);
+});
+
+test('editar servicio por secciones: encabezado con estado, cinco secciones, interruptores reales, vista previa y resumen fiscal en vivo, mismo payload', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, true); await openEdit(page, 'Servicio B'); const r = {};
+    r.eye = await page.textContent('#catalog-dialog .svc-ed-eye'); r.nombre = await page.textContent('#catalog-dialog [data-ed-name]');
+    r.secs = await page.$$eval('#catalog-dialog [data-sec]', (s) => s.map((x) => x.dataset.sec)); r.nav = await page.$$eval('#catalog-dialog [data-go]', (s) => s.map((x) => x.textContent));
+    r.interruptores = await page.$$eval('#catalog-dialog .svc-sw input', (s) => s.map((x) => x.type + ':' + x.name));
+    r.datos = await page.$$eval('#catalog-dialog [data-sec="datos"] [name]', (s) => s.map((x) => x.name));
+    r.fis0 = await page.textContent('#catalog-dialog [data-fis-sum]'); r.fisAbierta = await page.$eval('#catalog-dialog .catalog-fiscal', (d) => d.open);
+    await page.evaluate(() => { document.querySelector('#catalog-dialog .catalog-fiscal').open = true; }); await page.fill('#catalog-dialog [name="sat_product_service_code"]', ''); r.fis1 = await page.textContent('#catalog-dialog [data-fis-sum]');
+    await page.fill('#catalog-dialog [name="sat_product_service_code"]', '85121800'); await page.check('#catalog-dialog [name="fiscal_reviewed"]'); r.fis2 = await page.textContent('#catalog-dialog [data-fis-sum]');
+    await page.fill('#catalog-dialog [name="patient_name"]', 'Blanqueamiento <b>x</b>'); r.h2 = await page.textContent('#catalog-dialog [data-ed-name]'); r.h2html = await page.$eval('#catalog-dialog [data-ed-name]', (e) => e.children.length);
+    await page.fill('#catalog-dialog [name="prep_instructions"]', 'No comas antes.'); r.prev = await page.textContent('#catalog-dialog [data-prev-text]');
+    await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.payload = await page.evaluate(() => Object.keys(window.__updates[0].patch).sort());
+    return r;
+  });
+  assert.equal(out.eye, 'Editar servicio'); assert.equal(out.nombre, 'Servicio B');
+  assert.deepEqual(out.secs, ['datos', 'consulta', 'paciente', 'facturacion'].reduce((a, k) => (k === 'paciente' ? a.concat('agenda', k) : a.concat(k)), []).filter((k) => out.secs.includes(k)), 'orden: Datos, En la consulta, Agenda (si hay), Para el paciente, Facturación');
+  assert.ok(out.secs[0] === 'datos' && out.secs.includes('consulta') && out.secs.slice(-2).join() === 'paciente,facturacion'); assert.deepEqual(out.nav.length, out.secs.length);
+  assert.ok(out.interruptores.includes('checkbox:en_consulta'), 'los sí/no son casillas reales'); assert.ok(out.datos.includes('patient_name') && out.datos.includes('category') && out.datos.includes('duration_minutes') && out.datos.includes('reference_price'), 'nombre, categoría, duración y precio en Datos');
+  assert.match(out.fis0, /^Falta/); assert.equal(out.fisAbierta, false); assert.match(out.fis1, /ClaveProdServ/); assert.equal(out.fis2, 'Revisada');
+  assert.equal(out.h2, 'Blanqueamiento <b>x</b>', 'texto, no HTML'); assert.equal(out.h2html, 0);
+  assert.equal(out.prev, '«Tu cita de Blanqueamiento <b>x</b> es el [fecha]. No comas antes.»');
+  assert.ok(['patient_name', 'name', 'category', 'duration_minutes', 'reference_price', 'consulta_tipo', 'en_consulta', 'description', 'prep_instructions', 'sat_product_service_code', 'tax_treatment', 'fiscal_status'].every((k) => out.payload.includes(k)), 'el payload conserva los campos de siempre: ' + out.payload.join(','));
 });
 
 test('editor del catálogo sin la columna en_consulta: no muestra el campo ni la insignia y no la envía', { skip }, async () => {
