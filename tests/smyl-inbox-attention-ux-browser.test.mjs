@@ -65,6 +65,64 @@ test('los filtros secundarios y de canal se pueden limpiar en un paso', async t 
   assert.equal(await page.locator('[data-inbox-filter="all"]').first().getAttribute('aria-selected'), 'true');
 });
 
+test('Del equipo y su contador permanecen juntos al redimensionar la bandeja', async t => {
+  if (!browser) return t.skip('Se necesita Chromium.');
+  const page = await browser.newPage({ viewport: { width: 1200, height: 850 } });
+  t.after(() => page.close());
+  await page.goto(preview('attention-no-auto-open', 'focus'));
+  await page.waitForSelector('html[data-preview-ready=true]');
+
+  for (const width of [280, 320, 380]) {
+    await page.evaluate(value => {
+      document.querySelector('.smyl-inbox-workspace').style.gridTemplateColumns = `${value}px minmax(0, 1fr)`;
+    }, width);
+    const layout = await page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.smyl-inbox-filters [role="tab"]')].filter(tab => !tab.hidden);
+      const all = tabs.find(tab => tab.dataset.inboxFilter === 'all');
+      const badge = all.querySelector('b');
+      const box = all.getBoundingClientRect();
+      const count = badge.getBoundingClientRect();
+      return {
+        allFits: all.scrollWidth <= all.clientWidth + 1,
+        labelsFit: tabs.every(tab => {
+          const label = tab.querySelector('span');
+          return !label || label.scrollWidth <= label.clientWidth + 1;
+        }),
+        countInside: count.left >= box.left - 1 && count.right <= box.right + 1 && count.top >= box.top - 1 && count.bottom <= box.bottom + 1,
+        collisions: tabs.some((tab, index) => tabs.slice(index + 1).some(next => {
+          const a = tab.getBoundingClientRect(), b = next.getBoundingClientRect();
+          return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        })),
+      };
+    });
+    assert.equal(layout.allFits, true, `Del equipo debe caber con la bandeja de ${width} px`);
+    assert.equal(layout.labelsFit, true, `Las etiquetas deben leerse completas a ${width} px`);
+    assert.equal(layout.countInside, true, `El contador debe seguir dentro de Del equipo a ${width} px`);
+    assert.equal(layout.collisions, false, `Las pestañas no deben encimarse a ${width} px`);
+  }
+});
+
+test('el historial y la respuesta comparten un ancho de lectura en escritorio', async t => {
+  if (!browser) return t.skip('Se necesita Chromium.');
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(preview('focus'));
+  await page.waitForSelector('html[data-preview-ready=true]');
+  await page.locator('.smyl-inbox-context-close').click();
+  const layout = await page.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const rail = rect('[data-thread-messages]');
+    const composer = rect('.smyl-inbox-compose-surface');
+    const bubble = rect('.smyl-inbox-message.is-assistant .smyl-inbox-bubble');
+    return { railWidth: rail.width, composerWidth: composer.width, bubbleWidth: bubble.width,
+      centerOffset: Math.abs((rail.left + rail.right) / 2 - (composer.left + composer.right) / 2) };
+  });
+  assert.ok(layout.railWidth <= 900, 'el historial mantiene un ancho legible');
+  assert.ok(layout.composerWidth <= 900, 'la respuesta no se extiende por toda la pantalla');
+  assert.ok(layout.bubbleWidth <= 561, 'una respuesta larga no ocupa todo el carril');
+  assert.ok(layout.centerOffset <= 16, 'historial y respuesta comparten el mismo eje');
+});
+
 test('a 390 px se lee IA pausada sin depender de un punto de color', async t => {
   if (!browser) return t.skip('Se necesita Chromium.');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
