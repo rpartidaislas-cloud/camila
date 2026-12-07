@@ -1,3 +1,38 @@
+## 2026-12-07 — Claude — Ensayo por WhatsApp de «Después de la consulta»
+
+- **Motivo.** En una demostración manual, al reenviar un código de prueba ya usado, la IA de LANA improvisó «No reconozco esa firma». El ensayo ya forma parte del código y sus respuestas son fijas.
+- **SMYL (este repo).**
+  - Materiales › Después de la consulta › «Probar por WhatsApp» en cada protocolo guardado (activo o no). Solo lo usa la cuenta de la clínica.
+  - Genera `PRUEBA XXXXXX`: un solo uso, vence en 30 min, máximo 10 por hora por clínica.
+  - Migración `20270124110000_smyl_posconsulta_ensayo.sql`:
+    - tabla `smyl_aftercare_trials` con RLS y sin grants;
+    - `smyl_aftercare_trial` (authenticated, dueño);
+    - `smyl_aftercare_trial_redeem` (service_role). Responde `valid`, `used`, `expired` o `unknown`; el mismo evento reintentado recibe la misma respuesta.
+  - Sentinel registrado y bundles regenerados.
+  - `lana-aftercare` acepta la acción firmada `trial` (`acceptTrial` en `lana-aftercare-core.mjs`), con el mismo HMAC que las respuestas reales; un cuerpo `trial` no pasa como `reply`.
+  - Cliente: `smyl-aftercare.js` y `.css` a `?v=2`, más `CACHE_VERSION` `-ensayo-posconsulta-v1`; copias en `mobile/www`.
+- **LANA (repo promodesk, misma rama).**
+  - `whatsapp-webhook` reconoce `PRUEBA XXXXXX` o `FIRMA SIMULADA XXXXXX` y canjea el código en SMYL.
+  - Contesta con textos fijos: indicaciones del protocolo y la pregunta de prueba, o «ya se usó», «venció» o «no encontramos ese código». Después contesta la opción 1, 2 o 3.
+  - Respeta la pausa del chat, el interruptor de la IA, el backoff de envíos fallidos y la cuota.
+  - No crea paciente ni envío programado, no toca expedientes, no pausa el chat ni avisa al equipo.
+- **Pruebas.**
+  - `tests/smyl-aftercare-trial-pglite.test.mjs`: SQL real con PGlite y firma.
+  - `tests/smyl-aftercare-dom.test.mjs`: el botón y el mensaje de error.
+  - En promodesk, `tests/smyl-aftercare.test.mjs`.
+  - Se revisó que la petición de LANA pase el verificador de SMYL.
+  - Revisión de Opus: el primer veredicto pidió cambios (reintento sin freno si falla el envío); ya están corregidos.
+- **Despliegue.**
+  1. Aplicar la migración `20270124110000` en el SQL Editor de SMYL.
+  2. Desplegar `lana-aftercare` (SMYL).
+  3. Desplegar `whatsapp-webhook` (LANA).
+- **Límites y lo que no se probó.**
+  - No se probó con WhatsApp ni Meta reales.
+  - Si la persona manda el código y otro texto dentro de los 10 s de espera, todo va a la IA.
+  - Con la IA de la clínica apagada o el chat pausado, el ensayo no contesta.
+  - El ensayo no envía el archivo (imagen o video) del protocolo, solo el texto.
+  - Messenger e Instagram no tienen ensayo.
+  - Si sale un mensaje del ensayo pero falla su escritura en el historial de LANA, el cron lo repite mientras dure la falla.
 ## 2026-12-07 — Claude — «La nota se llena tocando»: servicio de hoy con botones (v3)
 
 - **Por qué:** el dueño dijo que el menú «Servicio: X ▾» seguía viéndose chafa; quería elegir el servicio con botones.
