@@ -154,6 +154,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       });
       if (error) console.error("[smyl-intake-interview:usage-log]", error.code);
     },
+    // Diagnóstico sin datos del paciente (ver realtimeErrorSummary): aparece en Logs de la función en Supabase.
+    logError: (where: string, detail: string) => { console.error(`[smyl-intake-interview:${where}]`, String(detail).slice(0, 200)); },
   };
 
   try {

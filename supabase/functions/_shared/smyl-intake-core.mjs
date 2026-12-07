@@ -132,6 +132,15 @@ export function appLink(appBase, token) {
 // req: { method, ip, readBody() → Promise<string> (lanza { tooLarge:true } al pasar el tope),
 //        deps: { rpc(name,args) (service_role), rpcUser(name,args) (sesión de la persona), authenticate() → {ok:true}|{ok:false,status,error},
 //                sha256(texto) → hex, randomToken(bytes) → texto, appBase, now() } }
+// Resumen corto del error de OpenAI al abrir la voz: estado y code/type del JSON de error (valores cortos y sin espacios raros).
+// No incluye el mensaje libre, el SDP ni las instrucciones (pueden llevar el nombre de la persona).
+export function realtimeErrorSummary(status, body) {
+  const safe = (v) => (typeof v === "string" && /^[A-Za-z0-9_.:-]{1,60}$/.test(v) ? v : "");
+  let code = "", type = "", param = "";
+  try { const j = JSON.parse(String(body || "")); const e = j && typeof j.error === "object" && j.error ? j.error : {}; code = safe(e.code); type = safe(e.type); param = safe(e.param); } catch { /* no era JSON */ }
+  return `status=${Number(status) || 0}` + (code ? ` code=${code}` : "") + (type ? ` type=${type}` : "") + (param ? ` param=${param}` : "");
+}
+
 export async function manejarIntake(req) {
   if (req.method !== "POST") return fail(405, "Método no permitido.");
   const deps = req.deps;
@@ -428,8 +437,15 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (pr && pr.ok === true) perfil = { sexo: pr.sexo, edad: pr.edad };
     } catch { perfil = null; }
     let call;
-    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name), wantEleven); } catch { call = null; }
-    if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
+    let callError = "";
+    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name), wantEleven); }
+    catch (e) { call = null; callError = "excepción: " + String((e && e.name) || "Error"); }
+    if (!call || !call.ok || !call.answer) {
+      // Registro para diagnosticar (sin datos del paciente): estado HTTP y código/tipo de error de OpenAI, nunca el SDP ni las instrucciones.
+      if (deps.logError) { try { deps.logError("realtime", call ? realtimeErrorSummary(call.status, call.answer) : callError || "sin respuesta"); } catch { /* solo diagnóstico */ } }
+      await release(resumeText !== "");
+      return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario.");
+    }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }
     return reply(200, { ok: true, answer_sdp: call.answer, started_at: s.started_at, remaining_seconds: Number(s.remaining_seconds) || 0, turn_control: "client", voice });

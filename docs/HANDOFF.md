@@ -1,3 +1,11 @@
+## 2026-12-07 — Claude — Voz de la entrevista: registrar por qué OpenAI no abre la conversación
+
+- **Problema:** en un Android aparece «No se pudo abrir la conversación de voz. Puede contestar con el formulario.». Ese texto es el 502 del servidor cuando `openRealtimeCall` (POST a `https://api.openai.com/v1/realtime/calls`) no responde 2xx o lanza; antes no quedaba ningún registro de la causa.
+- **Cambio:** `smyl-intake-core.mjs` llama `deps.logError("realtime", …)` con `realtimeErrorSummary(status, cuerpo)`: solo `status`, y `code`/`type`/`param` del JSON de error de OpenAI si son cortos y sin espacios. Nunca el mensaje libre, el SDP ni las instrucciones (llevan el nombre). `index.ts` lo escribe con `console.error("[smyl-intake-interview:realtime]", …)`: se ve en Supabase → Edge Functions → smyl-intake-interview → Logs.
+- **Al paciente:** el mismo mensaje de siempre.
+- **Pruebas:** `tests/smyl-intake-voice.test.mjs` (resumen del error y registro sin datos). Bundle regenerado.
+- **Falta:** ver el registro real y corregir la causa (sospechas: cuota o facturación de OpenAI agotada, clave, modelo o configuración de la sesión). No probado contra OpenAI real.
+
 ## 2026-12-06 — Codex — Galerías de tratamientos y seguimiento posconsulta
 
 - Materiales agrupa las respuestas de galería por servicio y categoría. Requiere activación explícita y confirmación de autorización en casos reales. Se alterna un adjunto por solicitud en los canales elegidos. Las reglas anteriores conservan su comportamiento. Cambios en smyl-media-replies, lana-auto-media y la migración 20270123100000.

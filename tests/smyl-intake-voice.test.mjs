@@ -1159,3 +1159,20 @@ test('cuentas de prueba: el tope diario de voz de ElevenLabs (tts y «Escuchar»
     assert.equal(r.status, status, `${accion} exento=${exento}`);
   }
 });
+
+test('si OpenAI rechaza abrir la voz: 502 al paciente y se registra estado y código, sin SDP, instrucciones ni mensaje libre', async () => {
+  const { realtimeErrorSummary } = await import('../supabase/functions/_shared/smyl-intake-core.mjs');
+  assert.equal(realtimeErrorSummary(429, JSON.stringify({ error: { message: 'You exceeded your quota, Marisol', type: 'insufficient_quota', code: 'insufficient_quota', param: null } })), 'status=429 code=insufficient_quota type=insufficient_quota');
+  assert.equal(realtimeErrorSummary(400, 'no es json'), 'status=400');
+  assert.equal(realtimeErrorSummary(400, JSON.stringify({ error: { code: 'con espacios y Marisol', param: 'session.model' } })), 'status=400 param=session.model');
+  const logs = [];
+  const r = await manejarIntake({ method: 'POST', ip: '1.1.1.1', readBody: async () => JSON.stringify({ action: 'realtime', ...base, sdp: SDP }), deps: {
+    rpc: async (n) => (n === 'camila_anon_rate_check' ? true : n === 'smyl_interview_intake_voice_start' ? { ok: true, tenant_id: TENANT, first_name: 'Marisol', started_at: 'x', remaining_seconds: 900 } : { ok: true }),
+    sha256: async (x) => sha(x), voice: CFG,
+    fetch: async () => new Response(JSON.stringify({ error: { message: 'Incorrect API key provided: sk-...', type: 'invalid_request_error', code: 'invalid_api_key' } }), { status: 401 }),
+    logError: (where, detail) => logs.push([where, detail]),
+  } });
+  assert.equal(r.status, 502);
+  assert.deepEqual(logs, [['realtime', 'status=401 code=invalid_api_key type=invalid_request_error']]);
+  assert.doesNotMatch(JSON.stringify(logs), /Marisol|sdp|sk-/);
+});
