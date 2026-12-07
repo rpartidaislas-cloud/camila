@@ -426,7 +426,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '';
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false;
     var catalog = { status: 'idle', rows: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -846,6 +846,7 @@
     function applyKits() { return Promise.all(st.service.items.map(function (x) { return applyKit(x.id); })); }
     function addService(row) {
       var s0 = st.service; if (frozen() || s0.items.length >= MAX_SERVICES || inSvc(row.id)) return;
+      if (!s0.items.length) svcForce = false;
       s0.items.push({ id: row.id, name: str(row.name) }); s0.proposed = false; st.message = ''; var g = followService(), m = st.message; changed(); st.message = m; if (g) draw(); else paint(); applyKit(row.id);
     }
     function removeService(id) {
@@ -864,11 +865,11 @@
       if (catalog.status !== 'idle') return;
       if (!root.sb) { catalog.status = 'error'; return; }
       catalog.status = 'loading';
-      // consulta_tipo llega con la migración 20270122100000: sin ella se lee el catálogo como antes (la plantilla sale del nombre).
+      // consulta_tipo (20270122100000) y en_consulta (20270123120000): sin las columnas se lee el catálogo como antes.
       function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
-      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo/i.test(str(e.message) + ' ' + str(e.details))); }
-      read('id,name,active,consulta_tipo').then(function (r) {
-        if (r && r.error && noColumn(r.error)) return read('id,name,active');
+      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo|en_consulta/i.test(str(e.message) + ' ' + str(e.details))); }
+      read('id,name,active,consulta_tipo,en_consulta').then(function (r) {
+        if (r && r.error && noColumn(r.error)) return read('id,name,active,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active') : r2; });
         return r;
       }).then(function (r) {
         if (r && r.error) throw r.error;
@@ -877,25 +878,52 @@
         st.service.items.forEach(function (x) { if (!x.name) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (f) x.name = str(f.name); } });
       }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
     }
+    // Formato de nota que daría un servicio (lo decide procedureFor: «Tipo de consulta» del servicio y, si no, su nombre).
+    function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
+    function svcRow(x) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; return { id: x.id, name: str(x.name) || (f ? str(f.name) : ''), consulta_tipo: f ? f.consulta_tipo : null }; }
+    // Fichas del servicio de hoy: primero el de la cita y lo ya elegido, luego los servicios que la clínica activó con «Mostrar como botón en la consulta» (en el orden del catálogo); máximo 11 (lo elegido nunca se oculta). «Más servicios…» busca en todo el catálogo.
+    function svcTiles() {
+      var out = [], seen = {}, a = appt(), MAX_TILES = 11;
+      function put(r, force) { if (!r || !r.id || seen[r.id] || (!force && out.length >= MAX_TILES)) return; seen[r.id] = 1; out.push(r); }
+      if (a && a.serviceId) { var hit = st.service.items.filter(function (x) { return x.id === a.serviceId; })[0], f0 = catalog.rows.filter(function (y) { return y.id === a.serviceId; })[0]; put(hit ? svcRow(hit) : f0 ? { id: f0.id, name: str(f0.name), consulta_tipo: f0.consulta_tipo } : null); }
+      st.service.items.forEach(function (x) { put(svcRow(x), true); });
+      catalog.rows.forEach(function (f) { if (f.en_consulta === true) put({ id: f.id, name: str(f.name), consulta_tipo: f.consulta_tipo }); });
+      return out;
+    }
+    function toggleTile(r) { if (frozen()) return; if (inSvc(r.id)) removeService(r.id); else addService({ id: r.id, name: r.name }); }
     function paintServiceChips() {
-      els.svcChips.replaceChildren(); els.svcChips.hidden = false;
-      if (els.addSvc) els.addSvc.hidden = !st.service.items.length;
-      // «Servicio: [Aplicación de flúor ▾]»: el servicio es un espacio de la nota (abre el catálogo); sin servicio, «elegir servicio ▾» en ámbar.
-      st.service.items.forEach(function (x) {
-        var pk0 = btn(svcLabel(x) + ' ▾', 'nt-bl nt-svc-pick', function () { els.togglePicker(); });
-        pk0.setAttribute('aria-haspopup', 'listbox'); pk0.setAttribute('aria-expanded', String(!!(els.svcPicker && !els.svcPicker.hidden))); pk0.setAttribute('aria-label', 'Servicio: ' + svcLabel(x) + '. Cambiar o agregar'); pk0.disabled = frozen();
-        var rm = btn('✕', 'pc-btn nt-link pc-svc-chip', function () { removeService(x.id); });
-        rm.setAttribute('aria-label', 'Quitar ' + svcLabel(x)); rm.disabled = frozen(); els.svcChips.append(pk0, rm);
-      });
-      if (!st.service.items.length) { var e0 = btn('elegir servicio ▾', 'nt-bl is-req nt-svc-pick', function () { els.togglePicker(); }); e0.setAttribute('aria-haspopup', 'listbox'); e0.setAttribute('aria-expanded', String(!!(els.svcPicker && !els.svcPicker.hidden))); e0.disabled = frozen(); els.svcChips.append(e0); }
+      var items = st.service.items, open = !items.length || svcForce, T = plantillas();
+      if (!open) els.svcPicker.hidden = true;
+      els.svcGrid.hidden = !open; els.svcRow.hidden = open; els.svcDone.hidden = !(open && items.length); els.svcChange.disabled = frozen();
+      els.svcGrid.replaceChildren(); els.svcChips.replaceChildren();
+      if (open) {
+        svcTiles().forEach(function (r) {
+          var on = inSvc(r.id), t = btn('', 'nt-svc-tile' + (on ? ' is-on' : ''), function () { toggleTile(r); });
+          t.append(el('span', 'nt-tile-n', r.name || 'Servicio de la cita'), el('span', 'nt-tile-f', formatLabel(r)));
+          t.setAttribute('aria-pressed', String(on)); t.setAttribute('data-svc', r.id); t.disabled = frozen(); els.svcGrid.append(t);
+        });
+        var more = btn('', 'nt-svc-tile nt-svc-more', function () { els.togglePicker(); });
+        more.append(el('span', 'nt-tile-n', 'Más servicios…'), el('span', 'nt-tile-f', 'Buscar')); more.setAttribute('aria-expanded', String(!!(els.svcPicker && !els.svcPicker.hidden))); more.disabled = frozen(); els.svcGrid.append(more);
+        var msg = catalog.status === 'loading' || catalog.status === 'idle' ? 'Cargando servicios…' : catalog.status === 'noaccess' ? 'Sin acceso al catálogo' : catalog.status === 'error' ? 'Sin acceso al catálogo (no se pudo cargar)' : !catalog.rows.length ? 'El catálogo no tiene servicios activos' : (!catalog.rows.some(function (f) { return f.en_consulta === true; }) && root.miRolEquipo === 'dueño') ? 'Elige qué servicios salen aquí en Configuración › Servicios' : '';
+        els.svcMsg.textContent = msg; els.svcMsg.hidden = !msg;
+      } else {
+        els.svcMsg.hidden = true;
+        items.forEach(function (x) {
+          var r = svcRow(x), chip = btn(r.name || 'Servicio de la cita', 'pc-btn nt-svc-chip pc-svc-chip', function () { removeService(x.id); });
+          chip.append(el('span', 'nt-chip-f', ' · ' + formatLabel(r)), el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
+          chip.setAttribute('aria-label', 'Quitar ' + (r.name || 'servicio de la cita')); chip.disabled = frozen(); els.svcChips.append(chip);
+        });
+      }
+      if (els.hintQue) els.hintQue.hidden = !!items.length;
       els.svcNotes.replaceChildren();
-      st.service.items.forEach(function (x) {
+      items.forEach(function (x) {
         var rec = st.service.kit[x.id]; if (!rec) return;
         var lines = rec.status === 'loading' ? ['Buscando el kit…'] : rec.notes.slice();
         if (rec.status === 'ok' && (rec.c || []).length) lines.unshift('Material del kit agregado: confírmalo en «Material»');
         lines.forEach(function (t) { var p = el('p', 'pc-hint pc-kit-note', svcLabel(x) + ': ' + t, { 'data-kit-note': rec.status }); els.svcNotes.append(p); });
         if (rec.status === 'error') els.svcNotes.append(btn('Reintentar kit', 'pc-btn pc-step-btn', function () { applyKit(x.id); }));
       });
+      if (els.syncPick) els.syncPick();
       if (els.svcList) paintServiceList();
     }
     function paintServiceList() {
@@ -1302,23 +1330,26 @@
       var h = el('div', 'pc-sec-h'); els['dat_' + key] = el('small', 'pc-dat', ''); h.append(el('h4', null, title), els['dat_' + key]); w.append(h);
       return w;
     }
-    // Primera línea de la nota: «Servicio: [Aplicación de flúor ▾]  ·  Formato de nota: Limpieza · cambiar». Es la propia sección del servicio (conserva data-step="services").
-    function servicesBlock(tail) {
-      var w = sec('services', 'Servicio', 'pc-svc nt-procline');
-      els.svcChips = el('div', 'pc-chips pc-svc-chips'); els.svcNotes = el('div', 'pc-svc-notes', null, { 'aria-live': 'polite' });
+    // «Servicio de hoy»: fichas (botones) con el servicio de la cita y los del catálogo; elegido el primero, una fila compacta con «Cambiar servicio». Es la sección data-step="services".
+    function servicesBlock() {
+      var w = sec('services', 'Servicio', 'pc-svc nt-svcsec');
+      var head = el('div', 'nt-sec-head'); head.append(el('span', 'nt-sec-label', 'Servicio de hoy'), acceptBtn('services'));
+      els.svcGrid = el('div', 'nt-svc-grid', null, { role: 'group', 'aria-label': 'Servicio de hoy' });
+      els.svcMsg = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcMsg.hidden = true;
+      els.svcChips = el('div', 'nt-svc-chips'); els.svcNotes = el('div', 'pc-svc-notes nt-kitnote', null, { 'aria-live': 'polite' });
+      els.svcDone = btn('Listo', 'pc-btn nt-link nt-svc-done', function () { svcForce = false; els.svcPicker.hidden = true; paintServiceChips(); });
+      els.svcChange = btn('Cambiar servicio', 'pc-btn nt-svc-change', function () { if (frozen()) return; svcForce = true; ensureCatalog(); paintServiceChips(); });
+      els.svcRow = el('div', 'nt-svc-row'); els.svcRow.append(els.svcChips, els.svcChange);
       var sp = el('div', 'pc-svc-picker'); sp.hidden = true; els.svcPicker = sp;
       els.svcStatus = el('p', 'pc-hint', '', { role: 'status' }); els.svcStatus.hidden = true;
       els.svcSearch = el('input', 'pc-input', null, { type: 'text', placeholder: 'Buscar servicio por nombre', 'aria-label': 'Buscar servicio', autocomplete: 'off' });
       els.svcList = el('div', 'pc-mlist pc-svc-list', null, { role: 'list' });
       els.svcSearch.addEventListener('input', paintServiceList);
       sp.append(els.svcStatus, els.svcSearch, els.svcList, btn('Listo', 'pc-btn pc-step-btn', function () { sp.hidden = true; els.syncPick(); }));
-      els.syncPick = function () { var open = String(!sp.hidden); addSvc.setAttribute('aria-expanded', open); [].forEach.call(els.svcChips.querySelectorAll('.nt-svc-pick'), function (b) { b.setAttribute('aria-expanded', open); }); };
+      els.syncPick = function () { var o = String(!sp.hidden), m = els.svcGrid.querySelector('.nt-svc-more'); if (m) m.setAttribute('aria-expanded', o); };
       els.togglePicker = function () { if (frozen()) return; sp.hidden = !sp.hidden; els.syncPick(); if (!sp.hidden) { ensureCatalog(); paintServiceList(); } };
-      var addSvc = btn('+ Servicio', 'pc-btn pc-step-btn pc-add-svc nt-link', function () { els.togglePicker(); });
-      addSvc.setAttribute('aria-expanded', 'false'); els.addSvc = addSvc;
-      els.svcLabel = el('span', 'nt-k', 'Servicio:');
-      w.append.apply(w, [els.svcLabel, els.svcChips, addSvc, acceptBtn('services')].concat(tail));
-      return { line: w, notes: els.svcNotes, picker: sp };
+      w.append(head, els.svcGrid, els.svcMsg, els.svcRow, els.svcDone, sp);
+      return w;
     }
     // Lleva al doctor al botón que falta confirmar.
     function goTo(key) { var b = els['acc_' + key]; if (!b || b.hidden) return; try { b.scrollIntoView({ block: 'center' }); } catch (e) { /* sin scroll */ } b.focus(); }
@@ -1348,8 +1379,7 @@
     }
     // El formato de la nota sale del servicio elegido (el «Tipo de consulta» del servicio y, si no declara ninguno, su nombre); no hay menú de procedimiento.
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc'), sv = servicesBlock([]);
-      w.append(sv.line, sv.notes, sv.picker);
+      var w = el('div', 'pc-proc nt-proc'); w.append(servicesBlock());
       return w;
     }
     function materialsRow() {
@@ -1367,7 +1397,7 @@
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
       if (canInv) more.append(els.matChips, picker, naBtn('materials', 'Sin material'), other);
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
-      w.append(acts, more);
+      w.append(acts, els.svcNotes, more);
       return w;
     }
     function nextRow() {
@@ -1588,12 +1618,13 @@
       var card = el('div', 'nt-note'); els.paper = el('div', 'nt-paper', null, { 'aria-label': 'Nota de la consulta' });
       // «Otro»: cuadro de texto libre «¿Qué se hizo?» (crece al escribir).
       els.queWrap = el('div', 'nt-que'); els.queWrap.hidden = true;
+      els.hintQue = el('p', 'nt-hint', 'Elige el servicio para llenar la nota más rápido'); els.hintQue.hidden = !!st.service.items.length;
       els.que = el('textarea', 'nt-que-ta', null, { rows: '2', maxlength: String(MAX_DID), placeholder: '¿Qué se hizo?', 'aria-label': '¿Qué se hizo?', 'data-que': '' }); els.que.value = str(st.proc.values.que);
       els.que.addEventListener('input', function () { if (frozen()) return; touch(); st.proc.values.que = els.que.value; st.did.proposed = false; changed(); growQue(); });
-      els.queWrap.append(els.que);
+      els.queWrap.append(els.hintQue, els.que);
       els.addNote = btn('+ Agregar', 'pc-btn nt-link nt-add', function () { if (pop && pop.id === 'add') { closePop(true); return; } addNoteMenu(els.addNote); });
       els.addNote.setAttribute('aria-haspopup', 'listbox');
-      card.append(els.queWrap, els.paper, els.addNote); wrap.append(card);
+      card.append(el('span', 'nt-sec-label', 'Nota de la consulta'), els.queWrap, els.paper, els.addNote); wrap.append(card);
       var closeBox = el('div', 'nt-close'); closeBox.append(materialsRow(), cuentaRow(), nextRow()); wrap.append(closeBox);
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
@@ -1703,7 +1734,7 @@
     draw();
     watch();
     applyKits();
-    if (st.service.items.some(function (x) { return !x.name; })) ensureCatalog();
+    ensureCatalog();
     return { receive: receive, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 

@@ -48,7 +48,7 @@ const CHAIN = `function chain(table){
   const rpcData`;
 
 const EXTRA = `
-  db.smyl_services.push({id:'s9',tenant_id:T,name:'Aplicación de flúor',reference_price:300,active:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0},{id:'s10',tenant_id:T,name:'Resina clase II',reference_price:900,active:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0});
+  db.smyl_services.push({id:'s9',tenant_id:T,name:'Aplicación de flúor',reference_price:300,active:true,en_consulta:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0},{id:'s10',tenant_id:T,name:'Resina clase II',reference_price:900,active:true,en_consulta:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0});
   db.smyl_branches=[{id:'b1',tenant_id:T,name:'Centro',is_default:true,active:true},{id:'b2',tenant_id:T,name:'Lomas Verdes',is_default:false,active:true}];
   db.smyl_professionals=[{id:'pr1',tenant_id:T,display_name:'Dra. Ana Torres',specialty:'General',color_token:'teal',active:true}];
   db.smyl_appointments.find(a=>a.id==='a6').branch_id='b2';
@@ -72,7 +72,7 @@ function fakeSource(who) {
 // Cambio de servicio por el selector (servicios de prueba inventados en EXTRA): el formato de la nota sale del servicio.
 async function cambiarServicio(page, nombre) {
   const quitar = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await quitar.count()) { await quitar.first().click(); await page.waitForTimeout(80); }
-  await page.click('[data-p360-protocol] .nt-svc-pick'); await page.click(`[data-p360-protocol] .pc-svc-row:text-is("${nombre}")`); await page.waitForTimeout(250);
+  await page.click(`[data-p360-protocol] .nt-svc-tile:has(.nt-tile-n:text-is("${nombre}"))`); await page.waitForTimeout(250);
 }
 const P2 = 'p2000000-0000-4000-8000-000000000002', P3 = 'p3000000-0000-4000-8000-000000000003';
 async function open(browser, who, size, patient) {
@@ -248,10 +248,10 @@ server.listen(0, '127.0.0.1', async () => {
   for (const [ancho, alto, etiqueta] of [[1440, 900, 'escritorio'], [390, 844, 'celular']]) {
     const { ctx, page, errs } = await open(b, 'dueno', { width: ancho, height: alto }, P3);
     await page.click('[data-p360-tab="visits"]'); await page.waitForTimeout(400);
-    const shot = (n) => process.env.SMYL_SHOTS ? page.locator('[data-p360-today-card]').screenshot({ path: path.join(process.env.SMYL_SHOTS, `v2-${n}-${etiqueta}.png`) }) : null;
+    const shot = (n, pre = 'v2') => process.env.SMYL_SHOTS ? page.locator('[data-p360-today-card]').screenshot({ path: path.join(process.env.SMYL_SHOTS, `${pre}-${n}-${etiqueta}.png`) }) : null;
     const tarjeta = () => page.evaluate(() => {
       const w = document.querySelector('[data-p360-protocol] .pc-wrap'), card = document.querySelector('[data-p360-today-card]'), r = (e) => Math.round(e.getBoundingClientRect().height);
-      const fams = new Set([...w.querySelectorAll('.nt-paper, .nt-paper *, .nt-head *, .nt-procline *, .nt-close *, .nt-foot *, .nt-que-ta')].map((e) => getComputedStyle(e).fontFamily));
+      const fams = new Set([...w.querySelectorAll('.nt-paper, .nt-paper *, .nt-head *, .nt-proc *, .nt-close *, .nt-foot *, .nt-que-ta')].map((e) => getComputedStyle(e).fontFamily));
       const bl = [...w.querySelectorAll('.nt-bl')].filter((e) => e.offsetParent), paper = getComputedStyle(w.querySelector('.nt-paper'));
       return { alto: r(w), tarjeta: r(card), familias: [...fams], serif: [...fams].some((f) => /serif|georgia|source/i.test(f) && !/sans-serif/i.test(f.replace(/system-ui/g, ''))),
         notaPx: paper.fontSize, huecosPx: [...new Set(bl.map((e) => getComputedStyle(e).fontSize))], huecosConCaja: bl.some((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.matches(':hover') && !e.classList.contains('is-proposed')),
@@ -265,17 +265,18 @@ server.listen(0, '127.0.0.1', async () => {
     check(!l.serif && l.familias.length === 1, 'una sola tipografía en la tarjeta: ' + l.familias.join(' | '));
     check(l.notaPx === '16px' && l.huecosPx.join() === '16px', 'la nota y sus espacios miden 16 px: ' + l.notaPx + ' / ' + l.huecosPx.join());
     check(!l.huecosConCaja && l.sinScroll, 'los espacios son texto, no cajas, y no hay scroll lateral');
-    if (ancho >= 1000) check(l.alto <= 520, 'la limpieza cabe en 520 px de alto: ' + l.alto);
+    if (ancho >= 1000) check(l.alto <= 640, 'la limpieza cabe en 640 px de alto: ' + l.alto);
     await shot('limpieza');
     check(await page.evaluate(() => !/Procedimiento|Formato de nota/.test(document.querySelector('[data-p360-protocol]').textContent) && !document.querySelector('.nt-change')), 'no hay línea ni menú de «Procedimiento»');
     // Aplicación de flúor → limpieza.
-    await cambiarServicio(page, 'Aplicación de flúor'); check(await page.evaluate(() => /^Profilaxis/.test(document.querySelector('[data-p360-protocol] .nt-h').textContent)), 'flúor da el formato de limpieza'); await shot('fluor');
+    await cambiarServicio(page, 'Aplicación de flúor'); check(await page.evaluate(() => /^Profilaxis/.test(document.querySelector('[data-p360-protocol] .nt-h').textContent)), 'flúor da el formato de limpieza'); await shot('fluor'); await shot('servicio-elegido', 'v3');
     // Resina.
     await cambiarServicio(page, 'Resina clase II');
     console.log(`9i) resina ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('resina');
     // Sin servicio: formato libre «¿Qué se hizo?»; sin anestesia hasta que se agregue.
     { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
-    check(await page.evaluate(() => /elegir servicio/.test(document.querySelector('.nt-procline').textContent)), 'sin servicio dice «elegir servicio»'); await shot('sin-servicio');
+    check(await page.evaluate(() => !document.querySelector('.nt-svc-grid').hidden && /Elige el servicio/.test(document.querySelector('[data-p360-protocol] .nt-hint').textContent) && document.querySelectorAll('.nt-svc-tile').length >= 3), 'sin servicio la rejilla de fichas queda abierta con la pista'); await shot('sin-servicio'); await shot('servicios-abierto', 'v3'); await page.click('[data-p360-protocol] .nt-svc-more'); await page.waitForTimeout(200); await shot('mas-servicios', 'v3'); await page.click('[data-p360-protocol] .nt-svc-more');
+    await shot('sin-servicio', 'v3');
     const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent }));
     console.log(`9i) otro ${etiqueta}:`, JSON.stringify(o));
     check(o.cuadro && o.anestesia && !o.agregar && /^Pieza o zona: opcional\s*Anestesia elegir\.$/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona opcional y anestesia como espacio obligatorio (nunca «none» en silencio)');

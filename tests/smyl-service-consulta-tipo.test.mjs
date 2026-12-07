@@ -107,7 +107,7 @@ test('sin la columna (migración sin aplicar) el catálogo se lee como antes y l
     }
     return r;
   }, { APPT }));
-  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,consulta_tipo', 'id,name,active'], k + ': reintenta con el select de antes'); }
+  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,consulta_tipo,en_consulta', 'id,name,active,consulta_tipo', 'id,name,active'], k + ': reintenta con el select de antes'); }
 });
 
 test('el tipo del catálogo manda: el formato sigue al servicio aunque la nota ya se hubiera tocado (no hay menú de procedimiento)', { skip }, async () => {
@@ -141,8 +141,8 @@ async function boot(page, withColumn) {
   await page.evaluate((withColumn) => {
     window.__updates = []; window.__inserts = []; window.tenantId = 't1'; window.miRolEquipo = 'dueño'; window.TITULOS = {}; window.ir = () => {};
     const mk = (id, name, extra) => Object.assign({ id, tenant_id: 't1', template_key: null, name, patient_name: name, category: 'restorative', scope_type: 'session', pricing_mode: 'fixed', duration_minutes: 30, reference_price: 500, currency: 'MXN', active: true,
-      sat_product_service_code: '85121800', sat_unit_code: 'E48', tax_object_code: '02', tax_treatment: 'exempt', fiscal_status: 'pending', prep_instructions: '' }, withColumn ? { consulta_tipo: null } : {}, extra || {});
-    let rows = [mk('a', 'Resina de prueba', withColumn ? { consulta_tipo: 'resina' } : {}), mk('b', 'Servicio B')];
+      sat_product_service_code: '85121800', sat_unit_code: 'E48', tax_object_code: '02', tax_treatment: 'exempt', fiscal_status: 'pending', prep_instructions: '' }, withColumn ? { consulta_tipo: null, en_consulta: false } : {}, extra || {});
+    let rows = [mk('a', 'Resina de prueba', withColumn ? { consulta_tipo: 'resina', en_consulta: true } : {}), mk('b', 'Servicio B')];
     window.__rows = () => rows;
     const builder = (table) => {
       const q = { filters: {}, op: 'select', patch: null };
@@ -196,6 +196,42 @@ test('editor del catálogo sin la columna: no muestra el campo, no la envía y g
     return r;
   });
   assert.equal(out.campo, 0); assert.ok(!out.patch.includes('consulta_tipo'), 'no se envía la columna: ' + out.patch.join(',')); assert.equal(out.error, '');
+});
+
+test('editor del catálogo: «Mostrar como botón en la consulta» se muestra, se guarda al editar y al crear, y la lista marca «En consulta»', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, true); const r = {};
+    r.insignias = await page.evaluate(() => [...document.querySelectorAll('.catalog-service')].map((a) => [a.querySelector('h3').textContent.trim(), /En consulta/.test(a.textContent)]).filter((x) => x[0] === 'Resina de prueba' || x[0] === 'Servicio B'));
+    await openEdit(page, 'Servicio B');
+    r.texto = await page.textContent('#catalog-dialog .catalog-en-consulta'); r.marcado0 = await page.isChecked('#catalog-dialog [name="en_consulta"]');
+    r.cercaDeTipo = await page.evaluate(() => { const t = document.querySelector('#catalog-dialog .catalog-consulta-tipo'), e = document.querySelector('#catalog-dialog .catalog-en-consulta'); return t.nextElementSibling === e; });
+    await page.check('#catalog-dialog [name="en_consulta"]'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.guardo = await page.evaluate(() => window.__updates[0].patch.en_consulta);
+    await openEdit(page, 'Servicio B'); r.recargado = await page.isChecked('#catalog-dialog [name="en_consulta"]');
+    await page.uncheck('#catalog-dialog [name="en_consulta"]'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 2);
+    r.quito = await page.evaluate(() => window.__updates[1].patch.en_consulta);
+    await page.click('#catalog-custom'); await page.waitForSelector('#catalog-dialog[open]');
+    r.nuevoMarcado = await page.isChecked('#catalog-dialog [name="en_consulta"]');
+    await page.fill('#catalog-dialog [name="patient_name"]', 'Servicio nuevo'); await page.fill('#catalog-dialog [name="duration_minutes"]', '30');
+    await page.check('#catalog-dialog [name="en_consulta"]'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__inserts.length === 1);
+    r.nuevo = await page.evaluate(() => window.__inserts[0].en_consulta);
+    return r;
+  });
+  assert.deepEqual(out.insignias, [['Resina de prueba', true], ['Servicio B', false]]);
+  assert.match(out.texto, /Mostrar como botón en la consulta/); assert.match(out.texto, /Aparece como botón al llenar la nota del paciente\./);
+  assert.equal(out.marcado0, false, 'un servicio sin decidir no sale en la consulta'); assert.equal(out.cercaDeTipo, true, 'va junto a «Tipo de consulta»');
+  assert.equal(out.guardo, true); assert.equal(out.recargado, true); assert.equal(out.quito, false); assert.equal(out.nuevoMarcado, false); assert.equal(out.nuevo, true);
+});
+
+test('editor del catálogo sin la columna en_consulta: no muestra el campo ni la insignia y no la envía', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, false); await openEdit(page, 'Servicio B');
+    const r = { campo: await page.locator('#catalog-dialog [name="en_consulta"]').count(), insignia: await page.locator('.catalog-service', { hasText: 'En consulta' }).count() };
+    await page.fill('#catalog-dialog [name="duration_minutes"]', '45'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.patch = await page.evaluate(() => Object.keys(window.__updates[0].patch));
+    return r;
+  });
+  assert.equal(out.campo, 0); assert.equal(out.insignia, 0); assert.ok(!out.patch.includes('en_consulta'), out.patch.join(','));
 });
 
 test('otros lugares que escriben servicios no tocan la columna (insertan sin ella y los cambios en bloque solo cambian lo pedido)', () => {
