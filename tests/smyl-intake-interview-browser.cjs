@@ -58,7 +58,7 @@ function publicServer(page, log, opts = {}) {
     if (b.action === 'realtime') {
       if (opts.realtimeStatus) return json(route, opts.realtimeStatus, opts.realtimeError ? {ok: false, error: opts.realtimeError} : {ok: false});
       if (!/^v=0/.test(b.sdp || '')) return json(route, 400, {ok: false, error: 'SDP inválido'});
-      return json(route, 200, {ok: true, answer_sdp: 'v=0\r\ns=fake\r\n', started_at: '2026-12-04T18:00:00Z', remaining_seconds: 300, turn_control: 'client', voice: 'openai'});
+      return json(route, 200, {ok: true, answer_sdp: 'v=0\r\ns=fake\r\n', started_at: '2026-12-04T18:00:00Z', remaining_seconds: 300, turn_control: 'client', voice: opts.rtVoice || 'openai'});
     }
     if (b.action === 'realtime_turn' || b.action === 'realtime_alert') return json(route, 200, {ok: true});
     if (b.action === 'realtime_suspend') return json(route, 200, {ok: true, suspended: true});
@@ -253,6 +253,45 @@ async function shot(page, name) { if (shots) await page.screenshot({path: path.j
         ({pg, ve} = await voicePage({}));
         await toNotice(pg); await pg.waitForSelector('#v-form:not([hidden])', {timeout: 5000}); await pg.close();
 
+        // interrupción con la voz de ElevenLabs (módulo de voz simulado): baja el volumen al hablar encima, corta si sigue hablando,
+        // MILA recibe qué alcanzó a oír la persona y lo que faltó, y la transcripción guarda solo lo escuchado. Un «ajá» no la corta.
+        {
+          const iv = await voicePage({voice: VOICE, rtVoice: 'elevenlabs'});
+          await iv.pg.route('**/smyl-mila-rt-voice.js*', route => route.fulfill({status: 200, contentType: 'application/javascript', body:
+            "window.SmylMilaRtVoice={create:function(){var w=window.__rv={busy:false,ducks:[],cancels:0,resets:0,said:'',current:''};return {push:function(){w.busy=true;},flush:function(){},cancel:function(){w.cancels++;w.busy=false;},unlock:function(){},idle:function(){return !w.busy;},speaking:function(){return w.busy;},destroy:function(){w.busy=false;},heard:function(){return {said:w.said,current:w.current};},resetHeard:function(){w.resets++;w.said='';w.current='';},duck:function(on){w.ducks.push(on);}};},cortar:function(){return {frases:[],resto:''};}};"}));
+          const p = iv.pg;
+          await toVoice(p, '#choose-voice'); await p.waitForSelector('#v-vconsent:not([hidden])'); await p.click('#vconsent-go'); await p.waitForSelector('#v-mictest:not([hidden])');
+          await p.click('#mic-start'); await p.waitForFunction(() => document.getElementById('mic-say').textContent === '¡Le escuchamos bien!');
+          await p.click('#mic-go'); await p.waitForFunction(() => !document.getElementById('live-end').disabled);
+          await p.evaluate(() => window.__ev({type: 'session.created', session: {instructions: 'Eres MILA'}}));
+          const FULL = 'Gracias. Ahora le pregunto: ¿toma algún medicamento todos los días? ¿Y tiene alguna alergia?';
+          await p.evaluate(full => { window.__ev({type: 'response.created', response: {id: 'r2'}}); window.__ev({type: 'response.output_text.delta', response_id: 'r2', delta: full}); window.__rv.said = 'Gracias.'; window.__rv.current = 'Ahora le pregunto: ¿toma algún medicamento todos los días?'; window.__sent.length = 0; }, FULL);
+          assert.equal(await p.evaluate(() => window.__rv.resets), 1, 'cada respuesta nueva reinicia lo escuchado');
+          // Un «ajá» corto mientras habla: baja y sube el volumen, no se corta ni se contesta.
+          await p.evaluate(() => { window.__ev({type: 'input_audio_buffer.speech_started'}); window.__ev({type: 'input_audio_buffer.speech_stopped'}); window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Ajá.'}); });
+          await p.waitForTimeout(1300);
+          assert.deepEqual(await p.evaluate(() => window.__rv.ducks), [true, false]); assert.equal(await p.evaluate(() => window.__rv.cancels), 0); assert.deepEqual(await p.evaluate(() => window.__sent.map(m => m.type)), []);
+          // Habla encima y sigue hablando: a los ~1 s MILA se calla aunque aún no haya transcripción.
+          await p.evaluate(() => window.__ev({type: 'input_audio_buffer.speech_started'}));
+          assert.equal(await p.evaluate(() => window.__rv.cancels), 0, 'no se corta al instante');
+          await p.waitForFunction(() => window.__rv.cancels === 1, null, {timeout: 3000});
+          assert.deepEqual(await p.evaluate(() => window.__sent.map(m => m.type)), ['response.cancel', 'output_audio_buffer.clear']);
+          await p.evaluate(() => { window.__ev({type: 'response.done', response: {id: 'r2', status: 'cancelled'}}); window.__ev({type: 'input_audio_buffer.speech_stopped'}); window.__ev({type: 'conversation.item.input_audio_transcription.completed', transcript: 'Perdón, no le entendí bien'}); });
+          await p.waitForFunction(() => window.__sent.some(m => m.type === 'response.create'));
+          const sent = await p.evaluate(() => window.__sent);
+          const note = sent.find(m => m.type === 'conversation.item.create' && m.item && m.item.role === 'system');
+          assert.ok(note, 'MILA recibe la nota de la interrupción antes de contestar');
+          assert.deepEqual(sent.map(m => m.type).slice(-2), ['conversation.item.create', 'response.create']);
+          const nt = note.item.content[0].text;
+          assert.match(nt, /alcanzó a escuchar: «Gracias\.»/); assert.match(nt, /Se cortó mientras decías: «Ahora le pregunto: ¿toma algún medicamento todos los días\?»/);
+          assert.match(nt, /No llegó a escuchar: «¿Y tiene alguna alergia\?»/); assert.match(nt, /Primero responde a lo que te acaba de decir\. Después, si lo que no escuchó sigue siendo necesario/);
+          for (let i = 0; i < 30 && !iv.vlog.some(l => l.body.action === 'realtime_turn' && /interrumpió/.test(l.body.text || '')); i++) await p.waitForTimeout(100);
+          const turns = iv.vlog.filter(l => l.body.action === 'realtime_turn' && l.body.role === 'mila').map(l => l.body.text);
+          assert.ok(turns.includes('Gracias. Ahora le pregunto: ¿toma algún medicamento todos los días? … (la persona la interrumpió)'), 'la transcripción guarda solo lo que oyó: ' + JSON.stringify(turns));
+          assert.ok(!turns.some(t => /alergia/.test(t)), 'lo que no se dijo no entra a la transcripción');
+          if (iv.ve.length) problems.push(label + ' interrupción: ' + iv.ve.join(' | '));
+          await p.close();
+        }
         // flujo completo: elegir → consentimiento de voz separado → conversación → gracias
         ({pg, ve, vlog} = await voicePage({voice: VOICE}));
         await toVoice(pg, '#choose-voice', {shoot: true}); await pg.waitForSelector('#v-vconsent:not([hidden])');
