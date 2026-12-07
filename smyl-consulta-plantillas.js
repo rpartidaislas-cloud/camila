@@ -69,7 +69,7 @@
   var KEYWORDS = [
     ['endodoncia', /endodoncia|conducto/],
     ['extraccion', /extraccion|exodoncia/],
-    ['limpieza', /limpieza|profilaxis|detartraje|tartrectomia/],
+    ['limpieza', /limpieza|profilaxis|detartraje|tartrectomia|fluor|barniz|sellador/],
     ['resina', /resina|restauracion/]
   ];
   function guessProcedure(serviceName) {
@@ -142,7 +142,7 @@
   ];
   PROCEDURES.otro.sentence = [
     para(false, sent('.', cl('', fld('que')))),
-    para(false, sent('.', cl('', 'Pieza o zona ', sp('site')))),
+    para(false, sent('.', cl('', 'Pieza o zona: ', sp('site')))),
     ANES
   ];
   // Cómo se lee cada opción dentro de la oración (lo que no está aquí se lee en minúscula tal cual).
@@ -243,7 +243,7 @@
     var decided = !!a.none || !!(a.agent && a.carts >= 1);
     if (p.anesthesia === 'expected' && !decided) out.push('la anestesia (o «Sin anestesia»)');
     else if (a.agent && !(a.carts >= 1)) out.push('los cartuchos de anestesia');
-    if (procId !== 'otro' && !hasContent(procId, v, obs)) out.push('algún dato del procedimiento (o un comentario)');
+    if (procId !== 'otro' && !hasContent(procId, v, obs)) out.push('algún dato de la nota (o un comentario)');
     if (procId === 'extraccion' && v.complicaciones === 'Otra' && !obs) out.push('describir la complicación en el comentario');
     return out;
   }

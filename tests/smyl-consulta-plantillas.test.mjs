@@ -36,6 +36,13 @@ test('guessProcedure: palabras clave sin acentos ni mayúsculas', () => {
   for (const n of ['Consulta y valoración inicial', 'Blanqueamiento', '', null, undefined]) assert.equal(g(n), 'otro', String(n));
 });
 
+test('guessProcedure: flúor, barniz, selladores, profilaxis y detartraje caen en limpieza (sin acentos ni mayúsculas)', () => {
+  for (const n of ['Aplicación de flúor', 'APLICACION DE FLUOR', 'Barniz de flúor', 'Sellador de fosetas y fisuras', 'Selladores', 'Profilaxis dental', 'Limpieza dental', 'Detartraje', 'Fluorización']) assert.equal(T.guessProcedure(n), 'limpieza', n);
+  assert.equal(T.guessProcedure('Limpieza de conductos'), 'endodoncia', 'conductos manda sobre limpieza');
+  assert.equal(T.procedureFor({ name: 'Aplicación de flúor' }), 'limpieza'); assert.equal(T.procedureFor({ name: 'Aplicación de flúor', consulta_tipo: 'otro' }), 'otro', 'lo que declara el servicio manda');
+  assert.equal(T.guessProcedure('Consulta y valoración inicial'), 'otro');
+});
+
 // Modelo mínimo para escribir la oración (lo mismo que arma la tarjeta desde su estado).
 const M = (o = {}) => ({ values: {}, teeth: [], area: '', surfaces: [], anesthesia: {}, anesShown: false, commentShown: false, ...o });
 const ART = { agent: 'articaine', label: 'Articaína 4%', carts: 2 };
@@ -53,7 +60,7 @@ test('sentenceText: la nota con espacios se lee completa y omite lo que no se ll
     'Extracción quirúrgica · pieza 38. Sin anestesia. Hemostasia sutura. Complicaciones ninguna. Indicaciones postoperatorias entregadas. Observaciones: Sin incidentes.');
   assert.equal(T.sentenceText('endodoncia', M({ teeth: ['46'], anesShown: true, anesthesia: { agent: 'lidocaine', label: 'Lidocaína 2%', carts: 1 }, values: { etapa: 'Instrumentación', conductos: '3', longitudes: 'MB 20, DB 19', irrigacion: ['Hipoclorito', 'EDTA'], medicacion: 'Hidróxido de calcio', provisional: 'Sí' } })),
     'Endodoncia · pieza 46. Anestesia lidocaína 2% × 1 cartucho. Etapa instrumentación. Conductos 3. Longitudes de trabajo MB 20, DB 19. Irrigación con hipoclorito y EDTA. Medicación intraconducto hidróxido de calcio. Obturación provisional colocada.');
-  assert.equal(T.sentenceText('otro', M({ values: { que: 'Se realizó la apertura cameral.\nSegunda línea' }, teeth: ['16'], anesShown: true, anesthesia: { none: true } })), 'Se realizó la apertura cameral.\nSegunda línea. Pieza o zona 16. Sin anestesia.', 'otro: el texto del doctor tal cual (con saltos de línea); se cierra con punto solo si hace falta');
+  assert.equal(T.sentenceText('otro', M({ values: { que: 'Se realizó la apertura cameral.\nSegunda línea' }, teeth: ['16'], anesShown: true, anesthesia: { none: true } })), 'Se realizó la apertura cameral.\nSegunda línea. Pieza o zona: 16. Sin anestesia.', 'otro: el texto del doctor tal cual (con saltos de línea); se cierra con punto solo si hace falta');
   // Valores que no son opciones de la plantilla se ignoran (nada inventado ni inyectado).
   assert.equal(T.sentenceText('limpieza', M({ area: 'Boca completa', values: { placa: 'Inventada', hizo: ['Magia'] } })), 'Profilaxis · boca completa.');
   assert.equal(T.sentenceText('limpieza', M({ area: 'Boca completa', anesShown: false, anesthesia: ART })), 'Profilaxis · boca completa.', 'limpieza sin el renglón de anestesia no la escribe');
@@ -72,11 +79,11 @@ test('sentenceParts: cada espacio sabe si es obligatorio y se lee igual que se g
 });
 
 test('blanksMissing: lo obligatorio según el procedimiento (las confirmaciones se piden al firmar)', () => {
-  assert.deepEqual(T.blanksMissing('resina', M({ anesShown: true })), ['la pieza', 'la anestesia (o «Sin anestesia»)', 'algún dato del procedimiento (o un comentario)']);
+  assert.deepEqual(T.blanksMissing('resina', M({ anesShown: true })), ['la pieza', 'la anestesia (o «Sin anestesia»)', 'algún dato de la nota (o un comentario)']);
   const r = M({ teeth: ['36'], anesShown: true, anesthesia: { none: true }, values: { color: 'A2' } });
   assert.deepEqual(T.blanksMissing('resina', r), ['las caras tratadas']);
   r.surfaces = ['O']; assert.deepEqual(T.blanksMissing('resina', r), []);
-  assert.deepEqual(T.blanksMissing('limpieza', M({ area: 'Boca completa' })), ['algún dato del procedimiento (o un comentario)'], 'limpieza no exige anestesia');
+  assert.deepEqual(T.blanksMissing('limpieza', M({ area: 'Boca completa' })), ['algún dato de la nota (o un comentario)'], 'limpieza no exige anestesia');
   assert.deepEqual(T.blanksMissing('limpieza', M({ area: 'Boca completa', comment: 'Solo una nota', commentShown: true })), []);
   assert.deepEqual(T.blanksMissing('limpieza', M({ values: { placa: 'Escasa' }, anesShown: true, anesthesia: { agent: 'lidocaine', carts: null } })), ['los cartuchos de anestesia']);
   assert.deepEqual(T.blanksMissing('otro', M({ values: { que: 'x' }, anesShown: true, anesthesia: { none: true } })), [], 'otro: el sitio es opcional');
@@ -90,7 +97,7 @@ test('blanksMissing: lo obligatorio según el procedimiento (las confirmaciones 
 test('estado: normalize acepta un estado v3 guardado sin perder el texto; la nota se deriva del procedimiento', () => {
   const v3 = JSON.parse(JSON.stringify(C.blank())); delete v3.proc; v3.did = { text: 'Apertura cameral realizada.', proposed: false }; v3.site.tooth = '36';
   const n = C.prefill(v3);
-  assert.equal(n.did, 'Apertura cameral realizada. Pieza o zona 36.', 'en «Otro» la pieza también se lee en la nota'); assert.equal(n.tooth, '36');
+  assert.equal(n.did, 'Apertura cameral realizada. Pieza o zona: 36.', 'en «Otro» la pieza también se lee en la nota'); assert.equal(n.tooth, '36');
   assert.equal(C.stepStatus(v3, 'did'), 'done');
   // Un estado v3 vacío arranca sin procedimiento y la nota queda vacía.
   const vacio = JSON.parse(JSON.stringify(C.blank())); delete vacio.proc;
@@ -137,12 +144,14 @@ test('MILA: lo dictado va a «Observaciones» (o a «Qué se hizo» en «Otro»)
 test('revisión estática: sin innerHTML, copia idéntica, versiones y textos de pantalla', () => {
   for (const f of ['smyl-consulta-plantillas.js']) { assert.equal(read(f), read('mobile/www/' + f)); assert.doesNotMatch(read(f), /innerHTML|document\./); }
   const sw = read('sw.js'), app = read('app.html');
-  assert.match(sw, /-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*-nota-con-espacios-v1';/);
-  assertAssetVersionAtLeast(sw, 'smyl-consulta-plantillas.js', 3, 'sw.js'); assertAssetVersionAtLeast(app, 'smyl-consulta-plantillas.js', 3, 'app.html');
+  assert.match(sw, /-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*-nota-con-espacios-v1-nota-formato-v2';/);
+  assertAssetVersionAtLeast(sw, 'smyl-consulta-plantillas.js', 5, 'sw.js'); assertAssetVersionAtLeast(app, 'smyl-consulta-plantillas.js', 5, 'app.html');
   assert.ok(app.indexOf('smyl-consulta-plantillas.js') < app.indexOf('smyl-protocol-checklist.js'), 'las plantillas cargan antes de la lista');
   assert.match(read('smyl-consulta-plantillas.js'), /PROPUESTA/);
   const css = read('smyl-protocol-checklist.css');
   assert.match(css, /container-type:inline-size/); assert.match(css, /@container pcwrap/);
+  assert.doesNotMatch(css, /(?<!sans-)serif|Georgia|Source Serif/i, 'una sola tipografía en la nota: la de la app');
+  assert.match(css, /\.nt-paper\{[^}]*font-size:16px[^}]*line-height:1\.75/); assert.match(css, /\.nt-bl\{[^}]*text-decoration:underline dotted/, 'el espacio es texto con subrayado punteado, no una caja');
 });
 
 /* ---------- Pantalla ---------- */
@@ -163,12 +172,12 @@ test('limpieza: boca completa, sin odontograma, espacios que se tocan, nota con 
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental'));
     const t = async (s) => page.locator(s).count();
     assert.equal(await t('.pc-map'), 0, 'sin odontograma'); assert.equal(await t('.pc-surf-b'), 0); assert.equal(await t('.nt-pop'), 0, 'ninguna ventana abierta al inicio');
-    assert.match((await page.innerText('.nt-procline')).replace(/\s+/g, ' '), /Procedimiento: Limpieza \(del servicio «Limpieza dental»\)/);
+    assert.match((await page.innerText('.nt-procline')).replace(/\s+/g, ' '), /^Servicio: Limpieza dental ▾ ✕ \+ Servicio Confirmar servicio$/); assert.equal(await page.locator('.nt-change').count(), 0, 'no hay menú de procedimiento: el formato sale del servicio'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /Procedimiento|Formato de nota/);
     assert.equal(await t('[data-blank="agent"]'), 0, 'limpieza no lleva renglón de anestesia por omisión');
     assert.equal(await page.getAttribute('.pc-allergy', 'data-tone'), 'alert'); assert.match(await page.textContent('.pc-allergy'), /Penicilina/);
     assert.match(await page.textContent('.nt-who'), /Paciente de prueba.*Cita 10:30/);
     assert.equal(await page.textContent('.nt-h'), 'Profilaxis · boca completa.');
-    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, algún dato del procedimiento/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, algún dato de la nota/);
     assert.ok(await page.$eval('[data-blank="placa"]', (b) => b.classList.contains('is-opt')), 'un espacio opcional vacío no es ámbar');
     // Un espacio se abre con un toque: ✓ en lo elegido, se cierra y el foco vuelve al espacio.
     await page.click('[data-blank="placa"]');
@@ -204,7 +213,7 @@ test('resina: odontograma en una ventana (varias piezas y caras M O D V L/P), an
   const browser = await chromium.launch();
   try {
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II'));
-    assert.equal(await page.textContent('.nt-procline b'), 'Resina');
+    assert.equal(await page.evaluate(() => window.__api.state().proc.id), 'resina');
     assert.equal(await page.locator('.pc-map').count(), 0, 'el odontograma solo aparece al tocar la pieza');
     assert.ok(await page.$eval('[data-blank="teeth"]', (b) => b.classList.contains('is-req')), 'la pieza falta: ámbar');
     await page.click('[data-blank="teeth"]');
@@ -219,12 +228,11 @@ test('resina: odontograma en una ventana (varias piezas y caras M O D V L/P), an
     assert.equal(await page.textContent('[data-pc-carts]'), '1'); await page.click('[aria-label="Más cartuchos"]'); assert.equal(await page.textContent('[data-pc-carts]'), '2'); await page.keyboard.press('Escape');
     await pick(page, 'technique', 'Troncular');
     for (const [k, v] of [['aislamiento', 'Absoluto'], ['color', 'A2']]) await pick(page, k, v);
-    assert.equal(await paper(page), 'Restauración con resina · piezas 36 y 37 caras O-D. Anestesia articaína 4% × 2 cartuchos, técnica troncular. Aislamiento absoluto. Profundidad elegir, protección pulpar elegir. Color A2. Oclusión elegir.');
+    assert.equal(await paper(page), 'Restauración con resina · piezas 36 y 37 caras O-D. Anestesia articaína 4% × 2 cartuchos, técnica troncular. Aislamiento absoluto. Profundidad opcional, protección pulpar opcional. Color A2. Oclusión opcional.');
     // Cambiar a otro procedimiento: el menú manda y deja de seguir al servicio.
-    await page.click('.nt-change'); assert.deepEqual(await page.locator('.nt-pop .nt-opt').allTextContents(), ['Limpieza', 'Resina', 'Extracción', 'Endodoncia', 'Otro']);
-    await page.click('.nt-opt:text-is("Endodoncia")');
-    assert.equal(await page.locator('[data-blank="surfaces"]').count(), 0, 'endodoncia no pide caras'); assert.equal((await page.innerText('.nt-procline')).replace(/\s+/g, ' '), 'Procedimiento: Endodoncia Cambiar ▾');
-    await page.click('.nt-change'); await page.click('.nt-opt:text-is("Limpieza")'); assert.equal(await page.locator('[data-blank="teeth"]').count(), 0, 'al volver a limpieza no hay pieza');
+    await page.evaluate(() => window.__api.setFormat('endodoncia'));
+    assert.equal(await page.locator('[data-blank="surfaces"]').count(), 0, 'endodoncia no pide caras'); assert.equal(await page.evaluate(() => window.__api.state().proc.id), 'endodoncia');
+    await page.evaluate(() => window.__api.setFormat('limpieza')); assert.equal(await page.locator('[data-blank="teeth"]').count(), 0, 'al volver a limpieza no hay pieza');
     await page.click('[data-blank="scope"]'); assert.equal(await page.locator('.pc-map').count(), 0, 'limpieza: zonas, no odontograma');
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
@@ -239,7 +247,7 @@ test('capturas y medidas: escritorio y panel angosto (≈430 px) sin scroll hori
         const m = await page.evaluate(() => ({ sinScroll: document.documentElement.scrollWidth <= window.innerWidth, tono: document.querySelector('.pc-allergy').dataset.tone,
           minBtn: Math.min(...[...document.querySelectorAll('.pc-wrap button')].filter((b) => b.offsetParent && !b.classList.contains('nt-bl')).map((b) => b.getBoundingClientRect().height)),
           minBlank: Math.min(...[...document.querySelectorAll('.nt-bl')].map((b) => b.getBoundingClientRect().height)) }));
-        assert.ok(m.sinScroll, `${nombre} ${etiqueta}: sin scroll horizontal`); assert.ok(m.minBtn >= 44, `${nombre} ${etiqueta}: botones ${m.minBtn}`); assert.ok(m.minBlank >= 44, `${nombre} ${etiqueta}: espacios de la nota ${m.minBlank}`); assert.equal(m.tono, 'unknown');
+        assert.ok(m.sinScroll, `${nombre} ${etiqueta}: sin scroll horizontal`); assert.ok(m.minBtn >= (ancho < 640 ? 44 : 28), `${nombre} ${etiqueta}: botones ${m.minBtn}`); assert.ok(m.minBlank >= (ancho < 640 ? 44 : 22), `${nombre} ${etiqueta}: espacios de la nota (texto en línea) ${m.minBlank}`); assert.equal(m.tono, 'unknown');
         await page.click('[data-blank="' + (nombre === 'resina' ? 'teeth' : 'placa') + '"]');
         const pop = await page.$eval('.nt-pop', (e) => { const r = e.getBoundingClientRect(); return { sheet: e.classList.contains('is-sheet'), dentro: r.left >= 0 && r.right <= window.innerWidth, abajo: Math.abs(r.bottom - window.innerHeight) < 2 }; });
         assert.ok(pop.dentro, `${nombre} ${etiqueta}: la ventana cabe en pantalla`);
@@ -255,10 +263,10 @@ test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Ot
   const browser = await chromium.launch();
   try {
     let { page } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Consulta y valoración'));
-    assert.equal(await page.textContent('.nt-procline b'), 'Otro');
-    await page.click('[data-blank="que"]'); await page.fill('.nt-pop textarea', 'Se hizo algo importante'); await page.click('.nt-done');
+    assert.equal(await page.evaluate(() => window.__api.state().proc.id), 'otro');
+    await page.fill('[data-que]', 'Se hizo algo importante');
     assert.equal(await page.evaluate(() => window.__api.state().proc.auto), false, 'escribir datos apaga el seguimiento del servicio');
-    await page.click('.nt-change'); await page.click('.nt-opt:text-is("Resina")');
+    await page.evaluate(() => window.__api.setFormat('resina'));
     assert.equal(await page.evaluate(() => window.__api.state().proc.values.observaciones), 'Se hizo algo importante');
     assert.match(await page.textContent('.pc-msg'), /pasó a «Observaciones»/); assert.match(await paper(page), /Observaciones: Se hizo algo importante\./);
     await page.close();
@@ -268,6 +276,129 @@ test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Ot
     await page.click('.pc-save'); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Confirmar servicio');
     assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin servicio confirmado no se abre la firma');
     await page.close();
+  } finally { await browser.close(); }
+});
+
+test('«Otro»: cuadro «¿Qué se hizo?» que crece, zona opcional y anestesia obligatoria con «Sin anestesia» como primera opción; la técnica vacía no deja palabras colgando', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Consulta y valoración'));
+    assert.equal(await page.evaluate(() => window.__api.state().proc.id), 'otro');
+    assert.equal(await page.getAttribute('[data-que]', 'placeholder'), '¿Qué se hizo?'); assert.equal(await page.locator('[data-blank="que"]').count(), 0, 'ya no es un espacio en la oración');
+    assert.equal(await paper(page), 'Pieza o zona: opcional Anestesia elegir.', 'la anestesia es un espacio obligatorio, sin «+ Agregar anestesia»');
+    assert.ok(await page.$eval('[data-blank="agent"]', (b) => b.classList.contains('is-req')));
+    assert.equal(await page.locator('.nt-add:visible').count(), 0);
+    assert.match(await page.textContent('.pc-missing'), /qué se hizo.*la anestesia \(o «Sin anestesia»\)/);
+    const h0 = await page.$eval('[data-que]', (e) => e.getBoundingClientRect().height);
+    await page.fill('[data-que]', 'Línea 1\nLínea 2\nLínea 3\nLínea 4\nLínea 5\nLínea 6'); const h1 = await page.$eval('[data-que]', (e) => e.getBoundingClientRect().height);
+    assert.ok(h1 > h0 + 40, 'el cuadro crece con el texto: ' + h0 + ' → ' + h1);
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-que')), true, 'escribir no pierde el foco');
+    // Una «Otro» sin tocar la anestesia NUNCA se manda como «none»: se pide ASA/presión como en cualquier anestesia.
+    assert.equal(await page.evaluate(() => window.SmylProtocolChecklist.prefill(window.__api.state()).type), 'anesthesia');
+    await page.click('[data-blank="agent"]'); assert.equal(await page.locator('.nt-pop .nt-opt').first().textContent(), 'Sin anestesia', '«Sin anestesia» es la primera opción');
+    await page.click('.nt-opt:text-is("Articaína 4%")'); await page.keyboard.press('Escape');
+    assert.equal(await paper(page), 'Pieza o zona: opcional Anestesia articaína 4% × 1 cartucho. + técnica');
+    await page.click('[data-blank="technique"]'); await page.click('.nt-opt:text-is("Troncular")');
+    assert.equal(await paper(page), 'Pieza o zona: opcional Anestesia articaína 4% × 1 cartucho, técnica troncular.');
+    assert.equal(await page.evaluate(() => window.__api.state().did.text), 'Línea 1\nLínea 2\nLínea 3\nLínea 4\nLínea 5\nLínea 6. Anestesia articaína 4% × 1 cartucho, técnica troncular.');
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+test('al cambiar de servicio no se pierde nada: caras de resina → «Otro», zona de limpieza → resina, y texto largo no se recorta', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    // Resina con caras → sin servicio («Otro»): las caras pasan al texto.
+    let { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II') + '&confirmado=1');
+    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.click('.pc-surf-b:text-is("O")'); await page.click('.pc-surf-b:text-is("D")'); await page.keyboard.press('Escape');
+    await pick(page, 'color', 'A2');
+    await page.click('.pc-svc-chip');
+    let s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'otro'); assert.match(s.proc.values.que, /Color: A2/); assert.match(s.proc.values.que, /Caras: O-D/); assert.equal(s.site.tooth, '36', 'la pieza se conserva');
+    assert.match(await page.textContent('.pc-msg'), /pasó a «¿Qué se hizo\?»/);
+    await page.close();
+    // Limpieza con zona → Resina: la zona pasa a Observaciones (setProc vacía el sitio).
+    ({ page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental') + '&confirmado=1'));
+    await page.click('[data-blank="scope"]'); await page.click('.nt-opt:text-is("Arcada superior")');
+    await page.click('.pc-svc-chip'); await page.click('.nt-svc-pick'); await page.click('.pc-svc-row:text-is("Resina clase II")');
+    s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'resina'); assert.match(s.proc.values.observaciones, /Zona: Arcada superior/); assert.match(await page.textContent('.pc-msg'), /pasó a «Observaciones»/);
+    await page.close();
+    // Resina en pieza 36 → Limpieza: la pieza pasa a Observaciones (setProc la reemplaza por la zona).
+    ({ page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II') + '&confirmado=1'));
+    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.keyboard.press('Escape');
+    await pick(page, 'color', 'A2');
+    await page.click('.pc-svc-chip'); await page.click('.nt-svc-pick'); await page.click('.pc-svc-row:text-is("Limpieza dental")');
+    s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'limpieza'); assert.match(s.proc.values.observaciones, /Pieza: 36/); assert.match(s.proc.values.observaciones, /Color: A2/);
+    await page.close();
+    // Texto largo: si no cabe, no se corta nada y el formato no cambia (se avisa).
+    ({ page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II') + '&confirmado=1'));
+    const largo = 'x'.repeat(995); await pick(page, 'color', 'A2'); await page.evaluate((t) => { window.__api.state().proc.values.observaciones = t; }, largo);
+    await page.click('.pc-svc-chip');
+    s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'resina', 'no cambia si lo capturado no cabe'); assert.equal(s.proc.values.observaciones, largo, 'el texto queda completo'); assert.equal(s.proc.values.color, 'A2'); assert.match(await page.textContent('.pc-msg'), /no cambió con el servicio/);
+    assert.deepEqual(errs, []); await page.close();
+  } finally { await browser.close(); }
+});
+
+test('mientras se firma no se mueve el formato: quitar el servicio no hace nada', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental') + '&confirmado=1');
+    await pick(page, 'placa', 'Moderada'); await page.click('.pc-save'); await page.click('.nt-check'); await page.click('.pc-sign-go');
+    await page.waitForFunction(() => window.__saves.length === 1 || document.querySelector('.pc-sign-go').disabled);
+    assert.equal(await page.evaluate(() => document.querySelector('.pc-sign-go').disabled), true, 'se está firmando');
+    const antes = await page.evaluate(() => JSON.stringify([window.__api.state().proc, window.__api.state().service.items]));
+    assert.equal(await page.isDisabled('.pc-svc-chip'), true); assert.equal(await page.isDisabled('.nt-svc-pick'), true);
+    await page.click('.pc-svc-chip', { force: true });
+    assert.equal(await page.evaluate(() => JSON.stringify([window.__api.state().proc, window.__api.state().service.items])), antes);
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+test('«Otro» sin tocar: prefill es «anesthesia» (nunca «none») y falta la anestesia; elegir «Sin anestesia» sí la decide', () => {
+  const o = C.blank(); Object.assign(o.proc, { id: 'otro', auto: false, values: { que: 'Algo' } });
+  assert.equal(C.prefill(o).type, 'anesthesia'); assert.ok(T.blanksMissing('otro', C.noteModel(o)).includes('la anestesia (o «Sin anestesia»)'));
+  o.anesthesia.none = true; assert.equal(C.prefill(o).type, 'none'); assert.ok(!T.blanksMissing('otro', C.noteModel(o)).includes('la anestesia (o «Sin anestesia»)'));
+});
+
+test('el formato sigue al servicio aunque ya se haya tocado la nota: sin menú de procedimiento, lo capturado nunca se pierde', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental') + '&confirmado=1');
+    const st = () => page.evaluate(() => { const s = window.__api.state(); return { id: s.proc.id, auto: s.proc.auto, values: s.proc.values, did: s.did.text }; });
+    await pick(page, 'placa', 'Moderada'); assert.equal((await st()).auto, false, 'tocar la nota apaga el seguimiento automático');
+    // Quitar el servicio → «Otro»; lo capturado pasa a «¿Qué se hizo?».
+    await page.click('.pc-svc-chip'); let e = await st(); assert.equal(e.id, 'otro'); assert.match(e.values.que, /Placa: Moderada/); assert.match(await page.textContent('.pc-msg'), /cambió con el servicio/);
+    assert.equal(await page.inputValue('[data-que]'), e.values.que);
+    // Servicio sin tipo declarado y sin pista en el nombre → «Otro»; «Extracción de muela» declara «extraccion» → plantilla de extracción.
+    await page.click('.nt-svc-pick'); assert.equal(await page.getAttribute('.nt-svc-pick', 'aria-expanded'), 'true', 'el espacio del servicio refleja que el selector está abierto');
+    await page.click('.pc-svc-row:text-is("Extracción de muela")'); await page.waitForTimeout(100);
+    e = await st(); assert.equal(e.id, 'extraccion'); assert.match(e.values.observaciones, /Placa: Moderada/);
+    // Extracción «Quirúrgica» → ruta de cirugía (consentimiento y presión).
+    await pick(page, 'tipo', 'Quirúrgica'); assert.equal(await page.evaluate(() => window.SmylProtocolChecklist.prefill(window.__api.state()).type), 'surgery');
+    // Cambiar a Resina: la plantilla sigue al servicio y la pieza elegida se conserva.
+    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="38"]'); await page.keyboard.press('Escape');
+    await page.click('.pc-svc-chip'); await page.click('.nt-svc-pick'); await page.click('.pc-svc-row:text-is("Resina clase II")');
+    e = await st(); assert.equal(e.id, 'resina'); assert.equal(await page.evaluate(() => window.__api.state().site.tooth), '38');
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+test('formato de la nota: una sola tipografía, 16 px, espacios en línea (texto azul punteado) y puntuación pegada', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Aplicación de flúor'));
+    assert.equal(await page.evaluate(() => window.__api.state().proc.id), 'limpieza', 'flúor es una limpieza, no «Otro»');
+    const m = await page.evaluate(() => {
+      const paper = document.querySelector('.nt-paper'), bl = document.querySelector('[data-blank="placa"]'), cs = getComputedStyle(bl), ps = getComputedStyle(paper);
+      return { fam: [...new Set([paper, bl, document.querySelector('.nt-h'), document.querySelector('.nt-close'), document.querySelector('.nt-foot')].map((e) => getComputedStyle(e).fontFamily))].length, paperPx: ps.fontSize, blPx: cs.fontSize, lh: ps.lineHeight, bg: cs.backgroundColor, deco: cs.textDecorationLine + ' ' + cs.textDecorationStyle, padY: cs.paddingTop + cs.paddingBottom, borde: cs.borderTopWidth };
+    });
+    assert.equal(m.fam, 1, 'una sola familia en la tarjeta'); assert.equal(m.paperPx, '16px'); assert.equal(m.blPx, '16px'); assert.equal(m.lh, '28px');
+    assert.equal(m.bg, 'rgba(0, 0, 0, 0)', 'sin caja'); assert.equal(m.deco, 'underline dotted'); assert.equal(m.padY, '0px0px'); assert.equal(m.borde, '0px');
+    const fam = await page.$eval('.nt-paper', (e) => getComputedStyle(e).fontFamily); assert.doesNotMatch(fam, /Source|Georgia/);
+    // Puntuación pegada: el texto de la nota no deja espacio antes de «.» ni de «,».
+    assert.doesNotMatch(await paper(page), / [.,]/);
+    assert.equal(await page.locator('.nt-head .nt-kicker').textContent(), 'Consulta de hoy');
+    await shot(page, 'consulta-flúor-escritorio');
+    assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });
 

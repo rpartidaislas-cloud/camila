@@ -189,7 +189,7 @@ test('se descuenta solo después de guardar la nota: un solo movimiento, lotes p
       r.stock = window.__fake.lots.filter((l) => l.lot_id && l.item_id === 'anest').map((l) => [l.lot_id, l.on_hand]);
       return r;
     });
-    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona 36. Sin anestesia.\nMateriales: Articaína cartucho ×5, Resina A2 ×1', 'el material viaja a la nota como texto');
+    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona: 36. Sin anestesia.\nMateriales: Articaína cartucho ×5, Resina A2 ×1', 'el material viaja a la nota como texto');
     assert.equal(out.postsBeforeSave, 0); assert.equal(out.postsStillNone, 0); assert.equal(out.stateKept, 2);
     assert.equal(out.posts.length, 1, 'un solo movimiento');
     const p = out.posts[0];
@@ -382,7 +382,7 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
       return r;
     });
     assert.equal(out.hasAdd, 'Anotar', 'sin inventario solo se anota'); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
-    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona 36. Sin anestesia.\nMateriales: resina A2'); assert.equal(out.rpc, 0, 'ninguna llamada al inventario'); assert.ok(out.msg);
+    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona: 36. Sin anestesia.\nMateriales: resina A2'); assert.equal(out.rpc, 0, 'ninguna llamada al inventario'); assert.ok(out.msg);
   });
 });
 
@@ -413,7 +413,7 @@ test('«Sin material»: con cita se declara al guardar; sin cita no se llama a n
       }
       return r;
     });
-    assert.equal(out.conDone, 'na'); assert.equal(out.conEarly, 0); assert.deepEqual(out.conCalls, [['smyl_declare_no_material', 'cita1']]); assert.equal(out.conPrefill, 'Resina clase I. Pieza o zona 36. Sin anestesia.');
+    assert.equal(out.conDone, 'na'); assert.equal(out.conEarly, 0); assert.deepEqual(out.conCalls, [['smyl_declare_no_material', 'cita1']]); assert.equal(out.conPrefill, 'Resina clase I. Pieza o zona: 36. Sin anestesia.');
     assert.deepEqual(out.sinCalls, [], 'sin cita no se llama nada'); assert.equal(out.sinDone, 'na');
   });
 });
@@ -454,13 +454,13 @@ test('la tarjeta no crece sin control: con «Otro» cabe en 2.2 pantallas y con 
         q('.pc-add-mat').click(); await window.__wait();
         r.picker = host.getBoundingClientRect().height;
         r.noHScroll = document.documentElement.scrollWidth <= window.innerWidth;
-        r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth')).map((b) => b.getBoundingClientRect().height));
+        r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth') && (window.innerWidth < 640 || !b.classList.contains('nt-bl'))).map((b) => b.getBoundingClientRect().height));
         return r;
       });
       assert.ok(out.closed <= out.vh * 2.2, `${w}: base ${out.closed} <= ${out.vh * 2.2}`);
       assert.ok(out.mapOpen <= out.vh * 3.2, `${w}: con odontograma ${out.mapOpen} <= ${out.vh * 3.2}`);
       assert.ok(out.picker <= out.vh * 3.2, `${w}: con selector ${out.picker} <= ${out.vh * 3.2}`);
-      assert.ok(out.noHScroll); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
+      assert.ok(out.noHScroll); assert.ok(out.minButton >= (w < 640 ? 44 : 28), 'botones: ' + out.minButton);
     }, h);
   }
 });

@@ -110,13 +110,13 @@ test('sin la columna (migración sin aplicar) el catálogo se lee como antes y l
   for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,consulta_tipo', 'id,name,active'], k + ': reintenta con el select de antes'); }
 });
 
-test('el tipo del catálogo no pisa lo que el doctor ya eligió a mano', { skip }, async () => {
+test('el tipo del catálogo manda: el formato sigue al servicio aunque la nota ya se hubiera tocado (no hay menú de procedimiento)', { skip }, async () => {
   const out = await withPage((page) => page.evaluate(async ({ APPT }) => {
     const st = window.SmylProtocolChecklist.blank(); st.proc.id = 'otro'; st.proc.auto = false; st.service.items = [{ id: 's1', name: '' }]; st.service.seeded = true;
     const a = window.__boot({ appointment: APPT, state: st, cfg: { services: [{ id: 's1', name: 'Resina', active: true, consulta_tipo: 'endodoncia' }] } }); await window.__wait(80);
     return [a.proc(), a.st.proc.auto];
   }, { APPT }));
-  assert.deepEqual(out, ['otro', false]);
+  assert.deepEqual(out, ['endodoncia', true]);
 });
 
 /* ---------- Editor del catálogo (Configuración › Servicios) ---------- */

@@ -156,9 +156,9 @@ test('lo que falta se dice y firmar sin completar lleva al primer espacio obliga
   const browser = await chromium.launch();
   try {
     const { page } = await abrir(browser, 'confirmado=1&servicio=' + encodeURIComponent('Limpieza dental'));
-    assert.match(await page.textContent('.pc-missing'), /^Falta: algún dato del procedimiento/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta: algún dato de la nota/);
     await page.click('.pc-save');
-    assert.match(await page.textContent('.nt-foot-err'), /Antes de firmar completa: algún dato del procedimiento/);
+    assert.match(await page.textContent('.nt-foot-err'), /Antes de firmar completa: algún dato de la nota/);
     assert.equal(await page.locator('.nt-sign:visible').count(), 0);
     assert.equal(await page.evaluate(() => window.__saves.length), 0);
   } finally { await browser.close(); }
@@ -224,7 +224,7 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
     await page.waitForFunction(() => window.__saves.length === 1);
     const antes = await page.evaluate(() => JSON.stringify(window.__api.state().proc));
     assert.equal(await page.isDisabled('.nt-sign input[type=checkbox]'), true);
-    await page.click('.nt-change', { force: true }); assert.equal(await page.locator('.nt-pop').count(), 0, 'Cambiar no abre nada');
+    
     await page.click('[data-blank="placa"]', { force: true }); assert.equal(await page.locator('.nt-pop').count(), 0, 'los espacios no abren ventana');
     assert.equal(await page.evaluate(() => JSON.stringify(window.__api.state().proc)), antes);
     await page.evaluate(() => window.__saves[0].fail('Sin conexión.'));

@@ -146,7 +146,7 @@ window.__boot = (o) => {
   cur.q = (s) => host.querySelector(s); cur.text = () => host.textContent;
   cur.msg = () => host.querySelector('.pc-msg').textContent; cur.lines = () => [...host.querySelectorAll('.pc-details li')].map((e) => e.textContent);
   cur.chips = () => [...host.querySelectorAll('.pc-mat-chip')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
-  cur.svc = () => [...host.querySelectorAll('.pc-svc-chip')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
+  cur.svc = () => [...host.querySelectorAll('.nt-svc-pick:not(.is-req)')].map((e) => e.textContent.replace(/ ▾$/, '') + ' ✕');
   cur.notes = () => [...host.querySelectorAll('[data-kit-note]')].map((e) => e.textContent);
   cur.save = async () => { cur.q('.pc-draft').click(); await window.__wait(5); };
   cur.saved = async (ms) => { cur.q('.pc-draft').click(); await window.__wait(5); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
@@ -198,7 +198,7 @@ test('servicio de la cita: viene precargado «por confirmar», llena el kit sin 
   assert.equal(out.blockedSaves, 0, 'con material del kit sin confirmar no se abre el registro (se descontaría sin que el doctor lo viera)');
   assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Falta: confirmar el material del kit/);
   assert.deepEqual(out.afterConfirm, ['done']);
-  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Resina clase I. Pieza o zona 36. Sin anestesia.\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2');
+  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Restauración con resina · pieza 36. Sin anestesia. Observaciones: Resina clase I.\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2', 'el servicio «Resina» da el formato de resina aunque la nota fuera «Otro» tocada: el texto pasó a Observaciones');
   assert.equal(out.chargesBeforeNote, 0, 'la cuenta no se deja al abrir el registro, solo cuando la nota se guardó');
   assert.equal(out.charges2.length, 1); assert.deepEqual(out.charges2[0].p_service_ids, ['s-resina']); assert.equal(out.charges2[0].p_appointment_id, 'cita1'); assert.match(out.charges2[0].p_idempotency_key, /^[0-9a-f-]{36}$/);
   assert.equal(out.movs, 1); assert.equal(out.final, 'Nota guardada · Material descontado · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.deepEqual(out.lines, ['Resina: Cuenta lista']);

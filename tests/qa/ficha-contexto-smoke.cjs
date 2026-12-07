@@ -48,6 +48,7 @@ const CHAIN = `function chain(table){
   const rpcData`;
 
 const EXTRA = `
+  db.smyl_services.push({id:'s9',tenant_id:T,name:'Aplicación de flúor',reference_price:300,active:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0},{id:'s10',tenant_id:T,name:'Resina clase II',reference_price:900,active:true,fiscal_status:'reviewed',tax_treatment:'exempt',tax_rate:0});
   db.smyl_branches=[{id:'b1',tenant_id:T,name:'Centro',is_default:true,active:true},{id:'b2',tenant_id:T,name:'Lomas Verdes',is_default:false,active:true}];
   db.smyl_professionals=[{id:'pr1',tenant_id:T,display_name:'Dra. Ana Torres',specialty:'General',color_token:'teal',active:true}];
   db.smyl_appointments.find(a=>a.id==='a6').branch_id='b2';
@@ -68,6 +69,11 @@ function fakeSource(who) {
   return src;
 }
 
+// Cambio de servicio por el selector (servicios de prueba inventados en EXTRA): el formato de la nota sale del servicio.
+async function cambiarServicio(page, nombre) {
+  const quitar = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await quitar.count()) { await quitar.first().click(); await page.waitForTimeout(80); }
+  await page.click('[data-p360-protocol] .nt-svc-pick'); await page.click(`[data-p360-protocol] .pc-svc-row:text-is("${nombre}")`); await page.waitForTimeout(250);
+}
 const P2 = 'p2000000-0000-4000-8000-000000000002', P3 = 'p3000000-0000-4000-8000-000000000003';
 async function open(browser, who, size, patient) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 } }); const page = await ctx.newPage(); const errs = [];
@@ -191,13 +197,13 @@ server.listen(0, '127.0.0.1', async () => {
         smyl_inventory_lot_stock: () => Promise.resolve({ data: [{ location_id: 'loc-1', item_id: 'it-1', lot_id: null, lot_code: '', expires_on: null, on_hand: 14 }, { location_id: 'loc-1', item_id: 'it-2', lot_id: 'l-1', lot_code: 'L1', expires_on: '2099-01-01', on_hand: 9 }], error: null })
       });
     });
-    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), proc: h && h.querySelector('.nt-procline') ? h.querySelector('.nt-procline').textContent : '', conteoViejo: !!(h && (h.querySelector('.pc-bar, .pc-count, .pc-box') || /de 6 pasos/.test(h.textContent))), dictar: !!(h && [...h.querySelectorAll('button')].some((x) => /^Dictar$/.test(x.textContent))), firmar: !!(h && [...h.querySelectorAll('button')].some((x) => x.textContent === 'Firmar nota')) }; });
+    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), proc: h && h.querySelector('.nt-h') ? h.querySelector('.nt-h').textContent : '', conteoViejo: !!(h && (h.querySelector('.pc-bar, .pc-count, .pc-box') || /de 6 pasos/.test(h.textContent))), dictar: !!(h && [...h.querySelectorAll('button')].some((x) => /^Dictar$/.test(x.textContent))), firmar: !!(h && [...h.querySelectorAll('button')].some((x) => x.textContent === 'Firmar nota')) }; });
     console.log('9) protocolo:', JSON.stringify(lista));
-    check(lista.hay && lista.dictar && lista.firmar && /^Procedimiento:/.test(lista.proc) && !lista.conteoViejo, 'Consulta debe mostrar la nota con espacios, «Dictar», «Firmar nota» y sin conteo de pasos');
+    check(lista.hay && lista.dictar && lista.firmar && /^Profilaxis/.test(lista.proc) && !lista.conteoViejo, 'Consulta debe mostrar la nota con espacios, «Dictar», «Firmar nota» y sin conteo de pasos');
     const medir = () => page.evaluate(() => { const w = document.querySelector('[data-p360-protocol] .pc-wrap'); return { alto: Math.round(w.getBoundingClientRect().height), pantalla: window.innerHeight, ancho: Math.round(w.getBoundingClientRect().width), sinScrollLateral: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
     // La cita es una limpieza: sin odontograma. Al cambiar a «Resina» y tocar la pieza aparece, en una ventana.
     check(await page.evaluate(() => !document.querySelector('.pc-map')), 'una limpieza no muestra el odontograma');
-    await page.click('[data-p360-protocol] .nt-change'); await page.click('.nt-opt:text-is("Resina")'); await page.waitForTimeout(300);
+    await cambiarServicio(page, 'Resina clase II');
     check(await page.evaluate(() => !document.querySelector('.pc-map')), 'el odontograma solo aparece al tocar la pieza');
     await page.click('[data-p360-protocol] [data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="36"]'); await page.click('.nt-pop .pc-map [data-tooth="37"]');
     const pieza = await page.evaluate(() => ({ encabezado: document.querySelector('[data-p360-protocol] .nt-h').textContent, marcadas: [...document.querySelectorAll('.nt-pop .pc-map [aria-pressed=true]')].map((e) => e.dataset.tooth) }));
@@ -234,6 +240,47 @@ server.listen(0, '127.0.0.1', async () => {
     await page.waitForTimeout(800);
     check(await page.evaluate(() => !document.querySelector('dialog.ps-dialog[open]')), '«Guardar borrador» no abre el registro de procedimiento');
     console.log('9h) «Guardar borrador» guarda sin ventana');
+    check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
+    await ctx.close();
+  }
+
+  // ── Consulta: formato de la nota (una tipografía, espacios en línea, encabezado único, tarjeta compacta) y capturas ──
+  for (const [ancho, alto, etiqueta] of [[1440, 900, 'escritorio'], [390, 844, 'celular']]) {
+    const { ctx, page, errs } = await open(b, 'dueno', { width: ancho, height: alto }, P3);
+    await page.click('[data-p360-tab="visits"]'); await page.waitForTimeout(400);
+    const shot = (n) => process.env.SMYL_SHOTS ? page.locator('[data-p360-today-card]').screenshot({ path: path.join(process.env.SMYL_SHOTS, `v2-${n}-${etiqueta}.png`) }) : null;
+    const tarjeta = () => page.evaluate(() => {
+      const w = document.querySelector('[data-p360-protocol] .pc-wrap'), card = document.querySelector('[data-p360-today-card]'), r = (e) => Math.round(e.getBoundingClientRect().height);
+      const fams = new Set([...w.querySelectorAll('.nt-paper, .nt-paper *, .nt-head *, .nt-procline *, .nt-close *, .nt-foot *, .nt-que-ta')].map((e) => getComputedStyle(e).fontFamily));
+      const bl = [...w.querySelectorAll('.nt-bl')].filter((e) => e.offsetParent), paper = getComputedStyle(w.querySelector('.nt-paper'));
+      return { alto: r(w), tarjeta: r(card), familias: [...fams], serif: [...fams].some((f) => /serif|georgia|source/i.test(f) && !/sans-serif/i.test(f.replace(/system-ui/g, ''))),
+        notaPx: paper.fontSize, huecosPx: [...new Set(bl.map((e) => getComputedStyle(e).fontSize))], huecosConCaja: bl.some((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && !e.matches(':hover') && !e.classList.contains('is-proposed')),
+        encabezados: document.querySelectorAll('[data-p360-today-card] .p360-section-head, [data-p360-today-card] .nt-head').length, titulos: [...document.querySelectorAll('[data-p360-today-card] .nt-kicker')].map((e) => e.textContent),
+        estado: !!w.querySelector('.nt-status .p360-today-line'), otras: !!w.querySelector('.nt-head-a [data-p360-others-btn]'), sinScroll: document.documentElement.scrollWidth <= window.innerWidth + 1 };
+    });
+    // Limpieza (el servicio de la cita).
+    const l = await tarjeta(); console.log(`9i) limpieza ${etiqueta}:`, JSON.stringify(l));
+    check(l.encabezados === 1 && l.titulos.join() === 'Consulta de hoy', 'un solo encabezado «Consulta de hoy»');
+    check(l.estado && l.otras, 'el estado de la consulta y «Otras notas» quedan en la tarjeta');
+    check(!l.serif && l.familias.length === 1, 'una sola tipografía en la tarjeta: ' + l.familias.join(' | '));
+    check(l.notaPx === '16px' && l.huecosPx.join() === '16px', 'la nota y sus espacios miden 16 px: ' + l.notaPx + ' / ' + l.huecosPx.join());
+    check(!l.huecosConCaja && l.sinScroll, 'los espacios son texto, no cajas, y no hay scroll lateral');
+    if (ancho >= 1000) check(l.alto <= 520, 'la limpieza cabe en 520 px de alto: ' + l.alto);
+    await shot('limpieza');
+    check(await page.evaluate(() => !/Procedimiento|Formato de nota/.test(document.querySelector('[data-p360-protocol]').textContent) && !document.querySelector('.nt-change')), 'no hay línea ni menú de «Procedimiento»');
+    // Aplicación de flúor → limpieza.
+    await cambiarServicio(page, 'Aplicación de flúor'); check(await page.evaluate(() => /^Profilaxis/.test(document.querySelector('[data-p360-protocol] .nt-h').textContent)), 'flúor da el formato de limpieza'); await shot('fluor');
+    // Resina.
+    await cambiarServicio(page, 'Resina clase II');
+    console.log(`9i) resina ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('resina');
+    // Sin servicio: formato libre «¿Qué se hizo?»; sin anestesia hasta que se agregue.
+    { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
+    check(await page.evaluate(() => /elegir servicio/.test(document.querySelector('.nt-procline').textContent)), 'sin servicio dice «elegir servicio»'); await shot('sin-servicio');
+    const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent }));
+    console.log(`9i) otro ${etiqueta}:`, JSON.stringify(o));
+    check(o.cuadro && o.anestesia && !o.agregar && /^Pieza o zona: opcional\s*Anestesia elegir\.$/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona opcional y anestesia como espacio obligatorio (nunca «none» en silencio)');
+    await page.fill('[data-p360-protocol] .nt-que-ta', 'Se aplicó barniz de flúor en ambas arcadas. Sin molestias.'); await page.waitForTimeout(150);
+    console.log(`9i) otro con texto ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('otro');
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
   }
