@@ -8,6 +8,15 @@
 - **Pendiente:** 1) aplicar la migración a mano en el SQL Editor de SMYL; 2) desplegar `smyl-platform`; 3) publicar el cliente; 4) en LANA, poner el número desde la consola.
 - **Límites:** no se probó en un navegador ni contra Supabase real; el enlace usa el nombre de la clínica de `tenantData.nombre`.
 
+## 2026-12-07 — Claude — MILA: interrupción tipo ChatGPT (se calla, responde y retoma)
+
+- Cuando la persona habla encima de MILA, el volumen baja de inmediato a 0.25. Si sigue hablando durante 1 s, o si se transcriben 3 palabras reales, MILA se calla: cancela la respuesta y vacía el audio pendiente. Un «ajá» o un ruido corto solo bajan el volumen un momento y no la cortan. Antes hacía falta esperar a la transcripción.
+- `smyl-mila-rt-voice.js` (v=4) registra lo que ya sonó por frase (`heard()`, `resetHeard()`) y permite bajar el volumen (`duck()`). `cancel()` conserva lo escuchado.
+- Antes del siguiente `response.create`, `entrevista-inicial.html` añade una nota de sistema con lo que la persona alcanzó a oír, la frase en la que se cortó y lo que no escuchó. Le pide al modelo que responda primero y, solo si sigue siendo necesario, retome brevemente («Le decía que…») sin repetir lo ya dicho. Con voz de OpenAI no se sabe qué sonó, así que la nota es genérica.
+- La transcripción guarda solo lo que se escuchó, más «… (la persona la interrumpió)». Ya no guarda el texto completo que MILA nunca terminó de decir.
+- Archivos modificados: `smyl-mila-rt-voice.js` y `entrevista-inicial.html`. En `mila-movil.html` solo cambió la versión del módulo. Las copias de `mobile/www/` están sincronizadas. Las pruebas que cambiaron son `tests/smyl-mila-rt-voice.test.mjs` (heard, duck, cancel), `tests/smyl-intake-interview-browser.cjs` (ajá sin corte, corte en 1 s, nota de sistema, transcripción) y las versiones fijadas en `tests/smyl-intake-interview.test.mjs`.
+- No requiere migración ni despliegue de funciones.
+- Pendiente de probar en un teléfono real con OpenAI y ElevenLabs reales. El eco del altavoz podría provocar cortes falsos si el teléfono no cancela el eco. iOS ignora `volume`, así que ahí no baja el volumen, aunque el corte a 1 s sí funciona. `mila-movil.html` conserva su lógica de turnos anterior.
 ## 2026-12-07 — Claude — Ensayo por WhatsApp de «Después de la consulta»
 
 - **Motivo.** En una demostración manual, al reenviar un código de prueba ya usado, la IA de LANA improvisó «No reconozco esa firma». El ensayo ya forma parte del código y sus respuestas son fijas.
@@ -15306,3 +15315,11 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - La migración `20261012370000_smyl_gmail_delivery.sql` se conservó sin cambios. En producción se verificó que está registrada y que existen sus tres tablas y tres funciones. También se actualizó `privacidad.html`, `supabase/config.toml`, el service worker y la guía `docs/GMAIL_PROPOSALS_DEPLOY.md`.
 - **Servidor publicado el 2026-12-07:** `gmail-oauth-start`, `gmail-oauth-callback`, `gmail-connection` y `gmail-send-proposal` están `ACTIVE` en la versión 46, con validación de sesión dentro de cada función. Las tres operaciones privadas devolvieron 401 sin autenticación y el callback público redirigió a `app.smyldesign.ai` ante una solicitud sin estado, como corresponde. Falta que el propietario conecte `apps@smyldesign.ai` desde Correo y ejecute la prueba de entrega; no se envió ningún mensaje real durante el despliegue.
 - Pruebas nuevas: `tests/gmail-proposal-integration.test.mjs` y `tests/gmail-proposal-browser.test.mjs`, con fixture visual. Las pruebas dirigidas de integración y compatibilidad aprobaron 22/22. La interfaz y la ficha compacta de cita se incluyeron juntas en la publicación solicitada del 2026-12-07.
+
+## 2026-12-07 — Codex — Jerarquía visual del chat y filtros de la bandeja
+
+- `smyl-inbox.css`: «Del equipo» y su contador conservan una misma línea y altura; la fila usa anchos de contenido y pasa a dos columnas cuando la bandeja real mide menos de 370 px, incluso si el usuario arrastra su borde. El ancho inicial de escritorio es 380 px para leer las cuatro opciones completas.
+- El fondo dental del historial tiene un velo más claro; el hilo y la caja de respuesta comparten un carril centrado de hasta 880 px y las burbujas se limitan a 560 px en escritorio. No se cambió el envío, los permisos, las opciones ni el backend.
+- `app.html` carga `smyl-inbox.css?v=88`; `sw.js` suma `-chat-visual-v1`. CSS, app y service worker están sincronizados con `mobile/www/`.
+- `tests/smyl-inbox-attention-ux-browser.test.mjs` comprueba que las pestañas y contadores no se encimen ni se recorten al redimensionar la bandeja. Revisado en Chrome a 1440, 390 y 320 px, sin desbordamiento horizontal.
+- Publicado el 2026-12-07 en `main` con el commit de integración `78b04f53`. GitHub Pages terminó con estado `built`; `https://app.smyldesign.ai/app.html` sirvió CSS v88 y el service worker incluyó `-chat-visual-v1`. Tras integrar el cambio concurrente de MILA, pasaron 20 pruebas de navegador y 5 de PWA.
