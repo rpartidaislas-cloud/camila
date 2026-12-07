@@ -12,7 +12,7 @@ let PGlite;
 try { ({ PGlite } = require('@electric-sql/pglite')); } catch (error) { if (process.env.SMYL_REQUIRE_PGLITE === '1') throw error; }
 const read = f => readFileSync(new URL('../supabase/migrations/' + f, import.meta.url), 'utf8');
 const base = read('20270123110000_smyl_posconsulta.sql');
-const trial = read('20270124100000_smyl_posconsulta_ensayo.sql');
+const trial = read('20270124110000_smyl_posconsulta_ensayo.sql');
 const tenant = randomUUID(), other = randomUUID(), lana = randomUUID(), service = randomUUID(), inactive = randomUUID();
 const ev = n => String(n).repeat(64).slice(0, 64);
 
@@ -98,7 +98,7 @@ test('ensayo posconsulta • SQL real: genera, canjea una vez, vence y no sale d
 });
 
 test('ensayo posconsulta • sentinel registrado', () => {
-  assert.match(SENTINELAS['20270124100000'].sentinel, /smyl:ensayo-posconsulta/);
+  assert.match(SENTINELAS['20270124110000'].sentinel, /smyl:ensayo-posconsulta/);
   assert.match(trial, /smyl:ensayo-posconsulta[\s\S]*smyl:ensayo-posconsulta/);
 });
 

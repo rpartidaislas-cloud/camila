@@ -426,7 +426,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '';
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false;
     var catalog = { status: 'idle', rows: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -495,6 +495,41 @@
       if (g === st.proc.id) return false;
       setProc(g, true); return true;
     }
+    // Lo capturado en la plantilla anterior no se pierde: pasa a «Observaciones» (o a «¿Qué se hizo?» si la nueva es «Otro»). Incluye caras (resina) y zona (limpieza); anestesia y pieza se conservan.
+    // Nunca se recorta texto clínico: si no cabe (MAX_DID) devuelve { fits: false } y no se cambia nada.
+    function carryPlan(oldId, newId) {
+      var T = plantillas(), od = T && T.PROCEDURES[oldId], nd = T && T.PROCEDURES[newId], v = st.proc.values, parts = [], keys = [];
+      if (od) od.fields.forEach(function (f) {
+        if (f.key === 'que') return;
+        var x = v[f.key], t = Array.isArray(x) ? x.join(', ') : str(x).trim();
+        if (t) parts.push(f.label + ': ' + t);
+        keys.push(f.key);
+      });
+      var surf = T ? T.SURFACES.filter(function (k) { return st.proc.surfaces.indexOf(k) >= 0; }) : [], dropSurf = !!(surf.length && nd && nd.site !== 'teeth_surfaces');
+      if (dropSurf) parts.push('Caras: ' + surf.join('-'));
+      var area = str(st.site.tooth).trim();
+      if (od && od.site === 'scope' && nd && nd.site !== 'scope' && area && area !== BOCA) parts.push('Zona: ' + area);
+      if (od && od.site !== 'scope' && nd && nd.site === 'scope' && area) parts.push('Pieza: ' + area);
+      var obs = str(v.observaciones).trim(), que = str(v.que).trim(), extra = parts.join('; ');
+      var text = (newId === 'otro' ? [que, obs, extra] : [obs, que, extra]).filter(Boolean).join(' ');
+      return { fits: text.length <= MAX_DID, text: text, keys: keys, dropSurf: dropSurf, moved: !!(extra || (newId === 'otro' ? obs : que)) };
+    }
+    function carryApply(plan, newId) {
+      var v = st.proc.values; plan.keys.forEach(function (k) { delete v[k]; });
+      if (plan.dropSurf) st.proc.surfaces = [];
+      if (newId === 'otro') { v.que = plan.text; v.observaciones = ''; } else { v.observaciones = plan.text; v.que = ''; }
+    }
+    // El formato de la nota sale del servicio (consulta_tipo y, si no, su nombre): al agregar, quitar o resolver el servicio la plantilla lo sigue, aunque ya se haya tocado algo. No se mueve nada mientras se guarda o se firma.
+    function followService() {
+      var T = plantillas(); if (!T || frozen()) return false;
+      var x = st.service.items[0]; if (x && !str(x.name) && !firstService().name) return false;   // el nombre aún no se conoce
+      var g = T.procedureFor(firstService()); if (g === st.proc.id) return false;
+      var plan = carryPlan(st.proc.id, g);
+      if (!plan.fits) { st.message = 'El formato de la nota no cambió con el servicio: lo capturado no cabe en «' + (g === 'otro' ? '¿Qué se hizo?' : 'Observaciones') + '» (máximo ' + MAX_DID + ' caracteres). Acórtalo y cambia el servicio otra vez.'; return false; }
+      carryApply(plan, g); setProc(g, true); st.did.proposed = false;
+      if (plan.moved) st.message = 'El formato de la nota cambió con el servicio. Lo capturado pasó a «' + (g === 'otro' ? '¿Qué se hizo?' : 'Observaciones') + '».';
+      return true;
+    }
     function initProc() {
       var T = plantillas(); if (!T) return;
       if (!st.proc.id) setProc(T.procedureFor(firstService()), true); else reguess();
@@ -555,7 +590,7 @@
         if (els['acc_' + step.key]) els['acc_' + step.key].hidden = status !== 'proposed';
         if (els['na_' + step.key]) els['na_' + step.key].setAttribute('aria-pressed', String(status === 'na'));
       });
-      paintPatient(); paintNote(); paintProcLine();
+      paintPatient(); paintNote();
       if (els.matChips) paintMaterialChips();
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
@@ -602,34 +637,55 @@
       return false;
     }
     function blankButton(b) {
-      var text = b.filled ? b.text : (b.kind === 'text' || b.kind === 'comment') ? 'escribir' : 'elegir';
+      var text = b.filled ? b.text : (b.kind === 'text' || b.kind === 'comment') ? 'escribir' : b.required ? 'elegir' : 'opcional';
       var cls = 'nt-bl' + (b.filled ? '' : b.required ? ' is-req' : ' is-opt') + (b.filled && proposedBlank(b) ? ' is-proposed' : '') + (b.kind === 'text' || b.kind === 'comment' ? ' is-long' : '');
       var e = el('button', cls, text, { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!(pop && pop.id === b.id)), 'data-blank': b.id, 'aria-label': text + ', ' + b.label });
       if (pop && pop.id === b.id) e.classList.add('is-open');
       e.addEventListener('click', function () { if (pop && pop.id === b.id) { closePop(true); return; } openBlank(b, e); });
       return e;
     }
+    // «Otro»: lo que se hizo es un cuadro de texto que crece solo (fuera de la oración, para no perder el cursor al repintar).
+    function growQue() { var t = els.que; if (!t || !t.scrollHeight) return; t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight + 2, 76) + 'px'; }
+    function syncQue(other) {
+      if (!els.queWrap) return;
+      els.queWrap.hidden = !other; if (!other) return;
+      var v = str(st.proc.values.que);
+      if (els.que.value !== v && document.activeElement !== els.que) els.que.value = v;
+      els.que.readOnly = frozen(); els.que.classList.toggle('is-proposed', !!st.did.proposed);
+      growQue();
+    }
+    function isQueBlank(x) { return !!x && typeof x === 'object' && x.id === 'que'; }
     function paintNote() {
       var T = plantillas(), pd = procDef(st); if (!T || !pd || !els.paper) return;
+      var other = pd.id === 'otro';
       var had = document.activeElement && els.paper.contains(document.activeElement) ? document.activeElement.getAttribute('data-blank') : '';
+      syncQue(other);
       els.paper.replaceChildren();
       T.sentenceParts(pd.id, noteModel(st)).forEach(function (pg) {
-        var node = el(pg.heading ? 'h3' : 'p', 'nt-p' + (pg.heading ? ' nt-h' : '') + (pg.comment ? ' nt-comment' : ''));
+        if (other && pg.sentences[0].clauses[0].parts.some(isQueBlank)) return;
+        var node = el(pg.heading ? 'h3' : 'p', 'nt-p' + (pg.heading ? ' nt-h' : '') + (pg.comment ? ' nt-comment' : '')), techBlank = null;
+        var optLine = other && !pg.anesthesia && !pg.comment;
         pg.sentences.forEach(function (sn, si) {
           if (si) node.append(' ');
+          var filled = false;
           sn.clauses.forEach(function (cl, ci) {
+            // La técnica de anestesia es opcional: vacía no deja una palabra colgando; se ofrece al final como «+ técnica».
+            var tb = cl.parts.filter(function (x) { return typeof x === 'object' && x.id === 'technique' && !x.filled; })[0];
+            if (tb) { techBlank = tb; return; }
             if (ci) node.append(cl.pre);
-            cl.parts.forEach(function (x) { node.append(typeof x === 'string' ? x : blankButton(x)); });
+            cl.parts.forEach(function (x) { if (typeof x === 'object' && x.filled) filled = true; node.append(typeof x === 'string' ? x : blankButton(x)); });
           });
-          node.append(sn.tail || '');
+          node.append(optLine && !filled ? '' : sn.tail || '');
         });
+        if (techBlank) { var tl = btn('+ técnica', 'pc-btn nt-link nt-mini', null); tl.setAttribute('data-blank', 'technique'); tl.setAttribute('aria-haspopup', 'dialog'); tl.setAttribute('aria-expanded', String(!!(pop && pop.id === 'technique')));
+          tl.addEventListener('click', function () { if (pop && pop.id === 'technique') { closePop(true); return; } openBlank(techBlank, tl); }); node.append(' ', tl); }
         els.paper.append(node);
       });
-      // «+ Agregar comentario»: en una limpieza ofrece también la anestesia.
+      // «+ Agregar»: anestesia (si no está en la nota) y comentario (menos en «Otro», donde «¿Qué se hizo?» ya es libre).
       var m = noteModel(st), opts = [];
       if (!m.anesShown) opts.push('Anestesia');
       if (!m.commentShown && pd.id !== 'otro') opts.push('Comentario');
-      if (els.addNote) { els.addNote.hidden = !opts.length || locked(); els.addNote.textContent = opts.indexOf('Comentario') >= 0 ? '+ Agregar comentario' : '+ Agregar anestesia'; els.addNote.dataset.options = opts.join(','); }
+      if (els.addNote) { els.addNote.hidden = !opts.length || locked(); els.addNote.textContent = opts.length > 1 ? '+ Agregar' : opts[0] === 'Anestesia' ? '+ Agregar anestesia' : '+ Agregar comentario'; els.addNote.dataset.options = opts.join(','); }
       if (had && !pop) { var kept = els.paper.querySelector('[data-blank="' + had + '"]'); if (kept) kept.focus(); }
       if (pop && pop.id) { var again = els.paper.querySelector('[data-blank="' + pop.id + '"]'); if (again) { pop.anchor = again; again.setAttribute('aria-expanded', 'true'); again.classList.add('is-open'); placePop(); } }
     }
@@ -638,18 +694,12 @@
       if (els.row_allergies) els.row_allergies.dataset.tone = ai.tone;
       if (els.dat_allergies) els.dat_allergies.textContent = (ai.tone === 'alert' ? '⚠ ' : '') + ai.text;
     }
-    function paintProcLine() {
-      var T = plantillas(), pd = procDef(st); if (!T || !pd || !els.procName) return;
-      els.procName.textContent = pd.label;
-      var svc = firstServiceName();
-      els.procFrom.textContent = !st.proc.auto ? '' : svc ? ' (del servicio «' + svc + '»)' : '';
-    }
     function paintFooter() {
       if (!els.foot) return;
       var miss = missingList(), lock = locked();
       els.foot.hidden = lock || signOpen;
       els.missing.textContent = miss.length ? 'Falta: ' + miss.join(', ') : 'Todo listo para firmar';
-      els.missing.dataset.ok = String(!miss.length);
+      els.missing.dataset.ok = String(!miss.length); els.saveBtn.dataset.ready = String(!miss.length);
       els.footErr.hidden = !(signErr && !signOpen); els.footErr.textContent = signErr && !signOpen ? signErr : '';
       els.saveBtn.disabled = signBusy; els.draftBtn.disabled = signBusy;
       els.draftBtn.textContent = signBusy && !signOpen ? 'Guardando…' : 'Guardar borrador';
@@ -795,13 +845,14 @@
     }
     function applyKits() { return Promise.all(st.service.items.map(function (x) { return applyKit(x.id); })); }
     function addService(row) {
-      var s0 = st.service; if (locked() || s0.items.length >= MAX_SERVICES || inSvc(row.id)) return;
-      s0.items.push({ id: row.id, name: str(row.name) }); s0.proposed = false; var g = reguess(); changed(); if (g) draw(); applyKit(row.id);
+      var s0 = st.service; if (frozen() || s0.items.length >= MAX_SERVICES || inSvc(row.id)) return;
+      if (!s0.items.length) svcForce = false;
+      s0.items.push({ id: row.id, name: str(row.name) }); s0.proposed = false; st.message = ''; var g = followService(), m = st.message; changed(); st.message = m; if (g) draw(); else paint(); applyKit(row.id);
     }
     function removeService(id) {
-      if (locked()) return;
+      if (frozen()) return;
       st.service.items = st.service.items.filter(function (x) { return x.id !== id; }); st.service.proposed = false;
-      kitDrop(id); var g = reguess(); changed(); if (g) draw(); if (pk && pk.refresh) pk.refresh();
+      kitDrop(id); st.message = ''; var g = followService(), m = st.message; changed(); st.message = m; if (g) draw(); else paint(); if (pk && pk.refresh) pk.refresh();
     }
     // Servicio de la cita de hoy: se toma una sola vez y queda «por confirmar».
     function seedService() {
@@ -814,33 +865,65 @@
       if (catalog.status !== 'idle') return;
       if (!root.sb) { catalog.status = 'error'; return; }
       catalog.status = 'loading';
-      // consulta_tipo llega con la migración 20270122100000: sin ella se lee el catálogo como antes (la plantilla sale del nombre).
+      // consulta_tipo (20270122100000) y en_consulta (20270123120000): sin las columnas se lee el catálogo como antes.
       function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
-      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo/i.test(str(e.message) + ' ' + str(e.details))); }
-      read('id,name,active,consulta_tipo').then(function (r) {
-        if (r && r.error && noColumn(r.error)) return read('id,name,active');
+      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo|en_consulta/i.test(str(e.message) + ' ' + str(e.details))); }
+      read('id,name,active,consulta_tipo,en_consulta').then(function (r) {
+        if (r && r.error && noColumn(r.error)) return read('id,name,active,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active') : r2; });
         return r;
       }).then(function (r) {
         if (r && r.error) throw r.error;
         catalog.rows = ((r && r.data) || []).filter(function (x) { return x && x.id && x.active !== false; }).sort(function (a, b) { return str(a.name).localeCompare(str(b.name)); });
         catalog.status = 'ok';
         st.service.items.forEach(function (x) { if (!x.name) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (f) x.name = str(f.name); } });
-      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (reguess()) { persist(); draw(); } else paint(); });
+      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
     }
+    // Formato de nota que daría un servicio (lo decide procedureFor: «Tipo de consulta» del servicio y, si no, su nombre).
+    function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
+    function svcRow(x) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; return { id: x.id, name: str(x.name) || (f ? str(f.name) : ''), consulta_tipo: f ? f.consulta_tipo : null }; }
+    // Fichas del servicio de hoy: primero el de la cita y lo ya elegido, luego los servicios que la clínica activó con «Mostrar como botón en la consulta» (en el orden del catálogo); máximo 11 (lo elegido nunca se oculta). «Más servicios…» busca en todo el catálogo.
+    function svcTiles() {
+      var out = [], seen = {}, a = appt(), MAX_TILES = 11;
+      function put(r, force) { if (!r || !r.id || seen[r.id] || (!force && out.length >= MAX_TILES)) return; seen[r.id] = 1; out.push(r); }
+      if (a && a.serviceId) { var hit = st.service.items.filter(function (x) { return x.id === a.serviceId; })[0], f0 = catalog.rows.filter(function (y) { return y.id === a.serviceId; })[0]; put(hit ? svcRow(hit) : f0 ? { id: f0.id, name: str(f0.name), consulta_tipo: f0.consulta_tipo } : null); }
+      st.service.items.forEach(function (x) { put(svcRow(x), true); });
+      catalog.rows.forEach(function (f) { if (f.en_consulta === true) put({ id: f.id, name: str(f.name), consulta_tipo: f.consulta_tipo }); });
+      return out;
+    }
+    function toggleTile(r) { if (frozen()) return; if (inSvc(r.id)) removeService(r.id); else addService({ id: r.id, name: r.name }); }
     function paintServiceChips() {
-      els.svcChips.replaceChildren(); els.svcChips.hidden = !st.service.items.length;
-      st.service.items.forEach(function (x) {
-        var b = btn(svcLabel(x) + '  ✕', 'pc-btn pc-chip pc-svc-chip', function () { removeService(x.id); });
-        b.setAttribute('aria-label', 'Quitar ' + svcLabel(x)); b.disabled = locked(); els.svcChips.append(b);
-      });
+      var items = st.service.items, open = !items.length || svcForce, T = plantillas();
+      if (!open) els.svcPicker.hidden = true;
+      els.svcGrid.hidden = !open; els.svcRow.hidden = open; els.svcDone.hidden = !(open && items.length); els.svcChange.disabled = frozen();
+      els.svcGrid.replaceChildren(); els.svcChips.replaceChildren();
+      if (open) {
+        svcTiles().forEach(function (r) {
+          var on = inSvc(r.id), t = btn('', 'nt-svc-tile' + (on ? ' is-on' : ''), function () { toggleTile(r); });
+          t.append(el('span', 'nt-tile-n', r.name || 'Servicio de la cita'), el('span', 'nt-tile-f', formatLabel(r)));
+          t.setAttribute('aria-pressed', String(on)); t.setAttribute('data-svc', r.id); t.disabled = frozen(); els.svcGrid.append(t);
+        });
+        var more = btn('', 'nt-svc-tile nt-svc-more', function () { els.togglePicker(); });
+        more.append(el('span', 'nt-tile-n', 'Más servicios…'), el('span', 'nt-tile-f', 'Buscar')); more.setAttribute('aria-expanded', String(!!(els.svcPicker && !els.svcPicker.hidden))); more.disabled = frozen(); els.svcGrid.append(more);
+        var msg = catalog.status === 'loading' || catalog.status === 'idle' ? 'Cargando servicios…' : catalog.status === 'noaccess' ? 'Sin acceso al catálogo' : catalog.status === 'error' ? 'Sin acceso al catálogo (no se pudo cargar)' : !catalog.rows.length ? 'El catálogo no tiene servicios activos' : (!catalog.rows.some(function (f) { return f.en_consulta === true; }) && root.miRolEquipo === 'dueño') ? 'Elige qué servicios salen aquí en Configuración › Servicios' : '';
+        els.svcMsg.textContent = msg; els.svcMsg.hidden = !msg;
+      } else {
+        els.svcMsg.hidden = true;
+        items.forEach(function (x) {
+          var r = svcRow(x), chip = btn(r.name || 'Servicio de la cita', 'pc-btn nt-svc-chip pc-svc-chip', function () { removeService(x.id); });
+          chip.append(el('span', 'nt-chip-f', ' · ' + formatLabel(r)), el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
+          chip.setAttribute('aria-label', 'Quitar ' + (r.name || 'servicio de la cita')); chip.disabled = frozen(); els.svcChips.append(chip);
+        });
+      }
+      if (els.hintQue) els.hintQue.hidden = !!items.length;
       els.svcNotes.replaceChildren();
-      st.service.items.forEach(function (x) {
+      items.forEach(function (x) {
         var rec = st.service.kit[x.id]; if (!rec) return;
         var lines = rec.status === 'loading' ? ['Buscando el kit…'] : rec.notes.slice();
         if (rec.status === 'ok' && (rec.c || []).length) lines.unshift('Material del kit agregado: confírmalo en «Material»');
         lines.forEach(function (t) { var p = el('p', 'pc-hint pc-kit-note', svcLabel(x) + ': ' + t, { 'data-kit-note': rec.status }); els.svcNotes.append(p); });
         if (rec.status === 'error') els.svcNotes.append(btn('Reintentar kit', 'pc-btn pc-step-btn', function () { applyKit(x.id); }));
       });
+      if (els.syncPick) els.syncPick();
       if (els.svcList) paintServiceList();
     }
     function paintServiceList() {
@@ -857,7 +940,7 @@
       say(!rows.length ? 'Ningún servicio coincide con «' + els.svcSearch.value.trim() + '».' : rows.length > 8 ? 'Mostrando 8 de ' + rows.length + ': escribe para buscar.' : '');
       rows.slice(0, 8).forEach(function (x) {
         var b = btn(str(x.name), 'pc-btn pc-step-btn pc-svc-row', function () { addService(x); });
-        b.disabled = locked(); els.svcList.append(b);
+        b.disabled = frozen(); els.svcList.append(b);
       });
     }
     function buildPicker(box) {
@@ -1036,7 +1119,7 @@
       if (p.node.parentNode) p.node.remove(); if (p.scrim && p.scrim.parentNode) p.scrim.remove();
       if (p.anchor && p.anchor.setAttribute) { p.anchor.setAttribute('aria-expanded', 'false'); p.anchor.classList.remove('is-open'); }
       if (p.id && els.paper) { var b = els.paper.querySelector('[data-blank="' + p.id + '"]'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('is-open'); } }
-      if (refocus) { if (p.id === 'proc' && els.change) els.change.focus(); else if (p.id === 'add' && els.addNote) els.addNote.focus(); else if (p.id) focusBlank(p.id); }
+      if (refocus) { if (p.id === 'add' && els.addNote) els.addNote.focus(); else if (p.id) focusBlank(p.id); }
     }
     function placePop() {
       if (!pop) return;
@@ -1169,7 +1252,8 @@
       openPop(anchor, b.id === 'carts' ? 'carts' : 'agent', 'Anestesia', function (body) {
         function render() {
           body.replaceChildren();
-          var items = (PS ? PS.ANESTHETICS : []).map(function (x) { return { value: x.id, label: x.short, keep: true }; }).concat([{ value: 'none', label: 'Sin anestesia', keep: true }]);
+          var items = (PS ? PS.ANESTHETICS : []).map(function (x) { return { value: x.id, label: x.short, keep: true }; });
+          items.unshift({ value: 'none', label: 'Sin anestesia', keep: true });
           var cur = a.none ? 'none' : a.agent, box = el('div', 'nt-list', null, { role: 'listbox', 'aria-label': 'Anestésico' });
           items.forEach(function (it) {
             var on = it.value === cur, o = el('button', 'nt-opt' + (on ? ' is-on' : ''), it.label, { type: 'button', role: 'option', 'aria-selected': String(on) });
@@ -1246,47 +1330,56 @@
       var h = el('div', 'pc-sec-h'); els['dat_' + key] = el('small', 'pc-dat', ''); h.append(el('h4', null, title), els['dat_' + key]); w.append(h);
       return w;
     }
+    // «Servicio de hoy»: fichas (botones) con el servicio de la cita y los del catálogo; elegido el primero, una fila compacta con «Cambiar servicio». Es la sección data-step="services".
     function servicesBlock() {
-      var w = sec('services', 'Servicio', 'pc-svc');
-      els.svcChips = el('div', 'pc-chips pc-svc-chips'); els.svcChips.hidden = true; els.svcNotes = el('div', 'pc-svc-notes', null, { 'aria-live': 'polite' });
-      var sp = el('div', 'pc-svc-picker'); sp.hidden = true;
+      var w = sec('services', 'Servicio', 'pc-svc nt-svcsec');
+      var head = el('div', 'nt-sec-head'); head.append(el('span', 'nt-sec-label', 'Servicio de hoy'), acceptBtn('services'));
+      els.svcGrid = el('div', 'nt-svc-grid', null, { role: 'group', 'aria-label': 'Servicio de hoy' });
+      els.svcMsg = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcMsg.hidden = true;
+      els.svcChips = el('div', 'nt-svc-chips'); els.svcNotes = el('div', 'pc-svc-notes nt-kitnote', null, { 'aria-live': 'polite' });
+      els.svcDone = btn('Listo', 'pc-btn nt-link nt-svc-done', function () { svcForce = false; els.svcPicker.hidden = true; paintServiceChips(); });
+      els.svcChange = btn('Cambiar servicio', 'pc-btn nt-svc-change', function () { if (frozen()) return; svcForce = true; ensureCatalog(); paintServiceChips(); });
+      els.svcRow = el('div', 'nt-svc-row'); els.svcRow.append(els.svcChips, els.svcChange);
+      var sp = el('div', 'pc-svc-picker'); sp.hidden = true; els.svcPicker = sp;
       els.svcStatus = el('p', 'pc-hint', '', { role: 'status' }); els.svcStatus.hidden = true;
       els.svcSearch = el('input', 'pc-input', null, { type: 'text', placeholder: 'Buscar servicio por nombre', 'aria-label': 'Buscar servicio', autocomplete: 'off' });
       els.svcList = el('div', 'pc-mlist pc-svc-list', null, { role: 'list' });
       els.svcSearch.addEventListener('input', paintServiceList);
-      sp.append(els.svcStatus, els.svcSearch, els.svcList, btn('Listo', 'pc-btn pc-step-btn', function () { sp.hidden = true; addSvc.setAttribute('aria-expanded', 'false'); }));
-      var addSvc = btn('+ Servicio', 'pc-btn pc-step-btn pc-add-svc', function () {
-        if (locked()) return; sp.hidden = !sp.hidden; addSvc.setAttribute('aria-expanded', String(!sp.hidden)); ensureCatalog(); paintServiceList();
-      });
-      addSvc.setAttribute('aria-expanded', 'false');
-      var row = el('div', 'pc-svc-line'); row.append(el('span', 'nt-k', 'Servicio:'), els.svcChips, addSvc, acceptBtn('services'));
-      w.append(row, els.svcNotes, sp);
+      sp.append(els.svcStatus, els.svcSearch, els.svcList, btn('Listo', 'pc-btn pc-step-btn', function () { sp.hidden = true; els.syncPick(); }));
+      els.syncPick = function () { var o = String(!sp.hidden), m = els.svcGrid.querySelector('.nt-svc-more'); if (m) m.setAttribute('aria-expanded', o); };
+      els.togglePicker = function () { if (frozen()) return; sp.hidden = !sp.hidden; els.syncPick(); if (!sp.hidden) { ensureCatalog(); paintServiceList(); } };
+      w.append(head, els.svcGrid, els.svcMsg, els.svcRow, els.svcDone, sp);
       return w;
     }
     // Lleva al doctor al botón que falta confirmar.
     function goTo(key) { var b = els['acc_' + key]; if (!b || b.hidden) return; try { b.scrollIntoView({ block: 'center' }); } catch (e) { /* sin scroll */ } b.focus(); }
+    // Un nodo que la Ficha presta a la tarjeta (menú «Otras notas», estado de la consulta): se mueve aquí en cada dibujo.
+    function slot(fn) { try { var n = typeof fn === 'function' ? fn() : null; return n && n.nodeType === 1 ? n : null; } catch (e) { return null; } }
+    // Un solo encabezado: «Consulta de hoy · Paciente» a la izquierda; alergias, «Dictar» y «Otras notas» a la derecha; debajo, el estado de la consulta.
     function patientBar() {
       var info = typeof c.patientLine === 'function' ? (function () { try { return c.patientLine() || {}; } catch (e) { return {}; } })() : {};
-      var w = el('div', 'nt-pt'), who = el('div', 'nt-who');
+      var top = el('div', 'nt-top'), w = el('div', 'nt-head'), who = el('div', 'nt-who'), line = el('div', 'nt-who-l');
       var meta = [ageText(info.birth), info.when ? 'Cita ' + info.when : ''].filter(Boolean).join(' · ');
-      if (info.name) who.append(el('b', null, info.name)); if (meta) who.append(el('small', null, (info.name ? ' · ' : '') + meta));
+      if (info.name) line.append(el('b', null, info.name)); if (meta) line.append(el('small', null, meta));
+      who.append(el('span', 'nt-kicker', 'Consulta de hoy')); if (line.childNodes.length) who.append(line);
+      var acts = el('div', 'nt-head-a');
       var al = el('div', 'pc-allergy nt-al'); al.dataset.step = 'allergies'; els.row_allergies = al;
       els.dat_allergies = el('span', 'pc-dat pc-allergy-text', '', { role: 'status' }); al.append(els.dat_allergies);
       els.milaBtn = btn('Dictar', 'pc-btn pc-mila-btn', function () { startRec(); });
-      w.append(who, al, els.milaBtn);
-      return w;
+      try {
+        var NS = 'http://www.w3.org/2000/svg', ic = document.createElementNS(NS, 'svg'), mk = function (tag, at) { var n = document.createElementNS(NS, tag); Object.keys(at).forEach(function (k) { n.setAttribute(k, at[k]); }); return n; };
+        ic.setAttribute('viewBox', '0 0 24 24'); ic.setAttribute('width', '16'); ic.setAttribute('height', '16'); ic.setAttribute('aria-hidden', 'true'); ic.setAttribute('class', 'nt-ic');
+        ic.append(mk('rect', { x: '9', y: '3', width: '6', height: '11', rx: '3', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }), mk('path', { d: 'M5 11a7 7 0 0 0 14 0M12 18v3', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }));
+        els.milaBtn.prepend(ic);
+      } catch (e) { /* sin icono */ }
+      acts.append(al, els.milaBtn); var extra = slot(c.headerActions); if (extra) acts.append(extra);
+      w.append(who, acts); top.append(w);
+      var state = slot(c.statusLine); if (state) { var sw = el('div', 'nt-status'); sw.append(state); top.append(sw); }
+      return top;
     }
+    // El formato de la nota sale del servicio elegido (el «Tipo de consulta» del servicio y, si no declara ninguno, su nombre); no hay menú de procedimiento.
     function procBar() {
-      var T = plantillas(), w = el('div', 'pc-proc nt-proc'), line = el('div', 'nt-procline');
-      els.procName = el('b', null, ''); els.procFrom = el('span', 'nt-from', '');
-      els.change = btn('Cambiar ▾', 'pc-btn nt-link nt-change', function () {
-        if (frozen()) return;
-        if (pop && pop.id === 'proc') { closePop(true); return; }
-        listPop(els.change, 'proc', 'Procedimiento', T.ORDER.map(function (id) { return { value: id, label: T.PROCEDURES[id].label, keep: true }; }), st.proc.id, function (v) { closePop(true); if (v) chooseProc(v); });
-      });
-      els.change.setAttribute('aria-haspopup', 'listbox'); els.change.setAttribute('aria-expanded', 'false');
-      line.append(el('span', 'nt-k', 'Procedimiento:'), els.procName, els.procFrom, els.change);
-      w.append(line, servicesBlock());
+      var w = el('div', 'pc-proc nt-proc'); w.append(servicesBlock());
       return w;
     }
     function materialsRow() {
@@ -1304,7 +1397,7 @@
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
       if (canInv) more.append(els.matChips, picker, naBtn('materials', 'Sin material'), other);
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
-      w.append(acts, more);
+      w.append(acts, els.svcNotes, more);
       return w;
     }
     function nextRow() {
@@ -1409,7 +1502,7 @@
       if (st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de guardar: se descuenta del inventario.'; paint(); goTo('materials'); return; }
       if (miss.length) {
         signErr = 'Antes de firmar completa: ' + miss.join(', ') + '.'; paint();
-        var first = els.paper.querySelector('.nt-bl.is-req'); if (first) first.focus();
+        var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); if (first) first.focus();
         return;
       }
       signErr = ''; signOpen = true; signKey = ''; ensureSafety(); paint();
@@ -1523,9 +1616,15 @@
       panel = el('div', 'pc-mila', null, { 'aria-live': 'polite' }); panel.hidden = true; els.panel = panel;
       wrap.append(patientBar(), els.msg, els.details, panel, procBar());
       var card = el('div', 'nt-note'); els.paper = el('div', 'nt-paper', null, { 'aria-label': 'Nota de la consulta' });
-      els.addNote = btn('+ Agregar comentario', 'pc-btn nt-link nt-add', function () { if (pop && pop.id === 'add') { closePop(true); return; } addNoteMenu(els.addNote); });
+      // «Otro»: cuadro de texto libre «¿Qué se hizo?» (crece al escribir).
+      els.queWrap = el('div', 'nt-que'); els.queWrap.hidden = true;
+      els.hintQue = el('p', 'nt-hint', 'Elige el servicio para llenar la nota más rápido'); els.hintQue.hidden = !!st.service.items.length;
+      els.que = el('textarea', 'nt-que-ta', null, { rows: '2', maxlength: String(MAX_DID), placeholder: '¿Qué se hizo?', 'aria-label': '¿Qué se hizo?', 'data-que': '' }); els.que.value = str(st.proc.values.que);
+      els.que.addEventListener('input', function () { if (frozen()) return; touch(); st.proc.values.que = els.que.value; st.did.proposed = false; changed(); growQue(); });
+      els.queWrap.append(els.hintQue, els.que);
+      els.addNote = btn('+ Agregar', 'pc-btn nt-link nt-add', function () { if (pop && pop.id === 'add') { closePop(true); return; } addNoteMenu(els.addNote); });
       els.addNote.setAttribute('aria-haspopup', 'listbox');
-      card.append(els.paper, els.addNote); wrap.append(card);
+      card.append(el('span', 'nt-sec-label', 'Nota de la consulta'), els.queWrap, els.paper, els.addNote); wrap.append(card);
       var closeBox = el('div', 'nt-close'); closeBox.append(materialsRow(), cuentaRow(), nextRow()); wrap.append(closeBox);
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
@@ -1635,8 +1734,8 @@
     draw();
     watch();
     applyKits();
-    if (st.service.items.some(function (x) { return !x.name; })) ensureCatalog();
-    return { receive: receive, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    ensureCatalog();
+    return { receive: receive, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
   return { STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,

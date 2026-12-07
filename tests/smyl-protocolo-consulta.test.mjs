@@ -108,11 +108,11 @@ test('prefill: arma «did» con materiales e indicaciones y usa type none sin an
   s.proc.id = 'otro'; s.proc.auto = false; s.proc.values.que = 'Apertura cameral'; s.materials.text = 'Resina A2'; s.instructions.text = 'No comer 2 horas';
   assert.deepEqual(C.prefill(s), { type: 'anesthesia', tooth: '36', siteConfirmed: true, siteAt: '2026-12-05T10:00:00.000Z', allergiesReviewed: true,
     systolic: '120', diastolic: '80', agent: 'articaine', cartridges: 2, anesthesiaAt: '2026-12-05T10:01:00.000Z',
-    did: 'Apertura cameral. Pieza o zona 36. Anestesia articaína 4% × 2 cartuchos.\nMateriales: Resina A2\nIndicaciones: No comer 2 horas' });
+    did: 'Apertura cameral. Pieza o zona: 36. Anestesia articaína 4% × 2 cartuchos.\nMateriales: Resina A2\nIndicaciones: No comer 2 horas' });
   // Material elegido del inventario viaja como texto en la nota, junto a lo anotado; «Sin material» no escribe nada.
   s.materials.items = [{ item_id: 'i1', name: 'Resina A2', qty: 1, cap: 5 }, { item_id: 'i2', name: 'Ionómero', qty: 2, cap: 5 }];
-  assert.equal(C.prefill(s).did, 'Apertura cameral. Pieza o zona 36. Anestesia articaína 4% × 2 cartuchos.\nMateriales: Resina A2 ×1, Ionómero ×2, Resina A2\nIndicaciones: No comer 2 horas');
-  s.materials.na = true; assert.equal(C.prefill(s).did, 'Apertura cameral. Pieza o zona 36. Anestesia articaína 4% × 2 cartuchos.\nIndicaciones: No comer 2 horas'); s.materials.na = false; s.materials.items = [];
+  assert.equal(C.prefill(s).did, 'Apertura cameral. Pieza o zona: 36. Anestesia articaína 4% × 2 cartuchos.\nMateriales: Resina A2 ×1, Ionómero ×2, Resina A2\nIndicaciones: No comer 2 horas');
+  s.materials.na = true; assert.equal(C.prefill(s).did, 'Apertura cameral. Pieza o zona: 36. Anestesia articaína 4% × 2 cartuchos.\nIndicaciones: No comer 2 horas'); s.materials.na = false; s.materials.items = [];
   s.anesthesia = { agent: '', carts: null, none: true, at: 'x', proposed: false };
   const p = C.prefill(s);
   assert.equal(p.type, 'none'); assert.equal(p.agent, undefined); assert.equal(p.cartridges, undefined);
@@ -160,7 +160,7 @@ test('en pantalla: tocar los espacios llena la nota, MILA propone y «Guardar bo
     });
     const paper = () => page.$eval('.nt-paper', (e) => e.innerText.replace(/\s+/g, ' ').trim());
     const pick = async (blank, option) => { await page.click(`[data-blank="${blank}"]`); await page.click(`.nt-opt:text-is("${option}")`); };
-    assert.equal(await page.textContent('.nt-procline b'), 'Resina');
+    assert.match(await page.textContent('.nt-h'), /^Restauración con resina/, 'el servicio «Resina» da el formato de resina');
     assert.match(await page.textContent('.pc-allergy'), /Sin alergias referidas/);
     assert.equal(await page.locator('.pc-bar, .pc-count, .pc-box').count(), 0, 'sin barra, círculos ni «N de 6 pasos»');
     assert.match(await page.textContent('.pc-missing'), /^Falta: .*pieza/);

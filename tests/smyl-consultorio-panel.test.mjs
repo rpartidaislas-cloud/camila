@@ -239,7 +239,7 @@ probar('tocar una fila abre el panel lateral con la lista del protocolo de ese p
   const caja = await page.$eval('[data-co-drawer]', (n) => { const r = n.getBoundingClientRect(); return [r.x, r.width, r.height, innerWidth, innerHeight]; });
   assert.ok(caja[0] > 800 && caja[1] <= 461 && caja[2] === caja[4], 'a la derecha en computadora: ' + caja);
   assert.equal(await page.textContent('#co-drawer-title'), 'María Rodríguez de la Garza');
-  assert.match(await page.textContent('[data-co-drawer]'), /Procedimiento/);
+  assert.match(await page.textContent('[data-co-drawer]'), /Consulta de hoy[\s\S]*Servicio de hoy/);
   assert.equal(await page.getAttribute('[data-appt=a2]', 'data-selected'), 'true');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   await page.keyboard.press('Escape');

@@ -123,7 +123,7 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
   assert.match(tools, /window\.SmylProcedureSafety\?\.open\(\{tenant:s\.tenant,patient:person\.id/);
   const note = read('smyl-patient-360.js');
   assert.match(note, /data-p360-tab="visits" data-p360-clinical>Consulta<\/button>/);
-  assert.match(note, /CONSULTA DE HOY/);
+  assert.match(note, /data-p360-today-card/); assert.match(read('smyl-protocol-checklist.js'), /'Consulta de hoy'/, 'el encabezado «Consulta de hoy» vive ahora en la tarjeta de la nota');
   assert.match(note, /data-new-procedure/);
   assert.doesNotMatch(note, /SmylProcedureSafety\.enhance|SmylProcedureSafety\.collect/, 'el formulario de la nota ya no lleva el bloque');
   assert.match(note, /if\(row&&d&&d\.procedure\)doc\.procedure=d\.procedure;/, 'un borrador que ya traía procedimiento lo conserva');
