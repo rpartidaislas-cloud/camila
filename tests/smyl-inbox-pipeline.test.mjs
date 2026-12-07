@@ -106,6 +106,12 @@ for (const mobile of [false,true]) {
     if (mobile) await page.locator('[data-inbox-back]').click();
     await page.locator('[data-inbox-view=pipeline]').click();
     const columns = page.locator('[data-pipeline-stage]');
+    // Desde #517 el tablero oculta por omisión las columnas vacías; «Mostrar vacías» las devuelve todas.
+    const emptyToggle = page.locator('[data-pipeline-empty-toggle]');
+    assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Cita confirmada']);
+    assert.equal(await emptyToggle.getAttribute('aria-pressed'), 'true');
+    await emptyToggle.click();
+    assert.equal(await emptyToggle.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Entrada','Cita confirmada','Llegó','Atendido']);
     const card = stage => page.locator('[data-pipeline-stage="'+stage+'"] article[data-conversation-id="c-preview"]');
     const status = page.locator('[data-pipeline-status]');

@@ -64,9 +64,12 @@ function fakeIndexedDb() {
   };
 }
 
+// La llave clínica+persona la da SmylAccountIdentity.sessionScope (el chat no lee el tenant); aquí, la clínica de cada arnés.
+const identityFor = tenant => ({ sessionScope:user => tenant && user ? tenant + ':' + user : '' });
+
 function harness(indexedDB, tenant, user, conversation) {
   const state = { actor:{ id:user }, selectedId:conversation, pending:{} };
-  const context = { state, window:{ tenantId:tenant, indexedDB, crypto:webcrypto },
+  const context = { state, window:{ SmylAccountIdentity:identityFor(tenant), indexedDB, crypto:webcrypto },
     TextEncoder, TextDecoder, Date, File, URL:{ createObjectURL:()=>'blob:test', revokeObjectURL:()=>{} },
     renderMessages:()=>{} };
   vm.runInNewContext(`${helpers}\n globalThis.outbox = { rememberPending, restorePending, purgeOutbox, outboxRemove };`, context);
@@ -92,6 +95,11 @@ test('un texto pendiente sobrevive al reinicio cifrado y solo vuelve en su clín
   const otherUser = harness(indexedDB, 'clinic-a', 'user-b', conversation);
   await otherUser.restorePending(conversation);
   assert.equal(otherUser.state.pending[conversation], undefined);
+  const noIdentity = harness(indexedDB, 'clinic-a', 'user-a', conversation);
+  delete noIdentity.vmContext.window.SmylAccountIdentity;
+  await noIdentity.restorePending(conversation);
+  assert.equal(noIdentity.state.pending[conversation], undefined, 'sin la llave de sesión no se lee la cola');
+  assert.equal(await noIdentity.rememberPending(conversation, { key:'request-1b', content:'Otro texto', created_at:new Date().toISOString(), media_type:'text' }), false, 'ni se guarda');
 });
 
 test('un adjunto pendiente se recupera cifrado; revocar el acceso purga archivo y clave', async () => {
@@ -174,9 +182,10 @@ test('revocar acceso al chat purga el outbox aunque el servidor devuelva un acto
     request:async () => ({ actor:{id:'user-a', chat_access:'none'} }),
     purgeOutbox:scope => { purge = scope; purgeDone = prior.purgeOutbox(scope); return purgeDone; },
     setChatActor:() => {}, chatEnabled:() => false,
-    document:{querySelector:() => null}, node:() => ({}), window:{ir:() => {}, tenantId:'clinic-a'}
+    document:{querySelector:() => null}, node:() => ({}), window:{ir:() => {}, SmylAccountIdentity:identityFor('clinic-a')}
   };
-  vm.runInNewContext(`${purgeSource}\n${refreshSource}\n globalThis.runRefresh = refreshAccess;`, context);
+  const scopeSource = inbox.slice(inbox.indexOf('  function outboxScopeFor('), inbox.indexOf('  function outboxScope()'));
+  vm.runInNewContext(`${scopeSource}\n${purgeSource}\n${refreshSource}\n globalThis.runRefresh = refreshAccess;`, context);
   await context.runRefresh();
   assert.equal(purge, 'clinic-a:user-a');
   await purgeDone;
@@ -243,7 +252,7 @@ test('al confirmar el texto restaurado, el archivo sugerido queda listo para rev
   assert.equal(followup.followupFile.name, 'guia.pdf');
 });
 
-test('una plantilla de cobro restaurada pide verificar el registro sin repetir la operación', () => {
+test('una plantilla de cobro restaurada sin paciente guardado (registro anterior) pide verificar el registro sin repetir la operación', () => {
   const conversationId = 'conversation-6';
   const pending = {id:'pending:request-6', key:'request-6', content:'Recordatorio de pago ficticio',
     status:'unknown', restored:true,
@@ -336,4 +345,74 @@ test('WhatsApp vencido comprueba texto y archivo antes de bloquear un reenvío',
       assert.equal(Boolean(item.reconciled), delivered, `${kind}: debe reconocer si ya llegó`);
     }
   }
+});
+
+// Cobro restaurado tras reiniciar: se vuelve a registrar con la misma llave del mensaje (el servidor no duplica).
+function restoredCobro({ rpc, linked = false, patient = 'patient-9' } = {}) {
+  const conversationId = 'conversation-9';
+  const pending = {id:'pending:request-9', key:'request-9', content:'Recordatorio de pago ficticio',
+    status:'unknown', restored:true, outboxScope:'clinic-a:user-a',
+    aftercare:{kind:'collection', route:'caja', template:'pago_pendiente_v1', patient_id:patient, linked}};
+  const state = {selectedId:conversationId, messages:{}, pending:{[conversationId]:[pending]},
+    accountContext:{[conversationId]:{patientId:patient, lastReminder:null}}};
+  const calls = [], removed = [];
+  const source = inbox.slice(inbox.indexOf('  function stageFollowup('), inbox.indexOf('  function atThreadBottom()'))
+    + inbox.slice(inbox.indexOf('  async function logCobroReminder('), inbox.indexOf('  var QUOTE_PLANTILLAS'));
+  const context = {state, URL:{revokeObjectURL:() => {}}, Date, Map, Promise, Object, String,
+    outboxRemove:(id, key) => { removed.push(key); }, renderMessages:() => {}, renderContext:() => {},
+    window:{sb:{rpc:async (name, args) => { calls.push([name, args]); return rpc(calls.length, args); }}}};
+  vm.runInNewContext(`${source}\n globalThis.runMerge = mergeMessages;`, context);
+  context.runMerge(conversationId, [{id:'server-9', client_request_id:'request-9', content:pending.content,
+    created_at:new Date().toISOString(), status:'sent'}], false);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return {state, calls, removed, conversationId, settle,
+    verification:() => state.pending[conversationId].find(item => item.status === 'verify_action')};
+}
+
+test('un cobro restaurado se registra con la llave del mensaje y sale de la cola sin pedir verificación', async () => {
+  const run = restoredCobro({rpc:() => ({data:'2026-12-07T10:00:00.000Z', error:null})});
+  await run.settle();
+  assert.equal(run.calls.length, 1);
+  assert.equal(run.calls[0][0], 'smyl_log_collection_reminder');
+  assert.deepEqual({...run.calls[0][1]}, {p_request_key:'request-9', p_patient_id:'patient-9',
+    p_template:'pago_pendiente_v1', p_conversation_id:'conversation-9'});
+  assert.deepEqual(run.removed, ['request-9']);
+  assert.equal(run.verification(), undefined);
+  assert.equal(run.state.accountContext[run.conversationId].lastReminder.sent_at, '2026-12-07T10:00:00.000Z',
+    'el tope semanal ve el registro');
+});
+
+test('si el registro del cobro restaurado falla, queda verificación manual y el registro local', async () => {
+  const run = restoredCobro({rpc:() => ({data:null, error:{code:'42501', message:'Sin permiso'}})});
+  await run.settle();
+  assert.equal(run.calls.length, 1);
+  assert.deepEqual(run.removed, []);
+  assert.match(run.verification().content, /el recordatorio de cobro/);
+});
+
+test('con un servidor sin la llave, un cobro restaurado no se registra a ciegas (podría duplicarse)', async () => {
+  const run = restoredCobro({rpc:() => ({data:null, error:{code:'PGRST202', message:'Could not find the function'}})});
+  await run.settle();
+  assert.equal(run.calls.length, 1, 'no reintenta sin llave');
+  assert.deepEqual(run.removed, []);
+  assert.ok(run.verification());
+});
+
+test('un cobro restaurado con acción vinculada registra el cobro y pide verificar solo la acción', async () => {
+  const run = restoredCobro({linked:true, rpc:() => ({data:'2026-12-07T10:00:00.000Z', error:null})});
+  await run.settle();
+  assert.equal(run.calls.length, 1);
+  assert.match(run.verification().content, /la acción vinculada/);
+  assert.deepEqual(run.removed, []);
+});
+
+test('un envío nuevo con servidor anterior a la llave se registra como antes, una vez', async () => {
+  const calls = [];
+  const source = inbox.slice(inbox.indexOf('  async function logCobroReminder('), inbox.indexOf('  var QUOTE_PLANTILLAS'));
+  const context = {state:{selectedId:null, accountContext:{c:{patientId:'p'}}}, Object, String, Date, renderContext:() => {},
+    window:{sb:{rpc:async (name, args) => { calls.push(args); return 'p_request_key' in args ? {error:{code:'PGRST202'}} : {data:null, error:null}; }}}};
+  vm.runInNewContext(`${source}\n globalThis.log = logCobroReminder;`, context);
+  await context.log({id:'c'}, 'pago_pendiente_v1', 'request-10');
+  assert.equal(calls.length, 2);
+  assert.equal('p_request_key' in calls[1], false);
 });

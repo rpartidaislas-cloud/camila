@@ -102,6 +102,9 @@ create function cron.schedule(a text,b text,c text) returns bigint language sql 
 create function cron.schedule(a text,b text) returns bigint language sql as $$ select 1::bigint $$;
 create function cron.unschedule(a text) returns boolean language sql as $$ select true $$;
 create function cron.unschedule(a bigint) returns boolean language sql as $$ select true $$;
+create schema if not exists vault; create table vault.decrypted_secrets(name text primary key, decrypted_secret text);
+insert into vault.decrypted_secrets values ('smyl_reminders_cron_secret', repeat('x', 40)); -- secreto ficticio: 20270123111000 exige Vault
+create function net.http_post(url text, headers jsonb default '{}', body jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as $$ select 1::bigint $$;
 create extension if not exists pgcrypto schema extensions;
 create extension if not exists btree_gist schema extensions;
 create table public.camila_casos(id uuid primary key default gen_random_uuid(), tenant_id text, user_id uuid, datos jsonb, created_at timestamptz default now());
