@@ -127,12 +127,32 @@
           const row = el('div','ac-entry');
           const info = line(title(p),[p.enabled ? 'Disponible' : 'Inactivo',p.asset ? fileName(p.asset) : 'Solo texto','Seguimiento en '+p.followup_hours+' h'].join(' · '));
           const action = button('Editar',()=>edit(p)); action.setAttribute('aria-label','Editar '+title(p));
-          row.append(info,action); rows.append(row);
+          const probe = button('Probar por WhatsApp',()=>trial(p)); probe.setAttribute('aria-label','Probar por WhatsApp '+title(p));
+          const tools = el('div','ac-row'); tools.append(probe,action);
+          row.append(info,tools); rows.append(row);
         }
         ui.body.append(rows);
       }
       ui.body.append(hint('Activar un protocolo permite usarlo en Consulta. El profesional revisa y autoriza cada envío.'));
       ui.actions.append(button('Cerrar',ui.close));
+    }
+    // Ensayo: un código de un solo uso que se manda al WhatsApp de la clínica. No hay paciente ni expediente.
+    function trial(p) {
+      return ui.run(async()=>{
+        if (!ui.current()) throw Error('changed');
+        const r = await env.db.rpc('smyl_aftercare_trial',{p_data:{tenant_id:env.clinic,service_id:p.service_id}});
+        if (!ui.current() || r.error || !r.data || !/^[0-9A-F]{6}$/.test(r.data.code || '')) throw r.error || Error('empty');
+        const phrase = 'PRUEBA '+r.data.code;
+        const code = el('p','ac-code',phrase);
+        ui.screen(el('h3','','Probar «'+title(p)+'» por WhatsApp'),
+          line('1. Desde tu teléfono, envía este mensaje al WhatsApp de la clínica:'),code,
+          line('2. Recibirás las indicaciones de este protocolo y la pregunta de seguimiento.','Responde 1, 2 o 3 para ver qué pasaría con un paciente.'),
+          hint('El código sirve una sola vez y vence '+date(r.data.expires_at)+'. Es una demostración: no se envía nada a pacientes ni se registra en ningún expediente.'));
+        const copy = button('Copiar mensaje',async()=>{
+          try { await navigator.clipboard.writeText(phrase); ui.status('Mensaje copiado.'); } catch (e) { ui.status('Copia el mensaje a mano.',true); }
+        });
+        ui.actions.append(button('Volver',list),copy);
+      });
     }
     function reload() {
       ui.screen(hint('Cargando protocolos…'));
