@@ -203,10 +203,9 @@ test('el Inicio y el panel reservan su espacio para no «saltar» mientras carga
 
 test('la bandeja de Mensajes se precarga y no abre una conversación en segundo plano', () => {
   const inbox = read('../smyl-inbox.js');
-  assert.match(inbox, /function autoOpenFirst\(\)/);
-  assert.match(inbox, /classList\.contains\('activa'\)/);
+  assert.doesNotMatch(inbox, /autoOpenFirst\(/, 'entrar a Mensajes no debe marcar el primer chat como leído');
   assert.match(inbox, /loadList\(true\); loadBranches\(\); loadStages\(\);\s*\}, 2500\)/);
-  assert.match(inbox, /else \{ sync\(\); loadOperations\(false\); autoOpenFirst\(\); \}/);
+  assert.match(inbox, /else \{ sync\(\); loadOperations\(false\); \}/);
 });
 
 test('Inicio muestra indicadores antes de la jornada, conserva cronología y configuración opcional', () => {

@@ -64,7 +64,7 @@ test('web y móvil entregan el mismo chat', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
   assertAssetVersionAtLeast(read('../app.html'), 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
 });
 
 test('el filtro de canales muestra marcas legibles sin colisiones entre degradados', () => {

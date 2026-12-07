@@ -31,9 +31,9 @@ test('la biblioteca explica el flujo y hace evidente cómo usar cada respuesta',
 
 test('web y PWA publican la misma versión de respuestas rápidas', () => {
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
-  assert.match(app, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
-  assert.match(worker, /smyl-inbox\.css\?v=85/);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.css', 86);
   assert.match(worker, /quick-replies-v1/);
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);

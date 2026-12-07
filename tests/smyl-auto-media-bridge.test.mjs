@@ -84,3 +84,14 @@ test('internal failures never disclose patient text, private URLs or error detai
     assert.equal(result.status,503);assert.deepEqual(result.body,{ok:false});
   }
 });
+
+test('gallery menus only expose known categories and formats and cannot sign files',async()=>{
+  const choices=['image:overview','video:procedure','image:results','image:types','video:care'];
+  const menu=await run(request,{row:{status:'menu',choices,extra:'private',asset:row.asset}});
+  assert.deepEqual(menu.body,{ok:true,status:'menu',choices});
+  assert.equal(menu.calls.length,1);
+  for(const item of [[],['image:x'],['image:results',null],['https://example.invalid/auth'],[{}],Array(11).fill('image:overview')]){
+    assert.equal((await run(request,{row:{status:'menu',choices:item}})).status,409);
+  }
+  assert.deepEqual((await run(request,{row:{status:'exhausted'}})).body,{ok:true,status:'exhausted'});
+});

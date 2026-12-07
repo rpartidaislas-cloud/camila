@@ -11,6 +11,8 @@ try { ({ PGlite } = require('@electric-sql/pglite')); }
 catch (error) { if (process.env.SMYL_REQUIRE_PGLITE === '1') throw error; }
 const oldMigration = readFileSync(new URL('../supabase/migrations/20261122210000_smyl_assistant_media_replies.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../supabase/migrations/20270121100000_smyl_auto_materiales.sql', import.meta.url), 'utf8');
+const gallerySql = readFileSync(new URL('../supabase/migrations/20270123100000_smyl_galeria.sql', import.meta.url), 'utf8');
+const natural = readFileSync(new URL('../supabase/migrations/20270121103000_smyl_solicitudes_naturales.sql', import.meta.url), 'utf8');
 const compatibility = readFileSync(new URL('../supabase/migrations/20270121101500_smyl_materiales_compatibilidad.sql', import.meta.url), 'utf8');
 const event = text => createHash('sha256').update(text).digest('hex');
 
@@ -48,6 +50,10 @@ export async function createAutoMediaFixture(t) {
   await db.exec(migration); // Safe migration reapplication must preserve grants/data.
   await db.exec(compatibility);
   await db.exec(compatibility);
+  await db.exec(natural);
+  await db.exec(natural);
+  await db.exec(gallerySql);
+  await db.exec(gallerySql);
   for (const [id, linked] of [[clinic, lana], [other, otherLana]]) {
     await db.query('insert into camila_tenants(id,config) values($1,$2)', [id, JSON.stringify({ integraciones: { lana: { estado: 'conectada', lana_tenant_id: linked.toUpperCase() } } })]);
   }
@@ -88,6 +94,85 @@ export async function createAutoMediaFixture(t) {
 }
 
 if (process.env.SMYL_AUTO_MEDIA_FIXTURE_ONLY !== '1') {
+
+test('gallery opt-in requires verifiable authorization, rotates within a single category and never guesses', { skip: !PGlite }, async t => {
+  const f=await createAutoMediaFixture(t);
+  const gallery={category:'results',origin:'case',consent:true};
+  const first=f.draft({gallery}), second=f.draft({gallery,asset:f.assets.jpeg});
+  const movie=f.draft({gallery:{category:'procedure',origin:'educational',consent:false},asset:f.assets.video});
+  const activate=async(d,message='Fotos de carillas')=>{
+    await f.owner(); const id=randomUUID();
+    const saved=await f.edit('save',id,0,d);assert.deepEqual(saved.rule.draft.gallery,d.gallery);
+    const probe=await f.edit('test',id,1,null,message);assert.equal(probe.auto_matched,true);
+    await assert.rejects(f.edit('activate',id,1,f.confirmation(d)),/expresamente/);
+    await f.edit('activate',id,1,{...f.confirmation(d),gallery:d.gallery});
+    return id;
+  };
+  for (const bad of [null,{...gallery,consent:false},{...gallery,category:'private'},{...gallery,origin:'other'},{...gallery,other:'unapproved'}]) {
+    await assert.rejects(f.edit('save',randomUUID(),0,f.draft({gallery:bad})),/autorización/);
+  }
+  await assert.rejects(f.edit('save',randomUUID(),0,f.draft({gallery,auto_channels:[]})),/galería/);
+  const id1=await activate(first),id2=await activate(second);await activate(movie,'Video de carillas');
+  assert.equal((await f.preview('Fotos de carillas')).status,'match');
+  const rejected=[
+      "Quiero que ya ni me manden fotos de carillas",
+      "Fotos de carillas, estoy sufriendo una alergia",
+      "Quiero fotos de carillas, soy alérgico a la resina",
+      "Fotos de carillas, tengo presión en el pecho",
+      "Fotos de carillas, quiero contactar a recepción",
+      "Dejen de enviarme fotos de carillas",
+      "Evita enviarme fotos de carillas",
+      "Prefiero que dejen de mandarme fotos de carillas",
+      "Deja de compartir fotos de carillas",
+      "Eviten enviarme fotos de carillas",
+      "Paren de enviar fotos de carillas",
+      "Dejar de enviar fotos de carillas",
+      "Quiero fotos de carillas, me sangran las encías",
+      "¿Me mandas fotos de carillas? estoy sangrando",
+      "Fotos de carillas, me estoy ahogando",
+      "Quiero fotos de carillas, tengo mucha dificultad para respirar",
+      "Quiero fotos de carillas, me falta el aire",
+      "Mándame fotos de carillas, siento que me ahogo",
+      "Fotos de carillas, tengo hemorragia",
+      "Fotos de carillas con problemas respiratorios",
+      "Quiero fotos de carillas, me duelen las encías"
+  ];
+  for (const message of rejected) assert.equal((await f.preview(message)).status,'none',message);
+  assert.equal((await f.preview('Quiero ver fotos de carillas para elegir')).status,'match');
+  const menu=await f.preview('Quiero ejemplos de carillas');
+  assert.deepEqual(await f.preview('Me gustaría conocer más sobre las carillas'),menu);
+  assert.deepEqual(await f.preview('Información de carillas'),menu);
+  assert.deepEqual(await f.preview('Información de implantes'),{status:'none'});
+  assert.deepEqual(await f.preview('Me interesa mi radiografía de carillas'),{status:'none'});
+  assert.deepEqual(menu,{status:'menu',choices:['image:results','video:procedure']});
+  assert.equal((await f.preview('Quiero ejemplos de carillas','whatsapp')).status,'none');
+  await f.server();
+  assert.equal((await f.claim('before','Quiero ejemplos de carillas\nQuiero ver más ejemplos')).status,'none');
+  const a=await f.claim('one','Quiero ejemplos de carillas\nFoto de resultados');
+  assert.equal(a.status,'claimed');assert.equal(await f.check(a.claim_id),true);
+  await f.finish(a.claim_id,'accepted','a');
+  assert.equal((await f.claim('one','Fotos de carillas')).status,'duplicate');
+  for(const message of ['Otra foto','Dolor de carillas\nOtra foto','Tengo una cita\nOtra foto','No quiero fotos de carillas','Carillas\nQuiero ver más ejemplos con dolor','Carillas\nMi foto','Fotos de implantes\nOtra foto','Otra foto de mi expediente','Mis carillas\nMás ejemplos','Fotos de carillas\nNo quiero más ejemplos']){
+    assert.equal((await f.claim(message,message)).status,'none',message);
+  }
+  for (const message of [...rejected,'Me sangran las carillas\nOtra foto','Dejen de enviar carillas\nQuiero ver más ejemplos']) {
+    assert.equal((await f.claim('denied-'+message,message)).status,'none',message);
+  }
+  const b=await f.claim('two','Foto de resultados\nOtra foto');
+  assert.equal(b.status,'claimed');assert.notEqual(a.asset,b.asset);await f.finish(b.claim_id,'accepted','b');
+  assert.equal((await f.claim('three','Otra foto\nQuiero ver más ejemplos')).status,'exhausted');
+  const v=await f.claim('four','Otra foto\nOtro video');
+  assert.equal(v.status,'claimed');assert.equal(v.kind,'video');
+  await f.finish(v.claim_id,'accepted','c');
+  assert.equal((await f.claim('five','Otro video\nMás ejemplos')).status,'exhausted');
+  const other=await f.claim('other','Fotos de carillas',{conversation:randomUUID()});
+  assert.equal(other.status,'claimed');
+  await f.owner();
+  await f.edit('pause',id1,1);await f.edit('pause',id2,1);
+  await f.server();assert.equal(await f.check(other.claim_id),false);
+  await f.owner();await assert.rejects(f.db.query("select public.smyl_gallery_pick($1,null,'instagram','Fotos de carillas')",[f.clinic]),/permission denied/i);
+});
+
 test('Storage uses safe names and private trials only reach the intended active WhatsApp conversation', {skip: !PGlite}, async t=>{
   const f=await createAutoMediaFixture(t);
   const path=f.clinic+'/'+randomUUID()+'--foto-carillas.png';
@@ -203,6 +288,18 @@ test('preview and claim share safe automatic candidates, never mutate or retain 
   const f = await createAutoMediaFixture(t);
   const imageRule = await f.activate();
   const videoRule = await f.activate(f.draft({ asset: f.assets.video }), 'Video de carillas por favor');
+  await t.test('direct requests and short follow-ups keep the format and require a treatment', async () => {
+    for (const m of ['Solicito foto de carillas', 'Hola, solicito una foto de carillas', 'Solicito foto de carillas\nLa foto.', 'Carillas\nSolicito la foto']) {
+      assert.deepEqual(await f.preview(m), { status: 'match', rule_id: imageRule }, m);
+    }
+    for (const m of ['Solicito video de carillas', 'Solicito video de carillas\nEl video.', 'Necesito ver un video de carillas']) {
+      assert.deepEqual(await f.preview(m), { status: 'match', rule_id: videoRule }, m);
+    }
+    for (const m of ['La foto.', 'El video.', 'La foto de carillas me gusto', 'Solicito borrar la foto de carillas', 'No solicito foto de carillas', 'Te mando foto de carillas\nLa foto.', 'Solicito foto de carillas con dolor', 'Solicito foto y video de carillas', 'Solicito foto de mis carillas']) {
+      assert.deepEqual(await f.preview(m), { status: 'none' }, m);
+    }
+  });
+
   await t.test('explicit nominal and conversational requests match the requested kind', async () => {
     for (const message of ['Fotos de carillas', '¿Me muestras imágenes de carillas?', 'Quiero ver fotos de carillas', 'Fotos antes y después de carillas']) {
       assert.deepEqual(await f.preview(message), { status: 'match', rule_id: imageRule });

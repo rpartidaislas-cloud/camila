@@ -40,7 +40,7 @@ test('se retiran tarjetas que no son del paciente y la capacitación deja de ser
 
 test('sin pie de enlaces en la ficha: los ajustes siguen en el menú de herramientas del chat', () => {
   assert.doesNotMatch(js, /smyl-f360-tools|Acciones de la ficha/);
-  assert.match(js, /querySelector\('\[data-compose-tools\]'\)\.append\(settings\)/);
+  assert.match(js, /querySelector\('\[data-compose-tool-group="prepare"\]'\)\.append\(settings\)/);
   assert.match(js, /settings\.dataset\.threadSettings/);
   assert.match(js, /settings\.onclick = openConversationSettings/);
   assert.match(js, /data-settings-dialog/);
@@ -50,7 +50,7 @@ test('sin pie de enlaces en la ficha: los ajustes siguen en el menú de herramie
   assert.match(js, /if \(keep\) return; \/\/ No reconstruye mientras alguien elige una opción\./);
 });
 
-test('citas y movimientos llegan por Agenda y Cobros; el chat no toca tablas ni guarda en el navegador', () => {
+test('citas y movimientos llegan por Agenda y Cobros; el chat no consulta tablas clínicas directamente', () => {
   assert.match(schedule, /patientVisits:async function\(patientId,limit\)/);
   assert.match(schedule, /from\('smyl_appointments'\)\.select\('id,starts_at,ends_at,status,service_id,professional_id,branch_id'\)\.eq\('tenant_id',t\)\.eq\('patient_id',patientId\)/);
   assert.match(finance, /async function recentMovements\(patientId,limit\)/);
@@ -60,7 +60,8 @@ test('citas y movimientos llegan por Agenda y Cobros; el chat no toca tablas ni 
   assert.match(loaders, /schedule\.patientVisits\(patientId, 30\)/);
   assert.match(loaders, /hasPermission\('finance\.read'\) && finance && typeof finance\.appointmentConcepts === 'function'/);
   assert.match(loaders, /finance\.recentMovements\(patientId, 8\)/);
-  assert.doesNotMatch(js, /localStorage|window\.tenantId|\.from\('smyl_/);
+  assert.doesNotMatch(js, /localStorage|\.from\('smyl_/);
+  assert.match(js, /var OUTBOX_DB = 'smyl-inbox-outbox-v1'/);
   assert.doesNotMatch(js.slice(js.indexOf('var F360_OPEN_DEFAULT'), js.indexOf('function f360Money')), /sessionStorage/);
 });
 
@@ -74,7 +75,7 @@ test('web, móvil y PWA publican la ficha 360 v4', () => {
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-inbox-ficha\.js\?v=12/);
     assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
-    assert.match(read(file), /smyl-inbox\.css\?v=85/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox.css', 86);
     assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
   }
