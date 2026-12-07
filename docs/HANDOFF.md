@@ -1,3 +1,13 @@
+## 2026-12-07 — Claude — MILA: interrupción tipo ChatGPT (se calla, responde y retoma)
+
+- Cuando la persona habla encima de MILA, el volumen baja de inmediato a 0.25. Si sigue hablando durante 1 s, o si se transcriben 3 palabras reales, MILA se calla: cancela la respuesta y vacía el audio pendiente. Un «ajá» o un ruido corto solo bajan el volumen un momento y no la cortan. Antes hacía falta esperar a la transcripción.
+- `smyl-mila-rt-voice.js` (v=4) registra lo que ya sonó por frase (`heard()`, `resetHeard()`) y permite bajar el volumen (`duck()`). `cancel()` conserva lo escuchado.
+- Antes del siguiente `response.create`, `entrevista-inicial.html` añade una nota de sistema con lo que la persona alcanzó a oír, la frase en la que se cortó y lo que no escuchó. Le pide al modelo que responda primero y, solo si sigue siendo necesario, retome brevemente («Le decía que…») sin repetir lo ya dicho. Con voz de OpenAI no se sabe qué sonó, así que la nota es genérica.
+- La transcripción guarda solo lo que se escuchó, más «… (la persona la interrumpió)». Ya no guarda el texto completo que MILA nunca terminó de decir.
+- Archivos modificados: `smyl-mila-rt-voice.js` y `entrevista-inicial.html`. En `mila-movil.html` solo cambió la versión del módulo. Las copias de `mobile/www/` están sincronizadas. Las pruebas que cambiaron son `tests/smyl-mila-rt-voice.test.mjs` (heard, duck, cancel), `tests/smyl-intake-interview-browser.cjs` (ajá sin corte, corte en 1 s, nota de sistema, transcripción) y las versiones fijadas en `tests/smyl-intake-interview.test.mjs`.
+- No requiere migración ni despliegue de funciones.
+- Pendiente de probar en un teléfono real con OpenAI y ElevenLabs reales. El eco del altavoz podría provocar cortes falsos si el teléfono no cancela el eco. iOS ignora `volume`, así que ahí no baja el volumen, aunque el corte a 1 s sí funciona. `mila-movil.html` conserva su lógica de turnos anterior.
+
 ## 2026-12-06 — Codex — Galerías de tratamientos y seguimiento posconsulta
 
 - Materiales agrupa las respuestas de galería por servicio y categoría. Requiere activación explícita y confirmación de autorización en casos reales. Se alterna un adjunto por solicitud en los canales elegidos. Las reglas anteriores conservan su comportamiento. Cambios en smyl-media-replies, lana-auto-media y la migración 20270123100000.
