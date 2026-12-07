@@ -198,10 +198,14 @@
   // Un envío pendiente debe sobrevivir al cierre de la PWA sin guardar texto o
   // archivos clínicos en claro. Cada registro guarda su clave AES-GCM no exportable
   // en IDB para que al vencer se borren juntos el ciphertext y la clave.
+  // La llave (clínica + persona) la da SmylAccountIdentity: el chat no lee el tenant. Sin ella no se guarda nada.
+  function outboxScopeFor(user) {
+    var identity = window.SmylAccountIdentity;
+    return user && identity && typeof identity.sessionScope === 'function' ? identity.sessionScope(user) : '';
+  }
+
   function outboxScope() {
-    var tenant = String(window.tenantId || '');
-    var user = state.actor && state.actor.id;
-    return tenant && user ? tenant + ':' + user : '';
+    return outboxScopeFor(state.actor && state.actor.id);
   }
 
   function openOutboxDb() {
@@ -316,7 +320,7 @@
   }
 
   function purgeCurrentOutbox() {
-    var scope = activeOutboxScope || (window.tenantId && accessUser ? String(window.tenantId) + ':' + accessUser : '');
+    var scope = activeOutboxScope || outboxScopeFor(accessUser);
     if (scope) purgeOutbox(scope);
     activeOutboxScope = '';
   }
@@ -6668,7 +6672,7 @@
       sb.auth.onAuthStateChange(function (event, session) {
         var id = session && session.user && session.user.id;
         if (id !== accessUser) {
-          var priorScope = activeOutboxScope || (window.tenantId && accessUser ? String(window.tenantId) + ':' + accessUser : '');
+          var priorScope = activeOutboxScope || outboxScopeFor(accessUser);
           if (priorScope && (!id || !priorScope.endsWith(':' + id))) purgeOutbox(priorScope);
           if (!id || !priorScope.endsWith(':' + id)) activeOutboxScope = '';
           accessUser = id; accessEpoch++; accessRequest = null; setChatActor(null);

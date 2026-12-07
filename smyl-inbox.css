@@ -3945,12 +3945,12 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 #p-inbox .smyl-inbox-tool-group button{min-height:52px;padding:7px 9px}
 #p-inbox .smyl-inbox-tool-group button>span{min-width:0}
 #p-inbox .smyl-inbox-tool-group strong{font-size:13px;line-height:1.3}
-#p-inbox .smyl-inbox-tool-group small{font-size:11.5px;line-height:1.3}
+#p-inbox .smyl-inbox-tool-group small{font-size:12px;line-height:1.3}
 @media (max-width:760px){
   #p-inbox .smyl-inbox-compose-tools{width:min(390px,calc(100vw - 18px));max-height:min(380px,calc(100dvh - 145px))}
   #p-inbox .smyl-inbox-tool-group button{min-height:56px}
   #p-inbox .smyl-inbox-filter-panel-head [data-inbox-filter-clear]{min-height:44px}
-  #p-inbox .smyl-inbox-mode-summary{font-size:11.5px}
+  #p-inbox .smyl-inbox-mode-summary{font-size:12px}
 }
 @media (max-width:430px){
   #p-inbox .smyl-inbox-compose-tools{max-height:min(440px,calc(100dvh - 145px))}

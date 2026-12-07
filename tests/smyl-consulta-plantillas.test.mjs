@@ -137,7 +137,7 @@ test('MILA: lo dictado va a «Observaciones» (o a «Qué se hizo» en «Otro»)
 test('revisión estática: sin innerHTML, copia idéntica, versiones y textos de pantalla', () => {
   for (const f of ['smyl-consulta-plantillas.js']) { assert.equal(read(f), read('mobile/www/' + f)); assert.doesNotMatch(read(f), /innerHTML|document\./); }
   const sw = read('sw.js'), app = read('app.html');
-  assert.match(sw, /-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*-nota-con-espacios-v1';/);
+  assert.match(sw, /-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*-nota-con-espacios-v1(?:-[a-z0-9]+)*';/);
   assertAssetVersionAtLeast(sw, 'smyl-consulta-plantillas.js', 3, 'sw.js'); assertAssetVersionAtLeast(app, 'smyl-consulta-plantillas.js', 3, 'app.html');
   assert.ok(app.indexOf('smyl-consulta-plantillas.js') < app.indexOf('smyl-protocol-checklist.js'), 'las plantillas cargan antes de la lista');
   assert.match(read('smyl-consulta-plantillas.js'), /PROPUESTA/);

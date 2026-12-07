@@ -161,8 +161,13 @@ test('el envío de cobros revisa bloqueo, horario y tope semanal, y registra el 
     assert.match(i, /var rule = cobroBlock\(conversation\);\s*if \(rule\.blocked\) \{ window\.alert\('No se envían mensajes de ' \+ \(isQuote \? 'cotización' : 'cobro'\) \+ ' a este paciente: '/);
     assert.match(i, /fuera del horario recomendado \(9:00 a 20:00\)/);
     assert.match(i, /lastDays < 7 && !window\.confirm\('Ya se envió un recordatorio de cobro/);
-    assert.match(i, /if \(isCobro\) pending\.onSent = function \(\) \{ logCobroReminder\(conversation, template\.name\); \};/);
-    assert.match(i, /pending\.reconciled = true;\s*(?:pending\.onMediaConfirmed\?\.\(\);\s*)?if \(typeof pending\.onSent === 'function'\)/);
+    assert.match(i, /if \(isCobro\) pending\.onSent = function \(\) \{ return logCobroReminder\(conversation, template\.name\); \};/);
+    // Desde #517 la confirmación vive en confirmPending: marca el envío como conciliado, corre onSent y,
+    // si el registro falla, deja verificación manual en vez de darlo por hecho.
+    const confirm = i.slice(i.indexOf('function confirmPending('), i.indexOf('function mergeMessages('));
+    assert.match(confirm, /pending\.reconciled = true;[\s\S]*if \(typeof pending\.onSent === 'function'\) \{[\s\S]*Promise\.resolve\(pending\.onSent\(\)\)\.then\([\s\S]*\.catch\(function \(\) \{\s*stageTemplateVerification\(conversationId, pending\);/);
+    // …y solo se llama después de que el servidor aceptó el envío.
+    assert.match(i, /var data = await request\('POST', \{\}, payload, key, 35000\);\s*if \(epoch !== accessEpoch[^\n]*return;\s*confirmPending\(conversationId, pending\);/);
     assert.match(i, /collect: async function \(conversationId\)/);
   }
 });

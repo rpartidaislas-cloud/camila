@@ -64,9 +64,12 @@ function fakeIndexedDb() {
   };
 }
 
+// La llave clínica+persona la da SmylAccountIdentity.sessionScope (el chat no lee el tenant); aquí, la clínica de cada arnés.
+const identityFor = tenant => ({ sessionScope:user => tenant && user ? tenant + ':' + user : '' });
+
 function harness(indexedDB, tenant, user, conversation) {
   const state = { actor:{ id:user }, selectedId:conversation, pending:{} };
-  const context = { state, window:{ tenantId:tenant, indexedDB, crypto:webcrypto },
+  const context = { state, window:{ SmylAccountIdentity:identityFor(tenant), indexedDB, crypto:webcrypto },
     TextEncoder, TextDecoder, Date, File, URL:{ createObjectURL:()=>'blob:test', revokeObjectURL:()=>{} },
     renderMessages:()=>{} };
   vm.runInNewContext(`${helpers}\n globalThis.outbox = { rememberPending, restorePending, purgeOutbox, outboxRemove };`, context);
@@ -92,6 +95,11 @@ test('un texto pendiente sobrevive al reinicio cifrado y solo vuelve en su clín
   const otherUser = harness(indexedDB, 'clinic-a', 'user-b', conversation);
   await otherUser.restorePending(conversation);
   assert.equal(otherUser.state.pending[conversation], undefined);
+  const noIdentity = harness(indexedDB, 'clinic-a', 'user-a', conversation);
+  delete noIdentity.vmContext.window.SmylAccountIdentity;
+  await noIdentity.restorePending(conversation);
+  assert.equal(noIdentity.state.pending[conversation], undefined, 'sin la llave de sesión no se lee la cola');
+  assert.equal(await noIdentity.rememberPending(conversation, { key:'request-1b', content:'Otro texto', created_at:new Date().toISOString(), media_type:'text' }), false, 'ni se guarda');
 });
 
 test('un adjunto pendiente se recupera cifrado; revocar el acceso purga archivo y clave', async () => {
@@ -174,9 +182,10 @@ test('revocar acceso al chat purga el outbox aunque el servidor devuelva un acto
     request:async () => ({ actor:{id:'user-a', chat_access:'none'} }),
     purgeOutbox:scope => { purge = scope; purgeDone = prior.purgeOutbox(scope); return purgeDone; },
     setChatActor:() => {}, chatEnabled:() => false,
-    document:{querySelector:() => null}, node:() => ({}), window:{ir:() => {}, tenantId:'clinic-a'}
+    document:{querySelector:() => null}, node:() => ({}), window:{ir:() => {}, SmylAccountIdentity:identityFor('clinic-a')}
   };
-  vm.runInNewContext(`${purgeSource}\n${refreshSource}\n globalThis.runRefresh = refreshAccess;`, context);
+  const scopeSource = inbox.slice(inbox.indexOf('  function outboxScopeFor('), inbox.indexOf('  function outboxScope()'));
+  vm.runInNewContext(`${scopeSource}\n${purgeSource}\n${refreshSource}\n globalThis.runRefresh = refreshAccess;`, context);
   await context.runRefresh();
   assert.equal(purge, 'clinic-a:user-a');
   await purgeDone;
