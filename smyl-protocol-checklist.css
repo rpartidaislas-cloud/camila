@@ -95,7 +95,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-svc-tabs::-webkit-scrollbar{display:none}
 .pc-wrap .nt-svc-tab{flex:none;min-height:40px;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#526173;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
 .pc-wrap .nt-svc-tab:hover:not(:disabled){color:#194391}
-.pc-wrap .nt-svc-tabs .nt-svc-tab.is-sel,.pc-wrap .nt-svc-tabs .nt-svc-tab[aria-selected=true],body.smyl-ui-governed .contenido .pc-wrap .nt-svc-tabs .nt-svc-tab[aria-selected=true]{background:none;box-shadow:none;color:#194391;border-bottom-color:#194391}
+.pc-wrap .nt-svc-tabs .nt-svc-tab.is-sel,.pc-wrap .nt-svc-tabs .nt-svc-tab[aria-pressed=true]{background:none;box-shadow:none;color:#194391;border-bottom-color:#194391}
 .pc-wrap .nt-svc-tab:focus-visible{outline:2px solid #194391;outline-offset:-2px}
 .pc-wrap .nt-svc-tab:disabled{cursor:default;opacity:.6}
 .pc-wrap .nt-svc-tab-s{margin-left:auto;color:#194391}

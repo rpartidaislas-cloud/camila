@@ -98,7 +98,7 @@ window.__mk = function (cfg) {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const kitRows = []; Object.keys(cfg.kits).forEach((s) => cfg.kits[s].forEach((r) => kitRows.push(Object.assign({ service_id: s }, r))));
   const table = (name) => {
-    let rows = name === 'smyl_services' ? cfg.services : name === 'smyl_service_materials' ? kitRows : name === 'smyl_inventory_locations' ? cfg.locations : name === 'smyl_inventory_items' ? cfg.items.map((i) => ({ id: i.id, name: i.name, track_lot: false })) : [];
+    let rows = name === 'smyl_services' ? cfg.services : name === 'smyl_service_categories' ? (cfg.categories || []) : name === 'smyl_service_materials' ? kitRows : name === 'smyl_inventory_locations' ? cfg.locations : name === 'smyl_inventory_items' ? cfg.items.map((i) => ({ id: i.id, name: i.name, track_lot: false })) : [];
     const q = { select: () => q, eq: (c, v) => { rows = rows.filter((r) => !(c in r) || r[c] === v); return q; },
       then: (ok, ko) => Promise.resolve(cfg.tableError && cfg.tableError[name] ? { data: null, error: cfg.tableError[name] } : { data: rows, error: null }).then(ok, ko) };
     return q;
@@ -298,7 +298,7 @@ test('pestañas de categoría: «★ Frecuentes» solo si hay marcados, categor�
     const S = (id, name, category, on, tipo) => ({ id, name, category, active: true, en_consulta: on, consulta_tipo: tipo || null });
     const base = [S('a', 'Limpieza dental', 'preventive', true, 'limpieza'), S('b', 'Aplicación de flúor', 'preventive', false), S('c', 'Resina clase II', 'restorative', true, 'resina'), S('d', 'Servicio raro', 'inventada', false), S('e', 'Sin categoría', null, false), S('f', 'Inactivo', 'surgery', false)];
     base[5].active = false;
-    const tabs = (c) => [...c.host.querySelectorAll('.nt-svc-tab')].map((t) => t.textContent + (t.getAttribute('aria-selected') === 'true' ? '*' : ''));
+    const tabs = (c) => [...c.host.querySelectorAll('.nt-svc-tab')].map((t) => t.textContent + (t.getAttribute('aria-pressed') === 'true' ? '*' : ''));
     const opts = (c) => [...c.host.querySelectorAll('.nt-svc-opt')].map((t) => t.querySelector('.nt-opt-n').textContent + ' / ' + t.querySelector('.nt-opt-f').textContent);
     let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base } }); await window.__wait(60);
     r.tabs = tabs(c); r.fav = opts(c);
@@ -527,4 +527,28 @@ test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versi
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
   for (const f of ['app.html', 'sw.js']) { const t = read(f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 5); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 4); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 66); assertAssetVersionAtLeast(t, 'smyl-consultorio.js', 20); }
   assert.match(read('sw.js'), /-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
+});
+
+test('pestañas con categorías propias: nombre, orden, ocultas fuera de pestañas pero buscables, tabla ausente y «Mostrando 30 de N»', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const r = {};
+    const S = (id, name, category) => ({ id, name, category, active: true, en_consulta: false, consulta_tipo: null });
+    const base = [S('a', 'Limpieza dental', 'preventive'), S('b', 'Resina clase II', 'restorative'), S('c', 'Ortopedia suave', 'c_orto'), S('d', 'Blanqueamiento', 'aesthetic')];
+    const tabs = (c) => [...c.host.querySelectorAll('.nt-svc-tab')].map((t) => t.textContent);
+    const cats = [{ key: 'c_orto', name: 'Ortopedia funcional', sort_order: -10, hidden: false }, { key: 'preventive', name: 'Higiene', sort_order: 5, hidden: false }, { key: 'aesthetic', name: 'Estética', sort_order: 6, hidden: true }];
+    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, categories: cats } }); await window.__wait(60);
+    r.tabs = tabs(c); r.pressed = c.host.querySelector('.nt-svc-tabs').getAttribute('role');
+    const q = c.q('.nt-svc-tab-s'); q.click(); const inp = c.q('.nt-svc-q'); inp.value = 'blanq'; inp.dispatchEvent(new Event('input', { bubbles: true })); r.oculta = [...c.host.querySelectorAll('.nt-svc-opt .nt-opt-n')].map((x) => x.textContent);
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, tableError: { smyl_service_categories: Object.assign(new Error('x'), { code: '42P01' }) } } }); await window.__wait(60);
+    r.sinTabla = tabs(c);
+    const many = []; for (let i = 0; i < 45; i++) many.push(S('m' + i, 'Servicio ' + String(i).padStart(2, '0'), 'preventive'));
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: many } }); await window.__wait(60);
+    c.q('.nt-svc-tab[data-tab="preventive"]').click(); r.msg = c.q('.nt-svc-browser .nt-svc-msg').textContent; r.n = c.host.querySelectorAll('.nt-svc-opt').length;
+    return r;
+  }));
+  assert.deepEqual(out.tabs, ['Ortopedia funcional', 'Higiene', 'Odontología restauradora', '⌕ Buscar'], 'orden y nombres propios; la oculta no tiene pestaña');
+  assert.equal(out.pressed, 'group');
+  assert.deepEqual(out.oculta, ['Blanqueamiento'], 'una categoría oculta sigue encontrándose al buscar');
+  assert.ok(out.sinTabla.includes('Prevención y limpieza') && !out.sinTabla.includes('Higiene'));
+  assert.equal(out.n, 30); assert.match(out.msg, /Mostrando 30 de 45: escribe para buscar/);
 });

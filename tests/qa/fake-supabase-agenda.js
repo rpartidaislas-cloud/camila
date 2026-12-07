@@ -31,18 +31,35 @@
   window.__db=db;
   window.__calls=[];
   function chain(table){
-    const q={table,filters:[],single:false};
+    const q={table,filters:[],single:false,op:null,payload:null,opts:null};
     const api=new Proxy(function(){},{
       get(_,prop){
         if(prop==='then'){return (res,rej)=>{
+          if(window.__missing&&window.__missing.includes(table)){window.__calls.push(['from',table]);return Promise.resolve({data:null,error:{code:'42P01',message:'relation "'+table+'" does not exist'}}).then(res,rej);}
+          if(window.__failing&&window.__failing.includes(table)){return Promise.resolve({data:null,error:{code:'XX000',message:'boom'}}).then(res,rej);}
+          const WR=window.__fakeWrites&&(table==='smyl_service_categories'||table==='smyl_services');
+          if(WR&&q.op){
+            const all=db[table]=db[table]||[];
+            const hit=r=>q.filters.every(f=>f[2]==='in'?f[1].includes(r[f[0]]):r[f[0]]===f[1]);
+            const list=Array.isArray(q.payload)?q.payload:[q.payload];
+            window.__calls.push(['write',table,q.op,JSON.parse(JSON.stringify(q.payload||null)),q.filters.slice()]);
+            if(q.op==='insert')list.forEach(x=>all.push(Object.assign({},x)));
+            if(q.op==='upsert'){const ks=String((q.opts&&q.opts.onConflict)||'').split(',').filter(Boolean);list.forEach(x=>{const m=all.find(r=>ks.every(k=>r[k]===x[k]));if(m)Object.assign(m,x);else all.push(Object.assign({},x));});}
+            if(q.op==='update')all.filter(hit).filter(r=>!(window.__denyIds||[]).includes(r.id)).forEach(r=>Object.assign(r,q.payload));
+            if(q.op==='delete'){for(let i=all.length-1;i>=0;i--)if(hit(all[i]))all.splice(i,1);}
+            q.wasUpdate=q.op==='update';q.op=null;
+          }
           let rows=(db[table]||[]).slice();
           q.filters.forEach(f=>{rows=rows.filter(r=>f[2]==='in'?f[1].includes(r[f[0]]):r[f[0]]===f[1]);});
+          if(q.wasUpdate)rows=rows.filter(r=>!(window.__denyIds||[]).includes(r.id));
           let out={data:q.single?(rows[0]||null):rows,error:null,count:rows.length};
           window.__calls.push(['from',table]);
           return Promise.resolve(out).then(res,rej);
         };}
         if(prop==='in'){return (c,v)=>{q.filters.push([c,v,'in']);return api;};}
         if(prop==='eq'){return (c,v)=>{q.filters.push([c,v]);return api;};}
+        if(prop==='insert'||prop==='upsert'||prop==='update'){return (p,o)=>{q.op=prop;q.payload=p;q.opts=o;return api;};}
+        if(prop==='delete'){return ()=>{q.op='delete';return api;};}
         if(prop==='maybeSingle'||prop==='single'){return ()=>{q.single=true;return api;};}
         return ()=>api;
       }

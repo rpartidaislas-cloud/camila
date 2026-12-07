@@ -427,7 +427,7 @@
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
     var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false, svcTab = '';
-    var catalog = { status: 'idle', rows: [], query: '' }, kitBusy = {};
+    var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
     live.push(self);
@@ -875,6 +875,9 @@
         if (r && r.error) throw r.error;
         catalog.rows = ((r && r.data) || []).filter(function (x) { return x && x.id && x.active !== false; }).sort(function (a, b) { return str(a.name).localeCompare(str(b.name)); });
         catalog.status = 'ok';
+        // Categorías propias de la clínica (smyl_service_categories, migración 20270126100000): sin la tabla se usan las 14 de siempre.
+        return Promise.resolve(sb().from('smyl_service_categories').select('key,name,sort_order,hidden').eq('tenant_id', c.tenant)).then(function (rc) { catalog.cats = rc && !rc.error && Array.isArray(rc.data) ? rc.data : []; }, function () { catalog.cats = []; });
+      }).then(function () {
         st.service.items.forEach(function (x) { if (!x.name) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (f) x.name = str(f.name); } });
       }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
     }
@@ -882,14 +885,14 @@
     function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
     function svcRow(x) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; return { id: x.id, name: str(x.name) || (f ? str(f.name) : ''), consulta_tipo: f ? f.consulta_tipo : null }; }
     // Categorías de la clínica (las mismas de Servicios, en su orden). Una clave desconocida o vacía cae en «Otros».
-    function categoryList() { var M = root.SmylServiceCatalogModel; return M && M.categories ? M.categories : [['other', 'Otros']]; }
-    function catKey(row) { var k = str(row && row.category), l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i][0] === k) return k; return 'other'; }
-    function catLabel(k) { var l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i][0] === k) return l[i][1]; return 'Otros'; }
+    function categoryList() { var M = root.SmylServiceCatalogModel; return M && M.mergeCategories ? M.mergeCategories(catalog.cats) : [{ key: 'other', name: 'Otros', hidden: false }]; }
+    function catKey(row) { var k = str(row && row.category), l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i].key === k) return k; return 'other'; }
+    function catLabel(k) { var l = categoryList(); for (var i = 0; i < l.length; i++) if (l[i].key === k) return l[i].name; return 'Otros'; }
     // Pestañas: «★ Frecuentes» (servicios con en_consulta) solo si hay alguno; luego solo las categorías con servicios activos.
     function svcTabs() {
       var tabs = [], rows = catalog.rows;
       if (rows.some(function (f) { return f.en_consulta === true; })) tabs.push({ key: 'fav', label: '★ Frecuentes' });
-      categoryList().forEach(function (cat) { if (rows.some(function (f) { return catKey(f) === cat[0]; })) tabs.push({ key: cat[0], label: cat[1] }); });
+      categoryList().forEach(function (cat) { if (!cat.hidden && rows.some(function (f) { return catKey(f) === cat.key; })) tabs.push({ key: cat.key, label: cat.name }); });
       return tabs;
     }
     // Pestaña inicial: Frecuentes si hay; si no, la categoría del servicio de la cita; si no, la primera.
@@ -913,7 +916,7 @@
       if (!svcTab || (svcTab !== 'search' && !tabs.some(function (t) { return t.key === svcTab; }))) svcTab = defaultTab(tabs);
       tabs.concat([{ key: 'search', label: '⌕ Buscar' }]).forEach(function (t) {
         var on = svcTab === t.key, b = btn(t.label, 'nt-svc-tab' + (on ? ' is-sel' : '') + (t.key === 'search' ? ' nt-svc-tab-s' : ''), function () { svcTab = t.key; if (t.key === 'search') { paintServiceBrowser(); try { q.focus(); } catch (e) { /* sin foco */ } } else paintServiceBrowser(); });
-        b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(on)); b.setAttribute('data-tab', t.key); b.disabled = frozen(); tabsBox.append(b);
+        b.setAttribute('aria-pressed', String(on)); b.setAttribute('data-tab', t.key); b.disabled = frozen(); tabsBox.append(b);
       });
       q.hidden = svcTab !== 'search'; q.disabled = frozen();
       if (st.service.items.length >= MAX_SERVICES) { say.textContent = 'Máximo ' + MAX_SERVICES + ' servicios.'; say.hidden = false; }
@@ -923,6 +926,7 @@
         rows = catalog.rows.filter(function (f) { return plain(f.name).indexOf(term) >= 0; });
         if (!rows.length) { say.textContent = 'Ningún servicio coincide con «' + q.value.trim() + '».'; say.hidden = false; return; }
       } else rows = catalog.rows.filter(function (f) { return svcTab === 'fav' ? f.en_consulta === true : catKey(f) === svcTab; });
+      if (rows.length > 30) { say.textContent = (say.hidden ? '' : say.textContent + ' ') + 'Mostrando 30 de ' + rows.length + ': escribe para buscar.'; say.hidden = false; }
       rows.slice(0, 30).forEach(function (f) {
         var r = svcOptRow(f), on = inSvc(r.id), o = btn('', 'nt-svc-opt' + (on ? ' is-on' : ''), function () { toggleOpt(r); });
         o.append(el('span', 'nt-opt-n', r.name), el('span', 'nt-opt-f', (svcTab === 'search' ? catLabel(catKey(f)) + ' · ' : '') + formatLabel(r)));
@@ -1349,7 +1353,7 @@
       els.svcChange = btn('+ Otro servicio', 'pc-btn nt-link nt-svc-change', function () { if (frozen()) return; svcForce = true; ensureCatalog(); paintServiceChips(); });
       els.svcRow = el('div', 'nt-svc-row'); els.svcRow.append(els.svcChips, els.svcChange, els.svcDone);
       var bx = el('div', 'nt-svc-browser pc-svc-picker'); els.svcBrowser = bx;
-      els.svcTabs = el('div', 'nt-svc-tabs', null, { role: 'tablist', 'aria-label': 'Categorías de servicios' });
+      els.svcTabs = el('div', 'nt-svc-tabs', null, { role: 'group', 'aria-label': 'Categorías de servicios' });
       els.svcQ = el('input', 'pc-input nt-svc-q', null, { type: 'text', placeholder: 'Buscar servicio por nombre', 'aria-label': 'Buscar servicio', autocomplete: 'off' }); els.svcQ.hidden = true;
       els.svcStatus = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcStatus.hidden = true;
       els.svcOpts = el('div', 'nt-svc-opts', null, { role: 'group', 'aria-label': 'Servicios' });
