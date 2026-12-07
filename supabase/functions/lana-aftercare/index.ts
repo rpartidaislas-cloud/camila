@@ -1,7 +1,7 @@
 import { makeCors } from '../_shared/cors.ts';
 import { requireUser } from '../_shared/auth.ts';
 import { lanaRequest, smylAdmin } from '../_shared/lana-linked.ts';
-import { acceptReply, approvedTemplates, dispatchDue } from '../_shared/lana-aftercare-core.mjs';
+import { acceptReply, acceptTrial, approvedTemplates, dispatchDue, signedAction } from '../_shared/lana-aftercare-core.mjs';
 
 const worker = async (action:string,data:Record<string,unknown>) => {
   const {data:result,error}=await smylAdmin.rpc('smyl_aftercare_worker',{p_action:action,p_data:data});
@@ -51,6 +51,15 @@ Deno.serve(async req=>{
       raw+=decoder.decode(value,{stream:true});
     }
     raw+=decoder.decode();
+    if(req.headers.has('X-SMYL-Signature')&&signedAction(raw)==='trial'){
+      const redeem=async (data:Record<string,unknown>)=>{
+        const {data:result,error}=await smylAdmin.rpc('smyl_aftercare_trial_redeem',{p_data:data});
+        if(error)throw new Error('aftercare_storage');
+        return result;
+      };
+      const r=await acceptTrial(raw,req.headers.get('X-SMYL-Signature'),(Deno.env.get('SMYL_LANA_SCHEDULING_SECRET')||'').trim(),redeem);
+      return json(r.status,r.body);
+    }
     if(req.headers.has('X-SMYL-Signature')){
       const status=await acceptReply(raw,req.headers.get('X-SMYL-Signature'),(Deno.env.get('SMYL_LANA_SCHEDULING_SECRET')||'').trim(),worker);
       return json(status,{ok:status===200});

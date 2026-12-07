@@ -170,6 +170,21 @@ No existe ninguna acción para cambiar el correo de la cuenta del titular. Quien
 ```
 Resumen de los errores de JavaScript del navegador (`smyl_client_errors`) por clínica: ordenado por `total` descendente, máximo 100 clínicas, `top` con los 3 mensajes más frecuentes, `users` = usuarios distintos, `unknown_tenant` = errores sin clínica. Desde la migración `20270119100000`, cada elemento de `top` trae además `route` (la pantalla más frecuente de ese mensaje, solo si es un nombre de pantalla `[a-z0-9_-]{1,40}`; si no, `null`), `file` (solo el nombre del archivo de `source` con extensión, sin dominio, ruta ni query, máx. 120; si no, `null`) y `line` (la más frecuente para ese mensaje y archivo; `null` si es 0). Antes de esa migración no vienen. **Nunca** devuelve `stack`, `user_id`, `user_agent`, `app_version` ni el `source` completo. `total` incluye los de `unknown_tenant`. Los `message` son **texto libre del navegador**: se enmascaran (valores entre comillas → `"…"`, correos → `[correo]`, UUID → `[id]`, números de 4 o más dígitos → `[n]`), se agrupan por el mensaje ya enmascarado y se recortan a 160 caracteres, pero **no se garantiza que estén libres de datos personales**. LANA debe mostrarlos, igual que `route` y `file`, con `textContent` (nunca como HTML). Con `days` fuera de rango la base responde `22023` → 400 `invalid_request`. Si falta la migración, 503 `migration_pending`.
 
+### `platform.support.get` (solo lectura)
+```json
+{ "action": "platform.support.get" }
+```
+Respuesta: `{ "whatsapp": "5215512345678" | null, "updated_at": "2027-01-25T10:00:00Z" | null }`. `whatsapp` son solo dígitos con lada de país (nada configurado → `null`). Requiere la migración `20270125100000`; si falta, 503 `migration_pending`.
+
+### `platform.support.set`
+```json
+{ "action": "platform.support.set", "whatsapp": "55 1234 5678", "motivo": "Número de soporte nuevo" }
+```
+- `motivo`: 3 a 500 caracteres (recortado), si no 400 `invalid_motivo`.
+- `whatsapp` (la clave es obligatoria): `null` o `""` borra el número. Si no, se quitan los caracteres que no son dígitos: 10 dígitos → se antepone `52` (México); de 11 a 15 se conservan; cualquier otra cosa → 400 `invalid_whatsapp` («El número debe tener 10 dígitos (México) o de 11 a 15 con la lada del país.»).
+- Respuesta: `{ "ok": true, "whatsapp": "525512345678" | null }`, más `"audit_logged": false` si la bitácora (`platform_support_set`, sin clínica) falló después de guardar (no se reintenta). Si falta la migración, 503 `migration_pending`.
+- Las clínicas lo leen con la función `smyl_support_contact()` (solo `{ whatsapp }`) y muestran «Escríbenos por WhatsApp» en el menú de SMYL con `https://wa.me/<dígitos>`; sin número, el enlace no aparece.
+
 ### `leads.list`
 `{ "action": "leads.list" }` → `{ "leads": [ { id, nombre, clinica, telefono, email, ciudad, origen, etapa, siguiente_accion, demo_at, notas, tenant_id, created_at, updated_at } ] }` — hasta 500, el más reciente primero.
 

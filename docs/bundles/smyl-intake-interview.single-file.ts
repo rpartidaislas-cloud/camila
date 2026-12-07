@@ -367,6 +367,8 @@ const SENTINELAS = {
   '20270126100000': { sentinel: `select (exists(select 1 from information_schema.tables where table_schema = 'public' and table_name = 'smyl_service_categories') and exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'smyl_service_categories' and policyname = 'smyl_service_categories_manage') and exists(select 1 from pg_trigger where tgname = 'smyl_service_categories_guard_bd' and tgrelid = 'public.smyl_service_categories'::regclass)) as ok` },
   '20270119100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_platform_client_errors_summary' and p.prosrc like '%smyl:errores-con-contexto%') as ok" },
   '20270119110000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_interview_intake_metrics' and p.pronargs = 1 and p.prosrc like '%smyl:medir-recordatorios%') as ok` },
+  '20270124110000': { sentinel: `select (to_regclass('public.smyl_aftercare_trials') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_aftercare_trial' and p.prosrc like '%smyl:ensayo-posconsulta%') and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_aftercare_trial_redeem' and p.prosrc like '%smyl:ensayo-posconsulta%')) as ok` },
+  '20270125100000': { sentinel: `select (to_regclass('public.smyl_platform_settings') is not null and ${proc('smyl_platform_support_get')} and ${proc('smyl_platform_support_set')} and ${proc('smyl_support_contact')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_platform_log_action' and p.prosrc like '%platform_support_set%')) as ok` },
   '20270120100000': { sentinel: `select ${proc('smyl_platform_clinic_activity')} as ok` },
   '20270111100000': { sentinel: "select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_decide_history_proposal' and pg_get_functiondef(p.oid) like '%smyl:conserva-lista-corta%') as ok" },
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
@@ -389,7 +391,7 @@ return { SENTINELAS, planificar };
 })();
 
 // ── _shared/smyl-platform-core.mjs ──
-const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar } = (() => {
+const { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, normalizeSupportWhatsapp, maskEmail, mapDbError, manejar } = (() => {
 // SMYL · Consola de la plataforma: núcleo puro (sin Deno ni red) de la Edge Function `smyl-platform`.
 // Contrato: docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md. Lo llama SOLO el servidor de LANA con un secreto compartido; nunca el navegador.
 // Nunca devuelve datos de pacientes, contenido clínico, chats, secretos ni configuración: solo la clínica como cliente y conteos.
@@ -576,9 +578,20 @@ function validateLead(input: any) {
   return { ok: true, lead };
 }
 
+// WhatsApp de soporte: null o vacío borra; 10 dígitos → prefijo 52 (México); 11 a 15 se conservan; otra cosa → undefined (inválido).
+function normalizeSupportWhatsapp(value: any) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return undefined;
+  if (value.trim() === "") return null;
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 10) return "52" + digits;
+  if (digits.length >= 11 && digits.length <= 15) return digits;
+  return undefined;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Acciones que dependen de una migración posterior al contrato base: si falta la función, 503 migration_pending.
-const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000" };
+const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000", "platform.support.get": "20270125100000", "platform.support.set": "20270125100000" };
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
@@ -798,6 +811,21 @@ async function manejar(req: any) {
         const data = await rpc("smyl_platform_client_errors_summary", { p_days: days });
         return reply(200, { ...(data || {}) });
       }
+      case "platform.support.get": {
+        const data = await rpc("smyl_platform_support_get", {});
+        return reply(200, { whatsapp: typeof data?.whatsapp === "string" && data.whatsapp ? data.whatsapp : null, updated_at: data?.updated_at ?? null });
+      }
+      case "platform.support.set": {
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const whatsapp = Object.hasOwn(body, "whatsapp") ? normalizeSupportWhatsapp(body.whatsapp) : undefined; // sin la clave no se borra nada
+        if (whatsapp === undefined) return fail(400, "invalid_whatsapp", "El número debe tener 10 dígitos (México) o de 11 a 15 con la lada del país.");
+        await rpc("smyl_platform_support_set", { p_whatsapp: whatsapp, p_actor: actor });
+        const out = { ok: true, whatsapp };
+        try { await rpc("smyl_platform_log_action", { p_action: "platform_support_set", p_tenant: null, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { whatsapp } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
+      }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
     }
@@ -809,7 +837,7 @@ async function manejar(req: any) {
   }
 }
 
-return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, maskEmail, mapDbError, manejar };
+return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, LEAD_ETAPAS, LEAD_ORIGENES, LEAD_FIELDS, MAX_EXPIRY_DAYS, MAX_STORAGE_GB, MAX_NOTE_LENGTH, MAX_ERRORS_DAYS, DEFAULT_ERRORS_DAYS, HEALTH_NOTE, PLATFORM_SECRETS, safeEqual, classifyClinic, monthlyPriceMxn, enrichClinics, validateLead, normalizeSupportWhatsapp, maskEmail, mapDbError, manejar };
 })();
 
 // ── _shared/mila-interview-contract.mjs ──

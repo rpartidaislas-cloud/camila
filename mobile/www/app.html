@@ -170,6 +170,13 @@ body.smyl-ui-governed.smyl-management-v3:not(.smyl-sidebar-collapsed) .sidebar .
 .sb-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.08)}
 .btn-cerrar{background:none;border:none;color:rgba(255,255,255,.4);font-size:13px;font-weight:400;cursor:pointer;font-family:'Inter',sans-serif;transition:color 150ms ease;padding:6px 0;width:100%;text-align:left;display:flex;align-items:center;gap:6px}
 .btn-cerrar:hover{color:#F87171}
+.smyl-soporte-wa{text-decoration:none}
+.smyl-soporte-wa[hidden]{display:none!important}
+/* Sin la clase btn-cerrar a propósito: smyl-navigation.js mueve el primer .btn-cerrar de .sb-foot al menú de cuenta. */
+.smyl-soporte-wa--sb{background:none;border:none;color:rgba(255,255,255,.4);font-size:13px;font-weight:400;cursor:pointer;font-family:'Inter',sans-serif;transition:color 150ms ease;padding:6px 0;width:100%;text-align:left;display:flex;align-items:center;gap:6px}
+.smyl-soporte-wa--sb:hover{color:#4ADE80}
+body.smyl-sidebar-collapsed .smyl-soporte-wa--sb{justify-content:center;font-size:0;gap:0}
+.pam-logout.smyl-soporte-wa{margin-bottom:10px}
 
 /* ── TOPBAR ── */
 .topbar{background:rgba(255,255,255,.94);border-bottom:1px solid var(--color-border);padding:0 32px;height:64px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10;backdrop-filter:blur(18px) saturate(150%)}
@@ -970,7 +977,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-plan-usage.js?v=2"></script>
 <link rel="stylesheet" href="smyl-professional-directory.css?v=13">
 <script defer src="smyl-professional-directory.js?v=14"></script>
-<link rel="stylesheet" href="smyl-schedule.css?v=40">
+<link rel="stylesheet" href="smyl-schedule.css?v=41">
 <link rel="stylesheet" href="smyl-agenda-accordion.css?v=1">
 <link rel="stylesheet" href="smyl-waitlist.css?v=1">
 <link rel="stylesheet" href="smyl-ai-scheduling.css?v=4">
@@ -987,7 +994,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-waitlist.js?v=3"></script>
 <script defer src="smyl-ai-scheduling.js?v=6"></script>
 <script defer src="smyl-schedule-clock.js?v=1"></script>
-<script defer src="smyl-schedule.js?v=74"></script>
+<script defer src="smyl-schedule.js?v=75"></script>
 <script defer src="smyl-google-calendar.js?v=4"></script>
 <script defer src="smyl-schedule-message.js?v=5"></script>
 <script defer src="smyl-schedule-setup.js?v=3"></script>
@@ -998,8 +1005,8 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-template-catalog.js?v=12"></script>
 <script defer src="smyl-templates.js?v=10"></script>
 <script defer src="smyl-template-suggest.js?v=6"></script>
-<link rel="stylesheet" href="smyl-messaging.css?v=1">
-<script defer src="smyl-messaging.js?v=1"></script>
+<link rel="stylesheet" href="smyl-messaging.css?v=2">
+<script defer src="smyl-messaging.js?v=2"></script>
 <link rel="stylesheet" href="smyl-service-catalog.css?v=6">
 <link rel="stylesheet" href="smyl-service-catalog-stage1.css?v=11">
 <script defer src="smyl-service-catalog-model.js?v=5"></script>
@@ -1038,8 +1045,8 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-cloud.css?v=4">
 <script defer src="smyl-cloud.js?v=5"></script>
 <link rel="stylesheet" href="smyl-connections.css?v=27">
-<link rel="stylesheet" href="smyl-aftercare.css?v=1">
-<script defer src="smyl-aftercare.js?v=1"></script>
+<link rel="stylesheet" href="smyl-aftercare.css?v=2">
+<script defer src="smyl-aftercare.js?v=2"></script>
 <link rel="stylesheet" href="smyl-media-replies.css?v=6">
 <script defer src="smyl-media-context.js?v=5"></script>
 <script defer src="smyl-media-replies.js?v=6"></script>
@@ -1073,7 +1080,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <link rel="stylesheet" href="smyl-resilience.css?v=1">
 <script defer src="smyl-resilience.js?v=1"></script>
 <link rel="stylesheet" href="smyl-design-system-v2.css?v=2">
-<link rel="stylesheet" href="smyl-inbox.css?v=87">
+<link rel="stylesheet" href="smyl-inbox.css?v=88">
 <link rel="stylesheet" href="smyl-privacy-inbox.css?v=1">
 <link rel="stylesheet" href="smyl-chat-media-viewer.css?v=1">
 <script defer src="smyl-schedule-suggest.js?v=1"></script>
@@ -1147,9 +1154,9 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="my-smyl-review.js?v=1"></script>
 <link rel="stylesheet" href="my-smyl-presentation.css?v=3">
 <link rel="stylesheet" href="my-smyl-portal.css?v=2">
-<link rel="stylesheet" href="smyl-gmail.css?v=1">
+<link rel="stylesheet" href="smyl-gmail.css?v=2">
 <script defer src="my-smyl-document.js?v=2"></script>
-<script defer src="smyl-gmail.js?v=2"></script>
+<script defer src="smyl-gmail.js?v=3"></script>
 <script defer src="my-smyl-portal.js?v=5"></script>
 <script defer src="smyl-patient-cases.js?v=16"></script>
 <link rel="stylesheet" href="smyl-dental-record.css?v=7">
@@ -1383,6 +1390,10 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
         <span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
         <span class="smyl-sidebar-quick-label">Nueva cita</span>
       </button>
+      <a class="smyl-soporte-wa smyl-soporte-wa--sb" data-smyl-soporte-wa hidden target="_blank" rel="noopener noreferrer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>
+        <span>Escríbenos por WhatsApp</span>
+      </a>
       <button class="btn-cerrar" onclick="cerrarSesion()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         Cerrar sesión
@@ -2536,6 +2547,10 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
       </div>
     </div>
     <div class="pam-footer">
+      <a class="pam-logout smyl-soporte-wa" data-smyl-soporte-wa hidden target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>
+        <span>Escríbenos por WhatsApp</span>
+      </a>
       <button class="pam-logout" onclick="cerrarSesion()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         Cerrar sesión
@@ -3013,6 +3028,26 @@ function abrirPortalStripe() {
 // localStorage; ahora la sesión real la maneja Supabase, y el id del
 // tenant en camila_tenants es el mismo id del usuario de Supabase Auth)
 // ══════════════════════════════════════════
+// WhatsApp de soporte (dato de la plataforma, editable desde LANA). Sin número o con error, el enlace se queda oculto.
+function smylSoporteWhatsappHref(numero, clinica) {
+  var digitos = String(numero == null ? '' : numero).replace(/\D/g, '');
+  if (digitos.length < 11 || digitos.length > 15) return '';
+  var nombre = String(clinica || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (nombre.indexOf('@') !== -1) nombre = ''; // en las rutas de respaldo el «nombre» es el correo: no se pone en el mensaje
+  var texto = 'Hola, soy de ' + (nombre || 'mi clínica') + '. Necesito ayuda con SMYL.';
+  return 'https://wa.me/' + digitos + '?text=' + encodeURIComponent(texto);
+}
+async function cargarSoporteWhatsapp() {
+  var enlaces = document.querySelectorAll('[data-smyl-soporte-wa]');
+  var ocultar = function() { enlaces.forEach(function(a) { a.hidden = true; a.removeAttribute('href'); }); };
+  try {
+    var r = await sbTimeout(sb.rpc('smyl_support_contact'));
+    var href = r && !r.error && r.data ? smylSoporteWhatsappHref(r.data.whatsapp, tenantData && tenantData.nombre) : '';
+    if (!href) { ocultar(); return; }
+    enlaces.forEach(function(a) { a.setAttribute('href', href); a.hidden = false; });
+  } catch (e) { ocultar(); }
+}
+
 function cerrarSesion() {
   if (sb && sb.auth) sb.auth.signOut().catch(function(){});
   location.reload();
@@ -3099,6 +3134,7 @@ async function continuarConUsuario(authUser) {
         tenantId = authUser.id;
       }
       renderSidebar();
+      cargarSoporteWhatsapp();
       cargarDashboard();
       renderPrecios();
       cargarConfig();
@@ -3125,6 +3161,7 @@ async function continuarConUsuario(authUser) {
   renderSidebar();
   // Varios consultorios: consultorio activo y selector en la barra lateral (solo aparece con 2 o más).
   if (window.SmylBranchScope) window.SmylBranchScope.init();
+  cargarSoporteWhatsapp();
   // Justo después de registrarse, se muestra la pantalla de bienvenida en
   // vez del Dashboard directo (antes venía de index.html con ?bienvenida=1;
   // ahora también puede pasar aquí mismo tras registrarse en este archivo)

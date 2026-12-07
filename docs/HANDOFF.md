@@ -16,6 +16,60 @@
 - **Pruebas:** adaptadas `smyl-protocolo-servicio-cargo`, `smyl-consulta-plantillas`, `smyl-service-consulta-tipo` (editor con botones/interruptores + prueba nueva de secciones), humo `ficha-contexto-smoke.cjs` (capturas `v4-*`) y humo nuevo `tests/qa/servicio-editor-smoke.cjs` (app real, 1400 y 390 px).
 - **Límites:** el catálogo no guarda un orden propio de categorías (se usa el del modelo); los textos de la vista previa son una muestra, no el mensaje real de WhatsApp.
 
+## 2026-12-07 — Claude — WhatsApp de soporte editable desde LANA
+
+- **Qué.** El número de WhatsApp de soporte ya no está en el código: es un dato de la plataforma. Se edita desde la consola de LANA (función `smyl-platform`) y las clínicas ven «Escríbenos por WhatsApp» en el menú de SMYL, que abre `https://wa.me/<dígitos>` con el texto «Hola, soy de <clínica>. Necesito ayuda con SMYL.». Sin número, el enlace no aparece.
+- **Migración `20270125100000_smyl_platform_support_contact.sql`** (la `20270122100000` ya existía, por eso este timestamp): tabla `smyl_platform_settings` (RLS, sin permisos directos); `smyl_platform_support_get()` y `smyl_platform_support_set(text, text)` (solo service_role, validan 11 a 15 dígitos); `smyl_platform_log_action` reemplazada para aceptar `platform_support_set` sin clínica y CHECK de la bitácora ampliado; `smyl_support_contact()` (authenticated, devuelve solo `{ whatsapp }`). Sentinel `20270125100000` registrado.
+- **`smyl-platform`:** acciones `platform.support.get` y `platform.support.set` (normaliza: 10 dígitos → prefijo 52; 11 a 15 se conservan; vacío/null borra; la clave `whatsapp` es obligatoria). `MIGRATION_BY_ACTION` → 503 `migration_pending`. Contrato documentado en `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`; bundle regenerado.
+- **Cliente (`app.html`, copia en `mobile/www`):** enlace oculto en la barra lateral de escritorio (encima de «Cerrar sesión») y en el menú de cuenta del celular (`pam-footer`). Se consulta una vez al entrar; si no hay número o hay error, queda oculto. `sw.js`: sufijo `-soporte-whatsapp-v1` (no hay `.js`/`.css` nuevos, así que no cambia ningún `?v=`).
+- **Pruebas:** `tests/smyl-platform-support-contact-pglite.test.mjs`, `tests/smyl-platform-support-contact.test.mjs`; se actualizó `tests/smyl-platform-deploy.test.mjs`.
+- **Pendiente:** 1) aplicar la migración a mano en el SQL Editor de SMYL; 2) desplegar `smyl-platform`; 3) publicar el cliente; 4) en LANA, poner el número desde la consola.
+- **Límites:** no se probó en un navegador ni contra Supabase real; el enlace usa el nombre de la clínica de `tenantData.nombre`.
+
+## 2026-12-07 — Claude — MILA: interrupción tipo ChatGPT (se calla, responde y retoma)
+
+- Cuando la persona habla encima de MILA, el volumen baja de inmediato a 0.25. Si sigue hablando durante 1 s, o si se transcriben 3 palabras reales, MILA se calla: cancela la respuesta y vacía el audio pendiente. Un «ajá» o un ruido corto solo bajan el volumen un momento y no la cortan. Antes hacía falta esperar a la transcripción.
+- `smyl-mila-rt-voice.js` (v=4) registra lo que ya sonó por frase (`heard()`, `resetHeard()`) y permite bajar el volumen (`duck()`). `cancel()` conserva lo escuchado.
+- Antes del siguiente `response.create`, `entrevista-inicial.html` añade una nota de sistema con lo que la persona alcanzó a oír, la frase en la que se cortó y lo que no escuchó. Le pide al modelo que responda primero y, solo si sigue siendo necesario, retome brevemente («Le decía que…») sin repetir lo ya dicho. Con voz de OpenAI no se sabe qué sonó, así que la nota es genérica.
+- La transcripción guarda solo lo que se escuchó, más «… (la persona la interrumpió)». Ya no guarda el texto completo que MILA nunca terminó de decir.
+- Archivos modificados: `smyl-mila-rt-voice.js` y `entrevista-inicial.html`. En `mila-movil.html` solo cambió la versión del módulo. Las copias de `mobile/www/` están sincronizadas. Las pruebas que cambiaron son `tests/smyl-mila-rt-voice.test.mjs` (heard, duck, cancel), `tests/smyl-intake-interview-browser.cjs` (ajá sin corte, corte en 1 s, nota de sistema, transcripción) y las versiones fijadas en `tests/smyl-intake-interview.test.mjs`.
+- No requiere migración ni despliegue de funciones.
+- Pendiente de probar en un teléfono real con OpenAI y ElevenLabs reales. El eco del altavoz podría provocar cortes falsos si el teléfono no cancela el eco. iOS ignora `volume`, así que ahí no baja el volumen, aunque el corte a 1 s sí funciona. `mila-movil.html` conserva su lógica de turnos anterior.
+## 2026-12-07 — Claude — Ensayo por WhatsApp de «Después de la consulta»
+
+- **Motivo.** En una demostración manual, al reenviar un código de prueba ya usado, la IA de LANA improvisó «No reconozco esa firma». El ensayo ya forma parte del código y sus respuestas son fijas.
+- **SMYL (este repo).**
+  - Materiales › Después de la consulta › «Probar por WhatsApp» en cada protocolo guardado (activo o no). Solo lo usa la cuenta de la clínica.
+  - Genera `PRUEBA XXXXXX`: un solo uso, vence en 30 min, máximo 10 por hora por clínica.
+  - Migración `20270124110000_smyl_posconsulta_ensayo.sql`:
+    - tabla `smyl_aftercare_trials` con RLS y sin grants;
+    - `smyl_aftercare_trial` (authenticated, dueño);
+    - `smyl_aftercare_trial_redeem` (service_role). Responde `valid`, `used`, `expired` o `unknown`; el mismo evento reintentado recibe la misma respuesta.
+  - Sentinel registrado y bundles regenerados.
+  - `lana-aftercare` acepta la acción firmada `trial` (`acceptTrial` en `lana-aftercare-core.mjs`), con el mismo HMAC que las respuestas reales; un cuerpo `trial` no pasa como `reply`.
+  - Cliente: `smyl-aftercare.js` y `.css` a `?v=2`, más `CACHE_VERSION` `-ensayo-posconsulta-v1`; copias en `mobile/www`.
+- **LANA (repo promodesk, misma rama).**
+  - `whatsapp-webhook` reconoce `PRUEBA XXXXXX` o `FIRMA SIMULADA XXXXXX` y canjea el código en SMYL.
+  - Contesta con textos fijos: indicaciones del protocolo y la pregunta de prueba, o «ya se usó», «venció» o «no encontramos ese código». Después contesta la opción 1, 2 o 3.
+  - Respeta la pausa del chat, el interruptor de la IA, el backoff de envíos fallidos y la cuota.
+  - No crea paciente ni envío programado, no toca expedientes, no pausa el chat ni avisa al equipo.
+- **Pruebas.**
+  - `tests/smyl-aftercare-trial-pglite.test.mjs`: SQL real con PGlite y firma.
+  - `tests/smyl-aftercare-dom.test.mjs`: el botón y el mensaje de error.
+  - En promodesk, `tests/smyl-aftercare.test.mjs`.
+  - Se revisó que la petición de LANA pase el verificador de SMYL.
+  - Revisión de Opus: el primer veredicto pidió cambios (reintento sin freno si falla el envío); ya están corregidos.
+- **Despliegue.**
+  1. Aplicar la migración `20270124110000` en el SQL Editor de SMYL.
+  2. Desplegar `lana-aftercare` (SMYL).
+  3. Desplegar `whatsapp-webhook` (LANA).
+- **Límites y lo que no se probó.**
+  - No se probó con WhatsApp ni Meta reales.
+  - Si la persona manda el código y otro texto dentro de los 10 s de espera, todo va a la IA.
+  - Con la IA de la clínica apagada o el chat pausado, el ensayo no contesta.
+  - El ensayo no envía el archivo (imagen o video) del protocolo, solo el texto.
+  - Messenger e Instagram no tienen ensayo.
+  - Si sale un mensaje del ensayo pero falla su escritura en el historial de LANA, el cron lo repite mientras dure la falla.
 ## 2026-12-07 — Claude — «La nota se llena tocando»: servicio de hoy con botones (v3)
 
 - **Por qué:** el dueño dijo que el menú «Servicio: X ▾» seguía viéndose chafa; quería elegir el servicio con botones.
@@ -15261,3 +15315,29 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - `app.html` carga `smyl-inbox.js?v=108&media=1&aftercare=1` y `smyl-inbox.css?v=86`; `sw.js` suma `-chat-ux-v1`. Web y `mobile/www/` son idénticos para JS, CSS, app y service worker. No se tocó backend, SQL ni configuración nativa.
 - QA: 204 pruebas estáticas del Inbox aprobadas (35 de navegador omitidas en esa corrida); pruebas específicas de outbox 10/10, UX, tipografía e integración de navegador 24/24, y PWA 10/10. Capturas revisadas a 1440, 820, 390 y 320 px sin desbordamiento horizontal. El test de diálogos que inicia un servidor local quedó bloqueado por permisos de red del entorno de pruebas, no por una aserción de producto.
 - Límite: no se envió un mensaje real por LANA/Meta ni se probó un cierre de PWA en teléfono físico. La recuperación del outbox requiere volver a validar la sesión y el acceso al chat; la bandeja no funciona completamente sin conexión.
+
+## 2026-12-06 — Codex — Ficha de cita compacta y sin botones competitivos
+
+- La ficha de una cita se redujo a una lectura operativa compacta: encabezado de 40 px, hora sin banner, datos en tres columnas en escritorio y dos en móvil, sin tarjetas anidadas. Con el caso representativo cabe completa en 1280, 820 y 390 px sin desplazamiento interno.
+- Sólo queda visible la siguiente acción del flujo (por ejemplo, «Pasar a consulta»). «Cambiar horario», herramientas clínicas, expediente, archivos, registrar consulta y estados secundarios pasan a «Más acciones». Duración, avisos/respuestas y mensaje al paciente usan aperturas bajo demanda; el compositor de mensajes no se monta hasta abrirlo.
+- MILA y el botón flotante móvil se ocultan mientras esta ficha está abierta para no tapar el pie. La barra inferior mantiene «Más acciones» y la acción principal en una sola fila móvil.
+- Archivos: `smyl-schedule.js` v75, `smyl-schedule.css` v41, `app.html`, `sw.js` (caché `appointment-detail-compact-v1`) y sus copias en `mobile/www/`. Prueba nueva `tests/appointment-detail-compact.test.mjs`; el recorrido de herramientas clínicas se adaptó al menú y comprueba tamaño, ausencia de scroll, una sola acción principal y que MILA no se superponga.
+- Verificación: 89/89 pruebas dirigidas; 311/325 pruebas de Agenda aprobadas y 14 omitidas por dependencias opcionales; navegador real aprobado en 1280, 820 y 390 px. `node --check`, paridad web/PWA y `git diff --check` correctos. Sin cambios de base de datos, migraciones ni Edge Functions. No se publicó.
+
+## 2026-12-07 — Codex — Correo transaccional de propuestas, preparado para activación
+
+- Se encontró la causa del módulo inoperante: el contrato entre la pantalla y el servidor estaba incompleto; faltaba `gmail-connection` y las funciones existentes no cubrían el flujo profesional completo. Se implementaron las cuatro funciones y los módulos compartidos `gmail-core.mjs` / `gmail-oauth.ts`.
+- La integración queda limitada a `apps@smyldesign.ai` y al permiso mínimo de Gmail para enviar. No lee la bandeja. El mensaje contiene únicamente el enlace privado de mySmyl; no incorpora radiografías, notas, diagnóstico ni el código de acceso. Los tokens se guardan cifrados en el servidor.
+- El envío requiere autorización explícita por propuesta, usa idempotencia, límites de frecuencia y auditoría técnica. Un resultado incierto bloquea el reenvío automático para evitar duplicados. La prueba de conexión se envía sólo al propio remitente, sin datos de pacientes.
+- La pantalla de Correo se rehízo con estados accionables: configuración pendiente, conectar, probar, listo, reconectar, desconectado y error; muestra actividad reciente sin conservar el cuerpo ni la dirección del destinatario. Se añadió adaptación para escritorio, tableta y móvil, y se sincronizó `mobile/www/`.
+- La migración `20261012370000_smyl_gmail_delivery.sql` se conservó sin cambios. En producción se verificó que está registrada y que existen sus tres tablas y tres funciones. También se actualizó `privacidad.html`, `supabase/config.toml`, el service worker y la guía `docs/GMAIL_PROPOSALS_DEPLOY.md`.
+- **Servidor publicado el 2026-12-07:** `gmail-oauth-start`, `gmail-oauth-callback`, `gmail-connection` y `gmail-send-proposal` están `ACTIVE` en la versión 46, con validación de sesión dentro de cada función. Las tres operaciones privadas devolvieron 401 sin autenticación y el callback público redirigió a `app.smyldesign.ai` ante una solicitud sin estado, como corresponde. Falta que el propietario conecte `apps@smyldesign.ai` desde Correo y ejecute la prueba de entrega; no se envió ningún mensaje real durante el despliegue.
+- Pruebas nuevas: `tests/gmail-proposal-integration.test.mjs` y `tests/gmail-proposal-browser.test.mjs`, con fixture visual. Las pruebas dirigidas de integración y compatibilidad aprobaron 22/22. La interfaz y la ficha compacta de cita se incluyeron juntas en la publicación solicitada del 2026-12-07.
+
+## 2026-12-07 — Codex — Jerarquía visual del chat y filtros de la bandeja
+
+- `smyl-inbox.css`: «Del equipo» y su contador conservan una misma línea y altura; la fila usa anchos de contenido y pasa a dos columnas cuando la bandeja real mide menos de 370 px, incluso si el usuario arrastra su borde. El ancho inicial de escritorio es 380 px para leer las cuatro opciones completas.
+- El fondo dental del historial tiene un velo más claro; el hilo y la caja de respuesta comparten un carril centrado de hasta 880 px y las burbujas se limitan a 560 px en escritorio. No se cambió el envío, los permisos, las opciones ni el backend.
+- `app.html` carga `smyl-inbox.css?v=88`; `sw.js` suma `-chat-visual-v1`. CSS, app y service worker están sincronizados con `mobile/www/`.
+- `tests/smyl-inbox-attention-ux-browser.test.mjs` comprueba que las pestañas y contadores no se encimen ni se recorten al redimensionar la bandeja. Revisado en Chrome a 1440, 390 y 320 px, sin desbordamiento horizontal.
+- Publicado el 2026-12-07 en `main` con el commit de integración `78b04f53`. GitHub Pages terminó con estado `built`; `https://app.smyldesign.ai/app.html` sirvió CSS v88 y el service worker incluyó `-chat-visual-v1`. Tras integrar el cambio concurrente de MILA, pasaron 20 pruebas de navegador y 5 de PWA.

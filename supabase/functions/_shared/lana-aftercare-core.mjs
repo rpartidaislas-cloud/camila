@@ -25,13 +25,34 @@ export function approvedTemplates(items) {
     (!t.status || t.status==='APPROVED') && typeof t.body==='string' && t.body.trim() && t.body.length<=2000 && !t.body.includes('{{'))
     .map(({id,name,language,body})=>({id,name,language,body:body.trim()}));
 }
-export async function acceptReply(raw,signature,secret,worker,now=Date.now()) {
+// Verifica la firma de LANA antes de mirar el contenido. Devuelve el cuerpo o un código HTTP.
+async function signedBody(raw,signature,secret) {
   if (typeof raw!=='string'||utf8.encode(raw).length>4096 || !secret || secret.length<32 || !/^sha256=[a-f0-9]{64}$/.test(signature||'')) return 401;
   const key=await crypto.subtle.importKey('raw',utf8.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
   const bytes=Uint8Array.from(signature.slice(7).match(/../g),p=>parseInt(p,16));
   if(!await crypto.subtle.verify('HMAC',key,bytes,utf8.encode('smyl-aftercare:v1\n'+raw)))return 401;
-  let b;
-  try { b=JSON.parse(raw); } catch { return 400; }
+  try { return JSON.parse(raw); } catch { return 400; }
+}
+export function signedAction(raw) {
+  try { const a=JSON.parse(raw)?.action; return typeof a==='string'?a:null; } catch { return null; }
+}
+// Ensayo: canjea un código de prueba. Solo regresa el estado y, si es válido, el texto del protocolo.
+export async function acceptTrial(raw,signature,secret,redeem,now=Date.now()) {
+  const b=await signedBody(raw,signature,secret);
+  if (typeof b==='number') return {status:b,body:{ok:false}};
+  if (b?.version!==1 || b.action!=='trial' || !Number.isSafeInteger(b.at) || Math.abs(now-b.at)>60000 ||
+      ![b.tenant_id,b.lana_tenant_id].every(v=>typeof v==='string' && uid.test(v)) ||
+      !/^[a-f0-9]{64}$/.test(b.event_id) || typeof b.code!=='string' || !/^[0-9A-F]{6}$/.test(b.code)) return {status:400,body:{ok:false}};
+  const r=await redeem({tenant_id:b.tenant_id,lana_tenant_id:b.lana_tenant_id,code:b.code,event_id:b.event_id});
+  const status=['valid','used','expired','unknown'].includes(r?.status)?r.status:'unknown';
+  if (status!=='valid') return {status:200,body:{ok:true,status}};
+  const service_name=String(r.service_name||'').slice(0,120), instructions=String(r.instructions||'').trim().slice(0,1000);
+  if (!service_name || !instructions) return {status:200,body:{ok:true,status:'unknown'}};
+  return {status:200,body:{ok:true,status,service_name,instructions}};
+}
+export async function acceptReply(raw,signature,secret,worker,now=Date.now()) {
+  const b=await signedBody(raw,signature,secret);
+  if (typeof b==='number') return b;
   if (b?.version!==1 || b.action!=='reply' || !Number.isSafeInteger(b.at) || Math.abs(now-b.at)>60000 ||
       ![b.tenant_id,b.lana_tenant_id,b.conversation_id,b.job_id].every(v=>typeof v==='string' && uid.test(v)) ||
       !/^[a-f0-9]{64}$/.test(b.event_id) || !['well','discomfort','contact','review'].includes(b.answer))return 400;

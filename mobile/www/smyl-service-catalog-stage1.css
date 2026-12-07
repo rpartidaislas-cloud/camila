@@ -325,7 +325,7 @@ dialog.catalog-dialog .svc-ed-head [data-close]{width:36px;height:36px;border-ra
 .svc-ed .catalog-chips{gap:8px}
 .svc-ed .catalog-chip{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:5px 12px 5px 5px;border:1px solid #d5dde7;border-radius:999px;background:#fff;color:#102239;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .svc-ed .catalog-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.svc-ed .catalog-chip i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#dce6f7;color:#194391;font-style:normal;font-size:11px;font-weight:700}
+.svc-ed .catalog-chip i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#dce6f7;color:#194391;font-style:normal;font-size:12px;font-weight:700}
 .svc-ed .catalog-chip:has(input:checked){border-color:#194391;background:#f2f6fd;color:#102239}
 .svc-ed .catalog-chip:has(input:checked) span::after{content:" ✓";color:#194391}
 .svc-ed .catalog-chip:has(input:focus-visible),.svc-ed .catalog-chip-all:focus-visible{outline:2px solid #194391;outline-offset:2px}

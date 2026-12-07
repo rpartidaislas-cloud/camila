@@ -742,26 +742,26 @@
       rows=rows||[];
       var answerHtml=valid?'<li data-status="'+(valid.response==='confirmed'?'sent':'failed')+'"><span>Respuesta del paciente</span><strong>'+(valid.response==='confirmed'?'Confirmó su asistencia':valid.response==='rebook'?'Pidió reagendar su cita':valid.response==='reason_schedule'?'No reagendó: el horario no le va':valid.response==='reason_price'?'No reagendó: por el costo':valid.response==='reason_other'?'No reagendó: otro motivo':'Pidió reprogramar')+(valid.ambiguous?' (tiene otras citas próximas)':'')+' · '+esc(new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(valid.responded_at)))+'</strong></li>':'';
       host.innerHTML=answerHtml+rows.map(function(r){var when=new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(r.created_at));return '<li data-status="'+(r.status==='sent'?'sent':'failed')+'"><span>'+esc((r.audience==='professional'?'Dentista':'Paciente')+' · '+(NOTICE_EVENT[r.event]||'Aviso'))+'</span><strong>'+(r.status==='sent'?'Enviado':'No se envió')+' · '+esc(when)+'</strong></li>';}).join('');
-      host.hidden=false;
+      host.hidden=false;var wrap=host.closest('[data-ficha-notices-wrap]');if(wrap){wrap.hidden=false;var summary=wrap.querySelector('summary small');if(summary)summary.textContent='Actividad reciente';}
     }catch(_){}
   }
   function openAppointment(a){
     var s=byId(state.services,a.service_id),p=byId(state.professionals,a.professional_id),br=byId(state.branches,a.branch_id),room=byId(state.rooms,a.room_id),name=patientName(a.patient_id);
     var next=(NEXT[a.status]||[]),main=next.filter(function(x){return x[0]!=='cancelled'&&x[0]!=='no_show';})[0],minor=next.filter(function(x){return x!==main;});
     var mainButton=state.canManage&&main?'<button type="button" class="btn btn-primary" data-transition="'+main[0]+'">'+main[1]+'</button>':'';
-    var minorButtons=state.canManage?minor.map(function(x){return '<button type="button" class="sched-ficha-minor'+(x[0]==='cancelled'?' is-danger':'')+'" data-transition="'+x[0]+'">'+x[1]+'</button>';}).join(''):'';
-    var rescheduleButton=state.canManage&&a.status==='confirmed'?'<button type="button" class="btn btn-secondary" data-reschedule>Cambiar horario</button>':'';
+    var minorButtons=state.canManage?minor.map(function(x){return '<button type="button" class="sched-ficha-menu-item'+(x[0]==='cancelled'?' is-danger':'')+'" role="menuitem" data-transition="'+x[0]+'">'+x[1]+'</button>';}).join(''):'';
+    var rescheduleButton=state.canManage&&a.status==='confirmed'?'<button type="button" class="sched-ficha-menu-item" role="menuitem" data-reschedule>Cambiar horario</button>':'';
     var linkedPatient=byId(state.patients,a.patient_id);
     var patientButtons='';
     if(state.canReadClinical&&a.patient_id){
-      if(state.canUploadCloud&&window.SmylCloud&&window.SmylCloud.openFromAppointment)patientButtons+='<button type="button" class="sched-ficha-minor" data-cloud-appointment>Subir archivos</button>';
+      if(state.canUploadCloud&&window.SmylCloud&&window.SmylCloud.openFromAppointment)patientButtons+='<button type="button" class="sched-ficha-menu-item" role="menuitem" data-cloud-appointment>Subir archivos</button>';
       if(window.SmylClinicalTools&&typeof window.SmylClinicalTools.open==='function'){
-        patientButtons+='<button type="button" class="btn btn-secondary" data-open-clinical-tools>Herramientas clínicas</button>';
+        patientButtons+='<button type="button" class="sched-ficha-menu-item" role="menuitem" data-open-clinical-tools>Herramientas clínicas</button>';
       }
-      patientButtons+='<button type="button" class="sched-ficha-minor" data-open-patient>Ficha del paciente</button>';
-      if(['arrived','in_progress','completed'].includes(a.status))patientButtons+='<button type="button" class="btn btn-secondary" data-open-care>Registrar la consulta</button>';
+      patientButtons+='<button type="button" class="sched-ficha-menu-item" role="menuitem" data-open-patient>Ficha del paciente</button>';
+      if(['arrived','in_progress','completed'].includes(a.status))patientButtons+='<button type="button" class="sched-ficha-menu-item" role="menuitem" data-open-care>Registrar la consulta</button>';
     }
-    var reminders=state.reminders.filter(function(r){return r.appointment_id===a.id;}).map(function(r){return '<li data-status="'+esc(r.status)+'"><span>Aviso '+(r.reminder_type==='2h'?'2 horas':'24 horas')+' antes</span><strong>'+esc(reminderLabel(r.status,r))+'</strong></li>';}).join('');
+    var reminderRows=state.reminders.filter(function(r){return r.appointment_id===a.id;}),reminders=reminderRows.map(function(r){return '<li data-status="'+esc(r.status)+'"><span>Aviso '+(r.reminder_type==='2h'?'2 horas':'24 horas')+' antes</span><strong>'+esc(reminderLabel(r.status,r))+'</strong></li>';}).join('');
     var minutes=durationLabel(a,s);
     var pv=previsitInfo(a),pvOpen=a.status==='confirmed'&&new Date(a.starts_at).getTime()>Date.now(),pvSend=state.previsitCanSend&&state.canReadClinical&&window.SmylMilaInterview&&pvOpen,pvReview=pv&&state.canReadClinical&&['answered','alert','in_progress'].indexOf(pv.state)>=0;
     var pvReason=pv&&pv.state==='failed'?({no_conversation:'El paciente aún no tiene conversación de WhatsApp con la clínica.',template_not_approved:'La plantilla aún no está aprobada por Meta.'}[pv.row.reason]||'WhatsApp no respondió.'):'';
@@ -775,13 +775,12 @@
       +(billingInfo(a)?'<li class="sched-billing-row"><span>Cobro</span><strong>'+billingChip(a)+(['pending','no_show_pending','due'].indexOf(state.billing[a.id].billing_state)>=0?' <button type="button" class="sched-ficha-minor" data-go-finance>Ir a Cobros y caja</button>':'')+'</strong></li>':'')
       +(a.patient_id&&state.canFinance&&!['cancelled','no_show'].includes(a.status)?'<li class="sched-quote-row" data-quote-row hidden><span>Cotización</span><strong data-quote-body></strong></li>':'')
       +(['in_progress','completed'].includes(a.status)?'<li class="sched-material-row" data-material-row hidden><span>Material</span><strong data-material-text></strong></li>':'')
-      +(state.canManage&&['confirmed','arrived','in_progress'].includes(a.status)?'<li class="sched-extra"><span>Tiempo</span><strong><span class="sched-extra-now">'+(a.extra_minutes?'+'+a.extra_minutes+' min extra':'Duración estándar')+'</span><span class="sched-extra-chips">'+[15,30,60].map(function(n){return '<button type="button" data-extra="'+n+'"'+((a.extra_minutes||0)+n>240?' disabled':'')+'>+'+n+'</button>';}).join('')+(a.extra_minutes?'<button type="button" data-extra="0">Quitar</button>':'')+'</span></strong></li>':'')
+      +(state.canManage&&['confirmed','arrived','in_progress'].includes(a.status)?'<li class="sched-extra"><span>Duración</span><strong><span class="sched-extra-now">'+(a.extra_minutes?'+'+a.extra_minutes+' min extra':'Estándar')+'</span><details class="sched-extra-adjust"><summary>Ajustar</summary><span class="sched-extra-chips">'+[15,30,60].map(function(n){return '<button type="button" data-extra="'+n+'"'+((a.extra_minutes||0)+n>240?' disabled':'')+'>+'+n+'</button>';}).join('')+(a.extra_minutes?'<button type="button" data-extra="0">Quitar</button>':'')+'</span></details></strong></li>':'')
       +(state.canReadClinical&&!a.patient_id?'<li><span>Expediente</span><strong>Esta cita no tiene un paciente vinculado.</strong></li>':'')
       +(a.patient_id?previsitRow:'')+(a.notes?'<li class="is-note"><span>Nota</span><strong>'+esc(a.notes)+'</strong></li>':'')+'</ul>'
-      +(reminders?'<ul class="sched-ficha-reminders" aria-label="Avisos programados">'+reminders+'</ul>':'')
-      +'<ul class="sched-ficha-reminders" data-ficha-notices aria-label="Avisos de cita enviados" hidden></ul>'
-      +'<section data-ficha-messages hidden></section>'
-      +'<footer class="sched-ficha-actions"><div class="sched-ficha-minors">'+patientButtons+((a.status==='no_show'||a.status==='cancelled')?'<button type="button" class="sched-ficha-minor" data-open-inbox>Abrir chat</button>':'')+minorButtons+'</div><div class="sched-ficha-main">'+rescheduleButton+mainButton+'</div></footer></div>');
+      +'<details class="sched-ficha-disclosure" data-ficha-notices-wrap'+(reminders?'':' hidden')+'><summary><span>Avisos y respuestas</span><small>'+(reminderRows.length?(reminderRows.length+' programado'+(reminderRows.length===1?'':'s')):'Historial')+'</small></summary><div>'+(reminders?'<ul class="sched-ficha-reminders" aria-label="Avisos programados">'+reminders+'</ul>':'')+'<ul class="sched-ficha-reminders" data-ficha-notices aria-label="Avisos de cita enviados" hidden></ul></div></details>'
+      +'<details class="sched-ficha-disclosure" data-ficha-messages-wrap hidden><summary><span>Escribir al paciente</span><small>WhatsApp, Instagram o Messenger</small></summary><section data-ficha-messages hidden></section></details>'
+      +'<footer class="sched-ficha-actions">'+((rescheduleButton||patientButtons||minorButtons||a.status==='no_show'||a.status==='cancelled')?'<details class="sched-ficha-more"><summary>Más acciones</summary><div role="menu">'+rescheduleButton+patientButtons+((a.status==='no_show'||a.status==='cancelled')?'<button type="button" class="sched-ficha-menu-item" role="menuitem" data-open-inbox>Abrir chat</button>':'')+minorButtons+'</div></details>':'')+'<div class="sched-ficha-main">'+mainButton+'</div></footer></div>');
     quoteRow(d,a);
     d.querySelector('[data-close]').onclick=close;var rs=d.querySelector('[data-reschedule]');if(rs)rs.onclick=function(){d.close();openReschedule(a);};
     (function(){var row=d.querySelector('[data-material-row]');if(!row||!window.SmylInventory||!window.SmylInventory.consumptionStatus)return;window.SmylInventory.consumptionStatus(a).then(function(r){if(!r||(r.state!=='pending'&&r.state!=='done'&&r.state!=='waived')||!d.contains(row))return;var text=row.querySelector('[data-material-text]');if(r.state==='done'){text.innerHTML='<i class="schedule-billing" data-billing="paid">Registrado</i>';}else if(r.state==='waived'){text.innerHTML='<i class="schedule-billing" data-billing="paid">Sin material utilizado</i>';}else{text.innerHTML='<i class="schedule-billing" data-billing="pending">Pendiente</i> <button type="button" class="sched-ficha-minor" data-material-register>Registrar material</button>';text.querySelector('[data-material-register]').onclick=function(){close();window.SmylInventory.openConsumption({patientId:a.patient_id,appointmentId:a.id,serviceId:a.service_id||'',professionalId:a.professional_id||''});};}row.hidden=false;}).catch(function(){});})();
@@ -817,7 +816,8 @@
     d.querySelectorAll('[data-transition]').forEach(function(b){b.onclick=function(){transition(a,b.dataset.transition);};});
     var row=linkedPatient||{id:a.patient_id,nombre:'',apellido:''};
     loadNotices(a,d);
-    if(window.SmylScheduleMessage&&a.patient_id)window.SmylScheduleMessage.mount(d.querySelector('[data-ficha-messages]'),{tenant:state.tenant,appointment:a,patient:{id:a.patient_id,first:row.nombre,last:row.apellido},service:s&&s.name,professional:p&&p.display_name,branch:br,clinic:clinicLabel(),canMessage:state.canMessage,close:close,onSent:function(text){notify(text,'success');}});
+    var messageWrap=d.querySelector('[data-ficha-messages-wrap]');
+    if(window.SmylScheduleMessage&&a.patient_id&&messageWrap){messageWrap.hidden=false;messageWrap.addEventListener('toggle',function(){if(!messageWrap.open||messageWrap.dataset.mounted)return;messageWrap.dataset.mounted='true';window.SmylScheduleMessage.mount(d.querySelector('[data-ficha-messages]'),{tenant:state.tenant,appointment:a,patient:{id:a.patient_id,first:row.nombre,last:row.apellido},service:s&&s.name,professional:p&&p.display_name,branch:br,clinic:clinicLabel(),canMessage:state.canMessage,close:close,onSent:function(text){notify(text,'success');}});});}
   }
   function clinicLabel(){var n=document.getElementById('sb-consultorio');var t=n&&n.textContent.trim();return t&&t!=='Mi Consultorio'?t:'';}
   var CANCEL_REASONS=['El paciente avisó','No contestó','Cambió de fecha','Falta de personal o de sillón','Otro motivo'];
