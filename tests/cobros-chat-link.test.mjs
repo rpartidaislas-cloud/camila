@@ -161,7 +161,7 @@ test('el envío de cobros revisa bloqueo, horario y tope semanal, y registra el 
     assert.match(i, /var rule = cobroBlock\(conversation\);\s*if \(rule\.blocked\) \{ window\.alert\('No se envían mensajes de ' \+ \(isQuote \? 'cotización' : 'cobro'\) \+ ' a este paciente: '/);
     assert.match(i, /fuera del horario recomendado \(9:00 a 20:00\)/);
     assert.match(i, /lastDays < 7 && !window\.confirm\('Ya se envió un recordatorio de cobro/);
-    assert.match(i, /if \(isCobro\) pending\.onSent = function \(\) \{ return logCobroReminder\(conversation, template\.name\); \};/);
+    assert.match(i, /if \(isCobro\) pending\.onSent = function \(\) \{ return logCobroReminder\(conversation, template\.name, key, cobroPatient\); \};/);
     // Desde #517 la confirmación vive en confirmPending: marca el envío como conciliado, corre onSent y,
     // si el registro falla, deja verificación manual en vez de darlo por hecho.
     const confirm = i.slice(i.indexOf('function confirmPending('), i.indexOf('function mergeMessages('));

@@ -1753,13 +1753,28 @@
     if (!pending.aftercare) return;
     var items = state.pending[conversationId] || [];
     if (items.some(function (item) { return item.verifyAction && item.outboxRecordKey === pending.key; })) return;
-    var subject = pending.aftercare.kind === 'collection' ? 'el recordatorio de cobro'
+    var subject = pending.cobroLogged ? 'la acción vinculada' : pending.aftercare.kind === 'collection' ? 'el recordatorio de cobro'
       : pending.aftercare.kind === 'quote' ? 'el seguimiento de la cotización' : 'la acción vinculada';
     items.push({ id:'verify:' + pending.key, conversation_id:conversationId,
       role:'assistant', author_type:'team', content:'Plantilla enviada. Comprueba ' + subject + ' en su módulo.',
       media_type:'text', created_at:pending.created_at, status:'verify_action', verifyAction:true,
       aftercare:pending.aftercare, outboxRecordKey:pending.key, outboxScope:pending.outboxScope });
     state.pending[conversationId] = items;
+  }
+
+  // Un envío restaurado ya no tiene sus funciones. Si era un cobro con paciente, se vuelve a registrar con la misma
+  // llave (el servidor no lo duplica); lo demás —y cualquier fallo— queda para verificación manual, como antes.
+  function replayRestoredAftercare(conversationId, pending) {
+    var care = pending.aftercare;
+    if (!care || care.kind !== 'collection' || !care.patient_id || !care.template || !pending.key) { stageTemplateVerification(conversationId, pending); return; }
+    Promise.resolve().then(function () {
+      return logCobroReminder({ id:conversationId }, care.template, pending.key, care.patient_id, true);
+    }).then(function () {
+      if (care.linked) { pending.cobroLogged = true; stageTemplateVerification(conversationId, pending); }
+      else outboxRemove(conversationId, pending.key, pending.outboxScope);
+    }, function () {
+      stageTemplateVerification(conversationId, pending);
+    }).then(function () { if (state.selectedId === conversationId) renderMessages(false); });
   }
 
   function confirmPending(conversationId, pending) {
@@ -1774,7 +1789,7 @@
       if (staged && !pending.restored) setTimeout(function () { sendFollowupAttachment(staged); }, 0);
       return;
     }
-    if (pending.aftercare && pending.restored) { stageTemplateVerification(conversationId, pending); return; }
+    if (pending.aftercare && pending.restored) { replayRestoredAftercare(conversationId, pending); return; }
     if (typeof pending.onSent === 'function') {
       try {
         Promise.resolve(pending.onSent()).then(function () {
@@ -2690,15 +2705,20 @@
   }
 
   // Registra el recordatorio enviado. Si falla, el mensaje queda pendiente de verificación manual.
-  async function logCobroReminder(conversation, templateName) {
-    var info = state.accountContext && state.accountContext[conversation.id]; var patientId = info && info.patientId;
+  // requestKey es la client_request_id del mensaje: el servidor no duplica un envío ya registrado.
+  // `restored`: registro repetido al conciliar tras reiniciar; solo se intenta si el servidor admite la llave.
+  async function logCobroReminder(conversation, templateName, requestKey, patientId, restored) {
+    var info = state.accountContext && state.accountContext[conversation.id];
+    patientId = patientId || (info && info.patientId);
     if (!patientId) throw new Error('No se encontró el paciente vinculado para registrar el recordatorio.');
-    try {
-      var result = await window.sb.rpc('smyl_log_collection_reminder', { p_patient_id: patientId, p_template: templateName, p_conversation_id: conversation.id });
-      if (result && result.error) throw result.error;
-      info.lastReminder = { sent_at: new Date().toISOString(), template_name: templateName };
-      if (state.selectedId === conversation.id) renderContext();
-    } catch (error) { throw error; }
+    var args = { p_patient_id: patientId, p_template: templateName, p_conversation_id: conversation.id };
+    var result = await window.sb.rpc('smyl_log_collection_reminder', requestKey ? Object.assign({ p_request_key: requestKey }, args) : args);
+    // Servidor sin 20270124100000: un envío nuevo se registra como antes; uno restaurado no (podría duplicarse).
+    if (result && result.error && requestKey && !restored && result.error.code === 'PGRST202') result = await window.sb.rpc('smyl_log_collection_reminder', args);
+    if (result && result.error) throw result.error;
+    var sentAt = result && typeof result.data === 'string' ? result.data : new Date().toISOString();
+    if (info && info.patientId === patientId && (!info.lastReminder || String(info.lastReminder.sent_at || '') < sentAt)) info.lastReminder = { sent_at: sentAt, template_name: templateName };
+    if (state.selectedId === conversation.id) renderContext();
   }
 
   var QUOTE_PLANTILLAS = ['cotizacion_lista_v1', 'cotizacion_seguimiento_v1'];
@@ -2825,7 +2845,8 @@
     }
     var key = uuid(); var extra = { type: 'template', template_id: template.id, template_variables: variables };
     var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: content, created_at: new Date().toISOString(), status: 'sending', extra: extra };
-    if (isCobro) pending.onSent = function () { return logCobroReminder(conversation, template.name); };
+    var cobroPatient = isCobro && state.accountContext && state.accountContext[conversation.id] && state.accountContext[conversation.id].patientId || null;
+    if (isCobro) pending.onSent = function () { return logCobroReminder(conversation, template.name, key, cobroPatient); };
     var preset = state.templatePreset; state.templatePreset = null;
     if (preset && Array.isArray(preset.names) && preset.names.indexOf(template.name) !== -1 && typeof preset.onSent === 'function') {
       var previousSent = pending.onSent;
@@ -2833,6 +2854,8 @@
     }
     if (pending.onSent) pending.aftercare = { kind:isCobro ? 'collection' : isQuote ? 'quote' : 'linked',
       route:isCobro ? 'caja' : isQuote ? 'propuestas' : 'agenda', template:template.name };
+    // Lo necesario para volver a registrar el cobro si la app se cierra antes de confirmarlo (va cifrado en la cola).
+    if (isCobro && cobroPatient) { pending.aftercare.patient_id = cobroPatient; pending.aftercare.linked = typeof preset?.onSent === 'function' && preset.names.indexOf(template.name) !== -1; }
     state.pending[conversation.id] = (state.pending[conversation.id] || []).concat(pending); dialog.close(); renderMessages(false); requestAnimationFrame(scrollThreadBottom);
     submitMessage(content, key, pending, extra);
   }
