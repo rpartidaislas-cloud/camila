@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
 test("«Nueva cita» del encabezado se oculta solo en escritorio y no se elimina del DOM", () => {
@@ -15,8 +16,8 @@ test("«Nueva cita» del encabezado se oculta solo en escritorio y no se elimina
 
 test("versiones del CSS sincronizadas en web y móvil", () => {
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-schedule\.css\?v=40/);
-    assert.match(read(`${base}sw.js`), /smyl-schedule\.css\?v=40/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-schedule.css', 41);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-schedule.css', 41);
     assert.match(read(`${base}sw.js`), /agenda-sin-nueva-cita-duplicada-v1/);
   }
   assert.equal(read("mobile/www/smyl-schedule.css"), read("smyl-schedule.css"));

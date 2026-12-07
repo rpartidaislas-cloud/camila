@@ -44,11 +44,15 @@
   }
 
   function buildEmail() {
-    var section = page('correo', 'MENSAJERÍA · CORREO', 'Correo', 'Conecta el remitente de la clínica y consulta la actividad de propuestas enviadas.');
+    var section = page('correo', 'MENSAJERÍA · CORREO', 'Correo', 'Configura el remitente, comprueba la entrega y consulta cada propuesta enviada.');
     var grid = el('div', 'messaging-grid');
     var host = el('div', 'messaging-email-host'); host.id = 'messaging-email-host';
     var guide = el('aside', 'messaging-card messaging-guardrail');
-    guide.append(el('strong', '', 'Correo bajo control'), el('p', '', 'SMYL utiliza el servicio conectado para entregar enlaces autorizados. No expone contraseñas ni envía contenido clínico sin una acción del equipo.'));
+    guide.append(el('span', 'pro-eyebrow', 'ALCANCE DEL CORREO'), el('h2', '', 'Qué ocurre al enviar'), checklist([
+      ['Viaja sólo el acceso', 'El correo contiene el enlace privado; no incluye radiografías, notas ni diagnóstico.'],
+      ['El código va por separado', 'El paciente necesita un segundo dato para abrir su propuesta.'],
+      ['Cada intento queda registrado', 'SMYL conserva el resultado técnico sin guardar el cuerpo ni la dirección del destinatario.']
+    ]), el('p', 'messaging-guardrail-note', 'La aceptación de Gmail confirma la solicitud de envío; no demuestra lectura ni recepción final.'));
     grid.append(host, guide); section.append(grid);
     return section;
   }

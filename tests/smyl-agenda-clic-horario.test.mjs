@@ -44,7 +44,7 @@ test('web, móvil y PWA publican el arreglo', () => {
   for (const file of ['app.html', 'sw.js']) {
     assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
     assert.match(read(file), /smyl-schedule-board\.js\?v=4/);
-    assert.match(read(file), /smyl-schedule\.css\?v=40/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.css', 41);
     assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
   }
   assert.match(read('sw.js'), /-agenda-clic-horario-v1-chat-cita-agenda-v1-agenda-filtro-aviso-v1(-|')/);

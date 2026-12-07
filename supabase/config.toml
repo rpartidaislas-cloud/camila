@@ -105,6 +105,17 @@ verify_jwt = false
 [functions.google-calendar-webhook]
 verify_jwt = false
 
+# Gmail OAuth usa callback público de Google; las acciones POST validan la sesión dentro de cada función.
+[functions.gmail-oauth-start]
+verify_jwt = false
+
+[functions.gmail-oauth-callback]
+verify_jwt = false
+[functions.gmail-connection]
+verify_jwt = false
+[functions.gmail-send-proposal]
+verify_jwt = false
+
 # Excepciones públicas deliberadas. Cada una aplica su propio control de
 # capacidad, firma, token de un solo uso o límite de abuso dentro del handler.
 [functions.analizar-foto]

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Correo SMYL · QA</title>
+  <style>
+    :root{--color-primary:#2435a3;--color-text-primary:#10243a;--color-text-secondary:#617387;--color-border:#dce4ec;--color-surface:#fff}*{box-sizing:border-box}body{margin:0;background:#f1f6fa;font-family:Inter,Arial,sans-serif;color:#10243a}.contenido{min-height:100vh;padding:24px}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 15px;border:1px solid #ccd7e1;border-radius:9px;background:#fff;color:#173149;font-weight:700}.btn-primary{border-color:#0d2238;background:#0d2238;color:#fff}.btn-tertiary{border-color:transparent;background:transparent}.pantalla{display:none}.pantalla.activa{display:block}
+  </style>
+  <link rel="stylesheet" href="../../smyl-messaging.css">
+  <link rel="stylesheet" href="../../smyl-gmail.css">
+  <script>
+    window.miRolEquipo='dueño';
+    window.SUPA_URL='https://example.supabase.co';window.SUPA_KEY='public';
+    window.sb={auth:{getSession:async()=>({data:{session:{access_token:'preview'}}})}};
+    window.fetch=async()=>({ok:true,json:async()=>({providerConfigured:true,connection:{status:'active',senderEmail:'apps@smyldesign.ai',identityStatus:'verified_by_send',connectedAt:'2026-12-07T14:00:00Z',lastVerifiedAt:'2026-12-07T14:15:00Z'},deliveries:[{id:'1',patientName:'Paciente de prueba',shareVersion:3,status:'accepted',createdAt:'2026-12-07T14:20:00Z',acceptedAt:'2026-12-07T14:20:02Z'},{id:'2',patientName:'Paciente de prueba',shareVersion:2,status:'failed',createdAt:'2026-12-06T18:00:00Z',failedAt:'2026-12-06T18:00:03Z'},{id:'3',patientName:'Paciente de prueba',shareVersion:1,status:'uncertain',createdAt:'2026-12-05T16:10:00Z'}]})});
+    window.ir=function(route){document.querySelectorAll('.pantalla').forEach(x=>x.classList.toggle('activa',x.id==='p-'+route));};
+  </script>
+</head>
+<body>
+  <main class="contenido"></main>
+  <script src="../../smyl-messaging.js"></script>
+  <script src="../../smyl-gmail.js"></script>
+  <script>addEventListener('DOMContentLoaded',()=>window.ir('correo'));</script>
+</body>
+</html>
