@@ -4,7 +4,7 @@
  * la entrevista nunca queda muda. cancel() corta lo que suena y descarta lo pendiente (interrupción del paciente). */
 (function (root) {
   'use strict';
-  var MAX_CHARS = 380, MIN_FIRST = 18, PREFETCH = 2, FIRST_BYTE_MS = 10000, CHUNK_MAX = 220, CHUNK_SEND = 140, OFF_MS = 10 * 60 * 1000, QUOTA_OFF_MS = 30 * 1000;
+  var MAX_CHARS = 380, MIN_FIRST = 18, PREFETCH = 2, FIRST_BYTE_MS = 10000, CHUNK_MAX = 220, CHUNK_SEND = 140, OFF_MS = 10 * 60 * 1000, QUOTA_OFF_MS = 30 * 1000, DUCK_VOLUME = 0.25;
   var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 
   function browserTts() { return typeof root.speechSynthesis !== 'undefined' && typeof root.SpeechSynthesisUtterance !== 'undefined'; }
@@ -40,6 +40,8 @@
     slots.forEach(function (a) { a.setAttribute('playsinline', ''); a.preload = 'auto'; });
     // pend = frases ya cortadas que esperan juntarse en un trozo; la PRIMERA frase de cada respuesta sale sola para empezar rápido.
     var gen = 0, buffer = '', cola = [], pend = [], primeraEnviada = false, ultimoTexto = '', tocando = false, offUntil = 0, vivo = true, hablando = false, enVuelo = 0;
+    // Lo que la persona ya escuchó de la respuesta en curso (trozos terminados) y el trozo que suena ahora; sirve para retomar tras una interrupción.
+    var dichas = [], actual = '', bajo = false;
 
     function setHablando(v) { if (hablando === v) return; hablando = v; if (opts.onspeaking) { try { opts.onspeaking(v); } catch (e) { /* quien escucha maneja sus errores */ } } }
     function limpiarEl(el) {
@@ -85,16 +87,16 @@
       var mi = gen;
       for (var i = 0; i < cola.length && enVuelo < PREFETCH; i++) { if (cola[i].estado === 'nuevo') { if (Date.now() < offUntil) cola[i].estado = 'fallo'; else pedir(cola[i], mi); } }
     }
-    function terminarFrase(mi) { if (mi !== gen) return; var h = cola.shift(); if (h && h.url) { try { URL.revokeObjectURL(h.url); } catch (e) { /* sin url */ } h.url = ''; } tocando = false; soltar(false); avanzar(); }
+    function terminarFrase(mi) { if (mi !== gen) return; var h = cola.shift(); if (h && h.texto) dichas.push(h.texto); actual = ''; if (h && h.url) { try { URL.revokeObjectURL(h.url); } catch (e) { /* sin url */ } h.url = ''; } tocando = false; soltar(false); avanzar(); }
     function avanzar() {
       if (!vivo || tocando) return;
       var it = cola[0];
       if (!it) { setHablando(false); return; }
       if (it.estado === 'nuevo') { prefetch(); if (cola[0].estado === 'nuevo') return; it = cola[0]; }
       if (it.estado === 'pidiendo') return; // aún no llega: se reanuda cuando llegue
-      var mi = gen; tocando = true;
+      var mi = gen; tocando = true; actual = it.texto;
       if (it.estado === 'listo' && it.url) {
-        var el = it.el || slots[1 - ultimo]; ultimo = el === slots[0] ? 0 : 1;
+        var el = it.el || slots[1 - ultimo]; ultimo = el === slots[0] ? 0 : 1; volumen(el);
         el.onplay = function () { if (mi === gen) setHablando(true); };
         el.onended = function () { if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) { /* sin url */ } it.url = ''; } terminarFrase(mi); };
         el.onerror = function () { if (mi !== gen) return; hablarConNavegador(it, mi); };
@@ -123,6 +125,7 @@
         root.speechSynthesis.cancel(); root.speechSynthesis.speak(u);
       } catch (e) { terminarFrase(mi); }
     }
+    function volumen(el) { try { el.volume = bajo ? DUCK_VOLUME : 1; } catch (e) { /* iOS no deja cambiar el volumen: se ignora */ } }
     function encolar(frases) {
       frases.forEach(function (f) { if (f) { var t = f.slice(0, MAX_CHARS); cola.push({ texto: t, prev: ultimoTexto, estado: 'nuevo', url: '', abort: null, el: null }); ultimoTexto = t; } });
       prefetch(); avanzar();
@@ -148,7 +151,13 @@
       /** Fin de la respuesta: dice lo que quede en el búfer. */
       flush: function () { if (!vivo) return; var r = cortar(buffer, true); buffer = ''; if (r.frases.length) recibir(r.frases); soltar(true); primeraEnviada = false; },
       /** El paciente interrumpe (o se cierra): corta lo que suena y descarta lo pendiente. No se llama a nadie al terminar. */
-      cancel: function () { gen++; buffer = ''; pend = []; primeraEnviada = false; ultimoTexto = ''; quitarBlobs(); cola = []; tocando = false; enVuelo = 0; limpiarAudio(); if (browserTts()) { try { root.speechSynthesis.cancel(); } catch (e) { /* sin voz */ } } setHablando(false); },
+      cancel: function () { gen++; buffer = ''; pend = []; primeraEnviada = false; ultimoTexto = ''; quitarBlobs(); cola = []; tocando = false; enVuelo = 0; limpiarAudio(); bajo = false; slots.forEach(volumen); if (browserTts()) { try { root.speechSynthesis.cancel(); } catch (e) { /* sin voz */ } } setHablando(false); },
+      /** Lo que la persona alcanzó a oír de la respuesta en curso: { said: trozos terminados, current: trozo que sonaba (pudo oírse a medias) }. cancel() lo conserva. */
+      heard: function () { return { said: dichas.join(' '), current: actual }; },
+      /** Nueva respuesta de MILA: se empieza a contar de cero lo escuchado. */
+      resetHeard: function () { dichas = []; actual = ''; },
+      /** La persona empezó a hablar encima: se baja el volumen (true) hasta saber si es una interrupción; false lo regresa. En iOS no tiene efecto. */
+      duck: function (on) { bajo = !!on; slots.forEach(volumen); },
       /** Debe llamarse dentro de un toque del usuario (iOS/Safari bloquean audio sin él): deja el elemento de audio habilitado para las frases siguientes. */
       unlock: function () { slots.forEach(function (a) { try { a.src = SILENCE; var p = a.play(); if (p && p.catch) p.catch(function () { /* sin permiso aún */ }); } catch (e) { /* sin audio */ } }); },
       /** ¿No hay nada por decir ni diciéndose? */
