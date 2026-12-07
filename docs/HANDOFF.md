@@ -1,3 +1,13 @@
+## 2026-12-07 — Claude — WhatsApp de soporte editable desde LANA
+
+- **Qué.** El número de WhatsApp de soporte ya no está en el código: es un dato de la plataforma. Se edita desde la consola de LANA (función `smyl-platform`) y las clínicas ven «Escríbenos por WhatsApp» en el menú de SMYL, que abre `https://wa.me/<dígitos>` con el texto «Hola, soy de <clínica>. Necesito ayuda con SMYL.». Sin número, el enlace no aparece.
+- **Migración `20270125100000_smyl_platform_support_contact.sql`** (la `20270122100000` ya existía, por eso este timestamp): tabla `smyl_platform_settings` (RLS, sin permisos directos); `smyl_platform_support_get()` y `smyl_platform_support_set(text, text)` (solo service_role, validan 11 a 15 dígitos); `smyl_platform_log_action` reemplazada para aceptar `platform_support_set` sin clínica y CHECK de la bitácora ampliado; `smyl_support_contact()` (authenticated, devuelve solo `{ whatsapp }`). Sentinel `20270125100000` registrado.
+- **`smyl-platform`:** acciones `platform.support.get` y `platform.support.set` (normaliza: 10 dígitos → prefijo 52; 11 a 15 se conservan; vacío/null borra; la clave `whatsapp` es obligatoria). `MIGRATION_BY_ACTION` → 503 `migration_pending`. Contrato documentado en `docs/SMYL_PLATFORM_CONSOLE_CONTRACT.md`; bundle regenerado.
+- **Cliente (`app.html`, copia en `mobile/www`):** enlace oculto en la barra lateral de escritorio (encima de «Cerrar sesión») y en el menú de cuenta del celular (`pam-footer`). Se consulta una vez al entrar; si no hay número o hay error, queda oculto. `sw.js`: sufijo `-soporte-whatsapp-v1` (no hay `.js`/`.css` nuevos, así que no cambia ningún `?v=`).
+- **Pruebas:** `tests/smyl-platform-support-contact-pglite.test.mjs`, `tests/smyl-platform-support-contact.test.mjs`; se actualizó `tests/smyl-platform-deploy.test.mjs`.
+- **Pendiente:** 1) aplicar la migración a mano en el SQL Editor de SMYL; 2) desplegar `smyl-platform`; 3) publicar el cliente; 4) en LANA, poner el número desde la consola.
+- **Límites:** no se probó en un navegador ni contra Supabase real; el enlace usa el nombre de la clínica de `tenantData.nombre`.
+
 ## 2026-12-07 — Claude — MILA: interrupción tipo ChatGPT (se calla, responde y retoma)
 
 - Cuando la persona habla encima de MILA, el volumen baja de inmediato a 0.25. Si sigue hablando durante 1 s, o si se transcriben 3 palabras reales, MILA se calla: cancela la respuesta y vacía el audio pendiente. Un «ajá» o un ruido corto solo bajan el volumen un momento y no la cortan. Antes hacía falta esperar a la transcripción.
