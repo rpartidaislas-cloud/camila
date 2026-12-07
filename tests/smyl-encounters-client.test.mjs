@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -44,7 +45,7 @@ test('la atención se abre al empezar la visita, se cierra al terminarla y se pu
   assert.match(read('smyl-procedure-safety.js'), /window\.SmylEncounters\.link\(noteId, o\.encounterId\)/);
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-encounters\.js\?v=4/);
-    assert.match(read(file), /smyl-consultorio\.js\?v=20/);
+    assertAssetVersionAtLeast(read(file), 'smyl-consultorio.js', 20);
   }
   assert.ok(read('app.html').indexOf('smyl-encounters.js') < read('app.html').indexOf('smyl-consultorio.js'));
   assert.match(read('sw.js'), /-atencion-v1(?:-|')/);

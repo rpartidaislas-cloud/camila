@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const T = require('../smyl-consulta-plantillas.js');
@@ -35,49 +36,69 @@ test('guessProcedure: palabras clave sin acentos ni mayúsculas', () => {
   for (const n of ['Consulta y valoración inicial', 'Blanqueamiento', '', null, undefined]) assert.equal(g(n), 'otro', String(n));
 });
 
-test('noteText: redacta con lo marcado y omite lo que no se llenó', () => {
-  const limp = T.noteText('limpieza', { placa: 'Moderada', sarro: 'Supragingival', sangrado: 'Localizado', encias: 'Sanas', hizo: ['Ultrasonido', 'Pulido', 'Flúor', 'Instrucción de higiene'] }, { site: 'boca completa' });
-  assert.equal(limp, 'Profilaxis, boca completa. Placa moderada, sarro supragingival, sangrado al sondeo localizado. Encías sanas. Se realizó ultrasonido, pulido y flúor. Se dio instrucción de higiene.');
-  assert.equal(T.noteText('limpieza', { placa: 'Escasa', sarro: 'No' }, { site: 'boca completa' }), 'Profilaxis, boca completa. Placa escasa, sin sarro.', 'sin encías, sin acciones: no se inventan');
-  const res = T.noteText('resina', { aislamiento: 'Absoluto', profundidad: 'Media', proteccion: 'No', color: 'A2', oclusion: 'Ajustada y pulida' }, { site: 'pieza 36', surfaces: ['O', 'D'], anesthesiaText: 'Articaína 4%, 2 cartuchos' });
-  assert.equal(res, 'Restauración con resina, pieza 36, caras O-D. Anestesia: Articaína 4%, 2 cartuchos. Aislamiento absoluto. Cavidad de profundidad media, sin protección pulpar. Resina color A2. Oclusión ajustada y pulida.');
-  assert.equal(T.noteText('resina', { color: 'A3.5' }, { site: 'pieza 16' }), 'Restauración con resina, pieza 16. Resina color A3.5.');
-  assert.equal(T.noteText('extraccion', { tipo: 'Quirúrgica', hemostasia: 'Sutura', complicaciones: 'Ninguna', indicaciones: 'Sí' }, { site: 'pieza 38', anesthesiaText: 'Sin anestesia', observaciones: 'Sin incidentes' }),
-    'Extracción quirúrgica, pieza 38. Sin anestesia. Hemostasia con sutura. Sin complicaciones. Se entregaron indicaciones postoperatorias. Observaciones: Sin incidentes.');
-  assert.equal(T.noteText('endodoncia', { etapa: 'Instrumentación', conductos: '3', longitudes: 'MB 20, DB 19', irrigacion: ['Hipoclorito', 'EDTA'], medicacion: 'Hidróxido de calcio', provisional: 'Sí' }, { site: 'pieza 46' }),
-    'Endodoncia, pieza 46. Etapa: instrumentación. Conductos: 3. Longitudes de trabajo: MB 20, DB 19. Irrigación con hipoclorito y EDTA. Medicación intraconducto con hidróxido de calcio. Se colocó obturación provisional.');
-  assert.equal(T.noteText('otro', { que: 'Se realizó la apertura cameral.\nSegunda línea' }, { observaciones: 'Ojo' }), 'Se realizó la apertura cameral.\nSegunda línea Observaciones: Ojo.', 'otro: el texto del doctor tal cual');
+// Modelo mínimo para escribir la oración (lo mismo que arma la tarjeta desde su estado).
+const M = (o = {}) => ({ values: {}, teeth: [], area: '', surfaces: [], anesthesia: {}, anesShown: false, commentShown: false, ...o });
+const ART = { agent: 'articaine', label: 'Articaína 4%', carts: 2 };
+
+test('sentenceText: la nota con espacios se lee completa y omite lo que no se llenó', () => {
+  const limp = T.sentenceText('limpieza', M({ area: 'Boca completa', values: { placa: 'Moderada', sarro: 'Supragingival', sangrado: 'Localizado', encias: 'Sanas', hizo: ['Ultrasonido', 'Pulido', 'Flúor', 'Instrucción de higiene'] } }));
+  assert.equal(limp, 'Profilaxis · boca completa. Placa moderada, sarro supragingival, sangrado al sondeo localizado. Encías sanas. Se realizó ultrasonido, pulido y flúor. Se dio instrucción de higiene.');
+  assert.equal(T.sentenceText('limpieza', M({ area: 'Boca completa', values: { placa: 'Escasa', sarro: 'No' } })), 'Profilaxis · boca completa. Placa escasa, sarro ausente.', 'sin encías, sin acciones: no se inventan');
+  assert.equal(T.sentenceText('limpieza', M({ area: 'Arcada superior', values: { sarro: 'No' } })), 'Profilaxis · arcada superior. Sarro ausente.', 'si falta la primera cláusula, la siguiente abre la oración');
+  assert.equal(T.sentenceText('limpieza', M({ values: { hizo: ['Instrucción de higiene'] } })), 'Profilaxis · boca completa. Se dio instrucción de higiene.', 'solo la instrucción: sin «Se realizó» vacío');
+  const res = T.sentenceText('resina', M({ teeth: ['36'], surfaces: ['D', 'O'], anesShown: true, anesthesia: { ...ART, technique: 'Troncular' }, values: { aislamiento: 'Absoluto', profundidad: 'Media', proteccion: 'No', color: 'A2', oclusion: 'Ajustada y pulida' } }));
+  assert.equal(res, 'Restauración con resina · pieza 36 caras O-D. Anestesia articaína 4% × 2 cartuchos, técnica troncular. Aislamiento absoluto. Profundidad media, protección pulpar ninguna. Color A2. Oclusión ajustada y pulida.');
+  assert.equal(T.sentenceText('resina', M({ teeth: ['36', '37'], surfaces: ['O'], anesShown: true, anesthesia: { agent: 'lidocaine', label: 'Lidocaína 2%', carts: 1 }, values: { color: 'A3.5' } })), 'Restauración con resina · piezas 36 y 37 caras O. Anestesia lidocaína 2% × 1 cartucho. Color A3.5.', 'plural de piezas, singular de cartucho y sin técnica vacía');
+  assert.equal(T.sentenceText('extraccion', M({ teeth: ['38'], anesShown: true, anesthesia: { none: true }, comment: 'Sin incidentes', commentShown: true, values: { tipo: 'Quirúrgica', hemostasia: 'Sutura', complicaciones: 'Ninguna', indicaciones: 'Sí' } })),
+    'Extracción quirúrgica · pieza 38. Sin anestesia. Hemostasia sutura. Complicaciones ninguna. Indicaciones postoperatorias entregadas. Observaciones: Sin incidentes.');
+  assert.equal(T.sentenceText('endodoncia', M({ teeth: ['46'], anesShown: true, anesthesia: { agent: 'lidocaine', label: 'Lidocaína 2%', carts: 1 }, values: { etapa: 'Instrumentación', conductos: '3', longitudes: 'MB 20, DB 19', irrigacion: ['Hipoclorito', 'EDTA'], medicacion: 'Hidróxido de calcio', provisional: 'Sí' } })),
+    'Endodoncia · pieza 46. Anestesia lidocaína 2% × 1 cartucho. Etapa instrumentación. Conductos 3. Longitudes de trabajo MB 20, DB 19. Irrigación con hipoclorito y EDTA. Medicación intraconducto hidróxido de calcio. Obturación provisional colocada.');
+  assert.equal(T.sentenceText('otro', M({ values: { que: 'Se realizó la apertura cameral.\nSegunda línea' }, teeth: ['16'], anesShown: true, anesthesia: { none: true } })), 'Se realizó la apertura cameral.\nSegunda línea. Pieza o zona 16. Sin anestesia.', 'otro: el texto del doctor tal cual (con saltos de línea); se cierra con punto solo si hace falta');
   // Valores que no son opciones de la plantilla se ignoran (nada inventado ni inyectado).
-  assert.equal(T.noteText('limpieza', { placa: 'Inventada', hizo: ['Magia'] }, { site: 'boca completa' }), 'Profilaxis, boca completa.');
-  assert.deepEqual(T.siteLabel('resina', { teeth: ['36', '37'], surfaces: ['D', 'O'] }), { site: 'piezas 36 y 37', surfaces: 'O-D' });
-  assert.deepEqual(T.siteLabel('limpieza', { scope: 'Arcada superior' }), { site: 'arcada superior', surfaces: '' });
+  assert.equal(T.sentenceText('limpieza', M({ area: 'Boca completa', values: { placa: 'Inventada', hizo: ['Magia'] } })), 'Profilaxis · boca completa.');
+  assert.equal(T.sentenceText('limpieza', M({ area: 'Boca completa', anesShown: false, anesthesia: ART })), 'Profilaxis · boca completa.', 'limpieza sin el renglón de anestesia no la escribe');
 });
 
-test('missing: avisa de sitio, contenido y anestesia según el procedimiento', () => {
-  const base = () => ({ proc: { values: {}, surfaces: [] }, site: { tooth: '', confirmed: false }, anesthesia: { agent: '', carts: null, none: false }, allergies: { done: false } });
-  assert.deepEqual(T.missing('resina', base()), ['la pieza', 'qué se hizo (al menos un dato o una observación)', 'la anestesia (o «Sin anestesia»)', 'revisar las alergias']);
-  const r = base(); r.site = { tooth: '36', confirmed: false }; r.proc.values.color = 'A2'; r.anesthesia.none = true; r.allergies.done = true;
-  assert.deepEqual(T.missing('resina', r), ['confirmar la pieza', 'las caras tratadas']);
-  r.site.confirmed = true; r.proc.surfaces = ['O']; assert.deepEqual(T.missing('resina', r), []);
-  const l = base(); l.site = { tooth: 'Boca completa', confirmed: false }; l.allergies.done = true;
-  assert.deepEqual(T.missing('limpieza', l), ['confirmar la zona', 'qué se hizo (al menos un dato o una observación)'], 'limpieza no exige anestesia');
-  l.proc.values.observaciones = 'Solo una nota'; l.site.confirmed = true; assert.deepEqual(T.missing('limpieza', l), []);
-  l.anesthesia.agent = 'lidocaine'; assert.deepEqual(T.missing('limpieza', l), ['los cartuchos de anestesia']);
-  const o = base(); o.proc.values.que = 'x'; o.allergies.done = true; o.anesthesia.none = true; assert.deepEqual(T.missing('otro', o), [], 'otro: el sitio es opcional');
+test('sentenceParts: cada espacio sabe si es obligatorio y se lee igual que se guarda', () => {
+  const blanks = (id, m) => T.sentenceParts(id, M(m)).flatMap((pg) => pg.sentences.flatMap((s) => s.clauses.flatMap((c) => c.parts.filter((x) => typeof x === 'object'))));
+  const r = blanks('resina', { anesShown: true });
+  assert.deepEqual(r.filter((b) => b.required).map((b) => b.id), ['teeth', 'surfaces', 'agent'], 'resina: pieza, caras y anestesia');
+  assert.ok(r.every((b) => !b.filled));
+  assert.deepEqual(blanks('limpieza', {}).filter((b) => b.required), [], 'limpieza: la zona viene como «boca completa»; lo demás es opcional');
+  assert.deepEqual(blanks('extraccion', { anesShown: true }).filter((b) => b.required).map((b) => b.id), ['tipo', 'teeth', 'agent']);
+  assert.deepEqual(blanks('otro', { anesShown: true }).filter((b) => b.required).map((b) => b.id), ['que', 'agent']);
+  const kinds = Object.fromEntries(blanks('resina', { anesShown: true, anesthesia: ART }).map((b) => [b.id, b.kind]));
+  assert.deepEqual(kinds, { teeth: 'teeth', surfaces: 'surfaces', agent: 'agent', carts: 'carts', technique: 'technique', aislamiento: 'one', profundidad: 'one', proteccion: 'one', color: 'one', oclusion: 'one' });
+});
+
+test('blanksMissing: lo obligatorio según el procedimiento (las confirmaciones se piden al firmar)', () => {
+  assert.deepEqual(T.blanksMissing('resina', M({ anesShown: true })), ['la pieza', 'la anestesia (o «Sin anestesia»)', 'algún dato del procedimiento (o un comentario)']);
+  const r = M({ teeth: ['36'], anesShown: true, anesthesia: { none: true }, values: { color: 'A2' } });
+  assert.deepEqual(T.blanksMissing('resina', r), ['las caras tratadas']);
+  r.surfaces = ['O']; assert.deepEqual(T.blanksMissing('resina', r), []);
+  assert.deepEqual(T.blanksMissing('limpieza', M({ area: 'Boca completa' })), ['algún dato del procedimiento (o un comentario)'], 'limpieza no exige anestesia');
+  assert.deepEqual(T.blanksMissing('limpieza', M({ area: 'Boca completa', comment: 'Solo una nota', commentShown: true })), []);
+  assert.deepEqual(T.blanksMissing('limpieza', M({ values: { placa: 'Escasa' }, anesShown: true, anesthesia: { agent: 'lidocaine', carts: null } })), ['los cartuchos de anestesia']);
+  assert.deepEqual(T.blanksMissing('otro', M({ values: { que: 'x' }, anesShown: true, anesthesia: { none: true } })), [], 'otro: el sitio es opcional');
+  assert.deepEqual(T.blanksMissing('otro', M({ anesShown: true, anesthesia: { none: true } })), ['qué se hizo']);
+  assert.deepEqual(T.blanksMissing('extraccion', M({ teeth: ['38'], anesShown: true, anesthesia: { none: true }, values: { hemostasia: 'Sutura' } })), ['el tipo de extracción']);
+  const e = M({ teeth: ['38'], anesShown: true, anesthesia: { none: true }, values: { tipo: 'Simple', complicaciones: 'Otra' } });
+  assert.ok(T.blanksMissing('extraccion', e).includes('describir la complicación en el comentario'));
+  e.comment = 'Fractura de tuberosidad'; assert.ok(!T.blanksMissing('extraccion', e).includes('describir la complicación en el comentario'));
 });
 
 test('estado: normalize acepta un estado v3 guardado sin perder el texto; la nota se deriva del procedimiento', () => {
   const v3 = JSON.parse(JSON.stringify(C.blank())); delete v3.proc; v3.did = { text: 'Apertura cameral realizada.', proposed: false }; v3.site.tooth = '36';
   const n = C.prefill(v3);
-  assert.equal(n.did, 'Apertura cameral realizada.'); assert.equal(n.tooth, '36');
+  assert.equal(n.did, 'Apertura cameral realizada. Pieza o zona 36.', 'en «Otro» la pieza también se lee en la nota'); assert.equal(n.tooth, '36');
   assert.equal(C.stepStatus(v3, 'did'), 'done');
   // Un estado v3 vacío arranca sin procedimiento y la nota queda vacía.
   const vacio = JSON.parse(JSON.stringify(C.blank())); delete vacio.proc;
   assert.equal(C.prefill(vacio).did, undefined);
   // Nota editada a mano manda sobre la automática.
   const s = C.blank(); Object.assign(s.proc, { id: 'limpieza', auto: false, values: { placa: 'Escasa' } }); s.site.tooth = 'Boca completa';
-  assert.equal(C.prefill(s).did, 'Profilaxis, boca completa. Placa escasa.');
-  s.proc.noteEdited = true; s.proc.note = 'Mi texto'; assert.equal(C.prefill(s).did, 'Mi texto');
+  assert.equal(C.prefill(s).did, 'Profilaxis · boca completa. Placa escasa.', 'la nota que se guarda es la que se lee');
+  s.proc.noteEdited = true; s.proc.note = 'Mi texto'; assert.equal(C.prefill(s).did, 'Profilaxis · boca completa. Placa escasa.', 'ya no hay «Editar texto»: la nota de una versión anterior no manda');
 });
 
 test('prefill: limpieza sin anestesia es «none», extracción quirúrgica es «surgery» y la simple sigue como anestesia', () => {
@@ -96,17 +117,17 @@ test('prefill: limpieza sin anestesia es «none», extracción quirúrgica es «
 test('anestesia a medias y plantilla: cartuchos dictados en limpieza piden anestésico; Complicaciones «Otra» pide describirla', () => {
   const l = C.applyDictation((() => { const s = C.blank(); Object.assign(s.proc, { id: 'limpieza', auto: false, values: { placa: 'Escasa' } }); s.site.tooth = 'Boca completa'; return s; })(), C.parseDictation('dos cartuchos')).state;
   assert.equal(C.prefill(l).type, 'anesthesia', 'con cartuchos o propuesta de MILA no se manda «none»');
-  assert.ok(T.missing('limpieza', l).includes('el anestésico'));
+  assert.ok(T.blanksMissing('limpieza', C.noteModel(l)).includes('el anestésico'));
   const sola = C.blank(); Object.assign(sola.proc, { id: 'limpieza', auto: false }); assert.equal(C.prefill(sola).type, 'none');
-  const e = { proc: { values: { complicaciones: 'Otra' }, surfaces: [] }, site: { tooth: '38', confirmed: true }, anesthesia: { none: true }, allergies: { done: true } };
-  assert.ok(T.missing('extraccion', e).includes('describir la complicación en observaciones'));
-  e.proc.values.observaciones = 'Fractura de tuberosidad'; assert.ok(!T.missing('extraccion', e).includes('describir la complicación en observaciones'));
+  const e = C.blank(); Object.assign(e.proc, { id: 'extraccion', auto: false, values: { tipo: 'Simple', complicaciones: 'Otra' } }); Object.assign(e.site, { tooth: '38', confirmed: true }); e.anesthesia.none = true;
+  assert.ok(T.blanksMissing('extraccion', C.noteModel(e)).includes('describir la complicación en el comentario'));
+  e.proc.values.observaciones = 'Fractura de tuberosidad'; assert.ok(!T.blanksMissing('extraccion', C.noteModel(e)).includes('describir la complicación en el comentario'));
 });
 
 test('MILA: lo dictado va a «Observaciones» (o a «Qué se hizo» en «Otro») y la nota se redacta sola', () => {
   const s = C.blank(); Object.assign(s.proc, { id: 'limpieza', auto: false, values: { placa: 'Escasa' } }); s.site.tooth = 'Boca completa';
   const r = C.applyDictation(s, C.parseDictation('Paciente muy colaborador'));
-  assert.equal(r.state.proc.values.observaciones, 'Paciente muy colaborador'); assert.equal(r.state.did.text, 'Profilaxis, boca completa. Placa escasa. Observaciones: Paciente muy colaborador.');
+  assert.equal(r.state.proc.values.observaciones, 'Paciente muy colaborador'); assert.equal(r.state.did.text, 'Profilaxis · boca completa. Placa escasa. Observaciones: Paciente muy colaborador.');
   assert.equal(C.stepStatus(r.state, 'did'), 'proposed');
   const o = C.applyDictation(C.blank(), { did: 'Hice una resina.' }); assert.equal(o.state.proc.id, 'otro'); assert.equal(o.state.proc.values.que, 'Hice una resina.');
   // En una limpieza la pieza dictada no pisa la zona.
@@ -116,7 +137,8 @@ test('MILA: lo dictado va a «Observaciones» (o a «Qué se hizo» en «Otro»)
 test('revisión estática: sin innerHTML, copia idéntica, versiones y textos de pantalla', () => {
   for (const f of ['smyl-consulta-plantillas.js']) { assert.equal(read(f), read('mobile/www/' + f)); assert.doesNotMatch(read(f), /innerHTML|document\./); }
   const sw = read('sw.js'), app = read('app.html');
-  assert.match(sw, /-servicio-tipo-consulta-v1';/); assert.match(sw, /\/camila\/smyl-consulta-plantillas\.js\?v=2/); assert.match(app, /smyl-consulta-plantillas\.js\?v=2/);
+  assert.match(sw, /-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*-nota-con-espacios-v1';/);
+  assertAssetVersionAtLeast(sw, 'smyl-consulta-plantillas.js', 3, 'sw.js'); assertAssetVersionAtLeast(app, 'smyl-consulta-plantillas.js', 3, 'app.html');
   assert.ok(app.indexOf('smyl-consulta-plantillas.js') < app.indexOf('smyl-protocol-checklist.js'), 'las plantillas cargan antes de la lista');
   assert.match(read('smyl-consulta-plantillas.js'), /PROPUESTA/);
   const css = read('smyl-protocol-checklist.css');
@@ -131,106 +153,120 @@ async function abrir(browser, width, query, height = 900) {
   await page.waitForSelector('.pc-wrap'); await page.waitForTimeout(150);
   return { page, errs };
 }
-const paper = (page) => page.$$eval('.pc-paper p', (a) => a.map((e) => e.textContent).join(' '));
+const paper = (page) => page.$eval('.nt-paper', (e) => e.innerText.replace(/\s+/g, ' ').trim());
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: SHOTS + '/' + name + '.png', fullPage: true }); };
+const pick = async (page, blank, option) => { await page.click(`[data-blank="${blank}"]`); await page.click(`.nt-opt:text-is("${option}")`); };
 
-test('limpieza: boca completa, sin odontograma, anestesia plegada, nota en vivo y «Confirmé la zona»', { skip }, async () => {
+test('limpieza: boca completa, sin odontograma, espacios que se tocan, nota con la zona y comentario o anestesia a pedido', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental'));
     const t = async (s) => page.locator(s).count();
-    assert.equal(await t('.pc-map'), 0, 'sin odontograma'); assert.equal(await t('.pc-surf'), 0);
-    assert.match(await page.textContent('[data-step=anesthesia]'), /No aplica para limpieza/);
-    assert.match(await page.textContent('.pc-proc'), /Tomado de la cita: Limpieza dental/);
-    assert.equal(await page.textContent('.pc-segbtn[aria-pressed=true]'), 'Limpieza');
+    assert.equal(await t('.pc-map'), 0, 'sin odontograma'); assert.equal(await t('.pc-surf-b'), 0); assert.equal(await t('.nt-pop'), 0, 'ninguna ventana abierta al inicio');
+    assert.match((await page.innerText('.nt-procline')).replace(/\s+/g, ' '), /Procedimiento: Limpieza \(del servicio «Limpieza dental»\)/);
+    assert.equal(await t('[data-blank="agent"]'), 0, 'limpieza no lleva renglón de anestesia por omisión');
     assert.equal(await page.getAttribute('.pc-allergy', 'data-tone'), 'alert'); assert.match(await page.textContent('.pc-allergy'), /Penicilina/);
-    assert.match(await page.textContent('.pc-missing'), /confirmar la zona/);
-    for (const o of ['Moderada', 'Supragingival', 'Localizado', 'Sanas', 'Ultrasonido', 'Pulido']) await page.click(`.pc-opt:text-is("${o}")`);
-    await page.click('.pc-step-btn:text-is("Confirmé la zona")');
-    assert.match(await paper(page), /Profilaxis, boca completa\./);
-    assert.match(await paper(page), /Placa moderada, sarro supragingival, sangrado al sondeo localizado\./);
-    // Por cuadrante: cambia la zona y vuelve a pedir confirmación.
-    await page.click('.pc-opt:text-is("Por cuadrante")'); await page.click('.pc-opt:text-is("Arcada superior")');
-    assert.match(await paper(page), /Profilaxis, arcada superior\./); assert.match(await page.textContent('.pc-missing'), /confirmar la zona/);
-    await page.click('.pc-step-btn:text-is("Confirmé la zona")'); await page.click('.pc-allergy-btn');
-    await page.click('[data-step=services] .pc-accept'); await page.click('.pc-save'); const pre = await page.evaluate(() => window.__saves[0].prefill);
-    assert.deepEqual([pre.type, pre.tooth, pre.siteConfirmed, pre.allergiesReviewed], ['none', 'Arcada superior', true, true]);
-    assert.match(pre.did, /^Profilaxis, arcada superior\. Placa moderada/);
-    // Editar texto y volver al automático.
-    await page.click('.pc-edit-note'); await page.fill('.pc-note-ta', 'Texto escrito por el doctor'); await page.click('.pc-edit-note');
-    assert.equal(await paper(page), 'Texto escrito por el doctor'); assert.ok(await page.isVisible('.pc-auto-note'));
-    await page.click('.pc-auto-note'); assert.match(await paper(page), /Profilaxis/); assert.ok(!(await page.isVisible('.pc-auto-note')));
+    assert.match(await page.textContent('.nt-who'), /Paciente de prueba.*Cita 10:30/);
+    assert.equal(await page.textContent('.nt-h'), 'Profilaxis · boca completa.');
+    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, algún dato del procedimiento/);
+    assert.ok(await page.$eval('[data-blank="placa"]', (b) => b.classList.contains('is-opt')), 'un espacio opcional vacío no es ámbar');
+    // Un espacio se abre con un toque: ✓ en lo elegido, se cierra y el foco vuelve al espacio.
+    await page.click('[data-blank="placa"]');
+    assert.equal(await page.getAttribute('[data-blank="placa"]', 'aria-expanded'), 'true');
+    assert.deepEqual(await page.locator('.nt-pop .nt-opt').allTextContents(), ['Escasa', 'Moderada', 'Abundante']);
+    await page.click('.nt-opt:text-is("Moderada")');
+    assert.equal(await t('.nt-pop'), 0); assert.equal(await page.textContent('[data-blank="placa"]'), 'moderada');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-blank')), 'placa', 'el foco vuelve al espacio');
+    assert.equal(await page.getAttribute('[data-blank="placa"]', 'aria-expanded'), 'false');
+    await page.click('[data-blank="placa"]'); assert.equal(await page.getAttribute('.nt-opt.is-on', 'aria-selected'), 'true'); await page.keyboard.press('Escape'); assert.equal(await t('.nt-pop'), 0, 'Esc cierra');
+    // Clic fuera cierra.
+    await page.click('[data-blank="sarro"]'); await page.mouse.click(5, 5); assert.equal(await t('.nt-pop'), 0);
+    for (const [k, v] of [['sarro', 'Supragingival'], ['sangrado', 'Localizado'], ['encias', 'Sanas']]) await pick(page, k, v);
+    // Varias opciones: casillas, la ventana sigue abierta hasta «Listo».
+    await page.click('[data-blank="hizo"]'); await page.click('.nt-opt:text-is("Ultrasonido")'); await page.click('.nt-opt:text-is("Pulido")'); assert.equal(await t('.nt-pop'), 1);
+    await page.click('.nt-opt:text-is("Instrucción de higiene")'); await page.click('.nt-done'); assert.equal(await t('.nt-pop'), 0);
+    // Zona: boca completa por omisión; cuadrantes y arcadas en la lista.
+    await page.click('[data-blank="scope"]'); assert.equal(await page.locator('.nt-pop .nt-opt').count(), 7); assert.equal(await page.getAttribute('.nt-opt.is-on', 'aria-selected'), 'true');
+    await page.click('.nt-opt:text-is("Arcada superior")');
+    assert.equal(await paper(page), 'Profilaxis · arcada superior. Placa moderada, sarro supragingival, sangrado al sondeo localizado. Encías sanas. Se realizó ultrasonido y pulido. Se dio instrucción de higiene.');
+    // «+ Agregar comentario» ofrece comentario y anestesia.
+    await page.click('.nt-add'); assert.deepEqual(await page.locator('.nt-pop .nt-opt').allTextContents(), ['Anestesia', 'Comentario']);
+    await page.click('.nt-opt:text-is("Comentario")'); await page.fill('.nt-pop textarea', 'Paciente colaborador'); await page.click('.nt-done');
+    assert.match(await paper(page), /Observaciones: Paciente colaborador\.$/);
+    await page.click('.nt-add'); assert.ok(await t('[data-blank="agent"].is-open') === 1 && await t('.nt-pop .nt-opt') > 0, 'con un solo extra pendiente, «+ Agregar» abre la anestesia directo'); await page.keyboard.press('Escape');
     await shot(page, 'consulta-limpieza-llena-escritorio');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });
 
-test('resina: odontograma con varias piezas, caras M O D V L/P, anestesia esperada y nota con las caras', { skip }, async () => {
+test('resina: odontograma en una ventana (varias piezas y caras M O D V L/P), anestesia en la frase y nota con las caras', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II'));
-    assert.equal(await page.textContent('.pc-segbtn[aria-pressed=true]'), 'Resina');
-    assert.equal(await page.locator('.pc-map .dr-tooth').count(), 32);
-    assert.deepEqual(await page.locator('.pc-surf-b').allTextContents(), ['V', 'M', 'O', 'D', 'L/P']);
+    assert.equal(await page.textContent('.nt-procline b'), 'Resina');
+    assert.equal(await page.locator('.pc-map').count(), 0, 'el odontograma solo aparece al tocar la pieza');
+    assert.ok(await page.$eval('[data-blank="teeth"]', (b) => b.classList.contains('is-req')), 'la pieza falta: ámbar');
+    await page.click('[data-blank="teeth"]');
+    assert.equal(await page.locator('.nt-pop .pc-map .dr-tooth').count(), 32);
+    assert.deepEqual(await page.locator('.nt-pop .pc-surf-b').allTextContents(), ['M', 'O', 'D', 'V', 'L/P']);
     await page.click('.pc-map [data-tooth="36"]'); await page.click('.pc-map [data-tooth="37"]');
     await page.click('.pc-surf-b:text-is("O")'); await page.click('.pc-surf-b:text-is("D")');
     assert.equal(await page.getAttribute('.pc-surf-b:text-is("O")', 'aria-pressed'), 'true');
-    await page.click('.pc-opt:text-is("Absoluto")'); await page.click('.pc-opt:text-is("A2")');
-    await page.click('[data-step=anesthesia] .pc-chip:text-is("Articaína 4%")');
-    assert.equal(await page.textContent('.pc-paper-h'), 'Restauración con resina, piezas 36 y 37, caras O-D.');
-    assert.match(await paper(page), /Anestesia: Articaína 4%, 1 cartucho\. Aislamiento absoluto\. Resina color A2\./);
-    assert.match(await page.textContent('.pc-missing'), /confirmar la pieza/);
-    await page.click('[data-step=site] .pc-step-btn[aria-pressed]'); assert.equal(await page.getAttribute('[data-step=site]', 'data-state'), 'done');
-    // Cambiar a otro procedimiento a mano: el control manda y deja de seguir al servicio.
-    await page.click('.pc-segbtn:text-is("Endodoncia")');
-    assert.equal(await page.locator('.pc-surf').count(), 0, 'endodoncia no pide caras'); assert.equal(await page.locator('.pc-map .dr-tooth').count(), 32);
-    await page.click('.pc-segbtn:text-is("Extracción")'); await page.click('.pc-opt:text-is("Quirúrgica")');
-    assert.ok(await page.isVisible('.pc-surgery'));
-    await page.click('[data-step=services] .pc-accept'); await page.click('.pc-save'); assert.equal(await page.evaluate(() => window.__saves[0].prefill.type), 'surgery');
-    await page.click('.pc-segbtn:text-is("Limpieza")'); assert.equal(await page.locator('.pc-map').count(), 0, 'al volver a limpieza desaparece el odontograma');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.textContent('.nt-h'), 'Restauración con resina · piezas 36 y 37 caras O-D.');
+    await page.click('[data-blank="agent"]'); await page.click('.nt-opt:text-is("Articaína 4%")');
+    assert.equal(await page.textContent('[data-pc-carts]'), '1'); await page.click('[aria-label="Más cartuchos"]'); assert.equal(await page.textContent('[data-pc-carts]'), '2'); await page.keyboard.press('Escape');
+    await pick(page, 'technique', 'Troncular');
+    for (const [k, v] of [['aislamiento', 'Absoluto'], ['color', 'A2']]) await pick(page, k, v);
+    assert.equal(await paper(page), 'Restauración con resina · piezas 36 y 37 caras O-D. Anestesia articaína 4% × 2 cartuchos, técnica troncular. Aislamiento absoluto. Profundidad elegir, protección pulpar elegir. Color A2. Oclusión elegir.');
+    // Cambiar a otro procedimiento: el menú manda y deja de seguir al servicio.
+    await page.click('.nt-change'); assert.deepEqual(await page.locator('.nt-pop .nt-opt').allTextContents(), ['Limpieza', 'Resina', 'Extracción', 'Endodoncia', 'Otro']);
+    await page.click('.nt-opt:text-is("Endodoncia")');
+    assert.equal(await page.locator('[data-blank="surfaces"]').count(), 0, 'endodoncia no pide caras'); assert.equal((await page.innerText('.nt-procline')).replace(/\s+/g, ' '), 'Procedimiento: Endodoncia Cambiar ▾');
+    await page.click('.nt-change'); await page.click('.nt-opt:text-is("Limpieza")'); assert.equal(await page.locator('[data-blank="teeth"]').count(), 0, 'al volver a limpieza no hay pieza');
+    await page.click('[data-blank="scope"]'); assert.equal(await page.locator('.pc-map').count(), 0, 'limpieza: zonas, no odontograma');
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });
 
-test('capturas y medidas: escritorio y panel angosto (≈430 px) sin scroll horizontal, botones de 44 px y nota debajo en el panel', { skip }, async () => {
+test('capturas y medidas: escritorio y panel angosto (≈430 px) sin scroll horizontal; hoja inferior en celular', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     for (const [nombre, servicio] of [['limpieza', 'Limpieza dental'], ['resina', 'Resina clase II']]) {
       for (const [ancho, etiqueta] of [[1100, 'escritorio'], [430, 'panel']]) {
         const { page, errs } = await abrir(browser, ancho, 'servicio=' + encodeURIComponent(servicio) + '&alergia=unknown');
-        const m = await page.evaluate(() => {
-          const form = document.querySelector('.pc-form').getBoundingClientRect(), side = document.querySelector('.pc-side').getBoundingClientRect();
-          return { sinScroll: document.documentElement.scrollWidth <= window.innerWidth, lado: side.left >= form.right - 1, debajo: side.top >= form.bottom - 1,
-            minBtn: Math.min(...[...document.querySelectorAll('.pc-wrap button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth')).map((b) => b.getBoundingClientRect().height)),
-            tono: document.querySelector('.pc-allergy').dataset.tone };
-        });
-        assert.ok(m.sinScroll, `${nombre} ${etiqueta}: sin scroll horizontal`); assert.ok(m.minBtn >= 44, `${nombre} ${etiqueta}: botones ${m.minBtn}`); assert.equal(m.tono, 'unknown');
-        if (ancho >= 1000) assert.ok(m.lado, 'en escritorio la nota va a la derecha'); else assert.ok(m.debajo, 'en el panel la nota va debajo del formulario');
+        const m = await page.evaluate(() => ({ sinScroll: document.documentElement.scrollWidth <= window.innerWidth, tono: document.querySelector('.pc-allergy').dataset.tone,
+          minBtn: Math.min(...[...document.querySelectorAll('.pc-wrap button')].filter((b) => b.offsetParent && !b.classList.contains('nt-bl')).map((b) => b.getBoundingClientRect().height)),
+          minBlank: Math.min(...[...document.querySelectorAll('.nt-bl')].map((b) => b.getBoundingClientRect().height)) }));
+        assert.ok(m.sinScroll, `${nombre} ${etiqueta}: sin scroll horizontal`); assert.ok(m.minBtn >= 44, `${nombre} ${etiqueta}: botones ${m.minBtn}`); assert.ok(m.minBlank >= 44, `${nombre} ${etiqueta}: espacios de la nota ${m.minBlank}`); assert.equal(m.tono, 'unknown');
+        await page.click('[data-blank="' + (nombre === 'resina' ? 'teeth' : 'placa') + '"]');
+        const pop = await page.$eval('.nt-pop', (e) => { const r = e.getBoundingClientRect(); return { sheet: e.classList.contains('is-sheet'), dentro: r.left >= 0 && r.right <= window.innerWidth, abajo: Math.abs(r.bottom - window.innerHeight) < 2 }; });
+        assert.ok(pop.dentro, `${nombre} ${etiqueta}: la ventana cabe en pantalla`);
+        if (ancho < 640) { assert.ok(pop.sheet && pop.abajo, 'en celular es una hoja desde abajo'); assert.equal(await page.locator('.nt-scrim').count(), 1); } else assert.ok(!pop.sheet);
+        await page.keyboard.press('Escape'); assert.equal(await page.locator('.nt-scrim').count(), 0);
         await shot(page, `consulta-${nombre}-${etiqueta}`); assert.deepEqual(errs, []); await page.close();
       }
     }
   } finally { await browser.close(); }
 });
 
-test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Otro» no pierde el texto; «Por cuadrante» quita la confirmación; bloqueo visible', { skip }, async () => {
+test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Otro» no pierde el texto; bloqueo visible', { skip }, async () => {
   const browser = await chromium.launch();
   try {
-    let { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Consulta y valoración'));
-    assert.equal(await page.textContent('.pc-segbtn[aria-pressed=true]'), 'Otro');
-    await page.fill('[data-step=did] textarea >> nth=0', 'Se hizo algo importante');
+    let { page } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Consulta y valoración'));
+    assert.equal(await page.textContent('.nt-procline b'), 'Otro');
+    await page.click('[data-blank="que"]'); await page.fill('.nt-pop textarea', 'Se hizo algo importante'); await page.click('.nt-done');
     assert.equal(await page.evaluate(() => window.__api.state().proc.auto), false, 'escribir datos apaga el seguimiento del servicio');
-    await page.click('.pc-segbtn:text-is("Resina")');
+    await page.click('.nt-change'); await page.click('.nt-opt:text-is("Resina")');
     assert.equal(await page.evaluate(() => window.__api.state().proc.values.observaciones), 'Se hizo algo importante');
     assert.match(await page.textContent('.pc-msg'), /pasó a «Observaciones»/); assert.match(await paper(page), /Observaciones: Se hizo algo importante\./);
     await page.close();
     ({ page } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental')));
-    await page.click('.pc-step-btn:text-is("Confirmé la zona")'); await page.click('.pc-opt:text-is("Por cuadrante")');
-    const st = await page.evaluate(() => [window.__api.state().site.confirmed, window.__api.state().site.tooth]); assert.deepEqual(st, [false, '']);
-    assert.doesNotMatch(await paper(page), /boca completa/);
-    // «Revisar y guardar» con el servicio sin confirmar: se avisa junto al botón y el foco va a «Confirmar servicio».
-    assert.match(await page.textContent('.pc-missing'), /^Para guardar falta: confirmar el servicio, /);
+    // «Revisar y guardar» con el servicio sin confirmar: se avisa y el foco va a «Confirmar servicio».
+    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, /);
     await page.click('.pc-save'); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Confirmar servicio');
+    assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin servicio confirmado no se abre la firma');
     await page.close();
   } finally { await browser.close(); }
 });
@@ -243,9 +279,8 @@ test('alergias nunca en blanco: sin lectura dice «No se pudo cargar»', { skip 
   } finally { await browser.close(); }
 });
 
-test('limpieza «Por cuadrante» sin zona: pide elegir la zona antes que confirmarla', () => {
-  const T = require('../smyl-consulta-plantillas.js');
-  const m = T.missing('limpieza', { site: { tooth: '', confirmed: false }, proc: { values: {} }, anesthesia: {}, allergies: { done: true } });
-  assert.ok(m.includes('elegir la zona'), m.join(', '));
-  assert.ok(!m.includes('confirmar la zona'), m.join(', '));
+test('limpieza: la zona siempre es válida para el registro (boca completa por omisión)', () => {
+  const s = C.blank(); Object.assign(s.proc, { id: 'limpieza', auto: false, values: { placa: 'Escasa' } }); s.site.tooth = 'Boca completa';
+  assert.equal(PS.siteError(C.prefill(s).tooth), '');
+  assert.deepEqual(T.blanksMissing('limpieza', C.noteModel(s)), []);
 });

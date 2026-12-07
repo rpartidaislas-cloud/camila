@@ -94,8 +94,11 @@
     if (at >= 0) list.splice(at, 1); else list.push(tooth);
     return formatTeeth(list);
   }
-  function needsBp(type, asa) {
+  // asaError: no se pudo leer el ASA. Se falla del lado seguro: con anestesia se exige la presión de hoy (nunca se supone ASA I).
+  var ASA_ERROR_TEXT = 'No se pudo leer el ASA del paciente: registra la presión de hoy.';
+  function needsBp(type, asa, asaError) {
     if (type === 'surgery') return true;
+    if (type === 'anesthesia' && asaError) return true;
     return type === 'anesthesia' && (asa === 'II' || asa === 'III' || asa === 'IV');
   }
 
@@ -110,7 +113,7 @@
     if (type === 'surgery' && !(v.consentVerified && v.consentId)) return { error: 'Vincula un consentimiento informado vigente antes de registrar una cirugía.' };
     var bp = bpFrom(v.systolic, v.diastolic);
     if (bp === false) return { error: 'Revisa la presión arterial: la sistólica debe ser mayor que la diastólica.' };
-    if (!bp && needsBp(type, o.asa)) return { error: type === 'surgery' ? 'En una cirugía se registra la presión arterial de hoy.' : 'Registra la presión arterial de hoy (el paciente es ASA ' + o.asa + ').' };
+    if (!bp && needsBp(type, o.asa, o.asaError)) return { error: type === 'surgery' ? 'En una cirugía se registra la presión arterial de hoy.' : o.asaError && !o.asa ? ASA_ERROR_TEXT : 'Registra la presión arterial de hoy (el paciente es ASA ' + o.asa + ').' };
     var tooth = String(v.tooth).trim().slice(0, 60);
     // v3: `confirmed_tooth` es la pieza que el paciente confirmó; el servidor rechaza el bloque si `tooth` cambió después.
     var out = { v: 3, type: type, site: { tooth: tooth, confirmed: true, confirmed_tooth: tooth }, checks: { allergies_reviewed: true, consent_verified: !!v.consentVerified } };
@@ -138,7 +141,7 @@
     if (!tooth) out.push('la pieza o zona');
     if (!(site.confirmed === true && String(site.confirmed_tooth || '').trim().toLowerCase() === tooth.toLowerCase() && tooth)) out.push('confirmar el sitio con el paciente');
     if (!(b.checks && b.checks.allergies_reviewed === true)) out.push('revisar las alergias');
-    if (!b.bp && needsBp(b.type, o.asa)) out.push('la presión arterial');
+    if (!b.bp && needsBp(b.type, o.asa, o.asaError)) out.push('la presión arterial');
     if (b.type === 'surgery' && !b.informed_consent_id) out.push('el consentimiento informado');
     if (b.type === 'anesthesia' && !(b.anesthesia && b.anesthesia.agent)) out.push('el anestésico');
     else if (b.type === 'anesthesia' && !(Number(b.anesthesia.cartridges) >= 1)) out.push('los cartuchos');
@@ -302,6 +305,105 @@
       }).join('') + '</div>';
   }
 
+  /* ---------- Datos del expediente y guardado sin ventana ---------- */
+  // El mismo cargador lo usa la ventana «Procedimiento» y la tarjeta «La nota se llena tocando» (smyl-protocol-checklist.js).
+  function hasSb(name) { return !!(window.sb && typeof window.sb[name] === 'function'); }
+  /* ASA del tratamiento activo ('I'…'IV' o null). Rechaza si la lectura falla. */
+  function loadAsa(tenant, patient) {
+    if (!hasSb('rpc')) return Promise.resolve(null);
+    return Promise.resolve(window.sb.rpc('smyl_list_treatments', { p_patient_id: patient })).then(function (res) {
+      if (res && res.error) throw res.error;   // un error de lectura NO es «sin tratamientos»: quien llama falla del lado seguro
+      var list = res && Array.isArray(res.data) ? res.data : [], act = list.filter(function (t) { return t.status === 'active'; })[0];
+      return act ? act.asa || null : null;
+    });
+  }
+  /* Peso reciente (≤180 días: la dosis máxima depende de él) y presión tomada HOY en «Signos vitales». */
+  function loadVitals(tenant, patient) {
+    if (!hasSb('from')) return Promise.resolve({ weightKg: null, bp: null });
+    return Promise.resolve(window.sb.from('smyl_patient_vital_signs').select('measured_at,systolic,diastolic,weight_kg').eq('tenant_id', tenant).eq('patient_id', patient).order('measured_at', { ascending: false }).limit(10)).then(function (res) {
+      var rows = res && Array.isArray(res.data) ? res.data : [], out = { weightKg: null, bp: null };
+      var withW = rows.filter(function (r) { return r.weight_kg != null && r.measured_at && (Date.now() - new Date(r.measured_at).getTime()) <= 180 * 86400000; })[0];
+      if (withW) out.weightKg = Number(withW.weight_kg);
+      var withBp = rows.filter(function (r) { return r.systolic != null && r.diastolic != null; })[0];
+      if (withBp && new Date().toDateString() === new Date(withBp.measured_at).toDateString()) out.bp = { systolic: withBp.systolic, diastolic: withBp.diastolic };
+      return out;
+    });
+  }
+  /* Consentimientos informados vigentes del paciente. Rechaza si la lectura falla (no se marca como verificado). */
+  function loadConsents(patient) {
+    return rpc('smyl_list_informed_consents', { p_patient_id: patient }).then(function (rows) { return Array.isArray(rows) ? rows.filter(function (row) { return !row.revoked_at; }) : []; });
+  }
+  /* Todo junto, sin que una lectura fallida tumbe a las demás: { asa, weightKg, bp, consents, consentsError }. */
+  function loadSafetyContext(tenant, patient) {
+    var out = { asa: null, asaError: false, weightKg: null, bp: null, consents: [], consentsError: false };
+    return Promise.all([
+      loadAsa(tenant, patient).then(function (a) { out.asa = a; }, function () { out.asaError = true; /* no se pudo leer: con anestesia se pide la presión */ }),
+      loadVitals(tenant, patient).then(function (v) { out.weightKg = v.weightKg; out.bp = v.bp; }, function () { /* se captura a mano */ }),
+      (hasSb('rpc') ? loadConsents(patient) : Promise.resolve([])).then(function (c) { out.consents = c; }, function () { out.consentsError = true; })
+    ]).then(function () { return out; });
+  }
+
+  /* Valida y arma el bloque `procedure`. complete=false: borrador (buildDraft, se guarda a medias). complete=true: además pasa por build()
+     (sitio y alergias confirmados, consentimiento y presión cuando corresponden) y no se acepta nada que falte. Devuelve {error} o {value, missing}. */
+  function prepareProcedure(values, opts, complete) {
+    var v = values || {};
+    if (complete) { var strict = build(v, opts); if (strict.error) return { error: strict.error }; }
+    var built = buildDraft(v, opts);
+    if (built.error) return built;
+    if (complete && built.missing.length) return { error: 'Para firmar falta: ' + built.missing.join(', ') + '.' };
+    return built;
+  }
+  // ¿La nota que ya existe en el servidor trae lo mismo que lo que se guardaría ahora? Compara solo lo que manda el cliente: el servidor agrega
+  // y decide algunos campos por su cuenta (p. ej. la etapa) y la hora de guardado cambia en cada intento.
+  function sameNote(saved, doc) {
+    function covers(a, b, key) {
+      if (key === 'saved_at' || key === 'stage') return true;
+      if (b && typeof b === 'object' && !Array.isArray(b)) return !!a && typeof a === 'object' && Object.keys(b).every(function (k) { return covers(a[k], b[k], k); });
+      return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    }
+    try { return covers(saved, doc, ''); } catch (_) { return false; }
+  }
+  /* Guarda la nota de procedimiento SIN ventana: la misma lógica que el diálogo (profesional, documento, RPC, enlace con la atención y avisos).
+     o: { tenant, patient, appointmentId, execution, note: {id, revision, document}, encounterId, asa }
+     values: lo de currentValues() + `plan` (texto de la nota).  flags: { complete, noteId, revision, silent }
+     Con flags.noteId + flags.revision la nota ya guardada se ACTUALIZA (nunca se duplica); si el alta ya existe, el servidor devuelve la misma fila.
+     Con flags.silent no se avisa a la ficha: quien llama usa res.announce() cuando termine. Devuelve { noteId, revision, saved, proc, missing, announce }. */
+  async function saveProcedureNote(o, values, flags) {
+    o = o || {}; var f = flags || {}, v = values || {};
+    var built = prepareProcedure(v, { asa: o.asa, asaError: o.asaError }, !!f.complete);
+    if (built.error) { var ve = new Error(built.error); ve.validation = true; throw ve; }
+    var proc = built.value; proc.saved_at = new Date().toISOString();
+    var professional = null;
+    try {
+      var actor = window.miUsuario && window.miUsuario.id;
+      if (actor) {
+        var r = await window.sb.from('smyl_professionals').select('id').eq('tenant_id', o.tenant).eq('user_id', actor).eq('active', true).limit(1);
+        professional = r && Array.isArray(r.data) && r.data[0] ? r.data[0].id : null;
+      }
+    } catch (_) { professional = null; }
+    var plan = String(v.plan == null ? '' : v.plan).trim();
+    var doc = { subjective: '', objective: objectiveText(proc), assessment: '', diagnosis: '', diagnosis_code: '', prognosis: '', plan: plan, procedure: proc };
+    var note = o.note, noteId = note ? note.id : (f.noteId || uuid()), saved;
+    if (note) saved = await rpc('smyl_update_procedure_note', { p_note_id: note.id, p_expected_revision: note.revision, p_document: Object.assign({}, note.document, { objective: objectiveText(proc), plan: plan, procedure: proc }) });
+    else if (f.noteId && f.revision != null) saved = await rpc('smyl_update_procedure_note', { p_note_id: f.noteId, p_expected_revision: f.revision, p_document: doc });
+    else if (o.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: o.execution.id, p_note_id: noteId, p_appointment_id: o.appointmentId || null, p_professional_id: professional, p_informed_consent_id: v.consentId || null, p_document: doc });
+    else saved = await rpc('smyl_create_clinical_note', { p_id: noteId, p_patient_id: o.patient, p_appointment_id: o.appointmentId || null, p_professional_id: professional, p_note_type: 'procedure', p_document: doc });
+    // Un reintento después de una respuesta perdida: el alta es idempotente y devuelve la fila que ya existía. Si esa fila (aún borrador)
+    // trae otro contenido que lo que se lee ahora, se actualiza con su revisión; una nota firmada nunca se reescribe.
+    if (!note && !(f.noteId && f.revision != null) && saved && saved.status === 'draft' && saved.revision != null && saved.document && sameNote(saved.document, doc) === false) {
+      saved = await rpc('smyl_update_procedure_note', { p_note_id: noteId, p_expected_revision: saved.revision, p_document: doc });
+    }
+    if (o.encounterId && window.SmylEncounters) { try { window.SmylEncounters.link(noteId, o.encounterId); } catch (_) { /* la atención nunca bloquea el guardado */ } }
+    function announce(extra) {
+      if (typeof CustomEvent !== 'function' || !window.dispatchEvent) return;
+      window.dispatchEvent(new CustomEvent('smyl:clinical-note-created', { detail: Object.assign({ tenant: o.tenant, patient: o.patient, noteId: noteId, procedureExecutionId: o.execution && o.execution.id }, extra || {}) }));
+      window.dispatchEvent(new CustomEvent('smyl:procedure-execution-updated', { detail: { tenant: o.tenant, patient: o.patient, treatmentId: o.execution && o.execution.treatment_id } }));
+    }
+    var res = { noteId: noteId, revision: saved && saved.revision != null ? saved.revision : null, saved: saved, proc: proc, missing: built.missing, announce: announce };
+    if (!f.silent) announce();
+    return res;
+  }
+
   function open(opts) {
     var o = opts || {};
     if (!o.tenant || !o.patient) return false;
@@ -355,7 +457,7 @@
     /* Dice, mientras se escribe, qué falta para poder firmar. Guardar siempre es posible si lo escrito es coherente. */
     function paintMissing() {
       var el = dialog.querySelector('[data-ps-missing]'); if (!el) return;
-      var r = buildDraft(currentValues(), { asa: st.asa });
+      var r = buildDraft(currentValues(), { asa: st.asa, asaError: st.asaError });
       if (r.error) { el.textContent = ''; el.dataset.state = ''; return; }
       el.dataset.state = r.missing.length ? 'todo' : 'ready';
       el.textContent = r.missing.length ? 'Puedes guardar y retomar después. Para firmar falta: ' + r.missing.join(', ') + '.' : 'Listo para firmar.';
@@ -372,7 +474,7 @@
       var anest = dialog.querySelector('[data-ps-anest]'), has = st.agent !== 'none', hint = dialog.querySelector('[data-ps-bp-hint]');
       anest.hidden = st.type === 'none';
       dialog.querySelector('[data-ps-n4]').textContent = st.type === 'none' ? '3' : '4';
-      hint.textContent = needsBp(st.type, st.asa) ? (st.type === 'surgery' ? 'Obligatoria en una cirugía.' : 'Obligatoria: el paciente es ASA ' + st.asa + '.') : 'Opcional si el paciente no es de riesgo.';
+      hint.textContent = needsBp(st.type, st.asa, st.asaError) ? (st.type === 'surgery' ? 'Obligatoria en una cirugía.' : st.asaError && !st.asa ? ASA_ERROR_TEXT : 'Obligatoria: el paciente es ASA ' + st.asa + '.') : 'Opcional si el paciente no es de riesgo.';
       dialog.querySelectorAll('[data-an]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.an === st.agent)); });
       var dose$ = dialog.querySelector('[data-proc-dose]'), warn = dialog.querySelector('[data-dose-warn]'), meter = dialog.querySelector('[data-meter]'), weightBox = dialog.querySelector('[data-weight-box]');
       dose$.hidden = !has || st.type === 'none'; meter.hidden = dose$.hidden; weightBox.hidden = dose$.hidden || st.weightFromRecord != null; warn.hidden = true;
@@ -448,63 +550,38 @@
     allergies(4);
     if (st.appointmentId) quoteLink(dialog, st);
     var consent = q('consent'), consentHelp = dialog.querySelector('[data-ps-consent-help]');
-    if (window.sb && typeof window.sb.rpc === 'function') {
-      rpc('smyl_list_informed_consents', { p_patient_id: st.patient }).then(function (rows) {
-        rows = Array.isArray(rows) ? rows.filter(function (row) { return !row.revoked_at; }) : [];
+    if (hasSb('rpc')) {
+      loadConsents(st.patient).then(function (rows) {
         rows.forEach(function (row) { var option = document.createElement('option'); option.value = row.id; option.textContent = row.procedure_title + ' · ' + new Date(row.signed_at).toLocaleDateString('es-MX'); consent.append(option); });
         if (st.consentId) { if (rows.some(function (row) { return row.id === st.consentId; })) consent.value = st.consentId; else { st.consentId = null; consentHelp.textContent = 'El consentimiento que estaba vinculado ya no está vigente: elige otro.'; paintMissing(); return; } }
         consentHelp.textContent = rows.length ? rows.length + (rows.length === 1 ? ' documento vigente disponible.' : ' documentos vigentes disponibles.') : 'No hay documentos vigentes. Crea el consentimiento desde Historia clínica.';
       }).catch(function () { consentHelp.textContent = 'No se pudieron consultar los consentimientos; no se marcará como verificado.'; });
     }
     consent.onchange = function () { st.consentId = this.value || null; showError(''); };
-    if (window.sb && typeof window.sb.rpc === 'function') {
-      Promise.resolve(window.sb.rpc('smyl_list_treatments', { p_patient_id: st.patient })).then(function (res) {
-        var list = res && Array.isArray(res.data) ? res.data : [], act = list.filter(function (t) { return t.status === 'active'; })[0];
-        if (act && dialog.isConnected) { st.asa = act.asa || null; paint(); }
-      }).catch(function () { /* sin tratamientos: el ASA no obliga la presión */ });
-    }
-    if (window.sb && typeof window.sb.from === 'function') {
-      Promise.resolve(window.sb.from('smyl_patient_vital_signs').select('measured_at,systolic,diastolic,weight_kg').eq('tenant_id', st.tenant).eq('patient_id', st.patient).order('measured_at', { ascending: false }).limit(10)).then(function (res) {
-        var rows = res && Array.isArray(res.data) ? res.data : [];
-        if (!dialog.isConnected || !rows.length) return;
-        // El peso solo vale si es reciente: la dosis máxima depende de él (más de 180 días → se pide de nuevo).
-        var withW = rows.filter(function (r) { return r.weight_kg != null && r.measured_at && (Date.now() - new Date(r.measured_at).getTime()) <= 180 * 86400000; })[0];
-        if (withW) { st.weightFromRecord = Number(withW.weight_kg); }
-        var withBp = rows.filter(function (r) { return r.systolic != null && r.diastolic != null; })[0], hint = dialog.querySelector('[data-ps-bp-hint]');
-        if (withBp && !q('sys').value && !q('dia').value && new Date().toDateString() === new Date(withBp.measured_at).toDateString()) { q('sys').value = withBp.systolic; q('dia').value = withBp.diastolic; paint(); hint.textContent += ' Tomada hoy en Signos vitales.'; }
-        else paint();
-      }).catch(function () { /* se captura a mano */ });
-    }
+    loadAsa(st.tenant, st.patient).then(function (asa) { if (asa && dialog.isConnected) { st.asa = asa; paint(); } }).catch(function () { st.asaError = true; if (dialog.isConnected) paint(); });
+    loadVitals(st.tenant, st.patient).then(function (v) {
+      if (!dialog.isConnected) return;
+      if (v.weightKg != null) st.weightFromRecord = v.weightKg;
+      var hint = dialog.querySelector('[data-ps-bp-hint]');
+      if (v.bp && !q('sys').value && !q('dia').value) { q('sys').value = v.bp.systolic; q('dia').value = v.bp.diastolic; paint(); hint.textContent += ' Tomada hoy en Signos vitales.'; }
+      else paint();
+    }).catch(function () { /* se captura a mano */ });
 
     form.onsubmit = async function (e) {
       e.preventDefault();
       if (st.busy) return;
       showError('');
-      var built = buildDraft(currentValues(), { asa: st.asa });
+      var values = Object.assign(currentValues(), { plan: String(q('did').value || '').trim() });
+      var built = prepareProcedure(values, { asa: st.asa, asaError: st.asaError }, false);
       if (built.error) { showError(built.error); return; }
-      var proc = built.value; proc.saved_at = new Date().toISOString();
       st.busy = true;
       var save = dialog.querySelector('[data-ps-save]'); save.disabled = true; save.textContent = 'Guardando…';
       try {
-        var professional = null;
-        try {
-          var actor = window.miUsuario && window.miUsuario.id;
-          if (actor) {
-            var r = await window.sb.from('smyl_professionals').select('id').eq('tenant_id', st.tenant).eq('user_id', actor).eq('active', true).limit(1);
-            professional = r && Array.isArray(r.data) && r.data[0] ? r.data[0].id : null;
-          }
-        } catch (_) { professional = null; }
-        var doc = { subjective: '', objective: objectiveText(proc), assessment: '', diagnosis: '', diagnosis_code: '', prognosis: '', plan: String(q('did').value || '').trim(), procedure: proc };
-        var noteId = st.note ? st.note.id : uuid(), saved;
-        if (st.note) saved = await rpc('smyl_update_procedure_note', { p_note_id: st.note.id, p_expected_revision: st.note.revision, p_document: Object.assign({}, st.note.document, { objective: objectiveText(proc), plan: doc.plan, procedure: proc }) });
-        else if (st.execution) saved = await rpc('smyl_create_procedure_note_v1', { p_execution_id: st.execution.id, p_note_id: noteId, p_appointment_id: st.appointmentId, p_professional_id: professional, p_informed_consent_id: st.consentId, p_document: doc });
-        else saved = await rpc('smyl_create_clinical_note', { p_id: noteId, p_patient_id: st.patient, p_appointment_id: st.appointmentId, p_professional_id: professional, p_note_type: 'procedure', p_document: doc });
+        var res = await saveProcedureNote({ tenant: st.tenant, patient: st.patient, appointmentId: st.appointmentId, execution: st.execution, note: st.note, encounterId: o.encounterId, asa: st.asa, asaError: st.asaError }, values, { complete: false, silent: true });
         st.saved = true;
-        if (o.encounterId && window.SmylEncounters) { try { window.SmylEncounters.link(noteId, o.encounterId); } catch (_) { /* la atención nunca bloquea el guardado */ } }
-        success(dialog, st, proc, built.missing);
-        window.dispatchEvent(new CustomEvent('smyl:clinical-note-created', { detail: { tenant: st.tenant, patient: st.patient, noteId: noteId, procedureExecutionId: st.execution && st.execution.id } }));
-        window.dispatchEvent(new CustomEvent('smyl:procedure-execution-updated', { detail: { tenant: st.tenant, patient: st.patient, treatmentId: st.execution && st.execution.treatment_id } }));
-        if (typeof o.onSaved === 'function') { try { o.onSaved(proc, saved); } catch (_) { /* no afecta al guardado */ } }
+        success(dialog, st, res.proc, res.missing);
+        res.announce();
+        if (typeof o.onSaved === 'function') { try { o.onSaved(res.proc, res.saved); } catch (_) { /* no afecta al guardado */ } }
       } catch (error) {
         st.busy = false; save.disabled = false; save.textContent = 'Guardar';
         showError((error && error.message) || 'No se pudo guardar el procedimiento. Inténtalo de nuevo.');
@@ -600,6 +677,7 @@
   return {
     ANESTHETICS: ANESTHETICS, MAX_CARTRIDGES: MAX_CARTRIDGES, TYPES: TYPES, AREAS: AREAS,
     dose: dose, build: build, line: line, objectiveText: objectiveText, bpFrom: bpFrom, bpAlert: bpAlert, siteError: siteError, missing: missing, buildDraft: buildDraft, parseTeeth: parseTeeth, formatTeeth: formatTeeth, toggleTooth: toggleTooth, QUADRANTS: QUADRANTS, needsBp: needsBp,
+    ASA_ERROR_TEXT: ASA_ERROR_TEXT, loadAsa: loadAsa, loadVitals: loadVitals, loadConsents: loadConsents, loadSafetyContext: loadSafetyContext, prepareProcedure: prepareProcedure, saveProcedureNote: saveProcedureNote,
     open: open, openNext: openNext, renderAccepted: renderAccepted, executions: executions,
     acceptedLabel: acceptedLabel, acceptedTarget: acceptedTarget, statusText: statusText
   };

@@ -418,7 +418,7 @@
     acts.append(ficha, visit); host.append(acts);
     var C = window.SmylProtocolChecklist, PS = window.SmylProcedureSafety;
     var why = r.status === 'no_show' ? 'Esta cita quedó como «No vino»: no hay protocolo que llenar.'
-      : !C || !PS || !PS.open ? 'La lista del protocolo no está disponible en esta pantalla. Ábrela desde la ficha.'
+      : !C || !PS || !PS.saveProcedureNote ? 'La lista del protocolo no está disponible en esta pantalla. Ábrela desde la ficha.'
       : state.access && !(can('clinical.read') && can('clinical.write')) ? 'Tu rol no puede registrar la consulta. Abre la ficha para ver lo que sí tienes permitido.' : '';
     if (why) { var m = el('p', 'co-note', why); m.dataset.coDrawerWhy = ''; host.append(m); return; }
     var box = el('div', 'co-dproto'); box.dataset.coProtocol = ''; host.append(box);
@@ -435,7 +435,9 @@
         if (!H || !h || h.status !== 'ok') return { allergyText: 'No se pudo leer la historia clínica: revisa las alergias en la ficha.' };
         return H.safetyBand(h.by[patient] || {});
       },
-      openProcedure: function (prefill, done) { PS.open(Object.assign(procOpts(), { prefill: prefill, onSaved: function () { if (typeof done === 'function') done(); scheduleRefresh(dr.id); } })); },
+      procedureOptions: procOpts,
+      patientLine: function () { var cur = apptRow(dr.id) || r, pp = state.names[patient]; return { name: name, birth: pp && pp.fecha_nacimiento || '', when: cur && cur.starts_at ? fmtTime(cur.starts_at) : '' }; },
+      onNoteSaved: function () { scheduleRefresh(dr.id); },
       onSchedule: function () { closeDrawer(true); if (typeof window.ir === 'function') window.ir('agenda'); },
       nextAppointment: nextText, canInventory: canConsumeInventory(),
       appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '' } : null; },

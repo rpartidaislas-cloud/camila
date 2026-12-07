@@ -7,6 +7,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -35,9 +36,7 @@ test('procedureFor: el tipo declarado manda; sin tipo (o desconocido) se adivina
 
 test('versiones y copias: ?v= subidos en app.html y sw.js, sufijo de CACHE_VERSION al final, copias idénticas en mobile/www', () => {
   const app = read('app.html'), sw = read('sw.js');
-  for (const [f, v] of [['smyl-service-catalog.js', 24], ['smyl-consulta-plantillas.js', 2], ['smyl-protocol-checklist.js', 5]]) {
-    assert.match(app, new RegExp(f.replace('.', '\\.') + '\\?v=' + v + '"'), f + ' en app.html'); assert.match(sw, new RegExp("'/camila/" + f.replace('.', '\\.') + '\\?v=' + v + "'"), f + ' en sw.js');
-  }
+  for (const [f, v] of [['smyl-service-catalog.js', 24], ['smyl-consulta-plantillas.js', 3], ['smyl-protocol-checklist.js', 6]]) { assertAssetVersionAtLeast(app, f, v, 'app.html'); assertAssetVersionAtLeast(sw, f, v, 'sw.js'); }
   assert.match(sw, /const CACHE_VERSION = '[^']+-servicio-tipo-consulta-v1(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-service-catalog.js', 'smyl-consulta-plantillas.js', 'smyl-protocol-checklist.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270122100000': \{ sentinel:/);

@@ -85,7 +85,7 @@
     return guessProcedure(s.name);
   }
 
-  /* ---------- Redacción ---------- */
+  /* ---------- Redacción: la nota es una oración con espacios ---------- */
   // Minúscula inicial, salvo siglas (EDTA) y códigos (A2).
   function low(s) { s = str(s); return /^[A-ZÁÉÍÓÚÑ]{2,}|^[A-Z]\d/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
   function cap(s) { s = str(s); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -107,99 +107,147 @@
     return Object.keys(clean(procId, values)).length > 0 || !!block(observaciones, MAX_TEXT);
   }
 
-  /* Piezas y zona en palabras: «pieza 36», «piezas 36 y 37», «boca completa». */
-  function siteLabel(procId, o) {
-    var p = PROCEDURES[procId], x = o || {}, teeth = (Array.isArray(x.teeth) ? x.teeth : []).map(str).filter(Boolean);
-    if (!p || p.site === 'optional') return { site: '', surfaces: '' };
-    if (p.site === 'scope') return { site: x.scope === '' ? '' : low(x.scope || SCOPE_DEFAULT), surfaces: '' };
-    var s = teeth.length ? (teeth.length === 1 ? 'pieza ' : 'piezas ') + list(teeth) : '';
-    var surf = p.site === 'teeth_surfaces' && teeth.length ? SURFACES.filter(function (k) { return (x.surfaces || []).indexOf(k) >= 0; }).join('-') : '';
-    return { site: s, surfaces: surf };
-  }
+  /* La oración de cada plantilla. Un espacio en blanco es un campo de FIELDS (`{ field: clave }`) o uno especial (`{ special: nombre }`);
+     `{ word: 'pieza' }` concuerda en número con lo elegido. Una oración se compone de «cláusulas» (`pre` = cómo se une a la anterior).
+     Al guardar, una cláusula cuyos espacios (todos) quedaron vacíos se OMITE: nunca se inventa ni se deja un hueco. */
+  function fld(key) { return { field: key }; }
+  function sp(name) { return { special: name }; }
+  function wd(name) { return { word: name }; }
+  function cl(pre) { return { pre: pre, parts: Array.prototype.slice.call(arguments, 1) }; }
+  function sent(end) { return { end: end, clauses: Array.prototype.slice.call(arguments, 1) }; }
+  function para(heading) { return { heading: heading, sentences: Array.prototype.slice.call(arguments, 1) }; }
+  var ANES = { anesthesia: true };
+  var instr = sent('.', cl('', 'Se dio instrucción de higiene')); instr.when = 'instruccion';
+  PROCEDURES.limpieza.sentence = [
+    para(true, sent('.', cl('', 'Profilaxis · ', sp('scope')))),
+    para(false, sent('.', cl('', 'Placa ', fld('placa')), cl(', ', 'sarro ', fld('sarro')), cl(', ', 'sangrado al sondeo ', fld('sangrado'))), sent('.', cl('', 'Encías ', fld('encias')))),
+    para(false, sent('.', cl('', 'Se realizó ', fld('hizo'))), instr),
+    ANES
+  ];
+  PROCEDURES.resina.sentence = [
+    para(true, sent('.', cl('', 'Restauración con resina'), cl(' · ', wd('pieza'), ' ', sp('teeth')), cl(' ', 'caras ', sp('surfaces')))),
+    ANES,
+    para(false, sent('.', cl('', 'Aislamiento ', fld('aislamiento'))), sent('.', cl('', 'Profundidad ', fld('profundidad')), cl(', ', 'protección pulpar ', fld('proteccion'))), sent('.', cl('', 'Color ', fld('color'))), sent('.', cl('', 'Oclusión ', fld('oclusion'))))
+  ];
+  PROCEDURES.extraccion.sentence = [
+    para(true, sent('.', cl('', 'Extracción ', fld('tipo')), cl(' · ', wd('pieza'), ' ', sp('teeth')))),
+    ANES,
+    para(false, sent('.', cl('', 'Hemostasia ', fld('hemostasia'))), sent('.', cl('', 'Complicaciones ', fld('complicaciones'))), sent('.', cl('', 'Indicaciones postoperatorias ', fld('indicaciones'))))
+  ];
+  PROCEDURES.endodoncia.sentence = [
+    para(true, sent('.', cl('', 'Endodoncia'), cl(' · ', wd('pieza'), ' ', sp('teeth')))),
+    ANES,
+    para(false, sent('.', cl('', 'Etapa ', fld('etapa'))), sent('.', cl('', 'Conductos ', fld('conductos'))), sent('.', cl('', 'Longitudes de trabajo ', fld('longitudes')))),
+    para(false, sent('.', cl('', 'Irrigación con ', fld('irrigacion'))), sent('.', cl('', 'Medicación intraconducto ', fld('medicacion'))), sent('.', cl('', 'Obturación provisional ', fld('provisional'))))
+  ];
+  PROCEDURES.otro.sentence = [
+    para(false, sent('.', cl('', fld('que')))),
+    para(false, sent('.', cl('', 'Pieza o zona ', sp('site')))),
+    ANES
+  ];
+  // Cómo se lee cada opción dentro de la oración (lo que no está aquí se lee en minúscula tal cual).
+  var SHOW = {
+    sarro: { No: 'ausente' }, sangrado: { No: 'ausente' }, encias: { 'Retracción': 'con retracción' }, proteccion: { No: 'ninguna' },
+    complicaciones: { Otra: 'otra (ver comentario)' }, indicaciones: { 'Sí': 'entregadas', No: 'no entregadas' }, medicacion: { No: 'ninguna' }, provisional: { 'Sí': 'colocada', No: 'no colocada' }
+  };
+  var TECHNIQUES = ['Infiltrativa', 'Troncular', 'Intraligamentaria'];
+  // Qué espacios son obligatorios para firmar (el resto, vacío, solo se omite de la nota).
+  PROCEDURES.extraccion.fields[0].required = true; PROCEDURES.otro.fields[0].required = true;
 
-  // Frases por procedimiento. Reciben los valores ya limpios; devuelven oraciones sueltas (sin inventar nada).
-  function headerOf(procId, v, c) {
-    var site = trim(c.site, 80), surf = Array.isArray(c.surfaces) ? c.surfaces.join('-') : trim(c.surfaces, 20);
-    if (procId === 'limpieza') return 'Profilaxis' + (site ? ', ' + site : '') + '.';
-    if (procId === 'resina') return 'Restauración con resina' + (site ? ', ' + site : '') + (surf ? ', caras ' + surf : '') + '.';
-    if (procId === 'extraccion') return 'Extracción' + (v.tipo ? ' ' + low(v.tipo) : '') + (site ? ', ' + site : '') + '.';
-    if (procId === 'endodoncia') return 'Endodoncia' + (site ? ', ' + site : '') + '.';
-    return '';
-  }
-  function bodyOf(procId, v) {
-    var out = [], a;
-    if (procId === 'limpieza') {
-      a = [];
-      if (v.placa) a.push('placa ' + low(v.placa));
-      if (v.sarro) a.push(v.sarro === 'No' ? 'sin sarro' : 'sarro ' + low(v.sarro));
-      if (v.sangrado) a.push(v.sangrado === 'No' ? 'sin sangrado al sondeo' : 'sangrado al sondeo ' + low(v.sangrado));
-      if (a.length) out.push(cap(a.join(', ')) + '.');
-      if (v.encias) out.push('Encías ' + low(v.encias) + '.');
-      var did = (v.hizo || []).filter(function (x) { return x !== 'Instrucción de higiene'; });
-      if (did.length) out.push('Se realizó ' + list(did.map(low)) + '.');
-      if ((v.hizo || []).indexOf('Instrucción de higiene') >= 0) out.push('Se dio instrucción de higiene.');
-    } else if (procId === 'resina') {
-      if (v.aislamiento) out.push('Aislamiento ' + low(v.aislamiento) + '.');
-      a = [];
-      if (v.profundidad) a.push('cavidad de profundidad ' + low(v.profundidad));
-      if (v.proteccion) a.push(v.proteccion === 'No' ? 'sin protección pulpar' : 'protección pulpar con ' + low(v.proteccion));
-      if (a.length) out.push(cap(a.join(', ')) + '.');
-      if (v.color) out.push(v.color === 'Otro' ? 'Color de resina: otro.' : 'Resina color ' + v.color + '.');
-      if (v.oclusion) out.push('Oclusión ' + low(v.oclusion) + '.');
-    } else if (procId === 'extraccion') {
-      if (v.hemostasia) out.push('Hemostasia con ' + low(v.hemostasia) + '.');
-      if (v.complicaciones) out.push(v.complicaciones === 'Ninguna' ? 'Sin complicaciones.' : 'Se presentó una complicación (ver observaciones).');
-      if (v.indicaciones) out.push(v.indicaciones === 'Sí' ? 'Se entregaron indicaciones postoperatorias.' : 'No se entregaron indicaciones postoperatorias.');
-    } else if (procId === 'endodoncia') {
-      if (v.etapa) out.push('Etapa: ' + low(v.etapa) + '.');
-      if (v.conductos) out.push('Conductos: ' + v.conductos + '.');
-      if (v.longitudes) out.push('Longitudes de trabajo: ' + stop(v.longitudes));
-      if (v.irrigacion) out.push('Irrigación con ' + list(v.irrigacion.map(low)) + '.');
-      if (v.medicacion) out.push(v.medicacion === 'No' ? 'Sin medicación intraconducto.' : 'Medicación intraconducto con ' + low(v.medicacion) + '.');
-      if (v.provisional) out.push(v.provisional === 'Sí' ? 'Se colocó obturación provisional.' : 'Sin obturación provisional.');
+  function fieldOf(procId, key) { return PROCEDURES[procId].fields.filter(function (f) { return f.key === key; })[0] || null; }
+  function isSite(p) { return p.site === 'teeth' || p.site === 'teeth_surfaces'; }
+  /* model: { values, teeth: ['36'], area: 'Boca completa' | zona de «Otro», surfaces: ['O','D'], comment: texto,
+              anesthesia: { agent: id|'', label: 'Articaína 4%', none, carts, technique }, anesShown, commentShown }.
+     Devuelve los párrafos con sus espacios: { heading, sentences: [{ end, when?, clauses: [{ pre, parts: [texto | espacio] }] }] }. Un espacio:
+     { type:'blank', id, kind, label, text (cómo se lee), filled, required, options?, field? }. */
+  function blankOf(procId, part, m, v) {
+    var p = PROCEDURES[procId], b, f, a = m.anesthesia || {}, teeth = Array.isArray(m.teeth) ? m.teeth : [], area = trim(m.area, 80);
+    if (part.field) {
+      f = fieldOf(procId, part.field); var val = v[f.key], text = '';
+      if (f.type === 'one') text = val ? (SHOW[f.key] && SHOW[f.key][val]) || low(val) : '';
+      else if (f.type === 'many') text = val ? list(val.filter(function (x) { return !(f.key === 'hizo' && x === 'Instrucción de higiene'); }).map(low)) : '';
+      else text = val || '';
+      return { type: 'blank', id: f.key, kind: f.type, label: f.label, text: text, filled: !!text, required: !!f.required, field: f.key };
     }
+    switch (part.special) {
+      case 'scope': return { type: 'blank', id: 'scope', kind: 'scope', label: 'Zona', text: low(area || SCOPE_DEFAULT), filled: true, required: false };
+      case 'teeth': return { type: 'blank', id: 'teeth', kind: 'teeth', label: 'Pieza', text: list(teeth), filled: teeth.length > 0, required: isSite(p) };
+      case 'surfaces': { var sf = SURFACES.filter(function (k) { return (m.surfaces || []).indexOf(k) >= 0; }); return { type: 'blank', id: 'surfaces', kind: 'surfaces', label: 'Caras tratadas', text: sf.join('-'), filled: !!sf.length, required: true }; }
+      case 'site': { var st = teeth.length ? list(teeth) : area ? low(area) : ''; return { type: 'blank', id: 'site', kind: 'site', label: 'Pieza o zona', text: st, filled: !!st, required: false }; }
+      case 'agent': return { type: 'blank', id: 'agent', kind: 'agent', label: 'Anestesia', text: a.none ? 'Sin anestesia' : a.agent ? low(a.label || a.agent) : '', filled: !!(a.none || a.agent), required: p.anesthesia === 'expected' };
+      case 'carts': return { type: 'blank', id: 'carts', kind: 'carts', label: 'Cartuchos', text: a.carts >= 1 ? String(a.carts) : '', filled: a.carts >= 1, required: true };
+      case 'technique': return { type: 'blank', id: 'technique', kind: 'technique', label: 'Técnica de anestesia', text: a.technique ? low(a.technique) : '', filled: !!a.technique, required: false, options: TECHNIQUES };
+      case 'comment': { var c = block(m.comment, MAX_TEXT); return { type: 'blank', id: 'comment', kind: 'comment', label: 'Comentario', text: c ? stop(c) : '', filled: !!c, required: false }; }
+    }
+    return null;
+  }
+  function anesParagraph(procId, m) {
+    var a = m.anesthesia || {}, mk = function (name) { return blankOf(procId, sp(name), m, {}); };
+    var sentenceObj;
+    if (a.none) sentenceObj = { end: '.', clauses: [{ pre: '', parts: [mk('agent')] }] };
+    else {
+      var cs = [{ pre: '', parts: ['Anestesia ', mk('agent')] }];
+      if (a.agent) { cs.push({ pre: ' × ', parts: [mk('carts'), ' ', a.carts === 1 ? 'cartucho' : 'cartuchos'] }); cs.push({ pre: ', ', parts: ['técnica ', mk('technique')] }); }
+      sentenceObj = { end: '.', clauses: cs };
+    }
+    sentenceObj.tail = viewEnd(sentenceObj);
+    return { heading: false, anesthesia: true, sentences: [sentenceObj] };
+  }
+  function sentenceParts(procId, model) {
+    var p = PROCEDURES[procId], m = model && typeof model === 'object' ? model : {}; if (!p) return [];
+    var v = clean(procId, m.values), out = [], teeth = Array.isArray(m.teeth) ? m.teeth : [];
+    function resolve(part) {
+      if (typeof part === 'string') return part;
+      if (part.word === 'pieza') return teeth.length > 1 ? 'piezas' : 'pieza';
+      return blankOf(procId, part, m, v);
+    }
+    p.sentence.forEach(function (pg) {
+      if (pg === ANES) { if (m.anesShown !== false && (p.anesthesia === 'expected' || m.anesShown)) out.push(anesParagraph(procId, m)); return; }
+      var sentences = [];
+      pg.sentences.forEach(function (s) {
+        if (s.when === 'instruccion' && (v.hizo || []).indexOf('Instrucción de higiene') < 0) return;
+        var made = { end: s.end, clauses: s.clauses.map(function (c) { return { pre: c.pre, parts: c.parts.map(resolve) }; }) };
+        made.tail = viewEnd(made); sentences.push(made);
+      });
+      if (sentences.length) out.push({ heading: !!pg.heading, sentences: sentences });
+    });
+    if (m.commentShown && procId !== 'otro') out.push({ heading: false, comment: true, sentences: [{ end: '', clauses: [{ pre: '', parts: ['Observaciones: ', blankOf(procId, sp('comment'), m, v)] }] }] });
     return out;
   }
-  /* Oraciones de la nota (la primera es el encabezado). common = { site, surfaces, anesthesiaText, observaciones }. */
-  function noteParts(procId, values, common) {
-    var p = PROCEDURES[procId], c = common && typeof common === 'object' ? common : {}, v = clean(procId, values), parts = [], obs = block(c.observaciones, MAX_TEXT);
-    if (!p) return parts;
-    if (procId === 'otro') {
-      if (v.que) parts.push(v.que);
-      if (obs) parts.push('Observaciones: ' + stop(obs));
-      return parts;
-    }
-    var h = headerOf(procId, v, c); if (h) parts.push(h);
-    var an = trim(c.anesthesiaText, 120);
-    if (an) parts.push(/^sin anestesia/i.test(an) ? 'Sin anestesia.' : 'Anestesia: ' + stop(an));
-    bodyOf(procId, v).forEach(function (s) { parts.push(s); });
-    if (obs) parts.push('Observaciones: ' + stop(obs));
-    return parts;
+  function clauseBlanks(c) { return c.parts.filter(function (x) { return typeof x === 'object'; }); }
+  function clauseKept(c) { var bs = clauseBlanks(c); return !bs.length || bs.some(function (b) { return b.filled; }); }
+  function clauseText(c) { return c.parts.map(function (x) { return typeof x === 'string' ? x : x.text; }).join(''); }
+  function sentenceString(s) {
+    var kept = s.clauses.filter(clauseKept); if (!kept.length) return '';
+    var t = kept.map(function (c, i) { return (i ? c.pre : '') + clauseText(c); }).join('');
+    return cap(t) + endOf(t, s.end);
   }
-  function noteText(procId, values, common) { return noteParts(procId, values, common).join(' '); }
-
-  /* ---------- Qué falta para guardar (solo aviso) ---------- */
-  function missing(procId, state) {
-    var p = PROCEDURES[procId], st = state && typeof state === 'object' ? state : {}, out = [];
-    if (!p) return out;
-    var site = st.site || {}, pr = st.proc || {}, a = st.anesthesia || {}, tooth = trim(site.tooth, 80);
-    if (p.site === 'scope') { if (!tooth) out.push('elegir la zona'); else if (!site.confirmed) out.push('confirmar la zona'); }
-    else if (p.site === 'teeth' || p.site === 'teeth_surfaces') {
-      if (!tooth) out.push('la pieza');
-      else if (!site.confirmed) out.push('confirmar la pieza');
-      if (p.site === 'teeth_surfaces' && tooth && !(Array.isArray(pr.surfaces) && pr.surfaces.length)) out.push('las caras tratadas');
-    } else if (tooth && !site.confirmed) out.push('confirmar la pieza o zona');
-    var obs = pr.values && pr.values.observaciones;
-    if (!hasContent(procId, pr.values, obs)) out.push(procId === 'otro' ? 'qué se hizo' : 'qué se hizo (al menos un dato o una observación)');
+  // El punto final solo si el texto no termina ya en puntuación (lo que escribe el doctor puede traer su propio punto).
+  function endOf(t, end) { return /[.!?]$/.test(str(t).trim()) ? '' : end; }
+  // Lo que se lee de una oración completa en pantalla (todas las cláusulas, con sus espacios vacíos): para el punto final.
+  function viewEnd(s) { return endOf(s.clauses.map(function (c, i) { return (i ? c.pre : '') + clauseText(c); }).join(''), s.end); }
+  /* El texto de la nota que se guarda: el mismo que se lee en pantalla, sin los espacios opcionales que quedaron vacíos. A la nota guardada la tarjeta le agrega las líneas «Servicios», «Materiales» e «Indicaciones» que se ven en «Cierre». */
+  function sentenceText(procId, model) {
+    var out = [];
+    sentenceParts(procId, model).forEach(function (pg) { pg.sentences.forEach(function (s) { var t = sentenceString(s); if (t) out.push(t); }); });
+    return out.join(' ');
+  }
+  /* Qué falta para firmar (solo los espacios obligatorios y el mínimo de contenido). Las confirmaciones de paciente, sitio y alergias se piden al firmar. */
+  function blanksMissing(procId, model) {
+    var p = PROCEDURES[procId], m = model && typeof model === 'object' ? model : {}, out = []; if (!p) return out;
+    var v = clean(procId, m.values), a = m.anesthesia || {}, teeth = Array.isArray(m.teeth) ? m.teeth : [], obs = block(m.comment, MAX_TEXT);
+    if (isSite(p)) { if (!teeth.length) out.push('la pieza'); if (p.site === 'teeth_surfaces' && teeth.length && !(m.surfaces || []).length) out.push('las caras tratadas'); }
+    if (procId === 'otro' && !v.que) out.push('qué se hizo');
+    if (procId === 'extraccion' && !v.tipo) out.push('el tipo de extracción');
     if (a.carts >= 1 && !a.agent && !a.none) out.push('el anestésico');
     var decided = !!a.none || !!(a.agent && a.carts >= 1);
-    if (procId === 'extraccion' && pr.values && pr.values.complicaciones === 'Otra' && !block(obs, MAX_TEXT)) out.push('describir la complicación en observaciones');
     if (p.anesthesia === 'expected' && !decided) out.push('la anestesia (o «Sin anestesia»)');
-    else if (p.anesthesia === 'optional' && a.agent && !(a.carts >= 1)) out.push('los cartuchos de anestesia');
-    if (!(st.allergies && st.allergies.done)) out.push('revisar las alergias');
+    else if (a.agent && !(a.carts >= 1)) out.push('los cartuchos de anestesia');
+    if (procId !== 'otro' && !hasContent(procId, v, obs)) out.push('algún dato del procedimiento (o un comentario)');
+    if (procId === 'extraccion' && v.complicaciones === 'Otra' && !obs) out.push('describir la complicación en el comentario');
     return out;
   }
 
-  return { PROCEDURES: PROCEDURES, ORDER: ORDER, SCOPES: SCOPES, SCOPE_DEFAULT: SCOPE_DEFAULT, SURFACES: SURFACES, MAX_TEXT: MAX_TEXT,
-    guessProcedure: guessProcedure, procedureFor: procedureFor, noteText: noteText, noteParts: noteParts, missing: missing, hasContent: hasContent, clean: clean, siteLabel: siteLabel };
+  return { PROCEDURES: PROCEDURES, ORDER: ORDER, SCOPES: SCOPES, SCOPE_DEFAULT: SCOPE_DEFAULT, SURFACES: SURFACES, TECHNIQUES: TECHNIQUES, MAX_TEXT: MAX_TEXT,
+    guessProcedure: guessProcedure, procedureFor: procedureFor, sentenceParts: sentenceParts, sentenceText: sentenceText, blanksMissing: blanksMissing, hasContent: hasContent, clean: clean };
 });
