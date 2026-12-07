@@ -34,6 +34,11 @@ function init(t, changes={}) {
       return {data:{templates:[{id:'t',name:'seguimiento',body:follow},{id:'other',name:'documentos',body:'Otro texto'}]}};
     }},
     async rpc(name,{p_action:action,p_data:o}) {
+      if (name==='smyl_aftercare_trial') {
+        assert.equal(action,undefined); assert.equal(JSON.stringify(o),JSON.stringify({tenant_id:'clinic',service_id:'service'}));
+        calls.push({action:'trial',...o});
+        return data.trialError ? {error:data.trialError} : {data:{code:'7988F4',expires_at:'2026-01-01T12:30:00Z',service_name:protocol.service_name}};
+      }
       assert.equal(name,'smyl_aftercare'); assert.equal(o.tenant_id,'clinic');
       calls.push({action,...o});
       if (action==='list') return {data:{protocols:data.protocols,branches:[{id:'office',name:'Sucursal de prueba'}],professionals:[{id:'doctor',name:'Profesional de prueba'}]}};
@@ -123,4 +128,20 @@ test('unknown sends require review, cannot be reenqueued, and previously blocked
   f.button('Marcar como atendido').click();await wait();assert.ok(f.jobs[0].resolved_at);assert.equal(f.input('followup'),null);
   f.jobs[0].status='blocked';f.jobs[0].resolved_at=null;f.button('Actualizar').click();await wait();
   assert.ok(f.button('Marcar como atendido'));assert.ok(f.input('followup'));
+});
+
+test('el ensayo por WhatsApp muestra un código de un solo uso y explica que no toca pacientes',domOnly,async t=>{
+  const f=init(t); f.admin(); f.button('Configurar').click(); await wait();
+  f.q('[aria-label="Probar por WhatsApp Tratamiento de prueba"]').click(); await wait();
+  assert.deepEqual(f.calls.at(-1),{action:'trial',tenant_id:'clinic',service_id:'service'});
+  assert.equal(f.q('.ac-code').textContent,'PRUEBA 7988F4');
+  assert.match(f.q('.ac-body').textContent,/una sola vez/);
+  assert.match(f.q('.ac-body').textContent,/no se envía nada a pacientes ni se registra en ningún expediente/);
+  f.button('Volver').click();
+  assert.ok(f.button('Nuevo protocolo'),'regresa a la lista');
+  const g=init(t,{trialError:{code:'P0001',message:'Generaste muchos códigos de prueba en la última hora. Espera un poco antes de generar otro.'}});
+  g.admin(); g.button('Configurar').click(); await wait();
+  g.q('[aria-label="Probar por WhatsApp Tratamiento de prueba"]').click(); await wait();
+  assert.equal(g.q('.ac-code'),null);
+  assert.match(g.q('.ac-notice').textContent,/muchos códigos/);
 });

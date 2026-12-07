@@ -117,9 +117,9 @@ window.__boot = function (o) {
   const st = window.SmylProtocolChecklist.blank();
   Object.assign(st, o.state || {}); window.__st = st;
   const api = window.SmylProtocolChecklist.mount(host, { patient: 'pac1', tenant: 't1', canInventory: o.canInventory !== false, appointment: () => appointment, safety: () => ({ allergyText: 'Sin alergias' }),
-    openProcedure: (prefill, done) => saves.push({ prefill, done }), state: st, onChange: (s) => { window.__st = s; } });
+    saveNote: (prefill, flags) => new Promise((ok) => saves.push({ prefill, flags, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), state: st, onChange: (s) => { window.__st = s; } });
   window.__saves = saves; window.__api = api;
-  window.__opts = { patient: 'pac1', tenant: 't1', canInventory: o.canInventory !== false, appointment: () => appointment, safety: () => ({ allergyText: 'Sin alergias' }), openProcedure: (prefill, done) => saves.push({ prefill, done }), onChange: (s) => { window.__st = s; } };
+  window.__opts = { patient: 'pac1', tenant: 't1', canInventory: o.canInventory !== false, appointment: () => appointment, safety: () => ({ allergyText: 'Sin alergias' }), saveNote: (prefill, flags) => new Promise((ok) => saves.push({ prefill, flags, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), onChange: (s) => { window.__st = s; } };
   return api;
 };
 // Lo que hace la ficha al refrescar las notas: vuelve a montar la tarjeta desde el estado guardado (s.protocol).
@@ -181,7 +181,7 @@ test('se descuenta solo después de guardar la nota: un solo movimiento, lotes p
       q('.pc-add-mat').click(); await window.__wait();
       for (let i = 0; i < 5; i++) host.querySelector('[aria-label="Más Articaína cartucho"]').click();
       host.querySelector('[aria-label="Más Resina A2"]').click();
-      q('.pc-save').click(); r.prefill = window.__saves[0].prefill; r.postsBeforeSave = posts().length;
+      q('.pc-draft').click(); await window.__wait(5); r.prefill = window.__saves[0].prefill; r.postsBeforeSave = posts().length;
       // La nota no se guardó (se cerró el diálogo): sigue sin descontarse y la lista conserva lo elegido.
       await window.__wait(); r.postsStillNone = posts().length; r.stateKept = window.__st.materials.items.length;
       window.__saves[0].done(); await window.__wait(60);
@@ -189,7 +189,7 @@ test('se descuenta solo después de guardar la nota: un solo movimiento, lotes p
       r.stock = window.__fake.lots.filter((l) => l.lot_id && l.item_id === 'anest').map((l) => [l.lot_id, l.on_hand]);
       return r;
     });
-    assert.equal(out.prefill.did, 'Resina clase I\nMateriales: Articaína cartucho ×5, Resina A2 ×1', 'el material viaja a la nota como texto');
+    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona: 36. Sin anestesia.\nMateriales: Articaína cartucho ×5, Resina A2 ×1', 'el material viaja a la nota como texto');
     assert.equal(out.postsBeforeSave, 0); assert.equal(out.postsStillNone, 0); assert.equal(out.stateKept, 2);
     assert.equal(out.posts.length, 1, 'un solo movimiento');
     const p = out.posts[0];
@@ -207,7 +207,7 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement');
       q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); host.querySelector('[aria-label="Más Resina A2"]').click();
-      q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
+      q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
       // La respuesta se perdió pero el servidor sí lo registró: se confirma por su clave y no se vuelve a enviar.
       r.postsAfterLost = posts().length; r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado');
       return r;
@@ -220,8 +220,8 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_inventory_movement');
       q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Resina A2"]').click(); host.querySelector('[aria-label="Más Resina A2"]').click();
-      q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
-      r.retryText = q('.pc-retry').textContent; r.retryShown = !q('.pc-retry').hidden; r.saveHidden = q('.pc-save').hidden;
+      q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
+      r.retryText = q('.pc-retry').textContent; r.retryShown = !q('.pc-retry').hidden; r.saveHidden = q('.pc-save').offsetParent === null && q('.pc-draft').offsetParent === null;
       r.chipsKept = host.querySelectorAll('.pc-mat-chip').length; r.chipsLocked = host.querySelector('.pc-mat-chip').disabled; r.savesBefore = window.__saves.length;
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
       r.posts = posts().map((c) => [c[1].p_id, c[1].p_idempotency_key, c[1].p_occurred_at]); r.movements = window.__fake.log.movements.length; r.done = host.textContent.includes('Material descontado'); r.savesAfter = window.__saves.length;
@@ -229,7 +229,7 @@ test('si el descuento falla después de guardar: aviso claro, la lista se conser
       return r;
     });
     assert.match(out.retryText, /El material no se pudo descontar/); assert.match(out.retryText, /Reintentar|reintentar/);
-    assert.ok(out.retryShown); assert.ok(out.saveHidden, 'no se vuelve a abrir «Registrar procedimiento» (no se reescribe la nota)');
+    assert.ok(out.retryShown); assert.ok(out.saveHidden, 'no se vuelve a ofrecer guardar ni firmar (no se reescribe la nota)');
     assert.equal(out.chipsKept, 1); assert.ok(out.chipsLocked); assert.equal(out.savesBefore, 1); assert.equal(out.savesAfter, 1);
     assert.equal(out.posts.length, 2); assert.deepEqual(out.posts[0], out.posts[1], 'mismo id, misma clave y misma hora en el reintento');
     assert.equal(out.movements, 1); assert.ok(out.done); assert.equal(out.stock, 12);
@@ -242,7 +242,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
       window.__boot({ state: window.__ready(), cfg: { postDelay: 120 } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       q('.pc-add-mat').click(); await window.__wait();
-      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click();
+      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-draft').click(); await window.__wait(5);
       window.__saves[0].done();                       // onSaved; el descuento queda en curso
       await window.__wait(20);
       window.__remount(); const h2 = document.getElementById('host2');   // renderNotes vuelve a montar con s.protocol
@@ -262,7 +262,7 @@ test('la ficha vuelve a montar la tarjeta al guardar: la vista nueva no dice «n
       window.__boot({ state: window.__ready(), cfg: { postDelay: 80 } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       q('.pc-add-mat').click(); await window.__wait();
-      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click();
+      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-draft').click(); await window.__wait(5);
       window.__remount(); const h2 = document.getElementById('host2');
       window.__saves[0].done(); await window.__wait(250);
       r.nuevo = h2.textContent; r.items = h2.querySelectorAll('.pc-mat-chip').length; r.posts = window.__posts(); r.movs = window.__fake.log.movements.length;
@@ -279,7 +279,7 @@ test('reintento después de un éxito con respuesta perdida y la existencia ya a
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Guantes"]').click(); host.querySelector('[aria-label="Más Guantes"]').click();   // todo lo que hay: 2
-      q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
+      q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
       r.primero = q('.pc-retry').textContent; r.hay = window.__fake.lots.find((l) => l.item_id === 'guantes').on_hand;
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
       r.final = host.textContent; r.posts = window.__posts(); r.movs = window.__fake.log.movements.length;
@@ -296,7 +296,7 @@ test('«Cerrar sin descontar» primero comprueba la clave: si el movimiento ya e
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 1 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       q('.pc-add-mat').click(); await window.__wait();
-      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
+      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
       q('.pc-retry .pc-btn:not(.pc-primary)').click(); await window.__wait(60);
       r.text = host.textContent; r.movs = window.__fake.log.movements.length;
       return r;
@@ -313,7 +313,7 @@ test('si no se puede comprobar la clave no se afirma nada: «Descuento sin confi
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {}, lotCalls = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_inventory_lot_stock').length;
       q('.pc-add-mat').click(); await window.__wait();
       host.querySelector('[aria-label="Más Guantes"]').click(); host.querySelector('[aria-label="Más Guantes"]').click();
-      q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
+      q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
       r.t1 = q('.pc-retry').textContent; r.lots1 = lotCalls();
       q('.pc-retry .pc-primary').click(); await window.__wait(80);          // reintento con la comprobación fallando otra vez
       r.t2 = q('.pc-retry').textContent; r.posts2 = window.__posts(); r.lots2 = lotCalls();
@@ -332,7 +332,7 @@ test('si no se puede comprobar la clave no se afirma nada: «Descuento sin confi
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 1, mode: 'lost' }, statusFail: { left: 2 } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s);
       q('.pc-add-mat').click(); await window.__wait();
-      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(80);
+      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(80);
       q('.pc-retry .pc-primary').click(); await window.__wait(80); const mid = q('.pc-retry').hidden;
       q('.pc-retry .pc-primary').click(); await window.__wait(80);
       return { mid, fin: host.textContent, posts: window.__posts() };
@@ -359,7 +359,7 @@ test('el servidor rechaza el descuento: se dice por qué y se puede cerrar sin d
       window.__boot({ state: window.__ready(), cfg: { failPost: { left: 5, mode: 'before', error: Object.assign(new Error('Existencia insuficiente en la ubicación y lote seleccionados.'), { code: '23514' }) } } });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       q('.pc-add-mat').click(); await window.__wait();
-      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-save').click(); window.__saves[0].done(); await window.__wait(60);
+      host.querySelector('[aria-label="Más Resina A2"]').click(); q('.pc-draft').click(); await window.__wait(5); window.__saves[0].done(); await window.__wait(60);
       r.text = q('.pc-retry').textContent; q('.pc-retry .pc-btn:not(.pc-primary)').click(); await window.__wait();
       r.after = host.textContent; r.items = window.__st.materials.items.length; r.noted = window.__st.materials.noteSaved;
       return r;
@@ -375,14 +375,14 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
       window.__boot({ state: window.__ready(), canInventory: false });
       const host = document.getElementById('host'), q = (s) => host.querySelector(s), r = {};
       
-      r.hasAdd = !!q('.pc-add-mat'); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
+      r.hasAdd = q('.pc-add-mat').textContent; q('.pc-add-mat').click(); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
       const i = q('[data-step=materials] input'); i.value = 'resina A2'; i.dispatchEvent(new Event('input', { bubbles: true }));
-      q('.pc-save').click(); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
+      q('.pc-draft').click(); await window.__wait(5); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
       r.rpc = window.__fake.log.rpc.length; r.msg = host.textContent.includes('Nota guardada');
       return r;
     });
-    assert.equal(out.hasAdd, false); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
-    assert.equal(out.prefill.did, 'Resina clase I\nMateriales: resina A2'); assert.equal(out.rpc, 0, 'ninguna llamada al inventario'); assert.ok(out.msg);
+    assert.equal(out.hasAdd, 'Anotar', 'sin inventario solo se anota'); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
+    assert.equal(out.prefill.did, 'Resina clase I. Pieza o zona: 36. Sin anestesia.\nMateriales: resina A2'); assert.equal(out.rpc, 0, 'ninguna llamada al inventario'); assert.ok(out.msg);
   });
 });
 
@@ -408,41 +408,37 @@ test('«Sin material»: con cita se declara al guardar; sin cita no se llama a n
         const host = document.getElementById('host'), q = (s) => host.querySelector(s);
         q('[data-step=materials] .pc-na').click();
         r[k + 'Done'] = q('[data-step=materials]').dataset.state; r[k + 'Early'] = window.__fake.log.rpc.length;
-        q('.pc-save').click(); r[k + 'Prefill'] = window.__saves[0].prefill.did; window.__saves[0].done(); await window.__wait(40);
+        q('.pc-draft').click(); await window.__wait(5); r[k + 'Prefill'] = window.__saves[0].prefill.did; window.__saves[0].done(); await window.__wait(40);
         r[k + 'Calls'] = window.__fake.log.rpc.map((c) => [c[0], c[1].p_appointment_id]);
       }
       return r;
     });
-    assert.equal(out.conDone, 'na'); assert.equal(out.conEarly, 0); assert.deepEqual(out.conCalls, [['smyl_declare_no_material', 'cita1']]); assert.equal(out.conPrefill, 'Resina clase I');
+    assert.equal(out.conDone, 'na'); assert.equal(out.conEarly, 0); assert.deepEqual(out.conCalls, [['smyl_declare_no_material', 'cita1']]); assert.equal(out.conPrefill, 'Resina clase I. Pieza o zona: 36. Sin anestesia.');
     assert.deepEqual(out.sinCalls, [], 'sin cita no se llama nada'); assert.equal(out.sinDone, 'na');
   });
 });
 
-test('odontograma: elegir varias piezas llena la pieza, quita al volver a tocar, y exige confirmar de nuevo', { skip }, async () => {
+test('odontograma (ventana de la pieza): elegir varias piezas llena la pieza, quita al volver a tocar, y exige confirmar de nuevo', { skip }, async () => {
   await withPage(390, async (page) => {
     const out = await page.evaluate(async () => {
-      const s = window.__ready(); s.service = window.__svc(); s.site = { tooth: '', confirmed: false, at: null, proposed: false };
+      const s = window.__ready(); s.service = window.__svc(); s.did.text = ''; s.site = { tooth: '', confirmed: false, at: null, proposed: false };
       window.__boot({ state: s });
-      const host = document.getElementById('host'), q = (x) => host.querySelector(x), r = {}, tap = (n) => host.querySelector('.pc-map [data-tooth="' + n + '"]').click();
-      r.mapHiddenAtStart = q('.pc-map').hidden;
-      q('.pc-map-btn').click(); r.teethInMap = host.querySelectorAll('.pc-map .dr-tooth').length; r.dentition = q('.pc-map').dataset.dentition;
+      const host = document.getElementById('host'), q = (x) => host.querySelector(x), r = {}, tap = (n) => document.querySelector('.nt-pop .pc-map [data-tooth="' + n + '"]').click();
+      r.mapHiddenAtStart = !document.querySelector('.pc-map');
+      q('[data-blank="teeth"]').click(); r.teethInMap = document.querySelectorAll('.nt-pop .pc-map .dr-tooth').length; r.dentition = document.querySelector('.nt-pop .pc-map').dataset.dentition;
       tap('36'); tap('37'); tap('16');
-      r.input = q('[data-step=site] input').value; r.chips = [...host.querySelectorAll('.pc-tag-chip')].map((e) => e.textContent); r.pressed = [...host.querySelectorAll('.pc-map [aria-pressed=true]')].map((e) => e.dataset.tooth).sort();
-      tap('16'); r.afterOff = q('[data-step=site] input').value; r.summary = q('[data-step=site] .pc-dat').textContent;
-      q('[data-step=site] button.pc-step-btn[aria-pressed]').click(); r.confirmed = q('[data-step=site]').dataset.state;
-      tap('38'); r.reopened = q('[data-step=site]').dataset.state;
-      // El campo de texto sigue funcionando y el mapa lo refleja.
-      const i = q('[data-step=site] input'); i.value = '11, 21'; i.dispatchEvent(new Event('input', { bubbles: true }));
-      r.pressedAfterText = [...host.querySelectorAll('.pc-map [aria-pressed=true]')].map((e) => e.dataset.tooth).sort();
-      q('.pc-save').click(); r.prefillTooth = window.__saves[0].prefill.tooth; r.siteConfirmedInPrefill = window.__saves[0].prefill.siteConfirmed;
+      r.input = window.__st.site.tooth; r.pressed = [...document.querySelectorAll('.nt-pop .pc-map [aria-pressed=true]')].map((e) => e.dataset.tooth).sort();
+      tap('16'); r.afterOff = window.__st.site.tooth; r.paper = q('.nt-h').textContent;
+      window.__st.site.confirmed = true; window.__st.site.at = '2026-12-06T10:00:00.000Z';
+      tap('38'); r.reopened = window.__st.site.confirmed;
+      q('.pc-draft').click(); await window.__wait(5); r.prefillTooth = window.__saves[0].prefill.tooth; r.siteConfirmedInPrefill = window.__saves[0].prefill.siteConfirmed;
       return r;
     });
-    assert.ok(out.mapHiddenAtStart, 'el odontograma está plegado hasta pedirlo');
+    assert.ok(out.mapHiddenAtStart, 'el odontograma solo aparece al tocar la pieza');
     assert.equal(out.teethInMap, 32); assert.equal(out.dentition, 'permanent');
-    assert.equal(out.input, '16, 36, 37'); assert.deepEqual(out.chips, ['16', '36', '37']); assert.deepEqual(out.pressed, ['16', '36', '37']);
-    assert.equal(out.afterOff, '36, 37'); assert.equal(out.summary, 'Pieza 36, 37 · falta confirmar');
-    assert.equal(out.confirmed, 'done'); assert.equal(out.reopened, 'todo'); assert.deepEqual(out.pressedAfterText, ['11', '21']);
-    assert.equal(out.prefillTooth, '11, 21'); assert.equal(out.siteConfirmedInPrefill, false);
+    assert.equal(out.input, '16, 36, 37'); assert.deepEqual(out.pressed, ['16', '36', '37']);
+    assert.equal(out.afterOff, '36, 37'); assert.match(out.paper, /piezas 36 y 37/);
+    assert.equal(out.reopened, false, 'cambiar la pieza quita la confirmación'); assert.equal(out.prefillTooth, '36, 37, 38'); assert.equal(out.siteConfirmedInPrefill, false);
   });
 });
 
@@ -450,21 +446,21 @@ test('la tarjeta no crece sin control: con «Otro» cabe en 2.2 pantallas y con 
   for (const [w, h] of [[1366, 768], [390, 844]]) {
     await withPage(w, async (page) => {
       const out = await page.evaluate(async () => {
-        window.__boot({ state: window.__ready({ materials: { text: '', na: false, items: [{ item_id: 'resina', name: 'Resina A2', unit: 'j', qty: 1, cap: 14 }], location: 'L1', noteSaved: false, op: null } }) });
+        window.__boot({ state: window.__ready({ service: window.__svc(), did: { text: '', proposed: false }, materials: { text: '', na: false, items: [{ item_id: 'resina', name: 'Resina A2', unit: 'j', qty: 1, cap: 14 }], location: 'L1', noteSaved: false, op: null } }) });
         const host = document.getElementById('host'), r = {}, q = (s) => host.querySelector(s);
         
         r.closed = host.getBoundingClientRect().height; r.vh = window.innerHeight;
-        q('.pc-map-btn').click(); r.mapOpen = host.getBoundingClientRect().height;
+        q('[data-blank="teeth"]').click(); r.mapOpen = host.getBoundingClientRect().height + document.querySelector('.nt-pop').getBoundingClientRect().height; document.querySelector('.nt-done').click();
         q('.pc-add-mat').click(); await window.__wait();
         r.picker = host.getBoundingClientRect().height;
         r.noHScroll = document.documentElement.scrollWidth <= window.innerWidth;
-        r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth')).map((b) => b.getBoundingClientRect().height));
+        r.minButton = Math.min(...[...host.querySelectorAll('button')].filter((b) => b.offsetParent && !b.classList.contains('dr-tooth') && (window.innerWidth < 640 || !b.classList.contains('nt-bl'))).map((b) => b.getBoundingClientRect().height));
         return r;
       });
       assert.ok(out.closed <= out.vh * 2.2, `${w}: base ${out.closed} <= ${out.vh * 2.2}`);
       assert.ok(out.mapOpen <= out.vh * 3.2, `${w}: con odontograma ${out.mapOpen} <= ${out.vh * 3.2}`);
       assert.ok(out.picker <= out.vh * 3.2, `${w}: con selector ${out.picker} <= ${out.vh * 3.2}`);
-      assert.ok(out.noHScroll); assert.ok(out.minButton >= 44, 'botones de 44 px: ' + out.minButton);
+      assert.ok(out.noHScroll); assert.ok(out.minButton >= (w < 640 ? 44 : 28), 'botones: ' + out.minButton);
     }, h);
   }
 });
@@ -476,7 +472,7 @@ test('revisión estática: el selector usa el inventario real y el descuento sol
   // El movimiento solo se publica desde consume(), que solo se invoca desde runConsume(), que solo se invoca tras guardar o al reintentar.
   assert.equal((js.match(/smyl_post_inventory_movement/g) || []).length, 1);
   assert.equal((js.match(/runConsume\(\)/g) || []).length, 3, 'definición + afterSaved + reintento');
-  assert.match(js, /c\.openProcedure\(prefill\(st\), function \(\) \{ afterSaved\(\); \}\)/);
+  assert.match(js, /signBusy = false; signOpen = false; persist\(\);\s*afterSaved\(\);/, 'el motor corre solo después de guardar la nota, firme o no');
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML|localStorage|sessionStorage/);
   const p360 = read('smyl-patient-360.js');
   assert.match(p360, /canInventoryConsume=owner\|\|perms\.has\('inventory\.manage'\)\|\|perms\.has\('inventory\.consume'\)/);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -122,7 +123,7 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
   assert.match(tools, /window\.SmylProcedureSafety\?\.open\(\{tenant:s\.tenant,patient:person\.id/);
   const note = read('smyl-patient-360.js');
   assert.match(note, /data-p360-tab="visits" data-p360-clinical>Consulta<\/button>/);
-  assert.match(note, /CONSULTA DE HOY/);
+  assert.match(note, /data-p360-today-card/); assert.match(read('smyl-protocol-checklist.js'), /'Consulta de hoy'/, 'el encabezado «Consulta de hoy» vive ahora en la tarjeta de la nota');
   assert.match(note, /data-new-procedure/);
   assert.doesNotMatch(note, /SmylProcedureSafety\.enhance|SmylProcedureSafety\.collect/, 'el formulario de la nota ya no lleva el bloque');
   assert.match(note, /if\(row&&d&&d\.procedure\)doc\.procedure=d\.procedure;/, 'un borrador que ya traía procedimiento lo conserva');
@@ -137,8 +138,8 @@ test('es una pantalla propia con tres entradas: herramientas, pestaña Consulta 
 
 test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-procedure-safety\.js\?v=10/);
-    assert.match(read(file), /smyl-patient-360\.js\?v=66/);
+    assertAssetVersionAtLeast(read(file), 'smyl-procedure-safety.js', 11, file);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 67, file);
     assert.match(read(file), /smyl-clinical-tools\.js\?v=2/);
   }
   assert.ok(read('app.html').indexOf('smyl-procedure-safety.js') < read('app.html').indexOf('smyl-patient-360.js'));
@@ -219,9 +220,26 @@ test('el diálogo guarda con «Guardar», retoma notas existentes por la RPC y l
   const js = read('smyl-procedure-safety.js'), p360 = read('smyl-patient-360.js');
   assert.match(js, /smyl_update_procedure_note/);
   assert.match(js, /data-ps-save>Guardar<\/button>/);
-  assert.match(js, /p_expected_revision: st\.note\.revision/);
+  assert.match(js, /p_expected_revision: note\.revision/);
   assert.match(p360, /data-resume-procedure/);
   assert.match(p360, /Falta para firmar: /);
   assert.match(p360, /!missingOf\(row\)\.length\?'<button data-sign-note/, 'no se ofrece firmar un procedimiento incompleto');
   assert.equal(read('mobile/www/smyl-procedure-safety.js'), js);
+});
+
+test('ASA: un error de lectura no se toma como «sin tratamientos»; con anestesia falla del lado seguro y exige la presión', async () => {
+  const prev = globalThis.window;
+  try {
+    const mk = (fn) => { globalThis.window = { sb: { rpc: fn } }; };
+    mk(() => Promise.resolve({ data: [{ status: 'active', asa: 'II' }], error: null })); assert.equal(await P.loadAsa('t', 'p'), 'II');
+    mk(() => Promise.resolve({ data: null, error: { message: 'boom' } })); await assert.rejects(() => P.loadAsa('t', 'p'));
+    let ctx = await P.loadSafetyContext('t', 'p'); assert.equal(ctx.asaError, true); assert.equal(ctx.asa, null);
+    mk(() => Promise.reject(new Error('red'))); ctx = await P.loadSafetyContext('t', 'p'); assert.equal(ctx.asaError, true);
+    mk(() => Promise.resolve({ data: [{ status: 'active', asa: 'I' }], error: null })); ctx = await P.loadSafetyContext('t', 'p'); assert.equal(ctx.asaError, false);
+  } finally { if (prev === undefined) delete globalThis.window; else globalThis.window = prev; }
+  assert.equal(P.needsBp('anesthesia', null, true), true); assert.equal(P.needsBp('anesthesia', 'I', false), false); assert.equal(P.needsBp('none', null, true), false);
+  const base = { type: 'anesthesia', tooth: '36', siteConfirmed: true, allergiesReviewed: true, agent: 'articaine', cartridges: 1 };
+  assert.equal(P.build(base, { asa: null, asaError: true }).error, P.ASA_ERROR_TEXT);
+  assert.ok(!P.build(base, { asa: null, asaError: false }).error);
+  assert.ok(!P.build(Object.assign({}, base, { systolic: 120, diastolic: 80 }), { asa: null, asaError: true }).error);
 });

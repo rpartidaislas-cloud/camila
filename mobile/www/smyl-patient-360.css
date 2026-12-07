@@ -1169,6 +1169,7 @@
 .p360-today .p360-section-head{align-items:center}
 .p360-today-actions{display:flex;gap:8px;flex-wrap:wrap}
 .p360-today-actions .btn{min-height:48px;padding:0 20px;font-size:15px}
+.p360-others{position:relative}.p360-others-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;gap:2px;min-width:220px;padding:6px;background:#fff;border:1px solid #dce4ec;border-radius:12px;box-shadow:0 12px 32px rgba(11,27,46,.18)}.p360-others-menu[hidden]{display:none}.p360-others-menu .btn{justify-content:flex-start;text-align:left;border:0;background:none;box-shadow:none;min-height:44px}.p360-others-menu .btn:hover{background:#f3f6fa}
 .ps-dialog{position:fixed;inset:0;margin:auto;max-width:none;width:min(680px,calc(100% - 24px));height:fit-content;max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border:0;border-radius:16px;background:#fff;color:#0b1b2e;box-shadow:0 24px 60px rgba(11,27,46,.35)}
 .ps-dialog::backdrop{background:rgba(11,27,46,.5)}
 .ps-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;max-height:calc(100dvh - 24px)}
@@ -1223,7 +1224,7 @@
 .p360-proc-warn{margin:0;padding:9px 12px;border:1px solid #ebd6a5;border-radius:9px;background:#fffbf0;color:#7a5410;font-size:13px;font-weight:600}
 .p360-proc-meter[data-level=over]~.p360-proc-warn{border-color:#e1b8b0;background:#fdf0ed;color:#8a3324}
 .ps-dialog input:focus-visible,.ps-dialog button:focus-visible,.ps-dialog textarea:focus-visible{outline:3px solid #2b3dae;outline-offset:2px}
-@media(max-width:600px){.ps-dialog{width:100%;max-width:none;max-height:100%;border-radius:16px 16px 0 0;margin:auto 0 0}.ps-foot .btn{flex:1}.p360-today-actions,.p360-today-actions .btn{width:100%}}
+@media(max-width:600px){.ps-dialog{width:100%;max-width:none;max-height:100%;border-radius:16px 16px 0 0;margin:auto 0 0}.ps-foot .btn{flex:1}.p360-today-actions,.p360-today-actions>.p360-others,.p360-today-actions>.p360-others>.btn{width:100%}.p360-others-menu{left:0;right:0}}
 @media(prefers-reduced-motion:reduce){.p360-proc-meter span{transition:none}}
 
 /* Procedimiento: concepto de la cotización al que pertenece la cita */

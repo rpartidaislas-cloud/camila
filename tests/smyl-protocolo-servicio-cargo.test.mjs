@@ -3,6 +3,7 @@
 // que imita las respuestas del servidor (el SQL ya tiene su propia prueba: smyl-consulta-cargos-pglite.test.mjs).
 // SMYL_MUTATE=<nombre> aplica una mutación al código de la lista: la prueba correspondiente debe fallar.
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ const MUTATIONS = {
   catalogo_vacio_dice_no_hay: () => mutate("No hay servicios visibles: sin acceso al catálogo o catálogo vacío.", 'No hay servicios activos en el catálogo.'),
   cita_no_fijada: () => mutate("var a = ch.apptFixed ? (ch.appt ? { id: ch.appt, status: ch.apptStatus } : null) : appt(),", 'var a = appt(),'),
   cuenta_sin_estado: () => mutate('if (!a || CHARGE_STATES.indexOf(a.status) < 0) return chargeSkip(NO_APPT_TEXT);', 'if (!a) return chargeSkip(NO_APPT_TEXT);'),
-  cuenta_antes_de_guardar: () => mutate('c.openProcedure(prefill(st), function () { afterSaved(); });', 'startCharge(); c.openProcedure(prefill(st), function () { afterSaved(); });'),
+  cuenta_antes_de_guardar: () => mutate('var flags = { complete: complete,', 'startCharge(); var flags = { complete: complete,'),
   clave_nueva_cada_vez: () => mutate('p_service_ids: ch.ids.slice(), p_idempotency_key: key', 'p_service_ids: ch.ids.slice(), p_idempotency_key: uuid()'),
   llamadas_simultaneas: () => mutate("if (r && r.status === 'running') { ch.status = 'running'; watchCharge();", "if (false) { ch.status = 'running'; watchCharge();"),
   resultado_no_compartido: () => mutate('var r = charges[ch.key];\n      if (r && r.status === \'running\') { r.members', 'var r = charges["x" + ch.key];\n      if (r && r.status === \'running\') { r.members'),
@@ -86,7 +87,7 @@ window.__defaults = () => ({
   today: '2026-12-06',
   locations: [{ id: 'L1', name: 'Consultorio 1', branch_id: 'b1', active: true }],
   items: [{ id: 'resina', name: 'Resina A2', unit: 'jeringa', on: 14 }, { id: 'guantes', name: 'Guantes', unit: 'par', on: 3 }, { id: 'anest', name: 'Anestésico', unit: 'cartucho', on: 10 }, { id: 'ionomero', name: 'Ionómero', unit: 'frasco', on: 0 }],
-  services: [{ id: 's-resina', name: 'Resina', active: true }, { id: 's-endo', name: 'Endodoncia', active: true }, { id: 's-limp', name: 'Limpieza', active: true }, { id: 's-mucho', name: 'Blanqueamiento', active: true }, { id: 's-agot', name: 'Sellador', active: true }, { id: 's-off', name: 'Servicio viejo', active: false }],
+  services: [{ id: 's-resina', name: 'Resina', active: true, en_consulta: true }, { id: 's-endo', name: 'Endodoncia', active: true, en_consulta: true }, { id: 's-limp', name: 'Limpieza', active: true, en_consulta: true }, { id: 's-mucho', name: 'Blanqueamiento', active: true, en_consulta: true }, { id: 's-agot', name: 'Sellador', active: true, en_consulta: true }, { id: 's-off', name: 'Servicio viejo', active: false }],
   kits: { 's-resina': [{ item_id: 'resina', expected_quantity: '1.000' }, { item_id: 'guantes', expected_quantity: '2.000' }], 's-endo': [{ item_id: 'guantes', expected_quantity: '1.000' }, { item_id: 'anest', expected_quantity: '2.000' }],
     's-limp': [], 's-mucho': [{ item_id: 'guantes', expected_quantity: '5.000' }], 's-agot': [{ item_id: 'ionomero', expected_quantity: '1.000' }] }
 });
@@ -140,18 +141,20 @@ window.__boot = (o) => {
   const host = document.createElement('div'); document.body.append(host);
   const cur = { host, fake, saves: [], charged: 0, appt: o.appointment === undefined ? { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } : o.appointment, st: Object.assign(window.SmylProtocolChecklist.blank(), o.state || {}) };
   cur.opts = { patient: o.patient || 'pac1', tenant: 't1', canInventory: o.canInventory !== false, appointment: () => cur.appt, safety: () => ({ allergyText: 'Sin alergias' }),
-    openProcedure: (prefill, done) => cur.saves.push({ prefill, done }), onChange: (s) => { cur.st = s; }, onCharged: () => { cur.charged++; } };
+    saveNote: (prefill, flags) => new Promise((ok) => cur.saves.push({ prefill, flags, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), onChange: (s) => { cur.st = s; }, onCharged: () => { cur.charged++; } };
   cur.api = window.SmylProtocolChecklist.mount(host, Object.assign({}, cur.opts, { state: cur.st }));
   cur.q = (s) => host.querySelector(s); cur.text = () => host.textContent;
   cur.msg = () => host.querySelector('.pc-msg').textContent; cur.lines = () => [...host.querySelectorAll('.pc-details li')].map((e) => e.textContent);
   cur.chips = () => [...host.querySelectorAll('.pc-mat-chip')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
-  cur.svc = () => [...host.querySelectorAll('.pc-svc-chip')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
+  cur.svc = () => [...host.querySelectorAll('.pc-svc-chip')].map((e) => e.dataset.svcName + ' ✕');
+  cur.openSvc = () => { const g = host.querySelector('.nt-svc-grid'); if (g.hidden) host.querySelector('.nt-svc-change').click(); if (host.querySelector('.pc-svc-picker').hidden) host.querySelector('.nt-svc-more').click(); };
   cur.notes = () => [...host.querySelectorAll('[data-kit-note]')].map((e) => e.textContent);
-  cur.save = async () => { cur.q('.pc-save').click(); await window.__wait(5); };
-  cur.saved = async (ms) => { cur.q('.pc-save').click(); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
+  cur.save = async () => { cur.q('.pc-draft').click(); await window.__wait(5); };
+  cur.saved = async (ms) => { cur.q('.pc-draft').click(); await window.__wait(5); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
   cur.addService = async (name) => {
-    const open = cur.q('.pc-svc-picker').hidden; if (open) cur.q('.pc-add-svc').click(); await window.__wait(20);
+    cur.openSvc(); await window.__wait(20);
     const b = [...host.querySelectorAll('.pc-svc-row')].find((x) => x.textContent.startsWith(name)); b.click(); await window.__wait(60);
+    const done = host.querySelector('.nt-svc-done'); if (done && !done.hidden) { done.click(); await window.__wait(20); }
   };
   window.__cur = cur; return cur;
 };
@@ -193,11 +196,11 @@ test('servicio de la cita: viene precargado «por confirmar», llena el kit sin 
   assert.equal(out.matState, 'proposed', 'el material del kit no se marca hecho solo'); assert.match(out.matDatum, /^Del kit, por confirmar: /);
   assert.deepEqual(out.notes, ['Resina: Material del kit agregado: confírmalo en «Material»']);
   assert.equal(out.posts, 0); assert.equal(out.charges, 0, 'elegir servicio no deja ninguna cuenta');
-  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Para guardar falta: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
+  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Falta: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
   assert.equal(out.blockedSaves, 0, 'con material del kit sin confirmar no se abre el registro (se descontaría sin que el doctor lo viera)');
-  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Para guardar falta: confirmar el material del kit/);
+  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Falta: confirmar el material del kit/);
   assert.deepEqual(out.afterConfirm, ['done']);
-  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Resina clase I\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2');
+  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Restauración con resina · pieza 36. Sin anestesia. Observaciones: Resina clase I.\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2', 'el servicio «Resina» da el formato de resina aunque la nota fuera «Otro» tocada: el texto pasó a Observaciones');
   assert.equal(out.chargesBeforeNote, 0, 'la cuenta no se deja al abrir el registro, solo cuando la nota se guardó');
   assert.equal(out.charges2.length, 1); assert.deepEqual(out.charges2[0].p_service_ids, ['s-resina']); assert.equal(out.charges2[0].p_appointment_id, 'cita1'); assert.match(out.charges2[0].p_idempotency_key, /^[0-9a-f-]{36}$/);
   assert.equal(out.movs, 1); assert.equal(out.final, 'Nota guardada · Material descontado · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.deepEqual(out.lines, ['Resina: Cuenta lista']);
@@ -264,9 +267,9 @@ test('sin acceso al kit (el servidor niega el inventario o el rol no puede consu
 
 test('servicios: máximo 10 sin repetir, buscador sobre el catálogo activo y sin acceso al catálogo', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({ id: 'x' + i, name: 'Servicio ' + String.fromCharCode(65 + i), active: true })).concat([{ id: 'off', name: 'Inactivo', active: false }]);
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: 'x' + i, name: 'Servicio ' + String.fromCharCode(65 + i), active: true, en_consulta: true })).concat([{ id: 'off', name: 'Inactivo', active: false }]);
     const c = window.__boot({ canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, cfg: { services: many } }), r = {}; await window.__wait(30);
-    c.q('.pc-add-svc').click(); await window.__wait(30);
+    c.openSvc(); await window.__wait(30);
     const search = c.q('.pc-svc-picker input'); search.value = 'inact'; search.dispatchEvent(new Event('input', { bubbles: true })); r.inactivo = c.q('.pc-svc-picker').textContent;
     search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true }));
     const primero = c.host.querySelector('.pc-svc-row'); primero.click(); primero.click();   // un segundo toque sobre el mismo botón no lo repite
@@ -274,16 +277,83 @@ test('servicios: máximo 10 sin repetir, buscador sobre el catálogo activo y si
     for (let i = 0; i < 12; i++) { const b = c.host.querySelector('.pc-svc-row'); if (b) b.click(); await window.__wait(5); }
     r.n = c.svc().length; r.ids = new Set(c.st.service.items.map((x) => x.id)).size; r.aviso = c.q('.pc-svc-picker').textContent.includes('Máximo 10');
     const d = window.__boot({ patient: 'z', canInventory: false, appointment: null, cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } }); await window.__wait(30);
-    d.q('.pc-add-svc').click(); await window.__wait(40); r.sinCatalogo = d.q('.pc-svc-picker').textContent;
+    d.openSvc(); await window.__wait(40); r.sinCatalogo = d.q('.pc-svc-picker').textContent;
     
     const e = window.__boot({ patient: 'v', canInventory: false, appointment: null, cfg: { services: [] } }); await window.__wait(30);
-    e.q('.pc-add-svc').click(); await window.__wait(40); r.vacio = e.q('.pc-svc-picker').textContent;
+    e.openSvc(); await window.__wait(40); r.vacio = e.q('.pc-svc-picker').textContent;
     return r;
   }));
   assert.match(out.vacio, /No hay servicios visibles: sin acceso al catálogo o catálogo vacío/); assert.doesNotMatch(out.vacio, /activos/);
   assert.doesNotMatch(out.inactivo, /Inactivo/); assert.match(out.inactivo, /Ningún servicio coincide/);
   assert.equal(out.unaVez, 1); assert.equal(out.n, 10); assert.equal(out.ids, 10, 'sin repetidos'); assert.ok(out.aviso);
   assert.match(out.sinCatalogo, /Sin acceso al catálogo de servicios/);
+});
+
+test('fichas de servicio: salen solo los servicios activados en el catálogo (máx. 11), «Más servicios…» busca en todos y la pista solo se le muestra a la dueña', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const r = {};
+    const mk = (n, on) => Array.from({ length: n }, (_, i) => ({ id: 'y' + i, name: 'Serv ' + String.fromCharCode(65 + i), active: true, en_consulta: i < on }));
+    const nombres = (c) => [...c.host.querySelectorAll('.nt-svc-tile')].map((t) => t.querySelector('.nt-tile-n').textContent);
+    // 14 activados: máximo 11 + «Más servicios…» al final.
+    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: mk(14, 14) } }); await window.__wait(60);
+    r.catorce = nombres(c);
+    // 3 activados de 6: solo esos 3; el resto se encuentra en la búsqueda de «Más servicios…».
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: mk(6, 3) } }); await window.__wait(60);
+    r.tres = nombres(c); c.q('.nt-svc-more').click(); await window.__wait(20); r.lista = [...c.host.querySelectorAll('.pc-svc-picker .pc-svc-row, .pc-svc-picker button')].map((b) => b.textContent).join('|');
+    r.pistaConActivados = c.q('.nt-svc-msg').hidden;
+    // El servicio de la cita sale primero y marcado aunque no esté activado para la consulta.
+    c = window.__boot({ canInventory: false, appointment: { id: 'c1', branchId: 'b1', serviceId: 'y5', status: 'arrived' }, cfg: { services: mk(6, 2) } }); await window.__wait(60);
+    c.q('.nt-svc-change').click(); await window.__wait(20); r.cita = nombres(c); r.citaMarcada = [...c.host.querySelectorAll('.nt-svc-tile[aria-pressed="true"] .nt-tile-n')].map((x) => x.textContent);
+    // Ninguno activado: la cita + «Más servicios…» y la pista, solo para la dueña.
+    window.miRolEquipo = 'dueño'; c = window.__boot({ canInventory: false, appointment: null, cfg: { services: mk(4, 0) } }); await window.__wait(60);
+    r.ninguno = nombres(c); r.pistaDueña = [c.q('.nt-svc-msg').hidden, c.q('.nt-svc-msg').textContent];
+    window.miRolEquipo = 'recepcion'; c = window.__boot({ canInventory: false, appointment: null, cfg: { services: mk(4, 0) } }); await window.__wait(60);
+    r.pistaOtro = [c.q('.nt-svc-msg').hidden, c.q('.nt-svc-msg').textContent];
+    // Base sin la columna: no hay botones del catálogo, solo «Más servicios…».
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: mk(4, 4).map((x) => { delete x.en_consulta; return x; }) } }); await window.__wait(60);
+    r.sinColumna = nombres(c);
+    return r;
+  }));
+  assert.deepEqual(out.catorce, ['Serv A', 'Serv B', 'Serv C', 'Serv D', 'Serv E', 'Serv F', 'Serv G', 'Serv H', 'Serv I', 'Serv J', 'Serv K', 'Más servicios…']);
+  assert.deepEqual(out.tres, ['Serv A', 'Serv B', 'Serv C', 'Más servicios…']); assert.match(out.lista, /Serv F/, 'la búsqueda llega a servicios que no son botones'); assert.equal(out.pistaConActivados, true);
+  assert.deepEqual(out.cita, ['Serv F', 'Serv A', 'Serv B', 'Más servicios…']); assert.deepEqual(out.citaMarcada, ['Serv F']);
+  assert.deepEqual(out.ninguno, ['Más servicios…']); assert.deepEqual(out.pistaDueña, [false, 'Elige qué servicios salen aquí en Configuración › Servicios']);
+  assert.equal(out.pistaOtro[0], true, 'sin permiso de administrar no se muestra la pista');
+  assert.deepEqual(out.sinColumna, ['Más servicios…']);
+});
+
+test('fichas de servicio: alternan agregar/quitar por la misma ruta, aria-pressed, se pliegan en chips, el catálogo sin acceso lo dice y se congelan al firmar', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const svcs = Array.from({ length: 9 }, (_, i) => ({ id: 'x' + i, name: 'Servicio ' + String.fromCharCode(65 + i), active: true, en_consulta: i < 8, consulta_tipo: i === 0 ? 'resina' : null }));
+    const c = window.__boot({ canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: 'x3', status: 'arrived' }, cfg: { services: svcs } }), r = {}; await window.__wait(60);
+    const tiles = () => [...c.host.querySelectorAll('.nt-svc-tile:not(.nt-svc-more)')];
+    r.chipsInicial = c.svc(); r.gridOculta = c.q('.nt-svc-grid').hidden;           // el servicio de la cita ya viene elegido: fila compacta
+    c.q('.nt-svc-change').click(); await window.__wait(20);
+    r.abierta = !c.q('.nt-svc-grid').hidden; r.n = tiles().length; r.primero = tiles()[0].querySelector('.nt-tile-n').textContent; r.formatoA = tiles().find((t) => t.querySelector('.nt-tile-n').textContent === 'Servicio B').querySelector('.nt-tile-f').textContent; r.formatoResina = tiles().find((t) => t.querySelector('.nt-tile-n').textContent === 'Servicio A').querySelector('.nt-tile-f').textContent;
+    r.mas = !!c.q('.nt-svc-more'); r.pressed0 = tiles().filter((t) => t.getAttribute('aria-pressed') === 'true').map((t) => t.querySelector('.nt-tile-n').textContent);
+    tiles().find((t) => t.querySelector('.nt-tile-n').textContent === 'Servicio A').click(); await window.__wait(20);   // agrega (multi-selección)
+    r.dos = c.st.service.items.map((x) => x.id);
+    tiles().find((t) => t.querySelector('.nt-tile-n').textContent === 'Servicio D').click(); await window.__wait(20);   // quita
+    r.uno = c.st.service.items.map((x) => x.id);
+    c.q('.nt-svc-done').click(); await window.__wait(20); r.plegada = [c.q('.nt-svc-grid').hidden, c.svc()];
+    // Congeladas: guardando, todas las fichas y chips quedan deshabilitadas.
+    c.q('.nt-svc-change').click(); await window.__wait(20); await c.save(); r.congeladas = [...c.host.querySelectorAll('.nt-svc-tile, .nt-svc-chip, .nt-svc-change')].map((b) => b.disabled);
+    return r;
+  }));
+  assert.deepEqual(out.chipsInicial, ['Servicio D ✕']); assert.equal(out.gridOculta, true); assert.equal(out.abierta, true);
+  assert.equal(out.n, 8, 'solo los servicios activados para la consulta (8 de 9)'); assert.equal(out.primero, 'Servicio D', 'primero el servicio de la cita'); assert.equal(out.formatoA, 'Nota libre'); assert.equal(out.formatoResina, 'Resina'); assert.ok(out.mas);
+  assert.deepEqual(out.pressed0, ['Servicio D']); assert.deepEqual(out.dos, ['x3', 'x0']); assert.deepEqual(out.uno, ['x0']); assert.deepEqual(out.plegada, [true, ['Servicio A ✕']]);
+});
+
+test('fichas de servicio: sin acceso al catálogo dice «Sin acceso al catálogo» y deja la ficha de la cita y «Más servicios…»', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async () => {
+    const c = window.__boot({ canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [], seeded: true, proposed: false, kit: {} } }), cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } });
+    await window.__wait(60);
+    const r = { msg: c.q('.nt-svc-msg').textContent, mas: !!c.q('.nt-svc-more'), fichas: c.host.querySelectorAll('.nt-svc-tile').length, hint: c.q('.nt-hint').hidden };
+    r.altos = [...c.host.querySelectorAll('.nt-svc-tile')].map((b) => Math.round(b.getBoundingClientRect().height));
+    return r;
+  }));
+  assert.match(out.msg, /Sin acceso al catálogo/); assert.ok(out.mas); assert.equal(out.hint, false, 'con la pista «Elige el servicio…»'); assert.ok(out.altos.every((h) => h >= 44), 'fichas de 44 px o más: ' + out.altos);
 });
 
 async function charged(page, cfg) {
@@ -331,7 +401,7 @@ test('errores de la cuenta: función no instalada (sin reintento), sin acceso, r
     }
     // La función no instalada no deja botón de reintento: la tarjeta termina y la nota queda guardada.
     const o = await page.evaluate(async () => { const c = window.__boot({ patient: 'f', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 9, error: Object.assign(new Error('x'), { code: 'PGRST202' }) } } });
-      await c.saved(); return { retryVisible: [...c.host.querySelectorAll('[data-pc-retry-charge]')].some((b) => b.offsetParent), retryBox: c.q('.pc-retry').hidden, saveHidden: c.q('.pc-save').hidden }; });
+      await c.saved(); return { retryVisible: [...c.host.querySelectorAll('[data-pc-retry-charge]')].some((b) => b.offsetParent), retryBox: c.q('.pc-retry').hidden, saveHidden: c.q('.pc-save').offsetParent === null }; });
     assert.deepEqual(o, { retryVisible: false, retryBox: true, saveHidden: false });
   });
 });
@@ -355,7 +425,7 @@ test('error de red: «No se pudo confirmar la cuenta: reintentar»; el reintento
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 1 }, chargeDelay: 60 } }), r = {};
     await c.saved(20); r.durante = c.q('.pc-retry').textContent; await window.__wait(120);
-    r.err = c.q('.pc-retry').textContent; r.btn = c.q('[data-pc-retry-charge]').hidden; r.locked = c.q('.pc-save').hidden; r.keyState = c.st.charge.key; r.n1 = c.fake.log.charges.length;
+    r.err = c.q('.pc-retry').textContent; r.btn = c.q('[data-pc-retry-charge]').hidden; r.locked = c.q('.pc-save').offsetParent === null; r.keyState = c.st.charge.key; r.n1 = c.fake.log.charges.length;
     c.q('[data-pc-retry-charge]').click(); c.q('[data-pc-retry-charge]').click(); c.q('[data-pc-retry-charge]').click(); await window.__wait(200);
     r.n2 = c.fake.log.charges.length; r.keys = c.fake.log.charges.map((x) => x.p_idempotency_key); r.max = c.fake.log.maxInflight; r.final = c.msg(); r.savesTotal = c.saves.length;
     return r;
@@ -368,12 +438,12 @@ test('error de red: «No se pudo confirmar la cuenta: reintentar»; el reintento
 test('error reintentable persistente: «Cerrar sin la cuenta» (apagado mientras corre) termina la tarjeta y el resumen lo dice', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 99, error: Object.assign(new Error('JWT expired'), { code: 'PGRST301' }) }, chargeDelay: 60 } }), r = {};
-    c.q('.pc-save').click(); c.saves[0].done(); await window.__wait(20);
+    c.q('.pc-draft').click(); await window.__wait(5); c.saves[0].done(); await window.__wait(20);
     r.corriendo = [...c.host.querySelectorAll('.pc-retry button')].find((b) => b.textContent === 'Cerrar sin la cuenta').disabled; await window.__wait(120);
     r.atascada = [c.q('[data-pc-retry-charge]').hidden, c.q('.pc-retry').hidden];
     c.q('[data-pc-retry-charge]').click(); await window.__wait(150); r.n = c.fake.log.charges.length;
     [...c.host.querySelectorAll('.pc-retry button')].find((b) => b.textContent === 'Cerrar sin la cuenta').click(); await window.__wait(20);
-    r.msg = c.msg(); r.retry = c.q('.pc-retry').hidden; r.saveShown = !c.q('.pc-save').hidden; return r;
+    r.msg = c.msg(); r.retry = c.q('.pc-retry').hidden; r.saveShown = c.q('.pc-save').offsetParent !== null; return r;
   }));
   assert.equal(out.corriendo, true); assert.deepEqual(out.atascada, [false, false]); assert.equal(out.n, 2);
   assert.equal(out.msg, 'Nota guardada · No se pudo confirmar la cuenta: revisa Cobros antes de registrarla a mano. Revisa y firma la nota en «Por terminar».'); assert.equal(out.retry, true);
@@ -387,7 +457,7 @@ test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la ci
     await c.api.afterSaved(); await window.__wait(30); r.def = [c.fake.log.charges.length, c.msg()];
     // La cita cambia entre pulsar el botón y guardar la nota: se cobra la de la nota.
     c = window.__boot({ patient: 'e', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
-    c.q('.pc-save').click(); c.appt = { id: 'otra', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }; c.saves[0].done(); await window.__wait(60);
+    c.q('.pc-draft').click(); await window.__wait(5); c.appt = { id: 'otra', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }; c.saves[0].done(); await window.__wait(60);
     r.fija = c.fake.log.charges.map((x) => x.p_appointment_id); return r;
   }));
   assert.equal(out.def[0], 0); assert.match(out.def[1], /Servicio sin confirmar: la cuenta se registra en Cobros/); assert.deepEqual(out.fija, ['cita1']);
@@ -396,7 +466,7 @@ test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la ci
 test('la ficha vuelve a montar la tarjeta a mitad de la llamada: una sola llamada y ambas vistas terminan con el mismo resultado', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeDelay: 150 } }), r = {};
-    c.q('.pc-save').click(); c.saves[0].done(); await window.__wait(30);
+    c.q('.pc-draft').click(); await window.__wait(5); c.saves[0].done(); await window.__wait(30);
     const h2 = window.__remount(); r.mientras = h2.querySelector('.pc-retry').textContent; await window.__wait(300);
     r.n = c.fake.log.charges.length; r.nuevo = h2.querySelector('.pc-msg').textContent; r.viejo = c.msg(); r.retryNuevo = h2.querySelector('.pc-retry').hidden;
     return r;
@@ -406,7 +476,7 @@ test('la ficha vuelve a montar la tarjeta a mitad de la llamada: una sola llamad
   // También si la vista nueva se monta ANTES de que la nota avise que se guardó.
   const antes = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeDelay: 100 } });
-    c.q('.pc-save').click(); const h2 = window.__remount(); c.saves[0].done(); await window.__wait(250);
+    c.q('.pc-draft').click(); await window.__wait(5); const h2 = window.__remount(); c.saves[0].done(); await window.__wait(250);
     return { n: c.fake.log.charges.length, nuevo: h2.querySelector('.pc-msg').textContent };
   }));
   assert.equal(antes.n, 1); assert.match(antes.nuevo, /Cuenta lista/);
@@ -445,6 +515,6 @@ test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versi
   const p360 = read('smyl-patient-360.js'), co = read('smyl-consultorio.js');
   assert.match(p360, /serviceId:r\.service_id\|\|'',status:r\.status\|\|''/); assert.match(co, /serviceId: cur\.service_id \|\| '', status: cur\.status \|\| ''/); assert.match(co, /onCharged: function \(\) \{ scheduleRefresh\(dr\.id\); \}/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
-  for (const f of ['app.html', 'sw.js']) { const t = read(f); assert.match(t, /smyl-protocol-checklist\.js\?v=5/); assert.match(t, /smyl-protocol-checklist\.css\?v=4/); assert.match(t, /smyl-patient-360\.js\?v=66/); assert.match(t, /smyl-consultorio\.js\?v=20/); }
+  for (const f of ['app.html', 'sw.js']) { const t = read(f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 5); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 4); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 66); assertAssetVersionAtLeast(t, 'smyl-consultorio.js', 20); }
   assert.match(read('sw.js'), /-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });

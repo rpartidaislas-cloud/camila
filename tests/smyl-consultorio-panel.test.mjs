@@ -3,6 +3,7 @@
 // Datos normales: a5 8:00 Terminada (todo listo), a1 10:00 En consulta (nota por la atención, material, próxima cita), a2 11:30 Ya llegó
 // (con atención abierta, sin nota ni material ni próxima cita), a3 y a4 Confirmadas (aún no llegan). a1 y a5 son del paciente con alergia.
 import test, { before, after } from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,7 +50,7 @@ test('los nombres de estado son los de la ficha (VISIT_STATUS) y el panel no arm
 });
 test('las copias móviles son idénticas y la versión sube', () => {
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-consultorio\.js\?v=20/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-consultorio.js', 20);
   assert.match(read('sw.js'), /-protocolo-compacto-v1-mi-consulta-hoy-v1-protocolo-servicio-cuenta-v1(?:-[a-z0-9]+)*';/);
 });
 test('el panel no usa migraciones nuevas: solo funciones y tablas que ya existen', () => {
@@ -238,7 +239,7 @@ probar('tocar una fila abre el panel lateral con la lista del protocolo de ese p
   const caja = await page.$eval('[data-co-drawer]', (n) => { const r = n.getBoundingClientRect(); return [r.x, r.width, r.height, innerWidth, innerHeight]; });
   assert.ok(caja[0] > 800 && caja[1] <= 461 && caja[2] === caja[4], 'a la derecha en computadora: ' + caja);
   assert.equal(await page.textContent('#co-drawer-title'), 'María Rodríguez de la Garza');
-  assert.match(await page.textContent('[data-co-drawer]'), /Consulta por procedimiento/);
+  assert.match(await page.textContent('[data-co-drawer]'), /Consulta de hoy[\s\S]*Servicio de hoy/);
   assert.equal(await page.getAttribute('[data-appt=a2]', 'data-selected'), 'true');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   await page.keyboard.press('Escape');
@@ -263,22 +264,21 @@ probar('al guardar desde el panel se refresca la fila: la nota y el material pas
   const { page } = await abrir();
   await page.evaluate(() => {
     window.__abiertos = [];
-    window.SmylProcedureSafety.open = function (o) {
-      window.__abiertos.push({ patient: o.patient, appointmentId: o.appointmentId, tenant: o.tenant, prefill: !!o.prefill });
+    window.SmylProcedureSafety.saveProcedureNote = function (o, values, flags) {
+      window.__abiertos.push({ patient: o.patient, appointmentId: o.appointmentId, tenant: o.tenant, prefill: !!(values && values.type), complete: flags.complete });
       window.__notes.push({ id: 'n9', appointment_id: o.appointmentId, encounter_id: null, status: 'draft' });
       window.__mat.push({ appointment_id: o.appointmentId, live_count: 0, reversed_count: 0, declared_none: true });
-      o.onSaved({}, {});
-      return true;
+      return Promise.resolve({ noteId: 'n9', revision: 1, announce: function () {} });
     };
   });
   await page.click('[data-appt=a2] .co-drow-main');
-  await page.waitForSelector('[data-co-drawer] .pc-save');
+  await page.waitForSelector('[data-co-drawer] .pc-draft');
   assert.deepEqual(await marcas(page, 'a2'), ['note:pending', 'material:pending', 'next:pending', 'billing:pending']);
   await page.click('[data-co-drawer] [data-step=services] .pc-accept');
-  await page.click('[data-co-drawer] .pc-save');
+  await page.click('[data-co-drawer] .pc-draft');
   const abiertos = await page.evaluate(() => window.__abiertos);
   assert.equal(abiertos.length, 1);
-  assert.equal(abiertos[0].patient, 'p2'); assert.equal(abiertos[0].appointmentId, 'a2'); assert.equal(abiertos[0].tenant, '11111111-1111-4111-8111-111111111111'); assert.equal(abiertos[0].prefill, true);
+  assert.equal(abiertos[0].patient, 'p2'); assert.equal(abiertos[0].appointmentId, 'a2'); assert.equal(abiertos[0].tenant, '11111111-1111-4111-8111-111111111111'); assert.equal(abiertos[0].prefill, true); assert.equal(abiertos[0].complete, false, 'Guardar borrador no firma');
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=note]').dataset.s === 'ok', null, { timeout: 5000 });
   assert.deepEqual(await marcas(page, 'a2'), ['note:ok', 'material:ok', 'next:pending', 'billing:pending']);
   assert.equal(await page.getAttribute('[data-co-pending] .co-prow', 'data-pend'), 'next,billing');
@@ -336,14 +336,14 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   const { page, errores } = await abrir();
   await page.evaluate(() => {
     window.__retardoMov = 1500;
-    window.SmylProcedureSafety.open = function (o) { window.__notes.push({ id: 'n9', appointment_id: o.appointmentId, encounter_id: null, status: 'draft' }); o.onSaved({}, {}); return true; };
+    window.SmylProcedureSafety.saveProcedureNote = function (o) { window.__notes.push({ id: 'n9', appointment_id: o.appointmentId, encounter_id: null, status: 'draft' }); return Promise.resolve({ noteId: 'n9', revision: 1, announce: function () {} }); };
   });
   await page.click('[data-appt=a2] .co-drow-main'); await page.waitForSelector('[data-co-drawer] .pc-wrap');
   
   await page.click('[data-co-drawer] .pc-add-mat');
   await page.click('[data-co-drawer] [aria-label="Más Resina A2"]');
   await page.click('[data-co-drawer] [data-step=services] .pc-accept');   // el servicio de la cita se confirma antes de guardar
-  await page.click('[data-co-drawer] .pc-save');
+  await page.click('[data-co-drawer] .pc-draft');
   await page.waitForFunction(() => /Descontando el material/.test(document.querySelector('[data-co-drawer]').textContent));
   await page.click('[data-co-drawer-close]');                                  // se cierra a mitad del descuento
   assert.equal(await page.isHidden('[data-co-drawer]'), true);

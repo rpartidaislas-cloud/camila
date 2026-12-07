@@ -155,5 +155,13 @@
   }
   if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start(); }
 
-  return { describe: describe, refresh: refresh };
+  /* Llave para separar en el navegador lo guardado por cada sesión (p. ej. los envíos pendientes cifrados del chat):
+   * clínica + persona. Solo particiona el almacenamiento local; ningún permiso ni alcance depende de ella (eso lo
+   * decide el servidor). Así el chat no lee el tenant por su cuenta. */
+  function sessionScope(userId) {
+    var tenant = String(root.tenantId || ''), user = String(userId || '');
+    return tenant && user ? tenant + ':' + user : '';
+  }
+
+  return { describe: describe, refresh: refresh, sessionScope: sessionScope };
 });

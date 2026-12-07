@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assertAssetVersionAtLeast, assetIndex } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -36,7 +37,7 @@ const registro = (page, nombre) => page.evaluate((n) => window.__log.filter((x) 
 // ── Contrato del código (no necesita navegador) ──
 test('app.html carga el módulo puro antes que el Consultorio y arranca en él solo en la app instalada', () => {
   const app = read('app.html');
-  const orden = ['smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1', 'smyl-consultorio.js?v=20'].map((f) => app.indexOf(f));
+  const orden = ['smyl-patient-quick.js', 'smyl-visit-model.js', 'smyl-privacy-notice.js', 'smyl-history-interview.js', 'smyl-consultorio.js'].map((f) => assetIndex(app, f));
   assert.ok(orden[0] > 0 && orden.every((x, i) => !i || orden[i - 1] < x), 'los módulos puros cargan antes que la pantalla');
   assert.match(app, /smyl-consultorio\.css\?v=11/);
   assert.match(app, /else if \(smylEsAppInstalada\(\) && document\.getElementById\('p-consultorio'\)\) ir\('consultorio'\)/);
@@ -57,7 +58,8 @@ test('el simulador y el manifiesto llevan al Consultorio y el simulador sigue ac
 
 test('se precarga y las copias móviles son idénticas', () => {
   const sw = read('sw.js');
-  for (const f of ['smyl-consultorio.js?v=20', 'smyl-consultorio.css?v=11', 'smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1']) assert.ok(sw.includes("'/camila/" + f + "'"), f);
+  assertAssetVersionAtLeast(sw, 'smyl-consultorio.js', 21, 'sw.js');
+  for (const f of ['smyl-consultorio.css?v=11', 'smyl-patient-quick.js?v=1', 'smyl-visit-model.js?v=7', 'smyl-privacy-notice.js?v=3', 'smyl-history-interview.js?v=1']) assert.ok(sw.includes("'/camila/" + f + "'"), f);
   for (const f of ['smyl-consultorio.js', 'smyl-consultorio.css', 'smyl-clinical-tools.js', 'smyl-clinical-tools.css', 'smyl-guided-photos.js', 'smyl-patient-quick.js', 'smyl-visit-model.js', 'smyl-privacy-notice.js', 'smyl-history-interview.js', 'smyl-studio.js', 'simulacion-rapida.html', 'manifest-app.json', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
 });
 

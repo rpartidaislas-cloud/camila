@@ -130,7 +130,10 @@ for (const width of [1440, 820, 390]) test('Filtros sólo contiene estado y cana
   await panel.waitFor();
   assert.equal(await page.locator('[data-inbox-notify],[data-inbox-operations],[data-inbox-bulk],[data-inbox-refresh]').count(),0);
   const paused=panel.locator('[data-inbox-filter="paused"]'), channel=panel.locator('[data-channel-value="instagram"]');
-  assert.equal(await panel.getByRole('button').count(),7);
+  // 6 filtros (estado y canal) + «Limpiar filtros», agregado en #517.
+  assert.equal(await panel.getByRole('button').count(),8);
+  const clear=panel.locator('[data-inbox-filter-clear]');
+  assert.equal(await clear.textContent(),'Limpiar filtros');
   assert.equal(await panel.locator('[data-channel-value]:not([data-channel-value=""])').count(),3);
   assert.equal(await channel.getAttribute('aria-pressed'),'false');
   assert.equal(await panel.evaluate(el=>el.contains(document.activeElement)),true);
@@ -148,6 +151,19 @@ for (const width of [1440, 820, 390]) test('Filtros sólo contiene estado y cana
   await channel.press('Escape');
   assert.equal(await panel.isVisible(),false);
   assert.equal(await filters.evaluate(el=>el===document.activeElement),true);
+  await filters.press('Enter');
+  await panel.waitFor();
+  await paused.click(); await channel.click();
+  assert.equal(await filters.getAttribute('data-active'),'true');
+  await clear.click();
+  assert.equal(await panel.isVisible(),false);
+  assert.equal(await filters.getAttribute('data-active'),'false');
+  assert.equal(await filters.evaluate(el=>el===document.activeElement),true);
+  await filters.press('Enter');
+  await panel.waitFor();
+  assert.equal(await paused.getAttribute('aria-pressed'),'false');
+  assert.equal(await channel.getAttribute('aria-pressed'),'false');
+  await clear.press('Escape');
   await page.evaluate(()=>window.SmylInbox.openOperations());
   await page.locator('[data-operations-dialog][open]').waitFor();
   await page.locator('[data-operations-close]').click();
