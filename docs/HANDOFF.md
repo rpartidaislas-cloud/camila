@@ -9,7 +9,7 @@
 - **Cliente:** `smyl-gmail.js/css`, `smyl-messaging.js/css`, `app.html`, `sw.js`, aviso de privacidad y copias idénticas en `mobile/www/`. Versiones: Gmail CSS `v=3`, Gmail JS `v=4`, Mensajería CSS/JS `v=3`; caché con sufijo `-gmail-multi-account-v1`.
 - **Documentación:** `docs/GMAIL_PROPOSALS_DEPLOY.md` explica configuración, permisos, alcance y secuencia de despliegue.
 - **Validación:** migración real en PGlite (cuenta heredada, unicidad, predeterminada obligatoria, asignación por sucursal y revocación al navegador); revisión en Chromium a 1280, 820 y 390 px, incluido el diálogo móvil; pruebas dirigidas finales: 27/27. Web y PWA idénticas; `git diff --check` limpio. La suite integral del repositorio se ejecutó, pero se detuvo tras varios minutos por procesos heredados que no cerraron; mostró fallas de navegador de módulos ajenos a Correo. Las pruebas propias de Correo quedaron en verde.
-- **No publicado:** no se aplicó la migración, no se desplegaron las funciones y no se subió el frontend. Tampoco se probó contra Gmail/Supabase reales ni con cuentas o pacientes reales.
+- **Publicación (2026-12-07):** migración `20270126110000` aplicada directamente al proyecto SMYL y centinela verificado en `true`; secretos públicos `SMYL_APP_URL` y `SMYL_APP_ORIGIN` configurados; `gmail-oauth-start`, `gmail-oauth-callback`, `gmail-connection` y `gmail-send-proposal` desplegadas y activas (versión 48). El frontend/PWA forma parte del commit de publicación. Falta realizar una conexión OAuth y un envío real controlado desde una cuenta de la clínica; no se usaron pacientes reales durante la validación.
 
 ## 2026-12-07 — Claude — Categorías propias de servicios (fase 2, con SQL)
 
