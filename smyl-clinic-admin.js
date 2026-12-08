@@ -697,6 +697,22 @@
     return state.conflicts.filter(function (row) { return row.professional_id === professionalId; });
   }
 
+  // Doctores y personal por sucursal: quien no es del perfil «Todas las sucursales» ve en Equipo a la gente de sus sucursales
+  // (y a sí misma). Es orden en pantalla; lo que cada quien puede LEER lo decide la base de datos.
+  function visiblePeople(people) {
+    var scope = window.SmylBranchScope;
+    if (!scope || !scope.isGlobal || scope.isGlobal() || !scope.branches) return people;
+    var mine = scope.branches().map(function (row) { return row.branch_id; });
+    if (!mine.length) return people;
+    function inMine(id) { return !!id && mine.indexOf(id) !== -1; }
+    return people.filter(function (person) {
+      if (person.kind === 'user' && person.user && person.user.id === state.actor) return true;
+      if (person.kind === 'invite') return inMine(person.invitation && person.invitation.branch_id);
+      if (person.kind === 'user' && state.memberBranches.some(function (row) { return row.user_id === person.user.id && inMine(row.branch_id); })) return true;
+      return (person.branches || []).some(function (branch) { return inMine(branch.id); });
+    });
+  }
+
   function buildPeople() {
     var people = [];
     var users = state.users;
@@ -730,7 +746,7 @@
         license: invitation.license_number || '', roleName: '', branches: branch ? [branch] : [], status: 'invited'
       });
     });
-    return people;
+    return visiblePeople(people);
   }
 
   function matchesFilter(person, filter) {
