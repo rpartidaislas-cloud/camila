@@ -221,6 +221,73 @@ const corsHeaders = corsPublic;
 return { makeCors, corsPublic, corsHeaders };
 })();
 
+// ── _shared/branch-scope.ts ──
+const { actorInBranch, actorBranches, filterByBranches } = (() => {
+// Alcance por sucursal para las funciones Edge que usan service role (que se saltan la RLS y los triggers).
+// La base lo resuelve con smyl_actor_in_branch_explicit / smyl_actor_branch_ids_explicit (migración
+// 20270101100000): el actor sale de la sesión, nunca del cuerpo de la petición. Falla cerrado.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// ¿Esta persona pertenece a esa sucursal? El dueño y el perfil «Todas las sucursales» pertenecen a todas.
+async function actorInBranch(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  branchId: string | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !branchId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_in_branch_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_branch: branchId,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Sucursales de la persona. `global` = puede ver todas (sin lista). Si algo falla, no ve ninguna.
+async function actorBranches(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+): Promise<{ global: boolean; ids: Set<string> }> {
+  const none = { global: false, ids: new Set<string>() };
+  if (!tenantId || !actorId) return none;
+  try {
+    const global = await admin.rpc("smyl_actor_is_global_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (global.error) return none;
+    if (global.data === true) return { global: true, ids: new Set<string>() };
+    const mine = await admin.rpc("smyl_actor_branch_ids_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (mine.error || !Array.isArray(mine.data)) return none;
+    const ids = (mine.data as unknown[]).map((row) => String(typeof row === "object" && row ? Object.values(row as Record<string, unknown>)[0] : row));
+    return { global: false, ids: new Set(ids) };
+  } catch (_e) {
+    return none;
+  }
+}
+
+// Conserva solo las filas de las sucursales de la persona. Las filas sin sucursal (null) solo las ve el perfil global.
+function filterByBranches<T>(
+  scope: { global: boolean; ids: Set<string> },
+  rows: T[],
+  branchOf: (row: T) => string | null | undefined,
+): T[] {
+  if (scope.global) return rows;
+  return rows.filter((row) => {
+    const id = branchOf(row);
+    return !!id && scope.ids.has(id);
+  });
+}
+
+return { actorInBranch, actorBranches, filterByBranches };
+})();
+
 // ── _shared/lana-contract.mjs ──
 const { SMYL_LANA_CONTRACT_VERSION, normalizeLanaPath, lanaContractHeaders, SMYL_PRODUCT, readLanaContract, decideLanaLink } = (() => {
 const SMYL_LANA_CONTRACT_VERSION = "1.6";
@@ -559,7 +626,7 @@ async function professionalConversation(tenantId: string, professionalId: string
   return data?.lana_conversation_id ? String(data.lana_conversation_id) : null;
 }
 
-async function dispatchProposal(tenantId: string, negotiationId: string, recipient: Recipient, headers: Headers): Promise<Row> {
+async function dispatchProposal(tenantId: string, negotiationId: string, recipient: Recipient, headers: Headers, actorId?: string): Promise<Row> {
   const { data: negotiation } = await admin.from("smyl_appointment_negotiations").select("id,request_id,state,round_count")
     .eq("tenant_id", tenantId).eq("id", negotiationId).maybeSingle();
   if (!negotiation) throw new Error("La confirmación ya no existe.");
@@ -569,6 +636,8 @@ async function dispatchProposal(tenantId: string, negotiationId: string, recipie
     .eq("tenant_id", tenantId).eq("negotiation_id", negotiationId).eq("recipient", recipient).eq("status", "offered")
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!proposal) throw new Error("No existe una propuesta activa para enviar.");
+  // Con sesión de persona (no con el callback firmado del sistema) se comprueba que la confirmación sea de su sucursal.
+  if (actorId && !(await actorInBranch(admin, tenantId, actorId, proposal.branch_id))) throw new Error("Esa confirmación es de otra sucursal.");
   if (new Date(proposal.hold_expires_at).getTime() <= Date.now()) throw new Error("La propuesta venció. Vuelve a validar el horario.");
 
   const [{ data: request }, { data: branch }, { data: service }] = await Promise.all([
@@ -712,7 +781,7 @@ Deno.serve(async (req: Request) => {
       if (!await can(jwt, auth.tenantId, "schedule.manage")) return json(403, { error: "Tu rol no permite gestionar confirmaciones." }, cors);
       const negotiationId = uuid(body.negotiation_id); const recipient = body.recipient === "patient" ? "patient" : body.recipient === "professional" ? "professional" : null;
       if (!negotiationId || !recipient) return json(400, { error: "Confirmación o destinatario no válido." }, cors);
-      return json(200, await dispatchProposal(auth.tenantId, negotiationId, recipient, actorHeaders(auth.user, auth.tenantId)), cors);
+      return json(200, await dispatchProposal(auth.tenantId, negotiationId, recipient, actorHeaders(auth.user, auth.tenantId), auth.user.id), cors);
     }
     if (action === "link_my_professional") {
       if (!await can(jwt, auth.tenantId, "schedule.read")) return json(403, { error: "Tu rol no permite consultar la agenda." }, cors);

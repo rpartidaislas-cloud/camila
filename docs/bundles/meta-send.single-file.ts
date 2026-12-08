@@ -315,6 +315,14 @@ Deno.serve(async (req: Request) => {
     return jsonError(403, "Esa conversación no pertenece a tu clínica.");
   }
 
+  // La llave de servicio se salta las reglas de la base: aquí se comprueba que quien llama pueda ver ESTA conversación
+  // (su sucursal y su asignación). Sin esto, cualquier persona con «responder mensajes» escribía como la clínica a
+  // conversaciones de otras sucursales. Misma función que usa la bandeja (lana-inbox).
+  const visible = await admin.rpc("smyl_chat_visible", { p_tenant: tenantId, p_actor: user.id, p_conversation: conversacionId });
+  if (visible.error || visible.data !== true) {
+    return jsonError(403, "Esa conversación no es de tu sucursal o no tienes acceso a ella.");
+  }
+
   const { data: canalRow, error: canalErr } = await admin
     .from("camila_canales")
     .select("canal, id_externo")

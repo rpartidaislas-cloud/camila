@@ -272,6 +272,73 @@ async function filterAccessiblePatients<T>(
 return { actorCanAccessPatient, filterAccessiblePatients };
 })();
 
+// ── _shared/branch-scope.ts ──
+const { actorInBranch, actorBranches, filterByBranches } = (() => {
+// Alcance por sucursal para las funciones Edge que usan service role (que se saltan la RLS y los triggers).
+// La base lo resuelve con smyl_actor_in_branch_explicit / smyl_actor_branch_ids_explicit (migración
+// 20270101100000): el actor sale de la sesión, nunca del cuerpo de la petición. Falla cerrado.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// ¿Esta persona pertenece a esa sucursal? El dueño y el perfil «Todas las sucursales» pertenecen a todas.
+async function actorInBranch(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  branchId: string | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !branchId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_in_branch_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_branch: branchId,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Sucursales de la persona. `global` = puede ver todas (sin lista). Si algo falla, no ve ninguna.
+async function actorBranches(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+): Promise<{ global: boolean; ids: Set<string> }> {
+  const none = { global: false, ids: new Set<string>() };
+  if (!tenantId || !actorId) return none;
+  try {
+    const global = await admin.rpc("smyl_actor_is_global_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (global.error) return none;
+    if (global.data === true) return { global: true, ids: new Set<string>() };
+    const mine = await admin.rpc("smyl_actor_branch_ids_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (mine.error || !Array.isArray(mine.data)) return none;
+    const ids = (mine.data as unknown[]).map((row) => String(typeof row === "object" && row ? Object.values(row as Record<string, unknown>)[0] : row));
+    return { global: false, ids: new Set(ids) };
+  } catch (_e) {
+    return none;
+  }
+}
+
+// Conserva solo las filas de las sucursales de la persona. Las filas sin sucursal (null) solo las ve el perfil global.
+function filterByBranches<T>(
+  scope: { global: boolean; ids: Set<string> },
+  rows: T[],
+  branchOf: (row: T) => string | null | undefined,
+): T[] {
+  if (scope.global) return rows;
+  return rows.filter((row) => {
+    const id = branchOf(row);
+    return !!id && scope.ids.has(id);
+  });
+}
+
+return { actorInBranch, actorBranches, filterByBranches };
+})();
+
 // ── _shared/privacy-core.mjs ──
 const { MENSAJE_IA_NO_PERMITIDA, MENSAJE_IA_SIN_AUTORIZACION, MENSAJE_IA_NO_VERIFICABLE, decidirIA } = (() => {
 // Permiso del paciente para que sus datos pasen por herramientas de IA de proveedores externos (finalidad 'ai_processing').
@@ -2002,7 +2069,14 @@ Deno.serve(async (req: Request) => {
     if (denied) return denied;
     const tenantId = auth.tenantId!;
     const clinical = (await requirePermission(auth, CORS, "clinical.write")) === null;
-    const ids = Array.isArray(body.appointment_ids) ? body.appointment_ids.map(String) : [];
+    const requested = Array.isArray(body.appointment_ids) ? body.appointment_ids.map(String) : [];
+    // Solo citas de las sucursales de quien pregunta (los ids los manda el navegador).
+    let ids: string[] = [];
+    if (requested.length) {
+      const scope = await actorBranches(admin, tenantId, auth.user!.id);
+      const { data: own } = await admin.from("smyl_appointments").select("id,branch_id").eq("tenant_id", tenantId).in("id", requested.slice(0, 200));
+      ids = filterByBranches(scope, own || [], (row: { branch_id: string | null }) => row.branch_id).map((row: { id: string }) => row.id);
+    }
     const settings = await previsitSettings(tenantId);
     // La agenda abierta también dispara el envío automático (como los recordatorios), como mucho cada 10 min.
     const stale = !settings.last_dispatch_at || Date.now() - Date.parse(settings.last_dispatch_at) > AUTO_THROTTLE_MS;
@@ -2133,7 +2207,9 @@ Deno.serve(async (req: Request) => {
     if (!UUID.test(id)) return json(400, { error: "Sesión inválida." });
     const { data: found } = await admin.from("smyl_mila_interviews").select("*")
       .eq("id", id).eq("tenant_id", tenantId).maybeSingle();
-    const row = found && (found.created_by === userId || found.kind === "previsit") ? found : null;
+    let row = found && (found.created_by === userId || found.kind === "previsit") ? found : null;
+    // Una entrevista previa la puede abrir o cerrar cualquiera con «escribir nota clínica»: se comprueba que además pueda ver al paciente.
+    if (row && row.kind === "previsit" && !(await actorCanAccessPatient(admin, tenantId, userId, String(row.patient_id), "clinical"))) row = null;
     if (!row) return json(404, { error: "La sesión de MILA ya no existe o venció." });
 
     if (action === "close") {

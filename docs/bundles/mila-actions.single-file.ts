@@ -272,6 +272,73 @@ async function filterAccessiblePatients<T>(
 return { actorCanAccessPatient, filterAccessiblePatients };
 })();
 
+// ── _shared/branch-scope.ts ──
+const { actorInBranch, actorBranches, filterByBranches } = (() => {
+// Alcance por sucursal para las funciones Edge que usan service role (que se saltan la RLS y los triggers).
+// La base lo resuelve con smyl_actor_in_branch_explicit / smyl_actor_branch_ids_explicit (migración
+// 20270101100000): el actor sale de la sesión, nunca del cuerpo de la petición. Falla cerrado.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// ¿Esta persona pertenece a esa sucursal? El dueño y el perfil «Todas las sucursales» pertenecen a todas.
+async function actorInBranch(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  branchId: string | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !branchId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_in_branch_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_branch: branchId,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Sucursales de la persona. `global` = puede ver todas (sin lista). Si algo falla, no ve ninguna.
+async function actorBranches(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+): Promise<{ global: boolean; ids: Set<string> }> {
+  const none = { global: false, ids: new Set<string>() };
+  if (!tenantId || !actorId) return none;
+  try {
+    const global = await admin.rpc("smyl_actor_is_global_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (global.error) return none;
+    if (global.data === true) return { global: true, ids: new Set<string>() };
+    const mine = await admin.rpc("smyl_actor_branch_ids_explicit", { p_actor: actorId, p_tenant: tenantId });
+    if (mine.error || !Array.isArray(mine.data)) return none;
+    const ids = (mine.data as unknown[]).map((row) => String(typeof row === "object" && row ? Object.values(row as Record<string, unknown>)[0] : row));
+    return { global: false, ids: new Set(ids) };
+  } catch (_e) {
+    return none;
+  }
+}
+
+// Conserva solo las filas de las sucursales de la persona. Las filas sin sucursal (null) solo las ve el perfil global.
+function filterByBranches<T>(
+  scope: { global: boolean; ids: Set<string> },
+  rows: T[],
+  branchOf: (row: T) => string | null | undefined,
+): T[] {
+  if (scope.global) return rows;
+  return rows.filter((row) => {
+    const id = branchOf(row);
+    return !!id && scope.ids.has(id);
+  });
+}
+
+return { actorInBranch, actorBranches, filterByBranches };
+})();
+
 // ── mila-actions/index.ts ──
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
@@ -342,6 +409,17 @@ async function endToolCall(id: string | undefined, result: unknown, error?: stri
   }).eq("id", id);
 }
 
+// Una nota de MILA solo la revisa quien la dictó o quien puede ver al paciente de la nota (clínico).
+async function canReviewNote(tenantId: string, userId: string, noteId: string): Promise<boolean> {
+  const { data: note } = await admin.from("mila_clinical_notes")
+    .select("id,paciente_id,session_id").eq("id", noteId).eq("tenant_id", tenantId).maybeSingle();
+  if (!note) return false;
+  if (note.paciente_id) return await actorCanAccessPatient(admin, tenantId, userId, String(note.paciente_id), "clinical");
+  const { data: session } = await admin.from("mila_sessions")
+    .select("user_id").eq("id", note.session_id).eq("tenant_id", tenantId).maybeSingle();
+  return !!session && session.user_id === userId;
+}
+
 async function prepareAppointment(tenantId: string, userId: string, sessionId: string | null, args: Record<string, unknown>) {
   if (!await hasPermission(tenantId, userId, "schedule.manage")) {
     throw new Error("No tienes permiso para administrar la agenda.");
@@ -356,6 +434,8 @@ async function prepareAppointment(tenantId: string, userId: string, sessionId: s
   if (![branchId, professionalId, serviceId].every(isUuid) || (roomId && !isUuid(roomId))) {
     throw new Error("Falta elegir sucursal, profesional o servicio desde las opciones reales de la clínica.");
   }
+  // La sucursal la manda el navegador: solo se agenda en una sucursal a la que pertenece quien lo pide.
+  if (!await actorInBranch(admin, tenantId, userId, branchId)) throw new Error("Esa sucursal no es de tu equipo.");
   const [{ data: branch }, { data: professional }, { data: service }, { data: room }] = await Promise.all([
     admin.from("smyl_branches").select("id,name,timezone").eq("tenant_id", tenantId).eq("id", branchId).eq("active", true).maybeSingle(),
     admin.from("smyl_professionals").select("id,display_name").eq("tenant_id", tenantId).eq("id", professionalId).eq("active", true).maybeSingle(),
@@ -634,6 +714,7 @@ Deno.serve(async (req: Request) => {
     } else if (action === "approve_note") {
       const noteId = cleanText(args.note_id, 50);
       if (!isUuid(noteId)) throw new Error("Nota inválida.");
+      if (!await canReviewNote(tenantId, user.id, noteId)) throw new Error("La nota no está disponible o ya fue revisada.");
       const { data } = await admin.from("mila_clinical_notes")
         .update({ status: "aprobada", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq("id", noteId).eq("tenant_id", tenantId).eq("status", "borrador")
@@ -644,6 +725,7 @@ Deno.serve(async (req: Request) => {
     } else if (action === "discard_note") {
       const noteId = cleanText(args.note_id, 50);
       if (!isUuid(noteId)) throw new Error("Nota inválida.");
+      if (!await canReviewNote(tenantId, user.id, noteId)) throw new Error("La nota no está disponible o ya fue revisada.");
       const { data } = await admin.from("mila_clinical_notes")
         .update({ status: "descartada", updated_at: new Date().toISOString() })
         .eq("id", noteId).eq("tenant_id", tenantId).eq("status", "borrador")
