@@ -135,6 +135,8 @@ test('PostgreSQL: las ayudas con actor explícito respetan la sucursal (migraci�
   await exec('grant execute on function smyl_is_branch_member(uuid,uuid) to authenticated');
   const as = async (user) => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub',$1,false)", [user || '']); await exec('set role authenticated'); };
 
+  const { SENTINELAS: SENT } = await import('../scripts/migration-sentinels.mjs');
+  assert.equal((await q(SENT['20270127100000'].sentinel)).rows[0].ok, true, 'el centinela de las ayudas reconoce la versión corregida');
   const asService = async () => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub','',false)"); };
   const row = async (sqlText, args = []) => (await q(sqlText, args)).rows[0];
 
@@ -161,9 +163,19 @@ test('PostgreSQL: las ayudas con actor explícito respetan la sucursal (migraci�
     assert.equal(await vis(recep1, P.p2), false, 'solo Plaza Sol');
     assert.equal(await vis(recep1, P.p4), true, 'con cita en Lomas');
     assert.equal(await vis(recep2, P.p5), true, 'compartido con Plaza Sol');
-    // El doctor solo tiene Plaza Sol como sucursal del PROFESIONAL (no asignada): la RLS no se la cuenta.
+    // Un paciente registrado en Centro (b3): el doctor solo tiene Centro como sucursal del PROFESIONAL (no asignada); la RLS no se la cuenta.
+    const pCentro = uuid();
+    await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$2,'P6 Centro',$3)", [pCentro, T, b3]);
     await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3) on conflict do nothing', [T, prof, b3]);
-    assert.equal(await vis(doctor, P.p3), false, 'las sucursales del profesional no abren pacientes por sucursal');
+    assert.equal(await vis(doctor, pCentro), false, 'las sucursales del profesional no abren pacientes por sucursal');
+    assert.equal((await row('select smyl_actor_in_branch_explicit($1,$2,$3) v', [doctor, T, b3])).v, true, 'pero sí cuentan como pertenencia para agendar');
+    // Persona desactivada y clínica suspendida: sin acceso.
+    await q('update camila_usuarios set activo = false where id = $1', [recep1]);
+    assert.equal(await vis(recep1, P.p1), false, 'persona desactivada');
+    await q('update camila_usuarios set activo = true where id = $1', [recep1]);
+    await q('update camila_tenants set activo = false where id = $1', [T]);
+    assert.equal(await vis(recep1, P.p1), false, 'clínica suspendida');
+    await q('update camila_tenants set activo = true where id = $1', [T]);
   });
 
   await t.test('smyl_actor_can_access_patient_explicit degrada «Toda la clínica» sin branches.all (misma regla que la RLS)', async () => {

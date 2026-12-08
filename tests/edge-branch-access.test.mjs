@@ -75,7 +75,10 @@ test('la migración de correcciones de 2A: guard solo en escrituras directas, ta
 
 test('lana-inbox: horarios sin sucursal en la petición se filtran, la lectura del vínculo previo falla cerrado y el cliente dice «Sin acceso»', () => {
   const src = read('supabase/functions/lana-inbox/index.ts');
-  assert.match(src, /if \(!branchId\) \{\n\s*const scope = await actorBranches\(admin, tenantId, actor\.id\);\n\s*slots = filterByBranches\(scope, slots/);
+  assert.match(src, /const scope = branchId \? null : await actorBranches\(admin, tenantId, actor\.id\);/);
+  assert.match(src, /scope && !scope\.global \? \[\.\.\.scope\.ids\] : \[null\]/, 'quien no es global pregunta por cada una de sus sucursales (el límite no se gasta en otras sedes)');
+  assert.match(src, /\.slice\(0, limit\)/);
+  assert.match(src, /if \(scope\) slots = filterByBranches\(scope, slots/);
   assert.match(src, /if \(previous\.error\) return json\(500/);
   const client = read('smyl-lana-handoff.js');
   assert.match(client, /existing_link\.restricted/);

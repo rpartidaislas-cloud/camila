@@ -648,27 +648,32 @@ async function availableSlots(actor: Actor, tenantId: string, url: URL): Promise
   if (url.searchParams.get("branch_id") && !branchId) return json(400, { error: "Sucursal no válida." });
   if (url.searchParams.get("professional_id") && !professionalId) return json(400, { error: "Profesional no válido." });
   if (branchId && !(await actorInBranch(admin, tenantId, actor.id, branchId))) return json(403, { error: "Esa sucursal no es de tu equipo." });
-  const { data, error } = await admin.rpc("smyl_inbox_available_slots", {
+  const ask = (branch: string | null) => admin.rpc("smyl_inbox_available_slots", {
     p_tenant_id: tenantId,
     p_actor_id: actor.id,
     p_service_id: serviceId,
     p_from: from.toISOString(),
     p_to: to.toISOString(),
-    p_branch_id: branchId,
+    p_branch_id: branch,
     p_professional_id: professionalId,
     p_limit: limit,
   });
-  if (error) {
-    console.error("[lana-inbox] availability", error.message);
-    const forbidden = error.code === "42501";
+  // Sin sucursal en la petición el cálculo abarcaría toda la clínica. Quien no es del perfil global recibe solo horarios de sus
+  // sucursales: se pregunta por cada una y se unen (así el límite no se gasta en horarios de otras sedes).
+  const scope = branchId ? null : await actorBranches(admin, tenantId, actor.id);
+  const branchesToAsk: Array<string | null> = branchId ? [branchId] : scope && !scope.global ? [...scope.ids] : [null];
+  const results = await Promise.all(branchesToAsk.map((branch) => ask(branch)));
+  const failed = results.find((result) => result.error);
+  if (failed?.error) {
+    console.error("[lana-inbox] availability", failed.error.message);
+    const forbidden = failed.error.code === "42501";
     return json(forbidden ? 403 : 400, { error: forbidden ? "Tu rol no permite consultar disponibilidad." : "No se pudo calcular la disponibilidad solicitada." });
   }
-  // Sin sucursal en la petición el cálculo abarca toda la clínica: quien no es del perfil global solo recibe horarios de sus sucursales.
-  let slots = data || [];
-  if (!branchId) {
-    const scope = await actorBranches(admin, tenantId, actor.id);
-    slots = filterByBranches(scope, slots, (row: { branch_id: string | null }) => row.branch_id);
+  let slots = results.flatMap((result) => result.data || []);
+  if (branchesToAsk.length > 1) {
+    slots = slots.sort((x: { starts_at: string }, y: { starts_at: string }) => Date.parse(x.starts_at) - Date.parse(y.starts_at)).slice(0, limit);
   }
+  if (scope) slots = filterByBranches(scope, slots, (row: { branch_id: string | null }) => row.branch_id);
   return json(200, { ok: true, slots, generated_at: new Date().toISOString(), holds_created: false });
 }
 
