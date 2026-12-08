@@ -262,6 +262,27 @@ for (const [width, height] of [[1551, 941], [820, 950], [390, 844]]) {
   });
 }
 
+test('en la vista de lista una sede sin turno permite consultar otras sedes conservando el servicio', async t => {
+  if (!browser) return t.skip('Se necesita Chromium.');
+  const { page, errors } = await openFixture(t, 1280, 850);
+  const dialog = page.locator('[data-availability-dialog]');
+  const service = dialog.locator('[data-availability-service]');
+  await dialog.locator('[data-availability-branch]').selectOption('centro');
+  await service.selectOption('control');
+  assert.equal(await dialog.locator('.smyl-cal-slot').count(), 0);
+  assert.equal(await dialog.locator('[data-availability-suggest-run]').isDisabled(), true);
+  await dialog.getByRole('button', { name: 'Ver otras sucursales' }).click();
+  assert.equal(await service.inputValue(), 'control');
+  await dialog.locator('[data-availability-mode="list"]').click();
+  await dialog.locator('.smyl-inbox-availability-slot').first().waitFor();
+  const rows = await dialog.locator('.smyl-inbox-availability-slot').allTextContents();
+  assert.ok(rows.length && rows.every(text => /Verónica/.test(text) && /Lomas Verdes/.test(text)));
+  await service.selectOption('');
+  assert.equal(await dialog.locator('.smyl-inbox-availability-slot').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.forbiddenWrites), []);
+  assert.deepEqual(errors, []);
+});
+
 test('una búsqueda anterior no puede reemplazar las sugerencias del servicio actual', async t => {
   if (!browser) return t.skip('Se necesita Chromium.');
   const { page, errors } = await openFixture(t, 1366, 800);
@@ -298,6 +319,9 @@ test('desde la semana móvil se confirma únicamente la cita elegida en el servi
   await page.evaluate(() => { window.mockBooking = []; });
   await page.locator('[data-availability-service]').selectOption('control');
   await page.locator('[data-availability-branch]').selectOption('lomas');
+  await page.getByRole('button', { name: 'Semana siguiente' }).click();
+  await page.locator('.smyl-cal-d[data-day="2026-12-14"]').waitFor();
+  await page.getByRole('button', { name: 'Semana anterior' }).click();
   await page.locator('.smyl-cal-d[data-day="2026-12-09"]').click();
   await page.locator('.smyl-cal-slot').first().click();
   await page.locator('[data-availability-book]').waitFor();
