@@ -30,9 +30,9 @@ test('la activación separa aceptación, caja y agenda',()=>{
 });
 
 test('agenda recibe al paciente pero vuelve a validar permiso y disponibilidad',()=>{
-  assert.match(schedule,/forPatient:function\(patientId\)/);
+  assert.match(schedule,/forPatient:function\(patientId(,preferredStart,opts)?\)/);
   assert.match(schedule,/if\(!state\.canManage\)return notify\('Tu rol no permite confirmar citas/);
-  assert.match(schedule,/p_source:patientId\?'accepted_proposal':'manual'/);
+  assert.match(schedule,/p_source:patientId&&!followUp\?'accepted_proposal':'manual'/);
   assert.match(schedule,/Viene de una cotización aceptada/);
 });
 

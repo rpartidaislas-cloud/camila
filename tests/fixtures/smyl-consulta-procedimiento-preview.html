@@ -5,7 +5,9 @@
 <link rel="stylesheet" href="../../smyl-protocol-checklist.css">
 <style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui,sans-serif;background:#f6f7f8}#host{margin:0 auto}</style>
 </head><body>
-<!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error -->
+<!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error
+     ?sinconfirmar=1 (el servicio llega «por confirmar»: solo para probar la defensa)  ?defaults=1 (el catálogo trae «lo de siempre» de Limpieza y Resina)  ?sincolumnas=1 (el catálogo no tiene consulta_defaults ni next_visit_days: 42703)
+     ?proxima=30 (next_visit_days de todos los servicios)  ?hora=14:30 (hora local de la cita de hoy)  ?haycita=1 (ya hay otra cita próxima)  ?valores=1 (la plantilla ya trae datos puestos por el doctor) -->
 <div id="host"></div>
 <script src="../../smyl-procedure-safety.js"></script>
 <script src="../../smyl-tooth-map.js"></script>
@@ -16,11 +18,20 @@
   var q = new URLSearchParams(location.search), host = document.getElementById('host');
   if (q.get('ancho')) host.style.width = q.get('ancho') + 'px';
   var tono = q.get('alergia') || 'alert';
-  window.__saves = []; window.__signs = []; window.__events = [];
+  window.__saves = []; window.__signs = []; window.__events = []; window.__selects = []; window.__sched = [];
   window.sb = { rpc: function (name, args) { window.__signs.push([name, args]); if (name === 'smyl_list_treatments' && q.get('asa') === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } }); if (name === 'smyl_list_treatments' && q.get('asa') === 'rechazo') return Promise.reject(new Error('sin red')); if (name === 'smyl_post_consulta_charges') return Promise.resolve({ data: { appointment_id: args.p_appointment_id, amounts_included: false, manual_charges_present: false, items: (args.p_service_ids || []).map(function (id) { return { service_id: id, status: 'created', charge_id: 'c-' + id }; }) }, error: null }); return Promise.resolve({ data: name === 'smyl_list_informed_consents' ? [{ id: 'c-demo', procedure_title: 'Extracción quirúrgica', signed_at: '2026-12-01T10:00:00Z' }] : name === 'smyl_list_treatments' ? [{ status: 'active', asa: ['II', 'III', 'IV'].indexOf(q.get('asa')) >= 0 ? q.get('asa') : 'I' }] : null, error: null }); },
-    from: function (table) { var rows = table === 'smyl_services' ? [{ id: 's1', name: 'Limpieza dental', active: true, en_consulta: true }, { id: 's2', name: 'Extracción de muela', active: true, consulta_tipo: 'extraccion', en_consulta: true }, { id: 's3', name: 'Resina clase II', active: true, en_consulta: true }, { id: 's4', name: 'Consulta de valoración', active: true }] : []; var r = { select: function () { return r; }, eq: function () { return r; }, order: function () { return r; }, limit: function () { return r; }, then: function (ok) { return Promise.resolve({ data: rows }).then(ok); } }; return r; } };
+    from: function (table) {
+      var rows = table === 'smyl_services' ? [{ id: 's1', name: 'Limpieza dental', active: true, en_consulta: true }, { id: 's2', name: 'Extracción de muela', active: true, consulta_tipo: 'extraccion', en_consulta: true }, { id: 's3', name: 'Resina clase II', active: true, en_consulta: true }, { id: 's4', name: 'Consulta de valoración', active: true }] : [], cols = '';
+      if (table === 'smyl_services' && q.get('defaults')) { rows[0].consulta_defaults = { placa: 'Moderada', sarro: 'Supragingival', hizo: ['Ultrasonido', 'Pulido', 'Inventado'], sangrado: 'Opción que no existe', no_existe: 'x', observaciones: 'no debe pasar' }; rows[2].consulta_defaults = { aislamiento: 'Absoluto', color: 'A2' }; }
+      if (table === 'smyl_services' && q.get('proxima')) rows.forEach(function (x) { x.next_visit_days = Number(q.get('proxima')); });
+      var r = { select: function (c) { cols = c; if (table === 'smyl_services') window.__selects.push(c); return r; }, eq: function () { return r; }, order: function () { return r; }, limit: function () { return r; }, then: function (ok) {
+        if (table === 'smyl_services' && q.get('sincolumnas') && /consulta_defaults|next_visit_days/.test(cols)) return Promise.resolve({ data: null, error: { code: '42703', message: 'column smyl_services.consulta_defaults does not exist' } }).then(ok);
+        // Como PostgREST: solo vuelven las columnas pedidas.
+        var want = String(cols || '').split(','); return Promise.resolve({ data: table === 'smyl_services' ? rows.map(function (x) { var o = {}; Object.keys(x).forEach(function (k) { if (want.indexOf(k) >= 0) o[k] = x[k]; }); return o; }) : rows }).then(ok); } }; return r; } };
   var st = window.SmylProtocolChecklist.blank();
-  st.service = { items: [{ id: 's1', name: q.get('servicio') || 'Limpieza dental' }], seeded: true, proposed: q.get('confirmado') ? false : true, kit: {} };
+  st.service = { items: [{ id: 's1', name: q.get('servicio') || 'Limpieza dental' }], seeded: true, proposed: !!q.get('sinconfirmar') && !q.get('confirmado'), kit: {} };
+  if (q.get('valores')) { st.proc.id = 'limpieza'; st.proc.auto = true; st.proc.values = { placa: 'Escasa' }; }
+  var hoy = new Date(); var hh = (q.get('hora') || '10:30').split(':'); hoy.setHours(Number(hh[0]), Number(hh[1]), 0, 0);
   window.__api = window.SmylProtocolChecklist.mount(host, {
     patient: 'p-demo', tenant: 't-demo', state: st, canInventory: false,
     patientLine: function () { return { name: 'Paciente de prueba', birth: '1990-01-15', when: '10:30 a. m.' }; },
@@ -29,7 +40,7 @@
     saveNote: function (values, flags, opts) {
       return new Promise(function (ok, no) { window.__saves.push({ values: values, flags: flags, opts: opts, done: function (r) { ok(Object.assign({ noteId: flags.noteId, revision: 1, announce: function (x) { window.__events.push(x); } }, r || {})); }, fail: function (m) { no(new Error(m)); } }); if (q.get('auto')) window.__saves[window.__saves.length - 1].done(); });
     },
-    nextAppointment: function () { return null; }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1' }; }, onChange: function () {}
+    nextAppointment: function () { return q.get('haycita') ? 'jueves 24 de diciembre' : null; }, onSchedule: function (o) { window.__sched.push(o === undefined ? null : o); }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1', startsAt: hoy.toISOString() }; }, onChange: function () {}
   });
 })();
 </script></body></html>

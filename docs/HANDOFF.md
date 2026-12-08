@@ -1,3 +1,40 @@
+## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
+
+- **Migración** `20270128100000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
+  - `consulta_defaults jsonb`: objeto de 4000 bytes como máximo;
+  - `next_visit_days integer`: de 1 a 730.
+  - Sin políticas nuevas: las vigentes ya la cubren; `schedule.read` solo lee.
+  - No sube `catalog_revision`.
+  - Tiene sentinel registrado y bundles regenerados.
+  - Mientras no se aplique, el cliente se comporta como antes.
+- **Servicios** (`smyl-service-catalog.js` `?v=28`): en «En la consulta» aparecen:
+  - «Lo de siempre»: los campos de la plantilla de ese tipo; «Nota libre» no ofrece texto;
+  - «Próxima cita sugerida»: de 1 semana a 1 año.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=18`):
+  - **Ya no se pide «Confirmar servicio».** El servicio de la cita llega elegido y se cobra al firmar; la hoja dice «Queda por cobrar: X». El servidor no cambió.
+  - **«Lo de siempre» llena solo lo vacío**, una vez por servicio.
+    - No toca anestesia, pieza, caras ni observaciones.
+    - Cada dato prellenado queda **punteado «por revisar»**, igual que lo de MILA. La hoja de firma lo nombra y la casilla de firma lo da por revisado.
+    - Al cambiar de servicio se quita lo prellenado que nadie tocó.
+  - **Próxima cita sugerida:** si no hay otra cita, se ve «Sugerida: fecha · en N».
+- **Agendar la próxima cita** (`smyl-schedule.js` `?v=76`, `smyl-professional-v3.js` `?v=20`, `smyl-patient-360.js` `?v=72`, `smyl-consultorio.js` `?v=22`):
+  - El formulario se abre como «Próxima cita», con la fecha sugerida y el servicio de hoy si sigue activo.
+  - La fuente es `manual`. Antes toda cita agendada desde la ficha se guardaba como `accepted_proposal`, con el título «Primera cita del tratamiento».
+  - **Efecto:** estas citas ahora sí reciben la confirmación por WhatsApp si la clínica la tiene encendida, y dejan de contarse en las métricas de tratamiento.
+- `CACHE_VERSION` `-consulta-fase2-v1`. Copias en `mobile/www/`.
+- **Pruebas:**
+  - `tests/smyl-service-lo-de-siempre-pglite.test.mjs` (con mutaciones);
+  - `tests/smyl-consulta-prellenada.test.mjs`;
+  - casos nuevos en `smyl-service-consulta-tipo`;
+  - adaptadas las que fijaban «Confirmar servicio», `p_source` y versiones.
+- **Límites / no probado:**
+  - **La plantilla y qué campos se pueden prellenar no están validados por el responsable clínico.** Por ejemplo, «Complicaciones: Ninguna» o «Indicaciones entregadas: Sí» quizá no deberían prellenarse.
+  - La nota no guarda qué dato vino del catálogo.
+  - La hora sugerida usa la zona del navegador.
+  - Sin fecha sugerida, «Agendar» desde la ficha sigue titulando «Primera cita del tratamiento». Es un error previo, pendiente.
+  - No se probó contra Supabase real ni en teléfono real.
+- **Siguiente:** Fase 3, material recomendado en la consulta.
+
 ## 2026-12-08 — Claude — Fase 1 · Corregir la Consulta (sin SQL)
 
 - **Cambio de comportamiento (decisión del dueño):** «Guardar borrador» solo guarda la nota. La cuenta y el material se registran **solo al firmar**. Si la firma falla o se cancela la verificación, la nota queda como borrador, la tarjeta sigue abierta con el motivo y no se cobra ni se descuenta nada; al reintentar se firma la misma nota y la cuenta sale una vez.

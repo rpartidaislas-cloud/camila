@@ -182,13 +182,13 @@ async function withPage(width, fn, height = 844) {
   } finally { await browser.close(); }
 }
 
-test('servicio de la cita: viene precargado «por confirmar», llena el kit sin marcar Material como hecho, y no guarda sin confirmarlo', { skip }, async () => {
+test('servicio de la cita: llega elegido (sin «Confirmar servicio»), llena el kit sin marcar Material como hecho, y no guarda sin confirmar el kit', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ state: window.__ready({ proc: Object.assign(window.SmylProtocolChecklist.blank().proc, { surfaces: ['O'] }) }) }), r = {}; await window.__wait(120);
     r.chips = c.svc(); r.svcState = c.q('[data-step=services]').dataset.state; r.svcDatum = c.q('[data-step=services] .pc-dat').textContent;
     r.matChips = c.chips(); r.matState = c.q('[data-step=materials]').dataset.state; r.matDatum = c.q('[data-step=materials] .pc-dat').textContent;
     r.notes = c.notes(); r.posts = c.fake.log.movements.length; r.charges = c.fake.log.charges.length;
-    await c.save(); r.svcBlocked = [c.saves.length, c.msg(), document.activeElement === c.q('[data-step=services] .pc-accept'), c.q('.pc-missing').textContent]; c.q('[data-step=services] .pc-accept').click(); r.svcAfter = c.q('[data-step=services]').dataset.state;
+    r.svcAccept = [c.q('[data-step=services] .pc-accept').hidden, c.q('.pc-missing').textContent, c.api.state().service.proposed, c.api.state().service.seeded];
     await c.save(); r.blockedSaves = c.saves.length; r.blockedMsg = c.msg(); r.materialsOpen = document.activeElement === c.q('[data-step=materials] .pc-accept'); r.blockedMissing = c.q('.pc-missing').textContent;
     c.q('[data-step=materials] .pc-accept').click(); r.afterConfirm = [c.q('[data-step=materials]').dataset.state];
     await c.save(); r.saves = c.saves.length; r.prefill = c.saves[0].prefill.did; r.chargesBeforeNote = c.fake.log.charges.length;
@@ -196,12 +196,12 @@ test('servicio de la cita: viene precargado «por confirmar», llena el kit sin 
     r.charges2 = c.fake.log.charges; r.movs = c.fake.log.movements.length; r.final = c.msg(); r.lines = c.lines();
     return r;
   }));
-  assert.deepEqual(out.chips, ['Resina ✕']); assert.equal(out.svcState, 'proposed'); assert.equal(out.svcDatum, 'Tomado de la cita: Resina');
+  assert.deepEqual(out.chips, ['Resina ✕']); assert.equal(out.svcState, 'done', 'el servicio de la cita ya está elegido'); assert.equal(out.svcDatum, '', 'sin «Tomado de la cita»');
   assert.deepEqual(out.matChips, ['Resina A2 ×1 · del kit ✕', 'Guantes ×2 · del kit ✕']);
   assert.equal(out.matState, 'proposed', 'el material del kit no se marca hecho solo'); assert.match(out.matDatum, /^Del kit, por confirmar: /);
   assert.deepEqual(out.notes, ['Resina: Material del kit agregado: confírmalo en «Material»']);
   assert.equal(out.posts, 0); assert.equal(out.charges, 0, 'elegir servicio no deja ninguna cuenta');
-  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Falta \d: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
+  assert.equal(out.svcAccept[0], true, 'no hay «Confirmar servicio»'); assert.doesNotMatch(out.svcAccept[1], /confirmar el servicio/); assert.deepEqual([out.svcAccept[2], out.svcAccept[3]], [false, true], 'el servicio de la cita se toma una vez y no queda por confirmar');
   assert.equal(out.blockedSaves, 0, 'con material del kit sin confirmar no se abre el registro (se descontaría sin que el doctor lo viera)');
   assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Falta \d: confirmar el material del kit/);
   assert.deepEqual(out.afterConfirm, ['done']);
@@ -468,11 +468,15 @@ test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la ci
     // Defensa: el estado llega con el servicio sin confirmar directo a afterSaved.
     let c = window.__boot({ patient: 'd', canInventory: false, state: window.__ready({ service: Object.assign(window.__svcDone(['s-resina']), { proposed: true }), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
     await c.api.afterSaved(); await window.__wait(30); r.def = [c.fake.log.charges.length, c.msg()];
+    // Defensa: un estado viejo con el servicio «por confirmar» no abre el registro (con él se deja la cuenta).
+    const g = window.__boot({ patient: 'g', canInventory: false, state: window.__ready({ service: Object.assign(window.__svcDone(['s-resina']), { proposed: true }), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
+    await window.__wait(80); await g.save(); r.guard = [g.saves.length, g.msg(), !g.q('[data-step=services] .pc-accept').hidden];
     // La cita cambia entre pulsar el botón y guardar la nota: se cobra la de la nota.
     c = window.__boot({ patient: 'e', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
     c.sign(); await window.__wait(5); c.appt = { id: 'otra', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }; c.saves[0].done(); await window.__wait(60);
     r.fija = c.fake.log.charges.map((x) => x.p_appointment_id); return r;
   }));
+  assert.deepEqual([out.guard[0], out.guard[2]], [0, true], 'con el servicio por confirmar (estado viejo) no se guarda y «Confirmar servicio» sigue a la vista'); assert.match(out.guard[1], /Confirma el servicio de la cita/);
   assert.equal(out.def[0], 0); assert.match(out.def[1], /Servicio sin confirmar: la cuenta se registra en Cobros/); assert.deepEqual(out.fija, ['cita1']);
 });
 

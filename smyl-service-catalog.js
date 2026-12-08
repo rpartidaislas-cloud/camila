@@ -234,7 +234,65 @@
     if(!enOk())return '';
     return switchRow('en_consulta','Frecuente en la consulta','Sale en «★ Frecuentes» al elegir el servicio de hoy.',!!(existing&&existing.en_consulta===true),'catalog-en-consulta');
   }
-  function consultaSection(existing){return consultaTipoField(existing)+enConsultaField(existing);}
+  // «Lo de siempre»: valores habituales de la nota por servicio (consulta_defaults) y cada cuánto sugerir la próxima cita (next_visit_days).
+  // Columnas de la migración 20270128100000; sin ellas el bloque no se muestra ni se envía. Los campos salen de SmylConsultaPlantillas
+  // (se lee al abrir el editor, no al cargar el archivo). Es una sugerencia: el doctor la revisa y firma en la consulta.
+  var NEXT_VISIT=[[7,'En 1 semana'],[14,'En 2 semanas'],[30,'En 1 mes'],[90,'En 3 meses'],[180,'En 6 meses'],[365,'En 1 año']];
+  function cdOk(){return ctOk()&&state.services.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'consulta_defaults');});}
+  function nvOk(){return state.services.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'next_visit_days');});}
+  function plantillas(){var P=window.SmylConsultaPlantillas;return P&&P.PROCEDURES&&typeof P.clean==='function'?P:null;}
+  var LDS_BOX='display:block;min-height:44px;box-sizing:border-box;width:100%;';
+  function ldsInner(tipo,values){
+    var P=plantillas(),proc=P&&tipo&&Object.prototype.hasOwnProperty.call(P.PROCEDURES,tipo)?P.PROCEDURES[tipo]:null;
+    // «Qué se hizo» (texto libre de Nota libre/Otro) no se prellena en la consulta: no se ofrece aquí.
+    var fields=proc?proc.fields.filter(function(f){return f.key!=='que';}):[];
+    if(!fields.length)return '';
+    var v=P.clean(tipo,values),h='<legend>Lo de siempre</legend><small class="catalog-hint">Se prellena en la consulta; el doctor lo revisa antes de firmar.</small>';
+    fields.forEach(function(f){
+      var cur=v[f.key];
+      h+='<div class="lds-f" style="margin-top:10px"><span class="catalog-label">'+esc(f.label)+'</span>';
+      if(f.type==='one')h+='<select data-k="'+esc(f.key)+'" aria-label="'+esc(f.label)+'" style="'+LDS_BOX+'"><option value="">—</option>'+f.options.map(function(o){return '<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>';
+      else if(f.type==='many')h+='<div style="display:flex;flex-wrap:wrap;gap:6px">'+f.options.map(function(o){return '<label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid #d5dde7;border-radius:8px;background:#fff;cursor:pointer"><input type="checkbox" data-k="'+esc(f.key)+'" value="'+esc(o)+'"'+(cur&&cur.indexOf(o)>=0?' checked':'')+'><span>'+esc(o)+'</span></label>';}).join('')+'</div>';
+      else h+='<input type="text" data-k="'+esc(f.key)+'" maxlength="'+(f.max||120)+'" aria-label="'+esc(f.label)+'" value="'+esc(cur||'')+'" style="'+LDS_BOX+'">';
+      h+='</div>';
+    });
+    return h;
+  }
+  function ldsField(existing){
+    if(!cdOk()||!plantillas())return '';
+    var tipo=existing&&existing.consulta_tipo?existing.consulta_tipo:'',inner=ldsInner(tipo,existing&&existing.consulta_defaults);
+    return '<fieldset class="svc-seg-set catalog-lds" data-lds data-tipo="'+esc(tipo)+'"'+(inner?'':' hidden')+'>'+inner+'</fieldset>';
+  }
+  // Lee lo capturado en el bloque y lo limpia con la plantilla del tipo: solo claves y opciones válidas; vacío = null.
+  function ldsRead(scope,tipo){
+    var P=plantillas(),box=scope.querySelector('[data-lds]');
+    if(!P||!box||!tipo)return null;
+    var raw={};
+    Array.prototype.forEach.call(box.querySelectorAll('[data-k]'),function(el){
+      var k=el.getAttribute('data-k');
+      if(el.type==='checkbox'){if(el.checked)(raw[k]=raw[k]||[]).push(el.value);}
+      else if(el.value)raw[k]=el.value;
+    });
+    var out=P.clean(tipo,raw);delete out.que;
+    return Object.keys(out).length?out:null;
+  }
+  // Al cambiar el tipo se redibuja con los campos del nuevo tipo; lo que no aplica se descarta.
+  function ldsRedraw(scope,newTipo){
+    var box=scope.querySelector('[data-lds]');if(!box)return;
+    var old=box.getAttribute('data-tipo')||'',kept=old?ldsRead(scope,old):null;
+    box.textContent='';
+    var inner=ldsInner(newTipo,kept||{});
+    if(inner){box.insertAdjacentHTML('beforeend',inner);box.hidden=false;}else box.hidden=true;
+    box.setAttribute('data-tipo',newTipo||'');
+  }
+  function nextVisitField(existing){
+    if(!nvOk())return '';
+    var cur=existing&&existing.next_visit_days!=null?Number(existing.next_visit_days):null,opts=NEXT_VISIT.slice();
+    if(cur!=null&&isFinite(cur)&&!opts.some(function(o){return o[0]===cur;}))opts.push([cur,'En '+cur+' días']);
+    return '<label class="catalog-next-visit" style="display:block;margin-top:12px"><span class="catalog-label">Próxima cita sugerida</span><select name="next_visit_days" style="'+LDS_BOX+'"><option value="">Sin sugerencia</option>'+opts.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select></label>';
+  }
+  function nextVisitRead(form){var el=form.elements.next_visit_days;var n=el&&el.value!==''?Number(el.value):null;return n!=null&&isFinite(n)?n:null;}
+  function consultaSection(existing){return consultaTipoField(existing)+ldsField(existing)+nextVisitField(existing)+enConsultaField(existing);}
   // Estado del servicio (mismos cálculos de la lista) y resumen fiscal.
   function fisMissing(r){var m=[];if(!r.sat_product_service_code)m.push('ClaveProdServ');if(!r.sat_unit_code)m.push('ClaveUnidad');if(!r.tax_object_code)m.push('ObjetoImp');if(!r.tax_treatment||r.tax_treatment==='pending')m.push('IVA');return m;}
   function fisSummary(r){if(r.fiscal_status==='reviewed')return 'Revisada';var m=fisMissing(r);return m.length?'Falta: '+m.join(', '):'Falta revisar';}
@@ -302,7 +360,7 @@
       var fb=d.querySelector('[data-go="facturacion"]');if(fb){if(row.fiscal_status!=='reviewed'&&fisMissing(row).length)fb.dataset.warn='true';else delete fb.dataset.warn;}
       var cp=d.querySelector('[data-pill-cat]'),cat=catByKey(edVal('category'))&&[edVal('category'),catName(edVal('category'))];if(cp&&cat)cp.textContent=cat[1];
     }
-    edForm.addEventListener('input',edLive);edForm.addEventListener('change',edLive);edLive();
+    edForm.addEventListener('change',function(ev){var t=ev.target;if(t&&t.name==='consulta_tipo')ldsRedraw(edForm,t.value);});edForm.addEventListener('input',edLive);edForm.addEventListener('change',edLive);edLive();
     function edActive(id){d.querySelectorAll('[data-go]').forEach(function(b){b.classList.toggle('is-on',b.dataset.go===id);});}
     d.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){var sec=d.querySelector('[data-sec="'+b.dataset.go+'"]');if(!sec)return;edActive(b.dataset.go);try{sec.scrollIntoView({block:'start',behavior:'smooth'});}catch(x){sec.scrollIntoView();}};});
     setTimeout(function(){var sc=d.querySelector('.smyl-dialog-body');if(!sc)return;sc.onscroll=function(){var secs=Array.prototype.slice.call(d.querySelectorAll('[data-sec]')),top=sc.getBoundingClientRect().top,cur=secs[0];secs.forEach(function(x){if(x.getBoundingClientRect().top-top<=80)cur=x;});if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-4)cur=secs[secs.length-1];if(cur)edActive(cur.dataset.sec);};},0);
@@ -407,7 +465,7 @@
       if(!object.value){object.value='02';filled.push('objeto de impuesto 02');}
       satShow('<p class="catalog-sat-note" data-ok>Clave '+esc(pick.dataset.satPick)+' elegida'+(filled.length?' (también se sugirió '+esc(filled.join(' y '))+')':'')+'. Es una sugerencia: confírmala con tu contador.</p>');
     };
-    d.querySelector('form').onsubmit=async function(e){e.preventDefault();fail('');var f=new FormData(e.currentTarget),patientName=String(f.get('patient_name')||'').trim(),name=internal.hidden?patientName:String(f.get('name')||'').trim()||patientName,row=M.normalize({template_key:existing?(adopt?adopt.key:existing.template_key):(preset&&preset.key)||null,name:name,patient_name:patientName,description:f.get('description'),prep_instructions:f.get('prep_instructions'),category:f.get('category'),specialty:(existing&&existing.specialty)||(preset&&preset.specialty)||f.get('category'),scope_type:f.get('scope_type'),pricing_mode:f.get('pricing_mode'),duration_minutes:Number(f.get('duration_minutes')),reference_price:f.get('reference_price'),sat_product_service_code:f.get('sat_product_service_code'),sat_unit_code:f.get('sat_unit_code'),tax_object_code:f.get('tax_object_code'),tax_treatment:f.get('tax_treatment'),fiscal_status:f.get('fiscal_reviewed')?'reviewed':'pending',active:true});if(rqOk()&&state.canManage)row.requires_quote=!!f.get('requires_quote');if(ctOk())row.consulta_tipo=String(f.get('consulta_tipo')||'')||null;if(enOk())row.en_consulta=!!f.get('en_consulta');if(!state.canPrices){if(existing)row.reference_price=existing.reference_price;else row.reference_price=null;}if(!prepFieldAvailable(existing)&&!row.prep_instructions)delete row.prep_instructions;var clash=dupName(row.name,existing&&existing.id);if(clash){fail('Ya hay un servicio activo llamado «'+clash.name+'». Cambia el nombre o edita ese servicio.');return;}var errors=M.validate(row,state.catRows.map(function(r){return r.key;}));if(errors.length){fail(errors.join(' '));if(errors.some(function(x){return /Clave|ObjetoImp|fiscal|IVA/i.test(x);}))d.querySelector('.catalog-fiscal').open=true;return;}if(!state.canPrices&&existing)delete row.reference_price;row.fiscal_reviewed_by=row.fiscal_status==='reviewed'?state.actor:null;row.fiscal_reviewed_at=row.fiscal_status==='reviewed'?new Date().toISOString():null;try{if(existing)await query(window.sb.from('smyl_services').update(row).eq('tenant_id',state.tenant).eq('id',existing.id));else{row.id=crypto.randomUUID();row.tenant_id=state.tenant;row.created_by=state.actor;await query(window.sb.from('smyl_services').insert(row));}var relMsg=await saveRelations(existing?existing.id:row.id,d.querySelector('form'));d.close();state.loaded=false;await load(true);window.SmylSchedule&&window.SmylSchedule.reload&&window.SmylSchedule.reload();notice(relMsg?'Servicio guardado, pero '+relMsg:'Servicio guardado. Las cotizaciones existentes no cambian.',relMsg?'error':'success');}catch(err){fail('No se pudo guardar: '+dbMsg(err));}};}
+    d.querySelector('form').onsubmit=async function(e){e.preventDefault();fail('');var f=new FormData(e.currentTarget),patientName=String(f.get('patient_name')||'').trim(),name=internal.hidden?patientName:String(f.get('name')||'').trim()||patientName,row=M.normalize({template_key:existing?(adopt?adopt.key:existing.template_key):(preset&&preset.key)||null,name:name,patient_name:patientName,description:f.get('description'),prep_instructions:f.get('prep_instructions'),category:f.get('category'),specialty:(existing&&existing.specialty)||(preset&&preset.specialty)||f.get('category'),scope_type:f.get('scope_type'),pricing_mode:f.get('pricing_mode'),duration_minutes:Number(f.get('duration_minutes')),reference_price:f.get('reference_price'),sat_product_service_code:f.get('sat_product_service_code'),sat_unit_code:f.get('sat_unit_code'),tax_object_code:f.get('tax_object_code'),tax_treatment:f.get('tax_treatment'),fiscal_status:f.get('fiscal_reviewed')?'reviewed':'pending',active:true});if(rqOk()&&state.canManage)row.requires_quote=!!f.get('requires_quote');if(ctOk())row.consulta_tipo=String(f.get('consulta_tipo')||'')||null;if(enOk())row.en_consulta=!!f.get('en_consulta');if(cdOk()&&plantillas())row.consulta_defaults=ldsRead(e.currentTarget,row.consulta_tipo);if(nvOk())row.next_visit_days=nextVisitRead(e.currentTarget);if(!state.canPrices){if(existing)row.reference_price=existing.reference_price;else row.reference_price=null;}if(!prepFieldAvailable(existing)&&!row.prep_instructions)delete row.prep_instructions;var clash=dupName(row.name,existing&&existing.id);if(clash){fail('Ya hay un servicio activo llamado «'+clash.name+'». Cambia el nombre o edita ese servicio.');return;}var errors=M.validate(row,state.catRows.map(function(r){return r.key;}));if(errors.length){fail(errors.join(' '));if(errors.some(function(x){return /Clave|ObjetoImp|fiscal|IVA/i.test(x);}))d.querySelector('.catalog-fiscal').open=true;return;}if(!state.canPrices&&existing)delete row.reference_price;row.fiscal_reviewed_by=row.fiscal_status==='reviewed'?state.actor:null;row.fiscal_reviewed_at=row.fiscal_status==='reviewed'?new Date().toISOString():null;try{if(existing)await query(window.sb.from('smyl_services').update(row).eq('tenant_id',state.tenant).eq('id',existing.id));else{row.id=crypto.randomUUID();row.tenant_id=state.tenant;row.created_by=state.actor;await query(window.sb.from('smyl_services').insert(row));}var relMsg=await saveRelations(existing?existing.id:row.id,d.querySelector('form'));d.close();state.loaded=false;await load(true);window.SmylSchedule&&window.SmylSchedule.reload&&window.SmylSchedule.reload();notice(relMsg?'Servicio guardado, pero '+relMsg:'Servicio guardado. Las cotizaciones existentes no cambian.',relMsg?'error':'success');}catch(err){fail('No se pudo guardar: '+dbMsg(err));}};}
   // Precio escrito en la fila: solo cambia reference_price (la validación de rango es la misma del modelo).
   async function savePrice(id,value,input){if(!state.canPrices)return;var price=value===''?null:Number(value);if(price==null)return;if(!Number.isFinite(price)||price<0||price>9999999999.99){notice('El precio está fuera del rango permitido.','error');if(input)input.focus();return;}try{await query(window.sb.from('smyl_services').update({reference_price:price}).eq('tenant_id',state.tenant).eq('id',id));state.loaded=false;await load(true);window.SmylSchedule&&window.SmylSchedule.reload&&window.SmylSchedule.reload();notice('Precio guardado. Las cotizaciones existentes no cambian.','success');}catch(e){notice('No se pudo guardar el precio: '+(e.message||'error'),'error');}}
 

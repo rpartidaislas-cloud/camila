@@ -19,7 +19,7 @@ if(name==='smyl_patients_needing_quote'){return {data:[{patient_id:'p2000000-000
   await page.goto(`http://127.0.0.1:${server.address().port}/app.html`, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(3500);
   await page.evaluate(() => { window.miRolEquipo = 'dueño'; window.__db.smyl_proposals = []; window.__db.smyl_proposal_events = []; });
   const SH = process.env.SMYL_SHOTS, dialogs = []; page.removeAllListeners('dialog'); page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
-  await page.evaluate(() => { window.miRolEquipo = 'dueño'; const T = window.__db.camila_pacientes[0].tenant_id; const mk = (id, name, extra) => Object.assign({ id, tenant_id: T, name, patient_name: name, category: 'diagnostic', specialty: 'diagnostic', scope_type: 'session', pricing_mode: 'fixed', duration_minutes: 30, reference_price: 800, currency: 'MXN', fiscal_status: 'pending', tax_treatment: 'pending', active: true, template_key: null, description: '', prep_instructions: '', consulta_tipo: null, en_consulta: false }, extra);
+  await page.evaluate(() => { window.miRolEquipo = 'dueño'; const T = window.__db.camila_pacientes[0].tenant_id; const mk = (id, name, extra) => Object.assign({ id, tenant_id: T, name, patient_name: name, category: 'diagnostic', specialty: 'diagnostic', scope_type: 'session', pricing_mode: 'fixed', duration_minutes: 30, reference_price: 800, currency: 'MXN', fiscal_status: 'pending', tax_treatment: 'pending', active: true, template_key: null, description: '', prep_instructions: '', consulta_tipo: null, en_consulta: false, consulta_defaults: null, next_visit_days: null }, extra);
     window.__db.smyl_services = [mk('s1', 'Consulta y valoración inicial', { en_consulta: true, sat_product_service_code: '85121800', sat_unit_code: 'E48', description: 'Revisión general y plan de tratamiento.', prep_instructions: 'Trae tus estudios previos.' }), mk('s2', 'Limpieza dental', { category: 'preventive', consulta_tipo: 'limpieza', fiscal_status: 'reviewed', tax_treatment: 'exempt', tax_object_code: '02', sat_product_service_code: '85121800', sat_unit_code: 'E48' })]; });
   const abrir = async (id) => { await page.evaluate((id) => document.querySelector('[data-edit="' + id + '"]').click(), id); await page.waitForTimeout(700); };
   const shot = async (n) => { if (SH) await page.locator('#catalog-dialog').screenshot({ path: path.join(SH, `v4-editar-servicio-${n}.png`) }); };
@@ -48,6 +48,8 @@ if(name==='smyl_patients_needing_quote'){return {data:[{patient_id:'p2000000-000
   check(await page.evaluate(() => document.querySelector('#catalog-dialog [data-go="consulta"]').classList.contains('is-on')), 'escritorio: tocar «En la consulta» la marca en la navegación');
   // interruptores y botones: mismo valor que se guarda
   await page.click('#catalog-dialog .svc-seg-b:has-text("Resina")'); check(await page.evaluate(() => document.querySelector('#catalog-dialog [name=consulta_tipo]:checked').value) === 'resina', 'escritorio: «Resina» queda como consulta_tipo');
+  check(await page.evaluate(() => { const b = document.querySelector('#catalog-dialog [data-lds]'); return !!b && !b.hidden && b.querySelectorAll('[data-k]').length >= 5 && /Se prellena en la consulta; el doctor lo revisa antes de firmar\./.test(b.textContent) && !!document.querySelector('#catalog-dialog [name=next_visit_days]'); }), 'escritorio: al elegir «Resina» aparece «Lo de siempre» con sus campos y «Próxima cita sugerida»');
+  await page.selectOption('#catalog-dialog [data-k="color"]', 'A2'); await page.selectOption('#catalog-dialog [name=next_visit_days]', '90');
   await page.click('#catalog-dialog .catalog-en-consulta'); check(await page.evaluate(() => document.querySelector('#catalog-dialog [name=en_consulta]').checked) === false, 'escritorio: tocar la fila apaga «Frecuente en la consulta»');
   await page.fill('#catalog-dialog [name=prep_instructions]', 'Ven en ayunas.'); check(/Ven en ayunas\./.test(await page.textContent('#catalog-dialog [data-prev-text]')), 'escritorio: la vista previa sigue lo que se escribe');
   await page.evaluate(() => { document.querySelector('#catalog-dialog .catalog-fiscal').open = true; }); await shot('facturacion-abierta');
@@ -68,6 +70,10 @@ if(name==='smyl_patients_needing_quote'){return {data:[{patient_id:'p2000000-000
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
   r = await ver('celular', false); check(!r.navVisible, 'celular: sin navegación lateral'); await shot('celular');
   await page.evaluate(() => { document.querySelector('#catalog-dialog .smyl-dialog-body').scrollTop = 700; }); await page.waitForTimeout(200); await shot('celular-abajo');
+  await page.click('#catalog-dialog .svc-seg-b:has-text("Limpieza")'); await page.waitForTimeout(150);
+  const hl = await page.evaluate(() => [...document.querySelectorAll('#catalog-dialog [data-lds] select, #catalog-dialog [data-lds] label, #catalog-dialog [name=next_visit_days]')].map(x => Math.round(x.getBoundingClientRect().height)));
+  check(hl.length >= 5 && hl.every(x => x >= 44), 'celular: «Lo de siempre» y «Próxima cita» con controles de 44 px o más ' + hl.join(','));
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'celular: «Lo de siempre» sin desplazamiento horizontal');
   const h = await page.evaluate(() => [...document.querySelectorAll('#catalog-dialog .svc-sw, #catalog-dialog .svc-seg-b span, #catalog-dialog .catalog-chip')].map(x => Math.round(x.getBoundingClientRect().height)));
   check(h.every(x => x >= 44), 'celular: filas, botones y chips de 44 px o más ' + h.join(','));
   check(errs.length === 0, 'sin errores de página ' + errs.join(' | '));
