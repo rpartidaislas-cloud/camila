@@ -1,0 +1,244 @@
+// Laboratorio de segmentación en radiografías en Chromium real. Imagen 100 % sintética (generada aquí); sin red.
+// El motor de práctica prueba la herramienta de punta a punta; un worker de reemplazo con el MISMO protocolo prueba la ruta de SAM
+// (carga del modelo, codificar/decodificar, recorte «acercar» y consenso) sin descargar el modelo. Se omite sin Playwright.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const Contracts = require('../smyl-radiograph-contracts.js');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+let browser = null, server = null, base = '', reason = '', pngBuffer = null;
+const TEETH = Array.from({ length: 12 }, (_, i) => ({ cx: 130 + i * 85, cy: 300, rx: 28, ry: 70 }));
+
+before(async () => {
+  try {
+    const { chromium } = require('playwright');
+    browser = await chromium.launch(process.env.SMYL_CHROMIUM ? { executablePath: process.env.SMYL_CHROMIUM } : {});
+  } catch (error) { reason = 'Playwright o Chromium no disponibles: ' + String(error.message).split('\n')[0]; return; }
+  server = http.createServer((req, res) => {
+    const file = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res);
+  }).listen(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  // Radiografía sintética: fondo oscuro con ruido suave y 12 «dientes» claros separados por huecos.
+  const page = await browser.newPage();
+  const dataUrl = await page.evaluate((teeth) => {
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 600; const x = c.getContext('2d');
+    x.fillStyle = '#3c3c3c'; x.fillRect(0, 0, 1200, 600);
+    for (let i = 0; i < 4000; i++) { x.fillStyle = `rgba(${60 + (i * 7) % 20},${60 + (i * 7) % 20},${60 + (i * 7) % 20},.5)`; x.fillRect((i * 97) % 1200, (i * 53) % 600, 2, 2); }
+    x.fillStyle = '#c8c8c8'; teeth.forEach((t) => { x.beginPath(); x.ellipse(t.cx, t.cy, t.rx, t.ry, 0, 0, Math.PI * 2); x.fill(); });
+    return c.toDataURL('image/png');
+  }, TEETH);
+  pngBuffer = Buffer.from(dataUrl.split(',')[1], 'base64');
+  await page.close();
+});
+after(async () => { if (browser) await browser.close(); if (server) server.close(); });
+
+async function openLab(t, query = '?motor=practica', width = 1440, stubWorker = null) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const external = [], errors = [];
+  page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) external.push(r.url()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (stubWorker) await page.route('**/segmentacion-rx-worker.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: stubWorker }));
+  await page.goto(`${base}/segmentacion-rx-lab.html${query}`);
+  return { context, page, external, errors };
+}
+const toolButton = (page, tool) => page.locator(`[data-tool="${tool}"]`);
+async function load(page) { await page.setInputFiles('#file', { name: 'caso-real-nombre-paciente.png', mimeType: 'image/png', buffer: pngBuffer }); await page.waitForFunction(() => /Imagen lista/.test(document.getElementById('status').textContent)); }
+// Convierte coordenadas de la imagen (1200×600) a coordenadas de pantalla usando el recuadro del lienzo y la vista ajustada.
+async function screenPoint(page, x, y) {
+  const box = await page.locator('#canvas').boundingBox(), info = await page.evaluate(() => document.getElementById('image-info').textContent), m = /(\d+) × (\d+)/.exec(info);
+  const w = Number(m[1]), h = Number(m[2]), s = Math.min(box.width / w, box.height / h) * 0.98, tx = (box.width - w * s) / 2, ty = (box.height - h * s) / 2;
+  return { x: box.x + tx + x * s, y: box.y + ty + y * s };
+}
+const clickImage = async (page, x, y, options) => { const p = await screenPoint(page, x, y); await page.mouse.click(p.x, p.y, options); };
+const waitProposal = (page) => page.waitForFunction(() => /Propuesta:/.test(document.getElementById('flags').textContent), null, { timeout: 15000 });
+async function exportJson(page) { const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-json')]); return { name: download.suggestedFilename(), data: JSON.parse(fs.readFileSync(await download.path(), 'utf8')) }; }
+
+test('motor de práctica: clic, aprobar, exportar un contorno válido para el contrato de SMYL', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, external, errors } = await openLab(t);
+  try {
+    await load(page);
+    assert.equal(await page.locator('#export-json').isDisabled(), true, 'sin resultados no se exporta');
+    await clickImage(page, TEETH[2].cx, TEETH[2].cy); await waitProposal(page);
+    assert.equal(await page.locator('#approve').isDisabled(), false);
+    await page.click('#approve');
+    assert.equal(await page.locator('#results li').count(), 1);
+    const { name, data } = await exportJson(page);
+    assert.match(name, /^smyl-rx-lab-\d{14}\.json$/, 'el nombre no incluye el archivo original');
+    assert.equal(data.schema, 'smyl-rx-lab/1');
+    assert.equal(data.image.width, 1200); assert.equal(data.image.height, 600); assert.match(data.image.sha256, /^[0-9a-f]{64}$/);
+    assert.doesNotMatch(JSON.stringify(data), /caso-real|nombre-paciente/);
+    const geometry = data.contours[0].geometry;
+    assert.equal(Contracts.isGeometry(geometry, false), true, 'el contrato real de SMYL acepta el polígono');
+    assert.ok(geometry.points.length >= 3 && geometry.points.length <= 64);
+    const cx = geometry.points.reduce((s, p) => s + p[0], 0) / geometry.points.length * 1200, cy = geometry.points.reduce((s, p) => s + p[1], 0) / geometry.points.length * 600;
+    assert.ok(Math.abs(cx - TEETH[2].cx) < 8 && Math.abs(cy - TEETH[2].cy) < 12, `centro del contorno (${cx | 0},${cy | 0})`);
+    assert.ok(data.contours[0].metrics.areaPct > 0.6 && data.contours[0].metrics.areaPct < 1.2, 'área ' + data.contours[0].metrics.areaPct);
+    assert.ok(data.contours[0].prompts.positives.length === 1);
+    assert.deepEqual(external, [], 'ninguna petición sale del dispositivo');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('caja y barrido de piezas: la numeración la pone el orden guiado, el traslape se bloquea y «omitir» no es «ausente»', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await openLab(t);
+  try {
+    await load(page);
+    await toolButton(page, 'box').click();
+    const a = await screenPoint(page, TEETH[0].cx - 45, TEETH[0].cy - 95), b = await screenPoint(page, TEETH[0].cx + 45, TEETH[0].cy + 95);
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2); await page.mouse.move(b.x, b.y); await page.mouse.up();
+    await waitProposal(page); await page.fill('#label', 'lesión de prueba'); await page.click('#approve');
+    assert.equal(await page.locator('#results li').count(), 1);
+
+    await toolButton(page, 'sweep').click();
+    assert.equal(await page.locator('#sweep-target').textContent(), '18');
+    await clickImage(page, TEETH[1].cx, TEETH[1].cy); await waitProposal(page); await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#sweep-target').textContent(), '17', 'avanza a la siguiente pieza');
+    // Mismo diente otra vez (lejos de su centro, que ya es exclusión): traslapa y se bloquea.
+    await clickImage(page, TEETH[1].cx, TEETH[1].cy + 40); await waitProposal(page).catch(() => {});
+    if (!(await page.locator('#approve').isDisabled())) { await page.click('#approve'); assert.match(await page.locator('#status').textContent(), /Traslapa/); }
+    await page.click('#discard');
+    await page.click('#sweep-skip');
+    assert.equal(await page.locator('#sweep-target').textContent(), '16');
+    const { data } = await exportJson(page);
+    const byLabel = Object.fromEntries(data.contours.map((c) => [c.label, c]));
+    assert.equal(byLabel['18'].state, 'aprobada');
+    assert.equal(byLabel['17'].state, 'no_evaluable', 'la pieza omitida queda como no evaluable');
+    assert.equal(byLabel['17'].geometry, null);
+    assert.ok(!data.contours.some((c) => c.state === 'ausente'), 'nunca se registra «ausente»');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('referencia manual y proporción: Dice/IoU/distancia de contorno y pérdida ósea relativa', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page } = await openLab(t);
+  try {
+    await load(page);
+    await clickImage(page, TEETH[3].cx, TEETH[3].cy); await waitProposal(page); await page.click('#approve');
+    await toolButton(page, 'reference').click();
+    const t3 = TEETH[3];
+    for (let i = 0; i < 16; i++) { const angle = i * Math.PI / 8; await clickImage(page, t3.cx + t3.rx * Math.cos(angle), t3.cy + t3.ry * Math.sin(angle)); }
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Referencia: Dice/.test(document.getElementById('metrics').textContent));
+    const text = await page.locator('#metrics').textContent();
+    const dice = Number(/Dice ([0-9,]+)/.exec(text)[1].replace(',', '.'));
+    assert.ok(dice > 0.9, 'Dice ' + dice);
+    await toolButton(page, 'ratio').click();
+    await clickImage(page, 300, 200); await clickImage(page, 300, 260); await clickImage(page, 300, 400);
+    await page.waitForFunction(() => /Pérdida ósea relativa: \d+ %/.test(document.getElementById('measures').textContent));
+    assert.match(await page.locator('#measures').textContent(), /30 %.*sin escala calibrada/);
+    const { data } = await exportJson(page);
+    assert.ok(data.contours[0].reference.dice > 0.9 && data.contours[0].reference.geometry.kind === 'polygon');
+    assert.equal(data.measures[0].type, 'proporcion-perdida-osea');
+  } finally { await context.close(); }
+});
+
+test('exportaciones CSV/PNG y «Borrar sesión»: no queda nada en memoria ni en el navegador', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page } = await openLab(t);
+  try {
+    await load(page);
+    await clickImage(page, TEETH[4].cx, TEETH[4].cy); await waitProposal(page); await page.click('#approve');
+    const [csv] = await Promise.all([page.waitForEvent('download'), page.click('#export-csv')]);
+    const csvText = fs.readFileSync(await csv.path(), 'utf8');
+    assert.match(csvText, /id,etiqueta,estado,modo,area_pct,vertices,consenso_iou,ms,alertas,dice_ref/);
+    assert.equal(csvText.trim().split('\n').length, 2);
+    for (const id of ['#export-overlay', '#export-labels']) {
+      const [png] = await Promise.all([page.waitForEvent('download'), page.click(id)]);
+      const bytes = fs.readFileSync(await png.path()); assert.equal(bytes.subarray(1, 4).toString(), 'PNG'); assert.ok(bytes.length > 1000);
+    }
+    const storage = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, caches: (await caches.keys()).length }));
+    assert.deepEqual(storage, { local: 0, session: 0, caches: 0 }, 'no guarda nada en el navegador');
+    await page.click('#clear-session');
+    assert.equal(await page.locator('#results li').count(), 0);
+    assert.equal(await page.locator('#export-json').isDisabled(), true);
+    assert.equal(await page.locator('#empty').isVisible(), true);
+  } finally { await context.close(); }
+});
+
+test('sin desbordes a 1440, 820, 390 y 320 px', async (t) => {
+  if (!browser) return t.skip(reason);
+  for (const width of [1440, 820, 390, 320]) {
+    const { context, page } = await openLab(t, '?motor=practica', width);
+    try {
+      await load(page);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+      assert.equal(overflow, false, 'desborde a ' + width);
+      const small = await page.evaluate(() => [...document.querySelectorAll('button,.upload,select,input[type=text]')].filter((e) => e.offsetParent).filter((e) => e.getBoundingClientRect().height < 30).length);
+      assert.equal(small, 0, 'controles demasiado bajos a ' + width);
+    } finally { await context.close(); }
+  }
+});
+
+const STUB = `
+import '/segmentacion-rx-core.js';
+const C = self.SmylRxLabCore, images = new Map(), seen = [];
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'load') { if (m.modelId === 'Xenova/sam-vit-base') { self.postMessage({ type: 'error', requestId: m.requestId, data: { message: 'sin conexión' } }); return; } self.postMessage({ type: 'ready', requestId: m.requestId, data: { model: m.modelId } }); return; }
+  if (m.type === 'encode') { const rgba = new Uint8ClampedArray(m.rgba), gray = new Uint8Array(m.width * m.height); for (let i = 0; i < gray.length; i++) gray[i] = rgba[i * 4]; images.set(m.key, { gray, w: m.width, h: m.height }); seen.push(m.key + ':' + m.width + 'x' + m.height); self.postMessage({ type: 'encoded', key: m.key, requestId: m.requestId, data: { elapsedMs: 1 } }); return; }
+  if (m.type === 'decode') { const im = images.get(m.key); const mask = C.practiceSegment(im.gray, im.w, im.h, { positives: m.positives, negatives: m.negatives }); self.postMessage({ type: 'decoded', key: m.key, requestId: m.requestId, data: { mask: mask.buffer, width: im.w, height: im.h, scores: [0.9], chosen: 0, own: m.positives.length, foreign: 0, elapsedMs: 1, seen } }, [mask.buffer]); return; }
+  self.postMessage({ type: m.type === 'drop' ? 'dropped' : 'reset_done', requestId: m.requestId });
+};`;
+
+test('ruta de SAM (worker de reemplazo): cargar modelo, acercar y consenso', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, external, errors } = await openLab(t, '', 1440, STUB);
+  try {
+    await load(page);
+    await clickImage(page, TEETH[5].cx, TEETH[5].cy);
+    await page.waitForFunction(() => /Carga primero el modelo/.test(document.getElementById('status').textContent));
+    await page.click('#load-model');
+    await page.waitForFunction(() => /Modelo listo/.test(document.getElementById('status').textContent));
+    await page.check('#opt-zoom'); await page.check('#opt-consensus');
+    await clickImage(page, TEETH[5].cx, TEETH[5].cy); await waitProposal(page);
+    const flags = await page.locator('#flags').textContent();
+    assert.match(flags, /acuerdo entre variantes \d+ %/); assert.match(flags, /recorte ampliado/);
+    await page.click('#approve');
+    const { data } = await exportJson(page);
+    assert.equal(data.tool.engine, 'sam'); assert.equal(data.tool.zoomCrop, true); assert.equal(data.tool.consensus, true);
+    const agreement = data.contours[0].metrics.consensusIoU;
+    assert.ok(agreement > 0 && agreement <= 1, 'consenso ' + agreement);
+    // Con el motor de práctica la variante de contraste local cambia la imagen: un acuerdo bajo DEBE avisar (esa es la función del consenso).
+    assert.equal(data.contours[0].metrics.flags.includes('inconsistente'), agreement < 0.8, 'la alerta aparece sólo si el acuerdo es bajo');
+    assert.match(flags, agreement < 0.8 ? /no coinciden/ : /^(?!.*no coinciden)/s);
+    const g = data.contours[0].geometry.points, cx = g.reduce((s, p) => s + p[0], 0) / g.length * 1200;
+    assert.ok(Math.abs(cx - TEETH[5].cx) < 8, 'el contorno del recorte vuelve a las coordenadas de la imagen completa: ' + cx);
+    assert.deepEqual(external, []); assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('si el modelo no se puede cargar, lo dice y deja usar el motor de práctica', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page } = await openLab(t, '', 1440, STUB);
+  try {
+    await page.selectOption('#model', 'Xenova/sam-vit-base');
+    await page.click('#load-model');
+    await page.waitForFunction(() => /No se pudo cargar el modelo/.test(document.getElementById('status').textContent));
+    assert.match(await page.locator('#model-note').textContent(), /sin conexión.*motor de práctica/);
+    await page.selectOption('#engine', 'practica');
+    await load(page); await clickImage(page, TEETH[6].cx, TEETH[6].cy); await waitProposal(page);
+    assert.equal(await page.locator('#approve').isDisabled(), false);
+  } finally { await context.close(); }
+});
+
+test('el laboratorio sólo permite descargar el modelo y no usa almacenamiento local', async () => {
+  const html = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.js'), 'utf8'), worker = fs.readFileSync(path.join(root, 'segmentacion-rx-worker.js'), 'utf8');
+  assert.match(html, /connect-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.huggingface\.co https:\/\/\*\.hf\.co/);
+  assert.match(html, /noindex/); assert.match(html, /object-src 'none'/);
+  for (const src of [js, worker]) { assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|navigator\.sendBeacon/); }
+  assert.doesNotMatch(js, /fetch\(/, 'la página no hace peticiones');
+  assert.doesNotMatch(js, /innerHTML/, 'texto sólo con textContent');
+});

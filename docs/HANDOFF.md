@@ -1,3 +1,12 @@
+## 2026-12-08 — Claude — Laboratorio de segmentación en radiografías (SAM en el navegador)
+
+- **Nuevo, independiente de la app/PWA:** `segmentacion-rx-lab.html` + `segmentacion-rx-lab.js` + `segmentacion-rx-core.js` (lógica pura) + `segmentacion-rx-worker.js` (SlimSAM/SAM base con Transformers.js 2.14, mismo patrón que `segmentacion-dental-worker.js`). Clic/Caja/**Barrido de piezas FDI**/Referencia (Dice, IoU, distancia de contorno)/Proporción de pérdida ósea relativa; acercar, consenso de variantes, alertas anatómicas, contorno ≤64 vértices validado con `SmylRadiographContracts.isGeometry`; exporta JSON `smyl-rx-lab/1`, CSV, PNG. Motor de práctica (no IA) para pruebas y uso sin modelo. Sin red salvo el modelo (CSP), sin almacenamiento local, sin nombre de archivo en las exportaciones.
+- **Hallazgo:** `segment-teeth` ya usó SAM 3 en Replicate con prompt de texto (versión `d73db077…`, git `59eeb5af6`); se migró a GPT Image 2 el 2026-08-23. Replicate/SAM 3 con texto queda como **tercer motor candidato** (no construido).
+- **No verificado:** SAM real (sin acceso a jsDelivr/Hugging Face desde aquí). Primera ejecución real y medición de calidad/rendimiento en móvil: pendientes de una persona con radiografías autorizadas. Ver `docs/REVISION_SAM_RADIOGRAFIAS.md` (Anexo 2).
+- Pruebas: `smyl-rx-lab-core.test.mjs` (11) y `smyl-rx-lab-browser.test.mjs` (8, Chromium, worker de reemplazo para la ruta de SAM).
+- Bug real encontrado al probar: `.empty{display:grid}` anulaba `hidden` y tapaba el lienzo; hay `[hidden]{display:none!important}`.
+- No se agregó a `sw.js`, `app.html` ni `mobile/` (página aparte, como `segmentacion-dental-poc.html`).
+
 ## 2026-12-08 — Claude — Revisión: SAM para radiografías (sólo documento)
 
 - `docs/REVISION_SAM_RADIOGRAFIAS.md`: veredicto, hallazgos del repo, límites de SAM en radiografías, opciones (navegador / servidor GPU / red dental especializada), integración propuesta, riesgos, plan por fases, criterios de salida y decisiones pendientes. **No hay código nuevo.**

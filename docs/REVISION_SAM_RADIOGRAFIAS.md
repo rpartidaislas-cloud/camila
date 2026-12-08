@@ -179,3 +179,59 @@ trazo delgado: SAM los resuelve mal), densidad ósea por intensidad de píxel (e
 
 **Bloqueo común:** ninguna de estas funciones se activa en producción sin la clasificación regulatoria y la prueba con casos
 autorizados (§7). Las medidas (#6) deben incluirse expresamente en el uso previsto que se envíe a revisión.
+
+---
+
+# Anexo 2 — Laboratorio construido (2026-12-08)
+
+## Hallazgo sobre Replicate
+
+`segment-teeth` ya usó **SAM 3 en Replicate** (jul–23 ago 2026; versión `d73db077226443ba4fafd34e233b3626b552eac2a433f90c7c32a9ac89bd9e72`, código
+en el historial de git, commit `59eeb5af6` y anteriores). Se usaba **con texto** (`prompt: "teeth"` / `"gum"`, `threshold`, `mask_only`,
+`return_zip`), con creación + sondeo de la predicción (reintento sólo ante 429/5xx al crear) y un ZIP de máscaras por zona. Para que
+saliera algo usable hizo falta filtrar «blobs fusionados» y ajustar umbrales a mano: coincide con la advertencia de §3 (fusión de piezas).
+La función desplegada hoy usa GPT Image 2 y no llama a Replicate; si `REPLICATE_API_TOKEN` sigue en los secretos de Supabase no se pudo
+comprobar desde esta sesión. Consecuencia: SAM 3 con texto es un **motor remoto candidato para comparar** en radiografías (¿encuentra «teeth» sin
+clics?), con las reservas de privacidad de §4; se añadiría como tercer motor del laboratorio (función propia con autenticación, consentimiento
+de IA y sin guardar la imagen). Aún no está hecho.
+
+## Qué se construyó
+
+Página independiente (no forma parte de la app ni de la PWA): **`segmentacion-rx-lab.html`**, con
+`segmentacion-rx-core.js` (lógica pura, probada en Node), `segmentacion-rx-worker.js` (SAM en el navegador con Transformers.js, mismo patrón
+que `segmentacion-dental-worker.js`) y `segmentacion-rx-lab.js` (interfaz).
+
+- **Privacidad:** la imagen no sale del dispositivo; la política de seguridad sólo permite descargar el modelo (jsDelivr y Hugging Face); no usa
+  `localStorage`, `sessionStorage` ni IndexedDB; «Borrar sesión» libera todo; `noindex`.
+- **Motores:** SAM en este dispositivo (SlimSAM-77 por omisión; SlimSAM-50; SAM base) y un **motor de práctica** (crecimiento de región, no es IA) para
+  aprender la herramienta y para las pruebas.
+- **Herramientas:** Clic (incluir/excluir), Caja (aproximada con puntos, porque estos modelos sólo aceptan puntos), **Barrido de piezas** (orden FDI
+  guiado; las piezas aprobadas se excluyen solas; traslape >8 % se bloquea; «Omitir» queda como *no evaluable*, nunca *ausente*), **Referencia**
+  (contorno dibujado a mano → Dice, IoU y distancia de contorno media/p95) y **Proporción** (pérdida ósea relativa sin escala).
+- **Calidad:** preparación de la imagen (original / invertida / contraste local), **Acercar** (segmenta un recorte ampliado), **Consenso de
+  variantes** (3 versiones de la imagen; avisa si el acuerdo es <80 %), alertas anatómicas (zona dispersa, borde, forma irregular, posible fusión),
+  contorno simplificado a **≤64 vértices** y validado con el mismo contrato de geometría que usa SMYL.
+- **Salidas:** JSON `smyl-rx-lab/1` (polígonos normalizados, métricas, procedencia: motor, modelo, preparación, indicaciones; hash SHA-256 de la
+  imagen y **sin nombre de archivo**), CSV de métricas, PNG superpuesto y PNG de etiquetas.
+
+## Cómo usarlo para la prueba de la fase 1
+
+1. Abrir `segmentacion-rx-lab.html` (en producción quedará en `app.smyldesign.ai/segmentacion-rx-lab.html` al publicar; localmente con cualquier servidor estático).
+2. Cargar una radiografía **autorizada** (JPG/PNG/WebP). Elegir el tipo de estudio.
+3. Motor «SAM en este dispositivo» → **Cargar modelo** (la primera vez descarga decenas de MB; después queda en caché del navegador).
+4. Por cada caso: contornear las piezas con **Barrido** (o Clic/Caja), probar combinaciones (**Acercar**, **Consenso**, preparación), y para medir
+   dibujar con **Referencia** el contorno correcto a mano. Exportar **JSON y CSV** por caso.
+5. Reunir los CSV: `dice_ref`, `iou_ref`, `hd95_pct_diagonal_ref`, `consenso_iou` y `alertas` por pieza, y los clics necesarios, alimentan los
+   criterios de salida de §9. El hash de la imagen permite cruzar cada resultado con el expediente de la clínica sin exponer datos.
+
+## Qué está verificado y qué no
+
+- **Verificado (automático):** 11 pruebas del núcleo (contornos, ≤64 vértices aceptados por `smyl-radiograph-contracts.js`, métricas, alertas,
+  preprocesado, barrido FDI, proporciones) y 8 de navegador en Chromium (clic, caja, barrido, traslape, omitir, referencia, proporción,
+  exportaciones, borrado, **cero peticiones externas**, sin almacenamiento, sin desbordes a 1440/820/390/320, y la ruta de SAM con un worker de
+  reemplazo que habla el mismo protocolo: carga, acercar y consenso).
+- **No verificado:** **SAM real.** Desde el entorno de desarrollo no hay acceso a jsDelivr ni a Hugging Face, así que el modelo no se ejecutó.
+  Lo que sí se reutiliza del laboratorio ya existente (carga, `get_image_embeddings`, tensores de puntos, `post_process_masks`, selección entre
+  las 3 máscaras candidatas) sigue el mismo patrón que `segmentacion-dental-worker.js`, pero **la primera ejecución real debe hacerla una persona**.
+  Tampoco se midió el rendimiento en móvil ni la calidad en radiografías reales.
+- **Aproximación declarada:** la caja se convierte en puntos (positivos dentro, negativos justo fuera) porque el decodificador ONNX sólo recibe puntos.
