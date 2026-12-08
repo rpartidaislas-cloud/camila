@@ -1403,3 +1403,5 @@
 .p360-treatment-consents{margin:24px 0 96px}
 .p360-datos-privacy{margin-top:16px}
 .p360-datos-privacy .p360-hc-band{margin-bottom:0}
+.p360-safety.p360-safety-dup{display:none!important}
+@media(max-width:430px){.p360-title-clean .p360-eyebrow{letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}

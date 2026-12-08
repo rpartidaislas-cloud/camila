@@ -9,7 +9,7 @@ const css = readFileSync(new URL('../smyl-patient-360.css', import.meta.url), 'u
 test('un borrador ya mostrado en «Por terminar» no se repite en «Notas clínicas»', () => {
   assert.match(p360, /shownAbove=s\.canWrite\?drafts\.slice\(0,3\):\[\]/);
   assert.match(p360, /ordered=drafts\.slice\(shownAbove\.length\)\.concat\(/);
-  assert.match(p360, /Tus borradores están arriba, en «Por terminar»\. Aún no hay notas firmadas\./);
+  assert.match(p360, /Tus borradores recientes están en Consulta, en «Por terminar»\. Aún no hay notas firmadas\./);
   // Sin permiso de escritura no hay tarjeta de hoy: ahí los borradores sí se listan.
   assert.match(p360, /s\.canWrite\?drafts\.slice\(0,3\):\[\]/);
 });

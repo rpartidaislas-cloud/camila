@@ -199,7 +199,7 @@ server.listen(0, '127.0.0.1', async () => {
         smyl_inventory_lot_stock: () => Promise.resolve({ data: [{ location_id: 'loc-1', item_id: 'it-1', lot_id: null, lot_code: '', expires_on: null, on_hand: 14 }, { location_id: 'loc-1', item_id: 'it-2', lot_id: 'l-1', lot_code: 'L1', expires_on: '2099-01-01', on_hand: 9 }], error: null })
       });
     });
-    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), proc: h && h.querySelector('.nt-h') ? h.querySelector('.nt-h').textContent : '', conteoViejo: !!(h && (h.querySelector('.pc-bar, .pc-count, .pc-box') || /de 6 pasos/.test(h.textContent))), dictar: !!(h && [...h.querySelectorAll('button')].some((x) => /^Dictar$/.test(x.textContent))), firmar: !!(h && [...h.querySelectorAll('button')].some((x) => x.textContent === 'Firmar nota')) }; });
+    const lista = await page.evaluate(() => { const h = document.querySelector('[data-p360-protocol]'); return { hay: !!(h && h.querySelector('.pc-wrap')), proc: h && h.querySelector('.nt-h') ? h.querySelector('.nt-h').textContent : '', conteoViejo: !!(h && (h.querySelector('.pc-bar, .pc-count, .pc-box') || /de 6 pasos/.test(h.textContent))), dictar: !!(h && [...h.querySelectorAll('button')].some((x) => /^Dictar$/.test(x.textContent))), firmar: !!(h && [...h.querySelectorAll('button')].some((x) => /^Firmar nota/.test(x.textContent))) }; });
     console.log('9) protocolo:', JSON.stringify(lista));
     check(lista.hay && lista.dictar && lista.firmar && /^Profilaxis/.test(lista.proc) && !lista.conteoViejo, 'Consulta debe mostrar la nota con espacios, «Dictar», «Firmar nota» y sin conteo de pasos');
     const medir = () => page.evaluate(() => { const w = document.querySelector('[data-p360-protocol] .pc-wrap'); return { alto: Math.round(w.getBoundingClientRect().height), pantalla: window.innerHeight, ancho: Math.round(w.getBoundingClientRect().width), sinScrollLateral: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
@@ -225,7 +225,8 @@ server.listen(0, '127.0.0.1', async () => {
     check(conSelector.alto <= conSelector.pantalla * 3.2, 'la tarjeta con el selector abierto cabe en 3.2 pantallas: ' + conSelector.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo.png'), fullPage: true });
     // Cerrada: una pantalla en PC y en celular.
-    await page.evaluate(() => { document.querySelector('[data-p360-protocol] .nt-more').hidden = true; });
+    await page.click('[data-p360-protocol] .nt-sheet-done'); await page.waitForTimeout(150);
+    check(await page.evaluate(() => document.querySelector('[data-p360-protocol] .nt-more').hidden), '«Listo» cierra la ventana «Material de hoy»');
     const cerradaPc = await medir(); console.log('9e) alto cerrada (1366x768):', JSON.stringify(cerradaPc));
     check(cerradaPc.alto < cerradaPc.pantalla * 3.2 && cerradaPc.sinScrollLateral, 'la tarjeta cabe en 3.2 pantallas de PC sin scroll lateral: ' + cerradaPc.alto);
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
@@ -262,12 +263,24 @@ server.listen(0, '127.0.0.1', async () => {
     });
     // Limpieza (el servicio de la cita).
     const l = await tarjeta(); console.log(`9i) limpieza ${etiqueta}:`, JSON.stringify(l));
-    check(l.encabezados === 1 && l.titulos.join() === 'Consulta de hoy', 'un solo encabezado «Consulta de hoy»');
-    check(l.estado && l.otras, 'el estado de la consulta y «Otras notas» quedan en la tarjeta');
+    if (ancho < 700) {
+      // Celular: en Consulta se oculta la barra de la app y la barra «Firmar nota» queda a la vista; en otra pestaña la barra de la app vuelve.
+      const nav = () => page.evaluate(() => { const n = document.querySelector('.pro-mobile-nav'); return n ? getComputedStyle(n).display : 'sin barra'; });
+      const barra = await page.evaluate(() => { const b = document.querySelector('[data-p360-protocol] .pc-save'), r = b.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const as = b.closest('.nt-aside'), anc = []; for (let e = as.parentElement; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') anc.push((e.id || e.className || e.tagName) + ':' + cs.overflowX + '/' + cs.overflowY); } return { dentro: r.top >= 0 && r.bottom <= window.innerHeight, encima: !!(x && (x === b || b.contains(x))), pos: getComputedStyle(as).position, top: Math.round(r.top), vh: window.innerHeight, encimaDe: x ? (x.className || x.tagName) : '', anc }; });
+      console.log('9i) celular barra:', JSON.stringify({ nav: await nav(), barra }));
+      check((await nav()) === 'none' && barra.dentro && barra.encima, 'celular: en Consulta la barra de la app se oculta y «Firmar nota» se ve sin nada encima');
+      await page.click('[data-p360-tab="overview"]'); await page.waitForTimeout(200);
+      check((await nav()) !== 'none', 'celular: fuera de Consulta la barra de la app vuelve');
+      await page.click('[data-p360-tab="visits"]'); await page.waitForTimeout(300);
+      if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'v5-consulta-celular-pantalla.png') });
+    }
+    check(l.encabezados === 1 && l.titulos.length === 0, 'un solo encabezado, sin el rótulo «Consulta de hoy»');
+    check(l.otras, '«Otras notas» queda en la tarjeta');
+    check(await page.evaluate(() => !/Sin consulta abierta|Abrir consulta de hoy|¿Qué hago hoy/.test(document.querySelector('#p-paciente-detalle').innerText)), 'sin «Sin consulta abierta», «Abrir consulta de hoy» ni la pregunta de la pestaña');
     check(!l.serif && l.familias.length === 1, 'una sola tipografía en la tarjeta: ' + l.familias.join(' | '));
     check(l.notaPx === '16px' && l.huecosPx.join() === '16px', 'la nota y sus espacios miden 16 px: ' + l.notaPx + ' / ' + l.huecosPx.join());
     check(!l.huecosConCaja && l.sinScroll, 'los espacios son texto, no cajas, y no hay scroll lateral');
-    if (ancho >= 1000) check(l.alto <= 640, 'la limpieza cabe en 640 px de alto: ' + l.alto);
+    if (ancho >= 1000) check(l.alto <= 760, 'la limpieza cabe en 760 px de alto (pasos y panel «Antes de firmar»): ' + l.alto);
     await shot('limpieza');
     check(await page.evaluate(() => !/Procedimiento|Formato de nota/.test(document.querySelector('[data-p360-protocol]').textContent) && !document.querySelector('.nt-change')), 'no hay línea ni menú de «Procedimiento»');
     // Aplicación de flúor → limpieza.
@@ -279,9 +292,9 @@ server.listen(0, '127.0.0.1', async () => {
     { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
     check(await page.evaluate(() => !document.querySelector('.nt-svc-browser').hidden && /Elige el servicio/.test(document.querySelector('[data-p360-protocol] .nt-hint').textContent) && document.querySelectorAll('.nt-svc-opt').length >= 2), 'sin servicio la lista por categorías queda abierta con la pista'); await shot('sin-servicio'); await shot('servicios-abierto', 'v4'); await page.click('[data-p360-protocol] .nt-svc-tab-s'); await page.fill('[data-p360-protocol] .nt-svc-q', 'resi'); await page.waitForTimeout(200); await shot('buscar', 'v4'); await page.fill('[data-p360-protocol] .nt-svc-q', ''); await page.click('[data-p360-protocol] .nt-svc-tab:not(.nt-svc-tab-s)');
     await shot('sin-servicio', 'v4');
-    const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent }));
+    const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent, chips: [...document.querySelectorAll('[data-p360-protocol] .nt-opt-chip')].map((e) => e.textContent) }));
     console.log(`9i) otro ${etiqueta}:`, JSON.stringify(o));
-    check(o.cuadro && o.anestesia && !o.agregar && /^Pieza o zona: opcional\s*Anestesia elegir\.$/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona opcional y anestesia como espacio obligatorio (nunca «none» en silencio)');
+    check(o.cuadro && o.anestesia && !o.agregar && /^\s*Anestesia elegir\.\s*$/.test(o.linea) && o.chips.some((t) => /^\+ Pieza o zona$/.test(t)) && !/opcional/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona como «+ Pieza o zona» y anestesia como espacio obligatorio (nunca «none» en silencio)');
     await page.fill('[data-p360-protocol] .nt-que-ta', 'Se aplicó barniz de flúor en ambas arcadas. Sin molestias.'); await page.waitForTimeout(150);
     console.log(`9i) otro con texto ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('otro');
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));

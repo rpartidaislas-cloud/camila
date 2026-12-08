@@ -256,7 +256,7 @@ test('sin acceso al kit (el servidor niega el inventario o el rol no puede consu
     let c = window.__boot({ patient: 'a', state: window.__ready(), cfg: { snapshotError: Object.assign(new Error('No tienes permiso para consultar inventario.'), { code: '42501' }) } }); await window.__wait(100);
     r.negado = [c.notes(), c.chips(), c.q('[data-step=materials]').dataset.state];
     c = window.__boot({ patient: 'b', state: window.__ready(), canInventory: false }); await window.__wait(60);
-    r.sinRol = [c.notes(), c.fake.log.rpc.length];
+    r.sinRol = [c.notes(), c.fake.log.rpc.filter((x) => x[0] !== 'smyl_list_treatments').length];
     c = window.__boot({ patient: 'c', state: window.__ready(), appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' } }); await window.__wait(30);
     await c.addService('Limpieza'); r.sinKit = [c.notes(), c.chips(), c.q('[data-step=services]').dataset.state];
     await c.save(); r.guardaSinKit = c.saves.length;

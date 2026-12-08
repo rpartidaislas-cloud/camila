@@ -46,16 +46,20 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .p360-today .p360-todo{margin:0 24px 16px}
 .p360-today-actions:empty{display:none}
 .p360-today-actions{padding:16px 24px 0}
-/* Encabezado: una fila. Izquierda «Consulta de hoy» + paciente; derecha alergias, «Dictar» y «Otras notas». */
+/* Encabezado: una fila. Izquierda paciente («Cita 10:30»); derecha «Dictar» y «Otras notas». Las alergias viven en «Antes de firmar» (en pantalla angosta, bajo el nombre). */
 .nt-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:16px 24px 0}
-.nt-who{flex:1 1 240px;min-width:0;display:grid;gap:2px}
-.nt-kicker{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#194391;line-height:1.2}
+.nt-who{flex:1 1 240px;min-width:0;display:grid;gap:4px}
 .nt-who-l{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;min-width:0;overflow-wrap:anywhere}.nt-who b{font-size:18px;line-height:1.35;font-weight:600;color:#102239}.nt-who small{font-size:14px;color:#5b6b80}
 .nt-head-a{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .nt-head-a>.pc-btn,.nt-head-a>.p360-others>.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #e3e8f0;border-radius:8px;background:#fff;box-shadow:none;color:#102239;font-size:14px;font-weight:600}
 .nt-head-a>.pc-btn:hover,.nt-head-a>.p360-others>.btn:hover{background:#f4f7fb}
 .nt-head-a .p360-others{display:block}
 .nt-ic{flex:none;color:#194391}
+.nt-al-m{display:none;align-items:center;min-width:0;padding:6px 10px;border:1px solid #e3e8f0;border-radius:10px;background:#f5f7fb;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.nt-al-m[data-tone=alert]{border-color:#f6d3cf;background:#fef4f3;color:#8f1c13}
+.nt-al-m[data-tone=unknown],.nt-al-m[data-tone=error]{border-color:#f3e1b4;background:#fffaeb;color:#7a4b00}
+.nt-al-m[data-tone=clear]{border-color:#c6e8d6;background:#f0fbf5;color:#06603f}
+.nt-al-m-t{margin:0}
 .pc-allergy{display:inline-flex;align-items:center;min-height:36px;box-sizing:border-box;padding:0 12px;border:1px solid #e3e8f0;border-radius:999px;background:#f5f7fb;min-width:0;max-width:100%}
 .pc-allergy[data-tone=alert]{border-color:#f6d3cf;background:#fef4f3;color:#8f1c13}
 .pc-allergy[data-tone=unknown],.pc-allergy[data-tone=error]{border-color:#f3e1b4;background:#fffaeb;color:#7a4b00}
@@ -70,7 +74,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-status .p360-readonly:empty{display:none}
 
 /* Primera línea de la nota: «Servicio: [Aplicación de flúor ▾]». El formato de la nota sale de ese servicio. */
-.nt-proc{display:grid;gap:8px;padding:24px 24px 0;min-width:0}
+.nt-proc{display:grid;gap:8px;min-width:0}
 .nt-sec-label{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7a8e;line-height:1.3;margin:0 0 8px}
 .nt-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.nt-sec-head .nt-sec-label{margin:0}
 .pc-wrap .nt-link{min-height:28px;padding:0 6px;border:0;border-radius:6px;background:none;color:#194391;font:inherit;font-size:14px;font-weight:600;line-height:1.5;cursor:pointer}
@@ -115,8 +119,21 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-svc-notes{display:grid;gap:0}.pc-kit-note{margin:0;font-size:12px;color:#5b6b80}.pc-kit-note[data-kit-note=nokit]{display:none}
 .nt-hint{margin:0 0 8px;font-size:13px;color:#6b7a8e}
 
+/* Tres pasos numerados (izquierda) y «Antes de firmar» (derecha, fija). El ancho lo decide el contenedor de la tarjeta. */
+.nt-cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start;padding:8px 24px 24px;min-width:0}
+.nt-main{display:grid;gap:16px;min-width:0;align-content:start}
+.nt-step{min-width:0;padding:16px 20px;border:1px solid #e3e8f0;border-radius:12px;background:#fff}
+.nt-step[data-state=current]{border:2px solid #194391;padding:15px 19px}
+.nt-step-h{display:flex;align-items:center;gap:10px;margin:0 0 12px;min-width:0}
+.nt-step-t{margin:0;font-size:16px;font-weight:700;color:#102239;line-height:1.3}
+.nt-step-v{min-width:0;font-size:14px;color:#5b6b80;overflow-wrap:anywhere}
+.nt-n{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#e8edf4;color:#526173;font-size:14px;font-weight:700;line-height:1}
+.nt-step[data-state=current] .nt-n{background:#194391;color:#fff}
+.nt-step[data-state=done] .nt-n{background:#1f8a5b;color:#fff}
+.nt-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
 /* La nota: una sola tipografía (la de la app) y los espacios son texto que se toca, no cajas. */
-.nt-note{padding:24px 24px 8px;min-width:0}
+.nt-note{min-width:0}
 .nt-paper{max-width:68ch;font-family:inherit;font-size:16px;line-height:1.75;color:#102239;overflow-wrap:anywhere}
 .nt-p{margin:0 0 8px}
 .nt-h{font-size:16px;line-height:1.75;font-weight:700;margin:0 0 8px}
@@ -125,7 +142,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-wrap .nt-bl:disabled{cursor:default;background:none}
 .pc-wrap .nt-bl.is-req{color:#9a5a00;text-decoration-color:#d4a017}
 .pc-wrap .nt-bl.is-req:hover,.pc-wrap .nt-bl.is-req.is-open{background:#fff4d6}
-.pc-wrap .nt-bl.is-opt{color:#6b7a8e;font-style:italic;font-weight:500;text-decoration-color:#a9b5c5}
+.pc-wrap .nt-bl.is-opt{color:#194391;font-weight:600;text-decoration-color:#a9b5c5}
 .pc-wrap .nt-bl.is-proposed{background:#eaf1ff;box-shadow:0 0 0 1px #9db8f5}
 .pc-wrap .nt-bl.is-long{text-align:left;white-space:pre-wrap}
 .pc-wrap .nt-bl:focus-visible,.nt-opt:focus-visible,.nt-link:focus-visible,.pc-btn:focus-visible,.nt-check input:focus-visible,.nt-que-ta:focus-visible{outline:2px solid #194391;outline-offset:2px}
@@ -134,11 +151,18 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-que-ta::placeholder{color:#7a8798}
 .nt-que-ta:focus{border-color:#194391;outline:0;box-shadow:0 0 0 3px rgba(25,67,145,.14)}
 .nt-que-ta.is-proposed{background:#eaf1ff;border-color:#9db8f5}
-.pc-wrap .nt-add{margin:0 0 0 -6px}
+.nt-optrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:8px 0 0}
+.nt-optrow-l{font-size:13px;color:#6b7a8e}
+.nt-optchips{display:flex;flex-wrap:wrap;gap:6px}
+.pc-wrap .nt-opt-chip{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px dashed #b8c3d4;border-radius:999px;background:#fff;color:#194391;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.pc-wrap .nt-opt-chip:hover:not(:disabled),.pc-wrap .nt-opt-chip.is-open{background:#e8f0fc;border-style:solid}
+.pc-wrap .nt-opt-chip:disabled{opacity:.5;cursor:default}
+.pc-wrap .nt-opt-chip:focus-visible{outline:2px solid #194391;outline-offset:2px}
 .pc-wrap .nt-mini{min-height:24px;padding:0 4px;font-size:14px}
 
 /* Cierre: lista dividida y ligera: etiqueta a la izquierda, valor y acción a la derecha. */
-.nt-close{margin-top:16px;padding:0 24px}
+.nt-close{min-width:0}
+.nt-rows{display:block}
 .nt-row{display:grid;grid-template-columns:120px minmax(0,1fr) auto;align-items:center;gap:0 16px;padding:0;border-top:1px solid #eef1f6;font-size:15px}
 .nt-row:first-child{border-top:1px solid #e3e8f0}
 .nt-row .pc-sec-h{display:contents}
@@ -147,27 +171,42 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-row[data-state=done] .pc-dat::after{content:" ✓";color:#1f8a5b;font-weight:700}
 .nt-row[data-state=proposed] .pc-dat{color:#315ee8}
 .nt-row-a{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
-.nt-more{grid-column:1/-1;display:grid;gap:8px;padding:4px 0 12px;min-width:0}
+.nt-more{position:fixed;top:0;right:0;bottom:0;z-index:1450;box-sizing:border-box;display:grid;align-content:start;gap:12px;width:min(420px,100vw);padding:20px;overflow:auto;background:#fff;box-shadow:-12px 0 32px rgba(11,27,46,.2)}
+.nt-more:focus{outline:0}
+.nt-sheet-scrim{position:fixed;inset:0;z-index:1449;background:rgba(11,27,46,.35)}
+.nt-sheet-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nt-sheet-t{margin:0;font-size:18px;font-weight:700;color:#102239}
+.nt-sheet-hint{margin:0}
+.pc-wrap .nt-sheet-done{min-height:44px;padding:0 20px}
 .pc-cuenta{font-size:15px}
 
-/* Pie: borrador, lo que falta y «Firmar nota». */
-.nt-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 24px;border-top:1px solid #e3e8f0;background:#fafbfd;border-radius:0 0 12px 12px}
-.nt-foot .pc-missing{flex:1 1 160px;text-align:right}
+/* «Antes de firmar»: columna fija a la derecha con alergias, ASA, lista de lo que falta y «Firmar nota». */
+.nt-aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px;align-content:start;min-width:0;padding:16px;border:1px solid #e3e8f0;border-radius:12px;background:#fafbfd}
+.nt-aside-h{margin:0;font-size:16px;font-weight:700;color:#102239}
+.nt-aside .pc-allergy{display:flex;border-radius:10px;padding:8px 12px;min-height:0}
+.nt-asa{margin:0;font-size:14px;font-weight:650;color:#102239}
+.nt-ck{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px;color:#102239}
+.nt-ck-i{display:flex;align-items:baseline;gap:8px}
+.nt-ck-m{flex:none;width:16px;text-align:center;font-weight:700;color:#8a96a8}
+.nt-ck-i[data-ok=true] .nt-ck-m{color:#1f8a5b}
+.nt-ck-i[data-ok=false]{color:#7a4b00}
+.nt-foot{display:flex;flex-direction:column;gap:8px}
+.nt-foot .pc-missing{order:3;text-align:left}
 .pc-missing{margin:0;font-size:13px;font-weight:600;line-height:1.4;color:#8a5200}
 .pc-missing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#d4a017;vertical-align:baseline}
 .pc-missing[data-ok=true]{color:#1f5a3a}.pc-missing[data-ok=true]::before{background:#1f8a5b}
 .nt-sp{flex:1}
 .pc-wrap .pc-btn{font-size:14px}
-.pc-wrap .pc-draft{min-height:40px;padding:0 16px;border:1px solid #d5dde8;border-radius:8px;background:#fff;color:#102239;font-weight:600}
-.pc-wrap .pc-draft:hover:not(:disabled){background:#f4f7fb}
-.pc-wrap .pc-save,.pc-wrap .pc-sign-go{min-height:40px;padding:0 24px;border-radius:8px;font-size:15px;font-weight:600}
+.pc-wrap .pc-draft{align-self:center;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:#194391;font-weight:600;text-decoration:underline}
+.pc-wrap .pc-draft:hover:not(:disabled){background:#e8f0fc}
+.pc-wrap .pc-save,.pc-wrap .pc-sign-go{min-height:44px;padding:0 24px;border-radius:8px;font-size:15px;font-weight:600}
+.pc-wrap .nt-foot .pc-save{width:100%}
 .pc-wrap .pc-save[data-ready=false]{border-color:#9aa9cf;background:#9aa9cf}
 .pc-wrap .pc-save:disabled,.pc-wrap .pc-draft:disabled{opacity:.5;cursor:default}
-.nt-foot-err{padding:0 24px 12px;background:#fafbfd;border-radius:0 0 12px 12px}
+.nt-foot-err{margin:0}
 
 /* Confirmación al firmar: en la misma tarjeta, sin ventana. */
-.nt-sign{display:grid;gap:12px;padding:18px 20px 16px;border-top:1px solid #eef2f6;background:#fbfcfe;border-radius:0 0 13px 13px}
-.nt-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#566b92}
+.nt-sign{display:grid;gap:12px;min-width:0}
 .nt-check{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:12px;padding:14px 16px;border:1px solid #d4a017;border-radius:10px;background:#fffbeb;cursor:pointer}
 .nt-check:has(input:checked){border-color:#2d3a9e;background:#edf3fc}
 .nt-check input{width:22px;height:22px;margin:2px 0 0;accent-color:#2d3a9e}
@@ -176,7 +215,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-extra .pc-field>input.pc-num{width:120px;max-width:100%}
 .nt-sum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px;color:#526173}
 .nt-sum dt{font-weight:650;color:#0b1b2e}.nt-sum dd{margin:0}
-.nt-sign-foot{padding:0;border:0;background:none;border-radius:0}
+.nt-sign .nt-sign-foot{flex-direction:row;align-items:center;flex-wrap:wrap;padding:0;border:0;background:none}
 
 /* Ventana de cada espacio. */
 .nt-pop{position:fixed;z-index:1500;box-sizing:border-box;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:8px;background:#fff;border:1px solid #e3e8f0;border-radius:8px;box-shadow:0 12px 32px rgba(11,27,46,.18);font:15px/1.4 Inter,system-ui,sans-serif;color:#0b1b2e}
@@ -202,18 +241,25 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-scrim{position:fixed;inset:0;z-index:1499;background:rgba(11,27,46,.35)}
 .nt-pop.is-sheet{left:0;right:0;bottom:0;top:auto;width:100%;max-width:none;max-height:78vh;border-radius:16px 16px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(11,27,46,.2)}
 
-/* Panel angosto (consultorio ≈430 px): todo se apila. */
-@container pcwrap (max-width:560px){
-  .nt-head{padding:14px 16px 0}.nt-status{padding:8px 16px 0}.nt-proc{padding:24px 16px 0}.nt-note{padding:24px 16px 8px}.nt-close{padding:0 16px}.nt-sign{padding:16px}
-  .nt-foot{padding:12px 16px}.nt-foot-err{padding:0 16px 12px}.pc-msg,.pc-mila,.pc-details,.pc-retry{margin-left:16px;margin-right:16px}
-  .nt-row{grid-template-columns:88px minmax(0,1fr) auto}
-  .nt-foot .pc-missing{order:-1;flex:1 1 100%;text-align:left}
-  .nt-foot .pc-save{margin-left:auto}
+/* Tarjeta angosta (≤ 900 px de ancho, p. ej. el panel del consultorio): una columna y «Antes de firmar» después de los pasos. */
+@container pcwrap (max-width:900px){
+  .nt-cols{grid-template-columns:minmax(0,1fr)}
+  .nt-aside{position:static;max-height:none;overflow:visible}
+  .nt-al-m{display:flex}
+  .nt-aside .pc-allergy{display:none}
 }
+@container pcwrap (max-width:560px){
+  .nt-head{padding:14px 16px 0}.nt-status{padding:8px 16px 0}.nt-cols{padding:8px 16px 16px;gap:16px}.nt-step{padding:14px 16px}.nt-step[data-state=current]{padding:13px 15px}
+  .pc-msg,.pc-mila,.pc-details,.pc-retry{margin-left:16px;margin-right:16px}
+  .nt-row{grid-template-columns:88px minmax(0,1fr) auto}
+}
+/* La barra de abajo de la app profesional (.pro-mobile-nav) se oculta solo en la pestaña Consulta y en teléfono, donde esta tarjeta trae su propia barra. */
+@media (max-width:640px){ body:has(#p-paciente-detalle.activa .p360-root > [data-p360-panel="notes"]:not([hidden]) .nt-live) .pro-mobile-nav{display:none!important} }
 /* Pantallas angostas o táctiles: objetivos de 44 px. */
 @media (max-width:640px),(pointer:coarse){
   .nt-head-a>.pc-btn,.nt-head-a>.p360-others>.btn,.pc-allergy{min-height:44px}
   .pc-wrap .nt-link,.pc-wrap .nt-svc-chip,.pc-wrap .nt-svc-change,.pc-svc .pc-accept,.pc-wrap .nt-svc-done,.pc-wrap .nt-mini{min-height:44px}
+  .pc-wrap .nt-opt-chip{min-height:44px}
   .pc-wrap .nt-svc-opt{min-height:48px}
   .pc-wrap .nt-svc-tab{min-height:44px}
   .nt-svc-tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);padding-right:24px}
@@ -224,3 +270,19 @@ textarea.pc-input{resize:vertical;min-height:64px}
   .pc-mila-btn{margin-left:auto}
   .p360-today .p360-todo{margin:0 16px 16px}
 }
+/* Teléfono: «Antes de firmar» es una barra fija abajo (fixed: en la app el que se desplaza es el documento y `main` tiene overflow, así que sticky no se pega) (qué falta + «Firmar nota»); alergias bajo el nombre; la confirmación de firma es una hoja desde abajo. */
+@media (max-width:640px){
+  .nt-al-m{display:flex}
+  .nt-aside{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:900;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0;box-shadow:0 -6px 18px rgba(11,27,46,.12);background:#fff}
+  .nt-aside-h,.nt-aside .pc-allergy,.nt-asa,.nt-ck{display:none}
+  .nt-foot .pc-missing{order:-1;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .nt-foot{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .nt-foot .pc-missing{flex:1 1 100%}
+  .pc-wrap .nt-foot .pc-save{flex:1 1 0;min-width:150px;width:auto;padding:0 8px;white-space:nowrap}
+  .pc-wrap .nt-foot .pc-draft{flex:none}
+  .nt-cols{padding-bottom:132px}
+  .nt-sign{position:fixed;left:0;right:0;bottom:0;z-index:910;box-sizing:border-box;max-height:85vh;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;background:#fff;box-shadow:0 -10px 30px rgba(11,27,46,.25)}
+  .nt-more{width:100vw}
+}
+/* La burbuja de MILA sube por encima de la barra «Firmar nota» mientras se ve Consulta. */
+@media (max-width:640px){ body:has(#p-paciente-detalle.activa .p360-root > [data-p360-panel="notes"]:not([hidden]) .nt-live) .mila-dock{bottom:calc(132px + env(safe-area-inset-bottom,0px))} }

@@ -239,7 +239,7 @@ probar('tocar una fila abre el panel lateral con la lista del protocolo de ese p
   const caja = await page.$eval('[data-co-drawer]', (n) => { const r = n.getBoundingClientRect(); return [r.x, r.width, r.height, innerWidth, innerHeight]; });
   assert.ok(caja[0] > 800 && caja[1] <= 461 && caja[2] === caja[4], 'a la derecha en computadora: ' + caja);
   assert.equal(await page.textContent('#co-drawer-title'), 'María Rodríguez de la Garza');
-  assert.match(await page.textContent('[data-co-drawer]'), /Consulta de hoy[\s\S]*Servicio de hoy/);
+  assert.match(await page.textContent('[data-co-drawer]'), /Servicio[\s\S]*Nota[\s\S]*Cierre[\s\S]*Antes de firmar/);
   assert.equal(await page.getAttribute('[data-appt=a2]', 'data-selected'), 'true');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   await page.keyboard.press('Escape');
@@ -341,7 +341,7 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   await page.click('[data-appt=a2] .co-drow-main'); await page.waitForSelector('[data-co-drawer] .pc-wrap');
   
   await page.click('[data-co-drawer] .pc-add-mat');
-  await page.click('[data-co-drawer] [aria-label="Más Resina A2"]');
+  await page.click('[data-co-drawer] [aria-label="Más Resina A2"]'); await page.click('[data-co-drawer] .nt-sheet-done');   // la hoja «Material de hoy» se cierra con «Listo»
   await page.click('[data-co-drawer] [data-step=services] .pc-accept');   // el servicio de la cita se confirma antes de guardar
   await page.click('[data-co-drawer] .pc-draft');
   await page.waitForFunction(() => /Descontando el material/.test(document.querySelector('[data-co-drawer]').textContent));

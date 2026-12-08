@@ -113,24 +113,19 @@
 
       /* Estado de la consulta de hoy y aviso de cambios pendientes (la tarjeta con los botones la arma la Ficha). */
       function paintToday() {
-        var line = el('div', 'p360-today-line');
+        /* Si no hay consulta abierta no se pinta nada: la consulta se abre sola al guardar la primera nota o procedimiento. */
         if (current) {
+          var line = el('div', 'p360-today-line');
           line.append(el('span', 'p360-today-dot'), el('span', '', 'Consulta abierta · ' + when(current.opened_at) + ' · ' + plural(Number(current.notes) || 0, 'nota', 'notas')));
           if (ctx.canWrite) { var close = el('button', 'p360-enc-linkbtn', 'Terminar consulta'); close.type = 'button'; close.dataset.encWrapUp = ''; close.onclick = function () { openWrapUp(sb, ctx, current, again); }; line.append(close); }
-        } else {
-          line.append(el('span', 'p360-today-dot is-off'), el('span', '', 'Sin consulta abierta · se abre sola al guardar la primera nota o procedimiento'));
-          if (ctx.canWrite) {
-            var add = el('button', 'p360-enc-linkbtn', 'Abrir consulta de hoy'); add.type = 'button';
-            add.onclick = async function () { add.disabled = true; try { var E = globalThis.SmylEncounters; var enc = E && await E.open({ patientId: ctx.patient, source: 'consulta' }); if (!enc) throw new Error('No se pudo abrir la consulta. Si tienes varias sucursales, ábrela desde una cita.'); await again(); } catch (e) { add.disabled = false; note.textContent = (e && e.message) || 'No se pudo abrir la consulta.'; } };
-            line.append(add);
-          }
+          host.append(line);
         }
-        host.append(line);
         if (props.length) {
           var warn = el('div', 'p360-today-warn'); warn.append(el('span', '', plural(props.length, 'cambio propuesto', 'cambios propuestos') + ' a los antecedentes por confirmar (aún no son parte de la historia).'));
           if (ctx.onReviewProposals) { var go = el('button', 'p360-enc-linkbtn', 'Revisar'); go.type = 'button'; go.onclick = function () { ctx.onReviewProposals(); }; warn.append(go); }
           host.append(warn);
         }
+        if (!host.firstChild) { hideHost(host); return; }
         host.append(note);
       }
 
@@ -201,6 +196,7 @@
         shown.forEach(function (e) { card.append(row(e)); });
         legacy.forEach(function (g) { card.append(row({ virtual: true, id: null, appointment_id: g.appointment_id, opened_at: g.starts_at, source: 'legacy', status: 'closed', notes: g.notes })); });
         host.append(note, card);
+        if (ctx.onCount) { try { ctx.onCount(shown.length + legacy.length); } catch (e) {} }
         if (hiddenEmpty) {
           var ed = el('details', 'p360-enc-legacy'); ed.append(el('summary', '', 'Consultas sin registros (' + hiddenEmpty + ')'), el('p', 'p360-readonly', 'Se abrieron pero no tienen notas, procedimientos, recetas, consumos ni estudios. Se conservan; solo no se muestran en la lista.'));
           encs.filter(function (e) { return e.has_content === false && e.status !== 'open'; }).forEach(function (e) { ed.append(el('div', 'p360-enc-line', when(e.opened_at) + ' · ' + (SOURCE[e.source] || 'Consulta'))); });

@@ -213,7 +213,7 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
     const sum = () => page.$eval('.nt-sum', (e) => e.innerText.replace(/\s+/g, ' '));
     assert.match(await sum(), /Material Sin material/); assert.match(await sum(), /Cuenta Queda por cobrar: Limpieza dental/);
     await page.click('.nt-sign .pc-btn:text-is("Volver")');
-    await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2');
+    await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
     await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
     assert.match(await sum(), /Material Se anota pero no se descuenta \(tu rol no descuenta inventario\)/);
     await page.close();

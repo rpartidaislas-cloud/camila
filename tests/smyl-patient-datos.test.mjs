@@ -58,7 +58,7 @@ test('web, móvil y PWA publican Datos del paciente', () => {
 test('organización v2: pestañas clínicas en orden de consulta y lo administrativo fuera de ellas', () => {
   const tabs = [...p360.matchAll(/data-p360-tab="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[2]);
   assert.deepEqual(tabs, ['Resumen', 'Consulta', 'Historia clínica', 'Tratamiento']);
-  assert.match(p360, /visits:\['notes','appointments','files'\]/, 'evoluciones, citas e imágenes y estudios viven en Consulta');
+  assert.match(p360, /overview:\['overview','appointments','files'\],history:\['history','notelist'\],visits:\['notes'\],treatment:\['simulations'\]/, 'Consulta solo muestra lo de hoy; la lista de notas va en Historia clínica; citas e imágenes y estudios, en Resumen');
   assert.match(p360, /<dialog class="p360-drawer"/, 'datos del paciente en panel lateral');
   assert.match(p360, /function renderFlags\(s\)/);
   assert.match(p360, /if\(s\.canFinanceRead\)\{var a=s\.account/, 'saldo y datos fiscales solo con finance.read');

@@ -172,13 +172,13 @@ test('en pantalla: tocar los espacios llena la nota, MILA propone y «Guardar bo
     assert.equal(await page.textContent('[data-pc-carts]'), '2'); await page.keyboard.press('Escape');
     await pick('technique', 'Infiltrativa');
     await pick('aislamiento', 'Absoluto'); await pick('color', 'A2');
-    await page.click('.nt-add'); await page.fill('.nt-pop textarea', 'Sin molestias'); await page.click('.nt-done');
+    await page.click('.nt-opt-chip[data-add="Comentario"]'); await page.fill('.nt-pop textarea', 'Sin molestias'); await page.click('.nt-done');
     const texto = await paper();
     assert.match(texto, /^Restauración con resina · pieza 36 caras O-D\. Anestesia articaína 4% × 2 cartuchos, técnica infiltrativa\. Aislamiento absoluto\./);
     assert.match(texto, /Color A2\./); assert.match(texto, /Observaciones: Sin molestias\.$/);
     // Material sin inventario: aviso y campo de texto. Próxima cita: se agenda desde la tarjeta.
     assert.match(await page.textContent('.nt-close'), /Sin acceso a inventario: el material se anota pero no se descuenta/);
-    await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2');
+    await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
     await page.click('[data-step=next] button'); assert.equal(await page.evaluate(() => window.__sched), 1);
     await page.waitForFunction(() => document.querySelector('[data-step=next]').textContent.includes('mar 9 dic'));
     assert.equal(await page.textContent('.pc-missing'), 'Todo listo para firmar');

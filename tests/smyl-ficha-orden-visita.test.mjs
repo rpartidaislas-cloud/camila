@@ -22,8 +22,9 @@ test('pestañas en el orden de la visita: Resumen, Consulta, Historia clínica, 
 
 test('cada pestaña muestra su pregunta con textContent', () => {
   assert.match(js, /<div class="p360-tab-head" data-p360-clinical><p class="p360-tab-question" data-p360-tab-question><\/p>/);
-  for (const q of ['¿Qué necesito saber antes de atenderlo?', '¿Qué hago hoy con el paciente?', '¿Qué tiene el paciente?', '¿Qué le vamos a hacer?']) assert.ok(js.includes(q), q);
-  assert.match(js, /question\.textContent=TAB_QUESTIONS\[key\]\|\|''/);
+  for (const q of ['¿Qué necesito saber antes de atenderlo?', '¿Qué tiene el paciente?', '¿Qué le vamos a hacer?']) assert.ok(js.includes(q), q);
+  assert.doesNotMatch(js, /¿Qué hago hoy con el paciente\?/, 'Consulta ya no lleva pregunta');
+  assert.match(js, /question\.textContent=TAB_QUESTIONS\[key\]\|\|'';if\(question\)question\.hidden=!question\.textContent;/);
 });
 
 test('la ficha abre en Consulta solo si el paciente ya llegó hoy', () => {

@@ -27,10 +27,10 @@
 .p360-todo-item>span:first-child{display:grid;gap:2px;min-width:0}.p360-todo-item small{color:#667588;font-size:12px}
 .p360-todo-item button{border:1px solid #dfe4ec;border-radius:9px;background:#fff;color:#3b465a;padding:8px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:6px}
 /* Historial de consultas plegado */
-.p360-enc-history>summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none}
+.p360-enc-history{padding:10px 16px}
+.p360-enc-history>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:32px}
 .p360-enc-history>summary::-webkit-details-marker{display:none}
-.p360-enc-history>summary span{font-size:11px;font-weight:750;letter-spacing:.08em;color:#2b3dae}
-.p360-enc-history>summary strong{font-size:16px}.p360-enc-history>summary::after{content:"▾";margin-left:auto;color:#667588}.p360-enc-history[open]>summary::after{content:"▴"}
+.p360-enc-history>summary strong{font-size:14px;font-weight:650;color:#3b465a}.p360-enc-history>summary::before{content:"▸";color:#667588;font-size:13px}.p360-enc-history[open]>summary::before{content:"▾"}
 .p360-enc-history>div{margin-top:12px}
 .p360-today-state .p360-readonly:empty,.p360-enc-history .p360-readonly:empty{display:none}
 .p360-enc-rule{margin:8px 0;padding:8px 12px;border-radius:10px;background:#f1f4fb;font-size:13px;line-height:1.45}.p360-enc-prop small{color:#667588;font-size:12px}

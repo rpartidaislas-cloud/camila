@@ -78,8 +78,8 @@ test('la ventana muestra la lista, las acciones llevan a su lugar y «Terminar c
       host.querySelector('[data-enc-wrap-up]').click();
       await wait(() => document.querySelector('.p360-wrap-item'));
       [...document.querySelectorAll('dialog.p360-wrap .p360-wrap-foot button')].find((b) => b.textContent === 'Terminar consulta').click();
-      await wait(() => !document.querySelector('dialog.p360-wrap') && /Sin consulta abierta/.test(host.textContent));
-      return { items, modal, afterAction, calls, line: host.textContent };
+      await wait(() => !document.querySelector('dialog.p360-wrap') && host.hidden === true && !/Terminar consulta/.test(host.textContent));
+      return { items, modal, afterAction, calls, line: host.textContent, hidden: host.hidden };
     });
     assert.equal(out.modal, true);
     const by = Object.fromEntries(out.items.map((i) => [i.key, i]));
@@ -89,6 +89,7 @@ test('la ventana muestra la lista, las acciones llevan a su lugar y «Terminar c
     assert.equal(by.next.button, 'Agendar');
     assert.deepEqual(out.afterAction, { clicked: ['procedure'], gone: true });
     assert.ok(out.calls.includes('smyl_close_encounter'));
-    assert.match(out.line, /Sin consulta abierta/);
+    assert.equal(out.hidden, true, 'sin consulta abierta no queda ninguna línea ni botón «Abrir consulta de hoy»');
+    assert.doesNotMatch(out.line, /Sin consulta abierta|Abrir consulta de hoy/);
   } finally { await browser.close(); }
 });

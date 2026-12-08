@@ -378,7 +378,7 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
       r.hasAdd = q('.pc-add-mat').textContent; q('.pc-add-mat').click(); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
       const i = q('[data-step=materials] input'); i.value = 'resina A2'; i.dispatchEvent(new Event('input', { bubbles: true }));
       q('.pc-draft').click(); await window.__wait(5); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
-      r.rpc = window.__fake.log.rpc.length; r.msg = host.textContent.includes('Nota guardada');
+      r.rpc = window.__fake.log.rpc.filter((c) => c[0] !== 'smyl_list_treatments').length; r.msg = host.textContent.includes('Nota guardada');
       return r;
     });
     assert.equal(out.hasAdd, 'Anotar', 'sin inventario solo se anota'); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
@@ -407,9 +407,9 @@ test('«Sin material»: con cita se declara al guardar; sin cita no se llama a n
         window.__boot({ state: window.__ready(), appointment: appt });
         const host = document.getElementById('host'), q = (s) => host.querySelector(s);
         q('[data-step=materials] .pc-na').click();
-        r[k + 'Done'] = q('[data-step=materials]').dataset.state; r[k + 'Early'] = window.__fake.log.rpc.length;
+        r[k + 'Done'] = q('[data-step=materials]').dataset.state; r[k + 'Early'] = window.__fake.log.rpc.filter((c) => c[0] !== 'smyl_list_treatments').length;
         q('.pc-draft').click(); await window.__wait(5); r[k + 'Prefill'] = window.__saves[0].prefill.did; window.__saves[0].done(); await window.__wait(40);
-        r[k + 'Calls'] = window.__fake.log.rpc.map((c) => [c[0], c[1].p_appointment_id]);
+        r[k + 'Calls'] = window.__fake.log.rpc.filter((c) => c[0] !== 'smyl_list_treatments').map((c) => [c[0], c[1].p_appointment_id]);
       }
       return r;
     });

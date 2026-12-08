@@ -16,9 +16,9 @@ test('la ficha ordena la navegación clínica en el orden de una consulta', () =
   assert.match(record, /data-p360-tab="treatment"/);
   assert.match(record, /p360-treatment-hidden/);
   assert.match(record, /data-record-tab="notes"/);
-  // «Imágenes y estudios» ya no es pestaña: vive dentro de «Consulta».
+  // «Imágenes y estudios» ya no es pestaña: vive en el «Resumen» (Consulta solo muestra el trabajo de hoy).
   assert.doesNotMatch(record, /data-p360-tab="files"/);
-  assert.match(record, /visits:\['notes','appointments','files'\]/);
+  assert.match(record, /overview:\['overview','appointments','files'\],history:\['history','notelist'\],visits:\['notes'\],treatment:\['simulations'\]/);
 });
 
 test('el expediente no apila una segunda identidad ni el flujo completo bajo el resumen', () => {

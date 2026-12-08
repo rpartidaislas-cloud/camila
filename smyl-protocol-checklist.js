@@ -426,7 +426,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', svcForce = false, svcTab = '';
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null;
     var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -590,7 +590,8 @@
         if (els['acc_' + step.key]) els['acc_' + step.key].hidden = status !== 'proposed';
         if (els['na_' + step.key]) els['na_' + step.key].setAttribute('aria-pressed', String(status === 'na'));
       });
-      paintPatient(); paintNote();
+      paintPatient(); paintNote(); paintSteps(); paintAside();
+      if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
@@ -637,7 +638,7 @@
       return false;
     }
     function blankButton(b) {
-      var text = b.filled ? b.text : (b.kind === 'text' || b.kind === 'comment') ? 'escribir' : b.required ? 'elegir' : 'opcional';
+      var text = b.filled ? b.text : (b.kind === 'text' || b.kind === 'comment') ? 'escribir' : 'elegir';
       var cls = 'nt-bl' + (b.filled ? '' : b.required ? ' is-req' : ' is-opt') + (b.filled && proposedBlank(b) ? ' is-proposed' : '') + (b.kind === 'text' || b.kind === 'comment' ? ' is-long' : '');
       var e = el('button', cls, text, { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!(pop && pop.id === b.id)), 'data-blank': b.id, 'aria-label': text + ', ' + b.label });
       if (pop && pop.id === b.id) e.classList.add('is-open');
@@ -655,44 +656,120 @@
       growQue();
     }
     function isQueBlank(x) { return !!x && typeof x === 'object' && x.id === 'que'; }
+    function findBlank(id) {
+      var r = null;
+      [els.paper, els.optRow].forEach(function (box) { if (!r && box) r = box.querySelector('[data-blank="' + id + '"]'); });
+      return r;
+    }
+    // Un espacio opcional vacío no va en la oración: se ofrece como ficha «+ …» debajo de la nota.
+    function blankChip(b) {
+      var open = !!(pop && pop.id === b.id);
+      var e = el('button', 'nt-opt-chip' + (open ? ' is-open' : ''), '+ ' + b.label, { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(open), 'data-blank': b.id });
+      e.addEventListener('click', function () { if (pop && pop.id === b.id) { closePop(true); return; } openBlank(b, e); });
+      return e;
+    }
+    function isBlankObj(x) { return !!x && typeof x === 'object'; }
+    function isOptEmpty(x) { return isBlankObj(x) && !x.required && !x.filled; }
+    // «+ Anestesia» / «+ Comentario»: se agregan a la nota como un espacio más.
+    function addToNote(what) {
+      if (frozen()) return;
+      if (what === 'Anestesia') { st.proc.anes = true; changed(); closePop(false); var x = findBlank('agent'); if (x) x.click(); }
+      else { st.proc.comment = true; changed(); closePop(false); var y = findBlank('comment'); if (y) y.click(); }
+    }
     function paintNote() {
       var T = plantillas(), pd = procDef(st); if (!T || !pd || !els.paper) return;
-      var other = pd.id === 'otro';
-      var had = document.activeElement && els.paper.contains(document.activeElement) ? document.activeElement.getAttribute('data-blank') : '';
+      var other = pd.id === 'otro', act = document.activeElement;
+      var inNote = !!(act && (els.paper.contains(act) || (els.optRow && els.optRow.contains(act))));
+      var had = inNote ? (act.getAttribute('data-blank') || (act.getAttribute('data-add') ? 'add:' + act.getAttribute('data-add') : '')) : '';
       syncQue(other);
-      els.paper.replaceChildren();
+      els.paper.replaceChildren(); els.optChips.replaceChildren();
+      var chips = [], seen = {};
       T.sentenceParts(pd.id, noteModel(st)).forEach(function (pg) {
         if (other && pg.sentences[0].clauses[0].parts.some(isQueBlank)) return;
-        var node = el(pg.heading ? 'h3' : 'p', 'nt-p' + (pg.heading ? ' nt-h' : '') + (pg.comment ? ' nt-comment' : '')), techBlank = null;
-        var optLine = other && !pg.anesthesia && !pg.comment;
-        pg.sentences.forEach(function (sn, si) {
-          if (si) node.append(' ');
-          var filled = false;
-          sn.clauses.forEach(function (cl, ci) {
-            // La técnica de anestesia es opcional: vacía no deja una palabra colgando; se ofrece al final como «+ técnica».
-            var tb = cl.parts.filter(function (x) { return typeof x === 'object' && x.id === 'technique' && !x.filled; })[0];
-            if (tb) { techBlank = tb; return; }
-            if (ci) node.append(cl.pre);
-            cl.parts.forEach(function (x) { if (typeof x === 'object' && x.filled) filled = true; node.append(typeof x === 'string' ? x : blankButton(x)); });
+        var node = el(pg.heading ? 'h3' : 'p', 'nt-p' + (pg.heading ? ' nt-h' : '') + (pg.comment ? ' nt-comment' : '')), any = false;
+        pg.sentences.forEach(function (sn) {
+          // Una cláusula cuyos espacios son todos opcionales y están vacíos no se escribe (no deja palabras colgando): sus espacios pasan a fichas.
+          var kept = sn.clauses.filter(function (cl) {
+            var bs = cl.parts.filter(isBlankObj);
+            if (!bs.length || !bs.every(isOptEmpty)) return true;
+            bs.forEach(function (b) { if (!seen[b.id]) { seen[b.id] = true; chips.push(b); } });
+            return false;
           });
-          node.append(optLine && !filled ? '' : sn.tail || '');
+          if (!kept.length) return;
+          if (any) node.append(' ');
+          var txt = '';
+          kept.forEach(function (cl, ci) {
+            if (ci) { node.append(cl.pre); txt += cl.pre; }
+            cl.parts.forEach(function (x, xi) {
+              if (typeof x === 'string') { var t = !ci && !xi ? x.charAt(0).toUpperCase() + x.slice(1) : x; node.append(t); txt += t; }
+              else { node.append(blankButton(x)); txt += x.text; }
+            });
+          });
+          node.append(/[.!?]$/.test(txt.trim()) ? '' : sn.end || ''); any = true;
         });
-        if (techBlank) { var tl = btn('+ técnica', 'pc-btn nt-link nt-mini', null); tl.setAttribute('data-blank', 'technique'); tl.setAttribute('aria-haspopup', 'dialog'); tl.setAttribute('aria-expanded', String(!!(pop && pop.id === 'technique')));
-          tl.addEventListener('click', function () { if (pop && pop.id === 'technique') { closePop(true); return; } openBlank(techBlank, tl); }); node.append(' ', tl); }
-        els.paper.append(node);
+        if (any) els.paper.append(node);
       });
+      chips.forEach(function (b) { els.optChips.append(blankChip(b)); });
       // «+ Agregar»: anestesia (si no está en la nota) y comentario (menos en «Otro», donde «¿Qué se hizo?» ya es libre).
       var m = noteModel(st), opts = [];
       if (!m.anesShown) opts.push('Anestesia');
       if (!m.commentShown && pd.id !== 'otro') opts.push('Comentario');
-      if (els.addNote) { els.addNote.hidden = !opts.length || locked(); els.addNote.textContent = opts.length > 1 ? '+ Agregar' : opts[0] === 'Anestesia' ? '+ Agregar anestesia' : '+ Agregar comentario'; els.addNote.dataset.options = opts.join(','); }
-      if (had && !pop) { var kept = els.paper.querySelector('[data-blank="' + had + '"]'); if (kept) kept.focus(); }
-      if (pop && pop.id) { var again = els.paper.querySelector('[data-blank="' + pop.id + '"]'); if (again) { pop.anchor = again; again.setAttribute('aria-expanded', 'true'); again.classList.add('is-open'); placePop(); } }
+      opts.forEach(function (o) {
+        var ch = el('button', 'nt-opt-chip', '+ ' + o, { type: 'button', 'data-add': o }); ch.disabled = frozen();
+        ch.addEventListener('click', function () { addToNote(o); }); els.optChips.append(ch);
+      });
+      els.optRow.dataset.options = opts.join(','); els.optRow.hidden = !els.optChips.firstChild || locked();
+      if (had && !pop) { var kept2 = had.indexOf('add:') === 0 ? els.optRow.querySelector('[data-add="' + had.slice(4) + '"]') : findBlank(had); if (kept2) kept2.focus(); }
+      if (pop && pop.id) { var again = findBlank(pop.id); if (again) { pop.anchor = again; again.setAttribute('aria-expanded', 'true'); again.classList.add('is-open'); placePop(); } }
     }
     function paintPatient() {
-      var ai = allergyInfo();
+      var ai = allergyInfo(), txt = (ai.tone === 'alert' ? '⚠ ' : '') + ai.text;
       if (els.row_allergies) els.row_allergies.dataset.tone = ai.tone;
-      if (els.dat_allergies) els.dat_allergies.textContent = (ai.tone === 'alert' ? '⚠ ' : '') + ai.text;
+      if (els.dat_allergies) els.dat_allergies.textContent = txt;
+      // Copia de lectura para la línea del encabezado en pantallas angostas (solo una se ve a la vez).
+      if (els.alM) { els.alM.dataset.tone = ai.tone; els.alMt.textContent = txt; }
+      if (els.status) els.status.hidden = !els.status.textContent.trim() && !els.status.querySelector('button');
+    }
+    function matResolved() { var m = st.materials; return !!(m.na || (m.items.length && !m.proposed) || str(m.text).trim()); }
+    // Los tres pasos del día: hecho (✓), actual (el primero sin hacer) o pendiente.
+    function paintSteps() {
+      var T = plantillas(), pd = procDef(st); if (!T || !pd || !els.nstep1) return;
+      var done = [!!(st.service.items.length && !st.service.proposed), !T.blanksMissing(pd.id, noteModel(st)).length, matResolved()], cur = done.indexOf(false);
+      for (var i = 1; i <= 3; i++) {
+        els['nstep' + i].dataset.state = done[i - 1] ? 'done' : i - 1 === cur ? 'current' : 'pending';
+        els['n' + i].textContent = done[i - 1] ? '✓' : String(i);
+      }
+      els.v2.textContent = pd.label || '';
+    }
+    // «Antes de firmar»: ASA y lista de lo que se necesita (servicio, espacios obligatorios de la nota, material).
+    // Lectura solo para mostrar el ASA: no toca safetyCtx, safetyPromise ni el estado de la nota (lo que se guarda).
+    function loadAsaView() {
+      if (asaView.state !== 'idle' || !PS || typeof PS.loadAsa !== 'function' || !c.tenant || !c.patient) return;
+      asaView.state = 'loading';
+      Promise.resolve().then(function () { return PS.loadAsa(c.tenant, c.patient); }).then(function (a) {
+        if (disposed) return; asaView.state = a != null && str(a) !== '' ? 'ok' : 'none'; asaView.value = a; if (host.isConnected) paintAside();
+      }, function (e) { if (disposed) return; asaView.state = isNoAccess(e) ? 'denied' : 'error'; if (host.isConnected) paintAside(); });
+    }
+    function paintAside() {
+      var T = plantillas(), pd = procDef(st); if (!els.ck || !T || !pd) return;
+      var asaTxt = asaView.state === 'ok' ? 'ASA ' + asaView.value : asaView.state === 'none' ? 'ASA: sin registrar' : asaView.state === 'denied' ? 'ASA: Sin acceso' : asaView.state === 'error' ? 'ASA: no se pudo cargar' : '';
+      els.asa.textContent = asaTxt; els.asa.hidden = !asaTxt;
+      var model = noteModel(st), miss = T.blanksMissing(pd.id, model), items = [], seen = {};
+      items.push({ t: 'Servicio', ok: !!(st.service.items.length && !st.service.proposed) });
+      T.sentenceParts(pd.id, model).forEach(function (pg) { pg.sentences.forEach(function (sn) { sn.clauses.forEach(function (cl) { cl.parts.forEach(function (x) {
+        if (isBlankObj(x) && x.required && !seen[x.id]) { seen[x.id] = true; items.push({ t: x.label, ok: !!x.filled }); }
+      }); }); }); });
+      if (pd.id !== 'otro') items.push({ t: 'Algún dato de la nota', ok: !miss.some(function (m) { return /^algún dato/.test(m); }) });
+      miss.forEach(function (m) { if (/^describir/.test(m)) items.push({ t: m.charAt(0).toUpperCase() + m.slice(1), ok: false }); });
+      if (st.service.proposed && st.service.items.length) items.push({ t: 'Confirmar el servicio', ok: false });
+      if (st.materials.proposed && st.materials.items.length) items.push({ t: 'Confirmar el material del kit', ok: false });
+      items.push({ t: 'Material', ok: matResolved() });
+      els.ck.replaceChildren();
+      items.forEach(function (it) {
+        var li = el('li', 'nt-ck-i'); li.dataset.ok = String(it.ok);
+        li.append(el('span', 'nt-ck-m', it.ok ? '✓' : '○', { 'aria-hidden': 'true' }), el('span', 'nt-sr', it.ok ? 'Listo: ' : 'Falta: '), it.t);
+        els.ck.append(li);
+      });
     }
     function paintFooter() {
       if (!els.foot) return;
@@ -701,6 +778,7 @@
       els.missing.textContent = miss.length ? 'Falta: ' + miss.join(', ') : 'Todo listo para firmar';
       els.missing.dataset.ok = String(!miss.length); els.saveBtn.dataset.ready = String(!miss.length);
       els.footErr.hidden = !(signErr && !signOpen); els.footErr.textContent = signErr && !signOpen ? signErr : '';
+      els.saveBtn.textContent = miss.length ? 'Firmar nota · falta ' + miss.length : 'Firmar nota';
       els.saveBtn.disabled = signBusy; els.draftBtn.disabled = signBusy;
       els.draftBtn.textContent = signBusy && !signOpen ? 'Guardando…' : 'Guardar borrador';
     }
@@ -961,7 +1039,7 @@
       var status = el('p', 'pc-hint', '', { role: 'status' }), locWrap = el('label', 'pc-field'), locSel = el('select', 'pc-input');
       locWrap.append(el('span', null, 'Ubicación del material'), locSel); locWrap.hidden = true;
       var search = el('input', 'pc-input', null, { type: 'search', placeholder: 'Buscar material por nombre', 'aria-label': 'Buscar material', autocomplete: 'off' });
-      var listBox = el('div', 'pc-mlist', null, { role: 'list' }), done = btn('Listo', 'pc-btn pc-step-btn', function () { box.hidden = true; if (st.materials.proposed) { st.materials.proposed = false; changed(); } });
+      var listBox = el('div', 'pc-mlist', null, { role: 'list' }), done = btn('Listo', 'pc-btn pc-step-btn', function () { box.hidden = true; if (st.materials.proposed) { st.materials.proposed = false; changed(); } if (sheet) sheet.close(true); });
       box.append(status, locWrap, search, listBox, done);
       function say(text, tone) { status.textContent = text || ''; status.hidden = !text; status.className = tone === 'err' ? 'pc-err' : 'pc-hint'; }
       function paintList() {
@@ -1124,15 +1202,15 @@
     }
 
     /* ---------- Ventana de cada espacio (popover; hoja inferior en pantallas angostas) ---------- */
-    function focusBlank(id) { var b = els.paper && els.paper.querySelector('[data-blank="' + id + '"]'); if (b) b.focus(); }
+    function focusBlank(id) { var b = findBlank(id); if (b) b.focus(); }
     function closePop(refocus) {
       var p = pop; if (!p) return; pop = null;
       document.removeEventListener('pointerdown', p.onDown, true); document.removeEventListener('keydown', p.onKey, true);
       root.removeEventListener('resize', p.onMove); document.removeEventListener('scroll', p.onMove, true);
       if (p.node.parentNode) p.node.remove(); if (p.scrim && p.scrim.parentNode) p.scrim.remove();
       if (p.anchor && p.anchor.setAttribute) { p.anchor.setAttribute('aria-expanded', 'false'); p.anchor.classList.remove('is-open'); }
-      if (p.id && els.paper) { var b = els.paper.querySelector('[data-blank="' + p.id + '"]'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('is-open'); } }
-      if (refocus) { if (p.id === 'add' && els.addNote) els.addNote.focus(); else if (p.id) focusBlank(p.id); }
+      if (p.id && els.paper) { var b = findBlank(p.id); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('is-open'); } }
+      if (refocus && p.id) focusBlank(p.id);
     }
     function placePop() {
       if (!pop) return;
@@ -1321,17 +1399,6 @@
       setProc(id, false); st.did.proposed = false; persist(); draw();
       if (carried) { st.message = carried; paint(); }
     }
-    function addNoteMenu(anchor) {
-      if (frozen()) return;
-      var opts = (anchor.dataset.options || '').split(',').filter(Boolean);
-      function add(what) {
-        if (what === 'Anestesia') { st.proc.anes = true; changed(); closePop(false); var x = els.paper.querySelector('[data-blank="agent"]'); if (x) x.click(); }
-        else { st.proc.comment = true; changed(); closePop(false); var y = els.paper.querySelector('[data-blank="comment"]'); if (y) y.click(); }
-      }
-      if (opts.length === 1) { add(opts[0]); return; }
-      listPop(anchor, 'add', 'Agregar', opts.map(function (o) { return { value: o, label: o, keep: true }; }), '', function (v) { if (v) add(v); });
-    }
-
     /* ---------- Cuerpos de cada bloque ---------- */
     function acceptBtn(key) {
       var acc = btn(key === 'services' ? 'Confirmar servicio' : key === 'materials' ? 'Confirmar el material del kit' : 'Confirmar lo que propuso MILA', 'pc-btn pc-step-btn pc-accept', function () { accept(key); changed(); });
@@ -1346,7 +1413,7 @@
     // «Servicio de hoy»: fichas (botones) con el servicio de la cita y los del catálogo; elegido el primero, una fila compacta con «Cambiar servicio». Es la sección data-step="services".
     function servicesBlock() {
       var w = sec('services', 'Servicio', 'pc-svc nt-svcsec');
-      var head = el('div', 'nt-sec-head'); head.append(el('span', 'nt-sec-label', 'Servicio de hoy'), acceptBtn('services'));
+      var head = el('div', 'nt-sec-head'); head.append(acceptBtn('services'));
       els.svcMsg = el('p', 'pc-hint nt-svc-msg', '', { role: 'status' }); els.svcMsg.hidden = true;
       els.svcChips = el('div', 'nt-svc-chips'); els.svcNotes = el('div', 'pc-svc-notes nt-kitnote', null, { 'aria-live': 'polite' });
       els.svcDone = btn('Listo', 'pc-btn nt-link nt-svc-done', function () { svcForce = false; paintServiceChips(); });
@@ -1366,16 +1433,15 @@
     function goTo(key) { var b = els['acc_' + key]; if (!b || b.hidden) return; try { b.scrollIntoView({ block: 'center' }); } catch (e) { /* sin scroll */ } b.focus(); }
     // Un nodo que la Ficha presta a la tarjeta (menú «Otras notas», estado de la consulta): se mueve aquí en cada dibujo.
     function slot(fn) { try { var n = typeof fn === 'function' ? fn() : null; return n && n.nodeType === 1 ? n : null; } catch (e) { return null; } }
-    // Un solo encabezado: «Consulta de hoy · Paciente» a la izquierda; alergias, «Dictar» y «Otras notas» a la derecha; debajo, el estado de la consulta.
+    // Un solo encabezado, una línea: paciente («Cita 10:30»), «Dictar» y «Otras notas»; debajo, el estado de la consulta. Las alergias van en «Antes de firmar» (en pantalla angosta, aquí).
     function patientBar() {
       var info = typeof c.patientLine === 'function' ? (function () { try { return c.patientLine() || {}; } catch (e) { return {}; } })() : {};
       var top = el('div', 'nt-top'), w = el('div', 'nt-head'), who = el('div', 'nt-who'), line = el('div', 'nt-who-l');
       var meta = [ageText(info.birth), info.when ? 'Cita ' + info.when : ''].filter(Boolean).join(' · ');
       if (info.name) line.append(el('b', null, info.name)); if (meta) line.append(el('small', null, meta));
-      who.append(el('span', 'nt-kicker', 'Consulta de hoy')); if (line.childNodes.length) who.append(line);
+      if (line.childNodes.length) who.append(line);
+      els.alM = el('div', 'nt-al-m'); els.alMt = el('span', 'nt-al-m-t', '', { role: 'status' }); els.alM.append(els.alMt); who.append(els.alM);
       var acts = el('div', 'nt-head-a');
-      var al = el('div', 'pc-allergy nt-al'); al.dataset.step = 'allergies'; els.row_allergies = al;
-      els.dat_allergies = el('span', 'pc-dat pc-allergy-text', '', { role: 'status' }); al.append(els.dat_allergies);
       els.milaBtn = btn('Dictar', 'pc-btn pc-mila-btn', function () { startRec(); });
       try {
         var NS = 'http://www.w3.org/2000/svg', ic = document.createElementNS(NS, 'svg'), mk = function (tag, at) { var n = document.createElementNS(NS, tag); Object.keys(at).forEach(function (k) { n.setAttribute(k, at[k]); }); return n; };
@@ -1383,32 +1449,73 @@
         ic.append(mk('rect', { x: '9', y: '3', width: '6', height: '11', rx: '3', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }), mk('path', { d: 'M5 11a7 7 0 0 0 14 0M12 18v3', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }));
         els.milaBtn.prepend(ic);
       } catch (e) { /* sin icono */ }
-      acts.append(al, els.milaBtn); var extra = slot(c.headerActions); if (extra) acts.append(extra);
+      acts.append(els.milaBtn); var extra = slot(c.headerActions); if (extra) acts.append(extra);
       w.append(who, acts); top.append(w);
-      var state = slot(c.statusLine); if (state) { var sw = el('div', 'nt-status'); sw.append(state); top.append(sw); }
+      var state = slot(c.statusLine); if (state) { var sw = el('div', 'nt-status'); sw.append(state); top.append(sw); els.status = sw; }
       return top;
+    }
+    // Encabezado de cada paso: círculo con el número (✓ cuando está hecho), título y un dato corto.
+    function stepHead(n, title) {
+      var h = el('div', 'nt-step-h'); els['n' + n] = el('span', 'nt-n', String(n), { 'aria-hidden': 'true' }); els['v' + n] = el('span', 'nt-step-v', '');
+      h.append(els['n' + n], el('h3', 'nt-step-t', title), els['v' + n]); return h;
     }
     // El formato de la nota sale del servicio elegido (el «Tipo de consulta» del servicio y, si no declara ninguno, su nombre); no hay menú de procedimiento.
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc'); w.append(servicesBlock());
+      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Servicio'), servicesBlock());
       return w;
     }
     function materialsRow() {
       var w = sec('materials', 'Material', 'pc-cl nt-row');
-      var acts = el('div', 'nt-row-a'), more = el('div', 'nt-more'); more.hidden = true;
+      var acts = el('div', 'nt-row-a'), more = el('div', 'nt-more', null, { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Material de hoy', tabindex: '-1' }); more.hidden = true;
+      var scrim = el('div', 'nt-sheet-scrim'); scrim.hidden = true;
       els.matChips = el('div', 'pc-chips pc-mat-chips'); els.matChips.hidden = true;
       var other = field(canInv ? 'Anotar otro material (es solo una nota: no descuenta)' : 'Materiales', textInput('input', st.materials.text, 300, 'Ej. resina A2, ionómero', function (v) { st.materials.text = v; st.materials.na = false; }));
       var change = btn(canInv ? 'Cambiar' : 'Anotar', 'pc-btn nt-link pc-add-mat', function () {
         if (locked()) return;
-        more.hidden = !more.hidden; change.setAttribute('aria-expanded', String(!more.hidden));
-        if (canInv && !more.hidden) { if (!picker.firstChild) buildPicker(picker); pk.load(); }
+        if (sheet) { sheet.close(true); return; }
+        openSheet();
+        if (canInv) { if (!picker.firstChild) buildPicker(picker); pk.load(); }
       });
-      change.setAttribute('aria-expanded', 'false');
+      change.setAttribute('aria-expanded', 'false'); change.setAttribute('aria-haspopup', 'dialog');
+      // Hoja lateral «Material de hoy»: Esc o el fondo la cierran y el foco vuelve a «Cambiar».
+      function focusables() { return [].slice.call(more.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter(function (x) { return x.offsetParent !== null; }); }
+      function onKey(e) {
+        if (e.key === 'Escape' && !pop) { e.preventDefault(); e.stopPropagation(); close(true); return; }
+        if (e.key === 'Tab' && !pop) {
+          var its = focusables(), f0 = its[0], l0 = its[its.length - 1], cur = document.activeElement;
+          if (!its.length) { e.preventDefault(); return; }
+          if (!more.contains(cur) || cur === more) { e.preventDefault(); (e.shiftKey ? l0 : f0).focus(); }
+          else if (e.shiftKey && cur === f0) { e.preventDefault(); l0.focus(); } else if (!e.shiftKey && cur === l0) { e.preventDefault(); f0.focus(); }
+        }
+      }
+      // Mientras la hoja está abierta, el resto de la tarjeta no recibe foco ni clics (inert).
+      var inerted = [];
+      function setInert(on) {
+        if (!on) { inerted.forEach(function (n) { n.inert = false; }); inerted = []; return; }
+        var node = more, top = more.closest('.pc-wrap');
+        while (node && node !== top && node.parentNode) {
+          [].slice.call(node.parentNode.children).forEach(function (n) { if (n !== node && n !== scrim && !n.inert) { n.inert = true; inerted.push(n); } });
+          node = node.parentNode;
+        }
+      }
+      function close(refocus) {
+        if (!sheet) return; sheet = null; more.hidden = true; scrim.hidden = true; document.removeEventListener('keydown', onKey, true);
+        setInert(false); change.setAttribute('aria-expanded', 'false'); if (refocus) change.focus();
+      }
+      function openSheet() {
+        sheet = { close: close }; more.hidden = false; scrim.hidden = false; document.addEventListener('keydown', onKey, true);
+        setInert(true); change.setAttribute('aria-expanded', 'true');
+        var f1 = focusables()[0] || more; try { f1.focus({ preventScroll: true }); } catch (e) { f1.focus(); }
+      }
+      scrim.addEventListener('click', function () { close(true); });
+      var sh = el('div', 'nt-sheet-h'), done = btn('Listo', 'pc-btn pc-primary nt-sheet-done', function () { close(true); });
+      sh.append(el('h3', 'nt-sheet-t', 'Material de hoy'), done);
       acts.append(acceptBtn('materials'), change);
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
+      more.append(sh, el('p', 'pc-hint nt-sheet-hint', 'Viene del kit del servicio. Se descuenta al firmar.'));
       if (canInv) more.append(els.matChips, picker, naBtn('materials', 'Sin material'), other);
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
-      w.append(acts, els.svcNotes, more);
+      w.append(acts, els.svcNotes, scrim, more);
       return w;
     }
     function nextRow() {
@@ -1432,7 +1539,7 @@
     function ensureSafety() {
       if (safetyCtx || !PS || typeof PS.loadSafetyContext !== 'function' || !c.tenant || !c.patient) return;
       safetyCtx = { loading: true, asa: null, asaError: false, weightKg: null, bp: null, consents: [], consentsError: false };
-      safetyPromise = Promise.resolve(PS.loadSafetyContext(c.tenant, c.patient)).then(function (r) {
+      safetyPromise = Promise.resolve().then(function () { return PS.loadSafetyContext(c.tenant, c.patient); }).then(function (r) {
         if (disposed) return;
         safetyCtx = Object.assign({ loading: false }, r);
         if (r.bp && st.bp.sys === '' && st.bp.dia === '') { st.bp.sys = String(r.bp.systolic); st.bp.dia = String(r.bp.diastolic); st.bp.proposed = false; persist(); }
@@ -1516,7 +1623,8 @@
         var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); if (first) first.focus();
         return;
       }
-      signErr = ''; signOpen = true; signKey = ''; ensureSafety(); paint();
+      signErr = ''; signOpen = true; signKey = '';
+      ensureSafety(); paint();
       try { els.sign.scrollIntoView({ block: 'nearest' }); } catch (e) { /* sin scroll */ }
       els.signCb.focus();
     }
@@ -1612,31 +1720,32 @@
       var foot = el('div', 'nt-foot nt-sign-foot'); els.signBack = btn('Volver', 'pc-btn nt-link', function () { closeSign(); els.saveBtn.focus(); });
       els.signGo = btn('Firmar', 'pc-btn pc-primary pc-sign-go', function () { runSave(true); });
       foot.append(els.signBack, el('span', 'nt-sp'), els.signGo);
-      w.append(el('p', 'nt-eyebrow', 'Antes de firmar'), lab, els.signExtra, sum, els.signErr, foot);
+      w.append(lab, els.signExtra, sum, els.signErr, foot);
       return w;
     }
 
     function draw() {
-      closePop(false);
+      closePop(false); if (sheet) sheet.close(false);
       els = {};
       var T = plantillas(), pd = procDef(st);
       if (!T || !pd) { host.replaceChildren(el('p', 'pc-err', 'La consulta por procedimiento no está disponible: recarga la página.')); return; }
-      var wrap = el('section', 'pc-wrap nt', null, { 'aria-label': 'Consulta por procedimiento' });
+      var wrap = el('section', 'pc-wrap nt nt-live', null, { 'aria-label': 'Consulta por procedimiento' });
       els.msg = el('p', 'pc-msg', '', { role: 'status' }); els.msg.hidden = true;
       els.details = el('ul', 'pc-details'); els.details.hidden = true;
       panel = el('div', 'pc-mila', null, { 'aria-live': 'polite' }); panel.hidden = true; els.panel = panel;
-      wrap.append(patientBar(), els.msg, els.details, panel, procBar());
-      var card = el('div', 'nt-note'); els.paper = el('div', 'nt-paper', null, { 'aria-label': 'Nota de la consulta' });
+      var bar = patientBar(), step1 = procBar();
+      var card = el('div', 'nt-note nt-step'); els.nstep2 = card; els.paper = el('div', 'nt-paper', null, { 'aria-label': 'Nota de la consulta' });
       // «Otro»: cuadro de texto libre «¿Qué se hizo?» (crece al escribir).
       els.queWrap = el('div', 'nt-que'); els.queWrap.hidden = true;
       els.hintQue = el('p', 'nt-hint', 'Elige el servicio para llenar la nota más rápido'); els.hintQue.hidden = !!st.service.items.length;
       els.que = el('textarea', 'nt-que-ta', null, { rows: '2', maxlength: String(MAX_DID), placeholder: '¿Qué se hizo?', 'aria-label': '¿Qué se hizo?', 'data-que': '' }); els.que.value = str(st.proc.values.que);
       els.que.addEventListener('input', function () { if (frozen()) return; touch(); st.proc.values.que = els.que.value; st.did.proposed = false; changed(); growQue(); });
       els.queWrap.append(els.hintQue, els.que);
-      els.addNote = btn('+ Agregar', 'pc-btn nt-link nt-add', function () { if (pop && pop.id === 'add') { closePop(true); return; } addNoteMenu(els.addNote); });
-      els.addNote.setAttribute('aria-haspopup', 'listbox');
-      card.append(el('span', 'nt-sec-label', 'Nota de la consulta'), els.queWrap, els.paper, els.addNote); wrap.append(card);
-      var closeBox = el('div', 'nt-close'); closeBox.append(materialsRow(), cuentaRow(), nextRow()); wrap.append(closeBox);
+      // Lo opcional que falta no va en la oración: fichas «+ …» debajo de la nota.
+      els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
+      els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
+      card.append(stepHead(2, 'Nota'), els.queWrap, els.paper, els.optRow);
+      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(materialsRow(), cuentaRow(), nextRow()); closeBox.append(stepHead(3, 'Cierre'), rows);
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
       els.retryBtn = btn('Reintentar descuento', 'pc-btn pc-primary', function () { runConsume(); });
@@ -1657,15 +1766,24 @@
       });
       var ca = el('div', 'pc-actions'); ca.append(els.chgBtn, els.chgClose);
       els.chgBox.append(els.chgText, ca); els.retry.append(els.retryHead, els.matBox, els.chgBox); els.retry.hidden = true;
-      // Pie: borrador, lo que falta y «Firmar nota».
+      // Pie (dentro de «Antes de firmar»): lo que falta, «Firmar nota» y el borrador.
       els.foot = el('div', 'nt-foot');
       els.draftBtn = btn('Guardar borrador', 'pc-btn nt-link pc-draft', function () { runSave(false); });
       els.missing = el('span', 'pc-missing', '', { role: 'status' });
       els.saveBtn = btn('Firmar nota', 'pc-btn pc-primary pc-save', function () { openSign(); });
-      els.foot.append(els.draftBtn, els.missing, els.saveBtn);
+      els.foot.append(els.missing, els.saveBtn, els.draftBtn);
       els.footErr = el('p', 'pc-err nt-foot-err', '', { role: 'alert' }); els.footErr.hidden = true;
-      wrap.append(els.retry, els.foot, els.footErr, signBlock());
+      // Columna derecha «Antes de firmar»: alergias, ASA, lista, pie y confirmación de firma.
+      var aside = el('aside', 'nt-aside', null, { 'aria-label': 'Antes de firmar' });
+      var al = el('div', 'pc-allergy nt-al'); al.dataset.step = 'allergies'; els.row_allergies = al;
+      els.dat_allergies = el('span', 'pc-dat pc-allergy-text', '', { role: 'status' }); al.append(els.dat_allergies);
+      els.asa = el('p', 'nt-asa'); els.asa.hidden = true; els.ck = el('ul', 'nt-ck');
+      aside.append(el('h3', 'nt-aside-h', 'Antes de firmar'), al, els.asa, els.ck, els.foot, els.footErr, signBlock());
+      var main = el('div', 'nt-main'); main.append(step1, card, closeBox, els.retry);
+      var cols = el('div', 'nt-cols'); cols.append(main, aside);
+      wrap.append(bar, els.msg, els.details, panel, cols);
       host.replaceChildren(wrap);
+      loadAsaView();
       paint(); if (mila) showPanel(mila);
     }
 
@@ -1746,7 +1864,7 @@
     watch();
     applyKits();
     ensureCatalog();
-    return { receive: receive, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    return { receive: receive, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
   return { STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
