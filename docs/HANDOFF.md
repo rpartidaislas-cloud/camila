@@ -1,3 +1,10 @@
+## 2026-12-08 — Claude — Revisión: SAM para radiografías (sólo documento)
+
+- `docs/REVISION_SAM_RADIOGRAFIAS.md`: veredicto, hallazgos del repo, límites de SAM en radiografías, opciones (navegador / servidor GPU / red dental especializada), integración propuesta, riesgos, plan por fases, criterios de salida y decisiones pendientes. **No hay código nuevo.**
+- Conclusión: viable como **«Delinear con IA»** (clic/caja del profesional → contorno → aprobación), **no** como detector ni para numerar FDI. Recomendado: SAM ligero en el navegador (reutiliza `segmentacion-dental-worker.js`), modelo autoalojado (la CSP de `app.html` sólo permite `connect-src 'self'` + Supabase), contorno simplificado a ≤64 vértices (contrato `polygon` de `smyl-radiograph-contracts.js`) y guardado como corrección con procedencia. Servidor GPU sólo en una segunda etapa.
+- Bloqueos previos: clasificación regulatoria (`COFEPRIS_CLASIFICACION_IA.md`), conjunto de radiografías autorizadas con contornos de referencia (`smyl_radiograph_reference_annotations`), y validación clínica.
+- Contexto útil: `segment-teeth` usó SAM 3 en Replicate y se migró a GPT Image 2 (2026-08-23); no reutilizarlo con radiografías.
+
 ## 2026-12-08 — Claude — Fusión con main: invitaciones (reenvío) y paquete para el panel
 
 - Al fusionar `main` coincidieron dos arreglos de `invite-staff`: el de otra sesión (#408: valor por omisión `app.smyldesign.ai`, 6 plantillas en `docs/correos-auth/`, bundle `docs/bundles/invite-staff.single-file.ts`) y el mío (lista de dominios permitidos + **reenvío de invitación pendiente**). Quedó `appBase(Deno.env.get("APP_URL") || "https://app.smyldesign.ai")` (cumple la prueba de `correos-auth.test.mjs`), el **bundle regenerado** con `node scripts/bundle-edge-function.mjs invite-staff` (incluye el reenvío; sin él, pegar el bundle viejo quitaría el botón «Reenviar») y se retiró mi plantilla duplicada.
