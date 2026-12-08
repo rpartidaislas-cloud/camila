@@ -235,7 +235,7 @@
     return switchRow('en_consulta','Frecuente en la consulta','Sale en «★ Frecuentes» al elegir el servicio de hoy.',!!(existing&&existing.en_consulta===true),'catalog-en-consulta');
   }
   // «Lo de siempre»: valores habituales de la nota por servicio (consulta_defaults) y cada cuánto sugerir la próxima cita (next_visit_days).
-  // Columnas de la migración 20270128100000; sin ellas el bloque no se muestra ni se envía. Los campos salen de SmylConsultaPlantillas
+  // Columnas de la migración 20270128110000; sin ellas el bloque no se muestra ni se envía. Los campos salen de SmylConsultaPlantillas
   // (se lee al abrir el editor, no al cargar el archivo). Es una sugerencia: el doctor la revisa y firma en la consulta.
   var NEXT_VISIT=[[7,'En 1 semana'],[14,'En 2 semanas'],[30,'En 1 mes'],[90,'En 3 meses'],[180,'En 6 meses'],[365,'En 1 año']];
   function cdOk(){return ctOk()&&state.services.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'consulta_defaults');});}

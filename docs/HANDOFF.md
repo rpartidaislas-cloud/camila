@@ -1,6 +1,6 @@
 ## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
 
-- **Migración** `20270128100000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
+- **Migración** `20270128110000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
   - `consulta_defaults jsonb`: objeto de 4000 bytes como máximo;
   - `next_visit_days integer`: de 1 a 730.
   - Sin políticas nuevas: las vigentes ya la cubren; `schedule.read` solo lee.

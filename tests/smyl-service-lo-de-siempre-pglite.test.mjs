@@ -1,4 +1,4 @@
-// Servicios · «Lo de siempre» (migración 20270128100000: consulta_defaults y next_visit_days) en Postgres real en memoria (PGlite).
+// Servicios · «Lo de siempre» (migración 20270128110000: consulta_defaults y next_visit_days) en Postgres real en memoria (PGlite).
 // Requiere @electric-sql/pglite: SMYL_PGLITE_DIR=/ruta/con/node_modules node --test tests/smyl-service-lo-de-siempre-pglite.test.mjs
 // Datos sintéticos. Mutaciones: SMYL_MUTATE=sin_check_defaults|sin_check_dias|limite_dias|sin_idempotencia|backfill|sentinel_sin_check prueba que la suite cae.
 import test from 'node:test';
@@ -19,7 +19,7 @@ const pglite = await loadPglite();
 if (!pglite && process.env.SMYL_REQUIRE_PGLITE === '1') throw new Error('SMYL_REQUIRE_PGLITE=1 pero @electric-sql/pglite no está disponible.');
 const skip = pglite ? false : 'Instala @electric-sql/pglite o define SMYL_PGLITE_DIR para correr esta suite.';
 
-const MIG = 'supabase/migrations/20270128100000_smyl_service_lo_de_siempre.sql';
+const MIG = 'supabase/migrations/20270128110000_smyl_service_lo_de_siempre.sql';
 const MUTATE = process.env.SMYL_MUTATE || '';
 let migrationSql = read(MIG);
 const mutate = (from, to) => { assert.ok(migrationSql.includes(from), 'mutación no aplicable: ' + from); migrationSql = migrationSql.replace(from, to); };
@@ -59,7 +59,7 @@ if (!skip) {
   await db.exec(migrationSql);
   await db.exec(migrationSql); // idempotente
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
-  sentinelSql = SENTINELAS['20270128100000'] && SENTINELAS['20270128100000'].sentinel;
+  sentinelSql = SENTINELAS['20270128110000'] && SENTINELAS['20270128110000'].sentinel;
 }
 
 test('las columnas existen con su tipo y las filas anteriores quedan en null (sin backfill)', { skip }, async () => {
@@ -130,7 +130,7 @@ test('la migración no agrega permisos, políticas, funciones ni toca datos', ()
 });
 
 test('el centinela reconoce la migración aplicada y no se conforma con las columnas', { skip }, async () => {
-  assert.ok(sentinelSql, 'hay centinela para 20270128100000');
+  assert.ok(sentinelSql, 'hay centinela para 20270128110000');
   await db.exec('reset role');
   let s = sentinelSql; if (MUTATE === 'sentinel_sin_check') s = "select exists(select 1 from information_schema.columns where table_name='smyl_services') as ok";
   assert.equal((await q(s)).rows[0].ok, true);

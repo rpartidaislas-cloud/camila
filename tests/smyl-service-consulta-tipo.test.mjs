@@ -268,7 +268,7 @@ test('otros lugares que escriben servicios no tocan la columna (insertan sin ell
 });
 
 
-/* ---------- «Lo de siempre» y «Próxima cita sugerida» (migración 20270128100000) ---------- */
+/* ---------- «Lo de siempre» y «Próxima cita sugerida» (migración 20270128110000) ---------- */
 test('«Lo de siempre»: el bloque sale solo con la columna y un tipo elegido, con los campos de la plantilla del tipo', { skip }, async () => {
   const out = await withCatalog(async (page) => {
     await boot(page, true, { lds: true }); await openEdit(page, 'Resina de prueba');
