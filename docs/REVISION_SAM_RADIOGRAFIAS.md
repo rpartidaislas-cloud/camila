@@ -115,3 +115,67 @@ Notas:
 - Mostrar milímetros sin calibración.
 - Activar en producción sin clasificación regulatoria y sin la prueba de la fase 1.
 - Subir radiografías a un servicio de terceros sin convenio y sin el consentimiento de IA del paciente.
+
+---
+
+# Anexo — Cómo exprimir SAM dentro de sus límites (catálogo de usos)
+
+Principio: **cada pieza hace lo que mejor sabe.** El profesional decide *qué* es y *dónde* está; el modelo de visión (Claude) sólo
+sugiere dónde mirar; **SAM sólo dibuja el contorno exacto.** Todo lo que sale de SAM es una *propuesta* hasta que el profesional la
+aprueba. Se apoya en pantallas que ya existen: mesa de revisión (zoom, ajustes de imagen, recuadro, «Anotar sin IA»), candidatos por
+pieza con decisiones, comparación longitudinal e informe.
+
+## A. Usos, por valor y riesgo
+
+| # | Uso | Cómo funciona | Qué aporta SAM | Riesgo | Esfuerzo |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **Delinear con IA** | Clic o caja sobre una estructura; clics negativos para excluir; el contorno se ajusta y se aprueba | Contorno exacto en segundos | Bajo | M |
+| 2 | **Barrido de piezas** (panorámica) | La herramienta pide «18, 17, 16…» en orden FDI; un clic por pieza; los clics de las demás piezas actúan como negativos; si dos máscaras se traslapan >8 % se bloquea | Mapa de piezas **sin que la IA numere nada** (la numeración viene del orden guiado, que es humano) | Bajo | M |
+| 3 | **Refinar un candidato** | La caja que propone el modelo de visión se usa como indicación de SAM; se muestra caja vs. contorno y el profesional acepta o corrige | Convierte cajas gruesas en contornos sin cambiar el flujo de decisiones | Medio (falsa precisión si la caja estaba mal) | S |
+| 4 | **Lote tras localizar piezas** | Con los candidatos de `tooth_localization`, se codifica la imagen una vez y se calculan todos los contornos en segundo plano | La revisión empieza con contornos listos; sólo se confirma o corrige | Medio | S–M |
+| 5 | **Modo enfoque** | Aísla una pieza: atenúa el resto, recorta, normaliza el contraste sólo dentro de la zona | Mejor inspección visual (no cambia datos) | Bajo | S |
+| 6 | **Medidas relativas** | El profesional marca puntos clave (p. ej. unión cemento-esmalte y cresta ósea); SAM aporta la pieza y su eje | Proporciones **sin escala**: % de longitud radicular con pérdida ósea, relación corona-raíz, área de una zona respecto de la pieza | Medio | M |
+| 7 | **Contornos sobre el estudio anterior** | Se superpone, tenue, el contorno aprobado del estudio previo sobre el actual | Comparación visual; la interfaz ya avisa que las diferencias de adquisición no son cambios clínicos | Medio | S–M |
+| 8 | **Figura del informe** | El contorno aprobado se exporta como imagen superpuesta; el original no se toca | Informe con apoyo gráfico, hecho sólo de decisiones confirmadas | Bajo | S |
+| 9 | **Explicar al paciente** (opcional) | Resalta la pieza a tratar con etiqueta aprobada por el profesional | Comunicación | Bajo si es sólo anatomía | S |
+| 10 | **Mejora con los propios casos** (opcional) | Correcciones aprobadas, con consentimiento y anonimizadas, para validar y afinar un decodificador | Es la palanca de calidad más grande a largo plazo | Alto (privacidad, regulación) | L |
+
+**No prometer:** detectar caries o lesiones, numerar con IA, milímetros sin calibración, canales radiculares finos (bajo contraste y
+trazo delgado: SAM los resuelve mal), densidad ósea por intensidad de píxel (el JPG/PNG no está calibrado).
+
+## B. Técnicas para sacarle más calidad (sin cambiar de modelo)
+
+1. **Codificar una vez, decodificar muchas.** El costo está en codificar la imagen; cada clic nuevo cuesta milisegundos. Por eso el
+   barrido de piezas y el lote son viables aun con un modelo ligero.
+2. **Acercar antes de segmentar.** En vez de pasar la panorámica completa (~1024 px por el lado largo), recortar alrededor de la
+   indicación y ampliar: la pieza queda a una resolución útil. (Mismo principio de los recortes por región que ya usa la revisión actual.)
+3. **Preparar la imagen para grises:** inversión, ecualización local de contraste (CLAHE) y gamma; probar 2–3 variantes.
+4. **Confianza honesta por consenso.** Calcular la máscara sobre las variantes y medir su acuerdo (IoU). Si discrepan, marcar
+   «contorno dudoso». Es más fiable que la puntuación propia de SAM, que en radiografías no está bien calibrada.
+5. **Indicaciones automáticas útiles:** puntos negativos entre piezas vecinas y por encima/debajo; usar la máscara previa como
+   entrada al refinar (SAM lo admite).
+6. **Comprobaciones anatómicas:** tamaño y proporción plausibles de la pieza, un solo componente, sin cruzar la línea media, sin
+   fusionar dos piezas (ancho > ~1,6 veces el vecino ⇒ alerta). Lo que no pase, se marca; nunca se aprueba solo.
+7. **Posproceso:** rellenar huecos, suavizar, conservar el componente que contiene el clic, simplificar a ≤64 vértices (contrato actual).
+8. **Modelo adaptado a imagen médica**, la mejora de calidad más grande: un SAM ligero afinado con radiografías dentales (enfoque tipo
+   MedSAM) exportado a ONNX. Requiere el conjunto anotado de la fase 0 y revisar licencias de datos y pesos.
+
+## C. Cómo se vería en pantalla
+
+- Botón **«Delinear con IA»** junto a «Anotar sin IA» y «Ajustar recuadro», con tres modos: **Clic**, **Caja** y **Barrido de piezas**.
+- Capa de contornos con interruptor; cada contorno nace como **«Propuesta»** (trazo punteado) y pasa a **«Aprobado»** (trazo sólido) sólo
+  con la acción del profesional; las alertas («contorno dudoso», «posible fusión») aparecen en la lista de candidatos.
+- Para cada contorno: autor, fecha, modelo y versión, tipo de indicación y coordenadas; el original nunca cambia.
+- Medidas relativas con la leyenda **«medida del profesional asistida por IA; sin escala calibrada»**.
+
+## D. Orden recomendado
+
+1. Motor en el navegador + **Delinear con IA** + guardado como corrección (#1).
+2. **Barrido de piezas** (#2): es lo que más valor da en panorámicas y no depende de que la IA numere.
+3. **Refinar candidatos** (#3), **confianza por consenso** y alertas (B.4, B.6).
+4. **Medidas relativas** (#6) y **figura del informe** (#8).
+5. Contornos sobre el estudio anterior (#7) y lote (#4).
+6. Mejora con casos propios (#10), sólo con consentimiento y clasificación regulatoria resuelta.
+
+**Bloqueo común:** ninguna de estas funciones se activa en producción sin la clasificación regulatoria y la prueba con casos
+autorizados (§7). Las medidas (#6) deben incluirse expresamente en el uso previsto que se envíe a revisión.
