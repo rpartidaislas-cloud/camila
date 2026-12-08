@@ -52,6 +52,8 @@ export const BRANCH_TABLES = {
   smyl_conversation_branches: { lock: 'trigger', trigger: 'smyl_chat_route_lock', note: 'ruta del chat validada por trigger (20261118150000); la lectura pasa por smyl_chat_visible' },
   smyl_chat_appointment_ticks: { lock: 'exempt', reason: 'Sin acceso directo para usuarios: solo la escriben funciones del chat que ya filtran con smyl_chat_visible.' },
   smyl_chat_pipeline_reopenings: { lock: 'exempt', reason: 'Acceso revocado a todos los roles; solo funciones del chat con visibilidad por sucursal.' },
+  smyl_gmail_connection_branches: { lock: 'exempt', reason: 'Acceso revocado a navegador; solo service_role y smyl_gmail_save_connection_settings, que exige messages.manage y alcance global.' },
+  smyl_gmail_deliveries: { lock: 'exempt', reason: 'Acceso revocado a navegador; la función de envío valida messages.respond y la sucursal del paciente o propuesta antes de registrar.' },
   smyl_aftercare_protocols: { lock: 'exempt', reason: 'Acceso revocado a todos los roles (20270123110000). Solo escribe el propietario vía smyl_aftercare(save). La leen smyl_aftercare (note/enqueue, con clinical.read y smyl_can_access_patient, filtrada por la sucursal de la cita) y smyl_aftercare_worker (service_role). branch_id es el filtro de aplicación del protocolo.' },
   smyl_interview_intakes: { lock: 'exempt', reason: 'Acceso revocado a anon y authenticated; solo las funciones smyl_interview_intake_* la tocan y filtran con smyl_branch_access.' },
   // Inventario (modelo propio con sede central)
