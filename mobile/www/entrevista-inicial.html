@@ -487,7 +487,7 @@
 <style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>
 
 <script src="smyl-privacy-notice.js?v=3"></script>
-<script src="smyl-mila-rt-voice.js?v=3"></script>
+<script src="smyl-mila-rt-voice.js?v=4"></script>
 <script>
 (function(){
   'use strict';
@@ -938,7 +938,7 @@
   var rt=null;
   function newRt(){
     rt={active:false,finishing:false,peer:null,channel:null,stream:null,voice:null,wake:null,muted:false,pausedAt:0,last:0,deadline:0,timer:0,state:'',
-      calls:{},usage:{input:0,output:0},ctl:false,respActive:false,pendingReply:false,duringMila:false,interrupted:false,heardText:'',speechAt:0,
+      calls:{},usage:{input:0,output:0},ctl:false,respActive:false,pendingReply:false,duringMila:false,interrupted:false,heardText:'',speechAt:0,cut:null,lastCut:null,cutT:0,chatted:{},
       dead:{},curResp:'',partial:'',heard:'',greeted:false,greetT:0,resumed:false,turnQueue:Promise.resolve()};
   }
   newRt();
@@ -1217,7 +1217,7 @@
   $('live-pause').onclick=function(){
     if(!rt.active||!rt.stream)return;
     rt.muted=!rt.muted;rt.pausedAt=Date.now();
-    if(rt.muted){cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
+    if(rt.muted){cutVoice();rt.cut=null;clearTimeout(rt.cutT);rt.cutT=0;if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;}
     else{rt.last=Date.now();rt.pendingReply=false;rt.duringMila=false;rt.interrupted=false;if(rt.voice)rt.voice.unlock();}
     rt.stream.getAudioTracks().forEach(function(t){t.enabled=!rt.muted;});
     this.setAttribute('aria-pressed',String(rt.muted));pauseLabel(rt.muted?'Reanudar':'Pausar');setOrb(rt.muted?'paused':'idle');
@@ -1247,10 +1247,48 @@
     return String(text||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zñ0-9\s]/g,' ').split(/\s+/).filter(function(w){return w&&!NOISE_WORDS[w];}).length;
   }
   function isRealSpeech(text){return realWords(text)>=3;}
-  function replyNow(){
-    rt.pendingReply=false;rt.interrupted=false;cutVoice();
+  /* Interrupción como en una plática: si la persona habla encima de MILA, primero se le baja el volumen; si sigue hablando
+     (INTERRUPT_MS) o dice algo con sentido, MILA se calla. Se guarda qué alcanzó a oír para que MILA conteste y luego retome lo pendiente. */
+  var INTERRUPT_MS=1000;
+  function duckMila(on){if(rt.voice&&rt.voice.duck)rt.voice.duck(on);}
+  function interruptMila(){
+    if(rt.interrupted)return;
+    rt.interrupted=true;clearTimeout(rt.cutT);rt.cutT=0;
+    var h=rt.voice&&rt.voice.heard?rt.voice.heard():null;
+    rt.cut={resp:rt.curResp||'',full:String(rt.partial||'').trim(),said:h?String(h.said||'').trim():'',current:h?String(h.current||'').trim():'',known:!!h};
+    cutVoice();
     if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+  }
+  function clip(t,n){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t;}
+  // Lo que no alcanzó a oír: el resto del texto de la respuesta después del trozo que sonaba (o del último terminado).
+  function unheardOf(c){
+    var tail=c.current||(c.said?c.said.slice(-120):'');if(!c.full||!tail)return c.known&&!tail?c.full:'';
+    var key=tail.slice(-60),i=c.full.lastIndexOf(key);
+    return i>=0?c.full.slice(i+key.length).trim():'';
+  }
+  function cutNote(c){
+    if(!c.known)return 'La persona te interrumpió mientras hablabas; quizá no escuchó el final de tu respuesta. Primero responde a lo que te acaba de decir. Después, si algo de lo que decías sigue siendo necesario (por ejemplo, una pregunta), retómalo en una frase breve y natural, sin repetir todo.';
+    var rest=unheardOf(c),parts=['La persona te interrumpió mientras hablabas.'];
+    if(c.said)parts.push('De tu respuesta anterior alcanzó a escuchar: «'+clip(c.said,500)+'».');
+    if(c.current)parts.push('Se cortó mientras decías: «'+clip(c.current,300)+'» (pudo oírlo a medias).');
+    if(rest)parts.push('No llegó a escuchar: «'+clip(rest,500)+'».');
+    else if(!c.said&&!c.current)parts.push('No alcanzó a escuchar nada de tu respuesta anterior.');
+    parts.push('Primero responde a lo que te acaba de decir. Después, si lo que no escuchó sigue siendo necesario (por ejemplo, una pregunta que no alcanzó a oír), retómalo en una frase breve y natural, como «Le decía que…», sin repetir lo que ya escuchó. Si lo que dijo cambia el tema o ya lo responde, no lo retomes.');
+    return parts.join(' ');
+  }
+  function replyNow(){
+    rt.pendingReply=false;rt.interrupted=false;clearTimeout(rt.cutT);rt.cutT=0;cutVoice();duckMila(false);
+    if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}
+    var c=rt.cut;rt.cut=null;if(c)rt.lastCut=c;
+    if(c)sendRt({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:cutNote(c)}]}});
     sendRt({type:'response.create'});
+  }
+  // Texto de MILA para la transcripción: si la interrumpieron, solo lo que la persona alcanzó a oír (una vez por respuesta).
+  function milaSaid(respId,text){
+    if(respId){if(rt.chatted[respId])return;rt.chatted[respId]=1;}
+    var c=rt.cut||rt.lastCut;
+    if(respId&&c&&c.resp===respId&&c.known){var h=(c.said+' '+c.current).trim();if(h)chat('mila',h+' … (la persona la interrumpió)');return;}
+    chat('mila',text);
   }
   /* Turnos controlados aquí (turn_control='client'): el servidor solo detecta cuándo termina una idea; se decide si lo que dijo la persona
      interrumpe a MILA o es un «ajá» o una tos que no debe cortarla. */
@@ -1259,19 +1297,24 @@
     if(e.type==='response.created'){rt.respActive=true;return;}
     if(e.type==='response.done'||e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared'){rt.respActive=false;return;}
     if(rt.muted)return;
-    if(e.type==='input_audio_buffer.speech_started'){rt.duringMila=!!milaBusy();rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();}
+    if(e.type==='input_audio_buffer.speech_started'){
+      rt.duringMila=!!milaBusy();rt.pendingReply=true;rt.interrupted=false;rt.heardText='';rt.speechAt=performance.now();clearTimeout(rt.cutT);rt.cutT=0;
+      // Habla encima de MILA: se le baja el volumen y, si sigue hablando INTERRUPT_MS, MILA se calla (un «ajá» o una tos no la cortan).
+      if(rt.duringMila){duckMila(true);rt.cutT=setTimeout(function(){rt.cutT=0;if(rt.pendingReply&&rt.duringMila&&milaBusy()&&!rt.interrupted)interruptMila();},INTERRUPT_MS);}
+    }
     else if(e.type==='conversation.item.input_audio_transcription.delta'){
       rt.heardText+=(e.delta||'');
-      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&isRealSpeech(rt.heardText)){rt.interrupted=true;cutVoice();if(rt.respActive){sendRt({type:'response.cancel'});sendRt({type:'output_audio_buffer.clear'});rt.respActive=false;}}
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&isRealSpeech(rt.heardText))interruptMila();
     }
     else if(e.type==='input_audio_buffer.speech_stopped'){
+      clearTimeout(rt.cutT);rt.cutT=0;
       if(rt.pendingReply&&!rt.duringMila&&!milaBusy()&&performance.now()-rt.speechAt>=450)replyNow();
     }
     else if(e.type==='conversation.item.input_audio_transcription.completed'){
       var text=(e.transcript||'').trim();
       if(!rt.pendingReply)return;
-      if(!text){rt.pendingReply=false;return;}
-      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;return;}
+      if(!text){rt.pendingReply=false;if(!rt.interrupted)duckMila(false);else replyNow();return;}
+      if(rt.duringMila&&milaBusy()&&!rt.interrupted&&!isRealSpeech(text)){rt.pendingReply=false;duckMila(false);return;}
       replyNow();
     }
   }
@@ -1292,12 +1335,14 @@
     if(t==='output_audio_buffer.started'||t==='response.output_audio.delta'||t==='response.audio.delta')setOrb('mila');
     if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){if(!rt.muted)setOrb('idle');}
     if(t==='conversation.item.input_audio_transcription.delta'&&rt.state==='listening'){rt.heard+=(e.delta||'');caption('paciente',rt.heard);}
-    if(t==='response.created'){rt.partial='';if(e.response)rt.curResp=e.response.id||'';}
+    if(t==='response.created'){rt.partial='';if(e.response)rt.curResp=e.response.id||'';if(rt.voice&&rt.voice.resetHeard)rt.voice.resetHeard();}
     if((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice&&!deadResp(e))rt.voice.push(e.delta||'');
     if(t==='response.output_audio_transcript.delta'||t==='response.audio_transcript.delta'||((t==='response.output_text.delta'||t==='response.text.delta')&&rt.voice)){rt.partial+=(e.delta||'');caption('mila',rt.partial);}
     if(t==='conversation.item.input_audio_transcription.completed')chat('paciente',(e.transcript||'').trim());
     if(t==='response.output_audio_transcript.done'||t==='response.audio_transcript.done')chat('mila',(e.transcript||'').trim());
-    if((t==='response.output_text.done'||t==='response.text.done')&&rt.voice){if(!deadResp(e))rt.voice.flush();chat('mila',String(e.text||e.transcript||rt.partial||'').trim());}
+    if((t==='response.output_text.done'||t==='response.text.done')&&rt.voice){if(!deadResp(e))rt.voice.flush();milaSaid(e.response_id||'',String(e.text||e.transcript||rt.partial||'').trim());}
+    // Respuesta cortada sin «done» de texto: se anota lo que alcanzó a oír la persona.
+    if(t==='response.done'&&rt.voice&&e.response&&e.response.status==='cancelled'&&e.response.id&&((rt.cut&&rt.cut.resp===e.response.id)||(rt.lastCut&&rt.lastCut.resp===e.response.id)))milaSaid(e.response.id,String(rt.partial||'').trim());
     if(t==='response.done'&&rt.voice)rt.voice.flush();
     if(t==='response.done'&&e.response&&e.response.status==='incomplete'&&!rt.resumed){var why=e.response.status_details&&e.response.status_details.reason;if(why==='max_output_tokens'){rt.resumed=true;nudgeRt('Tu respuesta anterior se cortó. Continúa exactamente donde te quedaste, sin repetir lo ya dicho.');setTimeout(function(){rt.resumed=false;},4000);}}
     if(t==='response.done'&&e.response&&e.response.usage)addUsage(e.response.usage);

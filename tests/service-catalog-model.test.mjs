@@ -41,11 +41,11 @@ test('ships additive versioning, RLS, offline assets and mobile parity',()=>{
   const mobile=readFileSync(resolve(root,'mobile/www/app.html'),'utf8');
   const worker=readFileSync(resolve(root,'sw.js'),'utf8');
   assert.equal(app,mobile);
-  assert.match(app,/smyl-service-catalog-model\.js\?v=4/);
+  assert.match(app,/smyl-service-catalog-model\.js\?v=5/);
   assert.match(worker,/smyl-v263-lana-connection-recovery/);
   for(const name of ['smyl-service-catalog-model.js','smyl-service-catalog.js','smyl-service-catalog.css']){
     assert.equal(readFileSync(resolve(root,name),'utf8'),readFileSync(resolve(root,'mobile/www',name),'utf8'));
-    const version=name==='smyl-service-catalog.js'?'21':name==='smyl-service-catalog.css'?'6':'4';
+    const version=name==='smyl-service-catalog.js'?'21':name==='smyl-service-catalog.css'?'6':'5';
     if(name==='smyl-service-catalog.js')assertAssetVersionAtLeast(worker,name,Number(version));
     else assert.match(worker,new RegExp(name.replaceAll('.','\\.')+'\\?v='+version));
   }
@@ -67,4 +67,32 @@ test('el tratamiento de IVA define el objeto de impuesto y es obligatorio para m
   assert.ok(model.validate(reviewedPending).some(e=>/tratamiento de IVA/i.test(e)));
   assert.deepEqual(model.validate(Object.assign({},reviewedPending,model.normalize({name:'Consulta',tax_treatment:'exempt',sat_product_service_code:'85122001',sat_unit_code:'E48'}),{fiscal_status:'reviewed'})),[]);
   assert.deepEqual(model.taxTreatments.map(x=>x[0]),['pending','exempt','rate','non_object']);
+});
+
+test('mergeCategories: 14 de siempre, renombradas, reordenadas, ocultas y propias',()=>{
+  const base=model.mergeCategories([]);
+  assert.equal(base.length,14);
+  assert.equal(base[0].key,'diagnostic');
+  assert.ok(base.every(c=>!c.hidden&&!c.custom&&!c.saved));
+  const rows=[
+    {key:'surgery',name:'  Cirugía y exodoncia ',sort_order:-5,hidden:false},
+    {key:'imaging',name:'Imagen',sort_order:9999,hidden:true},
+    {key:'c_orto2',name:'Ortopedia funcional',sort_order:15,hidden:false}
+  ];
+  const m=model.mergeCategories(rows);
+  assert.equal(m.length,15);
+  assert.equal(m[0].key,'surgery');
+  assert.equal(m[0].name,'Cirugía y exodoncia');
+  assert.equal(m.find(c=>c.key==='imaging').hidden,true);
+  const own=m.find(c=>c.key==='c_orto2');
+  assert.ok(own.custom&&own.saved);
+  assert.equal(m[m.length-1].key,'imaging');
+  assert.equal(model.mergeCategories(null).length,14);
+});
+
+test('validate acepta categorías propias solo si se declaran',()=>{
+  const row={name:'Servicio',category:'c_orto2',scope_type:'session',pricing_mode:'fixed',duration_minutes:30};
+  assert.ok(model.validate(row).length>0);
+  assert.equal(model.validate(row,['c_orto2']).length,0);
+  assert.ok(model.validate(Object.assign({},row,{category:'C ORTO'}),['C ORTO']).length>0);
 });

@@ -87,7 +87,7 @@ test('nunca pide más de 2 frases a la vez (el servidor acepta 3 simultáneas)',
 
 test('el cliente de la entrevista usa el módulo, corta la voz al interrumpir y espera la despedida', () => {
   const html = fs.readFileSync(new URL('../mila-movil.html', import.meta.url), 'utf8');
-  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=3"><\/script>/);
+  assert.match(html, /<script src="smyl-mila-rt-voice\.js\?v=4"><\/script>/);
   assert.match(html, /out\.voice!=='elevenlabs'\)destroyVoice\(\)/);
   assert.match(html, /response\.output_text\.delta/); assert.match(html, /response\.output_text\.done/);
   assert.match(html, /action:'tts',id:st\.id,device:st\.device/);
@@ -203,4 +203,28 @@ test('idle() cuenta lo acumulado sin enviar', async () => {
   voz.flush(); await espera(10);
   for (let i = 0; i < 4; i++) { audios.forEach((a) => a.playing && a.termina()); await espera(); }
   assert.equal(voz.idle(), true);
+});
+
+test('interrupción: heard() dice lo que ya sonó y el trozo que sonaba; cancel() lo conserva; resetHeard() lo limpia; duck() baja el volumen', async () => {
+  const { api, audios } = entorno();
+  const v = api.create({ fetchAudio: async () => mp3() });
+  v.push('Gracias por esperar un momento. Ahora le pregunto si toma algún medicamento todos los días. ');
+  v.flush();
+  await espera(10);
+  const sonando = () => audios.find((a) => a.playing && a.src);
+  assert.deepEqual(v.heard(), { said: '', current: 'Gracias por esperar un momento.' });
+  sonando().termina(); await espera(10);
+  assert.equal(v.heard().said, 'Gracias por esperar un momento.');
+  assert.match(v.heard().current, /medicamento/);
+  v.duck(true);
+  assert.ok(audios.every((a) => a.volume === 0.25), 'volumen bajo en ambos elementos');
+  v.duck(false);
+  assert.ok(audios.every((a) => a.volume === 1));
+  v.duck(true);
+  v.cancel();
+  assert.ok(audios.every((a) => a.volume === 1), 'cancel() regresa el volumen');
+  assert.equal(v.heard().said, 'Gracias por esperar un momento.', 'cancel() conserva lo escuchado para retomar');
+  assert.match(v.heard().current, /medicamento/);
+  v.resetHeard();
+  assert.deepEqual(v.heard(), { said: '', current: '' });
 });

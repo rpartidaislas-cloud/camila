@@ -120,11 +120,27 @@
       featured: row.featured === true
     };
   }
-  function validate(input) {
+  // Categorías de la clínica: las 14 de siempre (nombres y orden por omisión) más lo que la clínica cambió o agregó en
+  // smyl_service_categories ({key,name,sort_order,hidden}). Una fila con la clave de una de las 14 la renombra, reordena u oculta;
+  // una clave «c_…» es una categoría propia. Sin filas el resultado son exactamente las 14.
+  var CUSTOM_KEY = /^[a-z0-9_]{2,50}$/;
+  function mergeCategories(rows) {
+    var byKey = {}, out = [];
+    (rows || []).forEach(function (r) { if (r && typeof r.key === 'string' && CUSTOM_KEY.test(r.key)) byKey[r.key] = r; });
+    CATEGORIES.forEach(function (c, i) {
+      var r = byKey[c[0]]; delete byKey[c[0]];
+      out.push({ key: c[0], name: r && String(r.name || '').trim() ? String(r.name).trim() : c[1], sort: r && r.sort_order != null ? Number(r.sort_order) : i * 10, hidden: !!(r && r.hidden), custom: false, saved: !!r, pos: i });
+    });
+    Object.keys(byKey).sort().forEach(function (k, j) {
+      var r = byKey[k]; out.push({ key: k, name: String(r.name || '').trim() || k, sort: r.sort_order != null ? Number(r.sort_order) : 1000 + j, hidden: !!r.hidden, custom: true, saved: true, pos: CATEGORIES.length + j });
+    });
+    return out.sort(function (a, b) { return a.sort - b.sort || a.pos - b.pos; });
+  }
+  function validate(input, extraKeys) {
     var row = normalize(input), errors = [];
     if (row.name.length < 2 || row.name.length > 100) errors.push('El nombre debe tener entre 2 y 100 caracteres.');
     if (row.prep_instructions.length > 400) errors.push('Las instrucciones antes de la cita admiten hasta 400 caracteres.');
-    if (!oneOf(CATEGORIES,row.category)) errors.push('La categoría no es válida.');
+    if (!oneOf(CATEGORIES,row.category) && !((extraKeys || []).indexOf(row.category) >= 0 && CUSTOM_KEY.test(row.category))) errors.push('La categoría no es válida.');
     if (!oneOf(SCOPES,row.scope_type)) errors.push('La unidad clínica no es válida.');
     if (!oneOf(PRICING,row.pricing_mode)) errors.push('La modalidad de precio no es válida.');
     if (row.reference_price != null && (row.reference_price < 0 || row.reference_price > 9999999999.99)) errors.push('El precio está fuera del rango permitido.');
@@ -139,5 +155,5 @@
   function presetInsert(preset, tenantId, actorId) {
     var row = normalize(preset); row.tenant_id=tenantId; row.created_by=actorId; row.template_key=preset.key; row.fiscal_status='pending'; return row;
   }
-  return Object.freeze({categories:CATEGORIES,scopes:SCOPES,pricingModes:PRICING,taxTreatments:TAX_TREATMENTS,presets:PRESETS,satSuggestions:SAT,normalize:normalize,validate:validate,presetInsert:presetInsert});
+  return Object.freeze({categories:CATEGORIES,scopes:SCOPES,pricingModes:PRICING,taxTreatments:TAX_TREATMENTS,presets:PRESETS,satSuggestions:SAT,normalize:normalize,validate:validate,mergeCategories:mergeCategories,presetInsert:presetInsert});
 });

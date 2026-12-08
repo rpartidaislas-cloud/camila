@@ -72,7 +72,9 @@ function fakeSource(who) {
 // Cambio de servicio por el selector (servicios de prueba inventados en EXTRA): el formato de la nota sale del servicio.
 async function cambiarServicio(page, nombre) {
   const quitar = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await quitar.count()) { await quitar.first().click(); await page.waitForTimeout(80); }
-  await page.click(`[data-p360-protocol] .nt-svc-tile:has(.nt-tile-n:text-is("${nombre}"))`); await page.waitForTimeout(250);
+  const op = page.locator(`[data-p360-protocol] .nt-svc-opt:has(.nt-opt-n:text-is("${nombre}"))`);
+  if (!(await op.count())) { await page.click('[data-p360-protocol] .nt-svc-tab-s'); await page.fill('[data-p360-protocol] .nt-svc-q', nombre); }   // la búsqueda llega a todas las categorías
+  await op.first().click(); await page.waitForTimeout(250);
 }
 const P2 = 'p2000000-0000-4000-8000-000000000002', P3 = 'p3000000-0000-4000-8000-000000000003';
 async function open(browser, who, size, patient) {
@@ -269,14 +271,14 @@ server.listen(0, '127.0.0.1', async () => {
     await shot('limpieza');
     check(await page.evaluate(() => !/Procedimiento|Formato de nota/.test(document.querySelector('[data-p360-protocol]').textContent) && !document.querySelector('.nt-change')), 'no hay línea ni menú de «Procedimiento»');
     // Aplicación de flúor → limpieza.
-    await cambiarServicio(page, 'Aplicación de flúor'); check(await page.evaluate(() => /^Profilaxis/.test(document.querySelector('[data-p360-protocol] .nt-h').textContent)), 'flúor da el formato de limpieza'); await shot('fluor'); await shot('servicio-elegido', 'v3');
+    await cambiarServicio(page, 'Aplicación de flúor'); check(await page.evaluate(() => /^Profilaxis/.test(document.querySelector('[data-p360-protocol] .nt-h').textContent)), 'flúor da el formato de limpieza'); await shot('fluor'); await shot('servicio-elegido', 'v4');
     // Resina.
     await cambiarServicio(page, 'Resina clase II');
     console.log(`9i) resina ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('resina');
     // Sin servicio: formato libre «¿Qué se hizo?»; sin anestesia hasta que se agregue.
     { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
-    check(await page.evaluate(() => !document.querySelector('.nt-svc-grid').hidden && /Elige el servicio/.test(document.querySelector('[data-p360-protocol] .nt-hint').textContent) && document.querySelectorAll('.nt-svc-tile').length >= 3), 'sin servicio la rejilla de fichas queda abierta con la pista'); await shot('sin-servicio'); await shot('servicios-abierto', 'v3'); await page.click('[data-p360-protocol] .nt-svc-more'); await page.waitForTimeout(200); await shot('mas-servicios', 'v3'); await page.click('[data-p360-protocol] .nt-svc-more');
-    await shot('sin-servicio', 'v3');
+    check(await page.evaluate(() => !document.querySelector('.nt-svc-browser').hidden && /Elige el servicio/.test(document.querySelector('[data-p360-protocol] .nt-hint').textContent) && document.querySelectorAll('.nt-svc-opt').length >= 2), 'sin servicio la lista por categorías queda abierta con la pista'); await shot('sin-servicio'); await shot('servicios-abierto', 'v4'); await page.click('[data-p360-protocol] .nt-svc-tab-s'); await page.fill('[data-p360-protocol] .nt-svc-q', 'resi'); await page.waitForTimeout(200); await shot('buscar', 'v4'); await page.fill('[data-p360-protocol] .nt-svc-q', ''); await page.click('[data-p360-protocol] .nt-svc-tab:not(.nt-svc-tab-s)');
+    await shot('sin-servicio', 'v4');
     const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent }));
     console.log(`9i) otro ${etiqueta}:`, JSON.stringify(o));
     check(o.cuadro && o.anestesia && !o.agregar && /^Pieza o zona: opcional\s*Anestesia elegir\.$/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona opcional y anestesia como espacio obligatorio (nunca «none» en silencio)');

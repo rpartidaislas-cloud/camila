@@ -186,9 +186,20 @@ export function validateLead(input) {
   return { ok: true, lead };
 }
 
+// WhatsApp de soporte: null o vacío borra; 10 dígitos → prefijo 52 (México); 11 a 15 se conservan; otra cosa → undefined (inválido).
+export function normalizeSupportWhatsapp(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return undefined;
+  if (value.trim() === "") return null;
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 10) return "52" + digits;
+  if (digits.length >= 11 && digits.length <= 15) return digits;
+  return undefined;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Acciones que dependen de una migración posterior al contrato base: si falta la función, 503 migration_pending.
-const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000" };
+const MIGRATION_BY_ACTION = { "platform.health": "20270109100000", "platform.errors": "20270109100000", "clinic.activity": "20270120100000", "platform.support.get": "20270125100000", "platform.support.set": "20270125100000" };
 const reply = (status, body) => ({ status, body: { ...body, contract_version: CONTRACT_VERSION } });
 const fail = (status, code, error) => reply(status, { error, code });
 
@@ -407,6 +418,21 @@ export async function manejar(req) {
         }
         const data = await rpc("smyl_platform_client_errors_summary", { p_days: days });
         return reply(200, { ...(data || {}) });
+      }
+      case "platform.support.get": {
+        const data = await rpc("smyl_platform_support_get", {});
+        return reply(200, { whatsapp: typeof data?.whatsapp === "string" && data.whatsapp ? data.whatsapp : null, updated_at: data?.updated_at ?? null });
+      }
+      case "platform.support.set": {
+        const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+        if (motivo.length < 3 || motivo.length > 500) return fail(400, "invalid_motivo", "El motivo debe tener entre 3 y 500 caracteres.");
+        const whatsapp = Object.hasOwn(body, "whatsapp") ? normalizeSupportWhatsapp(body.whatsapp) : undefined; // sin la clave no se borra nada
+        if (whatsapp === undefined) return fail(400, "invalid_whatsapp", "El número debe tener 10 dígitos (México) o de 11 a 15 con la lada del país.");
+        await rpc("smyl_platform_support_set", { p_whatsapp: whatsapp, p_actor: actor });
+        const out = { ok: true, whatsapp };
+        try { await rpc("smyl_platform_log_action", { p_action: "platform_support_set", p_tenant: null, p_lead: null, p_motivo: motivo, p_actor: actor, p_after: { whatsapp } }); }
+        catch { out.audit_logged = false; }
+        return reply(200, out);
       }
       default:
         return fail(400, "unknown_action", "Acción desconocida.");
