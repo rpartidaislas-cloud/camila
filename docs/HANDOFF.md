@@ -35,6 +35,43 @@
   - No se probó contra Supabase real ni en teléfono real.
 - **Siguiente:** Fase 3, material recomendado en la consulta.
 
+## 2026-12-08 — Codex — Agendar desde el chat según servicio y turno
+
+- La ventana inicia con el servicio vacío. Si el último texto reciente del paciente coincide de forma inequívoca con un servicio del catálogo, recepción puede aceptarlo o seleccionar otro. Las preferencias horarias reconocidas también son opcionales. El chat descarta sugerencias al cambiar de contexto y verifica de nuevo cada espacio antes de preparar el mensaje. El envío y la confirmación siguen siendo explícitos.
+- Agenda obtiene los pares profesional y sede con turno activo mediante la sesión vigente. El chat cruza esos pares con las sedes visibles y las asignaciones al servicio y descarta horarios cuya duración no coincida. La disponibilidad y la confirmación siguen pasando por el servidor. Sin cambios de base de datos ni funciones de servidor.
+- Las sugerencias parten del día seleccionado en el calendario o del rango de la vista Lista y conservan una hora de anticipación. Si la ficha ya tiene una visita completada del mismo servicio, el motor puede priorizar al profesional anterior. En pantallas pequeñas se puede alternar semana y mes. La barra agrupa al profesional y la sede cuando las opciones coinciden.
+- Versiones en app.html, sw.js y mobile/www sincronizadas. smyl-inbox.js v111, smyl-inbox.css v91, smyl-inbox-calendar.js v5, smyl-schedule-suggest.js v2 y smyl-schedule.js v76. Caché agenda-servicio-v1.
+- Validación de Agenda, Mensajes y flujos relacionados con 534 pruebas aprobadas. Chrome a 1551, 820 y 390 px, incluyendo cambios de servicio, respuestas tardías, horarios vencidos y reserva simulada. En escritorio, tres opciones con un mismo profesional y sede ocuparon 59 px. Se comprobaron en solo lectura 30 espacios del servicio de ejemplo sin discrepancias de asignación, turno o duración. No se enviaron mensajes ni se crearon citas reales.
+
+## 2026-12-08 — Claude — Laboratorio de segmentación en radiografías (SAM en el navegador)
+
+- **Nuevo, independiente de la app/PWA:** `segmentacion-rx-lab.html` + `segmentacion-rx-lab.js` + `segmentacion-rx-core.js` (lógica pura) + `segmentacion-rx-worker.js` (SlimSAM/SAM base con Transformers.js 2.14, mismo patrón que `segmentacion-dental-worker.js`). Clic/Caja/**Barrido de piezas FDI**/Referencia (Dice, IoU, distancia de contorno)/Proporción de pérdida ósea relativa; acercar, consenso de variantes, alertas anatómicas, contorno ≤64 vértices validado con `SmylRadiographContracts.isGeometry`; exporta JSON `smyl-rx-lab/1`, CSV, PNG. Motor de práctica (no IA) para pruebas y uso sin modelo. Sin red salvo el modelo (CSP), sin almacenamiento local, sin nombre de archivo en las exportaciones.
+- **Hallazgo:** `segment-teeth` ya usó SAM 3 en Replicate con prompt de texto (versión `d73db077…`, git `59eeb5af6`); se migró a GPT Image 2 el 2026-08-23. Replicate/SAM 3 con texto queda como **tercer motor candidato** (no construido).
+- **No verificado:** SAM real (sin acceso a jsDelivr/Hugging Face desde aquí). Primera ejecución real y medición de calidad/rendimiento en móvil: pendientes de una persona con radiografías autorizadas. Ver `docs/REVISION_SAM_RADIOGRAFIAS.md` (Anexo 2).
+- Pruebas: `smyl-rx-lab-core.test.mjs` (11) y `smyl-rx-lab-browser.test.mjs` (8, Chromium, worker de reemplazo para la ruta de SAM).
+- Bug real encontrado al probar: `.empty{display:grid}` anulaba `hidden` y tapaba el lienzo; hay `[hidden]{display:none!important}`.
+- No se agregó a `sw.js`, `app.html` ni `mobile/` (página aparte, como `segmentacion-dental-poc.html`).
+
+## 2026-12-08 — Claude — Revisión: SAM para radiografías (sólo documento)
+
+- `docs/REVISION_SAM_RADIOGRAFIAS.md`: veredicto, hallazgos del repo, límites de SAM en radiografías, opciones (navegador / servidor GPU / red dental especializada), integración propuesta, riesgos, plan por fases, criterios de salida y decisiones pendientes. **No hay código nuevo.**
+- Conclusión: viable como **«Delinear con IA»** (clic/caja del profesional → contorno → aprobación), **no** como detector ni para numerar FDI. Recomendado: SAM ligero en el navegador (reutiliza `segmentacion-dental-worker.js`), modelo autoalojado (la CSP de `app.html` sólo permite `connect-src 'self'` + Supabase), contorno simplificado a ≤64 vértices (contrato `polygon` de `smyl-radiograph-contracts.js`) y guardado como corrección con procedencia. Servidor GPU sólo en una segunda etapa.
+- Bloqueos previos: clasificación regulatoria (`COFEPRIS_CLASIFICACION_IA.md`), conjunto de radiografías autorizadas con contornos de referencia (`smyl_radiograph_reference_annotations`), y validación clínica.
+- Contexto útil: `segment-teeth` usó SAM 3 en Replicate y se migró a GPT Image 2 (2026-08-23); no reutilizarlo con radiografías.
+
+## 2026-12-08 — Claude — Fusión con main: invitaciones (reenvío) y paquete para el panel
+
+- Al fusionar `main` coincidieron dos arreglos de `invite-staff`: el de otra sesión (#408: valor por omisión `app.smyldesign.ai`, 6 plantillas en `docs/correos-auth/`, bundle `docs/bundles/invite-staff.single-file.ts`) y el mío (lista de dominios permitidos + **reenvío de invitación pendiente**). Quedó `appBase(Deno.env.get("APP_URL") || "https://app.smyldesign.ai")` (cumple la prueba de `correos-auth.test.mjs`), el **bundle regenerado** con `node scripts/bundle-edge-function.mjs invite-staff` (incluye el reenvío; sin él, pegar el bundle viejo quitaría el botón «Reenviar») y se retiró mi plantilla duplicada.
+- `smyl-clinic-admin.js` quedó en **v39** (ambos lados habían usado v38 con contenido distinto).
+- Pendiente (Ricardo): desplegar `invite-staff` (CLI desde la carpeta del repo, o pegando el bundle en el editor de Edge Functions) y publicar esta rama.
+
+## 2026-12-01 — Claude — Invitaciones de equipo: el enlace llevaba a localhost
+
+- **Síntoma (Ricardo):** al aceptar la invitación, el correo (en inglés, de `noreply@mail.app.supabase.io`) llevaba a `http://localhost:3000/#error=access_denied&error_code=otp_expired`.
+- **Causa:** Supabase Auth ignora `redirectTo` si no está en *Redirect URLs* y manda al *Site URL* (por omisión `localhost:3000`); además `invite-staff` armaba el destino con el secret `APP_URL` y, por omisión, la dirección vieja de github.io (no `app.smyldesign.ai`). El enlace es de un solo uso: la primera apertura lo consumió (y cayó en localhost), por eso la segunda dice `otp_expired`.
+- **Código (`supabase/functions/invite-staff/index.ts`):** `appBase()` sólo acepta `https` en `app.smyldesign.ai` o `rpartidaislas-cloud.github.io`; cualquier otro `APP_URL` (vacío, localhost, http) → `https://app.smyldesign.ai`. Nuevo **reenvío**: `{email, resend:true}` renueva la invitación pendiente (+7 días), conserva su id y no cuenta otra vez contra el tope del plan (antes: 409 «ya existe una invitación pendiente» y no había forma de reintentar). Pantalla: «Reenviar invitación» en la ficha de la persona con invitación pendiente (`smyl-clinic-admin.js` v38, sólo con `team.manage`).
+- **Pendiente fuera del repo (lo hace quien administra Supabase), ver `docs/CORREOS_AUTH_SUPABASE.md`:** Site URL `https://app.smyldesign.ai` y Redirect URLs `https://app.smyldesign.ai/**` (quitar localhost); **desplegar `invite-staff`** (`supabase functions deploy invite-staff --project-ref rpxshsiwoxdbuevjjpfw --use-api`; yo no pude: el acceso de Supabase de esta sesión está denegado); plantilla en español `docs/supabase-auth-templates/invitacion-equipo.html`; recomendado SMTP propio. «Cambiar mi contraseña» (Mi cuenta) usa el mismo mecanismo de destino: también depende de esa lista.
+- Pruebas: `invite-staff-redirect.test.mjs` (la lógica real de `appBase` con undefined, vacío, localhost, http, otro dominio, github.io; reenvío antes del tope del plan; botón). `sw.js` `-reenviar-invitacion-v1`.
 ## 2026-12-08 — Claude — Fase 1 · Corregir la Consulta (sin SQL)
 
 - **Cambio de comportamiento (decisión del dueño):** «Guardar borrador» solo guarda la nota. La cuenta y el material se registran **solo al firmar**. Si la firma falla o se cancela la verificación, la nota queda como borrador, la tarjeta sigue abierta con el motivo y no se cobra ni se descuenta nada; al reintentar se firma la misma nota y la cuenta sale una vez.

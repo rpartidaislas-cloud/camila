@@ -9,19 +9,22 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const js = read('smyl-inbox.js');
 const css = read('smyl-inbox.css');
 
-test('al abrir «Agendar cita» se elige el primer servicio que sí tiene profesionales', () => {
-  assert.match(js, /function serviceHasProfessionals\(catalog, serviceId\)/);
-  // Solo cuentan los profesionales activos del catálogo.
-  assert.match(js, /var active = new Set\(\(\(catalog && catalog\.professionals\) \|\| \[\]\)/);
-  assert.match(js, /orderedServices\.forEach\(function \(row\) \{ services\.append\(new Option\(row\.name .* ' · sin profesional'\)/);
-  assert.match(js, /if \(orderedServices\.length\) services\.value = orderedServices\[0\]\.id;/);
-  assert.doesNotMatch(js, /services\.value = catalog\.services\[0\]\.id/, 'ya no se elige el primer servicio por orden alfabético');
+test('al abrir «Agendar cita» se exige una decisión de recepción', () => {
+  assert.match(js, /services\.value = ''/);
+  assert.doesNotMatch(js, /services\.value = (?:orderedServices|catalog\.services)\[0\]/);
+  assert.match(js, /session\.hint = window\.SmylScheduleSuggest\?\.patientHint/);
+  assert.match(js, /'Usar este servicio'/);
+  assert.match(js, /!params\.serviceId \? 'no_service'/);
 });
 
-test('elegir un servicio sin profesionales avisa en lugar de mostrar un calendario vacío', () => {
-  assert.match(js, /availabilityEmptyReason = serviceHasProfessionals\(state\.availabilityCatalog, serviceId\) \? '' : 'no_professionals'/);
+test('el chat cruza profesional, turno y servicio y permite conservar el servicio al cambiar de sede', () => {
+  assert.match(read('smyl-schedule.js'), /from\('smyl_professional_hours'\).*eq\('active', true\)/);
+  assert.match(js, /await window\.SmylSchedule\.chatProfessionalHours\(\)/);
+  assert.match(js, /catalog\.shifts\.get\(slot\.professional_id\)\?\.has\(slot\.branch_id\)/);
+  assert.match(js, /'Ver otras sucursales'/);
+  assert.doesNotMatch(js, /'Ver horarios de ' \+ alternativeService\.name/);
+  assert.match(js, /'no_professionals'/);
   assert.match(js, /no tiene profesionales asignados/);
-  assert.match(js, /'Ver horarios de ' \+ alternativeService\.name/);
 });
 
 test('el aviso de configuración no ocupa un diálogo de pantalla completa y se publica en web y móvil', () => {

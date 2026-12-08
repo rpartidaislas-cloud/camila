@@ -3821,23 +3821,155 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
 /* La barra «Conversaciones | Pipeline» ocupa menos altura. */
 #p-inbox .smyl-inbox-top { min-height: 0; padding-block: 6px; }
 
-/* ── «Sugerir horarios» en Agendar cita ── */
-#p-inbox .smyl-inbox-availability-suggest { margin: 0 0 12px; padding: 12px 14px; border: 1px solid #ccdbe6; border-radius: 14px; background: #f5faf8; }
-#p-inbox .smyl-suggest-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-#p-inbox .smyl-suggest-head strong { display: block; font-size: 14px; color: #111632; }
-#p-inbox .smyl-suggest-head span { display: block; margin-top: 2px; color: #5f716b; font-size: 12px; line-height: 1.4; }
+/* Agendar desde Chat · El calendario aprovecha toda la altura restante. */
+#p-inbox .smyl-inbox-availability-dialog { container: agendar / inline-size; }
+#p-inbox .smyl-inbox-availability-dialog :is([data-availability-suggest], .smyl-availability-hint, .smyl-inbox-availability-offer)[hidden] { display: none; }
+#p-inbox .smyl-inbox-availability-dialog.has-config-issue .smyl-inbox-availability-board:has([data-availability-results]:empty) { display: none; }
+#p-inbox .smyl-inbox-availability-dialog > [data-availability-form] { padding-block: 10px; }
+#p-inbox .smyl-inbox-availability-primary-fields select { text-overflow: ellipsis; }
+#p-inbox .smyl-inbox-availability-board > header { flex: none; padding-block: 6px; }
+#p-inbox .smyl-inbox-availability-board > header > div:first-child { flex-wrap: wrap; gap: 2px 10px; overflow-wrap: anywhere; }
+#p-inbox .smyl-inbox-availability-dialog.is-calendar .smyl-inbox-availability-board > [data-availability-results] { max-height: none; }
+#p-inbox .smyl-inbox-availability-dialog .smyl-availability-hint:not([hidden]) {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px 12px;
+  flex-wrap: wrap; margin-top: 8px; padding: 6px 10px; border-radius: 8px;
+  background: #f0f4ff; color: #283985; font: 500 13px/1.4 var(--smyl-font); overflow-wrap: anywhere;
+}
+#p-inbox .smyl-inbox-availability-dialog .smyl-availability-hint .btn {
+  width: auto; max-width: 100%; margin: 0; padding: 5px 10px; white-space: normal;
+  background: #fff; color: #263b9a; border-color: #cbd5f7; line-height: 1.3;
+}
+#p-inbox .smyl-inbox-availability-suggest:not([hidden]) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px;
+  flex: none; padding: 7px 18px; border-bottom: 1px solid var(--smyl-border); background: #f2f5ff;
+}
+#p-inbox .smyl-suggest-buttons, #p-inbox .smyl-suggest-body { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #p-inbox .smyl-suggest-body:empty { display: none; }
-#p-inbox .smyl-suggest-body { margin-top: 10px; }
-#p-inbox .smyl-suggest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#p-inbox .smyl-suggest-list li { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #dce0e6; border-radius: 12px; background: #fff; }
-#p-inbox .smyl-suggest-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #1d30a5; color: #fff; font: 700 13px/1 var(--inbox-font, inherit); }
-#p-inbox .smyl-suggest-list strong { display: block; font-size: 14px; }
-#p-inbox .smyl-suggest-list small { display: block; margin-top: 2px; color: #5f716b; font-size: 12px; }
-#p-inbox .smyl-suggest-list em { font-style: normal; font-size: 11px; font-weight: 700; color: #1d30a5; background: #e3f2ee; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
-#p-inbox .smyl-suggest-note { margin: 8px 0 0; color: #5f716b; font-size: 12px; line-height: 1.45; }
-#p-inbox .smyl-suggest-body[data-state="error"] .smyl-suggest-note { color: #8a1f1f; }
-#p-inbox .smyl-suggest-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-#p-inbox .smyl-suggest-actions .btn { min-height: 40px; }
+#p-inbox .smyl-suggest-body:has(.smyl-suggest-shared) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; gap: 8px;
+}
+#p-inbox .smyl-suggest-shared { grid-column: 1; color: #475875; font: 550 12px/1.3 var(--smyl-font); overflow-wrap: anywhere; }
+#p-inbox .smyl-suggest-shared + .smyl-suggest-list li { grid-template-columns: minmax(0, 1fr) auto; padding-block: 0; gap: 0; }
+#p-inbox .smyl-suggest-shared + .smyl-suggest-list .smyl-suggest-n { display: none; }
+#p-inbox .smyl-inbox-availability-suggest .btn { padding: 6px 10px; line-height: 1.25; white-space: normal; }
+#p-inbox .smyl-inbox-availability-suggest [data-availability-suggest-run] { color: #263b9a; border-color: #cbd5f7; }
+#p-inbox .smyl-inbox-availability-suggest [data-availability-waitlist] {
+  background: transparent; border-color: transparent; color: #465877; box-shadow: none;
+}
+#p-inbox .smyl-inbox-availability-suggest [data-availability-waitlist]:enabled:hover { color: #233999; text-decoration: underline; }
+#p-inbox .smyl-suggest-list {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch;
+  gap: 6px; flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0;
+}
+#p-inbox .smyl-suggest-list li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px;
+  padding: 4px 0 4px 7px; border: 1px solid #d1daf3; border-radius: 9px; background: #fff; overflow-wrap: anywhere;
+}
+#p-inbox .smyl-suggest-n {
+  display: grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 50%; background: #edf0ff; color: #263b9a; font: 700 12px/1 var(--smyl-font);
+}
+#p-inbox .smyl-suggest-list strong { display: block; color: #142848; font: 650 13px/1.3 var(--smyl-font); font-variant-numeric: tabular-nums; }
+#p-inbox .smyl-suggest-list small { display: block; color: #536580; font: 500 12px/1.3 var(--smyl-font); }
+#p-inbox .smyl-suggest-list .smyl-suggest-remove {
+  min-width: 32px; min-height: 34px; padding: 0; border: 0; border-radius: 6px;
+  color: #485b7b; background: transparent; font: 500 18px/1 var(--smyl-font); cursor: pointer;
+}
+#p-inbox .smyl-suggest-list .smyl-suggest-remove:hover { background: #eef2ff; color: #243ba6; }
+#p-inbox .smyl-suggest-note { margin: 0; color: #475875; font: 500 13px/1.4 var(--smyl-font); overflow-wrap: anywhere; }
+#p-inbox .smyl-suggest-body[data-state="error"] .smyl-suggest-note { color: #9c2424; }
+#p-inbox .smyl-suggest-actions { flex: none; }
+#p-inbox .smyl-cal-month .smyl-cal-view-toggle { display: none; }
+/* El primer día conserva su columna, sin una última fila de relleno. */
+#p-inbox .smyl-cal-grid .smyl-cal-d:not(.is-out) ~ .smyl-cal-d.is-out { display: none; }
+
+/* En tableta, las tres acciones comparten una línea y los horarios otra. */
+@container agendar (max-width: 950px) {
+  #p-inbox .smyl-inbox-availability-suggest:not([hidden]) { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 12px; gap: 6px; }
+  #p-inbox .smyl-suggest-body { grid-column: 1 / -1; }
+  #p-inbox .smyl-suggest-body:has(.smyl-suggest-list) { display: contents; }
+  #p-inbox .smyl-suggest-list { grid-column: 1 / -1; grid-row: 2; }
+  #p-inbox .smyl-suggest-shared { grid-column: 1 / -1; grid-row: 2; }
+  #p-inbox .smyl-suggest-shared + .smyl-suggest-list { grid-row: 3; }
+  #p-inbox .smyl-suggest-actions { grid-column: 2; grid-row: 1; }
+}
+@container agendar (max-width: 670px) {
+  #p-inbox .smyl-suggest-list { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #p-inbox .smyl-suggest-list li { padding-block: 0; gap: 8px; }
+  #p-inbox .smyl-suggest-list li > div { display: flex; align-items: center; gap: 3px 10px; flex-wrap: wrap; }
+  #p-inbox .smyl-suggest-list .smyl-suggest-remove { min-width: 44px; min-height: 44px; }
+  #p-inbox .smyl-inbox-availability-suggest .btn { padding-inline: 6px; }
+  #p-inbox .smyl-suggest-buttons { gap: 2px; }
+  #p-inbox .smyl-suggest-shared + .smyl-suggest-list { grid-auto-flow: column; grid-template-columns: none; }
+  #p-inbox .smyl-suggest-shared + .smyl-suggest-list li { padding-left: 5px; }
+  #p-inbox .smyl-suggest-shared + .smyl-suggest-list strong { font-size: 12px; }
+}
+@container agendar (max-width: 445px) {
+  #p-inbox .smyl-inbox-availability-suggest:not([hidden]) { grid-template-columns: minmax(0, 1fr); padding-inline: 8px; }
+  #p-inbox .smyl-inbox-availability-suggest:has(.smyl-suggest-actions) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  #p-inbox .smyl-suggest-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #p-inbox .smyl-inbox-availability-suggest .btn { width: 100%; min-height: 44px; padding: 4px; font-size: 12px; }
+  #p-inbox .smyl-suggest-list li > div { display: block; }
+  #p-inbox .smyl-suggest-shared + .smyl-suggest-list strong { text-align: center; }
+}
+@media (min-width: 730px) and (max-width: 920px) {
+  #p-inbox .smyl-cal { grid-template-columns: minmax(0, 44%) minmax(0, 1fr); gap: 14px; padding-inline: 12px; }
+  #p-inbox .smyl-cal-month { min-width: 0; padding: 9px; }
+  #p-inbox .smyl-cal-grid .smyl-cal-d { min-width: 0; padding: 5px; }
+  #p-inbox .smyl-cal-legend { gap: 5px 10px; }
+}
+/* En pantallas pequeñas se desplaza el diálogo completo, sin otro scroll vertical en la agenda. */
+@media (max-width: 760px), (max-height: 610px) {
+  #p-inbox .smyl-inbox-availability-dialog[open] { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 72px; }
+  #p-inbox .smyl-inbox-availability-dialog[open] > * { flex: none; }
+  #p-inbox .smyl-inbox-availability-dialog[open] .smyl-inbox-availability-board,
+  #p-inbox .smyl-inbox-availability-dialog[open] .smyl-inbox-availability-board > [data-availability-results] {
+    max-height: none; overflow: visible; flex: none;
+  }
+  #p-inbox .smyl-inbox-availability-dialog:not(.is-calendar) .smyl-inbox-availability-board > [data-availability-results] { display: block; }
+  #p-inbox .smyl-inbox-availability-dialog[open] > header { position: sticky; top: 0; z-index: 3; }
+  #p-inbox .smyl-inbox-availability-dialog > .smyl-inbox-availability-offer { gap: 6px; flex-wrap: wrap; }
+  #p-inbox .smyl-inbox-availability-notify { margin-left: 0; }
+  #p-inbox .smyl-inbox-availability-dialog > .smyl-inbox-availability-offer:not([hidden]) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  #p-inbox .smyl-inbox-availability-offer :is([data-availability-selection], [data-availability-notify-wrap]),
+  #p-inbox [data-availability-book][hidden] + [data-availability-prepare] { grid-column: 1 / -1; }
+  #p-inbox .smyl-inbox-availability-offer .btn { padding-inline: 6px; min-width: 0; white-space: normal; }
+  #p-inbox .smyl-cal { padding: 10px 12px; }
+  #p-inbox .smyl-cal-month { min-width: 0; padding: 8px; }
+  #p-inbox .smyl-cal-month > header, #p-inbox .smyl-cal-part-head { flex-wrap: wrap; gap: 6px; }
+  #p-inbox .smyl-cal-grid, #p-inbox .smyl-cal-week { gap: 2px; }
+  #p-inbox .smyl-cal-grid .smyl-cal-d { min-width: 0; height: 44px; padding: 4px; }
+  #p-inbox .smyl-cal-legend { gap: 5px 10px; }
+  #p-inbox .smyl-cal-slotlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(117px, 1fr)); }
+  #p-inbox .smyl-cal-slotlist .smyl-cal-slot { min-width: 0; padding-inline: 4px; }
+  #p-inbox .smyl-cal-slotlist .smyl-cal-slot small { max-width: 100%; }
+}
+@media (max-width: 760px) and (min-height: 660px) {
+  #p-inbox .smyl-inbox-availability-dialog > .smyl-inbox-availability-offer { position: sticky; bottom: 0; z-index: 2; }
+}
+@media (max-width: 670px) {
+  #p-inbox .smyl-cal-month .smyl-cal-view-toggle { display: inline-flex; align-items: center; color: #263b9a; padding: 0 7px; }
+  #p-inbox .smyl-cal-month:has(.smyl-cal-view-toggle) > header > strong,
+  #p-inbox .smyl-cal-month:not(.is-expanded):has(.is-current-week) .smyl-cal-grid .smyl-cal-d:not(.is-current-week),
+  #p-inbox .smyl-cal-month:not(.is-expanded):has(.is-current-week) .smyl-cal-legend { display: none; }
+  #p-inbox .smyl-cal-month > header { margin-bottom: 4px; }
+  #p-inbox .smyl-cal-month .smyl-cal-nav { gap: 4px; }
+  #p-inbox .smyl-cal-month .smyl-cal-nav .smyl-cal-btn { padding-inline: 6px; }
+}
+@media (max-width: 640px) {
+  #p-inbox .smyl-inbox-availability-dialog.is-calendar { width: 100vw; height: 100dvh; }
+  #p-inbox .smyl-inbox-availability-dialog.has-config-issue {
+    width: calc(100vw - 20px); height: auto; max-height: calc(100dvh - 20px);
+    inset: 50% 0 auto; margin: 0 auto; transform: translateY(-50%); border-radius: var(--smyl-radius-dialog);
+  }
+  #p-inbox .smyl-inbox-availability-primary-fields { gap: 7px; }
+  #p-inbox .smyl-inbox-availability-board > header { padding: 6px 12px; flex-wrap: wrap; gap: 4px; }
+  #p-inbox .smyl-inbox-availability-board > header > div:first-child { flex: 1 1 110px; }
+  #p-inbox .smyl-inbox-availability-board > header strong { font-size: 13px; }
+  #p-inbox .smyl-inbox-availability-dialog .smyl-availability-hint .btn { flex: 1 1 auto; }
+}
 
 /* Fondo clínico del chat de Meta. Se limita al historial para mantener
    cabecera, bandeja, ficha y compositor sobre superficies sólidas. */
@@ -3858,15 +3990,6 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
       url("assets/chat/dental-conversation-background.jpg");
   }
 }
-@media (max-width: 620px) {
-  #p-inbox .smyl-suggest-list li { grid-template-columns: 28px 1fr; }
-  #p-inbox .smyl-suggest-list em { grid-column: 2; justify-self: start; }
-  #p-inbox .smyl-suggest-head .btn, #p-inbox .smyl-suggest-actions .btn { flex: 1 1 100%; }
-}
-
-/* Botones de «Sugerir horarios» y «Lista de espera» */
-#p-inbox .smyl-suggest-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 620px) { #p-inbox .smyl-suggest-buttons { width: 100%; } #p-inbox .smyl-suggest-buttons .btn { flex: 1 1 100%; } }
 
 /* Filtro por canal: opciones identificables y marcas aisladas para evitar colisiones entre degradados SVG. */
 #p-inbox .smyl-inbox-channel-filter{display:grid;gap:8px;margin-top:11px;padding-top:10px;border-top:1px solid #e2e7ed}
