@@ -15,6 +15,9 @@ verify_jwt = false
 [functions.claude]
 verify_jwt = true
 
+[functions.radiograph-sam-lab]
+verify_jwt = true
+
 [functions.segment-teeth]
 verify_jwt = true
 

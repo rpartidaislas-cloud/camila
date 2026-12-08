@@ -188,11 +188,11 @@
     var bbox = { x: Math.min.apply(null, xs), y: Math.min.apply(null, ys), w: Math.max.apply(null, xs) - Math.min.apply(null, xs), h: Math.max.apply(null, ys) - Math.min.apply(null, ys) };
     var area = C.polygonArea(p.pixels), center = [bbox.x + bbox.w / 2, bbox.y + bbox.h / 2];
     var result = { id: state.nextId++, label: label, kind: tooth ? 'tooth' : 'free', state: 'aprobada', mode: p.mode, pixels: p.pixels, geometry: p.geometry, bbox: bbox, center: center, low: low,
-      areaPx: area, areaPct: area / (img.w * img.h) * 100, vertices: p.pixels.length, agreement: p.agreement, ms: p.ms, flags: p.flags.map(function (f) { return f.code; }), prompts: p.prompts, cropped: p.cropped, reference: null, approvedAt: new Date().toISOString() };
+      areaPx: area, areaPct: area / (img.w * img.h) * 100, vertices: p.pixels.length, agreement: p.agreement, ms: p.ms, flags: p.flags.map(function (f) { return f.code; }), prompts: p.prompts, cropped: p.cropped, reference: null, approvedAt: new Date().toISOString(), source: p.source || 'local' };
     state.results.push(result); state.selectedId = result.id;
     clearCurrent(); els.label.value = '';
     if (tooth) advanceSweep(1);
-    say('Contorno «' + label + '» aprobado.', 'ok'); syncUI(); render();
+    say('Contorno «' + label + '» aprobado.', 'ok'); syncUI(); if (state.remote && state.remote.candidates.length) remoteRecompare(); render();
   }
   function clearCurrent() { state.seq++; state.clicks = []; state.box = null; state.proposal = null; state.busy = false; }
   function discard() { clearCurrent(); say('Propuesta descartada.'); syncUI(); render(); }
@@ -204,7 +204,7 @@
     var index = state.results.findIndex(function (r) { return r.id === id; }); if (index < 0) return;
     var gone = state.results.splice(index, 1)[0]; if (state.selectedId === id) state.selectedId = null;
     if (gone.kind === 'tooth') { var at = state.sweep.sequence.indexOf(gone.label); if (at >= 0 && at < state.sweep.index) state.sweep.index = at; }
-    syncUI(); render();
+    syncUI(); if (state.remote && state.remote.candidates.length) remoteRecompare(); render();
   }
   function doneTeeth() { return new Set(state.results.filter(function (r) { return r.kind === 'tooth'; }).map(function (r) { return r.label; })); }
   // Pasa a la siguiente pieza sin resultado (aprobado u omitido). Con step = 0 sólo salta las que ya tienen resultado.
@@ -255,18 +255,19 @@
       tool: { engine: state.engine, model: state.engine === 'sam' ? state.modelId : 'practica-crecimiento-de-region', library: state.engine === 'sam' ? '@xenova/transformers 2.14.0' : null, boxMode: 'aproximada-con-puntos', preparation: els.variant.value, zoomCrop: els.optZoom.checked, consensus: els.optConsensus.checked, metricsResolution: 'hasta ' + WORK_SIDE + ' px por el lado largo' },
       image: { width: img.w, height: img.h, originalWidth: img.originalW, originalHeight: img.originalH, sha256: img.sha256, studyType: els.study.value },
       contours: state.results.map(function (r) {
-        return { id: r.id, label: r.label, kind: r.kind, state: r.state, mode: r.mode, geometry: r.geometry, approvedAt: r.approvedAt,
+        return { id: r.id, label: r.label, kind: r.kind, state: r.state, mode: r.mode, source: r.source || 'local', geometry: r.geometry, approvedAt: r.approvedAt,
           metrics: r.pixels ? { areaPct: Math.round(r.areaPct * 1000) / 1000, areaPx: Math.round(r.areaPx), vertices: r.vertices, consensusIoU: r.agreement == null ? null : Math.round(r.agreement * 1000) / 1000, elapsedMs: Math.round(r.ms), flags: r.flags } : null,
           prompts: r.prompts ? { positives: r.prompts.positives.map(norm), negatives: r.prompts.negatives.map(norm), box: r.prompts.box ? { x: norm([r.prompts.box.x, r.prompts.box.y])[0], y: norm([r.prompts.box.x, r.prompts.box.y])[1], w: Math.round(r.prompts.box.w / img.w * 10000) / 10000, h: Math.round(r.prompts.box.h / img.h * 10000) / 10000 } : null } : null,
           reference: r.reference ? { dice: Math.round(r.reference.dice * 1000) / 1000, iou: Math.round(r.reference.iou * 1000) / 1000, hd95Px: Math.round(r.reference.hd95Px * 10) / 10, meanPx: Math.round(r.reference.meanPx * 10) / 10, hd95PctDiagonal: Math.round(r.reference.hd95PctDiagonal * 1000) / 1000, geometry: C.toGeometry(r.reference.pixels, img.w, img.h) } : null };
       }),
+      remote: state.remote && state.remote.sent ? { used: true, info: state.remote.info, candidates: state.remote.candidates.map(function (c) { return { n: c.n, areaPct: Math.round(c.areaPct * 1000) / 1000, vertices: c.vertices, iouWithApproved: c.best.iou == null ? null : Math.round(c.best.iou * 1000) / 1000, comparedWith: c.best.label, geometry: c.geometry }; }), note: 'La imagen reducida se envió a un servicio externo; el proveedor la retiene un tiempo limitado.' } : { used: false },
       measures: state.measures.map(function (m) { return { type: m.type, percent: Math.round(m.percent * 10) / 10, clamped: m.clamped, points: { cej: norm(m.points[0]), crest: norm(m.points[1]), apex: norm(m.points[2]) }, note: 'Medida del profesional asistida; proporción sin escala calibrada.' }; })
     };
   }
   function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function buildCsv() {
-    var head = ['id', 'etiqueta', 'estado', 'modo', 'area_pct', 'vertices', 'consenso_iou', 'ms', 'alertas', 'dice_ref', 'iou_ref', 'hd95_px_ref', 'hd95_pct_diagonal_ref'];
-    var rows = state.results.map(function (r) { return [r.id, r.label, r.state, r.mode, r.pixels ? Math.round(r.areaPct * 1000) / 1000 : '', r.vertices || '', r.agreement == null ? '' : Math.round(r.agreement * 1000) / 1000, r.ms ? Math.round(r.ms) : '', (r.flags || []).join('|'), r.reference ? Math.round(r.reference.dice * 1000) / 1000 : '', r.reference ? Math.round(r.reference.iou * 1000) / 1000 : '', r.reference ? Math.round(r.reference.hd95Px * 10) / 10 : '', r.reference ? Math.round(r.reference.hd95PctDiagonal * 1000) / 1000 : '']; });
+    var head = ['id', 'etiqueta', 'estado', 'modo', 'area_pct', 'vertices', 'consenso_iou', 'ms', 'alertas', 'dice_ref', 'iou_ref', 'hd95_px_ref', 'hd95_pct_diagonal_ref', 'origen'];
+    var rows = state.results.map(function (r) { return [r.id, r.label, r.state, r.mode, r.pixels ? Math.round(r.areaPct * 1000) / 1000 : '', r.vertices || '', r.agreement == null ? '' : Math.round(r.agreement * 1000) / 1000, r.ms ? Math.round(r.ms) : '', (r.flags || []).join('|'), r.reference ? Math.round(r.reference.dice * 1000) / 1000 : '', r.reference ? Math.round(r.reference.iou * 1000) / 1000 : '', r.reference ? Math.round(r.reference.hd95Px * 10) / 10 : '', r.reference ? Math.round(r.reference.hd95PctDiagonal * 1000) / 1000 : '', r.source || 'local']; });
     return [head].concat(rows).map(function (row) { return row.map(csvCell).join(','); }).join('\n');
   }
   function download(name, blob) { var a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000); }
@@ -306,6 +307,7 @@
       ctx.fillStyle = '#fff'; ctx.font = '600 ' + 13 * px + 'px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3 * px; ctx.fillText(r.label, r.center[0], r.center[1]); ctx.shadowBlur = 0;
       if (r.reference) { drawPath(ctx, r.reference.pixels); ctx.setLineDash([4 * px, 3 * px]); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.setLineDash([]); }
     });
+    (state.remote && state.remote.candidates || []).forEach(function (c) { drawPath(ctx, c.pixels); ctx.setLineDash([3 * px, 3 * px]); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#e879f9'; ctx.stroke(); ctx.setLineDash([]); });
     var p = state.proposal;
     if (p && p.pixels) { drawPath(ctx, p.pixels); ctx.globalAlpha = 0.12; ctx.fillStyle = '#fbbf24'; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([6 * px, 4 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.setLineDash([]); }
     if (state.box) { ctx.setLineDash([5 * px, 4 * px]); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#93c5fd'; ctx.strokeRect(state.box.x, state.box.y, state.box.w, state.box.h); ctx.setLineDash([]); }
@@ -358,6 +360,7 @@
     var any = state.results.length > 0 || state.measures.length > 0;
     [els.exportJson, els.exportCsv].forEach(function (b) { b.disabled = !has || !any; }); [els.exportOverlay, els.exportLabels].forEach(function (b) { b.disabled = !has || !state.results.some(function (r) { return r.pixels; }); });
     els.study.disabled = false;
+    if (state.remote) remoteSync();
   }
   function setTool(tool) {
     if (state.tool === tool) return; state.tool = tool; clearCurrent(); state.refPoints = []; state.ratioPoints = [];
@@ -368,6 +371,7 @@
     clearCurrent(); state.results = []; state.measures = []; state.selectedId = null; state.refPoints = []; state.ratioPoints = []; state.nextId = 1; state.variants.clear(); state.encoded.clear();
     if (worker) call('reset').catch(function () {});
     state.sweep = { sequence: [], index: 0 }; if (state.tool === 'sweep') sweepReset();
+    if (state.remote && typeof remoteReset === 'function') remoteReset();
     if (!keepEngine) { state.image = null; els.empty.hidden = false; els.info.textContent = 'Sin imagen cargada.'; els.file.value = ''; }
   }
 
@@ -444,6 +448,106 @@
   });
   document.addEventListener('keyup', function (e) { if (e.code === 'Space') state.spaceDown = false; });
   window.addEventListener('resize', function () { if (state.image) { fitView(); render(); } });
+
+  /* ── Motor remoto opcional: SAM 3 en Replicate, sólo para comparar ───────────────────────── */
+  var REMOTE = { url: 'https://rpxshsiwoxdbuevjjpfw.supabase.co', key: 'sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo', side: 1600, maxBytes: 1400000, pollMs: 2500, maxMs: 240000 };
+  var rm = { confirm: $('remote-confirm'), prompt: $('remote-prompt'), threshold: $('remote-threshold'), start: $('remote-start'), cancel: $('remote-cancel'), status: $('remote-status'), list: $('remote-list'), pill: $('privacy-pill'), pillText: $('privacy-text') };
+  state.remote = { running: false, token: 0, id: null, candidates: [], sent: false, info: null, ticket: null };
+  var supa = null;
+  function rsay(t) { rm.status.textContent = t; }
+  function remoteSync() { if (!rm.start) return; rm.start.disabled = !state.image || !rm.confirm.checked || state.remote.running; rm.cancel.hidden = !state.remote.running; }
+  function loadSupabase() {
+    if (window.supabase) return Promise.resolve();
+    return new Promise(function (resolve, reject) { var sc = document.createElement('script'); sc.src = 'vendor/supabase-js-2.117.3.js'; sc.onload = resolve; sc.onerror = function () { reject(new Error('No se pudo cargar el cliente de sesión.')); }; document.head.append(sc); });
+  }
+  async function accessToken() {
+    await loadSupabase();
+    if (!supa) supa = window.supabase.createClient(REMOTE.url, REMOTE.key, { auth: { autoRefreshToken: false, detectSessionInUrl: false } });
+    var r = await supa.auth.getSession(), session = r && r.data && r.data.session;
+    if (!session) throw new Error('Inicia sesión en SMYL (en este mismo navegador) y vuelve a intentarlo.');
+    return session.access_token;
+  }
+  async function callRemote(action, payload) {
+    var token = await accessToken();
+    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-sam-lab', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store' });
+    var data = null; try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) throw new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.');
+    return data || {};
+  }
+  function toBase64(blob) { return new Promise(function (resolve, reject) { var fr = new FileReader(); fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { reject(new Error('No se pudo preparar la imagen.')); }; fr.readAsDataURL(blob); }); }
+  async function remoteImage() {
+    var img = state.image, k = Math.min(1, REMOTE.side / Math.max(img.w, img.h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.w * k)); c.height = Math.max(1, Math.round(img.h * k));
+    c.getContext('2d').drawImage(img.base, 0, 0, c.width, c.height);
+    for (var q = 0.9; q >= 0.4; q -= 0.1) { var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', q); }); if (blob && blob.size <= REMOTE.maxBytes) return { blob: blob, w: c.width, h: c.height }; }
+    throw new Error('La imagen sigue siendo demasiado pesada para enviarla.');
+  }
+  async function decodeMask(b64) {
+    var img = state.image, bytes = Uint8Array.from(atob(b64), function (ch) { return ch.charCodeAt(0); }), bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    var c = document.createElement('canvas'); c.width = img.w; c.height = img.h; var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, img.w, img.h);
+    var d = x.getImageData(0, 0, img.w, img.h).data, m = new Uint8Array(img.w * img.h), n = 0;
+    for (var i = 0; i < m.length; i++) if (d[i * 4 + 3] > 127 && d[i * 4] > 127) { m[i] = 1; n++; }
+    return n ? m : null;
+  }
+  function candidateFrom(mask, index) {
+    var img = state.image, seed = null;
+    for (var i = 0; i < mask.length && !seed; i++) if (mask[i]) seed = [i % img.w, Math.floor(i / img.w)];
+    var poly = C.maskToPolygon(mask, img.w, img.h, seed); if (!poly) return null;
+    var best = { iou: null, label: null };
+    approvedTeeth().concat(state.results.filter(function (r) { return r.kind !== 'tooth' && r.pixels && r.state === 'aprobada'; })).forEach(function (r) { var v = C.polygonIoU(poly.pixels, r.pixels, img.w, img.h); if (best.iou == null || v > best.iou) best = { iou: v, label: r.label }; });
+    var area = C.polygonArea(poly.pixels);
+    return { n: index, pixels: poly.pixels, geometry: poly.geometry, pieces: poly.pieces, areaPct: area / (img.w * img.h) * 100, vertices: poly.pixels.length, best: best };
+  }
+  function remoteRecompare() { var img = state.image; state.remote.candidates.forEach(function (c) { var best = { iou: null, label: null }; state.results.forEach(function (r) { if (!r.pixels || r.state !== 'aprobada') return; var v = C.polygonIoU(c.pixels, r.pixels, img.w, img.h); if (best.iou == null || v > best.iou) best = { iou: v, label: r.label }; }); c.best = best; }); remoteList(); }
+  function remoteList() {
+    rm.list.replaceChildren();
+    state.remote.candidates.forEach(function (c) {
+      var li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+      var t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = 'Candidato ' + c.n + ' · ' + percent(c.areaPct, 2) + ' % de la imagen';
+      var m = document.createElement('div'); m.className = 'meta'; m.textContent = c.vertices + ' vért.' + (c.pieces > 1 ? ' · ' + c.pieces + ' piezas separadas (sólo se usa la mayor)' : '') + (c.best.iou == null ? ' · sin contorno aprobado para comparar' : ' · IoU ' + percent(c.best.iou, 3) + ' con «' + c.best.label + '»');
+      b.append(t, m); b.addEventListener('click', function () { useCandidate(c); }); li.append(b); rm.list.append(li);
+    });
+  }
+  function useCandidate(c) {
+    clearCurrent();
+    state.proposal = { pixels: c.pixels, geometry: c.geometry, flags: [{ code: 'remoto', message: 'Candidato de SAM 3 (remoto). Revísalo igual que uno local.' }].concat(c.pieces > 1 ? [{ code: 'fusion', message: 'El resultado tenía varias piezas separadas; sólo se usa la mayor.' }] : []), agreement: null, ms: 0, mode: 'sam3-remoto', source: 'remoto', pieces: c.pieces, scores: null, cropped: false, prompts: null };
+    say('Candidato ' + c.n + ' como propuesta. Apruébalo o descártalo.', 'ok'); syncUI(); render();
+  }
+  function remoteMarkSent() { rm.pill.classList.add('sent'); rm.pillText.textContent = 'Esta sesión envió una imagen a un servicio externo (SAM 3 · Replicate)'; }
+  async function remoteRun() {
+    var r = state.remote; if (r.running || !state.image || !rm.confirm.checked) return;
+    var th = Number(String(rm.threshold.value).replace(',', '.')), text = rm.prompt.value.trim();
+    if (!(th >= 0.02 && th <= 0.6)) { rsay('El umbral debe estar entre 0,02 y 0,6.'); return; }
+    if (!text) { rsay('Escribe qué buscar.'); return; }
+    var mine = ++r.token; r.running = true; r.candidates = []; remoteList(); remoteSync();
+    try {
+      rsay('Preparando la imagen…'); var prepared = await remoteImage();
+      if (mine !== r.token) return; rsay('Enviando…'); remoteMarkSent();
+      var started = await callRemote('start', { confirm: true, mime: 'image/jpeg', imageBase64: await toBase64(prepared.blob), prompt: text, threshold: th });
+      var id = started.predictionId, ticket = started.ticket;
+      if (mine !== r.token) { callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); return; }
+      r.id = id; r.ticket = ticket; r.info = { prompt: text, threshold: th, sentAt: new Date().toISOString(), sentWidth: prepared.w, sentHeight: prepared.h, provider: 'replicate', model: 'SAM 3 (texto)', version: started.version || null };
+      r.sent = true;
+      var t0 = Date.now(), result = null;
+      while (mine === r.token && Date.now() - t0 < REMOTE.maxMs) {
+        rsay('SAM 3 está procesando… ' + Math.round((Date.now() - t0) / 1000) + ' s');
+        await new Promise(function (ok) { setTimeout(ok, REMOTE.pollMs); }); if (mine !== r.token) return;
+        var st = await callRemote('status', { predictionId: id, ticket: ticket });
+        if (st.status === 'succeeded') { result = st; break; }
+        if (st.status === 'failed' || st.status === 'canceled') throw new Error(st.status === 'canceled' ? 'La predicción se canceló.' : 'SAM 3 no pudo procesar la imagen.');
+      }
+      if (mine !== r.token) return; if (!result) throw new Error('SAM 3 tardó demasiado; se canceló.');
+      var made = [];
+      for (var i = 0; i < result.masks.length; i++) { var mask = await decodeMask(result.masks[i].png); if (mine !== r.token) return; var c = mask && candidateFrom(mask, made.length + 1); if (c) made.push(c); }
+      r.candidates = made; remoteList(); render();
+      rsay(made.length ? made.length + ' candidato(s). Elige uno para revisarlo como propuesta.' : 'SAM 3 no devolvió contornos para «' + text + '». Prueba con otro texto o un umbral menor.');
+    } catch (error) {
+      if (mine === r.token) { rsay(error.message); if (r.id) callRemote('cancel', { predictionId: r.id, ticket: r.ticket }).catch(function () {}); }
+    } finally { if (mine === r.token) { r.running = false; r.id = null; remoteSync(); } }
+  }
+  function remoteCancel() { var r = state.remote, id = r.id, ticket = r.ticket; r.token++; r.running = false; r.id = null; remoteSync(); rsay('Cancelado.'); if (id) callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); }
+  if (rm.confirm && rm.start && rm.cancel) { rm.confirm.addEventListener('change', remoteSync); rm.start.addEventListener('click', remoteRun); rm.cancel.addEventListener('click', remoteCancel); }
+  function remoteReset() { if (!rm.confirm) return; var r = state.remote; r.token++; r.running = false; r.id = null; r.ticket = null; r.sent = false; r.info = null; rm.confirm.checked = false; r.candidates = []; remoteList(); remoteSync(); rsay(''); }
+
 
   var requested = new URLSearchParams(location.search).get('motor');
   if (requested === 'practica') { els.engine.value = 'practica'; state.engine = 'practica'; }

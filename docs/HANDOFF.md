@@ -1,3 +1,13 @@
+## 2026-12-08 — Claude — Laboratorio de segmentación: motor remoto SAM 3 (Replicate) para comparar
+
+- **Nuevo:** Edge Function `radiograph-sam-lab` (acciones `start`/`status`/`cancel`), núcleo `_shared/replicate-sam-lab.ts`, lector de ZIP `_shared/zip-lite.ts`, bundle `docs/bundles/radiograph-sam-lab.single-file.ts`, `verify_jwt = true` en `supabase/config.toml`. **No está desplegada ni encendida**: requiere `REPLICATE_API_TOKEN`, `RADIOGRAPH_SAM_LAB=1` y `RADIOGRAPH_SAM_LAB_TENANTS` (Anexo 3 de `docs/REVISION_SAM_RADIOGRAFIAS.md`).
+- **Cliente:** sección «Comparar con SAM 3 (remoto)» en el laboratorio: confirmación, texto y umbral, sondeo del estado, candidatos con IoU contra lo aprobado, «usar como propuesta», JSON con bloque `remote` y `source` por contorno, CSV con `origen`, franja ámbar tras enviar. `polygonIoU` en `segmentacion-rx-core.js`. CSP: se añadió el host de Supabase a `connect-src`.
+- **Revisión (reviewer) → corregido:** lista de clínicas autorizadas obligatoria (`RADIOGRAPH_SAM_LAB_TENANTS`, falla cerrado), firma HMAC de la predicción en `status`/`cancel`, tope validado (1–100), carrera de cancelación en el cliente, `sent/info` y la confirmación por imagen, `?v=2` en los scripts, ZIP ≤12 MB, timeouts de 25 s, cuerpo leído con tope, decisiones de acceso extraídas y probadas.
+- **Seguridad:** sólo la persona titular autorizada, sin paciente ni escritura en tablas, tope 20/hora por clínica, salida sólo de `replicate.delivery`, anti ZIP-bomb, errores sin token ni cuerpo del proveedor.
+- **No verificado:** Replicate real (entradas/salida tomadas de `segment-teeth` histórico), inicio de sesión real en el navegador (sesión simulada), calidad de SAM 3 con radiografías.
+- Pruebas: `tests/radiograph-sam-lab.test.mjs` (14) y 2 nuevas en `smyl-rx-lab-browser.test.mjs`.
+- Pendiente (Ricardo): decidir si se despliega; configurar secretos; probar con radiografías autorizadas y sin datos de paciente.
+
 ## 2026-12-08 — Claude — Laboratorio de segmentación en radiografías (SAM en el navegador)
 
 - **Nuevo, independiente de la app/PWA:** `segmentacion-rx-lab.html` + `segmentacion-rx-lab.js` + `segmentacion-rx-core.js` (lógica pura) + `segmentacion-rx-worker.js` (SlimSAM/SAM base con Transformers.js 2.14, mismo patrón que `segmentacion-dental-worker.js`). Clic/Caja/**Barrido de piezas FDI**/Referencia (Dice, IoU, distancia de contorno)/Proporción de pérdida ósea relativa; acercar, consenso de variantes, alertas anatómicas, contorno ≤64 vértices validado con `SmylRadiographContracts.isGeometry`; exporta JSON `smyl-rx-lab/1`, CSV, PNG. Motor de práctica (no IA) para pruebas y uso sin modelo. Sin red salvo el modelo (CSP), sin almacenamiento local, sin nombre de archivo en las exportaciones.
