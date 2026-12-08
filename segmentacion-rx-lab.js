@@ -1,0 +1,451 @@
+/* SMYL · Laboratorio de segmentación en radiografías · página.
+ * Sin red (salvo el modelo), sin almacenamiento local: la imagen vive en memoria y se borra al cerrar o con «Borrar sesión».
+ * Todo contorno es una PROPUESTA hasta que el profesional lo aprueba; la numeración FDI la pone la persona, nunca la IA. */
+(function () {
+  'use strict';
+  var C = window.SmylRxLabCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c', '#2dd4bf', '#f87171'];
+  var MAX_SIDE = 4096, MAX_FILE = 40 * 1024 * 1024, WORK_SIDE = 1024, MAX_ENCODED = 8;
+  var TOOL_HELP = {
+    move: 'Arrastra para mover; rueda o pellizco para acercar. También: Espacio + arrastrar.',
+    click: 'Haz clic dentro de la estructura. Clic derecho o Mayús + clic para excluir lo que sobre. Añade clics hasta que el contorno sea correcto y aprueba con Enter.',
+    box: 'Arrastra una caja alrededor de la estructura. Con SAM la caja se aproxima con puntos. Puedes añadir clics para afinar.',
+    sweep: 'Un clic dentro de cada pieza, en el orden indicado. La numeración la pones tú, no la IA. Las piezas ya aprobadas se excluyen solas.',
+    reference: 'Elige un contorno de la lista y dibuja tu referencia a mano: un clic por vértice; Enter o doble clic para cerrar. Se calculan Dice, IoU y distancia de contorno.',
+    ratio: 'Tres clics: unión cemento-esmalte, cresta ósea y ápice. El resultado es una proporción de la longitud radicular, sin escala calibrada.'
+  };
+  var els = {
+    stage: $('stage'), canvas: $('canvas'), empty: $('empty'), status: $('status'), coords: $('coords'), file: $('file'), study: $('study'), info: $('image-info'),
+    engine: $('engine'), model: $('model'), modelBox: $('model-box'), practiceNote: $('practice-note'), loadModel: $('load-model'), modelBar: $('model-bar'), modelNote: $('model-note'),
+    variant: $('variant'), optZoom: $('opt-zoom'), optConsensus: $('opt-consensus'), toolHelp: $('tool-help'), sweepBox: $('sweep-box'), sweepTarget: $('sweep-target'), sweepProgress: $('sweep-progress'),
+    sweepDeciduous: $('sweep-deciduous'), sweepPrev: $('sweep-prev'), sweepSkip: $('sweep-skip'), label: $('label'), labelBox: $('label-box'), flags: $('flags'), approve: $('approve'), undo: $('undo'),
+    discard: $('discard'), exclude: $('exclude'), results: $('results'), resultsEmpty: $('results-empty'), metrics: $('metrics'), measures: $('measures'), del: $('delete'),
+    exportJson: $('export-json'), exportCsv: $('export-csv'), exportOverlay: $('export-overlay'), exportLabels: $('export-labels'), clear: $('clear-session')
+  };
+  var ctx = els.canvas.getContext('2d');
+
+  var state = {
+    image: null, tool: 'click', view: { s: 1, tx: 0, ty: 0 }, invert: false,
+    engine: 'sam', modelReady: false, modelId: null, loadingModel: false,
+    clicks: [], box: null, proposal: null, seq: 0, busy: false,
+    results: [], selectedId: null, measures: [], nextId: 1,
+    sweep: { sequence: [], index: 0 }, refPoints: [], ratioPoints: [], variants: new Map(), encoded: new Map(), spaceDown: false
+  };
+
+  /* ── Mensajes ─────────────────────────────────────────────────────────────────────────────── */
+  function say(text, tone) { els.status.textContent = text; els.status.dataset.tone = tone || ''; }
+  function percent(n, digits) { var d = digits == null ? 1 : digits, k = Math.pow(10, d); return (Math.round(n * k) / k).toString().replace('.', ','); }
+
+  /* ── Motor SAM en un worker ───────────────────────────────────────────────────────────────── */
+  var worker = null, pending = new Map(), requestCounter = 0, files = new Map();
+  function getWorker() {
+    if (worker) return worker;
+    worker = new Worker('segmentacion-rx-worker.js', { type: 'module' });
+    worker.onmessage = function (event) {
+      var m = event.data || {};
+      if (m.type === 'progress') return modelProgress(m.data);
+      var wait = pending.get(m.requestId); if (!wait) return;
+      pending.delete(m.requestId);
+      if (m.type === 'error') wait.reject(new Error((m.data && m.data.message) || 'Error del modelo.')); else wait.resolve(m.data || {});
+    };
+    worker.onerror = function () { pending.forEach(function (w) { w.reject(new Error('No se pudo iniciar el modelo en este navegador.')); }); pending.clear(); };
+    return worker;
+  }
+  function call(type, payload, transfer) {
+    return new Promise(function (resolve, reject) {
+      var id = ++requestCounter; pending.set(id, { resolve: resolve, reject: reject });
+      getWorker().postMessage(Object.assign({ type: type, requestId: id }, payload || {}), transfer || []);
+    });
+  }
+  function modelProgress(data) {
+    if (!data || !data.file) return;
+    if (data.status === 'progress' || data.status === 'done') files.set(data.file, { loaded: data.loaded || 0, total: data.total || data.loaded || 0 });
+    var loaded = 0, total = 0; files.forEach(function (f) { loaded += f.loaded; total += f.total; });
+    if (total) { els.modelBar.style.width = Math.min(100, Math.round(loaded / total * 100)) + '%'; els.modelNote.textContent = 'Descargando el modelo: ' + Math.round(loaded / 1048576) + ' de ' + Math.round(total / 1048576) + ' MB.'; }
+  }
+  async function loadModel() {
+    if (state.loadingModel) return;
+    state.loadingModel = true; state.modelReady = false; files.clear(); els.modelBar.style.width = '0'; syncUI(); say('Cargando el modelo…');
+    try {
+      var result = await call('load', { modelId: els.model.value });
+      state.modelReady = true; state.modelId = result.model || els.model.value; state.encoded.clear(); els.modelBar.style.width = '100%';
+      els.modelNote.textContent = 'Modelo listo: ' + state.modelId + '. La imagen no se envía a ningún servidor.'; say('Modelo listo.', 'ok');
+    } catch (error) { els.modelBar.style.width = '0'; els.modelNote.textContent = 'No se pudo cargar el modelo (' + error.message + '). Revisa la conexión; mientras tanto puedes usar el motor de práctica.'; say('No se pudo cargar el modelo.', 'error'); }
+    finally { state.loadingModel = false; syncUI(); }
+  }
+
+  /* ── Imagen ───────────────────────────────────────────────────────────────────────────────── */
+  async function sha256(buffer) { var digest = await crypto.subtle.digest('SHA-256', buffer); return Array.prototype.map.call(new Uint8Array(digest), function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
+  async function loadFile(file) {
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { say('Usa una imagen JPG, PNG o WebP. DICOM aún no está disponible.', 'error'); return; }
+    if (file.size > MAX_FILE) { say('El archivo pesa más de 40 MB.', 'error'); return; }
+    say('Preparando la imagen…');
+    try {
+      var buffer = await file.arrayBuffer(), hash = await sha256(buffer);
+      var bitmap = await createImageBitmap(new Blob([buffer], { type: file.type }));
+      var w = bitmap.width, h = bitmap.height, factor = Math.min(1, MAX_SIDE / Math.max(w, h)), tw = Math.max(1, Math.round(w * factor)), th = Math.max(1, Math.round(h * factor));
+      var base = document.createElement('canvas'); base.width = tw; base.height = th;
+      var bctx = base.getContext('2d', { willReadFrequently: true }); bctx.drawImage(bitmap, 0, 0, tw, th);
+      var data = bctx.getImageData(0, 0, tw, th);
+      resetSession(true);
+      state.image = { w: tw, h: th, originalW: w, originalH: h, gray: C.toGray(data.data), base: base, sha256: hash, ws: Math.min(1, WORK_SIDE / Math.max(tw, th)) };
+      els.empty.hidden = true; fitView();
+      els.info.textContent = tw + ' × ' + th + ' px' + (factor < 1 ? ' (reducida desde ' + w + ' × ' + h + ' para trabajar)' : '') + '.';
+      say('Imagen lista. Elige una herramienta y señala la estructura.', 'ok');
+    } catch (error) { say('No se pudo abrir la imagen.', 'error'); }
+    syncUI(); render();
+  }
+  function variantGray(kind) {
+    var img = state.image, key = kind || 'original';
+    if (!state.variants.has(key)) state.variants.set(key, C.applyVariant(img.gray, img.w, img.h, key));
+    return state.variants.get(key);
+  }
+  function cropGray(gray, width, rect) { var out = new Uint8Array(rect.w * rect.h); for (var y = 0; y < rect.h; y++) out.set(gray.subarray((rect.y + y) * width + rect.x, (rect.y + y) * width + rect.x + rect.w), y * rect.w); return out; }
+
+  /* ── Segmentación ─────────────────────────────────────────────────────────────────────────── */
+  async function ensureEncoded(key, gray, w, h) {
+    if (!state.encoded.has(key)) {
+      var rgba = C.grayToRgba(gray);
+      state.encoded.set(key, call('encode', { key: key, width: w, height: h, rgba: rgba.buffer }, [rgba.buffer]));
+      while (state.encoded.size > MAX_ENCODED) { var oldest = state.encoded.keys().next().value; state.encoded.delete(oldest); call('drop', { key: oldest }).catch(function () {}); }
+      state.encoded.get(key).catch(function () { state.encoded.delete(key); });
+    }
+    return state.encoded.get(key);
+  }
+  async function runEngine(variant, positives, negatives, box) {
+    var img = state.image, gray = variantGray(variant), w = img.w, h = img.h, rect = null, pos = positives, neg = negatives, bx = box;
+    if (els.optZoom.checked) {
+      var pts = positives.concat(box ? [[box.x, box.y], [box.x + box.w, box.y + box.h]] : []);
+      rect = C.cropWindow(pts, img.w, img.h); gray = cropGray(gray, img.w, rect); w = rect.w; h = rect.h;
+      var shift = function (p) { return [p[0] - rect.x, p[1] - rect.y]; };
+      pos = positives.map(shift); neg = negatives.map(shift).filter(function (p) { return p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h; });
+      bx = box ? { x: box.x - rect.x, y: box.y - rect.y, w: box.w, h: box.h } : null;
+    }
+    var started = performance.now(), mask, info = {};
+    if (state.engine === 'practica') mask = C.practiceSegment(gray, w, h, { positives: pos, negatives: neg, box: bx });
+    else {
+      var key = variant + '|' + (rect ? rect.x + ',' + rect.y + ',' + rect.w : 'completa');
+      await ensureEncoded(key, gray, w, h);
+      var result = await call('decode', { key: key, positives: pos, negatives: neg });
+      mask = new Uint8Array(result.mask); info = { scores: result.scores, own: result.own, foreign: result.foreign };
+    }
+    if (rect) mask = C.pasteMask(mask, rect, img.w, img.h);
+    return { mask: mask, ms: performance.now() - started, info: info, rect: rect };
+  }
+  function approvedTeeth() { return state.results.filter(function (r) { return r.kind === 'tooth' && r.state === 'aprobada' && r.pixels; }); }
+  function autoNegatives() {
+    if (state.tool !== 'sweep') return [];
+    return approvedTeeth().map(function (r) { return r.center; });
+  }
+  async function propose() {
+    var img = state.image; if (!img) return;
+    var positives = state.clicks.filter(function (c) { return c.label === 1; }).map(function (c) { return c.p; }), negatives = state.clicks.filter(function (c) { return c.label === 0; }).map(function (c) { return c.p; });
+    var box = state.box, mode = box ? 'caja' : state.tool === 'sweep' ? 'barrido' : 'clic';
+    if (box && state.engine === 'sam') { var generated = C.boxToPrompts(box, img.w, img.h); positives = positives.concat(generated.positives); negatives = negatives.concat(generated.negatives); }
+    else if (box) positives = positives.concat(C.boxToPrompts(box, img.w, img.h).positives);
+    negatives = negatives.concat(autoNegatives());
+    if (!positives.length) { state.proposal = null; syncUI(); render(); return; }
+    if (state.engine === 'sam' && !state.modelReady) { say('Carga primero el modelo o cambia al motor de práctica.', 'warn'); return; }
+    var mine = ++state.seq; state.busy = true; syncUI(); say('Calculando el contorno…');
+    try {
+      var variants = els.optConsensus.checked ? C.VARIANTS.slice() : [els.variant.value];
+      var runs = [], total = 0;
+      for (var i = 0; i < variants.length; i++) { runs.push(await runEngine(variants[i], positives, negatives, box)); if (mine !== state.seq) return; total += runs[i].ms; }
+      var seed = positives[0], primary = runs[0];
+      var polygon = C.maskToPolygon(primary.mask, img.w, img.h, seed);
+      if (!polygon) { state.proposal = { empty: true, flags: [{ code: 'vacia', message: 'No se obtuvo ningún contorno. Añade un clic dentro de la estructura o cambia la preparación de la imagen.' }], mode: mode }; say('Sin contorno.', 'warn'); }
+      else {
+        var flags = C.sanityFlags(polygon.mask, img.w, img.h, { pieces: polygon.pieces }, { kind: state.tool === 'sweep' ? 'tooth' : 'free', siblingWidths: approvedTeeth().map(function (r) { return r.bbox.w; }) });
+        var agreement = null;
+        if (runs.length > 1) {
+          agreement = C.consensus(runs.map(function (run) { return C.componentAt(run.mask, img.w, img.h, seed).mask; }));
+          if (agreement < 0.8) flags.push({ code: 'inconsistente', message: 'Las variantes de la imagen no coinciden (acuerdo ' + percent(agreement * 100, 0) + ' %): el contorno es poco fiable.' });
+        }
+        if (primary.info.own != null && primary.info.own < positives.length) flags.push({ code: 'sin-clic', message: 'El contorno no incluye todos tus clics positivos. Añade más indicaciones.' });
+        if (primary.info.foreign) flags.push({ code: 'incluye-exclusion', message: 'El contorno incluye una zona que marcaste para excluir.' });
+        state.proposal = { pixels: polygon.pixels, geometry: polygon.geometry, flags: flags, agreement: agreement, ms: total, mode: mode, pieces: polygon.pieces, scores: primary.info.scores || null, cropped: !!primary.rect,
+          prompts: { positives: state.clicks.filter(function (c) { return c.label === 1; }).map(function (c) { return c.p; }), negatives: state.clicks.filter(function (c) { return c.label === 0; }).map(function (c) { return c.p; }), box: box } };
+        say('Propuesta lista (' + Math.round(total) + ' ms). Revísala y aprueba con Enter, o añade clics para afinar.', 'ok');
+      }
+    } catch (error) { state.proposal = null; say('No se pudo segmentar: ' + error.message, 'error'); }
+    finally { if (mine === state.seq) state.busy = false; syncUI(); render(); }
+  }
+
+  /* ── Aprobar, resultados y medidas ───────────────────────────────────────────────────────── */
+  function lowMask(pixels) { var img = state.image, ws = img.ws, lw = Math.max(1, Math.round(img.w * ws)), lh = Math.max(1, Math.round(img.h * ws)); return { mask: C.polygonToMask(pixels.map(function (p) { return [p[0] * ws, p[1] * ws]; }), lw, lh), w: lw, h: lh }; }
+  function approve() {
+    var p = state.proposal, img = state.image; if (!p || p.empty || !p.pixels || state.busy) return;
+    var tooth = state.tool === 'sweep', label = tooth ? state.sweep.sequence[state.sweep.index] : (els.label.value.trim() || 'estructura ' + state.nextId);
+    if (!label) { say('Barrido completo.', 'ok'); return; }
+    var low = lowMask(p.pixels);
+    if (tooth) {
+      var hits = approvedTeeth().map(function (r) { return { r: r, f: C.overlapFraction(low.mask, r.low.mask) }; }).filter(function (x) { return x.f > C.OVERLAP_LIMIT; });
+      if (hits.length) { say('Traslapa ' + percent(hits[0].f * 100, 0) + ' % con la pieza ' + hits[0].r.label + '. Añade un clic negativo entre ambas antes de aprobar.', 'error'); return; }
+    }
+    var xs = p.pixels.map(function (q) { return q[0]; }), ys = p.pixels.map(function (q) { return q[1]; });
+    var bbox = { x: Math.min.apply(null, xs), y: Math.min.apply(null, ys), w: Math.max.apply(null, xs) - Math.min.apply(null, xs), h: Math.max.apply(null, ys) - Math.min.apply(null, ys) };
+    var area = C.polygonArea(p.pixels), center = [bbox.x + bbox.w / 2, bbox.y + bbox.h / 2];
+    var result = { id: state.nextId++, label: label, kind: tooth ? 'tooth' : 'free', state: 'aprobada', mode: p.mode, pixels: p.pixels, geometry: p.geometry, bbox: bbox, center: center, low: low,
+      areaPx: area, areaPct: area / (img.w * img.h) * 100, vertices: p.pixels.length, agreement: p.agreement, ms: p.ms, flags: p.flags.map(function (f) { return f.code; }), prompts: p.prompts, cropped: p.cropped, reference: null, approvedAt: new Date().toISOString() };
+    state.results.push(result); state.selectedId = result.id;
+    clearCurrent(); els.label.value = '';
+    if (tooth) advanceSweep(1);
+    say('Contorno «' + label + '» aprobado.', 'ok'); syncUI(); render();
+  }
+  function clearCurrent() { state.seq++; state.clicks = []; state.box = null; state.proposal = null; state.busy = false; }
+  function discard() { clearCurrent(); say('Propuesta descartada.'); syncUI(); render(); }
+  function undo() {
+    if (state.clicks.length) { state.clicks.pop(); } else if (state.box) { state.box = null; } else if (state.tool === 'reference' && state.refPoints.length) { state.refPoints.pop(); render(); return; } else if (state.tool === 'ratio' && state.ratioPoints.length) { state.ratioPoints.pop(); render(); return; } else return;
+    if (!state.clicks.length && !state.box) { state.proposal = null; state.seq++; syncUI(); render(); } else propose();
+  }
+  function removeResult(id) {
+    var index = state.results.findIndex(function (r) { return r.id === id; }); if (index < 0) return;
+    var gone = state.results.splice(index, 1)[0]; if (state.selectedId === id) state.selectedId = null;
+    if (gone.kind === 'tooth') { var at = state.sweep.sequence.indexOf(gone.label); if (at >= 0 && at < state.sweep.index) state.sweep.index = at; }
+    syncUI(); render();
+  }
+  function doneTeeth() { return new Set(state.results.filter(function (r) { return r.kind === 'tooth'; }).map(function (r) { return r.label; })); }
+  // Pasa a la siguiente pieza sin resultado (aprobado u omitido). Con step = 0 sólo salta las que ya tienen resultado.
+  function advanceSweep(step) {
+    var seq = state.sweep.sequence, done = doneTeeth(), i = state.sweep.index + (step > 0 ? step : 0);
+    while (i < seq.length && done.has(seq[i])) i++;
+    state.sweep.index = Math.min(i, seq.length);
+  }
+  function sweepReset() { state.sweep.sequence = C.fdiSequence(els.sweepDeciduous.checked); state.sweep.index = 0; advanceSweep(0); }
+  function skipTooth() {
+    var label = state.sweep.sequence[state.sweep.index]; if (!label) return;
+    clearCurrent();
+    state.results.push({ id: state.nextId++, label: label, kind: 'tooth', state: 'no_evaluable', mode: 'barrido', pixels: null, geometry: null, flags: [], approvedAt: new Date().toISOString() });
+    advanceSweep(1); say('Pieza ' + label + ' registrada como no evaluable (no como ausente).'); syncUI(); render();
+  }
+  function prevTooth() {
+    if (state.sweep.index <= 0) return; clearCurrent(); state.sweep.index -= 1;
+    var label = state.sweep.sequence[state.sweep.index], found = state.results.find(function (r) { return r.kind === 'tooth' && r.label === label; });
+    if (found) { removeResult(found.id); say('Se quitó el resultado de la pieza ' + label + ' para rehacerlo.'); }
+    syncUI(); render();
+  }
+  function addRatioPoint(point) {
+    state.ratioPoints.push(point);
+    if (state.ratioPoints.length === 3) {
+      var r = C.boneLossRatio(state.ratioPoints[0], state.ratioPoints[1], state.ratioPoints[2]);
+      if (r) { state.measures.push({ type: 'proporcion-perdida-osea', percent: r.percent, clamped: r.clamped, points: state.ratioPoints.slice() }); say('Pérdida ósea relativa: ' + percent(r.percent, 0) + ' % de la longitud radicular (sin escala calibrada).', 'ok'); }
+      state.ratioPoints = [];
+    } else say(['Marca la unión cemento-esmalte.', 'Marca la cresta ósea.', 'Marca el ápice.'][state.ratioPoints.length]);
+    syncUI(); render();
+  }
+  function closeReference() {
+    var selected = state.results.find(function (r) { return r.id === state.selectedId; });
+    if (!selected || !selected.pixels) { say('Primero selecciona un contorno aprobado en la lista.', 'warn'); return; }
+    if (state.refPoints.length < 3) { say('La referencia necesita al menos 3 vértices.', 'warn'); return; }
+    var img = state.image, ref = state.refPoints.slice(), refLow = lowMask(ref);
+    var diagonal = Math.hypot(img.w, img.h), distance = C.contourDistance(selected.pixels, ref);
+    selected.reference = { dice: C.dice(selected.low.mask, refLow.mask), iou: C.iou(selected.low.mask, refLow.mask), hd95Px: distance.hd95, meanPx: distance.mean, hd95PctDiagonal: distance.hd95 / diagonal * 100, pixels: ref };
+    state.refPoints = []; say('Referencia calculada: Dice ' + percent(selected.reference.dice, 3) + ' · IoU ' + percent(selected.reference.iou, 3) + '.', 'ok'); syncUI(); render();
+  }
+
+  /* ── Exportaciones ────────────────────────────────────────────────────────────────────────── */
+  function norm(p) { return [Math.round(p[0] / state.image.w * 10000) / 10000, Math.round(p[1] / state.image.h * 10000) / 10000]; }
+  function buildExport() {
+    var img = state.image;
+    return {
+      schema: 'smyl-rx-lab/1', createdAt: new Date().toISOString(),
+      notice: 'Herramienta de prueba. Contornos propuestos por software y revisados por un profesional; no constituyen diagnóstico.',
+      tool: { engine: state.engine, model: state.engine === 'sam' ? state.modelId : 'practica-crecimiento-de-region', library: state.engine === 'sam' ? '@xenova/transformers 2.14.0' : null, boxMode: 'aproximada-con-puntos', preparation: els.variant.value, zoomCrop: els.optZoom.checked, consensus: els.optConsensus.checked, metricsResolution: 'hasta ' + WORK_SIDE + ' px por el lado largo' },
+      image: { width: img.w, height: img.h, originalWidth: img.originalW, originalHeight: img.originalH, sha256: img.sha256, studyType: els.study.value },
+      contours: state.results.map(function (r) {
+        return { id: r.id, label: r.label, kind: r.kind, state: r.state, mode: r.mode, geometry: r.geometry, approvedAt: r.approvedAt,
+          metrics: r.pixels ? { areaPct: Math.round(r.areaPct * 1000) / 1000, areaPx: Math.round(r.areaPx), vertices: r.vertices, consensusIoU: r.agreement == null ? null : Math.round(r.agreement * 1000) / 1000, elapsedMs: Math.round(r.ms), flags: r.flags } : null,
+          prompts: r.prompts ? { positives: r.prompts.positives.map(norm), negatives: r.prompts.negatives.map(norm), box: r.prompts.box ? { x: norm([r.prompts.box.x, r.prompts.box.y])[0], y: norm([r.prompts.box.x, r.prompts.box.y])[1], w: Math.round(r.prompts.box.w / img.w * 10000) / 10000, h: Math.round(r.prompts.box.h / img.h * 10000) / 10000 } : null } : null,
+          reference: r.reference ? { dice: Math.round(r.reference.dice * 1000) / 1000, iou: Math.round(r.reference.iou * 1000) / 1000, hd95Px: Math.round(r.reference.hd95Px * 10) / 10, meanPx: Math.round(r.reference.meanPx * 10) / 10, hd95PctDiagonal: Math.round(r.reference.hd95PctDiagonal * 1000) / 1000, geometry: C.toGeometry(r.reference.pixels, img.w, img.h) } : null };
+      }),
+      measures: state.measures.map(function (m) { return { type: m.type, percent: Math.round(m.percent * 10) / 10, clamped: m.clamped, points: { cej: norm(m.points[0]), crest: norm(m.points[1]), apex: norm(m.points[2]) }, note: 'Medida del profesional asistida; proporción sin escala calibrada.' }; })
+    };
+  }
+  function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function buildCsv() {
+    var head = ['id', 'etiqueta', 'estado', 'modo', 'area_pct', 'vertices', 'consenso_iou', 'ms', 'alertas', 'dice_ref', 'iou_ref', 'hd95_px_ref', 'hd95_pct_diagonal_ref'];
+    var rows = state.results.map(function (r) { return [r.id, r.label, r.state, r.mode, r.pixels ? Math.round(r.areaPct * 1000) / 1000 : '', r.vertices || '', r.agreement == null ? '' : Math.round(r.agreement * 1000) / 1000, r.ms ? Math.round(r.ms) : '', (r.flags || []).join('|'), r.reference ? Math.round(r.reference.dice * 1000) / 1000 : '', r.reference ? Math.round(r.reference.iou * 1000) / 1000 : '', r.reference ? Math.round(r.reference.hd95Px * 10) / 10 : '', r.reference ? Math.round(r.reference.hd95PctDiagonal * 1000) / 1000 : '']; });
+    return [head].concat(rows).map(function (row) { return row.map(csvCell).join(','); }).join('\n');
+  }
+  function download(name, blob) { var a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000); }
+  function stamp() { return new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14); }
+  function drawPath(c, pixels) { c.beginPath(); pixels.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.closePath(); }
+  function exportImage(withBase) {
+    var img = state.image, out = document.createElement('canvas'); out.width = img.w; out.height = img.h; var c = out.getContext('2d');
+    c.fillStyle = '#000'; c.fillRect(0, 0, img.w, img.h); if (withBase) c.drawImage(img.base, 0, 0);
+    var lw = Math.max(2, Math.round(Math.max(img.w, img.h) / 700));
+    state.results.forEach(function (r, i) {
+      if (!r.pixels) return; var color = PALETTE[i % PALETTE.length]; drawPath(c, r.pixels);
+      c.globalAlpha = withBase ? 0.18 : 1; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+      if (withBase) { c.lineWidth = lw; c.strokeStyle = color; c.stroke(); c.fillStyle = '#fff'; c.font = '600 ' + Math.max(14, lw * 6) + 'px sans-serif'; c.textAlign = 'center'; c.fillText(r.label, r.center[0], r.center[1]); }
+    });
+    return new Promise(function (resolve) { out.toBlob(resolve, 'image/png'); });
+  }
+
+  /* ── Dibujo ───────────────────────────────────────────────────────────────────────────────── */
+  function resizeCanvas() {
+    var rect = els.stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+    if (els.canvas.width !== w || els.canvas.height !== h) { els.canvas.width = w; els.canvas.height = h; }
+    return { rect: rect, dpr: dpr };
+  }
+  function fitView() {
+    var img = state.image; if (!img) return; var box = resizeCanvas().rect, s = Math.min(box.width / img.w, box.height / img.h) * 0.98;
+    state.view = { s: s, tx: (box.width - img.w * s) / 2, ty: (box.height - img.h * s) / 2, fit: s };
+  }
+  function render() {
+    var dims = resizeCanvas(), v = state.view, img = state.image;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, els.canvas.width, els.canvas.height); if (!img) return;
+    ctx.setTransform(dims.dpr * v.s, 0, 0, dims.dpr * v.s, dims.dpr * v.tx, dims.dpr * v.ty);
+    ctx.imageSmoothingEnabled = v.s < 3; ctx.filter = state.invert ? 'invert(1)' : 'none'; ctx.drawImage(img.base, 0, 0); ctx.filter = 'none';
+    var px = 1 / v.s;
+    state.results.forEach(function (r, i) {
+      if (!r.pixels) return; var color = PALETTE[i % PALETTE.length], selected = r.id === state.selectedId;
+      drawPath(ctx, r.pixels); ctx.globalAlpha = 0.14; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = (selected ? 3 : 1.6) * px; ctx.strokeStyle = color; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '600 ' + 13 * px + 'px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3 * px; ctx.fillText(r.label, r.center[0], r.center[1]); ctx.shadowBlur = 0;
+      if (r.reference) { drawPath(ctx, r.reference.pixels); ctx.setLineDash([4 * px, 3 * px]); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); ctx.setLineDash([]); }
+    });
+    var p = state.proposal;
+    if (p && p.pixels) { drawPath(ctx, p.pixels); ctx.globalAlpha = 0.12; ctx.fillStyle = '#fbbf24'; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([6 * px, 4 * px]); ctx.lineWidth = 2 * px; ctx.strokeStyle = '#fbbf24'; ctx.stroke(); ctx.setLineDash([]); }
+    if (state.box) { ctx.setLineDash([5 * px, 4 * px]); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#93c5fd'; ctx.strokeRect(state.box.x, state.box.y, state.box.w, state.box.h); ctx.setLineDash([]); }
+    state.clicks.forEach(function (c) { ctx.beginPath(); ctx.arc(c.p[0], c.p[1], 6 * px, 0, Math.PI * 2); ctx.fillStyle = c.label ? '#34d399' : '#fb7185'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = '#04120c'; ctx.stroke(); });
+    if (state.refPoints.length) { drawPath(ctx, state.refPoints); ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); state.refPoints.forEach(function (q) { ctx.beginPath(); ctx.arc(q[0], q[1], 4 * px, 0, Math.PI * 2); ctx.fillStyle = '#22d3ee'; ctx.fill(); }); }
+    state.measures.concat(state.ratioPoints.length ? [{ points: state.ratioPoints }] : []).forEach(function (m) {
+      ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); m.points.forEach(function (q, i) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke();
+      m.points.forEach(function (q, i) { ctx.beginPath(); ctx.arc(q[0], q[1], 4 * px, 0, Math.PI * 2); ctx.fillStyle = '#e879f9'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '600 ' + 12 * px + 'px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(['UCE', 'Cresta', 'Ápice'][i] || '', q[0] + 7 * px, q[1] - 6 * px); });
+    });
+  }
+
+  /* ── Interfaz ─────────────────────────────────────────────────────────────────────────────── */
+  function syncUI() {
+    var has = !!state.image, p = state.proposal, ready = !!(p && p.pixels) && !state.busy, sweep = state.tool === 'sweep';
+    document.querySelectorAll('[data-tool]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool)); });
+    els.toolHelp.textContent = TOOL_HELP[state.tool] || '';
+    els.sweepBox.hidden = !sweep; els.labelBox.hidden = sweep || state.tool === 'reference' || state.tool === 'ratio';
+    var target = state.sweep.sequence[state.sweep.index];
+    els.sweepTarget.textContent = target || 'Completo'; els.sweepProgress.textContent = state.sweep.sequence.length ? 'Pieza ' + Math.min(state.sweep.index + 1, state.sweep.sequence.length) + ' de ' + state.sweep.sequence.length : '';
+    els.sweepSkip.disabled = !has || !target; els.sweepPrev.disabled = !has || state.sweep.index <= 0;
+    els.modelBox.hidden = state.engine !== 'sam'; els.practiceNote.hidden = state.engine !== 'practica'; els.loadModel.disabled = state.loadingModel; els.loadModel.textContent = state.modelReady ? 'Recargar modelo' : state.loadingModel ? 'Cargando…' : 'Cargar modelo';
+    els.approve.disabled = !ready || (sweep && !target); els.discard.disabled = !(state.clicks.length || state.box || p); els.undo.disabled = !(state.clicks.length || state.box || state.refPoints.length || state.ratioPoints.length);
+    els.flags.replaceChildren();
+    if (p) {
+      (p.flags || []).forEach(function (f) { var d = document.createElement('div'); d.className = 'flag' + (f.code === 'fusion' || f.code === 'inconsistente' || f.code === 'vacia' ? ' bad' : ''); d.textContent = f.message; els.flags.append(d); });
+      if (p.pixels) { var info = document.createElement('div'); info.className = 'flag good'; info.textContent = 'Propuesta: ' + p.pixels.length + ' vértices' + (p.agreement == null ? '' : ' · acuerdo entre variantes ' + percent(p.agreement * 100, 0) + ' %') + (p.cropped ? ' · recorte ampliado' : '') + '. Hasta que la apruebes es sólo una sugerencia.'; els.flags.append(info); }
+    }
+    // Resultados
+    els.results.replaceChildren();
+    state.results.forEach(function (r, i) {
+      var li = document.createElement('li'); if (r.id === state.selectedId) li.setAttribute('aria-current', 'true');
+      var button = document.createElement('button'); button.className = 'item'; button.type = 'button';
+      var title = document.createElement('div'); title.textContent = r.label; title.style.fontWeight = '600'; title.style.color = PALETTE[i % PALETTE.length];
+      var meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = r.pixels ? percent(r.areaPct, 2) + ' % de la imagen · ' + r.vertices + ' vért.' + (r.reference ? ' · Dice ' + percent(r.reference.dice, 2) : '') : 'No evaluable';
+      button.append(title, meta); button.addEventListener('click', function () { state.selectedId = r.id; syncUI(); render(); });
+      var badge = document.createElement('span'); badge.className = 'state'; badge.textContent = r.state === 'aprobada' ? 'Aprobado' : 'No evaluable';
+      li.append(button, badge); els.results.append(li);
+    });
+    els.resultsEmpty.hidden = state.results.length > 0;
+    var sel = state.results.find(function (r) { return r.id === state.selectedId; });
+    els.metrics.replaceChildren();
+    if (sel && sel.pixels) {
+      var lines = ['Área ' + percent(sel.areaPct, 2) + ' % de la imagen (' + Math.round(sel.areaPx) + ' px²)', 'Modo ' + sel.mode + ' · ' + Math.round(sel.ms) + ' ms' + (sel.agreement == null ? '' : ' · consenso ' + percent(sel.agreement * 100, 0) + ' %')];
+      if (sel.reference) lines.push('Referencia: Dice ' + percent(sel.reference.dice, 3) + ' · IoU ' + percent(sel.reference.iou, 3) + ' · distancia p95 ' + percent(sel.reference.hd95Px, 1) + ' px (' + percent(sel.reference.hd95PctDiagonal, 2) + ' % de la diagonal)');
+      lines.forEach(function (t) { var d = document.createElement('div'); d.textContent = t; els.metrics.append(d); });
+    }
+    els.measures.replaceChildren();
+    state.measures.forEach(function (m) { var d = document.createElement('div'); d.textContent = 'Pérdida ósea relativa: ' + percent(m.percent, 0) + ' % de la longitud radicular. Medida del profesional asistida; sin escala calibrada.'; els.measures.append(d); });
+    els.del.disabled = !sel;
+    var any = state.results.length > 0 || state.measures.length > 0;
+    [els.exportJson, els.exportCsv].forEach(function (b) { b.disabled = !has || !any; }); [els.exportOverlay, els.exportLabels].forEach(function (b) { b.disabled = !has || !state.results.some(function (r) { return r.pixels; }); });
+    els.study.disabled = false;
+  }
+  function setTool(tool) {
+    if (state.tool === tool) return; state.tool = tool; clearCurrent(); state.refPoints = []; state.ratioPoints = [];
+    if (tool === 'sweep') sweepReset();
+    say(tool === 'sweep' ? 'Barrido: haz clic en la pieza ' + (state.sweep.sequence[state.sweep.index] || '—') + '.' : 'Herramienta: ' + document.querySelector('[data-tool="' + tool + '"]').textContent + '.'); syncUI(); render();
+  }
+  function resetSession(keepEngine) {
+    clearCurrent(); state.results = []; state.measures = []; state.selectedId = null; state.refPoints = []; state.ratioPoints = []; state.nextId = 1; state.variants.clear(); state.encoded.clear();
+    if (worker) call('reset').catch(function () {});
+    state.sweep = { sequence: [], index: 0 }; if (state.tool === 'sweep') sweepReset();
+    if (!keepEngine) { state.image = null; els.empty.hidden = false; els.info.textContent = 'Sin imagen cargada.'; els.file.value = ''; }
+  }
+
+  /* ── Punteros ─────────────────────────────────────────────────────────────────────────────── */
+  var pointers = new Map(), gesture = null;
+  function toImage(e) { var r = els.canvas.getBoundingClientRect(), v = state.view; return [(e.clientX - r.left - v.tx) / v.s, (e.clientY - r.top - v.ty) / v.s]; }
+  function inside(p) { var img = state.image; return img && p[0] >= 0 && p[1] >= 0 && p[0] < img.w && p[1] < img.h; }
+  function zoomAt(factor, cx, cy) { var v = state.view, next = Math.max(v.fit * 0.5, Math.min(v.fit * 24, v.s * factor)), k = next / v.s; v.tx = cx - (cx - v.tx) * k; v.ty = cy - (cy - v.ty) * k; v.s = next; render(); }
+  els.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  els.canvas.addEventListener('wheel', function (e) { if (!state.image) return; e.preventDefault(); var r = els.canvas.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  els.canvas.addEventListener('pointerdown', function (e) {
+    if (!state.image) return; els.canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) { var pts = Array.from(pointers.values()); gesture = { type: 'pinch', d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), cx: (pts[0].x + pts[1].x) / 2, cy: (pts[0].y + pts[1].y) / 2 }; return; }
+    var pan = state.tool === 'move' || state.spaceDown || e.button === 1;
+    gesture = { type: pan ? 'pan' : state.tool === 'box' ? 'box' : 'tap', x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey, start: toImage(e), tx: state.view.tx, ty: state.view.ty, moved: false };
+  });
+  els.canvas.addEventListener('pointermove', function (e) {
+    var img = state.image; if (img) { var q = toImage(e); els.coords.textContent = inside(q) ? Math.round(q[0]) + ', ' + Math.round(q[1]) + ' px' : ''; }
+    if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!gesture) return;
+    if (gesture.type === 'pinch' && pointers.size === 2) { var pts = Array.from(pointers.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), r = els.canvas.getBoundingClientRect(); zoomAt(d / gesture.d, (pts[0].x + pts[1].x) / 2 - r.left, (pts[0].y + pts[1].y) / 2 - r.top); gesture.d = d; return; }
+    var dx = e.clientX - gesture.x, dy = e.clientY - gesture.y; if (Math.hypot(dx, dy) > 5) gesture.moved = true;
+    if (gesture.type === 'pan') { state.view.tx = gesture.tx + dx; state.view.ty = gesture.ty + dy; render(); }
+    else if (gesture.type === 'box' && gesture.moved) { var end = toImage(e), s = gesture.start; state.box = { x: Math.min(s[0], end[0]), y: Math.min(s[1], end[1]), w: Math.abs(end[0] - s[0]), h: Math.abs(end[1] - s[1]) }; render(); }
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId); var g = gesture; if (!g) return; if (pointers.size) return; gesture = null;
+    if (g.type === 'pinch' || g.type === 'pan') return;
+    if (g.type === 'box') {
+      if (state.box && state.box.w > 8 && state.box.h > 8) { state.box.x = Math.max(0, state.box.x); state.box.y = Math.max(0, state.box.y); propose(); } else state.box = null;
+      syncUI(); render(); return;
+    }
+    if (g.moved || !inside(g.start)) return;
+    var point = g.start;
+    if (state.tool === 'click' || state.tool === 'sweep') {
+      if (state.tool === 'sweep' && !state.sweep.sequence[state.sweep.index]) { say('El barrido está completo.', 'ok'); return; }
+      state.clicks.push({ p: point, label: (g.button === 2 || g.shift || els.exclude.checked) ? 0 : 1 }); propose();
+    } else if (state.tool === 'reference') { state.refPoints.push(point); syncUI(); render(); }
+    else if (state.tool === 'ratio') addRatioPoint(point);
+  }
+  els.canvas.addEventListener('pointerup', endPointer); els.canvas.addEventListener('pointercancel', function (e) { pointers.delete(e.pointerId); gesture = null; });
+  els.canvas.addEventListener('dblclick', function () { if (state.tool === 'reference' && state.refPoints.length >= 3) { state.refPoints.pop(); closeReference(); } });
+
+  /* ── Eventos ──────────────────────────────────────────────────────────────────────────────── */
+  document.querySelectorAll('[data-tool]').forEach(function (b) { b.addEventListener('click', function () { setTool(b.dataset.tool); }); });
+  els.file.addEventListener('change', function () { loadFile(els.file.files && els.file.files[0]); });
+  ['dragover', 'drop'].forEach(function (name) { els.stage.addEventListener(name, function (e) { e.preventDefault(); if (name === 'drop' && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); }); });
+  els.engine.addEventListener('change', function () { state.engine = els.engine.value; state.encoded.clear(); clearCurrent(); say(state.engine === 'sam' ? 'Motor SAM: carga el modelo para empezar.' : 'Motor de práctica (no es IA).'); syncUI(); render(); });
+  els.model.addEventListener('change', function () { state.modelReady = false; state.encoded.clear(); els.modelBar.style.width = '0'; els.modelNote.textContent = 'Modelo cambiado: vuelve a cargarlo.'; syncUI(); });
+  els.loadModel.addEventListener('click', loadModel);
+  [els.variant, els.optZoom, els.optConsensus].forEach(function (c) { c.addEventListener('change', function () { if (state.clicks.length || state.box) propose(); }); });
+  els.sweepDeciduous.addEventListener('change', function () { sweepReset(); syncUI(); });
+  els.sweepSkip.addEventListener('click', skipTooth); els.sweepPrev.addEventListener('click', prevTooth);
+  els.approve.addEventListener('click', approve); els.discard.addEventListener('click', discard); els.undo.addEventListener('click', undo);
+  els.del.addEventListener('click', function () { if (state.selectedId != null) removeResult(state.selectedId); });
+  $('zoom-in').addEventListener('click', function () { var r = els.canvas.getBoundingClientRect(); zoomAt(1.4, r.width / 2, r.height / 2); });
+  $('zoom-out').addEventListener('click', function () { var r = els.canvas.getBoundingClientRect(); zoomAt(1 / 1.4, r.width / 2, r.height / 2); });
+  $('zoom-fit').addEventListener('click', function () { fitView(); render(); });
+  $('view-invert').addEventListener('click', function (e) { state.invert = !state.invert; e.currentTarget.setAttribute('aria-pressed', String(state.invert)); render(); });
+  els.exportJson.addEventListener('click', function () { download('smyl-rx-lab-' + stamp() + '.json', new Blob([JSON.stringify(buildExport(), null, 2)], { type: 'application/json' })); });
+  els.exportCsv.addEventListener('click', function () { download('smyl-rx-lab-' + stamp() + '.csv', new Blob(['﻿' + buildCsv()], { type: 'text/csv;charset=utf-8' })); });
+  els.exportOverlay.addEventListener('click', async function () { download('smyl-rx-lab-superpuesto-' + stamp() + '.png', await exportImage(true)); });
+  els.exportLabels.addEventListener('click', async function () { download('smyl-rx-lab-etiquetas-' + stamp() + '.png', await exportImage(false)); });
+  els.clear.addEventListener('click', function () { resetSession(false); say('Sesión borrada. La imagen y los contornos ya no están en memoria.', 'ok'); syncUI(); render(); });
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '', typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+    var onControl = typing || tag === 'BUTTON' || tag === 'A';
+    if (e.code === 'Space' && !onControl) { state.spaceDown = true; e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+    if (typing && !(e.key === 'Enter' && e.target === els.label)) return;
+    if (e.key === 'Enter' && onControl && e.target !== els.label) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (state.tool === 'reference') closeReference(); else approve(); }
+    else if (e.key === 'Escape') { if (state.refPoints.length) { state.refPoints = []; syncUI(); render(); } else discard(); }
+  });
+  document.addEventListener('keyup', function (e) { if (e.code === 'Space') state.spaceDown = false; });
+  window.addEventListener('resize', function () { if (state.image) { fitView(); render(); } });
+
+  var requested = new URLSearchParams(location.search).get('motor');
+  if (requested === 'practica') { els.engine.value = 'practica'; state.engine = 'practica'; }
+  syncUI(); render();
+})();
