@@ -102,26 +102,60 @@ test('Del equipo y su contador permanecen juntos al redimensionar la bandeja', a
   }
 });
 
-test('el historial y la respuesta comparten un ancho de lectura en escritorio', async t => {
-  if (!browser) return t.skip('Se necesita Chromium.');
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  t.after(() => page.close());
-  await page.goto(preview('focus'));
-  await page.waitForSelector('html[data-preview-ready=true]');
-  await page.locator('.smyl-inbox-context-close').click();
-  const layout = await page.evaluate(() => {
-    const rect = selector => document.querySelector(selector).getBoundingClientRect();
-    const rail = rect('[data-thread-messages]');
-    const composer = rect('.smyl-inbox-compose-surface');
-    const bubble = rect('.smyl-inbox-message.is-assistant .smyl-inbox-bubble');
-    return { railWidth: rail.width, composerWidth: composer.width, bubbleWidth: bubble.width,
-      centerOffset: Math.abs((rail.left + rail.right) / 2 - (composer.left + composer.right) / 2) };
+for (const width of [1904, 1120, 390]) {
+  test(`el historial y la respuesta aprovechan el ancho de la conversación a ${width} px`, async t => {
+    if (!browser) return t.skip('Se necesita Chromium.');
+    const mobile = width === 390;
+    const page = await browser.newPage({ viewport: { width, height: 860 }, hasTouch: mobile });
+    t.after(() => page.close());
+    await page.goto(preview('focus', 'composer-tools', ...(mobile ? ['mobile'] : [])));
+    await page.waitForSelector('html[data-preview-ready=true]');
+    const input = page.locator('#smyl-inbox-message');
+    await input.waitFor({ state: 'visible' });
+
+    async function checkLayout() {
+      const layout = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const body = document.querySelector('[data-thread-body]');
+        const rail = rect('[data-thread-messages]');
+        const composer = rect('[data-compose-surface]');
+        const panel = rect('[data-inbox-composer]');
+        const left = body.getBoundingClientRect().left + body.clientLeft;
+        const incoming = rect('.smyl-inbox-message.is-patient .smyl-inbox-bubble');
+        const outgoing = rect('.smyl-inbox-message.is-assistant .smyl-inbox-bubble');
+        return {
+          width: rail.width,
+          // El historial reserva espacio para la barra de desplazamiento en Windows.
+          gaps: [rail.left - left, left + body.clientWidth - rail.right,
+            composer.left - panel.left, panel.right - composer.right],
+          incomingOffset: incoming.left - rail.left,
+          outgoingOffset: rail.right - outgoing.right,
+          bubbleWidth: Math.max(incoming.width, outgoing.width),
+          overflow: body.scrollWidth > body.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1,
+        };
+      });
+      const maximum = mobile ? 12 : 24;
+      assert.ok(layout.gaps.every(gap => gap >= 11 && gap <= maximum + 1), `Márgenes: ${layout.gaps}`);
+      assert.ok(Math.max(...layout.gaps) - Math.min(...layout.gaps) <= 2, 'historial y respuesta comparten márgenes');
+      assert.ok(Math.abs(layout.incomingOffset) <= 1, 'el paciente queda a la izquierda');
+      assert.ok(Math.abs(layout.outgoingOffset) <= 1, 'el asistente queda a la derecha');
+      assert.ok(layout.bubbleWidth <= 621, 'las burbujas conservan un ancho de lectura cómodo');
+      assert.equal(layout.overflow, false);
+      return layout.width;
+    }
+
+    const initialWidth = await checkLayout();
+    if (width === 1904) {
+      await page.locator('.smyl-inbox-context-close').click();
+      assert.ok(await checkLayout() > initialWidth + 250, 'al cerrar la ficha el chat recupera su espacio');
+    }
+    const initialHeight = (await input.boundingBox()).height;
+    await input.fill('Hola\nTe confirmo el horario.\nEs mañana.\nNos vemos.\nGracias.');
+    await page.waitForFunction(height => document.querySelector('#smyl-inbox-message').clientHeight > height + 8,
+      initialHeight, { timeout: 3000 });
+    await checkLayout();
   });
-  assert.ok(layout.railWidth <= 900, 'el historial mantiene un ancho legible');
-  assert.ok(layout.composerWidth <= 900, 'la respuesta no se extiende por toda la pantalla');
-  assert.ok(layout.bubbleWidth <= 561, 'una respuesta larga no ocupa todo el carril');
-  assert.ok(layout.centerOffset <= 16, 'historial y respuesta comparten el mismo eje');
-});
+}
 
 test('a 390 px se lee IA pausada sin depender de un punto de color', async t => {
   if (!browser) return t.skip('Se necesita Chromium.');

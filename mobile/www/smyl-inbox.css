@@ -2107,8 +2107,7 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
 
 [data-thread-messages] {
   width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
+  margin: 0;
 }
 
 .smyl-inbox-day {
@@ -2613,18 +2612,6 @@ body:has(.smyl-inbox-page.activa) .topbar{display:none}
     margin-left: auto;
   }
 
-  .smyl-inbox-thread-body {
-    padding-inline: clamp(18px, 2vw, 28px);
-  }
-
-  [data-thread-messages],
-  .smyl-inbox-compose-surface {
-    max-width: 1240px;
-  }
-
-  .smyl-inbox-composer {
-    padding-inline: clamp(18px, 2vw, 28px);
-  }
 }
 
 @media (min-width: 1440px) {
@@ -4016,10 +4003,28 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
   }
 }
 
-/* Un mismo carril centra el hilo y la respuesta en pantallas amplias. */
-@media (min-width: 901px) {
-  #p-inbox [data-thread-messages],
-  #p-inbox .smyl-inbox-compose-surface { width: 100%; max-width: 880px; margin-inline: auto; }
-  #p-inbox .smyl-inbox-bubble,
-  #p-inbox .smyl-inbox-message.has-message-actions > .smyl-inbox-bubble { max-width: min(70%, 560px); }
+/* El margen responde al espacio que dejan la bandeja y la ficha del paciente.
+   El límite de lectura de 620px corresponde solo a las burbujas. */
+#p-inbox:not(.pipeline-chat-open) :is(.smyl-inbox-thread-body, .smyl-inbox-composer) {
+  padding-inline: 12px;
+}
+@media (min-width: 769px) {
+  #p-inbox:not(.pipeline-chat-open) :is(.smyl-inbox-thread-body, .smyl-inbox-composer) {
+    padding-inline: clamp(12px, 2cqi, 24px);
+  }
+  @container smyl-conversation (min-width: 641px) {
+    #p-inbox:not(.pipeline-chat-open) .smyl-inbox-composer:not([data-mode="template"]) textarea {
+      box-sizing: border-box;
+      min-height: 48px;
+      height: var(--smyl-reply-height, 48px);
+      padding-block: 12px;
+      overflow-y: auto;
+    }
+    @supports (field-sizing: content) {
+      #p-inbox:not(.pipeline-chat-open) .smyl-inbox-composer:not([data-mode="template"]) textarea {
+        field-sizing: content;
+        height: auto;
+      }
+    }
+  }
 }

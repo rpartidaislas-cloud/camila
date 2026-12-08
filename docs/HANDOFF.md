@@ -1,3 +1,10 @@
+## 2026-12-08 — Codex — Ancho adaptable en Conversaciones
+
+- El historial y el cuadro de respuesta ocupan el panel disponible al redimensionar la bandeja y abrir o cerrar la ficha. Se retiraron los topes de 880, 920 y 1240 px. Los márgenes dependen del ancho del hilo, entre 12 y 24 px, con 12 px en móvil. Las burbujas conservan el límite de lectura de 620 px y el espacio de sus acciones.
+- En escritorio el editor de texto parte de 48 px y crece con el mensaje hasta el tope existente. Se mantienen los controles de plantillas, el editor móvil y la vista lateral del Pipeline. No hay cambios de lógica de mensajería ni de servidor.
+- Se actualizó `smyl-inbox.css?v=89` en `app.html` y `sw.js`, con el sufijo de caché `chat-adaptable-v1` y las copias iguales en `mobile/www`.
+- Pasaron 321 pruebas locales de chat y mensajería. Se verificaron escritorio con y sin ficha, tableta, móvil y el crecimiento al escribir. La prueba de asignación ahora comprueba el modo compacto según el ancho real de la cabecera, incluido el caso de 1024 px.
+
 ## 2026-12-08 — Claude — Consulta para saber qué migraciones faltan en SMYL
 
 - **Por qué:** desde la nube no hay acceso a la base de SMYL (el conector de Supabase solo ve el proyecto `lgjdzaqjrmmzyrenevfm` y la API de administración rechaza el token), y las migraciones se aplican a mano, así que el historial de Supabase no basta.
