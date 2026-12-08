@@ -196,7 +196,7 @@
         shown.forEach(function (e) { card.append(row(e)); });
         legacy.forEach(function (g) { card.append(row({ virtual: true, id: null, appointment_id: g.appointment_id, opened_at: g.starts_at, source: 'legacy', status: 'closed', notes: g.notes })); });
         host.append(note, card);
-        if (ctx.onCount) { try { ctx.onCount(shown.length + legacy.length); } catch (e) {} }
+        if (ctx.onCount) { try { ctx.onCount(shown.length + legacy.length, hiddenEmpty + closedNoRecord.length + without.length); } catch (e) {} }
         if (hiddenEmpty) {
           var ed = el('details', 'p360-enc-legacy'); ed.append(el('summary', '', 'Consultas sin registros (' + hiddenEmpty + ')'), el('p', 'p360-readonly', 'Se abrieron pero no tienen notas, procedimientos, recetas, consumos ni estudios. Se conservan; solo no se muestran en la lista.'));
           encs.filter(function (e) { return e.has_content === false && e.status !== 'open'; }).forEach(function (e) { ed.append(el('div', 'p360-enc-line', when(e.opened_at) + ' · ' + (SOURCE[e.source] || 'Consulta'))); });

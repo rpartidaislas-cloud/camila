@@ -5,13 +5,13 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const p360 = read('smyl-patient-360.js'), panel = read('smyl-encounter-panel.js'), css = read('smyl-patient-360.css'), enc = read('smyl-encounter-panel.css');
 
-test('cada pestaña muestra solo sus paneles: Consulta = hoy; Historia = historia + notas; Resumen = resumen + citas + archivos', () => {
+test('cada pestaña muestra solo sus paneles: Consulta = hoy; Historia = historia + notas; Resumen = resumen con citas e imágenes dentro', () => {
   const m = /PANELS=(\{[^}]*\}\s*)(?=,panels)/.exec(p360) || /PANELS=(\{overview[^;]*?\}),panels/.exec(p360);
   assert.ok(m, 'falta PANELS');
   const PANELS = new Function('return ' + m[1].replace(/\},panels.*/, '}'))();
   assert.deepEqual(PANELS.visits, ['notes']);
   assert.deepEqual(PANELS.history, ['history', 'notelist']);
-  assert.deepEqual(PANELS.overview, ['overview', 'appointments', 'files']);
+  assert.deepEqual(PANELS.overview, ['overview']);
   assert.deepEqual(PANELS.treatment, ['simulations']);
 });
 
@@ -34,7 +34,7 @@ test('Consultas anteriores queda plegado al final de Consulta, sin encabezado «
   assert.match(p360, /<details class="p360-card p360-enc-history" data-p360-hideable hidden><summary><strong data-p360-history-title>Consultas anteriores<\/strong>/);
   assert.doesNotMatch(p360, /Historial de consultas/);
   assert.doesNotMatch(p360, /<summary><span>HISTORIAL<\/span>/);
-  assert.match(panel, /ctx\.onCount\(shown\.length \+ legacy\.length\)/);
+  assert.match(panel, /ctx\.onCount\(shown\.length \+ legacy\.length, hiddenEmpty \+ closedNoRecord\.length \+ without\.length\)/);
 });
 
 test('hoy sin consulta abierta no pinta línea ni botón; abierta, una línea discreta con «Terminar consulta»', () => {
@@ -45,11 +45,11 @@ test('hoy sin consulta abierta no pinta línea ni botón; abierta, una línea di
   assert.match(panel, /cambio propuesto/);
 });
 
-test('la franja de alergias se oculta solo en Consulta (sin alertas ni alergias por confirmar) y renderSafety no la vuelve a mostrar ahí', () => {
-  // Solo se oculta en Consulta, para quien escribe, con la tarjeta montada y sin alertas médicas ni alergias sin confirmar.
-  assert.match(p360, /function applySafetyVisibility\(s\)\{[^]*?toggle\('p360-safety-dup',s\.tab==='visits'&&!!s\.canWrite&&!!card&&!b\.alerts\.length&&b\.confirmed\)/);
+test('la franja de alergias se oculta en Consulta mientras la tarjeta esté montada (la tarjeta ya muestra alergias, alertas y confirmar) y renderSafety no la vuelve a mostrar ahí', () => {
+  // Solo se oculta en Consulta, para quien escribe, con la tarjeta montada (muestra alergias, alertas y el enlace para confirmar).
+  assert.match(p360, /function applySafetyVisibility\(s\)\{[^]*?toggle\('p360-safety-dup',s\.tab==='visits'&&!!s\.canWrite&&!!card\)/);
   assert.match(p360, /querySelector\('\.nt-live'\)/);
-  assert.match(p360, /onChange:function\(st\)\{s\.protocol=st;\}\}\);applySafetyVisibility\(s\);/);
+  assert.match(p360, /onChange:function\(st\)\{s\.protocol=st;\},showName:false,onConfirmAllergies:function\(\)\{showSection\(s,'history'\);\}\}\);applySafetyVisibility\(s\);/);
   assert.match(p360, /host\.hidden=false;applySafetyVisibility\(s\);\}/);
   assert.match(css, /\.p360-safety\.p360-safety-dup\{display:none!important\}/);
 });

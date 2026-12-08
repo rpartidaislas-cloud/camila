@@ -1,3 +1,28 @@
+## 2026-12-08 — Claude — Fase 1 · Corregir la Consulta (sin SQL)
+
+- **Cambio de comportamiento (decisión del dueño):** «Guardar borrador» solo guarda la nota. La cuenta y el material se registran **solo al firmar**. Si la firma falla o se cancela la verificación, la nota queda como borrador, la tarjeta sigue abierta con el motivo y no se cobra ni se descuenta nada; al reintentar se firma la misma nota y la cuenta sale una vez.
+- **Tarjeta** (`smyl-protocol-checklist.js` `?v=17`, `.css` `?v=14`):
+  - Lista «Falta…» con filas ✓, y los pendientes se resaltan.
+  - El chip muestra solo el nombre del servicio; «Nota libre» reemplaza a «Otro».
+  - Alergias y alertas con «Confirmar en Historia clínica».
+  - Hoja de firma en celular con fondo.
+  - Un solo «Listo» en material.
+  - Textos de cierre («Al firmar queda por cobrar: …»).
+  - ASA oculto si no está registrado; «Cambiar» en la próxima cita.
+- **Ficha** (`smyl-patient-360.js` `?v=71`, `.css` `?v=46`; `smyl-encounter-panel.js` `?v=12`):
+  - Resumen sin duplicados: una lista «Citas y visitas» con el material por cita, y una sección «Imágenes y estudios».
+  - La franja de seguridad se oculta mientras la tarjeta está abierta, porque la tarjeta muestra las alertas.
+  - «Consultas anteriores (N)».
+  - Un borrador de la tarjeta en la lista muestra «Ir a firmar».
+  - Al firmar desde la lista un borrador hecho en la tarjeta (líneas «Servicios:»/«Materiales:»), el aviso pide revisar en Cobros e Inventario si ya quedó registrado.
+- `CACHE_VERSION` `-consulta-fase1-v1`. Copias en `mobile/www/`.
+- **Pruebas:** firma fallida sin cuenta ni material y reintento con un solo cargo (`smyl-nota-firma`); aviso de la lista (`smyl-consulta-sin-duplicados`); adaptadas las del protocolo, material, cargo, plantillas, consultorio, ficha y panel. La suite completa no tiene fallas nuevas contra `main`, y el humo `ficha-contexto-smoke` da «Todo bien».
+- **Límites / no probado:**
+  - No se probó en teléfono real, Safari/iOS, con lector de pantalla ni con datos reales.
+  - Lo que se eligió en la tarjeta se pierde al recargar o cambiar de paciente; el borrador guardado sí queda.
+  - Un borrador firmado desde la lista no registra cuenta ni material solo, solo avisa. Los borradores guardados con la versión anterior ya habían cobrado y descontado.
+- **Siguiente:** Fase 2: la cita llega prellenada y «lo de siempre» por servicio, con un SQL chico.
+
 ## 2026-12-08 — Claude — Consulta de hoy en 3 pasos (Propuesta 14 del lienzo, sin SQL)
 
 - **Tarjeta de la consulta** (`smyl-protocol-checklist.js` `?v=16`, `.css` `?v=13`): encabezado de una línea (paciente, cita, «Dictar», «Otras notas»); tres pasos numerados con estado listo/actual/pendiente (1 Servicio, 2 Nota, 3 Cierre); a la derecha, panel fijo «Antes de firmar» con alergias, ASA (lectura aparte con `PS.loadAsa`: «sin registrar», «Sin acceso», «no se pudo cargar»), lista ✓/○ (servicio, espacios obligatorios de la plantilla, confirmaciones pendientes, material) y «Firmar nota · falta N» (sigue clicable y avisa qué falta). Los espacios **opcionales** vacíos ya no van en la frase: son botones «+ Placa», «+ Color»… bajo la nota (igual «+ Anestesia» y «+ Comentario»); la palabra «opcional» desapareció. El material se elige en una ventana lateral «Material de hoy» (diálogo con foco atrapado, fondo `inert`, Escape). Con la tarjeta angosta (≤900 px) el panel va abajo y las alergias suben al encabezado.

@@ -177,7 +177,7 @@ test('limpieza: boca completa, sin odontograma, espacios que se tocan, nota con 
     assert.equal(await page.getAttribute('.pc-allergy', 'data-tone'), 'alert'); assert.match(await page.textContent('.pc-allergy'), /Penicilina/);
     assert.match(await page.textContent('.nt-who'), /Paciente de prueba.*Cita 10:30/);
     assert.equal(await page.textContent('.nt-h'), 'Profilaxis · boca completa.');
-    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, algún dato de la nota/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta 2: confirmar el servicio, algún dato de la nota/);
     assert.equal(await page.locator('.nt-paper [data-blank="placa"]').count(), 0, 'un espacio opcional vacío no va dentro de la oración');
     assert.equal(await page.textContent('.nt-opt-chip[data-blank="placa"]'), '+ Placa', 'se ofrece como ficha bajo la nota'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /opcional/i, 'la palabra «opcional» ya no aparece');
     assert.match(await page.textContent('.nt-optrow'), /^Agregar si hizo falta:/);
@@ -275,7 +275,7 @@ test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Ot
     await page.close();
     ({ page } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental')));
     // «Revisar y guardar» con el servicio sin confirmar: se avisa y el foco va a «Confirmar servicio».
-    assert.match(await page.textContent('.pc-missing'), /^Falta: confirmar el servicio, /);
+    assert.match(await page.textContent('.pc-missing'), /^Falta \d: confirmar el servicio, /);
     await page.click('.pc-save'); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Confirmar servicio');
     assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin servicio confirmado no se abre la firma');
     await page.close();
