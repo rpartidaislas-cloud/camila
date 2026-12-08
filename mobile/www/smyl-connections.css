@@ -207,7 +207,7 @@
 @container assistant-tabs (max-width:480px){
   .assistant-workspace .assistant-label-full{display:none}
   .assistant-workspace .assistant-label-compact{display:inline}
-  .assistant-workspace .assistant-section-tabs button{font-size:11px;padding-inline:2px;letter-spacing:-.15px}
+  .assistant-workspace .assistant-section-tabs button{font-size:12px;padding-inline:2px;letter-spacing:-.15px}
 }
 @container assistant-tabs (max-width:278px){
   .assistant-workspace .assistant-section-tabs button{flex:1 0 28%}

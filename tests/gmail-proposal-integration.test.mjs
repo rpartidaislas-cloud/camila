@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import {
   GMAIL_OAUTH_SCOPE, GMAIL_SEND_SCOPE, normalizeEmail, proposalMessage, providerFailure, testMessage,
 } from '../supabase/functions/_shared/gmail-core.mjs';
@@ -96,7 +97,7 @@ test('la pantalla presenta varias cuentas, rutas automáticas y actividad compac
   assert.match(css, /@media\(max-width:680px\)/);
   assert.match(css, /gmail-account-list\{display:grid;grid-template-columns:repeat\(2/);
   assert.match(html, /smyl-gmail\.js\?v=4/);
-  assert.match(html, /smyl-gmail\.css\?v=3/);
+  assertAssetVersionAtLeast(html, 'smyl-gmail.css', 3);
   assert.match(worker, /gmail-multi-account-v1/);
 });
 

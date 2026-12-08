@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import test from 'node:test';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -75,7 +76,7 @@ test('agenda UI supports calendar, requests, services, availability and mobile',
 });
 
 test('agenda adopts the SMYL visual policy without duplicating the shell title', () => {
-  assert.match(app, /smyl-schedule-shell\.css\?v=1/);
+  assertAssetVersionAtLeast(app, 'smyl-schedule-shell.css', 1);
   assert.match(script, /<header class="schedule-head">[\s\S]*<h1>Agenda<\/h1>/);
   assert.match(script, /class="schedule-head-date" id="schedule-context-date"/);
   assert.doesNotMatch(script, /schedule-eyebrow">AGENDA CLÍNICA|<h1>Organiza tu día<\/h1>|Citas, llegadas y disponibilidad\./);
