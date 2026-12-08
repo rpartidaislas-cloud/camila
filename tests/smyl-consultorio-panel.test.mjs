@@ -343,7 +343,10 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   await page.click('[data-co-drawer] .pc-add-mat');
   await page.click('[data-co-drawer] [aria-label="Más Resina A2"]'); await page.click('[data-co-drawer] .nt-sheet-done');   // la hoja «Material de hoy» se cierra con «Listo»
   await page.click('[data-co-drawer] [data-step=services] .pc-accept');   // el servicio de la cita se confirma antes de guardar
-  await page.click('[data-co-drawer] .pc-draft');
+  // El descuento corre al FIRMAR (el borrador solo guarda la nota).
+  await page.fill('[data-co-drawer] .nt-que-ta', 'Resina clase I.'); await page.click('[data-co-drawer] [data-blank="agent"]'); await page.evaluate(() => [...document.querySelectorAll('.nt-pop .nt-opt')].find((b) => b.textContent === 'Sin anestesia').click());   // lo obligatorio de la nota para poder firmar
+  await page.evaluate(() => { document.querySelector('[data-co-drawer] [data-blank="site"]').click(); [...document.querySelectorAll('.nt-pop .nt-zone')].find((b) => b.textContent === 'Boca completa').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await page.click('[data-co-drawer] .pc-save'); await page.check('[data-co-drawer] .nt-sign input[type=checkbox]'); await page.click('[data-co-drawer] .pc-sign-go');
   await page.waitForFunction(() => /Descontando el material/.test(document.querySelector('[data-co-drawer]').textContent));
   await page.click('[data-co-drawer-close]');                                  // se cierra a mitad del descuento
   assert.equal(await page.isHidden('[data-co-drawer]'), true);
@@ -354,7 +357,7 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   assert.equal(await page.evaluate(() => window.__movs.length), 1, 'una sola inserción');
   // La cita a2 ya llegó y trae su servicio (s2): la cuenta se deja una sola vez, con ese servicio.
   assert.deepEqual(await page.evaluate(() => (window.__cargos || []).map((c) => c.p_service_ids)), [['s2']]);
-  assert.match(await page.textContent('[data-co-drawer]'), /Nota guardada · Material descontado · Cuenta lista \(1 servicio\)/);
+  assert.match(await page.textContent('[data-co-drawer]'), /Nota firmada · Material descontado · Cuenta lista \(1 servicio\)/);
   await page.waitForFunction(() => document.querySelector('[data-appt=a2] [data-mark=material]').dataset.s === 'ok', null, { timeout: 8000 });
   assert.equal(await page.evaluate(() => window.__movs.length), 1);
   assert.deepEqual(errores, []);

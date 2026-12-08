@@ -108,6 +108,7 @@ window.__mk = function (cfg) {
     smyl_inventory_lot_stock: () => ({ data: [] }),
     smyl_inventory_operation_status: (a) => ({ data: { found: log.movements.some((m) => m.key === a.p_idempotency_key) } }),
     smyl_declare_no_material: () => ({ data: { ok: true } }),
+    smyl_sign_clinical_note: () => ({ data: { ok: true } }),
     smyl_post_inventory_movement: (a) => {
       const hit = log.movements.find((m) => m.key === a.p_idempotency_key); if (hit) return { data: hit.id };
       for (const ln of a.p_lines) if (on[ln.item_id] < ln.quantity) return { error: err('Existencia insuficiente en la ubicación y lote seleccionados.', '23514') };
@@ -149,8 +150,10 @@ window.__boot = (o) => {
   cur.svc = () => [...host.querySelectorAll('.pc-svc-chip')].map((e) => e.dataset.svcName + ' ✕');
   cur.openSvc = () => { if (host.querySelector('.nt-svc-browser').hidden) host.querySelector('.nt-svc-change').click(); };
   cur.notes = () => [...host.querySelectorAll('[data-kit-note]')].map((e) => e.textContent);
-  cur.save = async () => { cur.q('.pc-draft').click(); await window.__wait(5); };
-  cur.saved = async (ms) => { cur.q('.pc-draft').click(); await window.__wait(5); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
+  // La cuenta y el descuento corren al FIRMAR (el borrador solo guarda la nota): «Firmar nota» → casilla → «Firmar». Si algo falta por confirmar, «Firmar nota» avisa y no abre la firma.
+  cur.sign = () => { cur.q('.pc-save').click(); const cb = cur.q('.nt-sign:not([hidden]) input[type=checkbox]'); if (!cb) return; cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); cur.q('.pc-sign-go').click(); };
+  cur.save = async () => { cur.sign(); await window.__wait(5); };
+  cur.saved = async (ms) => { cur.sign(); await window.__wait(5); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
   cur.addService = async (name) => {
     cur.openSvc(); await window.__wait(20);
     host.querySelector('.nt-svc-tab-s').click(); const q = host.querySelector('.nt-svc-q'); q.value = name; q.dispatchEvent(new Event('input', { bubbles: true }));   // la búsqueda llega a todas las categorías
@@ -181,7 +184,7 @@ async function withPage(width, fn, height = 844) {
 
 test('servicio de la cita: viene precargado «por confirmar», llena el kit sin marcar Material como hecho, y no guarda sin confirmarlo', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
-    const c = window.__boot({ state: window.__ready() }), r = {}; await window.__wait(120);
+    const c = window.__boot({ state: window.__ready({ proc: Object.assign(window.SmylProtocolChecklist.blank().proc, { surfaces: ['O'] }) }) }), r = {}; await window.__wait(120);
     r.chips = c.svc(); r.svcState = c.q('[data-step=services]').dataset.state; r.svcDatum = c.q('[data-step=services] .pc-dat').textContent;
     r.matChips = c.chips(); r.matState = c.q('[data-step=materials]').dataset.state; r.matDatum = c.q('[data-step=materials] .pc-dat').textContent;
     r.notes = c.notes(); r.posts = c.fake.log.movements.length; r.charges = c.fake.log.charges.length;
@@ -198,14 +201,14 @@ test('servicio de la cita: viene precargado «por confirmar», llena el kit sin 
   assert.equal(out.matState, 'proposed', 'el material del kit no se marca hecho solo'); assert.match(out.matDatum, /^Del kit, por confirmar: /);
   assert.deepEqual(out.notes, ['Resina: Material del kit agregado: confírmalo en «Material»']);
   assert.equal(out.posts, 0); assert.equal(out.charges, 0, 'elegir servicio no deja ninguna cuenta');
-  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Falta: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
+  assert.deepEqual([out.svcBlocked[0], out.svcBlocked[2], out.svcAfter], [0, true, 'done'], 'el botón «Confirmar servicio» recibe el foco'); assert.match(out.svcBlocked[3], /^Falta \d: confirmar el servicio, /); assert.match(out.svcBlocked[1], /Confirma el servicio de la cita/);
   assert.equal(out.blockedSaves, 0, 'con material del kit sin confirmar no se abre el registro (se descontaría sin que el doctor lo viera)');
-  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Falta: confirmar el material del kit/);
+  assert.match(out.blockedMsg, /Confirma el material del kit/); assert.equal(out.materialsOpen, true, 'el botón de confirmar el material recibe el foco'); assert.match(out.blockedMissing, /^Falta \d: confirmar el material del kit/);
   assert.deepEqual(out.afterConfirm, ['done']);
-  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Restauración con resina · pieza 36. Sin anestesia. Observaciones: Resina clase I.\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2', 'el servicio «Resina» da el formato de resina aunque la nota fuera «Otro» tocada: el texto pasó a Observaciones');
+  assert.equal(out.saves, 1); assert.equal(out.prefill, 'Restauración con resina · pieza 36 caras O. Sin anestesia. Observaciones: Resina clase I.\nServicios: Resina\nMateriales: Resina A2 ×1, Guantes ×2', 'el servicio «Resina» da el formato de resina aunque la nota fuera «Otro» tocada: el texto pasó a Observaciones');
   assert.equal(out.chargesBeforeNote, 0, 'la cuenta no se deja al abrir el registro, solo cuando la nota se guardó');
   assert.equal(out.charges2.length, 1); assert.deepEqual(out.charges2[0].p_service_ids, ['s-resina']); assert.equal(out.charges2[0].p_appointment_id, 'cita1'); assert.match(out.charges2[0].p_idempotency_key, /^[0-9a-f-]{36}$/);
-  assert.equal(out.movs, 1); assert.equal(out.final, 'Nota guardada · Material descontado · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.deepEqual(out.lines, ['Resina: Cuenta lista']);
+  assert.equal(out.movs, 1); assert.equal(out.final, 'Nota firmada · Material descontado · Cuenta lista (1 servicio).'); assert.deepEqual(out.lines, ['Resina: Cuenta lista']);
 });
 
 test('agregar y quitar servicios suma y resta el kit; lo puesto a mano se queda; chips «del kit» / «kit + a mano» / «a mano»', { skip }, async () => {
@@ -344,7 +347,7 @@ test('servicio de hoy: renglones alternan agregar/quitar por la misma ruta, aria
     r.uno = c.st.service.items.map((x) => x.id);
     c.q('.nt-svc-done').click(); await window.__wait(20); r.plegada = [c.q('.nt-svc-browser').hidden, c.svc()];
     // Congeladas: guardando, todos los renglones, pestañas y chips quedan deshabilitados.
-    c.q('.nt-svc-change').click(); await window.__wait(20); await c.save(); r.congeladas = [...c.host.querySelectorAll('.nt-svc-opt, .nt-svc-tab, .nt-svc-chip, .nt-svc-change, .nt-svc-q')].map((b) => b.disabled);
+    c.q('.nt-svc-change').click(); await window.__wait(20); c.q('.pc-draft').click(); await window.__wait(5); r.congeladas = [...c.host.querySelectorAll('.nt-svc-opt, .nt-svc-tab, .nt-svc-chip, .nt-svc-change, .nt-svc-q')].map((b) => b.disabled);
     return r;
   }));
   assert.deepEqual(out.chipsInicial, ['Servicio D ✕']); assert.equal(out.plegadaInicial, true); assert.equal(out.abierta, true);
@@ -379,12 +382,12 @@ test('resultado por servicio: Cuenta lista, Ya tenía cargo, Cubierto, Cita sin 
       ['no_charge', 'Cita sin costo', 'Resina: Cita sin costo'], ['no_price', 'Falta precio en el catálogo: regístralo en Cobros', 'Resina: Falta precio en el catálogo: regístralo en Cobros']]) {
       const o = await page.evaluate(async ([st]) => { const c = window.__boot({ patient: 'p' + st, canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeStatuses: { 's-resina': st } } });
         await c.saved(); return { msg: c.msg(), lines: c.lines(), n: c.fake.log.charges.length, charged: c.charged }; }, [st]);
-      assert.equal(o.msg, 'Nota guardada · ' + texto + '. Revisa y firma la nota en «Por terminar».', st); assert.deepEqual(o.lines, [linea], st); assert.equal(o.n, 1); assert.ok(o.charged >= 1, 'el panel se entera para refrescar la fila');
+      assert.equal(o.msg, 'Nota firmada · ' + texto + '.', st); assert.deepEqual(o.lines, [linea], st); assert.equal(o.n, 1); assert.ok(o.charged >= 1, 'el panel se entera para refrescar la fila');
       assert.doesNotMatch(o.msg + o.lines.join(''), /\$/, 'sin permiso de finanzas no hay importes (ni 0)');
     }
     const dos = await page.evaluate(async () => { const c = window.__boot({ patient: 'dos', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina', 's-endo']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
       await c.saved(); return { msg: c.msg(), lines: c.lines(), args: c.fake.log.charges.map((x) => x.p_service_ids) }; });
-    assert.equal(dos.msg, 'Nota guardada · Cuenta lista (2 servicios). Revisa y firma la nota en «Por terminar».'); assert.deepEqual(dos.lines, ['Resina: Cuenta lista', 'Endodoncia: Cuenta lista']); assert.deepEqual(dos.args, [['s-resina', 's-endo']]);
+    assert.equal(dos.msg, 'Nota firmada · Cuenta lista (2 servicios).'); assert.deepEqual(dos.lines, ['Resina: Cuenta lista', 'Endodoncia: Cuenta lista']); assert.deepEqual(dos.args, [['s-resina', 's-endo']]);
   });
 });
 
@@ -407,7 +410,7 @@ test('errores de la cuenta: función no instalada (sin reintento), sin acceso, r
     for (const [error, texto] of casos) {
       const o = await page.evaluate(async ([error]) => { const c = window.__boot({ patient: 'e' + error.code, canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 9, error: Object.assign(new Error(error.message), error) } } });
         await c.saved(); return { msg: c.msg(), n: c.fake.log.charges.length, retry: !!c.q('[data-pc-retry-charge]') && !c.q('[data-pc-retry-charge]').offsetParent }; }, [error]);
-      assert.equal(o.msg, 'Nota guardada · ' + texto + '. Revisa y firma la nota en «Por terminar».', error.code); assert.equal(o.n, 1, 'una sola llamada: sin reintento automático');
+      assert.equal(o.msg, 'Nota firmada · ' + texto + '.', error.code); assert.equal(o.n, 1, 'una sola llamada: sin reintento automático');
     }
     // La función no instalada no deja botón de reintento: la tarjeta termina y la nota queda guardada.
     const o = await page.evaluate(async () => { const c = window.__boot({ patient: 'f', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 9, error: Object.assign(new Error('x'), { code: 'PGRST202' }) } } });
@@ -424,10 +427,10 @@ test('cita no atendida o sin cita: no se llama nada y se dice dónde registrar l
       res.push(await page.evaluate(async ([k, appt]) => { const c = window.__boot({ patient: k, canInventory: false, appointment: appt, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
         await c.saved(); return { k, msg: c.msg(), n: c.fake.log.charges.length, rpc: c.fake.log.rpc.length }; }, [k, appt]));
     }
-    for (const o of res) { assert.equal(o.msg, 'Nota guardada · Sin cita atendida: la cuenta se registra en Cobros. Revisa y firma la nota en «Por terminar».', o.k); assert.equal(o.n, 0, o.k); }
+    for (const o of res) { assert.equal(o.msg, 'Nota firmada · Sin cita de hoy: se cobra desde Cobros.', o.k); assert.equal(o.n, 0, o.k); }
     const sinServicio = await page.evaluate(async () => { const c = window.__boot({ patient: 'ss', canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, state: window.__ready({ materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
       await c.saved(); return { msg: c.msg(), n: c.fake.log.charges.length }; });
-    assert.match(sinServicio.msg, /Sin servicio elegido: la cuenta se registra en Cobros/); assert.equal(sinServicio.n, 0);
+    assert.match(sinServicio.msg, /Sin servicio: se cobra desde Cobros/); assert.equal(sinServicio.n, 0);
   });
 });
 
@@ -442,13 +445,13 @@ test('error de red: «No se pudo confirmar la cuenta: reintentar»; el reintento
   }));
   assert.match(out.durante, /Dejando lista la cuenta/); assert.match(out.err, /No se pudo confirmar la cuenta: reintentar/); assert.equal(out.btn, false); assert.equal(out.locked, true, 'la nota no se puede volver a guardar');
   assert.equal(out.n1, 1); assert.equal(out.n2, 2, 'tres toques seguidos = una sola llamada nueva'); assert.equal(out.keys[0], out.keys[1], 'misma clave'); assert.equal(out.keys[0], out.keyState, 'la clave vive en el estado persistente');
-  assert.equal(out.max, 1, 'nunca dos llamadas simultáneas'); assert.equal(out.final, 'Nota guardada · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.equal(out.savesTotal, 1);
+  assert.equal(out.max, 1, 'nunca dos llamadas simultáneas'); assert.equal(out.final, 'Nota firmada · Cuenta lista (1 servicio).'); assert.equal(out.savesTotal, 1);
 });
 
 test('error reintentable persistente: «Cerrar sin la cuenta» (apagado mientras corre) termina la tarjeta y el resumen lo dice', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 99, error: Object.assign(new Error('JWT expired'), { code: 'PGRST301' }) }, chargeDelay: 60 } }), r = {};
-    c.q('.pc-draft').click(); await window.__wait(5); c.saves[0].done(); await window.__wait(20);
+    c.sign(); await window.__wait(5); c.saves[0].done(); await window.__wait(20);
     r.corriendo = [...c.host.querySelectorAll('.pc-retry button')].find((b) => b.textContent === 'Cerrar sin la cuenta').disabled; await window.__wait(120);
     r.atascada = [c.q('[data-pc-retry-charge]').hidden, c.q('.pc-retry').hidden];
     c.q('[data-pc-retry-charge]').click(); await window.__wait(150); r.n = c.fake.log.charges.length;
@@ -456,7 +459,7 @@ test('error reintentable persistente: «Cerrar sin la cuenta» (apagado mientras
     r.msg = c.msg(); r.retry = c.q('.pc-retry').hidden; r.saveShown = c.q('.pc-save').offsetParent !== null; return r;
   }));
   assert.equal(out.corriendo, true); assert.deepEqual(out.atascada, [false, false]); assert.equal(out.n, 2);
-  assert.equal(out.msg, 'Nota guardada · No se pudo confirmar la cuenta: revisa Cobros antes de registrarla a mano. Revisa y firma la nota en «Por terminar».'); assert.equal(out.retry, true);
+  assert.equal(out.msg, 'Nota firmada · No se pudo confirmar la cuenta: revisa Cobros antes de registrarla a mano.'); assert.equal(out.retry, true);
 });
 
 test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la cita se fija al pulsar «Revisar y guardar»', { skip }, async () => {
@@ -467,7 +470,7 @@ test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la ci
     await c.api.afterSaved(); await window.__wait(30); r.def = [c.fake.log.charges.length, c.msg()];
     // La cita cambia entre pulsar el botón y guardar la nota: se cobra la de la nota.
     c = window.__boot({ patient: 'e', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
-    c.q('.pc-draft').click(); await window.__wait(5); c.appt = { id: 'otra', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }; c.saves[0].done(); await window.__wait(60);
+    c.sign(); await window.__wait(5); c.appt = { id: 'otra', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }; c.saves[0].done(); await window.__wait(60);
     r.fija = c.fake.log.charges.map((x) => x.p_appointment_id); return r;
   }));
   assert.equal(out.def[0], 0); assert.match(out.def[1], /Servicio sin confirmar: la cuenta se registra en Cobros/); assert.deepEqual(out.fija, ['cita1']);
@@ -476,7 +479,7 @@ test('servicio de la cita sin confirmar: no se llama la cuenta (defensa) y la ci
 test('la ficha vuelve a montar la tarjeta a mitad de la llamada: una sola llamada y ambas vistas terminan con el mismo resultado', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeDelay: 150 } }), r = {};
-    c.q('.pc-draft').click(); await window.__wait(5); c.saves[0].done(); await window.__wait(30);
+    c.sign(); await window.__wait(5); c.saves[0].done(); await window.__wait(30);
     const h2 = window.__remount(); r.mientras = h2.querySelector('.pc-retry').textContent; await window.__wait(300);
     r.n = c.fake.log.charges.length; r.nuevo = h2.querySelector('.pc-msg').textContent; r.viejo = c.msg(); r.retryNuevo = h2.querySelector('.pc-retry').hidden;
     return r;
@@ -486,7 +489,7 @@ test('la ficha vuelve a montar la tarjeta a mitad de la llamada: una sola llamad
   // También si la vista nueva se monta ANTES de que la nota avise que se guardó.
   const antes = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeDelay: 100 } });
-    c.q('.pc-draft').click(); await window.__wait(5); const h2 = window.__remount(); c.saves[0].done(); await window.__wait(250);
+    c.sign(); await window.__wait(5); const h2 = window.__remount(); c.saves[0].done(); await window.__wait(250);
     return { n: c.fake.log.charges.length, nuevo: h2.querySelector('.pc-msg').textContent };
   }));
   assert.equal(antes.n, 1); assert.match(antes.nuevo, /Cuenta lista/);
@@ -503,7 +506,7 @@ test('el descuento y la cuenta son independientes: si uno falla el otro sigue, y
       r.final = c.msg(); r.cuentas = c.fake.log.charges.length; r.movs = c.fake.log.movements.length; return r;
     });
     assert.match(a.head, /La nota se guardó\. Cuenta lista\./); assert.match(a.head, /El material no se pudo descontar/); assert.equal(a.matBoxHidden, false); assert.equal(a.cuenta, 1); assert.equal(a.msg, '');
-    assert.equal(a.final, 'Nota guardada · Material descontado · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.equal(a.cuentas, 1, 'reintentar el descuento no vuelve a llamar la cuenta'); assert.equal(a.movs, 1);
+    assert.equal(a.final, 'Nota firmada · Material descontado · Cuenta lista (1 servicio).'); assert.equal(a.cuentas, 1, 'reintentar el descuento no vuelve a llamar la cuenta'); assert.equal(a.movs, 1);
     // 2) El descuento sale, la cuenta falla por la red.
     const b = await page.evaluate(async () => {
       const m = Object.assign(window.SmylProtocolChecklist.blank().materials, { items: [{ item_id: 'resina', name: 'Resina A2', unit: 'j', qty: 1, cap: 14, location_id: 'L1' }], location: 'L1' });
@@ -513,7 +516,7 @@ test('el descuento y la cuenta son independientes: si uno falla el otro sigue, y
       r.final = c.msg(); r.cuentas = c.fake.log.charges.length; r.movs2 = c.fake.log.movements.length; return r;
     });
     assert.match(b.head, /La nota se guardó\. Material descontado\./); assert.match(b.head, /No se pudo confirmar la cuenta: reintentar/); assert.ok(b.chgShown); assert.equal(b.movs, 1);
-    assert.equal(b.final, 'Nota guardada · Material descontado · Cuenta lista (1 servicio). Revisa y firma la nota en «Por terminar».'); assert.equal(b.cuentas, 2); assert.equal(b.movs2, 1, 'reintentar la cuenta no vuelve a descontar');
+    assert.equal(b.final, 'Nota firmada · Material descontado · Cuenta lista (1 servicio).'); assert.equal(b.cuentas, 2); assert.equal(b.movs2, 1, 'reintentar la cuenta no vuelve a descontar');
   });
 });
 

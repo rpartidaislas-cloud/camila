@@ -100,6 +100,8 @@
       var data=await request('preview',conversationId);
       // Ya vinculada: no hay nada que decidir, se abre el expediente directamente.
       if(data.existing_link&&data.existing_link.patient_id){await openPatient(data.existing_link.patient_id,conversationId);return;}
+      // Vinculada a un expediente de otra sucursal: no se revela quién es ni se ofrece vincular otro (el servidor también lo rechaza).
+      if(data.existing_link&&data.existing_link.restricted){document.getElementById('lana-handoff-body').innerHTML='<p class="lana-handoff-state" role="status"></p>';document.querySelector('#lana-handoff-body .lana-handoff-state').textContent='Sin acceso: esta conversación está vinculada a un expediente de otra sucursal.';return;}
       render(data);
     }catch(error){document.getElementById('lana-handoff-body').innerHTML='<p class="lana-handoff-state">'+esc(error.message)+'</p>';}
   }

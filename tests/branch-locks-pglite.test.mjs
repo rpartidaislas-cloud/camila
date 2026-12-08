@@ -13,6 +13,7 @@ try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
 const sql1 = read('supabase/migrations/20261214100000_smyl_branch_scope_core.sql');
 const sql = read('supabase/migrations/20261214200000_smyl_branch_locks.sql');
+const fixes = read('supabase/migrations/20270127110000_smyl_branch_guard_fixes.sql');
 
 test('la migración 2A declara guardas, políticas restrictivas y envoltorios', () => {
   assert.match(sql, /create or replace function public\.smyl_guard_branch_write/);
@@ -65,6 +66,11 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
   // Tablas y funciones mínimas de los módulos que la migración 2A protege.
   await exec(`
     alter table smyl_finance_charges add column if not exists total_amount numeric default 0;
+    create table smyl_encounters(id uuid primary key default gen_random_uuid(), tenant_id uuid not null, patient_id uuid, branch_id uuid, note text);
+    create table smyl_visits(id uuid primary key default gen_random_uuid(), tenant_id uuid not null, branch_id uuid);
+    grant select, insert, update, delete on smyl_encounters, smyl_visits to authenticated;
+    create function smyl_visits_touch_waitlist() returns trigger language plpgsql security definer as $$ begin update smyl_waitlist_entries set note = 'booked' where tenant_id = new.tenant_id; return new; end $$;
+    create trigger smyl_visits_touch after insert on smyl_visits for each row execute function smyl_visits_touch_waitlist();
     alter table smyl_finance_refunds add column if not exists refund_branch_id uuid;
     grant select, insert, update, delete on smyl_finance_refunds to authenticated;
     create table smyl_waitlist_entries(id uuid primary key default gen_random_uuid(), tenant_id uuid not null, branch_id uuid, note text);
@@ -92,6 +98,8 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
   `);
   await exec(sql);
   await exec(sql); // idempotente: la segunda vez no vuelve a renombrar
+  await exec(fixes);
+  await exec(fixes); // idempotente
 
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await q(SENTINELAS['20261214100000'].sentinel)).rows[0].ok, true, 'el centinela de la Fase 1 sigue vigente');
@@ -216,5 +224,51 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
     for (const call of ['smyl_executive_dashboard_unscoped(current_date,current_date,null)', 'smyl_treatment_operations_unscoped(current_date,current_date)', 'smyl_finance_account_balances_unscoped()', 'smyl_inventory_lot_stock_unscoped()']) {
       await assert.rejects(q('select * from ' + call), { code: '42501' }, call);
     }
+  });
+
+  await t.test('correcciones: un efecto secundario de otro trigger no se bloquea (cita → lista de espera de otra sucursal)', async () => {
+    await as(recep1);
+    await q('insert into smyl_visits(tenant_id,branch_id) values($1,$2)', [T, b1]);
+    await as(global);
+    assert.ok((await sees('smyl_waitlist_entries', 'note')).includes('booked'), 'el trigger marcó también las entradas de otras sucursales');
+    await as(recep1);
+    await assert.rejects(q("insert into smyl_waitlist_entries(tenant_id,branch_id,note) values($1,$2,'directo')", [T, b2]), { code: '42501' }, 'la escritura directa sigue bloqueada');
+  });
+
+  await t.test('correcciones: tablas clínicas aceptan el acceso clínico al paciente aunque la sucursal sea otra', async () => {
+    await as(recep1);
+    await q('insert into smyl_encounters(tenant_id,patient_id,branch_id) values($1,$2,$3)', [T, P.p1, b2]);
+    await assert.rejects(q('insert into smyl_encounters(tenant_id,patient_id,branch_id) values($1,$2,$3)', [T, P.p2, b2]), { code: '42501' }, 'sin sucursal ni acceso al paciente no entra');
+    await as(global);
+    await q('insert into smyl_encounters(tenant_id,patient_id,branch_id) values($1,$2,$3)', [T, P.p2, b2]);
+  });
+
+  await t.test('correcciones: en tablas clínicas el acceso al paciente permite modificar, pero no borrar ni mover la fila de otra sucursal', async () => {
+    await as(recep1);
+    await q("update smyl_encounters set note = 'corregida' where patient_id = $1 and branch_id = $2", [P.p1, b2]);
+    await assert.rejects(q('update smyl_encounters set branch_id = $1 where patient_id = $2 and branch_id = $3', [b1, P.p1, b2]), { code: '42501' }, 'no se «rescata» cambiándola de sucursal');
+    await assert.rejects(q('delete from smyl_encounters where patient_id = $1 and branch_id = $2', [P.p1, b2]), { code: '42501' }, 'no se borra');
+  });
+
+  await t.test('correcciones: el guard de pacientes deja pasar al perfil global', async () => {
+    await as(global);
+    await q('insert into smyl_payment_plans(tenant_id,patient_id) values($1,$2)', [T, P.p3]);
+  });
+
+  await t.test('correcciones: una clínica con una sola sucursal no bloquea el recorrido de tratamientos; con varias (aunque estén inactivas) sí', async () => {
+    await exec('reset role');
+    const T2 = uuid(), solo = uuid();
+    await q('insert into auth.users(id) values($1),($2)', [T2, solo]);
+    await q("insert into camila_tenants(id,nombre) values($1,'Clínica chica')", [T2]);
+    await q("insert into camila_usuarios(id,tenant_id,rol) values($1,$2,'staff')", [solo, T2]);
+    await q("insert into smyl_branches(tenant_id,name,is_default) values($1,'Única',true)", [T2]);
+    await as(solo);
+    assert.equal((await q('select smyl_treatment_operations(current_date,current_date) r')).rows[0].r.ok, true, 'una sola sucursal: sin bloqueo');
+    await exec('reset role');
+    await q('update smyl_branches set active = false where tenant_id = $1 and id <> $2', [T, b1]);
+    await as(recep1);
+    await assert.rejects(q('select smyl_treatment_operations(current_date,current_date)'), { code: '42501' }, 'con sucursales inactivas con historial sigue siendo del perfil global');
+    await exec('reset role');
+    await q('update smyl_branches set active = true where tenant_id = $1', [T]);
   });
 });

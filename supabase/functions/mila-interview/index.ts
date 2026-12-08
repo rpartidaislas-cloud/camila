@@ -21,6 +21,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
+import { actorBranches, filterByBranches } from "../_shared/branch-scope.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
 import { generarVoz } from "../_shared/mila-tts-run.ts";
 import { limpiarTextoVoz, contextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
@@ -576,7 +577,14 @@ Deno.serve(async (req: Request) => {
     if (denied) return denied;
     const tenantId = auth.tenantId!;
     const clinical = (await requirePermission(auth, CORS, "clinical.write")) === null;
-    const ids = Array.isArray(body.appointment_ids) ? body.appointment_ids.map(String) : [];
+    const requested = Array.isArray(body.appointment_ids) ? body.appointment_ids.map(String) : [];
+    // Solo citas de las sucursales de quien pregunta (los ids los manda el navegador).
+    let ids: string[] = [];
+    if (requested.length) {
+      const scope = await actorBranches(admin, tenantId, auth.user!.id);
+      const { data: own } = await admin.from("smyl_appointments").select("id,branch_id").eq("tenant_id", tenantId).in("id", requested.slice(0, 200));
+      ids = filterByBranches(scope, own || [], (row: { branch_id: string | null }) => row.branch_id).map((row: { id: string }) => row.id);
+    }
     const settings = await previsitSettings(tenantId);
     // La agenda abierta también dispara el envío automático (como los recordatorios), como mucho cada 10 min.
     const stale = !settings.last_dispatch_at || Date.now() - Date.parse(settings.last_dispatch_at) > AUTO_THROTTLE_MS;
@@ -707,7 +715,9 @@ Deno.serve(async (req: Request) => {
     if (!UUID.test(id)) return json(400, { error: "Sesión inválida." });
     const { data: found } = await admin.from("smyl_mila_interviews").select("*")
       .eq("id", id).eq("tenant_id", tenantId).maybeSingle();
-    const row = found && (found.created_by === userId || found.kind === "previsit") ? found : null;
+    let row = found && (found.created_by === userId || found.kind === "previsit") ? found : null;
+    // Una entrevista previa la puede abrir o cerrar cualquiera con «escribir nota clínica»: se comprueba que además pueda ver al paciente.
+    if (row && row.kind === "previsit" && !(await actorCanAccessPatient(admin, tenantId, userId, String(row.patient_id), "clinical"))) row = null;
     if (!row) return json(404, { error: "La sesión de MILA ya no existe o venció." });
 
     if (action === "close") {

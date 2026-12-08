@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
 import { actorCanAccessPatient, filterAccessiblePatients } from "../_shared/patient-scope.ts";
+import { actorInBranch } from "../_shared/branch-scope.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
@@ -72,6 +73,17 @@ async function endToolCall(id: string | undefined, result: unknown, error?: stri
   }).eq("id", id);
 }
 
+// Una nota de MILA solo la revisa quien la dictó o quien puede ver al paciente de la nota (clínico).
+async function canReviewNote(tenantId: string, userId: string, noteId: string): Promise<boolean> {
+  const { data: note } = await admin.from("mila_clinical_notes")
+    .select("id,paciente_id,session_id").eq("id", noteId).eq("tenant_id", tenantId).maybeSingle();
+  if (!note) return false;
+  if (note.paciente_id) return await actorCanAccessPatient(admin, tenantId, userId, String(note.paciente_id), "clinical");
+  const { data: session } = await admin.from("mila_sessions")
+    .select("user_id").eq("id", note.session_id).eq("tenant_id", tenantId).maybeSingle();
+  return !!session && session.user_id === userId;
+}
+
 async function prepareAppointment(tenantId: string, userId: string, sessionId: string | null, args: Record<string, unknown>) {
   if (!await hasPermission(tenantId, userId, "schedule.manage")) {
     throw new Error("No tienes permiso para administrar la agenda.");
@@ -86,6 +98,8 @@ async function prepareAppointment(tenantId: string, userId: string, sessionId: s
   if (![branchId, professionalId, serviceId].every(isUuid) || (roomId && !isUuid(roomId))) {
     throw new Error("Falta elegir sucursal, profesional o servicio desde las opciones reales de la clínica.");
   }
+  // La sucursal la manda el navegador: solo se agenda en una sucursal a la que pertenece quien lo pide.
+  if (!await actorInBranch(admin, tenantId, userId, branchId)) throw new Error("Esa sucursal no es de tu equipo.");
   const [{ data: branch }, { data: professional }, { data: service }, { data: room }] = await Promise.all([
     admin.from("smyl_branches").select("id,name,timezone").eq("tenant_id", tenantId).eq("id", branchId).eq("active", true).maybeSingle(),
     admin.from("smyl_professionals").select("id,display_name").eq("tenant_id", tenantId).eq("id", professionalId).eq("active", true).maybeSingle(),
@@ -364,6 +378,7 @@ Deno.serve(async (req: Request) => {
     } else if (action === "approve_note") {
       const noteId = cleanText(args.note_id, 50);
       if (!isUuid(noteId)) throw new Error("Nota inválida.");
+      if (!await canReviewNote(tenantId, user.id, noteId)) throw new Error("La nota no está disponible o ya fue revisada.");
       const { data } = await admin.from("mila_clinical_notes")
         .update({ status: "aprobada", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq("id", noteId).eq("tenant_id", tenantId).eq("status", "borrador")
@@ -374,6 +389,7 @@ Deno.serve(async (req: Request) => {
     } else if (action === "discard_note") {
       const noteId = cleanText(args.note_id, 50);
       if (!isUuid(noteId)) throw new Error("Nota inválida.");
+      if (!await canReviewNote(tenantId, user.id, noteId)) throw new Error("La nota no está disponible o ya fue revisada.");
       const { data } = await admin.from("mila_clinical_notes")
         .update({ status: "descartada", updated_at: new Date().toISOString() })
         .eq("id", noteId).eq("tenant_id", tenantId).eq("status", "borrador")
