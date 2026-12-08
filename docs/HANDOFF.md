@@ -1,3 +1,9 @@
+## 2026-12-08 — Claude — Consulta para saber qué migraciones faltan en SMYL
+
+- **Por qué:** desde la nube no hay acceso a la base de SMYL (el conector de Supabase solo ve el proyecto `lgjdzaqjrmmzyrenevfm` y la API de administración rechaza el token), y las migraciones se aplican a mano, así que el historial de Supabase no basta.
+- **Qué hay:** `scripts/sql-migraciones-pendientes.mjs` genera una sola consulta para el SQL Editor de SMYL. Cruza el historial (`supabase_migrations.schema_migrations`) con las sentinelas y devuelve, primero, lo que **falta**, luego los **errores** de sentinela, las **reaplicables** y las **sin comprobar** (no están en el historial y no tienen sentinela). Solo lee; crea una función temporal (`pg_temp`) para que una sentinela con error no detenga a las demás. `--todas` lista también las aplicadas. En PowerShell: `node scripts/sql-migraciones-pendientes.mjs | Set-Clipboard`.
+- **Prueba:** `tests/sql-migraciones-pendientes.test.mjs` (PGlite con todas las migraciones: 0 «falta» y 0 errores; al borrar `smyl_encounter_evidence_summary` marca `20261206120000`; lo registrado en el historial cuenta como aplicado; la consulta es solo ASCII).
+- **Límite:** de 316 migraciones, 97 tienen sentinela y 9 son reaplicables; el resto solo se puede confirmar por el historial. No se ha corrido en SMYL.
 ## 2026-12-07 — Codex — Correo de propuestas multicuenta y por sucursal
 
 - **Objetivo:** convertir Correo en un módulo operativo sencillo: varias cuentas de Gmail por clínica, elección automática del remitente y administración centralizada sin exponer credenciales ni mezclar sucursales.
