@@ -845,3 +845,26 @@ body.smyl-ui-governed #p-agenda .schedule-timeline-event[data-size=m]>.schedule-
 .sched-quote-row i.sched-quote-linked{background:#e3f4ee;color:#17695a}
 .sched-quote-row i.sched-quote-hint{background:#fff0c9;color:#8a5a0a}
 .sched-quote-row small{font-weight:400;color:#65758b;font-size:12px;line-height:1.45}
+
+/* Revisión de citas solicitadas por WhatsApp. */
+.schedule-request.schedule-chat-request{background:#fff;border-left:3px solid #8799b6;line-height:1.45;overflow-wrap:anywhere}
+.schedule-chat-request[data-assigned="true"]{border-left-color:#303cab}
+.schedule-chat-request:focus{outline:2px solid #303cab;outline-offset:2px}
+.schedule-chat-approval .btn:disabled{opacity:.55;cursor:not-allowed}
+.schedule-chat-request[data-stage="chat-issue"]{border-left-color:#ba620d}
+.schedule-chat-request[data-stage="chat-issue"] .schedule-request-stage span,.schedule-chat-warning{background:#fff5df;color:#7d4804}
+.schedule-chat-request>div:first-child{min-width:0}
+.schedule-request.schedule-chat-request small{font-size:12px}
+.schedule-chat-request>div:last-child{justify-content:flex-end;max-width:46%}
+.schedule-chat-request .schedule-request-stage{flex-wrap:wrap}
+.schedule-chat-request .schedule-request-stage span{height:auto;padding:4px 10px}
+.schedule-chat-request .btn,.schedule-chat-request .schedule-request-link,.schedule-chat-approval .btn{min-height:42px;white-space:normal}
+.schedule-chat-summary{display:grid;gap:5px;background:#f4f7fc;border-radius:10px;padding:14px 16px;font-size:14px;overflow-wrap:anywhere}
+.schedule-chat-approval dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;padding:16px 0;font-size:14px}
+.schedule-chat-approval dt{color:#50627a}
+.schedule-chat-approval dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.schedule-chat-approval label{display:flex;align-items:flex-start;gap:10px;line-height:1.5;cursor:pointer}
+.schedule-dialog .schedule-chat-approval input[type="checkbox"]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:1px 0 0;accent-color:#303cab}
+.schedule-chat-warning,.schedule-chat-request p.schedule-chat-warning,.schedule-dialog form>p.schedule-chat-warning{padding:8px 12px;border-radius:8px;color:#7d4804;line-height:1.5}
+@media(max-width:960px){.schedule-chat-request>div:last-child{justify-content:flex-start;max-width:100%}}
+@media(max-width:520px){.schedule-chat-request>div:last-child>button,.schedule-chat-approval .schedule-dialog-actions>.btn{flex:1 0 100%}.schedule-chat-approval .schedule-dialog-actions{flex-direction:column-reverse}.schedule-chat-approval dl{grid-template-columns:1fr;gap:4px}.schedule-chat-approval dd+dt{margin-top:6px}}

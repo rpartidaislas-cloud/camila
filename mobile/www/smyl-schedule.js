@@ -6,6 +6,105 @@
   var NEXT = { confirmed:[['arrived','Ya llegó'],['no_show','No vino'],['cancelled','Cancelar cita']], arrived:[['in_progress','Pasar a consulta'],['cancelled','Cancelar cita']], in_progress:[['completed','Terminar consulta'],['cancelled','Cancelar cita']] };
   var state = { billing:{}, previsit:{}, canFinance:false, loaded:false, loading:false, reloadAfterLoad:false, calendarTodayPending:true, loadGeneration:0, loadingTenant:null, tenant:null, date:calendarDay(window.SmylScheduleClock?window.SmylScheduleClock.todayKey(window.SmylScheduleClock.fallbackTimezone):localDateKey(new Date())), view:'week', tab:'calendar', branch:'', professional:'', room:'', googleChangeId:null, canManage:false, canManagePatients:false, canReadClinical:false, branches:[], rooms:[], professionals:[], professionalBranches:[], services:[], professionalServices:[], hours:[], clinicHours:[], patients:[], appointments:[], blocks:[], requests:[], intakes:[], reminders:[], negotiations:[], negotiationProposals:[], negotiationDeliveries:[], roles:[], rolePermissions:[], memberRoles:[] };
   var loadGeneration = 0;
+  state.chatReviews = [];
+  state.confirmationIssues = [];
+
+  // Agenda también funciona con una versión anterior del servidor durante el despliegue.
+  async function requestInfo(name){
+    try{
+      var rows=await rpc(name,{});
+      return Array.isArray(rows)?rows:[];
+    }catch(error){
+      if(error&&(/^(PGRST202|42883)$/.test(error.code)||/schema cache|does not exist/i.test(error.message||'')))return [];
+      return null;
+    }
+  }
+  function chatReview(request){
+    if(!request||request.source!=='assistant'||!request.chat_consent_at||!request.lana_conversation_id)return null;
+    return state.chatReviews.find(function(review){return review.request_id===request.id;})||null;
+  }
+  function issueFor(id){return state.confirmationIssues.find(function(issue){return issue.request_id===id;});}
+  function requestSummary(row){
+    var branch=byId(state.branches,row.preferred_branch_id||row.branch_id),professional=byId(state.professionals,row.preferred_professional_id||row.professional_id),service=byId(state.services,row.service_id);
+    var start=row.requested_start||row.starts_at,branchId=branch&&branch.id;
+    var when=start?fmtDate(new Date(start),{weekday:'short',day:'numeric',month:'short',year:'numeric'},branchId)+' · '+fmtTime(start,branchId)+(row.requested_end?' a '+fmtTime(row.requested_end,branchId):''):'Horario por acordar';
+    return {when:when,where:[professional&&professional.display_name,branch&&branch.name].filter(Boolean).join(' · '),service:service&&service.name||'Servicio por revisar'};
+  }
+  function chatDeliveryNote(review){
+    if(review.delivery_status==='failed')return 'El aviso al profesional falló. Confirma su disponibilidad directamente.';
+    if(review.delivery_status==='sent')return 'Aviso enviado al profesional por WhatsApp.';
+    if(!review.professional_has_account&&!review.professional_has_whatsapp)return 'Sin cuenta ni WhatsApp vinculados. El equipo debe consultar al profesional antes de aprobar.';
+    if(!review.professional_has_whatsapp)return 'El profesional puede revisarla en Agenda. No tiene WhatsApp vinculado.';
+    if(review.delivery_status==='pending'||review.delivery_status==='processing')return 'Aviso al profesional en proceso.';
+    return 'Verifica la disponibilidad con el profesional antes de aprobar.';
+  }
+  function chatRequestCard(request,review,holdCopy){
+    var details=requestSummary(request),id=esc(request.id),mine=review.assigned_to_me,actions=[];
+    var linked=review.patient_linked&&review.linked_patient_id&&review.linked_patient_name;
+    if(review.can_approve&&linked)actions.push('<button type="button" class="btn btn-primary" data-chat-approve="'+id+'">Aprobar y confirmar</button>');
+    var canLink=state.canManagePatients&&state.canReadClinical&&!review.patient_linked&&!review.linked_patient_id;
+    if(state.canMessage)actions.push('<button type="button" class="btn btn-secondary" data-request-chat="'+id+'"'+(canLink?' data-link-for-agenda':'')+'>'+(canLink?'Vincular paciente':'Abrir conversación')+'</button>');
+    if(state.canManage)actions.push('<button type="button" class="schedule-request-link" data-request-reject="'+id+'">Rechazar</button>');
+    var next='';
+    if(Date.parse(request.requested_start)<=Date.now()||Date.parse(request.requester_expires_at)<=Date.now())next='La solicitud venció. Acuerda otro horario con el paciente.';
+    else if(!review.patient_linked)next=review.linked_patient_id?'La ficha del chat cambió. Verifica el vínculo con la solicitud antes de continuar.':canLink&&state.canMessage?'Vincula al paciente desde Mensajes para aprobar la cita.':'Requiere verificación de recepción. El equipo con acceso a la ficha debe revisar el vínculo en Mensajes.';
+    else if(!linked)next='Se necesita acceso a la ficha para verificar la identidad.';
+    else if(!review.can_approve)next='El equipo autorizado debe revisar los datos y la disponibilidad antes de aprobar.';
+    else if(review.requires_manual_verification)next='Comprueba que la ficha corresponde a quien solicitó la cita.';
+    return '<article class="schedule-request schedule-chat-request" data-stage="chat-review" data-review-id="'+id+'" tabindex="-1" data-assigned="'+Boolean(mine)+'"><div><div class="schedule-request-stage"><span>'+(mine?'Para tu aprobación':'Por aprobar')+' · WhatsApp</span></div>'+
+      '<strong>'+esc(request.requester_name||patientName(request.patient_id))+' · '+esc(details.service)+'</strong><small>'+esc(details.when)+'</small><small>'+esc(details.where)+'</small>'+
+      (next?'<p class="schedule-chat-warning">'+esc(next)+'</p>':'')+'<small class="schedule-request-note">'+esc(chatDeliveryNote(review))+esc(holdCopy)+'</small></div><div>'+actions.join('')+'</div></article>';
+  }
+  function confirmationIssueCard(issue){
+    var details=requestSummary(issue),id=esc(issue.request_id);
+    return '<article class="schedule-request schedule-chat-request" data-stage="chat-issue"><div><div class="schedule-request-stage"><span>WhatsApp pendiente de revisión</span></div>'+
+      '<strong>Cita confirmada · '+esc(details.when)+'</strong><small>'+esc(details.where)+'</small><p>Revisa si el aviso llegó. Si hace falta, contacta al paciente antes de marcarlo como resuelto.</p></div><div>'+
+      (state.canMessage&&issue.lana_conversation_id?'<button type="button" class="btn btn-secondary" data-request-chat="'+id+'">Abrir conversación</button>':'')+
+      (state.canManage?'<button type="button" class="btn btn-primary" data-chat-resolve="'+id+'">Ya avisé al paciente</button>':'')+'</div></article>';
+  }
+  function openChatApproval(id){
+    var request=byId(state.requests,id),review=chatReview(request),tenant=state.tenant;
+    if(!review||!review.can_approve||!review.patient_linked||!review.linked_patient_id||!review.linked_patient_name||tenant!==window.tenantId)return notify('Actualiza la agenda y verifica la ficha antes de aprobar.','error');
+    var details=requestSummary(request),appointmentId=crypto.randomUUID(),busy=false;
+    var d=dialog('<form class="schedule-chat-approval"><h2>Aprobar y confirmar cita</h2><p>Se volverá a comprobar la disponibilidad antes de reservar y poner en cola el aviso por WhatsApp.</p>'+
+      '<div class="schedule-chat-summary"><strong>'+esc(details.service)+'</strong><span>'+esc(details.when)+'</span><span>'+esc(details.where)+'</span></div>'+
+      '<dl><dt>Solicitud</dt><dd>'+esc(request.requester_name||'Sin nombre')+'</dd><dt>Ficha vinculada</dt><dd>'+esc(review.linked_patient_name)+'</dd></dl>'+
+      (review.requires_manual_verification?'<p class="schedule-chat-warning">Revisa el vínculo antes de continuar. Si la ficha es provisional o los datos no coinciden, verifica la identidad en el chat.</p>':'')+
+      '<label><input type="checkbox" required name="verified"><span>Verifiqué que la ficha corresponde a la persona que pidió la cita y '+(review.assigned_to_me?'puedo atenderla en este horario.':'el profesional me confirmó que puede atenderla en este horario.')+'</span></label>'+
+      '<div class="schedule-dialog-actions"><button class="btn btn-secondary" type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit" disabled>Confirmar y avisar</button></div></form>');
+    var form=d.querySelector('form'),check=form.elements.verified,submit=form.querySelector('[type=submit]'),cancel=form.querySelector('[data-close]');
+    check.onchange=function(){submit.disabled=busy||!check.checked;};
+    cancel.onclick=function(){if(!busy)close();};
+    d.oncancel=function(event){if(busy)event.preventDefault();};
+    d.addEventListener('close',function(){d.oncancel=null;},{once:true});
+    form.onsubmit=async function(event){
+      event.preventDefault();
+      if(busy||!check.checked||tenant!==window.tenantId||!d.open)return;
+      busy=true;submit.disabled=cancel.disabled=check.disabled=true;submit.textContent='Confirmando…';dialogError('');
+      try{
+        var saved=await rpc('smyl_approve_chat_request',{p_request_id:id,p_appointment_id:appointmentId,p_verified:true,p_linked_patient_id:review.linked_patient_id});
+        if(!saved)throw new Error('No se recibió la confirmación. Actualiza la agenda antes de volver a intentar.');
+        if(tenant!==window.tenantId)return;
+        await refreshNegotiations('Cita confirmada. El aviso por WhatsApp quedó en cola.');
+        if(window.SmylTaskCenter)window.SmylTaskCenter.reload();
+        remindersChanged();syncGoogle();
+      }catch(error){
+        if(tenant!==window.tenantId||!d.open)return;
+        busy=false;check.checked=false;check.disabled=cancel.disabled=false;submit.textContent='Confirmar y avisar';dialogError(message(error));
+      }
+    };
+  }
+  async function resolveChatIssue(button){
+    var id=button.dataset.chatResolve,tenant=state.tenant;
+    if(button.disabled||!state.canManage||tenant!==window.tenantId||!issueFor(id)||!window.confirm('¿Confirmas que ya avisaste al paciente? Se quitará la alerta sin enviar otro mensaje.'))return;
+    button.disabled=true;
+    try{
+      await rpc('smyl_resolve_chat_confirmation',{p_request_id:id});
+      if(tenant!==window.tenantId)return;
+      await load(true);notify('Seguimiento registrado.','success');
+      if(window.SmylTaskCenter)window.SmylTaskCenter.reload();
+    }catch(error){button.disabled=false;if(tenant===window.tenantId)notify(message(error),'error');}
+  }
 
   function startDay(value) { var d=new Date(value); d.setHours(0,0,0,0); return d; }
   function plusDays(value,n) { var d=new Date(value); d.setDate(d.getDate()+n); return d; }
@@ -155,7 +254,11 @@
     today.filter(function(a){return a.status==='in_progress'||a.status==='arrived';}).forEach(function(a){tasks.push({priority:a.status==='in_progress'?2:3,label:a.status==='in_progress'?'En consulta':'Ya llegó',title:patientName(a.patient_id),detail:fmtTime(a.starts_at,a.branch_id)+' · '+STATUS[a.status],action:'Abrir cita',appointment:a.id});});
     state.requests.filter(function(r){return r.status==='pending';}).forEach(function(r){
       var intake=intakeFor(r.id),branchId=r.preferred_branch_id,detail=intake&&intake.requested_date?'Prefiere '+fmtDate(calendarDay(intake.requested_date),{day:'numeric',month:'short'},branchId)+' · '+intakePeriod(intake):r.requested_start?'Prefiere '+fmtDate(new Date(r.requested_start),{day:'numeric',month:'short'},branchId)+', '+fmtTime(r.requested_start,branchId):'Falta acordar horario';
-      tasks.push({priority:4,label:intake?'Solicitud del perfil público':'Pidió cita',title:intake?intake.contact_name:patientName(r.patient_id),detail:detail,action:'Ver solicitud',request:r.id});
+      var review=chatReview(r);
+      tasks.push({priority:review&&review.assigned_to_me?1:4,label:review&&review.assigned_to_me?'Para tu aprobación':intake?'Solicitud del perfil público':'Pidió cita',title:intake?intake.contact_name:r.requester_name||patientName(r.patient_id),detail:detail,action:'Ver solicitud',request:r.id});
+    });
+    state.confirmationIssues.forEach(function(issue){
+      tasks.push({priority:1,label:'Revisar WhatsApp',title:'Confirmación sin entregar',detail:requestSummary(issue).when,action:'Ver aviso',request:issue.request_id});
     });
     state.reminders.filter(function(r){if(!remindersActive()||new Date(r.scheduled_for).getTime()<now-3*86400000)return false;return r.status==='failed'||(r.status==='pending'&&new Date(r.scheduled_for).getTime()<now);}).forEach(function(r){
       var a=byId(state.appointments,r.appointment_id),branchId=a&&a.branch_id,why=r.last_error?(/vinculada/i.test(r.last_error)?'sin WhatsApp vinculado':String(r.last_error).replace(/^Se omitió:\s*/i,'').slice(0,70)):'';
@@ -321,6 +424,15 @@
       var values=await Promise.all([stamp('smyl_appointments','starts_at'),stamp('smyl_schedule_blocks','starts_at'),stamp('smyl_appointment_requests',null,'pending'),stamp('smyl_appointment_reminders','scheduled_for')]);
       if(window.tenantId!==tenantAtStart)return;
       var remote=values.join('|'),local=state.remoteFingerprint||localScheduleFingerprint();
+      if(remote===local&&state.tab==='requests'){
+        var reviewState=await Promise.all([requestInfo('smyl_chat_request_reviews'),requestInfo('smyl_chat_confirmation_issues')]);
+        if(window.tenantId!==tenantAtStart||state.loading||document.querySelector('dialog[open]'))return;
+        if(JSON.stringify(reviewState)!==JSON.stringify([state.chatReviews,state.confirmationIssues])||state.reviewReadError){
+          state.reviewReadError=reviewState[0]===null||reviewState[1]===null;
+          state.chatReviews=reviewState[0]||[];state.confirmationIssues=reviewState[1]||[];
+          renderRequests();renderFocus();renderRequestCount();
+        }
+      }
       if(remote!==local&&!document.querySelector('dialog[open]')){state.loaded=false;state.reuseStatic=true;await load(true);}
     }catch(e){}
   }
@@ -403,15 +515,33 @@
   function renderCalendar(){var host=document.getElementById('schedule-calendar'),r=range();if(state.view==='month')renderMonth(host,r);else if(state.view==='agenda')renderAgenda(host);else if(state.view==='day')renderDayTimeline(host,r);else renderWeek(host,r);bindCalendar(host);bindTimelineDrag(host);}
   function ownBranchList(){var all=state.branches.filter(function(x){return x.active;}),scope=window.SmylBranchScope;if(!scope||!scope.isGlobal||scope.isGlobal()||!scope.branches)return all;var ids=scope.branches().map(function(r){return r.branch_id;});var mine=all.filter(function(x){return ids.indexOf(x.id)!==-1;});return mine.length?mine:all;}
   function renderFilters(){var branch=document.getElementById('schedule-branch'),prof=document.getElementById('schedule-professional');var scope=window.SmylBranchScope,canAll=!scope||!scope.isGlobal||scope.isGlobal(),own=ownBranchList();if(!canAll&&(!state.branch||!own.some(function(x){return x.id===state.branch;}))){var eff=scope.effectiveId&&scope.effectiveId();state.branch=own.some(function(x){return x.id===eff;})?eff:(own[0]?own[0].id:'');}branch.innerHTML=(canAll?'<option value="">Todas las sucursales</option>':'')+own.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');prof.innerHTML='<option value="">Todo el equipo</option>'+state.professionals.filter(function(x){return x.active;}).map(function(x){return '<option value="'+x.id+'">'+esc(x.display_name)+'</option>';}).join('');branch.value=state.branch;prof.value=state.professional;state.room='';[[branch,own.length<2],[prof,state.professionals.length<2]].forEach(function(pair){pair[0].hidden=pair[1];var field=pair[0].closest('.schedule-filter');if(field)field.hidden=pair[1];});}
+  function renderRequestCount(){
+    var count=document.getElementById('schedule-request-count');
+    if(count)count.textContent=state.requests.filter(function(r){return r.status==='pending';}).length+state.confirmationIssues.length||'';
+  }
   function renderRequests(){
     var h=document.getElementById('schedule-requests-list'),now=Date.now(),pending=state.requests.filter(function(r){return r.status==='pending';});
-    h.innerHTML=pending.length?pending.map(function(r){
+    pending.sort(function(a,b){var x=chatReview(a),y=chatReview(b);return (y&&y.assigned_to_me?1:0)-(x&&x.assigned_to_me?1:0);});
+    var alerts=state.confirmationIssues.map(confirmationIssueCard).join('');
+    if(state.reviewReadError)alerts+='<p class="schedule-chat-warning" role="alert">No se pudo revisar el estado de las solicitudes de WhatsApp. Vuelve a cargar la agenda.</p>';
+    h.innerHTML=alerts+(pending.length?pending.map(function(r){
       var s=byId(state.services,r.service_id),p=byId(state.professionals,r.preferred_professional_id),room=byId(state.rooms,r.preferred_room_id),intake=intakeFor(r.id),neg=state.negotiations.find(function(x){return x.request_id===r.id;}),proposal=neg&&state.negotiationProposals.filter(function(x){return x.negotiation_id===neg.id;}).sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at);})[0],delivery=proposal&&state.negotiationDeliveries.find(function(x){return x.proposal_id===proposal.id;}),held=r.slot_hold_expires_at&&new Date(r.slot_hold_expires_at).getTime()>now,holdCopy=r.slot_hold_expires_at?(held?' · Apartado temporalmente':' · Apartado vencido; volver a validar'):'',chatReq=r.source==='assistant'&&!intake&&Boolean(r.lana_conversation_id),name=intake?intake.contact_name:(r.requester_name||patientName(r.patient_id)),requestBranch=r.preferred_branch_id,preference=intake&&intake.requested_date?fmtDate(new Date(intake.requested_date+'T12:00:00'),{weekday:'short',day:'numeric',month:'short'},requestBranch)+' · '+intakePeriod(intake):r.requested_start?'Prefiere '+fmtDate(new Date(r.requested_start),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'},requestBranch):'Horario por acordar',context=intake?[intake.phone,intake.email].filter(Boolean).join(' · '):[r.requester_contact,p&&p.display_name,room&&room.name].filter(Boolean).join(' · '),messageCopy=intake&&intake.patient_message||r.patient_message||'Sin mensaje adicional',stage=neg?({waiting_professional:'Espera al profesional',waiting_patient:'Espera al paciente',ready_to_confirm:'Listo para confirmar',needs_attention:'Requiere atención',expired:'Propuesta vencida'})[neg.state]||'En coordinación':'Sin enviar',expired=neg&&neg.response_due_at&&new Date(neg.response_due_at).getTime()<=now,slot=proposal?fmtDate(new Date(proposal.starts_at),{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'},proposal.branch_id||requestBranch):'',deliveryCopy=delivery?delivery.status==='failed'?'WhatsApp no enviado: '+(delivery.last_error||'requiere atención'):delivery.status==='responded'?'Respuesta recibida por WhatsApp':'WhatsApp enviado · esperando respuesta':'WhatsApp pendiente de envío';
+      var review=chatReq&&chatReview(r);
+      if(review&&!neg)return chatRequestCard(r,review,holdCopy);
+      if(chatReq&&r.chat_consent_at&&state.reviewReadError&&!neg)return '<article class="schedule-request"><div><strong>'+esc(name)+'</strong><small>Actualiza la agenda para comprobar la solicitud.</small></div><div></div></article>';
       if(expired)stage='Propuesta vencida';var actions='';if(state.canManage){if(!r.patient_id&&chatReq)actions='<button class="btn btn-primary" data-request-chat="'+r.id+'">Abrir conversación</button><button class="btn btn-secondary" data-request-reject="'+r.id+'">Rechazar</button>';else if(!r.patient_id)actions='<button class="btn btn-primary" data-request-accept="'+r.id+'">Vincular paciente</button>';else if(!neg)actions='<button class="btn btn-primary" data-negotiation-start="'+r.id+'">Preparar confirmación</button><button class="btn btn-secondary" data-request-reject="'+r.id+'">Rechazar</button>';else if(expired&&neg.round_count<3)actions='<button class="btn btn-primary" data-negotiation-start="'+r.id+'">Volver a validar</button>';else if(neg.state==='waiting_professional')actions='<button class="btn btn-primary" data-professional-decision="confirm" data-negotiation="'+neg.id+'">Registrar confirmación</button><button class="btn btn-secondary" data-professional-decision="change" data-negotiation="'+neg.id+'">Cambiar horario</button><button class="schedule-request-link" data-professional-decision="reject" data-negotiation="'+neg.id+'">Registrar rechazo</button>';else if(neg.state==='waiting_patient')actions='<button class="btn btn-primary" data-patient-decision="accept" data-negotiation="'+neg.id+'">Registrar aceptación</button><button class="btn btn-secondary" data-patient-decision="other" data-negotiation="'+neg.id+'">Pidió opciones</button>';else if(neg.state==='ready_to_confirm')actions='<button class="btn btn-primary" data-negotiation-confirm="'+neg.id+'">Confirmar cita</button>';else if((neg.state==='needs_attention'||neg.state==='expired')&&neg.round_count<3)actions='<button class="btn btn-primary" data-negotiation-start="'+r.id+'">Nueva propuesta</button>';else actions='<span class="schedule-manual-note">Continúa por llamada o chat</span>';}
       return '<article class="schedule-request" data-public="'+Boolean(intake)+'" data-stage="'+esc(neg&&neg.state||'new')+'"><div><div class="schedule-request-stage"><span>'+esc(stage)+(neg?' · Ronda '+neg.round_count+' de 3':'')+(chatReq?' · Chat con IA':'')+'</span>'+(expired?'<b>Venció</b>':'')+'</div><strong>'+esc(name)+'</strong><small>'+esc(s?s.name:'Servicio por definir')+' · '+esc(slot||preference)+'</small>'+(context?'<small>'+esc(context)+'</small>':'')+'<p>'+esc(messageCopy)+'</p><small class="schedule-request-note">'+esc(neg?deliveryCopy:(chatReq&&!r.patient_id?'Pedida por el paciente en el chat. Abre la conversación, vincula al paciente y prepara la confirmación; nunca se confirma sola.':'Primero valida el horario y al profesional.'))+holdCopy+'</small></div>'+(actions?'<div>'+actions+'</div>':'')+'</article>';
-    }).join(''):'<div class="schedule-empty"><strong>No hay solicitudes pendientes</strong><p>Las solicitudes del asistente y del perfil público aparecerán aquí; nunca se confirmarán automáticamente.</p></div>';
+    }).join(''):alerts?'':'<div class="schedule-empty"><strong>No hay solicitudes pendientes</strong><p>Aquí verás las solicitudes del asistente y del perfil público que requieren aprobación.</p></div>');
+    h.querySelectorAll('[data-chat-approve]').forEach(function(b){b.onclick=function(){openChatApproval(b.dataset.chatApprove);};});
+    h.querySelectorAll('[data-chat-resolve]').forEach(function(b){b.onclick=function(){resolveChatIssue(b);};});
     h.querySelectorAll('[data-request-accept]').forEach(function(b){b.onclick=function(){var request=byId(state.requests,b.dataset.requestAccept),intake=intakeFor(request.id);if(intake&&!request.patient_id)reviewPublicIntake(request,intake);else openNegotiation(request);};});
-    h.querySelectorAll('[data-request-chat]').forEach(function(b){b.onclick=function(){var request=byId(state.requests,b.dataset.requestChat);if(request&&request.lana_conversation_id&&window.SmylInbox&&window.SmylInbox.open)window.SmylInbox.open(request.lana_conversation_id);else notify('Abre Mensajes y busca la conversación del paciente.','error');};});
+    h.querySelectorAll('[data-request-chat]').forEach(function(b){b.onclick=function(){
+      var request=byId(state.requests,b.dataset.requestChat)||issueFor(b.dataset.requestChat);
+      if(!request||!request.lana_conversation_id||!window.SmylInbox||!window.SmylInbox.open)return notify('Abre Mensajes y busca la conversación del paciente.','error');
+      state.loaded=false;state.reuseStatic=true;
+      if(b.hasAttribute('data-link-for-agenda')&&window.SmylInbox.linkForAgenda)return window.SmylInbox.linkForAgenda(request.lana_conversation_id,request.id);
+      window.SmylInbox.open(request.lana_conversation_id);
+    };});
     h.querySelectorAll('[data-request-reject]').forEach(function(b){b.onclick=function(){rejectRequest(b.dataset.requestReject);};});
     h.querySelectorAll('[data-negotiation-start]').forEach(function(b){b.onclick=function(){openNegotiation(byId(state.requests,b.dataset.negotiationStart));};});
     h.querySelectorAll('[data-professional-decision]').forEach(function(b){b.onclick=function(){professionalDecision(b.dataset.negotiation,b.dataset.professionalDecision);};});
@@ -434,7 +564,7 @@
   function renderAll(){
     if(window.SmylWaitlist)window.SmylWaitlist.loadCount();
     ensureResponses();renderHeader();renderFocus();renderMetrics();renderFilters();renderCalendar();renderHiddenNote();renderRequests();renderServices();renderAvailability();
-    var count=document.getElementById('schedule-request-count');if(count)count.textContent=state.requests.filter(function(r){return r.status==='pending';}).length||'';
+    renderRequestCount();
     var page=document.getElementById('p-agenda'),settings=state.tab==='settings',operationalTabs=page&&page.querySelector('.schedule-tabs[data-operational]');
     if(page)page.dataset.section=settings?'settings':'operational';
     // Ajustes es una vista auxiliar, no una pestaña: el tablist operativo sale también del árbol accesible.
@@ -442,6 +572,10 @@
     ['schedule-new','schedule-walkin','schedule-block','schedule-add-service','schedule-google-calendar'].forEach(function(id){var node=document.getElementById(id);if(node)node.hidden=!state.canManage;});
     document.querySelectorAll('[data-schedule-tab]').forEach(function(b){var on=b.dataset.scheduleTab===state.tab;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
     document.querySelectorAll('[data-schedule-panel]').forEach(function(p){p.hidden=p.dataset.schedulePanel!==state.tab;});
+    if(state.tab==='requests'&&state.focusRequestId&&state.loaded){
+      var target=Array.from(document.querySelectorAll('[data-review-id]')).find(function(card){return card.dataset.reviewId===state.focusRequestId;});
+      state.focusRequestId=null;if(target){target.focus();target.scrollIntoView({block:'nearest'});}
+    }
     window.dispatchEvent(new CustomEvent('smyl:schedule-permissions',{detail:{canManage:state.canManage}}));
   }
 
@@ -483,9 +617,14 @@
         optionalQuery(window.sb.from('smyl_appointment_negotiation_proposals').select('*').eq('tenant_id',tenantAtStart).order('created_at',{ascending:false}).limit(200)),
         optionalQuery(window.sb.from('smyl_appointment_negotiation_deliveries').select('*').eq('tenant_id',tenantAtStart).order('created_at',{ascending:false}).limit(200)),
         optionalQuery(window.sb.from('smyl_reminder_settings').select('enabled,template_id,confirmation_enabled,confirmation_template_id').eq('tenant_id',tenantAtStart).limit(1)),
-        Promise.resolve([])
+        Promise.resolve([]),
+        requestInfo('smyl_chat_request_reviews'),
+        requestInfo('smyl_chat_confirmation_issues')
       ]);
       if(generation!==loadGeneration||window.tenantId!==tenantAtStart)return;
+      state.reviewReadError=rows[20]===null||rows[21]===null;
+      state.chatReviews=rows[20]||[];
+      state.confirmationIssues=rows[21]||[];
       ['branches','rooms','professionals','professionalBranches','services','professionalServices','hours','clinicHours','patients','appointments','blocks','requests','reminders','rolePermissions','memberRoles','negotiations','negotiationProposals','negotiationDeliveries','reminderSettings','intakes'].forEach(function(k,i){state[k]=rows[i]||[];});
       if(state.calendarTodayPending){state.date=todayCalendarDay(state.branch);state.calendarTodayPending=false;state.reloadAfterLoad=true;}
       if(state.requests.length){state.intakes=await optionalQuery(window.sb.from('smyl_public_appointment_intakes').select('appointment_request_id,contact_name,email,phone,preferred_contact,requested_date,requested_period,patient_message,status').eq('tenant_id',tenantAtStart).in('appointment_request_id',state.requests.map(function(request){return request.id;})));}
@@ -832,12 +971,12 @@
   async function transition(a,status,why){var reason=why||'';if(status==='cancelled'&&!reason){openCancel(a);return;}try{await rpc('smyl_transition_appointment',{p_appointment_id:a.id,p_status:status,p_reason:reason,p_expected_updated_at:a.updated_at});close();state.loaded=false;await load(true);window.dispatchEvent(new CustomEvent('smyl:appointments-changed'));remindersChanged();if(status==='completed')window.dispatchEvent(new CustomEvent('smyl:appointment-completed',{detail:{appointment:{id:a.id,patient_id:a.patient_id,service_id:a.service_id,professional_id:a.professional_id}}}));notify('Estado actualizado: '+STATUS[status]+'.','success');syncGoogle();if(status==='cancelled'){offerNotice('cancelled',a.id);freeUp(a);}}catch(err){close();state.loaded=false;await load(true);notify(message(err),'error');}}
   function openService(){var d=dialog('<form id="schedule-service-form"><h2>Agregar servicio</h2><p>La duración define el espacio reservado en agenda.</p><div class="schedule-form-grid"><label>Nombre<input name="name" maxlength="100" required placeholder="Valoración dental"></label><label>Categoría<input name="category" maxlength="50" value="general" required></label><label>Duración<select name="duration"><option>30</option><option>45</option><option selected>60</option><option>90</option><option>120</option></select></label><label>Precio de referencia<input name="price" type="number" min="0" step="0.01" placeholder="Opcional"></label></div><div class="schedule-dialog-actions"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary">Guardar servicio</button></div></form>');d.querySelector('[data-close]').onclick=close;d.querySelector('form').onsubmit=async function(e){e.preventDefault();var f=new FormData(e.currentTarget);try{await query(window.sb.from('smyl_services').insert({tenant_id:state.tenant,name:f.get('name'),category:f.get('category'),duration_minutes:Number(f.get('duration')),reference_price:f.get('price')?Number(f.get('price')):null,created_by:state.actor}));close();state.loaded=false;await load(true);notify('Servicio agregado.','success');}catch(err){notify(message(err),'error');}};}
   function openBlock(){var seed=defaultStart(),d=dialog('<form><h2>Bloquear horario</h2><p>Impide nuevas reservas para un profesional o espacio.</p><div class="schedule-form-grid"><label>Sucursal<select name="branch" required><option value="">Selecciona</option>'+options(state.branches.filter(function(x){return x.active;}),'name',state.branch)+'</select></label><label>Profesional<select name="professional"><option value="">Sin profesional</option>'+options(state.professionals,'display_name',state.professional)+'</select></label><label>Espacio<select name="room"><option value="">Sin espacio</option>'+options(state.rooms,'name')+'</select></label><label>Desde<input name="start" type="datetime-local" value="'+localInput(seed,state.branch)+'" required></label><label>Hasta<input name="end" type="datetime-local" value="'+localInput(new Date(seed.getTime()+60*60*1000),state.branch)+'" required></label><label class="wide">Motivo<input name="reason" maxlength="200" required placeholder="Reunión, mantenimiento, asunto personal"></label></div><div class="schedule-dialog-actions"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary">Crear bloqueo</button></div></form>');d.querySelector('[data-close]').onclick=close;d.querySelector('form').onsubmit=async function(e){e.preventDefault();var f=new FormData(e.currentTarget),branchId=f.get('branch'),start=inputInstant(f.get('start'),branchId),end=inputInstant(f.get('end'),branchId);if(isNaN(start.getTime())||isNaN(end.getTime())){notify('Ese horario no existe en la zona horaria de la sucursal. Elige otra hora.','error');return;}try{await rpc('smyl_create_schedule_block',{p_branch_id:branchId,p_professional_id:f.get('professional')||null,p_room_id:f.get('room')||null,p_starts_at:start.toISOString(),p_ends_at:end.toISOString(),p_reason:f.get('reason'),p_block_type:'unavailable'});close();state.loaded=false;await load(true);notify('Horario bloqueado.','success');}catch(err){notify(message(err),'error');}};}
-  async function rejectRequest(id){if(!window.confirm('¿Rechazar esta solicitud? No se creará ninguna cita.'))return;try{await rpc('smyl_reject_appointment_request',{p_request_id:id});state.loaded=false;await load(true);notify('Solicitud rechazada.','success');}catch(e){notify(message(e),'error');}}
+  async function rejectRequest(id){if(!window.confirm('¿Rechazar esta solicitud? No se creará ninguna cita.'))return;try{await rpc('smyl_reject_appointment_request',{p_request_id:id});state.loaded=false;await load(true);if(window.SmylTaskCenter)window.SmylTaskCenter.reload();notify('Solicitud rechazada.','success');}catch(e){notify(message(e),'error');}}
   async function deactivateService(id){if(!window.confirm('¿Desactivar este servicio para citas nuevas?'))return;try{await query(window.sb.from('smyl_services').update({active:false}).eq('tenant_id',state.tenant).eq('id',id));state.loaded=false;await load(true);}catch(e){notify(message(e),'error');}}
 
   function build(){
     var page=el('section','pantalla schedule-page');page.id='p-agenda';
-    page.innerHTML='<header class="schedule-head"><div class="schedule-head-context"><h1>Agenda</h1><p class="schedule-head-date" id="schedule-context-date"></p><span class="schedule-head-sync" id="schedule-head-sync" data-google-sync-status data-state="unknown">Calendario de SMYL</span></div><div class="schedule-head-actions"><button class="btn btn-primary" id="schedule-new">Nueva cita</button><button type="button" class="schedule-more" id="schedule-more-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="schedule-more-menu">Más</button><div class="schedule-more-menu" id="schedule-more-menu" role="menu" hidden><button type="button" id="schedule-walkin" role="menuitem">Registrar llegada sin cita</button><button type="button" id="schedule-block" role="menuitem">Bloquear horario</button><button type="button" id="schedule-settings" data-schedule-settings role="menuitem">Ajustes de agenda</button></div></div></header><div id="schedule-feedback"></div><section id="schedule-focus" class="schedule-focus" aria-live="polite" hidden></section><section id="schedule-metrics" class="schedule-metrics" aria-label="Resumen de hoy" hidden></section><div class="schedule-tabs" data-operational role="tablist" aria-label="Secciones de la agenda"><button id="schedule-tab-calendar" role="tab" data-schedule-tab="calendar" aria-controls="schedule-panel-calendar" aria-selected="true" tabindex="0">Agenda</button><button id="schedule-tab-requests" role="tab" data-schedule-tab="requests" aria-controls="schedule-panel-requests" aria-selected="false" tabindex="-1">Por confirmar <span id="schedule-request-count"></span></button><button id="schedule-tab-waitlist" role="tab" data-schedule-tab="waitlist" aria-controls="schedule-panel-waitlist" aria-selected="false" tabindex="-1">Lista de espera <span id="schedule-waitlist-count"></span></button></div><section id="schedule-panel-calendar" role="tabpanel" aria-labelledby="schedule-tab-calendar" data-schedule-panel="calendar"><div class="schedule-toolbar"><div class="schedule-period-nav"><button id="schedule-prev" aria-label="Periodo anterior">‹</button><button id="schedule-today">Hoy</button><button id="schedule-next" aria-label="Periodo siguiente">›</button><strong id="schedule-period" aria-live="polite"><span class="sk sk-line is-lg" style="display:inline-block;width:150px;vertical-align:middle" aria-hidden="true"></span><span class="sk-sr">Cargando fechas…</span></strong></div><div class="schedule-filters"><label class="schedule-filter" for="schedule-branch"><span>Sucursal</span><select id="schedule-branch" aria-label="Filtrar sucursal"></select></label><label class="schedule-filter" for="schedule-professional"><span>Profesional</span><select id="schedule-professional" aria-label="Filtrar profesional"></select></label><div class="schedule-view-toggle" aria-label="Vista de agenda"><button data-schedule-view="month">Mes</button><button data-schedule-view="week" aria-pressed="true">Semana</button><button data-schedule-view="day">Día</button><button data-schedule-view="agenda">Lista</button></div></div></div><div id="schedule-calendar" class="schedule-calendar week"></div></section><section id="schedule-panel-requests" role="tabpanel" aria-labelledby="schedule-tab-requests" data-schedule-panel="requests" hidden><div class="schedule-section-title"><div><h2>Citas por confirmar</h2><p>Solicitudes que todavía necesitan una decisión del equipo.</p></div></div><div id="schedule-requests-list"></div></section><section id="schedule-panel-waitlist" role="tabpanel" aria-labelledby="schedule-tab-waitlist" data-schedule-panel="waitlist" hidden><div id="schedule-waitlist" class="schedule-waitlist"></div></section><section id="schedule-panel-settings" data-schedule-panel="settings" hidden><div class="schedule-section-title"><div><button type="button" class="schedule-settings-shortcut" id="schedule-settings-back">← Volver a Agenda</button><h2>Ajustes de agenda</h2><p>Horarios del equipo y servicios disponibles para reservar.</p></div></div><div class="schedule-settings-grid"><article class="schedule-card"><div class="schedule-section-title"><div><h2>Servicios activos</h2><p>La configuración completa vive en Servicios y plantillas.</p></div><button class="btn btn-secondary" id="schedule-add-service">Abrir catálogo</button></div><div id="schedule-services-list"></div></article><article class="schedule-card"><div class="schedule-section-title"><div><h2>Horario de tu equipo</h2><p>Disponibilidad por profesional y sucursal.</p></div></div><div id="schedule-hours-list"></div></article></div></section><dialog id="schedule-dialog" class="schedule-dialog"></dialog>';
+    page.innerHTML='<header class="schedule-head"><div class="schedule-head-context"><h1>Agenda</h1><p class="schedule-head-date" id="schedule-context-date"></p><span class="schedule-head-sync" id="schedule-head-sync" data-google-sync-status data-state="unknown">Calendario de SMYL</span></div><div class="schedule-head-actions"><button class="btn btn-primary" id="schedule-new">Nueva cita</button><button type="button" class="schedule-more" id="schedule-more-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="schedule-more-menu">Más</button><div class="schedule-more-menu" id="schedule-more-menu" role="menu" hidden><button type="button" id="schedule-walkin" role="menuitem">Registrar llegada sin cita</button><button type="button" id="schedule-block" role="menuitem">Bloquear horario</button><button type="button" id="schedule-settings" data-schedule-settings role="menuitem">Ajustes de agenda</button></div></div></header><div id="schedule-feedback"></div><section id="schedule-focus" class="schedule-focus" aria-live="polite" hidden></section><section id="schedule-metrics" class="schedule-metrics" aria-label="Resumen de hoy" hidden></section><div class="schedule-tabs" data-operational role="tablist" aria-label="Secciones de la agenda"><button id="schedule-tab-calendar" role="tab" data-schedule-tab="calendar" aria-controls="schedule-panel-calendar" aria-selected="true" tabindex="0">Agenda</button><button id="schedule-tab-requests" role="tab" data-schedule-tab="requests" aria-controls="schedule-panel-requests" aria-selected="false" tabindex="-1">Por aprobar <span id="schedule-request-count"></span></button><button id="schedule-tab-waitlist" role="tab" data-schedule-tab="waitlist" aria-controls="schedule-panel-waitlist" aria-selected="false" tabindex="-1">Lista de espera <span id="schedule-waitlist-count"></span></button></div><section id="schedule-panel-calendar" role="tabpanel" aria-labelledby="schedule-tab-calendar" data-schedule-panel="calendar"><div class="schedule-toolbar"><div class="schedule-period-nav"><button id="schedule-prev" aria-label="Periodo anterior">‹</button><button id="schedule-today">Hoy</button><button id="schedule-next" aria-label="Periodo siguiente">›</button><strong id="schedule-period" aria-live="polite"><span class="sk sk-line is-lg" style="display:inline-block;width:150px;vertical-align:middle" aria-hidden="true"></span><span class="sk-sr">Cargando fechas…</span></strong></div><div class="schedule-filters"><label class="schedule-filter" for="schedule-branch"><span>Sucursal</span><select id="schedule-branch" aria-label="Filtrar sucursal"></select></label><label class="schedule-filter" for="schedule-professional"><span>Profesional</span><select id="schedule-professional" aria-label="Filtrar profesional"></select></label><div class="schedule-view-toggle" aria-label="Vista de agenda"><button data-schedule-view="month">Mes</button><button data-schedule-view="week" aria-pressed="true">Semana</button><button data-schedule-view="day">Día</button><button data-schedule-view="agenda">Lista</button></div></div></div><div id="schedule-calendar" class="schedule-calendar week"></div></section><section id="schedule-panel-requests" role="tabpanel" aria-labelledby="schedule-tab-requests" data-schedule-panel="requests" hidden><div class="schedule-section-title"><div><h2>Citas por aprobar</h2><p>Solicitudes que todavía necesitan una decisión del equipo.</p></div></div><div id="schedule-requests-list"></div></section><section id="schedule-panel-waitlist" role="tabpanel" aria-labelledby="schedule-tab-waitlist" data-schedule-panel="waitlist" hidden><div id="schedule-waitlist" class="schedule-waitlist"></div></section><section id="schedule-panel-settings" data-schedule-panel="settings" hidden><div class="schedule-section-title"><div><button type="button" class="schedule-settings-shortcut" id="schedule-settings-back">← Volver a Agenda</button><h2>Ajustes de agenda</h2><p>Horarios del equipo y servicios disponibles para reservar.</p></div></div><div class="schedule-settings-grid"><article class="schedule-card"><div class="schedule-section-title"><div><h2>Servicios activos</h2><p>La configuración completa vive en Servicios y plantillas.</p></div><button class="btn btn-secondary" id="schedule-add-service">Abrir catálogo</button></div><div id="schedule-services-list"></div></article><article class="schedule-card"><div class="schedule-section-title"><div><h2>Horario de tu equipo</h2><p>Disponibilidad por profesional y sucursal.</p></div></div><div id="schedule-hours-list"></div></article></div></section><dialog id="schedule-dialog" class="schedule-dialog"></dialog>';
     document.querySelector('.contenido').append(page);bindScheduleTabs(page);
     function closeMore(){var menu=page.querySelector('#schedule-more-menu'),toggle=page.querySelector('#schedule-more-toggle');menu.hidden=true;toggle.setAttribute('aria-expanded','false');}
     var moreToggle=page.querySelector('#schedule-more-toggle'),moreMenu=page.querySelector('#schedule-more-menu');
@@ -864,6 +1003,12 @@
   function navigation(){window.TITULOS.agenda='Agenda';var primary=document.querySelector('.pro-primary-nav');if(primary&&!primary.querySelector('[onclick="ir(\'agenda\')"]')){var b=navButton('Agenda','agenda'),clinic=primary.querySelector('[onclick="ir(\'clinica\')"]');if(clinic)clinic.after(b);else primary.prepend(b);}var mobile=document.querySelector('.pro-mobile-nav');if(mobile&&!mobile.querySelector('[onclick="ir(\'agenda\')"]')){var m=navButton('Agenda','agenda'),clinicM=mobile.querySelector('[onclick="ir(\'clinica\')"]');if(clinicM)clinicM.after(m);else mobile.prepend(m);}}
   // Otros módulos (Cobros) piden «Llegó sin cita»: se abre la Agenda (el diálogo vive en su pantalla), se espera a que cargue y al terminar se regresa a donde estaban.
   function canNavigate(){return typeof window.ir==='function';}
+  function openRequests(requestId){
+    if(!canNavigate())return;
+    state.focusRequestId=requestId||null;state.tab='requests';state.loaded=false;state.reuseStatic=true;
+    if(window.ir('agenda')===false)return;
+    if(!state.loading)load(true);
+  }
   // Agenda resuelve la clínica con la sesión actual. Mensajes solo recibe parejas de profesional y sede.
   async function chatProfessionalHours() {
     var tenant = window.tenantId;
@@ -883,7 +1028,7 @@
     if(ids.length){var people=await window.sb.from('camila_pacientes').select('id,nombre,apellido').eq('tenant_id',tenantAtStart).in('id',ids);if(window.tenantId!==tenantAtStart)throw new Error('La clínica cambió durante la consulta.');(people.data||[]).forEach(function(person){names[person.id]=patientLabel(person);});}
     return rows.map(function(row){return {starts_at:row.starts_at,ends_at:row.ends_at,status:row.status,service_id:row.service_id,professional_id:row.professional_id,branch_id:row.branch_id,patient:names[row.patient_id]||'Paciente'};});
   }
-  function init(){try{var savedView=localStorage.getItem('smyl-schedule-view');if(['month','week','day','agenda'].indexOf(savedView)>=0)state.view=savedView;}catch(e){}if(window.matchMedia&&window.matchMedia('(max-width:700px)').matches)state.view='day';setInterval(placeNow,60000);setInterval(checkRemoteChanges,45000);build();consolidateServiceSettings();navigation();var previous=window.ir;window.ir=function(route){var result=previous(route);if(route==='agenda'){if(state.loaded)loadBilling();load(false);setTimeout(checkRemoteChanges,0);}return result;};window.addEventListener('smyl:appointments-changed',function(event){var detail=event&&event.detail;if(!detail||detail.source==='agenda')return;state.loaded=false;state.reuseStatic=true;var page=document.getElementById('p-agenda');if(page&&page.offsetParent!==null&&!state.loading)load(true);});window.SmylSchedule=Object.freeze({canManage:function(){return !!state.canManage;},formatDateTime:function(value,appointmentId){var appointment=appointmentId&&byId(state.appointments,appointmentId),branchId=appointment&&appointment.branch_id||state.branch;return fmtDate(new Date(value),{dateStyle:'medium',timeStyle:'short'},branchId);},openAppointmentAction:async function(id,action){
+  function init(){try{var savedView=localStorage.getItem('smyl-schedule-view');if(['month','week','day','agenda'].indexOf(savedView)>=0)state.view=savedView;}catch(e){}if(window.matchMedia&&window.matchMedia('(max-width:700px)').matches)state.view='day';setInterval(placeNow,60000);setInterval(checkRemoteChanges,45000);build();consolidateServiceSettings();navigation();var previous=window.ir;window.ir=function(route){var result=previous(route);if(route==='agenda'){if(state.loaded)loadBilling();load(false);setTimeout(checkRemoteChanges,0);}return result;};window.addEventListener('smyl:appointments-changed',function(event){var detail=event&&event.detail;if(!detail||detail.source==='agenda')return;state.loaded=false;state.reuseStatic=true;var page=document.getElementById('p-agenda');if(page&&page.offsetParent!==null&&!state.loading)load(true);});window.SmylSchedule=Object.freeze({openRequests:openRequests,canManage:function(){return !!state.canManage;},formatDateTime:function(value,appointmentId){var appointment=appointmentId&&byId(state.appointments,appointmentId),branchId=appointment&&appointment.branch_id||state.branch;return fmtDate(new Date(value),{dateStyle:'medium',timeStyle:'short'},branchId);},openAppointmentAction:async function(id,action){
   // Desde la Ficha 360 del chat: lleva a la Agenda y abre «Cambiar horario» o «Cancelar» de esa cita (con su paso «¿Avisar?»).
   if(!id||!window.sb||!window.tenantId)throw new Error('sin conexión');
   if(typeof window.ir==='function')window.ir('agenda');
