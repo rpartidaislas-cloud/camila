@@ -7,7 +7,7 @@
   var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var STATUS_LABEL = { arrived: 'Ya llegó', in_progress: 'En consulta', completed: 'Terminada', no_show: 'No vino' };
   var WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  var state = { host: null, ctx: null, month: null, day: null, key: '', cache: Object.create(null), token: 0, queue: [], running: 0, agenda: Object.create(null), agendaOpen: true, paint: 0, groupBy: 'time', expanded: Object.create(null) };
+  var state = { host: null, ctx: null, month: null, expandedMonth: false, day: null, key: '', cache: Object.create(null), token: 0, queue: [], running: 0, agenda: Object.create(null), agendaOpen: true, paint: 0, groupBy: 'time', expanded: Object.create(null) };
   var GROUP_PREVIEW = 12;
 
   function el(tag, cls, text) { var node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; }
@@ -16,7 +16,7 @@
   function dayKey(date) { return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()); }
   function parseDay(key) { var parts = key.split('-'); return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])); }
   function startOfMonth(date) { return new Date(date.getFullYear(), date.getMonth(), 1); }
-  function todayStart() { var now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); }
+  function todayStart() { if (state.ctx?.today) return parseDay(state.ctx.today); var now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); }
   function level(count) { return count <= 0 ? 'none' : count <= 4 ? 'few' : 'many'; }
   function longDay(key) { var date = parseDay(key); return WEEKDAYS[date.getDay()].replace(/^./, function (c) { return c.toUpperCase(); }) + ' ' + date.getDate() + ' de ' + MONTHS[date.getMonth()]; }
   function countText(slots, truncated) {
@@ -24,10 +24,14 @@
     return slots.length + (slots.length === 1 ? ' horario libre' : ' horarios libres') + (truncated ? ' o más' : '');
   }
   function truncatedFlag(slots) { return !!(slots && slots.truncated); }
-  function hourOf(slot) { return new Date(slot.starts_at).getHours(); }
+  function hourOf(slot) {
+    return window.SmylScheduleSuggest ? window.SmylScheduleSuggest.localParts(slot.starts_at, slot.timezone).hour : new Date(slot.starts_at).getHours();
+  }
   function cacheKey(key) { return state.key + '#' + key; }
 
-  function invalidate() {
+  function invalidate(resetMonth) {
+    if (resetMonth) { state.month = null; state.expandedMonth = false; }
+    state.host = null; state.ctx = null; state.expanded = Object.create(null);
     state.token += 1; state.queue = []; state.cache = Object.create(null); state.key = ''; state.agenda = Object.create(null); state.day = null;
   }
 
@@ -78,25 +82,52 @@
     var section = el('section', 'smyl-cal-month'); section.setAttribute('aria-label', 'Calendario de disponibilidad');
     var head = el('header');
     var title = el('strong', '', MONTHS[state.month.getMonth()].replace(/^./, function (c) { return c.toUpperCase(); }) + ' ' + state.month.getFullYear()); title.setAttribute('aria-live', 'polite');
+    var expand = el('button', 'smyl-cal-btn smyl-cal-view-toggle', title.textContent.slice(0, 3) + (state.expandedMonth ? ' · Ver semana' : ' · Ver mes'));
+    expand.type = 'button'; expand.setAttribute('aria-expanded', String(state.expandedMonth));
+    expand.setAttribute('aria-label', title.textContent + (state.expandedMonth ? ', ver semana' : ', ver mes completo'));
+    section.classList.toggle('is-expanded', state.expandedMonth);
+    expand.onclick = function () { state.expandedMonth = !state.expandedMonth; paint(); state.host.querySelector('.smyl-cal-view-toggle')?.focus({ preventScroll: true }); };
     var nav = el('div', 'smyl-cal-nav');
     var todayButton = el('button', 'smyl-cal-btn', 'Hoy'); todayButton.type = 'button';
     var prev = el('button', 'smyl-cal-btn smyl-cal-icon', '‹'); prev.type = 'button'; prev.setAttribute('aria-label', 'Mes anterior');
     var next = el('button', 'smyl-cal-btn smyl-cal-icon', '›'); next.type = 'button'; next.setAttribute('aria-label', 'Mes siguiente');
-    var thisMonth = startOfMonth(new Date());
-    prev.disabled = state.month <= thisMonth;
-    todayButton.onclick = function () { state.month = thisMonth; state.day = dayKey(todayStart()); ensureMonth(); paint(); };
-    prev.onclick = function () { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); state.day = null; ensureMonth(); paint(); };
-    next.onclick = function () { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); state.day = null; ensureMonth(); paint(); };
-    nav.append(todayButton, prev, next); head.append(title, nav); section.append(head);
+    var thisMonth = startOfMonth(todayStart());
+    var compact = !state.expandedMonth && window.matchMedia('(max-width: 670px)').matches;
+    var selected = parseDay(state.day), monday = new Date(selected);
+    monday.setDate(selected.getDate() - (selected.getDay() + 6) % 7);
+    function movePage(step) {
+      ctx.onDayChange();
+      if (compact) {
+        // El mes puede empezar o terminar a media semana. No saltarse los días de la otra página.
+        var target = new Date(monday);
+        target.setDate(target.getDate() + (step > 0 ? 7 : -1));
+        if (step > 0 && target.getMonth() !== state.month.getMonth()) target = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1);
+        if (step < 0 && target.getMonth() !== state.month.getMonth()) target = new Date(state.month.getFullYear(), state.month.getMonth(), 0);
+        if (target < todayStart()) target = todayStart();
+        state.month = startOfMonth(target); state.day = dayKey(target);
+      } else {
+        state.month = new Date(state.month.getFullYear(), state.month.getMonth() + step, 1); state.day = null;
+      }
+      ensureMonth(); paint();
+    }
+    if (compact) { prev.setAttribute('aria-label', 'Semana anterior'); next.setAttribute('aria-label', 'Semana siguiente'); }
+    prev.disabled = compact ? state.month <= thisMonth && monday <= todayStart() : state.month <= thisMonth;
+    todayButton.onclick = function () { ctx.onDayChange(); state.month = thisMonth; state.day = dayKey(todayStart()); ensureMonth(); paint(); };
+    prev.onclick = function () { movePage(-1); };
+    next.onclick = function () { movePage(1); };
+    nav.append(todayButton, prev, next); head.append(title, expand, nav); section.append(head);
     var week = el('div', 'smyl-cal-week'); week.setAttribute('aria-hidden', 'true');
     ['L', 'M', 'M', 'J', 'V', 'S', 'D'].forEach(function (name) { week.append(el('span', '', name)); });
     section.append(week);
     var grid = el('div', 'smyl-cal-grid');
     var offset = (state.month.getDay() + 6) % 7; var start = new Date(state.month.getFullYear(), state.month.getMonth(), 1 - offset); var today = todayStart();
-    for (var i = 0; i < 42; i += 1) {
+    var selectedWeek = Math.floor((parseDay(state.day).getDate() - 1 + offset) / 7);
+    var cells = 7 * Math.ceil((offset + new Date(state.month.getFullYear(), state.month.getMonth() + 1, 0).getDate()) / 7);
+    for (var i = 0; i < cells; i += 1) {
       var date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i); var key = dayKey(date);
       var inMonth = date.getMonth() === state.month.getMonth(); var past = date < today;
       var cell = el('button', 'smyl-cal-d'); cell.type = 'button'; cell.dataset.day = key;
+      if (Math.floor(i / 7) === selectedWeek) cell.classList.add('is-current-week');
       cell.append(el('span', '', String(date.getDate())), el('i'));
       if (!inMonth) { cell.classList.add('is-out'); cell.disabled = true; cell.tabIndex = -1; cell.setAttribute('aria-hidden', 'true'); grid.append(cell); continue; }
       if (past) { cell.classList.add('is-past'); cell.disabled = true; cell.setAttribute('aria-label', date.getDate() + ' de ' + MONTHS[date.getMonth()] + ', día pasado'); grid.append(cell); continue; }
@@ -105,7 +136,7 @@
       if (!slots) { cell.classList.add('is-loading'); cell.setAttribute('aria-label', date.getDate() + ' de ' + MONTHS[date.getMonth()] + ', consultando'); }
       else { cell.classList.add('is-' + level(slots.length)); cell.setAttribute('aria-label', date.getDate() + ' de ' + MONTHS[date.getMonth()] + ', ' + (slots.length ? countText(slots, truncatedFlag(slots)) : 'sin horarios')); cell.title = slots.length ? countText(slots, truncatedFlag(slots)) : 'Sin horarios'; }
       if (key === state.day) { cell.classList.add('is-selected'); cell.setAttribute('aria-pressed', 'true'); } else cell.setAttribute('aria-pressed', 'false');
-      cell.onclick = (function (value) { return function () { state.day = value; paint(); }; })(key);
+      cell.onclick = (function (value) { return function () { state.day = value; ctx.onDayChange(); paint(); }; })(key);
       grid.append(cell);
     }
     section.append(grid);
@@ -117,13 +148,13 @@
 
   function distinct(slots, field) { var seen = {}; slots.forEach(function (slot) { seen[slot[field] || ''] = true; }); return Object.keys(seen).length; }
   function shortName(name) { return String(name || '').split(' ').slice(0, 2).join(' '); }
-  function range(ctx, rows) { return ctx.time(rows[0].starts_at) + ' – ' + ctx.time(rows[rows.length - 1].starts_at); }
+  function range(ctx, rows) { return ctx.time(rows[0].starts_at, rows[0].timezone) + ' – ' + ctx.time(rows[rows.length - 1].starts_at, rows[rows.length - 1].timezone); }
 
   function slotButton(ctx, slot, sub) {
     var selected = ctx.isSelected(slot);
     var button = el('button', 'smyl-cal-slot' + (selected ? ' is-selected' : '')); button.type = 'button'; button.setAttribute('aria-pressed', String(selected));
-    button.setAttribute('aria-label', (selected ? 'Quitar' : 'Seleccionar') + ' horario de las ' + ctx.time(slot.starts_at) + ' con ' + slot.professional_name + (slot.branch_name ? ' en ' + slot.branch_name : ''));
-    button.append(el('strong', '', ctx.time(slot.starts_at)));
+    button.setAttribute('aria-label', (selected ? 'Quitar' : 'Seleccionar') + ' horario de las ' + ctx.time(slot.starts_at, slot.timezone) + ' con ' + slot.professional_name + (slot.branch_name ? ' en ' + slot.branch_name : ''));
+    button.append(el('strong', '', ctx.time(slot.starts_at, slot.timezone)));
     (Array.isArray(sub) ? sub : sub ? [sub] : []).forEach(function (line) { if (line) button.append(el('small', '', line)); });
     button.onclick = function () { ctx.toggle(slot); };
     return button;
@@ -169,7 +200,7 @@
         wrap.append(slotGroup(ctx, 'p:' + id, rows[0].professional_name || 'Dentista', (places > 1 && rows[0].branch_name ? rows[0].branch_name + ' · ' : '') + range(ctx, rows), rows, function () { return ''; }));
       });
     } else {
-      [['m', 'Por la mañana', function (hour) { return hour < 12; }], ['t', 'Por la tarde', function (hour) { return hour >= 12; }]].forEach(function (part) {
+      [['m', 'Por la mañana', function (hour) { return hour < 13; }], ['t', 'Por la tarde', function (hour) { return hour >= 13; }]].forEach(function (part) {
         var rows = slots.filter(function (slot) { return part[2](hourOf(slot)); });
         if (!rows.length) return;
         wrap.append(slotGroup(ctx, 't:' + part[0], part[1], range(ctx, rows), rows, subTime));
@@ -184,8 +215,9 @@
     var entry = state.agenda[key];
     if (!entry) {
       box.append(skel('list', { rows: 2, plain: true, label: 'Consultando la agenda' }));
-      state.agenda[key] = { loading: true };
-      Promise.resolve().then(function () { return ctx.loadAgenda(key); }).then(function (rows) { state.agenda[key] = { rows: rows || [] }; schedulePaint(); }, function () { state.agenda[key] = { error: true }; schedulePaint(); });
+      var agenda = state.agenda;
+      agenda[key] = { loading: true };
+      Promise.resolve().then(function () { return ctx.loadAgenda(key); }).then(function (rows) { if (agenda === state.agenda) { agenda[key] = { rows: rows || [] }; schedulePaint(); } }, function () { if (agenda === state.agenda) { agenda[key] = { error: true }; schedulePaint(); } });
       return box;
     }
     if (entry.loading) { box.append(skel('list', { rows: 2, plain: true, label: 'Consultando la agenda' })); return box; }
@@ -196,7 +228,7 @@
     var list = el('ol', 'smyl-cal-agenda-list');
     entry.rows.slice().sort(function (left, right) { return new Date(left.starts_at) - new Date(right.starts_at); }).forEach(function (row) {
       var item = el('li'); item.dataset.status = row.status || '';
-      item.append(el('time', '', ctx.time(row.starts_at) + ' – ' + ctx.time(row.ends_at)));
+      item.append(el('time', '', ctx.time(row.starts_at, row.timezone) + ' – ' + ctx.time(row.ends_at, row.timezone)));
       var copy = el('span'); var name = el('strong', '', row.patient || 'Paciente');
       if (STATUS_LABEL[row.status]) name.append(el('em', 'smyl-cal-agenda-status', STATUS_LABEL[row.status]));
       copy.append(name, el('small', '', [row.service, row.professional].filter(Boolean).join(' · ')));
@@ -234,7 +266,7 @@
       var nextDay = null; var cursor = parseDay(key);
       for (var i = 1; i <= 31 && !nextDay; i += 1) { cursor.setDate(cursor.getDate() + 1); var candidate = slotsFor(dayKey(cursor)); if (candidate && candidate.length) nextDay = dayKey(cursor); }
       section.append(emptyNote);
-      if (nextDay) { var jump = el('button', 'btn btn-primary btn-sm', 'Ir al siguiente día con horarios · ' + longDay(nextDay)); jump.type = 'button'; jump.onclick = function () { state.day = nextDay; paint(); }; section.append(jump); }
+      if (nextDay) { var jump = el('button', 'btn btn-primary btn-sm', 'Ir al siguiente día con horarios · ' + longDay(nextDay)); jump.type = 'button'; jump.onclick = function () { state.day = nextDay; ctx.onDayChange(); paint(); }; section.append(jump); }
     } else section.append(buildSlots(ctx, slots, truncatedFlag(slots)));
     if (state.agendaOpen && ctx.canReadAgenda !== false) section.append(buildAgenda(ctx, key));
     return section;
@@ -244,7 +276,7 @@
     var host = state.host; var ctx = state.ctx; if (!host || !ctx || !host.isConnected) return;
     var focused = document.activeElement && host.contains(document.activeElement) ? (document.activeElement.dataset.day || '') : '';
     host.innerHTML = '';
-    if (!state.month) state.month = startOfMonth(new Date());
+    if (!state.month) state.month = startOfMonth(todayStart());
     if (!state.day) state.day = pickDefaultDay();
     var root = el('div', 'smyl-cal');
     root.append(buildMonth(ctx), buildDay(ctx));
@@ -253,14 +285,15 @@
   }
 
   function render(host, ctx) {
-    state.host = host; state.ctx = ctx;
     var params = ctx.params();
     var key = [params.serviceId, params.branchId || '', params.professionalId || ''].join('|');
     if (key !== state.key) { var month = state.month; invalidate(); state.key = key; state.month = month; }
-    if (!state.month) state.month = startOfMonth(new Date());
+    state.host = host; state.ctx = ctx;
+    if (!state.month) state.month = startOfMonth(todayStart());
     ensureMonth();
     paint();
   }
 
-  window.SmylInboxCalendar = Object.freeze({ render: render, invalidate: invalidate });
+  window.matchMedia('(max-width: 670px)').addEventListener?.('change', schedulePaint);
+  window.SmylInboxCalendar = Object.freeze({ render: render, invalidate: invalidate, selectedDay: function () { return state.day; } });
 })();

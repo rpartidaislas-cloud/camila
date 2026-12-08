@@ -12,7 +12,7 @@ const js = read('smyl-inbox.js');
 test('las citas del día se muestran solas al elegir un día', () => {
   assert.match(calendar, /agendaOpen: true/);
   // Elegir otro día ya no cierra la agenda.
-  assert.match(calendar, /cell\.onclick = \(function \(value\) \{ return function \(\) \{ state\.day = value; paint\(\); \}; \}\)\(key\);/);
+  assert.match(calendar, /cell\.onclick = \(function \(value\) \{ return function \(\) \{ state\.day = value; ctx\.onDayChange\(\); paint\(\); \}; \}\)\(key\);/);
   assert.doesNotMatch(calendar, /state\.day = value; state\.agendaOpen = false/);
   assert.match(calendar, /Citas del día · /);
   assert.match(calendar, /'Ocultar citas del día' : 'Ver citas del día'/);
@@ -26,7 +26,7 @@ test('la agenda solo se pide y se muestra a quien puede leer Agenda, y es de sol
 
 test('web, móvil y PWA publican la agenda del día automática', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-inbox-calendar\.js\?v=4/);
+    assertAssetVersionAtLeast(read(file), 'smyl-inbox-calendar.js', 5);
     assertAssetVersionAtLeast(read(file), 'smyl-inbox.js', 104);
     assertAssetVersionAtLeast(read(file), 'smyl-inbox.css', 86);
   }
