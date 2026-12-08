@@ -3981,7 +3981,7 @@ html:not([data-smyl-chat-access="coordinator"]) #p-inbox [data-inbox-operations]
   min-width: 18px;
   height: 18px;
   padding-inline: 4px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
 }
 @container smyl-inbox-queue (max-width: 369px) {

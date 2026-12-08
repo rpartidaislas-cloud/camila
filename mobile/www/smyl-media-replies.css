@@ -61,7 +61,7 @@
 .assistant-library-list{border-top:1px solid var(--media-line);min-width:0}
 .assistant-library button.assistant-library-item{width:100%;display:flex;align-items:flex-start;gap:12px;text-align:left;border:0;border-bottom:1px solid var(--media-line);border-radius:0;padding:16px 12px;background:transparent;font-weight:400;min-width:0}
 .assistant-library button.assistant-library-item[aria-pressed=true]{background:var(--smyl-ui-primary-soft,#edf3f8);box-shadow:inset 3px 0 var(--media-accent)}
-.assistant-library-filetype{flex:0 0 49px;min-height:34px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--media-accent);border:1px solid var(--media-line);border-radius:5px;background:var(--media-surface);margin-top:2px}
+.assistant-library-filetype{flex:0 0 49px;min-height:34px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--media-accent);border:1px solid var(--media-line);border-radius:5px;background:var(--media-surface);margin-top:2px}
 .assistant-library-fileinfo{display:grid;gap:3px;min-width:0}
 .assistant-library-fileinfo strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .assistant-library-fileinfo small{font-size:12px;color:var(--media-muted);font-weight:400}
@@ -69,7 +69,7 @@
 .assistant-library-note,.assistant-library-empty{font-size:12px;color:var(--media-muted);margin:14px 0 0;line-height:1.6;overflow-wrap:anywhere}
 .assistant-library-empty{padding:12px 0}
 .assistant-library-detail{border-left:1px solid var(--media-line);padding-left:25px;min-width:0}
-.assistant-library-eyebrow{display:block;font-size:11px;color:var(--media-muted);margin-bottom:5px}
+.assistant-library-eyebrow{display:block;font-size:12px;color:var(--media-muted);margin-bottom:5px}
 .assistant-library h4{font-size:15px;line-height:1.5;font-weight:600;margin:0 0 14px;overflow-wrap:anywhere}
 .assistant-library-preview{min-height:120px;display:flex;align-items:center;justify-content:center;background:var(--media-soft);border-radius:var(--smyl-ui-radius-control,8px);overflow:hidden;margin-bottom:14px;padding:12px}
 .assistant-library-preview :is(img,video,audio){display:block;max-width:100%;max-height:240px;object-fit:contain}

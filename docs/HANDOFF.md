@@ -1,3 +1,11 @@
+## 2026-12-08 — Claude — Microtexto nuevo a 12 px y revisión de migraciones en SMYL
+
+- **Falla de `smyl-ui-v3`:** el microtexto había subido de 968 a 997. La mayor parte venía de hojas nuevas: `smyl-gmail.css` con 28, `smyl-schedule-shell.css` con 5 y `smyl-media-replies.css` con 2. El resto, de líneas nuevas en Agenda (ficha de cita), Conexiones (pestañas compactas del asistente a ≤480 px) e Inbox (contador de los filtros). Esas 42 apariciones pasan a 12 px. El total queda en 955 y el tope de la prueba baja a 955.
+- **Versiones:** `smyl-gmail.css?v=4`, `smyl-media-replies.css?v=7`, `smyl-schedule-shell.css?v=2`, `smyl-connections.css?v=28`, `smyl-inbox.css?v=90` y `smyl-schedule.css?v=42`, con el sufijo de caché `microtexto-12px-v3` y las copias iguales en `mobile/www`. `daily-schedule-stage2` y `gmail-proposal-integration` ahora piden una versión mínima, no una exacta.
+- **Falla de asignación a 1024 px:** ya pasa en `main` desde el cambio de ancho adaptable de Codex. No se tocó.
+- **Migraciones en SMYL (`rpxshsiwoxdbuevjjpfw`):** con la consulta de resumen salieron 0 faltantes, 0 errores, 249 aplicadas, 269 tablas `smyl_` y 64 sin comprobar. Las 64 son anteriores al 22 de octubre y no tienen sentinela. `20270114100000` y `20270115100000` ya están aplicadas. Ojo: `lgjdzaqjrmmzyrenevfm` (organización PromoDesk) es otro proyecto y ahí no se aplica nada.
+- **Pruebas:** la suite completa da 4671 aprobadas y 2 fallas, las dos versiones fijas que ya se corrigieron; esas pruebas pasan ahora. También pasan las pruebas de navegador de Agenda y de respuestas con medios a 1280, 820 y 390 px. **No probado:** la revisión visual del Gmail multicuenta con el texto a 12 px. Solo se corrieron sus pruebas.
+
 ## 2026-12-08 — Codex — Ancho adaptable en Conversaciones
 
 - El historial y el cuadro de respuesta ocupan el panel disponible al redimensionar la bandeja y abrir o cerrar la ficha. Se retiraron los topes de 880, 920 y 1240 px. Los márgenes dependen del ancho del hilo, entre 12 y 24 px, con 12 px en móvil. Las burbujas conservan el límite de lectura de 620 px y el espacio de sus acciones.
