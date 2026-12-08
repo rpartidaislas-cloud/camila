@@ -15,6 +15,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorInBranch } from "../_shared/branch-scope.ts";
 import { lanaRequest, smylAdmin } from "../_shared/lana-linked.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
@@ -89,7 +90,7 @@ async function professionalConversation(tenantId: string, professionalId: string
   return data?.lana_conversation_id ? String(data.lana_conversation_id) : null;
 }
 
-async function dispatchProposal(tenantId: string, negotiationId: string, recipient: Recipient, headers: Headers): Promise<Row> {
+async function dispatchProposal(tenantId: string, negotiationId: string, recipient: Recipient, headers: Headers, actorId?: string): Promise<Row> {
   const { data: negotiation } = await admin.from("smyl_appointment_negotiations").select("id,request_id,state,round_count")
     .eq("tenant_id", tenantId).eq("id", negotiationId).maybeSingle();
   if (!negotiation) throw new Error("La confirmación ya no existe.");
@@ -99,6 +100,8 @@ async function dispatchProposal(tenantId: string, negotiationId: string, recipie
     .eq("tenant_id", tenantId).eq("negotiation_id", negotiationId).eq("recipient", recipient).eq("status", "offered")
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!proposal) throw new Error("No existe una propuesta activa para enviar.");
+  // Con sesión de persona (no con el callback firmado del sistema) se comprueba que la confirmación sea de su sucursal.
+  if (actorId && !(await actorInBranch(admin, tenantId, actorId, proposal.branch_id))) throw new Error("Esa confirmación es de otra sucursal.");
   if (new Date(proposal.hold_expires_at).getTime() <= Date.now()) throw new Error("La propuesta venció. Vuelve a validar el horario.");
 
   const [{ data: request }, { data: branch }, { data: service }] = await Promise.all([
@@ -242,7 +245,7 @@ Deno.serve(async (req: Request) => {
       if (!await can(jwt, auth.tenantId, "schedule.manage")) return json(403, { error: "Tu rol no permite gestionar confirmaciones." }, cors);
       const negotiationId = uuid(body.negotiation_id); const recipient = body.recipient === "patient" ? "patient" : body.recipient === "professional" ? "professional" : null;
       if (!negotiationId || !recipient) return json(400, { error: "Confirmación o destinatario no válido." }, cors);
-      return json(200, await dispatchProposal(auth.tenantId, negotiationId, recipient, actorHeaders(auth.user, auth.tenantId)), cors);
+      return json(200, await dispatchProposal(auth.tenantId, negotiationId, recipient, actorHeaders(auth.user, auth.tenantId), auth.user.id), cors);
     }
     if (action === "link_my_professional") {
       if (!await can(jwt, auth.tenantId, "schedule.read")) return json(403, { error: "Tu rol no permite consultar la agenda." }, cors);
