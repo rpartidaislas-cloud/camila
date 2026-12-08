@@ -141,6 +141,7 @@ test('PostgreSQL: los doctores solo ven lo de sus sucursales actuales (Fase 4)',
   await q('insert into smyl_finance_charges(tenant_id,branch_id,patient_id) values($1,$2,$3),($1,$4,$5)', [T, b1, P.p1, b2, P.p2]);
   await q("insert into smyl_waitlist_entries(tenant_id,branch_id,note) values($1,$2,'lomas'),($1,$3,'plaza'),($1,null,'cualquiera')", [T, b1, b2]);
   await exec('grant execute on function smyl_is_branch_member(uuid,uuid) to authenticated');
+  const admin = async () => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub','',false)"); await q("select set_config('request.jwt.claim.role','',false)"); };
   const as = async (user) => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub',$1,false)", [user || '']); await exec('set role authenticated'); };
 
   const { SENTINELAS: SENT } = await import('../scripts/migration-sentinels.mjs');
@@ -196,6 +197,73 @@ test('PostgreSQL: los doctores solo ven lo de sus sucursales actuales (Fase 4)',
     await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3) on conflict do nothing', [T, prof, b2]);
     assert.equal(await can(P.p2), true, 'asignada la sucursal');
     await q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]);
+  });
+
+  await t.test('smyl_can_access_patient (política de encuentros, cobros y lista de espera) también exige la sucursal', async () => {
+    await admin(); await q('delete from smyl_patient_care_team where tenant_id = $1', [T]);
+    await q("update smyl_appointments set status = 'confirmed' where tenant_id = $1", [T]);
+    await as(doctor);
+    const can = async (patient, domain = 'clinical') => (await q('select smyl_can_access_patient($1,$2,$3) v', [T, patient, domain])).rows[0].v;
+    assert.equal(await can(P.p4), true, 'paciente con cita en su sucursal');
+    assert.equal(await can(P.p2), false, 'solo cita en una sucursal no asignada');
+    await admin();
+    await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3)', [T, prof, b2]);
+    await as(doctor);
+    assert.equal(await can(P.p2), true, 'con la sucursal asignada');
+    await admin();
+    await q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]);
+  });
+
+  await t.test('con alcance de equipo tratante la regla de sucursal para citas se mantiene', async () => {
+    await admin();
+    await q("update smyl_role_scopes set scope = 'care_team' where tenant_id = $1 and role_id = $2", [T, roleDoc]);
+    await as(doctor);
+    assert.deepEqual(await docApts(), [b1], 'care_team no abre citas de una sucursal no asignada');
+    assert.equal((await q("select smyl_can_access_patient($1,$2,'clinical') v", [T, P.p2])).rows[0].v, false);
+    await admin();
+    await q("update smyl_role_scopes set scope = 'own' where tenant_id = $1 and role_id = $2", [T, roleDoc]);
+  });
+
+  await t.test('no se puede quitar a un profesional de una sucursal con una consulta en curso, aunque ya empezó', async () => {
+    await admin();
+    await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3)', [T, prof, b2]);
+    await q("update smyl_appointments set status = 'in_progress', starts_at = now() - interval '10 minutes' where tenant_id = $1 and branch_id = $2", [T, b2]);
+    await as(global);
+    await assert.rejects(q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]), { code: '23503' });
+    await admin();
+    await q("update smyl_appointments set status = 'completed' where tenant_id = $1 and branch_id = $2", [T, b2]);
+    await as(global);
+    await q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]);
+    await admin();
+    await q("update smyl_appointments set status = 'confirmed', starts_at = now() + interval '2 days' where tenant_id = $1", [T]);
+  });
+
+  await t.test('el candado no frena un borrado en cascada ni a la llave de servicio ni al SQL Editor', async () => {
+    await admin();
+    await exec(`
+      create table smyl_cascade_probe(id uuid primary key, tenant_id uuid, professional_id uuid, branch_id uuid);
+      create function smyl_cascade_probe_fn() returns trigger language plpgsql security definer as $$ begin
+        delete from smyl_professional_branches where tenant_id = old.tenant_id and professional_id = old.professional_id and branch_id = old.branch_id; return old; end $$;
+      create trigger smyl_cascade_probe_t after delete on smyl_cascade_probe for each row execute function smyl_cascade_probe_fn();
+      grant select, delete on smyl_cascade_probe to authenticated;
+    `);
+    const ins = async () => {
+      await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3) on conflict do nothing', [T, prof, b2]);
+      await q('insert into smyl_cascade_probe(id,tenant_id,professional_id,branch_id) values($1,$2,$3,$4)', [uuid(), T, prof, b2]);
+    };
+    await ins();   // cita futura confirmada en b2: el borrado directo se rechaza, el de cascada pasa
+    await as(global);
+    await assert.rejects(q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]), { code: '23503' });
+    await q('delete from smyl_cascade_probe');
+    assert.equal((await q('select count(*)::int n from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2])).rows[0].n, 0, 'la cascada quitó la fila');
+    await admin(); await ins();
+    await as(global); await q("select set_config('request.jwt.claim.role','service_role',false)");
+    await q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]);
+    await q("select set_config('request.jwt.claim.role','',false)");
+    await admin(); await ins();
+    await q("select set_config('request.jwt.claim.sub','',false)");
+    await q('delete from smyl_professional_branches where tenant_id = $1 and professional_id = $2 and branch_id = $3', [T, prof, b2]);
+    await q('delete from smyl_cascade_probe');
   });
 
   await t.test('no se puede quitar a un profesional de una sucursal con citas futuras (desde una sesión de persona)', async () => {

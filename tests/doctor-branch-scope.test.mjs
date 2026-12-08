@@ -23,6 +23,21 @@ test('Fase 4: la validación de horario solo cambia el bloqueo (el de un profesi
   assert.equal(migrated, expected, 'la copia es idéntica a la definición vigente salvo ese bloqueo (si falla, otra migración la cambió: reconciliar)');
 });
 
+test('Fase 4: las horas libres (Horas libres y Lana) usan la misma regla de bloqueos que la validación', () => {
+  const m = read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql');
+  const a = fn(read('supabase/migrations/20261027120000_smyl_schedule_free_slots.sql'), 'create or replace function public.smyl_schedule_free_slots(');
+  const aNew = fn(m, 'create or replace function public.smyl_schedule_free_slots(');
+  const aExp = a.replace("where bl.tenant_id = v_tenant and bl.active and bl.branch_id = p_branch_id\n          and bl.professional_id = p_professional_id", "where bl.tenant_id = v_tenant and bl.active\n          and bl.professional_id = p_professional_id");
+  assert.notEqual(aExp, a);
+  assert.equal(aNew, aExp, 'smyl_schedule_free_slots: igual a la vigente salvo el bloqueo del profesional');
+  const b = fn(read('supabase/migrations/20261217100000_smyl_tenant_suspension_block.sql'), 'create or replace function public.smyl_inbox_available_slots_v2(');
+  const bNew = fn(m, 'create or replace function public.smyl_inbox_available_slots_v2(');
+  const bExp = b.replace("where bl.tenant_id=p_tenant_id and bl.active and bl.branch_id=c.branch_id\n          and bl.professional_id=c.professional_id", "where bl.tenant_id=p_tenant_id and bl.active\n          and bl.professional_id=c.professional_id");
+  assert.notEqual(bExp, b);
+  assert.equal(bNew, bExp, 'smyl_inbox_available_slots_v2: igual a la vigente salvo el bloqueo del profesional');
+  assert.match(m, /a\.status in \('arrived', 'in_progress'\)\)\) then/, 'una consulta en curso también impide quitar la sucursal');
+});
+
 test('Fase 4: la migración reemplaza la última definición de cada función de alcance y de la política de citas', () => {
   const sql = read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql');
   for (const name of ['smyl_can_access_schedule_row', 'smyl_can_access_patient', 'smyl_patient_ids_in_scope', 'smyl_actor_can_access_patient_explicit', 'smyl_validate_service_appointment_slot']) {
@@ -38,7 +53,7 @@ test('Fase 4: la migración reemplaza la última definición de cada función de
 test('Agenda y Equipo muestran solo a los profesionales y personas de las sucursales de la cuenta (orden en pantalla)', () => {
   const sched = read('smyl-schedule.js'), admin = read('smyl-clinic-admin.js');
   assert.match(sched, /Doctores por sucursal: quien no es del perfil/);
-  assert.match(sched, /state\.professionals=state\.professionals\.filter\(function\(p\)\{return mine\[p\.id\];\}\)/);
+  assert.match(sched, /state\.professionals=state\.professionals\.filter\(function\(p\)\{return mine\[p\.id\]\|\|self\[p\.id\];\}\)/, 'el propio doctor nunca desaparece de su Agenda');
   assert.match(admin, /function visiblePeople\(people\)/);
   assert.match(admin, /return visiblePeople\(people\);/);
   assert.match(admin, /person\.user\.id === state\.actor\) return true/, 'la persona siempre se ve a sí misma');

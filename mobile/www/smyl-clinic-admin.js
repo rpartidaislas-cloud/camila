@@ -582,7 +582,7 @@
 
   async function upcomingAppointments(branchId, professionalId) {
     var builder = window.sb.from('smyl_appointments').select('id,starts_at').eq('tenant_id', state.tenant).eq('branch_id', branchId)
-      .gte('starts_at', new Date().toISOString()).in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
+      .or('starts_at.gte.' + new Date().toISOString() + ',status.in.(arrived,in_progress)').in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
     if (professionalId) builder = builder.eq('professional_id', professionalId);
     return await query(builder) || [];
   }
@@ -707,8 +707,10 @@
     function inMine(id) { return !!id && mine.indexOf(id) !== -1; }
     return people.filter(function (person) {
       if (person.kind === 'user' && person.user && person.user.id === state.actor) return true;
-      if (person.kind === 'invite') return inMine(person.invitation && person.invitation.branch_id);
+      // Quien aún no tiene sucursal se muestra para poder asignarla (si no, nadie sin «Todas las sucursales» podría hacerlo).
+      if (person.kind === 'invite') return !(person.invitation && person.invitation.branch_id) || inMine(person.invitation.branch_id);
       if (person.kind === 'user' && state.memberBranches.some(function (row) { return row.user_id === person.user.id && inMine(row.branch_id); })) return true;
+      if (!(person.branches || []).length && !(person.kind === 'user' && state.memberBranches.some(function (row) { return row.user_id === person.user.id; }))) return true;
       return (person.branches || []).some(function (branch) { return inMine(branch.id); });
     });
   }
@@ -2146,7 +2148,7 @@
       var appointments = [];
       try {
         var builder = window.sb.from('smyl_appointments').select('id,starts_at').eq('tenant_id', state.tenant).eq('professional_id', professional.id)
-          .gte('starts_at', new Date().toISOString()).in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
+          .or('starts_at.gte.' + new Date().toISOString() + ',status.in.(arrived,in_progress)').in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
         appointments = await query(builder) || [];
       } catch (error) { feedback('No pudimos comprobar las citas futuras. ' + errorMessage(error), 'error'); return; }
       if (appointments.length) { feedback(professional.display_name + ' tiene citas futuras. Reasígnalas o cancélalas antes de desactivarlo.', 'error'); return; }
