@@ -3,6 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requirePermission, requireUser } from '../_shared/auth.ts';
 import { FILE_RULES, inspectFile } from '../_shared/file-security.ts';
 import { makeCors } from '../_shared/cors.ts';
+import { actorCanAccessPatient } from '../_shared/patient-scope.ts';
 const SB_URL = Deno.env.get('SUPABASE_URL') || Deno.env.get('SB_URL') || '';
 const SB_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SB_SERVICE_ROLE_KEY') || '';
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
@@ -44,6 +45,12 @@ Deno.serve(async (req: Request) => {
     if (neededPermission) {
       const denied = await requirePermission(auth, CORS, neededPermission);
       if (denied) return denied;
+    }
+    // Archivos clínicos: la ruta es clínica/paciente/archivo/nombre (el mismo contrato que la política de Storage). Quien verifica
+    // —y, si no pasa, borra con service role— debe poder ver a ese paciente; si no, podía rechazar archivos de otra sucursal.
+    if (bucket === 'smyl-clinical-files') {
+      const patientId = path.split('/')[1] || '';
+      if (!await actorCanAccessPatient(admin, auth.tenantId!, auth.user!.id, patientId, 'clinical')) return reply(403,{ error:'Ese archivo es de un paciente fuera de tu alcance.' });
     }
     const downloaded = await admin.storage.from(bucket).download(path);
     if (downloaded.error || !downloaded.data) return reply(404,{ error:'No se encontró el archivo privado.' });

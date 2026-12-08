@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
+import { actorBranches, actorInBranch, filterByBranches } from "../_shared/branch-scope.ts";
+import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 import { lanaRequest } from "../_shared/lana-linked.ts";
 import { matchBranch, matchBranchInMessages } from "../_shared/branch-match.ts";
 import { pauseAllConversations } from "../_shared/pause-all-core.mjs";
@@ -606,21 +608,30 @@ function forbiddenConversation(): Response {
 
 // La lista de responsables utiliza el mismo perfil explícito que la transferencia.
 
-async function availabilityCatalog(tenantId: string): Promise<Response> {
-  const [servicesResult, branchesResult, professionalsResult, linksResult] = await Promise.all([
+async function availabilityCatalog(actor: Actor, tenantId: string): Promise<Response> {
+  const scope = await actorBranches(admin, tenantId, actor.id);
+  const [servicesResult, branchesResult, professionalsResult, linksResult, professionalBranchesResult] = await Promise.all([
     admin.from("smyl_services").select("id,name,duration_minutes,category").eq("tenant_id", tenantId).eq("active", true).order("name"),
     admin.from("smyl_branches").select("id,name,timezone").eq("tenant_id", tenantId).eq("active", true).order("name"),
     admin.from("smyl_professionals").select("id,display_name,specialty").eq("tenant_id", tenantId).eq("active", true).order("display_name"),
     admin.from("smyl_professional_services").select("professional_id,service_id").eq("tenant_id", tenantId),
+    admin.from("smyl_professional_branches").select("professional_id,branch_id").eq("tenant_id", tenantId),
   ]);
-  const failed = [servicesResult, branchesResult, professionalsResult, linksResult].find((result) => result.error);
+  const failed = [servicesResult, branchesResult, professionalsResult, linksResult, professionalBranchesResult].find((result) => result.error);
   if (failed?.error) return json(500, { error: "No se pudo consultar la configuración de Agenda." });
+  // Quien no es del perfil «Todas las sucursales» solo ve sus sucursales y a los profesionales que atienden en ellas.
+  const branches = filterByBranches(scope, branchesResult.data || [], (row: { id: string }) => row.id);
+  const inMine = new Set((professionalBranchesResult.data || [])
+    .filter((row: { branch_id: string }) => scope.global || scope.ids.has(row.branch_id))
+    .map((row: { professional_id: string }) => row.professional_id));
+  const professionals = scope.global ? professionalsResult.data || [] : (professionalsResult.data || []).filter((row: { id: string }) => inMine.has(row.id));
+  const kept = new Set(professionals.map((row: { id: string }) => row.id));
   return json(200, {
     ok: true,
     services: servicesResult.data || [],
-    branches: branchesResult.data || [],
-    professionals: professionalsResult.data || [],
-    professional_services: linksResult.data || [],
+    branches,
+    professionals,
+    professional_services: (linksResult.data || []).filter((row: { professional_id: string }) => kept.has(row.professional_id)),
   });
 }
 
@@ -636,22 +647,34 @@ async function availableSlots(actor: Actor, tenantId: string, url: URL): Promise
   }
   if (url.searchParams.get("branch_id") && !branchId) return json(400, { error: "Sucursal no válida." });
   if (url.searchParams.get("professional_id") && !professionalId) return json(400, { error: "Profesional no válido." });
-  const { data, error } = await admin.rpc("smyl_inbox_available_slots", {
+  if (branchId && !(await actorInBranch(admin, tenantId, actor.id, branchId))) return json(403, { error: "Esa sucursal no es de tu equipo." });
+  const ask = (branch: string | null) => admin.rpc("smyl_inbox_available_slots", {
     p_tenant_id: tenantId,
     p_actor_id: actor.id,
     p_service_id: serviceId,
     p_from: from.toISOString(),
     p_to: to.toISOString(),
-    p_branch_id: branchId,
+    p_branch_id: branch,
     p_professional_id: professionalId,
     p_limit: limit,
   });
-  if (error) {
-    console.error("[lana-inbox] availability", error.message);
-    const forbidden = error.code === "42501";
+  // Sin sucursal en la petición el cálculo abarcaría toda la clínica. Quien no es del perfil global recibe solo horarios de sus
+  // sucursales: se pregunta por cada una y se unen (así el límite no se gasta en horarios de otras sedes).
+  const scope = branchId ? null : await actorBranches(admin, tenantId, actor.id);
+  const branchesToAsk: Array<string | null> = branchId ? [branchId] : scope && !scope.global ? [...scope.ids] : [null];
+  const results = await Promise.all(branchesToAsk.map((branch) => ask(branch)));
+  const failed = results.find((result) => result.error);
+  if (failed?.error) {
+    console.error("[lana-inbox] availability", failed.error.message);
+    const forbidden = failed.error.code === "42501";
     return json(forbidden ? 403 : 400, { error: forbidden ? "Tu rol no permite consultar disponibilidad." : "No se pudo calcular la disponibilidad solicitada." });
   }
-  return json(200, { ok: true, slots: data || [], generated_at: new Date().toISOString(), holds_created: false });
+  let slots = results.flatMap((result) => result.data || []);
+  if (branchesToAsk.length > 1) {
+    slots = slots.sort((x: { starts_at: string }, y: { starts_at: string }) => Date.parse(x.starts_at) - Date.parse(y.starts_at)).slice(0, limit);
+  }
+  if (scope) slots = filterByBranches(scope, slots, (row: { branch_id: string | null }) => row.branch_id);
+  return json(200, { ok: true, slots, generated_at: new Date().toISOString(), holds_created: false });
 }
 
 async function appointmentContext(actor: Actor, tenantId: string, conversationId: string, requestsOnly = false): Promise<Response> {
@@ -671,6 +694,7 @@ async function createAppointmentRequest(actor: Actor, tenantId: string, conversa
   const serviceId = uuid(body.service_id); const branchId = uuid(body.branch_id); const professionalId = uuid(body.professional_id);
   const startsAt = new Date(String(body.starts_at || ""));
   if (!serviceId || !branchId || !professionalId || !Number.isFinite(startsAt.getTime())) return json(400, { error: "La elección de horario está incompleta." });
+  if (!(await actorInBranch(admin, tenantId, actor.id, branchId))) return json(403, { error: "Esa sucursal no es de tu equipo." });
   const { data, error } = await admin.rpc("smyl_inbox_create_appointment_request", {
     p_tenant_id: tenantId, p_actor_id: actor.id, p_conversation_id: conversationId,
     p_service_id: serviceId, p_branch_id: branchId, p_professional_id: professionalId,
@@ -946,20 +970,27 @@ async function patientLinkPreview(actor: Actor, tenantId: string, conversationId
       .eq("tenant_id", tenantId)
       .eq("lana_conversation_id", conversationId)
       .maybeSingle(),
+    // Con el actor, solo se ofrecen pacientes que esa persona puede ver (antes: nombre, correo y teléfono de cualquier sucursal).
     admin.rpc("smyl_lana_patient_candidates", {
       p_tenant_id: tenantId,
       p_email: identity.email,
       p_telefono: identity.phone,
+      p_actor: actor.id,
     }),
   ]);
   if (existingResult.error || candidatesResult.error) {
     console.error("[lana-inbox] patient link preview", existingResult.error?.message || candidatesResult.error?.message);
     return json(500, { error: "No se pudo revisar la identidad del paciente." });
   }
+  // Si el chat ya está vinculado a un paciente de otra sucursal, no se revela quién es.
+  let existingLink = existingResult.data || null;
+  if (existingLink?.patient_id && !(await actorCanAccessPatient(admin, tenantId, actor.id, String(existingLink.patient_id), "patients"))) {
+    existingLink = { restricted: true, link_kind: existingLink.link_kind, created_at: existingLink.created_at };
+  }
   return json(200, {
     ok: true,
     conversation: identity,
-    existing_link: existingResult.data || null,
+    existing_link: existingLink,
     candidates: candidatesResult.data || [],
   });
 }
@@ -970,6 +1001,16 @@ async function confirmPatientLink(actor: Actor, tenantId: string, conversationId
   const identity = resolved.identity;
   const selectedPatientId = body.patient_id ? uuid(body.patient_id) : null;
   if (body.patient_id && !selectedPatientId) return json(400, { error: "El expediente elegido no es válido." });
+  // El navegador elige el paciente: se comprueba aquí (la función de base de datos solo mira la clínica) y también el
+  // vínculo que ya tuviera el chat, que esa función devuelve sin revisar.
+  if (selectedPatientId && !(await actorCanAccessPatient(admin, tenantId, actor.id, selectedPatientId, "patients"))) {
+    return json(403, { error: "Ese expediente no es de tus sucursales." });
+  }
+  const previous = await admin.from("camila_lana_handoffs").select("patient_id").eq("tenant_id", tenantId).eq("lana_conversation_id", conversationId).maybeSingle();
+  if (previous.error) return json(500, { error: "No se pudo revisar si la conversación ya estaba vinculada." });
+  if (previous.data?.patient_id && !(await actorCanAccessPatient(admin, tenantId, actor.id, String(previous.data.patient_id), "patients"))) {
+    return json(403, { error: "Esta conversación ya está vinculada a un expediente de otra sucursal." });
+  }
   const { data, error } = await admin.rpc("camila_confirmar_lana_handoff", {
     p_tenant_id: tenantId,
     p_actor_id: actor.id,
@@ -1265,7 +1306,7 @@ async function handleInbox(req: Request): Promise<Response> {
         const scheduleDenied = requirePermission(actor, "schedule.read", "Tu rol no permite consultar disponibilidad de Agenda.");
         if (scheduleDenied) return scheduleDenied;
         return action === "availability_catalog"
-          ? await availabilityCatalog(auth.tenantId)
+          ? await availabilityCatalog(actor, auth.tenantId)
           : await availableSlots(actor, auth.tenantId, url);
       }
       const conversationId = url.searchParams.get("conversation_id") ? uuid(url.searchParams.get("conversation_id")) : null;

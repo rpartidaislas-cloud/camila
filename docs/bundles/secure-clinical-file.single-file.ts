@@ -254,6 +254,57 @@ const corsHeaders = corsPublic;
 return { makeCors, corsPublic, corsHeaders };
 })();
 
+// ── _shared/patient-scope.ts ──
+const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+// Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
+// Un valor que declara el navegador no decide la regla: la base la resuelve con
+// smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
+// Falla cerrado: ante cualquier error o respuesta que no sea `true`, el acceso se niega.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// Dominios válidos en la base: patients, schedule, clinical, messages, finance (otro valor se niega).
+async function actorCanAccessPatient(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  patientId: string,
+  domain = "clinical",
+): Promise<boolean> {
+  if (!tenantId || !actorId || !patientId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_can_access_patient_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_patient: patientId,
+      p_domain: domain,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Conserva solo las filas cuyo paciente puede ver quien llama. `idOf` lee el id del paciente de la fila.
+async function filterAccessiblePatients<T>(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  rows: T[],
+  idOf: (row: T) => string,
+  domain = "clinical",
+): Promise<T[]> {
+  const checks = await Promise.all(
+    rows.map((row) => actorCanAccessPatient(admin, tenantId, actorId, idOf(row), domain)),
+  );
+  return rows.filter((_row, i) => checks[i]);
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients };
+})();
+
 // ── secure-clinical-file/index.ts ──
 // Verifica archivos privados recién subidos antes de que puedan vincularse a datos clínicos.
 const SB_URL = Deno.env.get('SUPABASE_URL') || Deno.env.get('SB_URL') || '';
@@ -297,6 +348,12 @@ Deno.serve(async (req: Request) => {
     if (neededPermission) {
       const denied = await requirePermission(auth, CORS, neededPermission);
       if (denied) return denied;
+    }
+    // Archivos clínicos: la ruta es clínica/paciente/archivo/nombre (el mismo contrato que la política de Storage). Quien verifica
+    // —y, si no pasa, borra con service role— debe poder ver a ese paciente; si no, podía rechazar archivos de otra sucursal.
+    if (bucket === 'smyl-clinical-files') {
+      const patientId = path.split('/')[1] || '';
+      if (!await actorCanAccessPatient(admin, auth.tenantId!, auth.user!.id, patientId, 'clinical')) return reply(403,{ error:'Ese archivo es de un paciente fuera de tu alcance.' });
     }
     const downloaded = await admin.storage.from(bucket).download(path);
     if (downloaded.error || !downloaded.data) return reply(404,{ error:'No se encontró el archivo privado.' });

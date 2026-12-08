@@ -5,6 +5,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorInBranch } from "../_shared/branch-scope.ts";
+import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 import { smylAdmin as admin } from "../_shared/lana-linked.ts";
 import { aleatorioHex, sha256Hex, TOKEN_RE, UUID_RE } from "../_shared/smyl-pay-core.mjs";
 import {
@@ -88,6 +90,15 @@ async function accionesPersonal(req: Request, body: Json, CORS: Record<string, s
 
   const proposalId = body.proposal_id;
   if (typeof proposalId !== "string" || !UUID_RE.test(proposalId)) return json(CORS, 400, { error: "Propuesta inválida." });
+
+  // La llave de servicio se salta las reglas de la base: la propuesta debe ser de una sucursal de quien llama (o, si no
+  // tiene sucursal, de un paciente que pueda ver). Vale para listar, revocar y crear enlaces.
+  const { data: alcance } = await admin.from("smyl_proposals").select("id, branch_id, patient_id").eq("tenant_id", tenantId).eq("id", proposalId).maybeSingle();
+  if (!alcance) return json(CORS, 404, { error: "Propuesta no encontrada." });
+  const permitidaPorAlcance = alcance.branch_id
+    ? await actorInBranch(admin, tenantId, user.id, alcance.branch_id)
+    : await actorCanAccessPatient(admin, tenantId, user.id, String(alcance.patient_id || ""), "patients");
+  if (!permitidaPorAlcance) return json(CORS, 403, { error: "Esa propuesta es de otra sucursal." });
 
   if (body.action === "list") {
     const { data } = await admin.from("smyl_proposal_shares")
