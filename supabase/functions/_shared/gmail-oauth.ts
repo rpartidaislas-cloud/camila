@@ -1,4 +1,4 @@
-import { GMAIL_SCOPE } from "./gmail-core.mjs";
+import { GMAIL_SEND_SCOPE, normalizeEmail } from "./gmail-core.mjs";
 
 export const GMAIL_CLIENT_ID = (Deno.env.get("GOOGLE_GMAIL_CLIENT_ID") || "").trim();
 export const GMAIL_CLIENT_SECRET = (Deno.env.get("GOOGLE_GMAIL_CLIENT_SECRET") || "").trim();
@@ -74,6 +74,18 @@ export function gmailConfigured(): boolean {
   return Boolean(GMAIL_CLIENT_ID && GMAIL_CLIENT_SECRET && GMAIL_ENCRYPTION_KEY && GMAIL_REDIRECT_URI.startsWith("https://"));
 }
 
+export async function googleIdentity(accessToken: string): Promise<{ subject: string; email: string; name: string }> {
+  const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+  const subject = String(payload.sub || "").trim();
+  const email = normalizeEmail(payload.email);
+  const name = String(payload.name || "").replace(/[\r\n\0]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!response.ok || !subject || !email || payload.email_verified !== true) throw new Error("GOOGLE_IDENTITY_INVALID");
+  return { subject, email, name };
+}
+
 export async function refreshAccessToken(refreshToken: string): Promise<string> {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -87,7 +99,7 @@ export async function refreshAccessToken(refreshToken: string): Promise<string> 
     error.payload = payload;
     throw error;
   }
-  const scopes = String(payload.scope || GMAIL_SCOPE).split(/\s+/);
-  if (!scopes.includes(GMAIL_SCOPE)) throw new Error("GMAIL_SCOPE_MISSING");
+  const scopes = String(payload.scope || GMAIL_SEND_SCOPE).split(/\s+/);
+  if (!scopes.includes(GMAIL_SEND_SCOPE)) throw new Error("GMAIL_SCOPE_MISSING");
   return payload.access_token;
 }

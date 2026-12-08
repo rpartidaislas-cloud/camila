@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { requireUser } from "../_shared/auth.ts";
+import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
-import { GMAIL_SENDER, proposalMessage, providerFailure } from "../_shared/gmail-core.mjs";
+import { proposalMessage, providerFailure } from "../_shared/gmail-core.mjs";
 import { gmailConfigured, open, refreshAccessToken, sha256Hex } from "../_shared/gmail-oauth.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
@@ -23,11 +23,11 @@ async function finish(id: string, tenantId: string, status: "accepted" | "failed
   return data;
 }
 
-async function reconnect(tenantId: string, code: string) {
+async function reconnect(tenantId: string, connectionId: string, code: string) {
   await admin.from("smyl_gmail_connections").update({
     status: "reconnect_required", identity_status: "unavailable", refresh_token_ciphertext: null,
     last_error_code: code, updated_at: new Date().toISOString(),
-  }).eq("tenant_id", tenantId);
+  }).eq("tenant_id", tenantId).eq("id", connectionId);
 }
 
 Deno.serve(async (req: Request) => {
@@ -35,15 +35,16 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json(req, { error: "Método no permitido." }, 405);
   const auth = await requireUser(req, makeCors(req));
   if (auth.response) return auth.response;
-  if (!auth.user || !auth.tenantId || auth.user.id !== auth.tenantId) {
-    return json(req, { error: "Solo la persona propietaria puede enviar esta propuesta.", code: "owner_required" }, 403);
-  }
+  const denied = await requirePermission(auth, makeCors(req), "messages.respond");
+  if (denied) return denied;
+  if (!auth.user || !auth.tenantId) return json(req, { error: "Necesitas iniciar sesión." }, 401);
   if (!gmailConfigured()) return json(req, { error: "El correo todavía no está configurado.", code: "provider_not_configured" }, 503);
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const shareId = String(body.shareId || "");
   const token = String(body.token || "").toLowerCase();
   const deliveryId = String(body.idempotencyKey || "");
-  if (!UUID_RE.test(shareId) || !UUID_RE.test(deliveryId) || !TOKEN_RE.test(token) || body.consentConfirmed !== true) {
+  const connectionId = body.connectionId == null || body.connectionId === "" ? null : String(body.connectionId);
+  if (!UUID_RE.test(shareId) || !UUID_RE.test(deliveryId) || (connectionId !== null && !UUID_RE.test(connectionId)) || !TOKEN_RE.test(token) || body.consentConfirmed !== true) {
     return json(req, { error: "Revisa la propuesta y confirma el envío.", code: "invalid_request" }, 400);
   }
 
@@ -54,6 +55,7 @@ Deno.serve(async (req: Request) => {
     p_share_id: shareId,
     p_token_hash: await sha256Hex(token),
     p_consent_confirmed: true,
+    p_connection_id: connectionId,
   });
   if (claim.error) {
     const code = String(claim.error.code || "");
@@ -80,7 +82,10 @@ Deno.serve(async (req: Request) => {
     const patientResult = await admin.from("camila_pacientes").select("nombre,apellido").eq("tenant_id", auth.tenantId).eq("id", shareResult.data.patient_id).single();
     if (patientResult.error) throw new Error("CONTEXT_UNAVAILABLE");
     const portalUrl = `${PORTAL_ORIGIN}/my-smyl-private.html#access=${shareId}.${token}`;
+    const senderEmail = String(claimed.sender_email || "");
+    const claimedConnectionId = String(claimed.connection_id || "");
     const message = proposalMessage({
+      from: senderEmail,
       to: String(claimed.recipient_email || ""),
       clinicName: tenantResult.data.nombre || "Tu clínica dental",
       patientName: [patientResult.data.nombre, patientResult.data.apellido].filter(Boolean).join(" "),
@@ -90,7 +95,7 @@ Deno.serve(async (req: Request) => {
     const accessToken = await refreshAccessToken(refreshToken);
     let response: Response;
     try {
-      response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/${encodeURIComponent(GMAIL_SENDER)}/messages/send`, {
+      response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ raw: message.raw }),
@@ -103,7 +108,7 @@ Deno.serve(async (req: Request) => {
     const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok) {
       const failure = providerFailure(response.status, payload);
-      if (failure.connectionError) await reconnect(auth.tenantId, failure.connectionError);
+      if (failure.connectionError) await reconnect(auth.tenantId, claimedConnectionId, failure.connectionError);
       const delivery = await finish(deliveryId, auth.tenantId, failure.errorCode === "request_uncertain" ? "uncertain" : "failed", failure.errorCode);
       return json(req, { error: failure.httpStatus === 429 ? "Gmail limitó temporalmente los envíos." : "Gmail no aceptó el envío.", code: failure.errorCode, delivery }, failure.httpStatus);
     }
@@ -115,12 +120,12 @@ Deno.serve(async (req: Request) => {
     const delivery = await finish(deliveryId, auth.tenantId, "accepted", null, messageId, String(payload.threadId || "").slice(0, 255) || null);
     await admin.from("smyl_gmail_connections").update({
       identity_status: "verified_by_send", last_verified_at: new Date().toISOString(), last_error_code: null, updated_at: new Date().toISOString(),
-    }).eq("tenant_id", auth.tenantId);
+    }).eq("tenant_id", auth.tenantId).eq("id", claimedConnectionId);
     return json(req, { delivery });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const refreshFailed = ["GOOGLE_REFRESH_FAILED", "GMAIL_SCOPE_MISSING", "TOKEN_ENVELOPE_INVALID"].includes(message);
-    if (refreshFailed) await reconnect(auth.tenantId, "refresh_failed");
+    if (refreshFailed) await reconnect(auth.tenantId, String(claimed.connection_id || ""), "refresh_failed");
     const delivery = await finish(deliveryId, auth.tenantId, "failed", refreshFailed ? "oauth_revoked" : "provider_unavailable").catch(() => claimed);
     return json(req, { error: refreshFailed ? "La autorización venció. Vuelve a conectar Gmail." : "No se pudo preparar el correo.", code: refreshFailed ? "reconnect_required" : "provider_unavailable", delivery }, refreshFailed ? 412 : 503);
   }

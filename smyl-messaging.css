@@ -7,6 +7,7 @@
 .messaging-status{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border:1px solid #cfd5e0;border-radius:999px;background:#f2f8f5;color:#343b69;font-size:12px;font-weight:700;white-space:nowrap}
 .messaging-status::before{content:'';width:7px;height:7px;border-radius:50%;background:#3063c1}
 .messaging-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.75fr);gap:16px;align-items:start}
+.messaging-email-page{max-width:1320px}.messaging-email-page .messaging-head{margin-bottom:18px}.messaging-email-layout{display:block}
 .messaging-card{border:1px solid var(--color-border,#d9e0e8);border-radius:14px;background:var(--color-surface,#fff);box-shadow:0 6px 22px rgba(20,47,67,.045)}
 .messaging-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:20px 22px 16px;border-bottom:1px solid var(--color-border,#e0e7ec)}
 .messaging-card h2{margin:0 0 5px;font-size:17px;letter-spacing:-.2px}
@@ -22,8 +23,6 @@
 .messaging-empty-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e9f5f2;color:#3748b8;font-size:20px}
 .messaging-empty h2{margin:3px 0 0;font-size:19px}.messaging-empty p{max-width:580px}
 .messaging-guardrail{padding:19px 20px}.messaging-guardrail>h2{margin:6px 0 15px;font-size:16px}.messaging-guardrail>.messaging-checklist{gap:8px}.messaging-guardrail>.messaging-checklist li{grid-template-columns:26px minmax(0,1fr);padding:10px;background:#f8fbfb}.messaging-guardrail>.messaging-checklist i{width:26px;height:26px;border-radius:8px;font-size:12px}.messaging-guardrail>.messaging-checklist strong{margin:0;font-size:12px}.messaging-guardrail>.messaging-checklist span{font-size:12px}.messaging-guardrail-note{margin-top:14px!important;padding-top:13px;border-top:1px solid #e2e9ed;font-size:12px!important;line-height:1.55!important}
-.messaging-page .gmail-settings{margin:0;border:1px solid var(--color-border,#d9e0e8);border-radius:14px;background:#fff;box-shadow:0 6px 22px rgba(20,47,67,.045)}
-.messaging-page .gmail-settings .card-title{font-size:17px}
 @media(max-width:900px){.messaging-grid{grid-template-columns:1fr}.messaging-head{align-items:flex-start}.messaging-status{display:none}}
 @media(max-width:760px){.messaging-page{padding:18px 14px 88px}.messaging-head h1{font-size:24px}.messaging-card>header,.messaging-card-body{padding-left:16px;padding-right:16px}.messaging-actions{display:grid}.messaging-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){.messaging-page *{scroll-behavior:auto!important}}
