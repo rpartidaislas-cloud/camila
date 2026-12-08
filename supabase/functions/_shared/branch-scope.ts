@@ -1,6 +1,6 @@
 // Alcance por sucursal para las funciones Edge que usan service role (que se saltan la RLS y los triggers).
 // La base lo resuelve con smyl_actor_in_branch_explicit / smyl_actor_branch_ids_explicit (migración
-// 20270101100000): el actor sale de la sesión, nunca del cuerpo de la petición. Falla cerrado.
+// 20270127100000): el actor sale de la sesión, nunca del cuerpo de la petición. Falla cerrado.
 export interface RpcClient {
   // deno-lint-ignore no-explicit-any
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;

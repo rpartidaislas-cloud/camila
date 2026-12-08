@@ -13,7 +13,7 @@ try { pglite = require.resolve('@electric-sql/pglite', { paths: [...(process.env
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || process.env.SMYL_REQUIRE_PGLITE === '1') throw e; }
 const sql1 = read('supabase/migrations/20261214100000_smyl_branch_scope_core.sql');
 const sql = read('supabase/migrations/20261214200000_smyl_branch_locks.sql');
-const fixes = read('supabase/migrations/20270102100000_smyl_branch_guard_fixes.sql');
+const fixes = read('supabase/migrations/20270127110000_smyl_branch_guard_fixes.sql');
 
 test('la migración 2A declara guardas, políticas restrictivas y envoltorios', () => {
   assert.match(sql, /create or replace function public\.smyl_guard_branch_write/);

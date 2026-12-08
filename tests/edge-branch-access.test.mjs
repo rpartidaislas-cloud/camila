@@ -25,7 +25,7 @@ test('el helper de sucursal de las funciones edge falla cerrado y usa el actor e
 });
 
 test('la migración 2B define las ayudas con actor explícito solo para service_role', () => {
-  const sql = read('supabase/migrations/20270101100000_smyl_branch_actor_helpers.sql');
+  const sql = read('supabase/migrations/20270127100000_smyl_branch_actor_helpers.sql');
   for (const fn of ['smyl_actor_is_global_explicit(uuid, uuid)', 'smyl_actor_branch_ids_explicit(uuid, uuid)', 'smyl_actor_in_branch_explicit(uuid, uuid, uuid)', 'smyl_actor_patient_in_branches_explicit(uuid, uuid, uuid)']) {
     assert.ok(sql.includes(`revoke all on function public.${fn} from public, anon, authenticated;`), fn + ' sin acceso para usuarios');
     assert.ok(sql.includes(`grant execute on function public.${fn} to service_role;`), fn + ' solo service_role');
@@ -65,7 +65,7 @@ test('mila-actions, smyl-proposal-share, appointment-negotiations, mila-intervie
 });
 
 test('la migración de correcciones de 2A: guard solo en escrituras directas, tablas clínicas por paciente y aviso claro en la lista de espera', () => {
-  const sql = read('supabase/migrations/20270102100000_smyl_branch_guard_fixes.sql');
+  const sql = read('supabase/migrations/20270127110000_smyl_branch_guard_fixes.sql');
   assert.equal((sql.match(/pg_trigger_depth\(\) > 1/g) || []).length, 2, 'los dos guards omiten efectos secundarios de otros triggers');
   assert.match(sql, /smyl_guard_branch_write\(%L, %L\)', t, 'branch_id', 'patient'/);
   assert.match(sql, /Este paciente ya está en la lista de espera de otra sucursal/);
