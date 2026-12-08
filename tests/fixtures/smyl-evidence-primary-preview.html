@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SMYL · Fotos y radiografías con dientes temporales (datos inventados)</title>
+  <link rel="stylesheet" href="../../smyl-ui-template-v3.css?v=6">
+  <link rel="stylesheet" href="../../smyl-dental-record.css?v=7">
+  <link rel="stylesheet" href="../../smyl-photo-review.css?v=1">
+  <link rel="stylesheet" href="../../smyl-radiograph-review.css?v=2">
+  <link rel="stylesheet" href="../../smyl-radiograph-workbench.css?v=27">
+  <style>body{margin:0;min-height:100vh;background:#f4f7fb;font-family:Inter,system-ui,sans-serif}#open{margin:16px;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#0b1b2e;color:#fff;font-weight:700}#host{padding:8px}</style>
+</head>
+<body>
+  <!-- ?m=photo (revisión de fotografías) o ?m=rx (mesa radiográfica). Todo es inventado; no hay red ni datos reales. -->
+  <div id="host"></div>
+  <button id="open" type="button" hidden>Abrir mesa radiográfica</button>
+  <script src="../../smyl-case-model.js?v=1"></script>
+  <script src="../../smyl-dental-model.js?v=7"></script>
+  <script src="../../smyl-tooth-map.js?v=4"></script>
+  <script src="../../smyl-photo-findings.js?v=2"></script>
+  <script src="../../smyl-analysis-workflow.js"></script>
+  <script src="../../smyl-photo-review-model.js"></script>
+  <script src="../../smyl-review-evidence.js"></script>
+  <script src="../../smyl-radiograph-review-model.js?v=10"></script>
+  <script>
+    const params = new URLSearchParams(location.search), mode = params.get('m') || 'photo';
+    window.miRolEquipo = 'dueño'; window.tenantId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; window.pacienteActual = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' };
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620"><rect width="1200" height="620" fill="#151b22"/><ellipse cx="600" cy="320" rx="480" ry="230" fill="#3f4852"/><path d="M180 330 Q600 70 1020 330" fill="none" stroke="#9aa6b2" stroke-width="28"/></svg>';
+    const blob = new Blob([svg], { type: 'image/svg+xml' });
+  </script>
+  <script src="../../smyl-photo-review.js?v=6"></script>
+  <script src="../../smyl-radiograph-review.js?v=35"></script>
+  <script>
+    if (mode === 'photo') {
+      const sha = 'c'.repeat(64);
+      const doc = { schema: 1, photos: [{ view: 'frontal', sha256: sha }], analysis: null, items: [
+        { id: '21111111-1111-4111-8111-111111111111', sourceId: '', view: 'frontal', tooth: '55', text: 'Mancha oscura en el molar temporal; por comprobar.', state: 'pending' },
+        { id: '22222222-2222-4222-8222-222222222222', sourceId: '', view: 'frontal', tooth: '16', text: 'Restauración visible.', state: 'confirmed' }
+      ] };
+      SmylPhotoReview.mount(document.getElementById('host'), { photos: [{ view: 'frontal', sha256: sha, role: 'original', url: URL.createObjectURL(blob) }], document: doc, onChange() {}, onSave() {} });
+      window.__open = () => document.querySelector('.pr-finding-card, [data-finding], article button')?.click();
+    } else {
+      window.SmylDentalModel = { ...SmylDentalModel };
+      const study = { id: '11111111-1111-4111-8111-111111111111', type: 'panoramic', label: 'Panorámica inventada', asset: { sha256: 'a'.repeat(64) } };
+      const documentValue = { schema: 1, study: { id: study.id, type: 'panoramic', sha256: 'a'.repeat(64) }, workflow: { state: 'completed', attempt: 1 },
+        analysis: { model: 'claude-sonnet-4-6', at: '2026-12-04T12:00:00.000Z', requestId: 'msg_inventado', report: { schema: 1, quality: 'usable', qualityNote: 'Imagen inventada para la prueba.', observations: [
+          { id: 'r1', category: 'density', tooth: '46', observation: 'Cambio de densidad por comprobar.', evidence: 'Zona radiolúcida delimitada.' },
+          { id: 'r2', category: 'other', tooth: null, observation: 'Zona posterior por ubicar.', evidence: 'Estructura por valorar.' }], limitations: [] } },
+        items: [
+          { id: '21111111-1111-4111-8111-111111111111', sourceId: 'r1', tooth: '75', text: 'Cambio de densidad por comprobar.', x: .66, y: .62, state: 'pending' },
+          { id: '22222222-2222-4222-8222-222222222222', sourceId: 'r2', tooth: '', text: 'Zona posterior por ubicar.', x: .3, y: .55, state: 'pending' }] };
+      let row = { document: documentValue, revision: 1, updated_at: '2026-12-04T12:00:00.000Z' };
+      window.__reviewSaves = [];
+      window.SmylRadiographReviewStore = { connect: async () => ({ load: async () => structuredClone(row), save: async (value, revision) => { window.__reviewSaves.push(structuredClone(value)); row = { document: structuredClone(value), revision: revision + 1, updated_at: new Date().toISOString() }; return structuredClone(row); } }) };
+      window.SmylRadiographAnalysisClient = {};
+      const open = document.getElementById('open'); open.hidden = false;
+      open.onclick = () => SmylRadiographReview.open({ study, blob, tenant: tenantId, patient: pacienteActual.id, current: () => true });
+    }
+  </script>
+</body>
+</html>

@@ -46,8 +46,6 @@ for (const width of [1440, 1024, 390]) {
     await page.waitForSelector('html[data-preview-ready=true]');
     const assign=page.locator('[data-thread-assign]'), menu=page.locator('[data-thread-more]'), schedule=page.locator('[data-thread-primary-action="schedule"]');
     const ownerButton = page.getByRole('button',{name:/Atiende el chat/});
-    // En celular el responsable vive dentro del panel «Opciones del chat» (botón de engrane); en escritorio está en la cabecera.
-    const compact = width < 500;
     async function showOwner() {
       if (!(await ownerButton.isVisible())) await page.locator('[data-thread-options]').click();
       assert.equal(await ownerButton.isVisible(), true, 'el responsable es alcanzable a '+width+' px');
@@ -55,8 +53,14 @@ for (const width of [1440, 1024, 390]) {
     async function checkWidth(options = {}) {
       const header = await page.locator('.smyl-inbox-thread-head').boundingBox();
       const identity = page.locator('[data-inbox-context]');
-      if (compact) { if (!options.ownerHidden) await showOwner(); }
-      else assert.ok(await identity.evaluate(el => el.nextElementSibling?.matches('[data-thread-owner]')), 'Ficha y asignación son controles vecinos e independientes');
+      // La bandeja y la ficha pueden estrechar el hilo incluso en escritorio.
+      const compact = header.width <= 700;
+      if (compact) {
+        assert.equal(await page.locator('[data-thread-options-panel] [data-thread-owner]').count(), 1);
+        if (!options.ownerHidden) await showOwner();
+      } else {
+        assert.ok(await identity.evaluate(el => el.nextElementSibling?.matches('[data-thread-owner]')), 'Ficha y asignación son controles vecinos e independientes');
+      }
       assert.ok(await identity.evaluate((el, owner) => !el.contains(owner), await page.locator('[data-thread-owner]').elementHandle()), 'Ficha y asignación son controles independientes (uno no contiene al otro)');
       for(const control of (compact ? [identity,schedule] : [identity,ownerButton,schedule])) {
         const box=await control.boundingBox(); assert.ok(box && box.width>0 && box.x>=header.x-1 && box.x+box.width<=header.x+header.width+1,'Header action fits at '+width);
@@ -130,8 +134,11 @@ for (const width of [1440, 820, 390]) test('Filtros sólo contiene estado y cana
   await panel.waitFor();
   assert.equal(await page.locator('[data-inbox-notify],[data-inbox-operations],[data-inbox-bulk],[data-inbox-refresh]').count(),0);
   const paused=panel.locator('[data-inbox-filter="paused"]'), channel=panel.locator('[data-channel-value="instagram"]');
-  assert.equal(await panel.getByRole('button').count(),6);
-  assert.equal(await panel.locator('[data-channel-value]').count(),3);
+  // 6 filtros (estado y canal) + «Limpiar filtros», agregado en #517.
+  assert.equal(await panel.getByRole('button').count(),8);
+  const clear=panel.locator('[data-inbox-filter-clear]');
+  assert.equal(await clear.textContent(),'Limpiar filtros');
+  assert.equal(await panel.locator('[data-channel-value]:not([data-channel-value=""])').count(),3);
   assert.equal(await channel.getAttribute('aria-pressed'),'false');
   assert.equal(await panel.evaluate(el=>el.contains(document.activeElement)),true);
   await paused.click();
@@ -148,6 +155,19 @@ for (const width of [1440, 820, 390]) test('Filtros sólo contiene estado y cana
   await channel.press('Escape');
   assert.equal(await panel.isVisible(),false);
   assert.equal(await filters.evaluate(el=>el===document.activeElement),true);
+  await filters.press('Enter');
+  await panel.waitFor();
+  await paused.click(); await channel.click();
+  assert.equal(await filters.getAttribute('data-active'),'true');
+  await clear.click();
+  assert.equal(await panel.isVisible(),false);
+  assert.equal(await filters.getAttribute('data-active'),'false');
+  assert.equal(await filters.evaluate(el=>el===document.activeElement),true);
+  await filters.press('Enter');
+  await panel.waitFor();
+  assert.equal(await paused.getAttribute('aria-pressed'),'false');
+  assert.equal(await channel.getAttribute('aria-pressed'),'false');
+  await clear.press('Escape');
   await page.evaluate(()=>window.SmylInbox.openOperations());
   await page.locator('[data-operations-dialog][open]').waitFor();
   await page.locator('[data-operations-close]').click();

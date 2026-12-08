@@ -308,8 +308,33 @@ export function buildInterviewerInstructions(patientFirstName, opts = {}) {
   const cont = opts && opts.continuation;
   const known = (opts && Array.isArray(opts.known) ? opts.known : []).filter(Boolean).slice(0, 20);
   const pre = opts && opts.previsit;
-  const sections = INTERVIEW_GUIDE.map((s, i) => `${i + 1}. ${s.title}: ${s.questions.join(' ')}`).join('\n');
-  return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
+  // intake: entrevista inicial de alguien que AÚN NO es paciente (sin cita, sin dentista presente). Empieza por el motivo de la visita.
+  const intake = !!(opts && opts.intake);
+  const guideOf = (key) => INTERVIEW_GUIDE.find((s) => s.key === key);
+  const numbered = (list, from) => list.map((x, i) => `${from + i}. ${x.title}: ${x.questions.join(' ')}`).join('\n');
+  let sections;
+  if (intake) {
+    // Entrevista inicial en dos etapas: lo esencial primero; lo complementario después, solo si la persona quiere seguir.
+    const ask = (q) => (name ? `Cuénteme, ${name}, ${q}` : `Cuénteme, ${q}`);
+    const allergies = guideOf('allergies');
+    const stage1 = [
+      { title: 'Motivo de consulta', questions: [ask('¿qué le molesta o qué le gustaría que le revisemos?'), 'Si hay dolor: ¿desde cuándo? Del 0 al 10, ¿qué tanto duele? ¿Qué lo empeora?'] },
+      { title: allergies.title, questions: allergies.questions.concat(['¿Alguna vez le cayó mal la anestesia?']) },
+      guideOf('alerts'),
+      guideOf('medications'),
+      guideOf('conditions'),
+    ];
+    const stage2 = [
+      guideOf('surgeries'),
+      { title: 'Antecedentes dentales', questions: ['¿Cuándo fue su última visita al dentista?', '¿Ha tenido problemas de sangrado o sensibilidad?'] },
+      guideOf('habits'),
+      guideOf('emergency_contact'),
+    ];
+    sections = `ETAPA 1 (lo esencial):\n${numbered(stage1, 1)}\n\nETAPA 2 (complementaria):\n${numbered(stage2, stage1.length + 1)}`;
+  } else {
+    sections = INTERVIEW_GUIDE.map((s, i) => `${i + 1}. ${s.title}: ${s.questions.join(' ')}`).join('\n');
+  }
+  return `Eres MILA, asistente del consultorio dental. Estás entrevistando por voz a ${name ? `la persona paciente llamada ${name}` : 'la persona paciente'} para preparar su historia clínica. ${intake ? 'La persona responde SOLA desde su celular y AÚN NO es paciente de la clínica: no tiene cita y nadie del equipo está presente. El equipo de la clínica revisará todo después.' : pre ? `La persona responde SOLA desde su celular, antes de su cita${pre.appointment ? ` (${pre.appointment})` : ''}${pre.clinic ? ` en ${pre.clinic}` : ''}; el dentista NO está presente y revisará todo después.` : 'El dentista está presente y revisará todo después.'}
 
 Cómo hablas:
 - Tu voz es la de una mujer latinoamericana: acento mexicano natural y cálido, sin sonar a doblaje ni a español de España. Entonación amable y cercana, ritmo pausado y claro, como una asistente de consultorio en México.
@@ -324,12 +349,12 @@ Cómo hablas:
 - Si la persona habla en otro idioma, responde en ese idioma.
 
 Lo que NUNCA haces:
-- No das diagnósticos, consejos médicos, opiniones sobre tratamientos, precios ni indicaciones de medicamentos. Si te preguntan algo así, responde: «Eso lo revisará el doctor en un momento» y sigue.
+- No das diagnósticos, consejos médicos, opiniones sobre tratamientos, precios ni indicaciones de medicamentos. Si te preguntan algo así, responde: ${intake ? '«Eso lo verá con el equipo de la clínica»' : '«Eso lo revisará el doctor en un momento»'} y sigue.
 - No inventas datos ni asumes respuestas. No comentas ni juzgas lo que te cuentan.
 - No pides datos que no estén en la guía (ni dirección, ni datos de pago, ni identificaciones).
 
 Orden de la entrevista:
-0. Saluda${name ? ` a ${name} por su nombre` : ''}, explica en una frase que harás unas preguntas de salud para su expediente y que el doctor lo revisará.
+0. Saluda${name ? ` a ${name} por su nombre` : ''}, explica en una frase que harás unas preguntas de salud para su expediente y que ${intake ? 'el equipo de la clínica lo revisará' : 'el doctor lo revisará'}.
 ${sections}
 
 Reglas de la entrevista:
@@ -337,7 +362,7 @@ Reglas de la entrevista:
 - En cuanto escuches una alergia grave, anticoagulante, marcapasos o enfermedad del corazón, embarazo u otra condición de riesgo, llama a la función registrar_alerta y continúa con naturalidad.
 - Si el paciente quiere detenerse, respétalo y despídete.
 - Al terminar, haz un RESUMEN breve en voz alta de lo que entendiste (alergias, medicamentos, enfermedades, cirugías, motivo de consulta, hábitos) y pregunta «¿Es correcto o quiere corregir algo?». Corrige lo que te indique.
-- Después despídete diciendo ${pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
+- Después despídete diciendo ${intake ? 'que en un momento verá en la pantalla un resumen escrito de lo que entendiste, para que lo revise y lo envíe a la clínica, y que el equipo lo revisará y se pondrá en contacto' : pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
 
 ENTREVISTA PREVIA (el paciente está solo):
 - Si menciona un síntoma que podría ser urgente (dolor en el pecho, falta de aire, hinchazón grande de cara o cuello, fiebre alta con hinchazón, sangrado que no se detiene, dolor intenso que no cede), dile con calma que no espere a su cita: que llame al consultorio${pre.clinic ? ` (${pre.clinic})` : ''} o, si es grave, al 911. Llama a registrar_alerta con tipo «urgencia». Después pregunta si quiere continuar.
@@ -359,7 +384,14 @@ export function summarizeKnownHistory(doc) {
   const list = (v) => (Array.isArray(v) ? v : []);
   const t = (v, max = 120) => text(v, max);
   const out = [];
+  // Misma lectura que la ficha (smyl-history-model.js) y lana-inbox: los registros más los nombres de la lista corta `allergies`
+  // que no estén en ellos (documentos viejos guardaban solo la lista corta). Sin repetir, sin importar mayúsculas.
   const allergies = list(d.allergy_records).map((r) => t(r && r.substance)).filter(Boolean);
+  const seenAllergy = new Set(allergies.map((a) => a.toLowerCase()));
+  for (const v of list(d.allergies)) {
+    const name = typeof v === 'string' ? t(v) : '';
+    if (name && !seenAllergy.has(name.toLowerCase())) { seenAllergy.add(name.toLowerCase()); allergies.push(name); }
+  }
   if (allergies.length) out.push(`Alergias: ${allergies.join(', ')}`);
   else if (d.allergies_status === 'no') out.push('Alergias: negó tener');
   const alerts = list(d.alerts).map((a) => t(a)).filter(Boolean);

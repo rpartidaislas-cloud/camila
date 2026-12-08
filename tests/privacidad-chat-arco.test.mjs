@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import P from '../smyl-privacy-inbox.js';
+import { assetIndex } from './helpers/asset-version.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (f) => fs.readFileSync(root + f, 'utf8');
@@ -64,7 +65,7 @@ test('el chat llama al aviso con lo que escribió el paciente; web y móvil igua
   assert.match(inbox, /hasPermission\('patients\.manage'\)/);
   for (const f of ['smyl-inbox.js', 'smyl-privacy-inbox.js', 'smyl-privacy-inbox.css']) assert.equal(read(f), read('mobile/www/' + f), f);
   assert.doesNotMatch(read('smyl-privacy-inbox.js'), /innerHTML/);
-  for (const f of ['app.html', 'mobile/www/app.html']) { const a = read(f); assert.match(a, /smyl-privacy-inbox\.js\?v=2/); assert.match(a, /smyl-privacy-inbox\.css\?v=1/); assert.ok(a.indexOf('smyl-privacy-inbox.js') < a.indexOf('smyl-inbox.js?v=103')); }
+  for (const f of ['app.html', 'mobile/www/app.html']) { const a = read(f); assert.match(a, /smyl-privacy-inbox\.js\?v=2/); assert.match(a, /smyl-privacy-inbox\.css\?v=1/); assert.ok(a.indexOf('smyl-privacy-inbox.js') < assetIndex(a, 'smyl-inbox.js')); }
   for (const f of ['sw.js', 'mobile/www/sw.js']) { const a = read(f); assert.match(a, /\/camila\/smyl-privacy-inbox\.js\?v=2/); assert.match(a, /privacidad-chat-v1/); }
 });
 

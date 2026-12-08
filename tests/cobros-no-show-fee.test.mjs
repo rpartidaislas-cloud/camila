@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
@@ -62,7 +63,7 @@ test('la migración y las versiones quedan publicadas y sincronizadas con la app
   for (const file of ['app.html', 'sw.js']) {
     assert.match(read(file), /smyl-finance\.js\?v=(?:9\d|\d{3})/);
     assert.match(read(file), /smyl-finance\.css\?v=(?:6\d|[7-9]\d)/);
-    assert.match(read(file), /smyl-schedule\.js\?v=71/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
   }
   for (const file of ['smyl-finance.js', 'smyl-finance.css', 'smyl-schedule.js', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);

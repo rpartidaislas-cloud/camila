@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const js = read('smyl-finance.js');
@@ -66,8 +67,8 @@ test('el diálogo usa texto mínimo de 12 px, se adapta al celular y está publi
   assert.match(block, /\.billing-manifest \[hidden\]\{display:none!important\}/);
   assert.match(block, /\.billing-manifest \.finance-actions\{[^}]*position:sticky;bottom:0/);
   assert.match(js, /d\.querySelector\('\.billing-manifest-list'\)\.hidden=true/);
-  assert.match(read('app.html'), /smyl-finance\.js\?v=91/);
-  assert.match(read('app.html'), /smyl-finance\.css\?v=65/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-finance.js', 91);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-finance.css', 65);
   assert.match(read('sw.js'), /carta-manifiesto-v1/);
   for (const f of ['smyl-finance.js', 'smyl-finance.css', 'app.html', 'sw.js']) assert.equal(read(`mobile/www/${f}`), read(f), f);
 });

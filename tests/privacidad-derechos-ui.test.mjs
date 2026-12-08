@@ -68,10 +68,10 @@ test('usa solo las funciones de la base con permiso y nunca escribe tablas direc
 test('se publica en la app, el service worker y la app móvil; ya NO hay entrada en Configuración', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
     const html = read(f);
-    assert.match(html, /<link rel="stylesheet" href="smyl-privacy-rights\.css\?v=2">/);
+    assert.match(html, /<link rel="stylesheet" href="smyl-privacy-rights\.css\?v=3">/);
     assert.match(html, /<script defer src="smyl-privacy-rights\.js\?v=3"><\/script>/);
   }
-  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /smyl-privacy-rights\.js\?v=3[\s\S]*smyl-privacy-rights\.css\?v=2/);
+  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /smyl-privacy-rights\.js\?v=3[\s\S]*smyl-privacy-rights\.css\?v=3/);
   assert.doesNotMatch(read('smyl-settings-hub.js'), /Privacidad y derechos/);
   assert.doesNotMatch(read('smyl-navigation.js'), /'privacidad'|Privacidad y derechos/);
   assert.doesNotMatch(read('smyl-privacy-rights.js'), /p-privacidad|win\.ir = function/, 'ya no es una pantalla: vive dentro de cada paciente');

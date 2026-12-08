@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const p360 = read('smyl-patient-360.js');
@@ -35,18 +36,15 @@ test('las inasistencias y cancelaciones cuentan como citas anteriores y las pró
 
 test('los datos del paciente se escriben escapados en el contexto', () => {
   // Todo dato variable pasa por esc(); los números y etiquetas fijas no necesitan escape.
-  for (const piece of ['esc(apptWhen(', 'esc(apptService(', 'esc(apptWho(', 'esc(date(', 'esc(next.status)', 'esc(VISIT_STATUS[']) assert.ok(block.includes(piece), `falta escapar ${piece}`);
+  for (const piece of ['esc(apptWhen(', 'esc(apptService(', 'esc(apptWho(', 'esc(date(', 'esc(next.status)', 'esc(appointmentStatus(']) assert.ok(block.includes(piece), `falta escapar ${piece}`);
   assert.doesNotMatch(block, /\+\s*(?:a|next|last)\.(?:service_id|professional_id|notes|notas)\b/);
 });
 
-test('el encabezado ya no repite teléfono y correo y la barra solo lleva Agendar cita y Nueva evolución', () => {
+test('el encabezado ya no repite teléfono y correo y ya no hay barra de acciones encima de la ficha', () => {
   assert.doesNotMatch(p360, /p360-contact-line|function contactLine|\+ Agregar teléfono o correo|bindContactLink/);
   assert.match(p360, /function contactRow\(label,value\)\{if\(value\|\|!canEditPatient\(\)\)return dataRow\(label,value\);/);
   const bar = read('smyl-professional-v3.js');
-  const items = bar.slice(bar.indexOf('function patientBar()'), bar.indexOf('function treatmentJourney()'));
-  assert.match(items, /\['Agendar cita','calendar'/);
-  assert.match(items, /\['Nueva evolución','note'/);
-  for (const label of ['Cotizar', 'Cobrar', 'Enviar mensaje']) assert.doesNotMatch(items, new RegExp(`\\['${label}','`));
+  assert.doesNotMatch(bar, /function patientBar\(|\['Agendar cita','calendar'|\['Nueva evolución','note'/);
 });
 
 test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
@@ -62,8 +60,8 @@ test('el CSS nuevo no baja de 12 px y se apila en pantallas angostas', () => {
 test('la copia móvil y la caché publican las mismas versiones', () => {
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=52/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=30/);
-    assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 66);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 42);
+    assertAssetVersionAtLeast(read(file), 'smyl-professional-v3.js', 18);
   }
 });

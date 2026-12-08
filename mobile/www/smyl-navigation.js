@@ -44,6 +44,7 @@
   // y organizar envíos. Cada ruta conserva su propia autorización y fuente de datos.
   var MESSAGING = [
     ['Chat', 'inbox', 'messages'],
+    ['Canales', 'conexiones', 'channels'],
     ['Correo', 'correo', 'email'],
     ['Mensajes masivos', 'mensajes-masivos', 'broadcast'],
     ['Plantillas WhatsApp', 'plantillas', 'templates'],
@@ -59,7 +60,7 @@
   ];
   // Todos los ajustes viven ahora en la pantalla Configuración (smyl-settings-hub.js), ordenada como el panel de LANA.
   // El menú solo tiene ese acceso; se marca mientras estás en cualquiera de las pantallas a las que lleva.
-  var SETTINGS_ROUTES = ['clinica', 'directorio', 'colaboraciones', 'conexiones', 'lanzamiento', 'seguridad', 'sim-config', 'plan', 'mi-consultorio', 'mi-cuenta', 'almacenamiento', 'avisos-cita', 'cumplimiento'];
+  var SETTINGS_ROUTES = ['clinica', 'directorio', 'colaboraciones', 'lanzamiento', 'seguridad', 'sim-config', 'plan', 'mi-consultorio', 'mi-cuenta', 'almacenamiento', 'avisos-cita', 'cumplimiento'];
   var SETTINGS = [['Configuración', 'configuracion', 'settings']];
   // Otros módulos agregan su propio botón al menú cuando no lo encuentran. Estas rutas ya no tienen botón visible,
   // pero se dejan registradas (ocultas) para que no reaparezcan sueltas en el menú.
@@ -69,7 +70,6 @@
     ['Mi clínica', 'clinica', 'clinic'],
     ['Directorio profesional', 'directorio', 'directory'],
     ['Colaboraciones', 'colaboraciones', 'patients'],
-    ['Canales y asistente', 'conexiones', 'channels'],
     ['Preparación operativa', 'lanzamiento', 'launch'],
     ['Seguridad', 'seguridad', 'shield'],
     ['Marca y simulación', 'sim-config', 'brand'],
@@ -345,9 +345,15 @@
 
     var workspace = document.createElement('div');
     workspace.className = 'connections-workspace';
+    var mobilePicker = document.createElement('label');
+    mobilePicker.className = 'connections-mobile-picker';
+    mobilePicker.innerHTML = '<span>Sección del centro</span><select aria-label="Sección del centro de canales"></select>';
+    var mobileSelect = mobilePicker.querySelector('select');
     var tabs = document.createElement('nav');
     tabs.className = 'connections-tabs';
     tabs.setAttribute('aria-label', 'Configuración de canales');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-orientation', 'vertical');
     var paneHost = document.createElement('div');
     paneHost.className = 'connections-pane-host';
     // Iconos de línea coherentes (antes eran letras sueltas: R, A, P, T).
@@ -360,38 +366,54 @@
       lab: lineIcon('<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M8 15h8"/>')
     };
     var entries = [
-      ['channels','Estado',TAB_ICONS.overview,'general'],
-      ['whatsapp','WhatsApp','<img src="icons/brands/whatsapp.svg" alt="">','channels'],
-      ['messenger','Messenger','<img src="icons/brands/messenger.svg" alt="">','channels'],
-      ['instagram','Instagram','<img src="icons/brands/instagram.svg" alt="">','channels'],
-      ['assistant','SMYL Asistente',TAB_ICONS.assistant,'tools'],
-      ['templates','Plantillas',TAB_ICONS.templates,'tools'],
-      ['automations','Automatizaciones',TAB_ICONS.automations,'tools'],
-      ['lab','Probar al asistente',TAB_ICONS.lab,'tools']
+      ['channels','Resumen',TAB_ICONS.overview,'overview'],
+      ['whatsapp','WhatsApp Business','<img src="icons/brands/whatsapp.svg" alt="">','accounts'],
+      ['messenger','Messenger','<img src="icons/brands/messenger.svg" alt="">','accounts'],
+      ['instagram','Instagram','<img src="icons/brands/instagram.svg" alt="">','accounts'],
+      ['assistant','SMYL Asistente',TAB_ICONS.assistant,'attention'],
+      ['automations','Automatizaciones',TAB_ICONS.automations,'attention'],
+      ['templates','Plantillas WhatsApp',TAB_ICONS.templates,'messages'],
+      ['lab','Probar al asistente',TAB_ICONS.lab,'control']
     ];
-    var groupLabels = { general: 'General', channels: 'Canales', tools: 'Herramientas' };
+    var groupLabels = { overview: 'Centro', accounts: 'Cuentas', attention: 'Atención automática', messages: 'Mensajes', control: 'Control' };
     var lastGroup = '';
     entries.forEach(function (entry, index) {
       if (entry[3] !== lastGroup) {
         var group = document.createElement('span');
         group.className = 'connections-tab-group-label';
+        group.setAttribute('role', 'presentation');
         group.textContent = groupLabels[entry[3]];
         tabs.append(group);
         lastGroup = entry[3];
       }
+      var optionGroup = mobileSelect.querySelector('optgroup[data-group="' + entry[3] + '"]');
+      if (!optionGroup) {
+        optionGroup = document.createElement('optgroup');
+        optionGroup.dataset.group = entry[3];
+        optionGroup.label = groupLabels[entry[3]];
+        mobileSelect.append(optionGroup);
+      }
+      var option = document.createElement('option');
+      option.value = entry[0];
+      option.textContent = entry[1];
+      optionGroup.append(option);
       var button = document.createElement('button');
       button.type = 'button';
       button.dataset.connectionTab = entry[0];
       button.dataset.connectionGroup = entry[3];
+      button.id = 'connections-tab-' + entry[0];
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-controls', 'connections-pane-' + entry[0]);
+      button.setAttribute('tabindex', index === 0 ? '0' : '-1');
       button.setAttribute('aria-selected', String(index === 0));
-      button.innerHTML = '<span class="connections-tab-icon' + (entry[0] === 'whatsapp' ? ' connections-tab-icon--whatsapp' : (entry[0] === 'messenger' || entry[0] === 'instagram' ? ' connections-tab-icon--brand' : '')) + '" aria-hidden="true">' + entry[2] + '</span><strong>' + entry[1] + '</strong>' + (entry[3] === 'channels' && entry[0] !== 'channels' ? '<i class="connections-tab-dot" data-tab-dot="' + entry[0] + '" data-state="pending" aria-hidden="true"></i><span class="connections-tab-sr" data-tab-state="' + entry[0] + '">Consultando estado</span>' : '');
+      button.innerHTML = '<span class="connections-tab-icon' + (entry[0] === 'whatsapp' ? ' connections-tab-icon--whatsapp' : (entry[0] === 'messenger' || entry[0] === 'instagram' ? ' connections-tab-icon--brand' : '')) + '" aria-hidden="true">' + entry[2] + '</span><strong>' + entry[1] + '</strong>' + (entry[3] === 'accounts' ? '<i class="connections-tab-dot" data-tab-dot="' + entry[0] + '" data-state="pending" aria-hidden="true"></i><span class="connections-tab-sr" data-tab-state="' + entry[0] + '">Consultando estado</span>' : '');
       tabs.append(button);
     });
 
     var overviewPane = document.createElement('section');
     overviewPane.className = 'connections-pane connections-overview-pane';
     overviewPane.dataset.connectionPane = 'channels';
-    overviewPane.innerHTML = '<header class="connections-pane-head"><span>ESTADO</span><h2>Canales de la clínica</h2><p>Activa la mensajería y conecta cada cuenta.</p></header>';
+    overviewPane.innerHTML = '<header class="connections-pane-head" tabindex="-1"><span>RESUMEN</span><h2>Canales de la clínica</h2><p>Consulta tus cuentas, automatizaciones y mensajes desde un solo lugar.</p></header>';
     var infrastructure = grid.querySelector('.connections-card-main');
     var channelCard = grid.querySelector('.connections-card:not(.connections-card-main)');
     var retry = channelCard && channelCard.querySelector('[data-channel-retry]');
@@ -443,6 +465,7 @@
       var brand = '<span class="connections-channel-brand' + (name === 'whatsapp' ? '' : ' connections-channel-brand--meta') + '" aria-hidden="true"><img src="icons/brands/' + name + '.svg" alt=""></span>';
       pane.innerHTML = '<header class="connections-pane-head connections-channel-head"><div class="connections-channel-identity">' + brand + '<div><h2>' + copy[0] + '</h2><p>' + copy[1] + '</p></div></div><span class="connections-platform-label" data-channel-pane-status data-state="pending">Sin conectar</span></header>' +
         '<ol class="connections-steps" data-channel-steps aria-label="Pasos para usar el canal"><li data-step="activate" data-state="pending"><b>1</b><span>Activar mensajería</span></li><li data-step="connect" data-state="pending"><b>2</b><span>Conectar canal</span></li><li data-step="configure" data-state="pending"><b>3</b><span>Configurar</span></li></ol>' +
+        '<p class="connections-channel-ready" role="status"><span aria-hidden="true">✓</span><strong>Conectado y listo</strong><small>La cuenta puede recibir y organizar mensajes.</small></p>' +
         '<section class="connections-channel-control"><div class="connections-channel-account"><header><h3>' + connectTitles[name] + '</h3><p>La conexión se autoriza en Meta. SMYL no recibe contraseñas.</p>' + (channelReqs[name] ? '<div class="connections-mode-reqs connections-channel-reqs"><strong>Antes de conectar</strong><ul>' + channelReqs[name].map(function (item) { return '<li>' + item + '</li>'; }).join('') + '</ul></div>' : '') + '</header><div class="connections-channel-list" data-channel-slot="' + name + '"></div></div>' +
         '<aside class="connections-channel-scope"><div><span>ALCANCE</span><h3 data-channel-scope-title>Se configura al conectar</h3><p data-channel-scope-copy>Primero conecta la cuenta. Después podrás revisar su alcance y herramientas.</p></div><dl><div><dt>Modo</dt><dd data-channel-mode>Pendiente</dd></div><div><dt>Historial</dt><dd data-channel-history>Pendiente</dd></div></dl></aside></section>' +
         '<section class="connections-channel-tools"><header><div><span>HERRAMIENTAS</span><h3>¿Qué quieres configurar?</h3></div><p>Cada ajuste tiene su propio espacio.</p></header><div data-channel-tools="' + name + '"></div></section>' +
@@ -457,11 +480,6 @@
     training.dataset.connectionPane = 'assistant';
     training.hidden = true;
     paneHost.append(training);
-    // Interruptor de la IA (task-id smyl-ia-interruptor): vive en la pestaña del asistente, debajo de la barra de estado, plegado
-    // hasta que se pulsa el chip «IA encendida · Administrar» (se abre solo si la IA está apagada o programada).
-    var iaSlot = shell.querySelector('[data-ia-interruptor-slot]');
-    var trainingBar = training.querySelector('.connections-training-bar');
-    if (iaSlot && trainingBar) { iaSlot.hidden = true; iaSlot.classList.add('assistant-ia-slot'); trainingBar.after(iaSlot); }
 
     var templatesPane = document.createElement('section');
     templatesPane.className = 'connections-pane connections-tools-pane';
@@ -483,10 +501,21 @@
     labPane.hidden = true;
     paneHost.append(labPane);
     labPane.append(preview);
+    // El laboratorio conserva sus enlaces anteriores, pero la prueba utiliza el
+    // mismo formulario y el mismo historial dentro del espacio del asistente.
 
+    paneHost.querySelectorAll('[data-connection-pane]').forEach(function (pane) {
+      var name = pane.dataset.connectionPane;
+      pane.id = 'connections-pane-' + name;
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', 'connections-tab-' + name);
+    });
     grid.remove();
     shell.querySelector('.connections-hero').after(workspace);
-    workspace.append(tabs, paneHost);
+    workspace.append(mobilePicker, tabs, paneHost);
+    if (window.SmylConnections && window.SmylConnections.connectAssistantPreview) {
+      window.SmylConnections.connectAssistantPreview(preview);
+    }
 
     function tool(label, copy, target, action, icon) {
       var button = document.createElement('button');
@@ -507,24 +536,126 @@
       host.append(tool('Probar canal', 'Revisa una respuesta antes de activar.', 'lab', 'Probar', '<svg viewBox="0 0 24 24"><path d="M7 5.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5.5L8 18.5v-3H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z"/><path d="m10 9 4 2-4 2z"/></svg>'));
     });
 
-    function select(name) {
+    var validNames = entries.map(function (entry) { return entry[0]; });
+    var previousRoute = (window.history.state && window.history.state.previousRoute) || '';
+    var routingFromHistory = false;
+    var pendingOpen = '';
+    function storageKey() {
+      var tenant = window.tenantId;
+      var actor = window.miUsuario && window.miUsuario.id;
+      return tenant ? 'smyl_connections_workspace:' + tenant + ':' + (actor || 'team') : '';
+    }
+    function readSaved() {
+      var key = storageKey();
+      if (!key) return '';
+      try { return window.localStorage.getItem(key) || ''; } catch (_) { return ''; }
+    }
+    function persist(name) {
+      var key = storageKey();
+      if (!key) return;
+      try { window.localStorage.setItem(key, name); } catch (_) {}
+    }
+    function queryTab() {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        return params.get('ir') === 'conexiones' ? (params.get('tab') || 'channels') : '';
+      } catch (_) { return ''; }
+    }
+    function connectionUrl(name) {
+      var url = new URL(window.location.href);
+      url.searchParams.delete('bienvenida');
+      url.searchParams.set('ir', 'conexiones');
+      url.searchParams.set('tab', name);
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.assistantSection) url.searchParams.set('assistant', window.SmylConnections.assistantSection());
+      else url.searchParams.delete('assistant');
+      return url.pathname + url.search + url.hash;
+    }
+    function cleanUrl() {
+      var url = new URL(window.location.href);
+      url.searchParams.delete('ir');
+      url.searchParams.delete('tab');
+      url.searchParams.delete('assistant');
+      return url.pathname + url.search + url.hash;
+    }
+    function writeConnectionUrl(name, mode) {
+      var next = connectionUrl(name);
+      var current = window.location.pathname + window.location.search + window.location.hash;
+      if (next === current) return;
+      window.history[mode === 'replace' ? 'replaceState' : 'pushState']({ smylRoute: 'conexiones', connectionTab: name, previousRoute: previousRoute || 'configuracion' }, '', next);
+    }
+    function activeScreenRoute() {
+      var active = document.querySelector('.pantalla.activa[id^="p-"]');
+      return active ? active.id.slice(2) : '';
+    }
+    function select(name, options) {
+      options = options || {};
+      var assistantTest = name === 'lab' && window.SmylConnections && window.SmylConnections.openAssistantSection;
+      if (assistantTest) name = 'assistant';
       if (!paneHost.querySelector('[data-connection-pane="' + name + '"]')) name = 'channels';
       shell.dataset.connectionsActive = name;
       tabs.querySelectorAll('[data-connection-tab]').forEach(function (button) {
         var selected = button.dataset.connectionTab === name;
         button.setAttribute('aria-selected', String(selected));
+        button.setAttribute('tabindex', selected ? '0' : '-1');
       });
       shell.querySelectorAll('[data-connection-pane]').forEach(function (pane) { pane.hidden = pane.dataset.connectionPane !== name; });
-      try { window.localStorage.setItem('smyl_connections_workspace', name); } catch (_) {}
-      if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) paneHost.scrollIntoView({ block: 'start' });
+      mobileSelect.value = name;
+      if (name === 'assistant' && window.SmylConnections && window.SmylConnections.openAssistantSection) {
+        var requested = assistantTest ? 'test' : (options.history ? '' : new URLSearchParams(window.location.search).get('assistant'));
+        if (requested) window.SmylConnections.openAssistantSection(requested);
+      }
+      persist(name);
+      if (options.history === 'push' && !routingFromHistory) writeConnectionUrl(name, 'push');
+      if (options.history === 'replace' && !routingFromHistory) writeConnectionUrl(name, 'replace');
+      if (options.focusPanel) {
+        var heading = paneHost.querySelector('[data-connection-pane="' + name + '"] .connections-pane-head');
+        if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+      }
+      if (options.scroll && window.matchMedia && window.matchMedia('(max-width: 760px)').matches) paneHost.scrollIntoView({ block: 'start' });
+      return name;
+    }
+    function enter(name, options) {
+      options = options || {};
+      var historyOrigin = window.history.state && window.history.state.previousRoute;
+      if (options.fromRoute && options.fromRoute !== 'conexiones' && !(queryTab() && historyOrigin)) previousRoute = options.fromRoute;
+      var urlTab = queryTab();
+      var invalidUrlTab = Boolean(urlTab && validNames.indexOf(urlTab) < 0);
+      name = name || pendingOpen || urlTab || readSaved() || 'channels';
+      name = select(name, { history: false });
+      if (!routingFromHistory) writeConnectionUrl(name, options.replace || invalidUrlTab ? 'replace' : 'push');
+      pendingOpen = '';
+      return name;
+    }
+    function open(name) {
+      var from = activeScreenRoute();
+      var desired = validNames.indexOf(name) >= 0 ? name : 'channels';
+      pendingOpen = desired;
+      if (typeof window.ir === 'function') window.ir('conexiones');
+      if (activeScreenRoute() === 'conexiones' && shell.dataset.connectionsActive !== desired) enter(desired, { fromRoute: from });
+    }
+    function leave(route) {
+      if (routingFromHistory || !queryTab()) return;
+      window.history.pushState({ smylRoute: route }, '', cleanUrl());
     }
     tabs.addEventListener('click', function (event) {
       var button = event.target.closest('[data-connection-tab]');
-      if (button) select(button.dataset.connectionTab);
+      if (button) select(button.dataset.connectionTab, { history: 'push' });
     });
+    tabs.addEventListener('keydown', function (event) {
+      if (!/^(ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Home|End)$/.test(event.key)) return;
+      var buttons = Array.from(tabs.querySelectorAll('[data-connection-tab]'));
+      var current = buttons.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      var next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : current + (/^(ArrowDown|ArrowRight)$/.test(event.key) ? 1 : -1);
+      next = (next + buttons.length) % buttons.length;
+      buttons[next].focus();
+      select(buttons[next].dataset.connectionTab, { history: 'push' });
+    });
+    mobileSelect.addEventListener('change', function () { select(mobileSelect.value, { history: 'push', focusPanel: true, scroll: true }); });
     shell.addEventListener('click', function (event) {
       var jump = event.target.closest('[data-select-workspace]');
-      if (jump) { select(jump.dataset.selectWorkspace); return; }
+      if (jump) { select(jump.dataset.selectWorkspace, { history: 'push' }); return; }
       if (event.target.closest('[data-open-templates]')) { window.ir('plantillas'); return; }
       if (event.target.closest('[data-open-reminders]')) {
         window.ir('agenda');
@@ -544,33 +675,90 @@
       syncState();
       new MutationObserver(syncState).observe(source, { attributes: true, attributeFilter: ['data-state'] });
     });
-    var saved = 'channels';
-    try { saved = window.localStorage.getItem('smyl_connections_workspace') || 'channels'; } catch (_) {}
-    select(saved);
-    window.SmylConnectionsWorkspace = Object.freeze({ select: select });
+    select(queryTab() || readSaved() || 'channels');
+    window.addEventListener('popstate', function (event) {
+      routingFromHistory = true;
+      try {
+        var name = queryTab();
+        if (name) {
+          if (activeScreenRoute() !== 'conexiones' && typeof window.ir === 'function') window.ir('conexiones');
+          select(name);
+        } else {
+          var route = event.state && event.state.smylRoute;
+          if (!route || route === 'conexiones') route = previousRoute || 'configuracion';
+          if (typeof window.ir === 'function') window.ir(route);
+        }
+      } finally { routingFromHistory = false; }
+    });
+    window.SmylConnectionsWorkspace = Object.freeze({ select: select, open: open, enter: enter, leave: leave, validTabs: validNames.slice() });
   }
 
   // Flecha para contraer el sidebar a solo iconos; la preferencia se recuerda en este navegador.
   function setupCollapse() {
     var sidebar = document.querySelector('.sidebar');
     if (!sidebar || sidebar.querySelector('.pro-sidebar-toggle')) return;
+    var compactViewport = window.matchMedia('(min-width:769px) and (max-width:1279px)');
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var preference = null;
+    var motionTimer = null;
+    try {
+      var stored = window.localStorage.getItem('smyl_sidebar_collapsed');
+      if (stored === '1' || stored === '0') preference = stored === '1';
+    } catch (_) {}
     var toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'pro-sidebar-toggle';
+    if (!sidebar.id) sidebar.id = 'smyl-primary-sidebar';
+    toggle.setAttribute('aria-controls', sidebar.id);
     toggle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
-    function apply(collapsed) {
+    function finishMotion() {
+      window.clearTimeout(motionTimer);
+      motionTimer = null;
+      document.body.classList.remove('smyl-sidebar-animating');
+    }
+    function desiredState() {
+      return preference === null ? compactViewport.matches : preference;
+    }
+    function apply(collapsed, animate) {
+      var changed = document.body.classList.contains('smyl-sidebar-collapsed') !== collapsed;
+      // Keep the current interpolated width on a rapid second click: removing the
+      // motion class here would first snap to the previous target.
+      window.clearTimeout(motionTimer);
+      if (animate && changed && !reducedMotion.matches && sidebar.getClientRects().length) {
+        document.body.classList.add('smyl-sidebar-animating');
+        // A hidden tab or a cancelled CSS transition must not leave motion enabled.
+        motionTimer = window.setTimeout(finishMotion, 700);
+      } else {
+        finishMotion();
+      }
       document.body.classList.toggle('smyl-sidebar-collapsed', collapsed);
       toggle.setAttribute('aria-expanded', String(!collapsed));
       toggle.setAttribute('aria-label', collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral');
       toggle.title = collapsed ? 'Expandir menú' : 'Contraer menú';
     }
-    var saved = false;
-    try { saved = window.localStorage.getItem('smyl_sidebar_collapsed') === '1'; } catch (_) {}
-    apply(saved);
+    apply(desiredState(), false);
     toggle.addEventListener('click', function () {
       var collapsed = !document.body.classList.contains('smyl-sidebar-collapsed');
-      apply(collapsed);
+      preference = collapsed;
+      apply(collapsed, true);
       try { window.localStorage.setItem('smyl_sidebar_collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    });
+    sidebar.addEventListener('transitionend', function (event) {
+      if (event.target === sidebar && event.propertyName === 'width') finishMotion();
+    });
+    function onViewportChange() { apply(desiredState(), false); }
+    function listenToQuery(query, callback) {
+      if (query.addEventListener) query.addEventListener('change', callback);
+      else if (query.addListener) query.addListener(callback);
+    }
+    listenToQuery(compactViewport, onViewportChange);
+    listenToQuery(reducedMotion, finishMotion);
+    window.addEventListener('resize', finishMotion, { passive: true });
+    window.addEventListener('storage', function (event) {
+      if (event.key !== 'smyl_sidebar_collapsed' && event.key !== null) return;
+      var value = event.key === null ? null : event.newValue;
+      preference = value === '1' ? true : value === '0' ? false : null;
+      apply(desiredState(), false);
     });
     sidebar.append(toggle);
   }
@@ -762,8 +950,14 @@
     splitConnections();
     var previous = window.ir;
     window.ir = function (route) {
+      var from = activeRoute();
       if (typeof previous === 'function') previous(route);
       syncActive(route);
+      var workspace = window.SmylConnectionsWorkspace;
+      if (workspace) {
+        if (route === 'conexiones') workspace.enter('', { fromRoute: from });
+        else workspace.leave(route);
+      }
     };
     syncActive(activeRoute());
   }

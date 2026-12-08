@@ -131,14 +131,29 @@
   }
   function fillIntakeSelects(catalogs, patient) {
     var branch = document.getElementById('mp-sucursal'), professional = document.getElementById('mp-profesional');
-    branch.replaceChildren(new Option('Sin sucursal', ''));
-    catalogs.branches.forEach(function (item) { branch.append(new Option(item.name, item.id)); });
+    // Quien no tiene «Todas las sucursales» solo puede registrar pacientes en las suyas; el perfil global puede dejarlo sin sucursal.
+    var scope = window.SmylBranchScope, isGlobal = !scope || !scope.isGlobal || scope.isGlobal(), list = catalogs.branches;
+    if (scope && !isGlobal && scope.branches) {
+      var mineIds = scope.branches().map(function (row) { return row.branch_id; });
+      var mine = list.filter(function (item) { return mineIds.indexOf(item.id) !== -1; });
+      if (mine.length) list = mine;
+    }
+    branch.replaceChildren();
+    if (isGlobal) branch.append(new Option('Sin sucursal', ''));
+    list.forEach(function (item) { branch.append(new Option(item.name, item.id)); });
+    // Un paciente compartido desde otra sucursal conserva la suya: sin esta opción el guardado intentaría quitársela.
+    if (patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; })) {
+      var origin = catalogs.branches.find(function (item) { return item.id === patient.branch_id; });
+      branch.append(new Option(origin ? origin.name : 'Sucursal de registro', patient.branch_id));
+    }
     professional.replaceChildren(new Option('Por asignar', ''));
     catalogs.professionals.forEach(function (item) { professional.append(new Option(item.display_name, item.id)); });
-    var preferred = catalogs.branches.find(function (item) { return item.is_default; }) || catalogs.branches[0];
-    branch.value = (patient && patient.branch_id) || (catalogs.branches.length === 1 && preferred ? preferred.id : '');
+    var preferred = list.find(function (item) { return item.is_default; }) || list[0];
+    var active = scope && scope.effectiveId ? scope.effectiveId() : null;
+    var activeInList = active && list.some(function (item) { return item.id === active; }) ? active : '';
+    branch.value = (patient && patient.branch_id) || activeInList || (list.length === 1 && preferred ? preferred.id : (isGlobal ? '' : (preferred ? preferred.id : '')));
     if (patient && patient.branch_id && branch.value !== patient.branch_id) branch.value = '';
-    document.getElementById('mp-sucursal-fg').hidden = catalogs.branches.length < 2;
+    document.getElementById('mp-sucursal-fg').hidden = list.length < 2 && !(patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; }));
     professional.value = (patient && patient.professional_id) || '';
     if (patient && patient.professional_id && professional.value !== patient.professional_id) professional.value = '';
     updatePatientClinicLine();
@@ -346,8 +361,13 @@
     var dialog = el('dialog','clinic-dialog clinic-target-dialog'), title = el('h2','','Piezas y superficies');
     dialog.setAttribute('aria-label','Seleccionar piezas y superficies');
     dialog.append(title,el('p','clinic-privacy','Marca únicamente lo confirmado por el profesional. Sin marca significa sin pieza asociada, no “sano”.'));
-    var map = el('div','dr-map clinic-target-map');dialog.append(map);
-    function draw(){SmylToothMap.render(map,{state:function(tooth){return {selected:teeth.has(tooth),className:teeth.has(tooth)?'pr-proposed':'',label:teeth.has(tooth)?'Seleccionado':'Sin seleccionar'};},onSelect:function(tooth){if(teeth.has(tooth))teeth.delete(tooth);else teeth.add(tooth);draw();}});}
+    var hasPrimary = Array.from(teeth).some(function(t){return /^[5-8]/.test(t);}), hasPermanent = Array.from(teeth).some(function(t){return /^[1-4]/.test(t);});
+    var snap = window.SmylDentalProgress && typeof SmylDentalProgress.map === 'function' ? SmylDentalProgress.map(current.tenant, current.patient, null) : null;
+    var mode = hasPrimary ? (hasPermanent ? 'mixed' : 'primary') : ((snap && snap.dentition) || 'permanent');
+    // Nunca se oculta una pieza ya elegida: si el modo la ocultaría, se pasa a «Mixta».
+    function fit(next){var any=Array.from(teeth);var p=any.some(function(t){return /^[5-8]/.test(t);}),q=any.some(function(t){return /^[1-4]/.test(t);});return (p&&next==='permanent')||(q&&next==='primary')?'mixed':next;}
+    var control = el('div','clinic-target-dentition'), map = el('div','dr-map clinic-target-map');dialog.append(control,map);
+    function draw(){mode=fit(mode);control.replaceChildren(SmylToothMap.dentitionControl({value:mode,onChange:function(next){mode=fit(next);draw();}}));SmylToothMap.render(map,{dentition:mode,state:function(tooth){return {selected:teeth.has(tooth),className:teeth.has(tooth)?'pr-proposed':'',label:teeth.has(tooth)?'Seleccionado':'Sin seleccionar'};},onSelect:function(tooth){if(teeth.has(tooth))teeth.delete(tooth);else teeth.add(tooth);draw();}});}
     draw();
     var surfaceBox=el('fieldset','clinic-surface-picker'),legend=el('legend','','Superficies para las piezas seleccionadas');surfaceBox.append(legend);
     model.surfaces.forEach(function(entry){var label=el('label'),input=el('input');input.type='checkbox';input.value=entry[0];input.checked=surfaces.has(entry[0]);input.onchange=function(){if(input.checked)surfaces.add(input.value);else surfaces.delete(input.value);};label.append(input,document.createTextNode(entry[0]+' · '+entry[1]));surfaceBox.append(label);});
@@ -382,7 +402,7 @@
     rows.forEach(function (row) {
       var line = rowLine(row), out = row.querySelector('.clinic-treatment-price'), phase = (row.querySelector('[data-field="phase"]') || {}).value || 'treat';
       if (!line.billable) { free++; if (out) { out.textContent = 'Sin cobro'; out.title = 'No pasa al presupuesto. Elige un servicio del catálogo si quieres cobrarla.'; out.dataset.tone = 'free'; } return; }
-      if (line.price == null) { unpriced++; if (out) { out.textContent = 'Sin precio'; out.title = 'Defínelo en Servicios y planes para poder presupuestarlo.'; out.dataset.tone = 'warn'; } return; }
+      if (line.price == null) { unpriced++; if (out) { out.textContent = 'Sin precio'; out.title = 'Defínelo en Servicios y plantillas para poder presupuestarlo.'; out.dataset.tone = 'warn'; } return; }
       byPhase[phase] = (byPhase[phase] || 0) + line.total; total += line.total;
       if (out) { var snap = row.dataset.serviceSnapshot ? JSON.parse(row.dataset.serviceSnapshot) : null, noTeeth = needsTeeth(snap) && !JSON.parse(row.dataset.teeth || '[]').length; out.textContent = noTeeth ? planMoney(line.price) + ' por pieza' : (line.qty > 1 ? line.qty + ' × ' + planMoney(line.price) + ' = ' : '') + planMoney(line.total); out.title = noTeeth ? 'Elige las piezas para calcular el total.' : 'Precio del catálogo'; out.dataset.tone = noTeeth ? 'warn' : 'ok'; }
     });
@@ -410,7 +430,7 @@
     dlg.addEventListener('close', function () { dlg.remove(); });
     function applyTemplate(res) {
       var free = 20 - document.querySelectorAll('.clinic-treatment').length;
-      if (!res.items.length) { status.textContent = 'Tu catálogo no tiene estos servicios. Agrégalos en Servicios y planes.'; return; }
+      if (!res.items.length) { status.textContent = 'Tu catálogo no tiene estos servicios. Agrégalos en Servicios y plantillas.'; return; }
       if (res.items.length > free) { status.textContent = 'El plan admite hasta 20 tratamientos; quita alguno primero.'; return; }
       var first = null;
       res.items.forEach(function (i) {
@@ -432,7 +452,7 @@
       var chips = el('ul', 'clinic-template-chips');
       sum.steps.forEach(function (st) {
         var li = el('li', st.found ? '' : 'is-missing', st.label);
-        if (!st.found) li.title = 'Falta en tu catálogo: agrégalo en Servicios y planes';
+        if (!st.found) li.title = 'Falta en tu catálogo: agrégalo en Servicios y plantillas';
         chips.append(li);
       });
       copy.append(chips);
@@ -482,7 +502,7 @@
       if (name.value.trim().length < 2) { feedback.textContent = 'Ponle un nombre al plan.'; name.focus(); return; }
       save.disabled = true; save.textContent = 'Guardando…';
       SmylPlanCatalog.save(crypto.randomUUID(), name.value.trim(), '', steps).then(function () {
-        dlg.close(); var fb = document.getElementById('clinic-feedback'); if (fb) fb.replaceChildren(notice('Plan tipo guardado. Lo encuentras en «Plan tipo» y en Servicios y planes.'));
+        dlg.close(); var fb = document.getElementById('clinic-feedback'); if (fb) fb.replaceChildren(notice('Plan tipo guardado. Lo encuentras en «Plan tipo» y en Servicios y plantillas.'));
       }).catch(function (e) { feedback.textContent = (e && e.message) || 'No se pudo guardar. Intenta de nuevo.'; save.disabled = false; save.textContent = 'Guardar plan tipo'; });
     }, 'btn btn-primary'); save.disabled = !steps.length;
     foot.append(feedback, cancel, save); form.append(head, nameBox, foot); dlg.append(form); document.body.append(dlg);
@@ -516,7 +536,7 @@
     function render() {
       var term = search.value.trim().toLocaleLowerCase('es-MX'), shown = services.filter(function (x) { return !term || (x.name + ' ' + (x.patient_name || '') + ' ' + (x.category || '')).toLocaleLowerCase('es-MX').includes(term); });
       list.replaceChildren();
-      if (!shown.length) { list.append(el('p', 'proposal-service-empty', services.length ? 'Ningún servicio coincide con la búsqueda.' : 'Todavía no hay servicios activos. Dalos de alta en Servicios y planes.')); return; }
+      if (!shown.length) { list.append(el('p', 'proposal-service-empty', services.length ? 'Ningún servicio coincide con la búsqueda.' : 'Todavía no hay servicios activos. Dalos de alta en Servicios y plantillas.')); return; }
       var last = null, use = usage();
       function option(service) {
         var btn = el('button', 'proposal-service-option'); btn.type = 'button';
@@ -689,7 +709,7 @@
       card.append(copy, money, add, off); host.append(card);
     });
     result.uncovered.forEach(function (gap) {
-      host.append(el('p', 'clinic-suggest-gap', gap.label + ' en ' + (gap.teeth.length === 1 ? 'pieza ' : 'piezas ') + gap.teeth.join(', ') + ': no hay un servicio para esto en tu catálogo. Agrégalo en Servicios y planes para sugerirlo.'));
+      host.append(el('p', 'clinic-suggest-gap', gap.label + ' en ' + (gap.teeth.length === 1 ? 'pieza ' : 'piezas ') + gap.teeth.join(', ') + ': no hay un servicio para esto en tu catálogo. Agrégalo en Servicios y plantillas para sugerirlo.'));
     });
   }
   function planContext(ctx) {
@@ -704,7 +724,7 @@
     add('patient_goal','',doc.reason);
     add('clinical_history','',doc.background);
     add('clinician_assessment','',doc.assessment);
-    doc.treatments.forEach(function(t){add('clinician_assessment',/^[1-4][1-8]$/.test(t.area)?t.area:'',['Tratamiento ya registrado: '+t.name,t.area&&'Zona: '+t.area,t.notes].filter(Boolean).join('\n'));});
+    doc.treatments.forEach(function(t){add('clinician_assessment',/^([1-4][1-8]|[5-8][1-5])$/.test(t.area)?t.area:'',['Tratamiento ya registrado: '+t.name,t.area&&'Zona: '+t.area,t.notes].filter(Boolean).join('\n'));});
     dental.evidence.forEach(function(item){add(item.source,item.tooth,item.text);});
     if (!raw.length) return {error:'Registra el motivo de consulta o confirma al menos una observación antes de usar la IA.'};
     var input={schema:1,evidence:raw.map(function(item,index){return {id:'E'+(index+1),source:item.source,tooth:item.tooth,text:item.text};}),limitations:dental.limitations.slice(0,20)};
@@ -1016,10 +1036,16 @@
     if (summary) summary.textContent = 'Cargando pacientes…';
     patientMessage = ''; patientFailure = false;
     try {
-      var all = await fetchAllPatients(tenant);
+      // Quien no es del perfil global ya recibe solo sus sucursales desde la base de datos. El perfil global, con una sucursal
+      // elegida, ve los pacientes de esa sucursal y los que todavía no tienen sucursal.
+      var scope = window.SmylBranchScope, branchFilter = null;
+      if (scope && scope.whenReady) { try { await scope.whenReady(); } catch (_) { /* sin sucursal conocida se muestra todo lo permitido */ } }
+      if (scope && scope.isGlobal && scope.isGlobal() && scope.effectiveId) branchFilter = scope.effectiveId();
+      var all = await fetchAllPatients(tenant, branchFilter);
       if (token !== patientSequence || tenantId !== tenant) return;
       todosLosPacientes = all.rows;
       if (all.truncated) patientMessage = 'La clínica tiene más de 10,000 pacientes. Mostramos los más recientes.';
+      if (branchFilter && scope.scopeLabel && scope.scopeLabel()) patientMessage = (patientMessage ? patientMessage + ' ' : '') + 'Mostrando pacientes de ' + scope.scopeLabel().replace(/^Sucursal /, 'la sucursal ') + ' y los que aún no tienen sucursal. Elige «Todos los consultorios» en el menú para ver todos.';
     } catch (error) {
       if (token !== patientSequence || tenantId !== tenant) return;
       todosLosPacientes = localPatients(); patientMessage = model.errorMessage(error); patientFailure = true;
@@ -1029,10 +1055,12 @@
     if (!patientFailure) loadAgendaInfo(tenant);
   }
   // PostgREST corta cada respuesta a 1,000 filas: se pide por páginas para no perder pacientes en silencio.
-  async function fetchAllPatients(tenant) {
+  async function fetchAllPatients(tenant, branchId) {
     var rows = [], size = 1000;
     for (var page = 0; page < 10; page += 1) {
-      var chunk = await checked(sb.from('camila_pacientes').select('*').eq('tenant_id', tenant).order('created_at', { ascending: false }).order('id').range(page * size, page * size + size - 1)) || [];
+      var query = sb.from('camila_pacientes').select('*').eq('tenant_id', tenant);
+      if (branchId && /^[0-9a-f-]{36}$/i.test(branchId)) query = query.or('branch_id.eq.' + branchId + ',branch_id.is.null');
+      var chunk = await checked(query.order('created_at', { ascending: false }).order('id').range(page * size, page * size + size - 1)) || [];
       rows = rows.concat(chunk);
       if (chunk.length < size) return { rows: rows, truncated: false };
     }

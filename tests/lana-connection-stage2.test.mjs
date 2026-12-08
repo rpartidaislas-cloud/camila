@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -15,22 +16,22 @@ const edge = read('../supabase/functions/lana-connection/index.ts');
 const sw = read('../sw.js');
 
 test('panel exposes the SMYL channel center and advances cached assets', () => {
-  assert.match(app, /smyl-connections\.css\?v=23/);
-  assert.match(app, /smyl-connections\.js\?v=33/);
+  assertAssetVersionAtLeast(app, 'smyl-connections.css', 24);
+  assertAssetVersionAtLeast(app, 'smyl-connections.js', 34);
   assert.match(app, /smyl-panel\.css\?v=5/);
   assert.match(app, /smyl-panel\.js\?v=7/);
-  assert.match(connections, /<h1>Canales<\/h1>/);
+  assert.match(connections, /<h1>Centro de canales<\/h1>/);
   assert.match(connections, /WhatsApp/);
   assert.match(connections, /Messenger/);
   assert.match(connections, /Instagram/);
   assert.match(styles, /connections-status-card/);
   assert.match(sw, /smyl-v263-lana-connection-recovery/);
-  assert.match(sw, /smyl-connections\.js\?v=33/);
-  assert.match(sw, /smyl-connections\.css\?v=23/);
+  assertAssetVersionAtLeast(sw, 'smyl-connections.js', 34);
+  assertAssetVersionAtLeast(sw, 'smyl-connections.css', 24);
   assert.equal(mobileConnections, connections);
   assert.equal(mobileStyles, styles);
-  assert.match(mobileApp, /smyl-connections\.js\?v=33/);
-  assert.match(mobileApp, /smyl-connections\.css\?v=23/);
+  assertAssetVersionAtLeast(mobileApp, 'smyl-connections.js', 34);
+  assertAssetVersionAtLeast(mobileApp, 'smyl-connections.css', 24);
   assert.equal(mobileSw, sw);
 });
 

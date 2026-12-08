@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const workspace = read('smyl-case-workspace.js');
@@ -57,14 +58,15 @@ test('web y PWA distribuyen el mismo flujo y fuerzan una caché nueva', () => {
   const app = read('app.html');
   const worker = read('sw.js');
   for (const tag of [
-    'smyl-radiograph-review.js?v=34',
-    'smyl-dental-record.js?v=38',
+    'smyl-radiograph-review.js?v=35',
+    'smyl-dental-record.js?v=44',
     'smyl-case-workspace.js?v=52',
-    'smyl-evidence-center-integration.js?v=20',
+    'smyl-evidence-center-integration.js?v=21',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
-    assert.match(app, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));
-    assert.match(worker, new RegExp(tag.replaceAll('.', '\\.').replace('?', '\\?')));
+    const [name, version] = tag.split('?v=');
+    assertAssetVersionAtLeast(app, name, Number(version));
+    assertAssetVersionAtLeast(worker, name, Number(version));
   }
   assert.match(worker, /radiograph-single-action-v1/);
   for (const file of [

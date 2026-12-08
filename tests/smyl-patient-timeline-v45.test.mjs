@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/20261027130000_smyl_patient_timeline_v2.sql');
@@ -72,7 +73,7 @@ test('la interfaz agrupa eventos y los lleva a su fuente canónica', () => {
   assert.match(script, /\['dental_record','photo_review','radiograph_review','radiograph_source','radiograph_report','clinical_plan','proposal','proposal_event'\]/);
   assert.match(script, /showSection\(s,'billing'\)/);
   assert.match(script, /window\.ir\('inbox'\)/);
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
   assert.match(worker, /patient-timeline-v45/);
 });
 

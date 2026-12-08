@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -44,9 +45,9 @@ test('la sección responde en escritorio y móvil con los mismos recursos', () =
   assert.match(styles, /@media\(max-width:700px\)/);
   assert.match(styles, /@media\(max-width:420px\)/);
   assert.match(app, /smyl-patient-cases\.css\?v=4/);
-  assert.match(app, /smyl-patient-cases\.js\?v=14/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-cases.js', 15);
   assert.match(worker, /smyl-patient-cases\.css\?v=4/);
-  assert.match(worker, /smyl-patient-cases\.js\?v=14/);
+  assertAssetVersionAtLeast(worker, 'smyl-patient-cases.js', 15);
   assert.match(worker, /patient-simulations-v70/);
   assert.equal(cases, read('mobile/www/smyl-patient-cases.js'));
   assert.equal(styles, read('mobile/www/smyl-patient-cases.css'));

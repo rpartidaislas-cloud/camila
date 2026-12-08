@@ -178,7 +178,8 @@
 
   /* api: values() → {serviceId, extra, professionalId, branchId, starts}; initial() → {professionalId, branchId};
      context() → {service, professionals (activos que hacen el servicio), branches (activas), hours, clinicHours, rooms};
-     loadBusy(dayKeys) → Promise<{appointments, blocks, holds, truncated}>; pick({professionalId, branchId, roomId, start}); time(date) → texto. */
+     loadBusy(dayKeys) → Promise<{appointments, blocks, holds, truncated}>; pick({professionalId, branchId, roomId, start});
+     input(date, branchId) → datetime-local; time(date, branchId) → texto. */
   function render(host, api) {
     var values = api.values(), ctx = api.context();
     var ui = host._ui;
@@ -298,9 +299,10 @@
           who.append(dot, copy);
           var list = el('div', 'schedule-slot-times'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', 'Horarios libres de ' + (p ? p.display_name : ''));
           g.slots.forEach(function (s) {
-            var chosen = v.starts === toLocalInput(s.start) && v.professionalId === g.professionalId && v.branchId === g.branchId;
+            var localValue = typeof api.input === 'function' ? api.input(s.start, g.branchId) : toLocalInput(s.start);
+            var chosen = v.starts === localValue && v.professionalId === g.professionalId && v.branchId === g.branchId;
             if (chosen) { foundChosen = true; if (!s.roomId || autoKey !== ui.autoPicked) pending = { professionalId: g.professionalId, branchId: g.branchId, roomId: s.roomId || '', start: s.start }; }
-            var b = btn('schedule-slot-time', api.time(s.start)); b.setAttribute('aria-pressed', String(chosen));
+            var b = btn('schedule-slot-time', api.time(s.start, g.branchId)); b.setAttribute('aria-pressed', String(chosen));
             b.onclick = function () { api.pick({ professionalId: g.professionalId, branchId: g.branchId, roomId: s.roomId || '', start: s.start }); };
             list.append(b);
           });

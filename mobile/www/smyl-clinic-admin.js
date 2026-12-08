@@ -1605,7 +1605,7 @@
   var servicesQueue = Promise.resolve();
   function servicesSection(professional) {
     var section = sheetSection('Servicios que realiza', 'Marca los servicios de la clínica que atiende. Al buscar horarios (agenda y asistente de chat) solo se le ofrecen estos; sin ninguno marcado no recibe citas nuevas por esa vía.');
-    if (!state.services.length) { section.append(el('p', 'clinic-admin-muted', 'Primero activa los servicios de la clínica en Servicios y planes.')); return section; }
+    if (!state.services.length) { section.append(el('p', 'clinic-admin-muted', 'Primero activa los servicios de la clínica en Servicios y plantillas.')); return section; }
     var canEdit = state.canScheduleManage;
     var head = el('div', 'clinic-admin-services-head');
     var counter = el('strong', 'clinic-admin-services-count'); counter.setAttribute('aria-live', 'polite');

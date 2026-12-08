@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const app = read('../app.html');
@@ -127,11 +128,11 @@ test('la política visual conserva jerarquía, una CTA visible, tactilidad y res
 });
 
 test('web, móvil y PWA distribuyen la misma implementación', () => {
-  assert.match(app, /smyl-patient-360\.css\?v=23/);
-  assert.match(app, /smyl-clinic\.js\?v=38/);
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
-  assert.match(app, /smyl-case-workspace\.css\?v=37/);
-  assert.match(app, /smyl-case-workspace\.js\?v=53/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 23);
+  assertAssetVersionAtLeast(app, 'smyl-clinic.js', 39);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 37);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 53);
   assert.match(worker, /evaluation-separation-v79/);
   for (const file of ['app.html', 'sw.js', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'smyl-patient-360.js', 'smyl-patient-360.css']) {
     assert.equal(read('../' + file), read('../mobile/www/' + file));

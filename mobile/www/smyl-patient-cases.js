@@ -192,7 +192,7 @@
     if (consultorioCase) {
       // La revisión del caso vinculado vive en su ficha. El editor antiguo crea un caso independiente.
       window.abrirRevisionClinica = reviewConsultorioCase;
-      $('btn-revision-clinica').textContent = 'Revisar en el expediente';
+      $('btn-revision-clinica').textContent = 'Revisar en su perfil';
       openConsultorioCase();
       addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     }
@@ -235,7 +235,7 @@
         });
         dialog.scrollTop=0;
       });prepare.disabled=true;
-      actions.append(prepare,button('Volver al expediente',()=>closeMyPreview(run)));
+      actions.append(prepare,button('Volver al perfil',()=>closeMyPreview(run)));
       bar.append(node('span','','mySmyl · vista previa'),actions);
       function showPreview(initialTab='smile'){
         if(!valid()){closeMyPreview(run);return;}
@@ -333,7 +333,7 @@
             }, 'pc-secondary');
             box.append(charge);
           } else if (info.can_charge) {
-            box.append(node('small','pc-billing-hint','Para cobrarla, ponle precio a «Simulación de diseño de sonrisa» en Servicios y planes.'));
+            box.append(node('small','pc-billing-hint','Para cobrarla, ponle precio a «Simulación de diseño de sonrisa» en Servicios y plantillas.'));
           } else box.hidden = true;
         });
       }

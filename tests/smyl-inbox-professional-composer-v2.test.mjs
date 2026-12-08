@@ -59,9 +59,10 @@ test('Herramientas sólo aparece con opciones disponibles y el foco evita contro
   assert.match(toggle, /menuItems\(tools\)\[0\]/);
 });
 
-test('el historial se concentra en un carril legible y el móvil no usa una barra horizontal', () => {
+test('el historial y la respuesta aprovechan el hilo y el móvil no usa una barra horizontal', () => {
   const workspaceV5 = css.slice(css.indexOf('Professional Conversation Workspace v5'));
-  assert.match(workspaceV5, /\[data-thread-messages\],[\s\S]*?\.smyl-inbox-compose-surface\s*\{[^}]*max-width:\s*1240px/);
+  assert.doesNotMatch(workspaceV5, /(?:\[data-thread-messages\]|\.smyl-inbox-compose-surface)\s*\{[^}]*max-width:\s*\d+px/);
+  assert.match(workspaceV5, /:is\(\.smyl-inbox-thread-body, \.smyl-inbox-composer\)\s*\{\s*padding-inline: clamp\(12px, 2cqi, 24px\)/);
   assert.match(workspaceV5, /\.smyl-inbox-thread-branchwrap:not\(\[hidden\]\)[^}]*margin-left:\s*auto/);
   assert.match(css, /\.smyl-inbox-bubble\s*\{[^}]*max-width:\s*min\(68%,\s*620px\)/);
   assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.smyl-inbox-compose-bar\s*\{[^}]*overflow:\s*visible/);

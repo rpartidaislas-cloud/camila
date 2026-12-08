@@ -50,7 +50,7 @@ test('PostgreSQL: la primera llegada convierte al prospecto y el invariante lo p
     create function public.smyl_can_access_patient(t uuid, p uuid, d text) returns boolean language sql as $$ select true $$;
   `);
   await db.exec(sql);
-  const { SENTINELAS } = await import('../scripts/migration-sentinels.mjs');
+  const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
   assert.equal((await db.query(SENTINELAS['20261203100000'].sentinel)).rows[0].ok, true);
 
   const T = '11111111-1111-4111-8111-111111111111';

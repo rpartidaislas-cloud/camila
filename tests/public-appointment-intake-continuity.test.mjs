@@ -36,9 +36,9 @@ function assetVersion(source, file) {
 
 test('Agenda consulta la captación pública sin convertirla automáticamente en paciente', () => {
   assert.match(schedule, /from\('smyl_public_appointment_intakes'\)\.select\('appointment_request_id,contact_name,email,phone,preferred_contact,requested_date,requested_period,patient_message,status'\)/);
-  assert.match(schedule, /\.in\('appointment_request_id',state\.requests\.map\(function\(r\)\{return r\.id;\}\)\)/);
+  assert.match(schedule, /\.in\('appointment_request_id',state\.requests\.map\(function\(([A-Za-z_$][\w$]*)\)\{return \1\.id;\}\)\)/);
   assert.match(schedule, /state\.intakes\s*=\s*await optionalQuery/);
-  assert.match(schedule, /ensurePatients\(state\.appointments[\s\S]*?state\.requests\.map\(function\(r\)\{return r\.patient_id;\}\)/);
+  assert.match(schedule, /ensurePatients\(state\.appointments[\s\S]*?state\.requests\.map\(function\(([A-Za-z_$][\w$]*)\)\{return \1\.patient_id;\}\)/);
   assert.doesNotMatch(edge, /from\("camila_pacientes"\)/,
     'la función pública no debe consultar ni crear expedientes clínicos');
   assert.match(edge, /admin\.rpc\("smyl_create_public_appointment_intake"/);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/20261026200000_smyl_appointment_negotiations.sql');
@@ -47,7 +48,7 @@ test('agenda exposes each human decision without pretending WhatsApp was sent', 
 
 test('negotiation release is versioned and synchronized to mobile', () => {
   assert.match(app, /smyl-schedule\.js\?v=(?:2[6-9]|[3-9][0-9])/);
-  assert.match(app, /smyl-schedule\.css\?v=40/);
+  assertAssetVersionAtLeast(app, 'smyl-schedule.css', 41);
   assert.match(worker, /appointment-negotiations/);
   assert.equal(script, read('../mobile/www/smyl-schedule.js'));
   assert.equal(styles, read('../mobile/www/smyl-schedule.css'));

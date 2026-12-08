@@ -36,10 +36,10 @@ test('cada servicio comunica su estado y conserva control humano fiscal',()=>{
 test('la etapa uno es responsive y se distribuye igual en web, móvil y PWA',()=>{
   const app=read('app.html'),mobile=read('mobile/www/app.html'),worker=read('sw.js');
   assert.equal(app,mobile);
-  assert.match(app,/smyl-service-catalog-stage1\.css\?v=9/);
-  assert.match(app,/smyl-service-catalog\.js\?v=23/);
+  assert.match(app,/smyl-service-catalog-stage1\.css\?v=11/);
+  assert.match(app,/smyl-service-catalog\.js\?v=27/);
   assert.match(worker,/smyl-v263-lana-connection-recovery/);
-  assert.match(worker,/smyl-service-catalog-stage1\.css\?v=9/);
+  assert.match(worker,/smyl-service-catalog-stage1\.css\?v=11/);
   assert.equal(ui,read('mobile/www/smyl-service-catalog.js'));
   assert.equal(css,read('mobile/www/smyl-service-catalog-stage1.css'));
   assert.match(css,/@media\(max-width:600px\)/);

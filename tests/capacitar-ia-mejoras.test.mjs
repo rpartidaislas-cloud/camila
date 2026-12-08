@@ -101,7 +101,8 @@ test('interfaz: sucursales y servicios salen de Mi clínica y el paso 6 sigue co
   assert.match(js, /data-auto-services/);
   assert.doesNotMatch(js, /Traer mis servicios|Traer ubicación y horarios|importServicesFromClinic|importLocationHours/);
   assert.match(js, /\(current === 6 \? readinessMarkup\(form\) : ''\)/);
-  assert.match(js, /Listo para atender pacientes/);
+  assert.match(js, /Comprobaciones de configuración/);
+  assert.match(js, /Comprueba por separado la entrega en cada canal/);
   assert.match(css, /\.connections-auto-list/);
 });
 

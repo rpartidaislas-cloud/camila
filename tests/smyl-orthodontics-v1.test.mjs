@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast, assetIndex } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -82,7 +83,7 @@ test('Ficha 360 expone sólo el contrato ortodóntico seguro y lo conserva al ed
   assert.match(patient, /orthodonticContext:function\(tenant,patient\)/);
   assert.match(patient, /if\(row&&d&&d\.orthodontics\)doc\.orthodontics=d\.orthodontics/);
   assert.match(patient, /window\.SmylOrthodontics&&window\.SmylOrthodontics\.noteLine/);
-  assert.doesNotMatch(patient.match(/function orthodonticControls\(s\)[\s\S]*?\n  }\n  function orthodonticContext/)?.[0] || '', /subjective|objective|assessment|diagnosis|prognosis/);
+  assert.doesNotMatch(patient.match(/function orthodonticControls\(s\)[\s\S]*?\n  }\n  function orthodonticContext/)?.[0] || '', /\b(?:subjective|objective|assessment|diagnosis|prognosis)\b/);
 });
 
 test('la activación depende de la categoría canónica del servicio y de un plan revisado', () => {
@@ -95,11 +96,15 @@ test('la activación depende de la categoría canónica del servicio y de un pla
 test('web, caché PWA y copia móvil distribuyen exactamente los mismos activos', () => {
   const app = read('app.html'), sw = read('sw.js');
   for (const asset of ['smyl-orthodontics.css?v=2', 'smyl-orthodontics.js?v=2', 'smyl-clinic.js?v=28', 'smyl-patient-360.js?v=41', 'smyl-case-workspace.js?v=52']) {
-    assert.ok(app.includes(asset), `falta ${asset} en app.html`);
-    assert.ok(sw.includes(`/camila/${asset}`), `falta ${asset} en sw.js`);
+    const [name, version] = asset.split('?v=');
+    assertAssetVersionAtLeast(app, name, Number(version), 'app.html');
+    assertAssetVersionAtLeast(sw, name, Number(version), 'sw.js');
+    assert.ok(sw.includes(`/camila/${name}?v=`), `falta /camila/${name} en sw.js`);
   }
-  assert.ok(app.indexOf('smyl-treatments.js?v=3') < app.indexOf('smyl-orthodontics.js?v=2'));
-  assert.ok(app.indexOf('smyl-orthodontics.js?v=2') < app.indexOf('smyl-case-workspace.js?v=52'));
+  const iTreatments = assetIndex(app, 'smyl-treatments.js'), iOrtho = assetIndex(app, 'smyl-orthodontics.js'), iCase = assetIndex(app, 'smyl-case-workspace.js');
+  assert.ok(iTreatments >= 0 && iOrtho >= 0 && iCase >= 0, 'faltan smyl-treatments.js, smyl-orthodontics.js o smyl-case-workspace.js en app.html');
+  assert.ok(iTreatments < iOrtho, 'smyl-treatments.js debe cargar antes que smyl-orthodontics.js');
+  assert.ok(iOrtho < iCase, 'smyl-orthodontics.js debe cargar antes que smyl-case-workspace.js');
   assert.match(sw, /ortodoncia-longitudinal-v2/);
   for (const file of ['smyl-orthodontics.js', 'smyl-orthodontics.css', 'smyl-clinic.js', 'smyl-patient-360.js', 'smyl-case-workspace.js', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);

@@ -589,7 +589,7 @@
 
   function canonicalPhotoRegion(payload) {
     const tooth = String(payload?.tooth || '').trim();
-    if (/^[1-4][1-8]$/.test(tooth)) return { scope: 'tooth', fdi: tooth };
+    if (/^([1-4][1-8]|[5-8][1-5])$/.test(tooth)) return { scope: 'tooth', fdi: tooth };
     const preset = String(payload?.regionPreset || '').trim();
     if (preset === 'full_mouth') return { scope: 'whole_mouth' };
     if (['upper_arch', 'lower_arch'].includes(preset)) return { scope: 'arch', regionCode: preset };

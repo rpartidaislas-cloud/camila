@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const js = read('../smyl-inbox.js');
@@ -29,10 +30,10 @@ test('la biblioteca explica el flujo y hace evidente cómo usar cada respuesta',
 });
 
 test('web y PWA publican la misma versión de respuestas rápidas', () => {
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
-  assert.match(worker, /smyl-inbox\.js\?v=103/);
-  assert.match(worker, /smyl-inbox\.css\?v=84/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.css', 86);
   assert.match(worker, /quick-replies-v1/);
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);

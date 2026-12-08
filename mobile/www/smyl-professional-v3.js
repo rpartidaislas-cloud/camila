@@ -4,7 +4,7 @@
   var ROUTES={
     dashboard:['Inicio','Resumen operativo de la clínica'],agenda:['Agenda','Citas, llegadas y disponibilidad'],pacientes:['Pacientes','Directorio y expedientes clínicos'],
     'paciente-detalle':['Expediente','Atención clínica del paciente'],propuestas:['Cotizaciones','Seguimiento de las cotizaciones a tus pacientes'],caja:['Cobros y caja','Saldos de pacientes, recibos y cortes de caja'],
-    inbox:['Mensajes','Conversaciones que requieren atención'],precios:['Servicios y planes','Catálogo clínico, precios y claves fiscales'],inventario:['Inventario','Existencias, compras y trazabilidad'],
+    inbox:['Mensajes','Conversaciones que requieren atención'],precios:['Servicios y plantillas','Catálogo clínico, precios y claves fiscales'],inventario:['Inventario','Existencias, compras y trazabilidad'],
     reportes:['Reportes','Indicadores operativos del negocio'],configuracion:['Configuración','Todo lo que puedes ajustar en tu clínica'],clinica:['Mi clínica','Sucursales, equipo y permisos'],conexiones:['Canales y asistente','Conexiones y automatización supervisada']
   };
   var taskDialog,taskType='',taskPatients=[],taskPlans=null,taskQuotes=null,taskQuoteFilter='ready',taskSequence=0,taskSearchTimer=0,taskSearchRequest=0,taskRemotePatients=null,taskSearchBusy=false,taskSearchError='',taskContextWarning='',taskHasMore=false,taskReturnFocus=null;
@@ -115,21 +115,14 @@
     // Sin botón «Nueva tarea» ni indicador «Clínica operativa» en la barra superior (se retiraron a petición); las tareas siguen en «Nueva cita» y en la ficha del paciente.
     var logoCopy=document.querySelector('.sb-logo span');if(logoCopy)logoCopy.textContent='Gestión clínica';
   }
-  function patientBar(){
-    var screen=document.getElementById('p-paciente-detalle'),heading=screen&&screen.querySelector('.clinic-patient-heading');
-    if(!heading||screen.querySelector('.pro-patient-workbar')||!window.pacienteActual)return;
-    var bar=n('nav','pro-patient-workbar');bar.setAttribute('aria-label','Acciones del paciente');
-    // Solo las dos acciones del día a día: cobrar se hace desde el saldo del Resumen y cotizar desde Tratamiento (los módulos de destino validan el permiso de cada rol).
-    [['Agendar cita','calendar',function(){openTask('appointment',pacienteActual.id);}],['Nueva evolución','note',function(){if(window.SmylPatient360)window.SmylPatient360.newNote();}]].forEach(function(item){var b=n('button','',item[0]);b.type='button';b.dataset.action=item[1];b.onclick=item[2];bar.append(b);});
-    heading.after(bar);
-  }
+  // La barra «Agendar cita / Nueva evolución» encima de la ficha se retiró (ficha, etapa 2): cada acción vive en su pestaña (Agendar cita en «Próxima cita» del Resumen; Nueva nota en Consulta).
   function treatmentJourney(){
     var page=document.getElementById('p-propuestas'),heading=page&&page.querySelector('.proposal-heading');
     if(!heading||page.querySelector('.pro-treatment-journey'))return;
     var flow=n('section','pro-treatment-journey');flow.innerHTML='<div><span>RECORRIDO DEL TRATAMIENTO</span><strong>Un caso, de la valoración al cierre</strong></div><ol><li>Valoración</li><li>Plan</li><li>Cotización</li><li>Aceptación</li><li>Atención</li><li>Cierre</li></ol>';
     heading.after(flow);
   }
-  function enhance(){patientBar();treatmentJourney();topbar(activeRoute());}
+  function enhance(){treatmentJourney();topbar(activeRoute());}
   function init(){
     document.body.classList.add('smyl-management-v3');buildTaskDialog();setupTopbar();window.SmylCareTasks=Object.freeze({open:openTask});
     var previous=window.ir;window.ir=function(name){var result=previous(name);topbar(name);setTimeout(enhance,0);return result;};

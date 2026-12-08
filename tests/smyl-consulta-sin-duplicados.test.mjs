@@ -9,15 +9,15 @@ const css = readFileSync(new URL('../smyl-patient-360.css', import.meta.url), 'u
 test('un borrador ya mostrado en «Por terminar» no se repite en «Notas clínicas»', () => {
   assert.match(p360, /shownAbove=s\.canWrite\?drafts\.slice\(0,3\):\[\]/);
   assert.match(p360, /ordered=drafts\.slice\(shownAbove\.length\)\.concat\(/);
-  assert.match(p360, /Tus borradores están arriba, en «Por terminar»\. Aún no hay notas firmadas\./);
+  assert.match(p360, /Tus borradores recientes están en Consulta, en «Por terminar»\. Aún no hay notas firmadas\./);
   // Sin permiso de escritura no hay tarjeta de hoy: ahí los borradores sí se listan.
   assert.match(p360, /s\.canWrite\?drafts\.slice\(0,3\):\[\]/);
 });
 
-test('alergias sin confirmar llevan a la Historia clínica, que es donde se confirman', () => {
-  assert.match(p360, /al\.tone==='unknown'\?' <button type="button" class="p360-today-allergy-action" data-confirm-allergies>Confirmar en Historia clínica<\/button>':''/);
-  assert.match(p360, /ca\.onclick=function\(\)\{showSection\(s,'history'\);\}/);
-  assert.match(css, /\.p360-today-allergy-action\{/);
+test('alergias sin confirmar llevan a la Historia clínica, que es donde se confirman (desde la franja de seguridad)', () => {
+  assert.match(p360, /go\.textContent='Confirmar en Historia clínica';go\.onclick=function\(\)\{showSection\(s,'history'\);\}/);
+  assert.match(css, /\.p360-safety-action\{/);
+  assert.doesNotMatch(p360, /p360-today-allergy/, 'Consulta ya no repite la línea de alergias: la franja está arriba en las 4 pestañas');
 });
 
 test('cada texto dice dónde va la conclusión del caso y dónde la nota de la visita', () => {

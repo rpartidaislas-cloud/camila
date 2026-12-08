@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const conn = read("smyl-connections.js");
@@ -27,13 +28,12 @@ test("la capacitación guarda y carga el nivel: vacío = 1, el 4 del esquema ant
   assert.match(conn, /select\.dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\)/);
 });
 
-test("el chip del nivel vive en la barra de estado, lleva al paso 5 y las tarjetas se manejan con flechas y se deshabilitan sin permiso", () => {
-  const bar = conn.slice(conn.indexOf('<div class="connections-training-bar"'), conn.indexOf("<form data-lana-training-form"));
-  assert.ok(bar.includes("data-assistant-level"));
-  assert.match(conn, /event\.target\.closest\('\[data-assistant-level\]'\)\) goTrainingStep\(5\)/);
+test("los niveles permanecen en Comportamiento sin duplicar un chip y conservan teclado y permisos", () => {
+  assert.match(conn, /title: 'Comportamiento'/);
+  assert.doesNotMatch(conn, /data-assistant-level(?:[=\s>])/);
+  assert.match(conn, /data-assistant-levels role="radiogroup"/);
   assert.match(conn, /\['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'\]/);
   assert.match(conn, /if \(!select \|\| select\.disabled\) return;/, "sin permiso/conexión no se puede cambiar (renderStatus deshabilita los controles del formulario)");
-  assert.match(conn, /LEVEL_NAMES = \{ 1: 'Informativo', 2: 'Citas y precios', 3: 'Acompañamiento' \}/);
   assert.match(conn, /Los precios de referencia salen de «Servicios confirmados»/);
 });
 
@@ -44,8 +44,8 @@ test("estilos de las tarjetas: a todo el ancho, estado marcado, foco visible y u
   assert.match(css, /@media\(max-width:760px\)\{\.connections-training \.assistant-levels-grid\{grid-template-columns:minmax\(0,1fr\)\}\}/);
   for (const f of ["smyl-connections.js", "smyl-navigation.css"]) assert.equal(read(`mobile/www/${f}`), read(f), f);
   for (const base of ["", "mobile/www/"]) {
-    assert.match(read(`${base}app.html`), /smyl-connections\.js\?v=33&media=1/);
-    assert.match(read(`${base}app.html`), /smyl-navigation\.css\?v=15/);
-    assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=33&media=1/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-connections.js', 34); assert.match(read(`${base}app.html`), /smyl-connections\.js\?v=\d+&media=1/);
+    assertAssetVersionAtLeast(read(`${base}app.html`), 'smyl-navigation.css', 15);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), 'smyl-connections.js', 34); assert.match(read(`${base}sw.js`), /smyl-connections\.js\?v=\d+&media=1/);
   }
 });

@@ -122,6 +122,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');
@@ -237,7 +256,7 @@ return { constantTimeEqual, parseAllowedHostSuffixes, isAllowedRemoteUrl, isAllo
 })();
 
 // ── _shared/limits.ts ──
-const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto } = (() => {
+const { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto } = (() => {
 // Tope de gasto server-side para las Edge Functions que llaman APIs de
 // pago (Anthropic, Gemini, Replicate). Antes el límite de plan
 // (limite_diagnosticos/diagnosticos_usados) solo se checaba en el cliente
@@ -417,6 +436,34 @@ async function checkAndConsumeLimitProspecto(
   return checkAndConsumeLimit(req, tenantIdCliente, cors);
 }
 
+// Tope por HORA por clínica para las llamadas a la IA que no descuentan del plan (análisis, validaciones y la ruta genérica de mensajes).
+// Sin esto, una sesión válida (o el link público de una clínica) podía repetir esas llamadas sin límite: solo se comprobaba que el plan
+// siguiera activo. Es un control de costo, así que falla cerrado si no se puede verificar. El valor se ajusta con CLAUDE_CLINICA_HOURLY_LIMIT.
+const CLINICA_LIMITE_POR_HORA = Number(Deno.env.get('CLAUDE_CLINICA_HOURLY_LIMIT') || '300');
+async function checkLimitClinicaPorHora(
+  tenantId: string | null,
+  cors: Record<string, string>,
+  opciones: { prefijo?: string; limite?: number } = {}
+): Promise<LimitResult> {
+  if (!tenantId) return { allowed: true, response: null };
+  const { data, error } = await admin.rpc('camila_anon_rate_check', {
+    p_ip: (opciones.prefijo || 'claude-clinica') + ':' + tenantId,
+    p_limite: opciones.limite ?? CLINICA_LIMITE_POR_HORA,
+    p_ventana_seg: ANON_VENTANA_SEG,
+  });
+  if (error) {
+    console.error('[limits] error RPC camila_anon_rate_check (clínica):', error.message);
+    return limiteNoVerificable(cors);
+  }
+  if (!data) {
+    return {
+      allowed: false,
+      response: limitDeny(cors, 429, 'Tu clínica alcanzó el límite de análisis por hora. Intenta de nuevo en un rato.'),
+    };
+  }
+  return { allowed: true, response: null };
+}
+
 // Tope por IP para las llamadas de prospecto que NO descuentan del plan
 // (los análisis previos a la imagen). Sin esto, alguien podría spamear
 // análisis con Anthropic gratis usando el link público de una clínica sin
@@ -428,7 +475,7 @@ async function checkLimitPorIpProspecto(
   return checkLimitPorIp(req, PROSPECTO_LIMITE_POR_HORA, cors);
 }
 
-return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitPorIpProspecto };
+return { ipDelRequest, checkLimitSinConsumir, checkAndConsumeLimit, checkAndConsumeLimitProspecto, checkLimitClinicaPorHora, checkLimitPorIpProspecto };
 })();
 
 // ── _shared/cors.ts ──

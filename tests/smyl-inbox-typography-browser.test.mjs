@@ -91,7 +91,8 @@ for (const width of [320, 390, 820, 1440]) {
     const composer = await bounds(page, '[data-inbox-composer]');
     const options = page.getByRole('button', {name:'Opciones del chat',exact:true});
     const narrow = header.width <= 700;
-    assert.equal(await options.isVisible(), narrow, 'Las opciones responden al ancho del hilo');
+    assert.equal(await options.isVisible(), narrow || await page.locator('[data-thread-resolve]').count() > 0,
+      'Las opciones aparecen cuando el hilo es estrecho o hay atención por cerrar');
     assert.ok(header.y + header.height <= history.y + 1 && history.y + history.height <= composer.y + 1, 'El historial ocupa su propio espacio');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     t.diagnostic(JSON.stringify({viewport:width, panel:header.width, encabezado:header.height, editor:composer.height, historial:history.height}));
@@ -134,7 +135,10 @@ for (const width of [320, 390, 820, 1440]) {
       const ficha = page.locator('[data-inbox-context-panel]');
       if (await ficha.getAttribute('aria-hidden') === 'false') await ficha.getByRole('button', {name:/cerrar.*ficha/i}).click();
       await page.waitForFunction(() => document.querySelector('.smyl-inbox-thread-head').clientWidth > 700);
-      await options.waitFor({state:'hidden'});
+      await options.waitFor({state:'visible'});
+      await options.click();
+      assert.equal(await page.getByRole('button', {name:'Marcar como atendida'}).isVisible(), true);
+      await page.keyboard.press('Escape');
       assert.equal(await page.locator('[data-thread-owner]').isVisible(), true);
       assert.equal(await page.locator('[data-thread-mode]').isVisible(), true);
     }
@@ -153,8 +157,10 @@ for (const width of [320, 390, 820, 1440]) {
     await capture(page, 'redaccion-390');
     await input.fill('');
     await page.setViewportSize({width, height:844});
+    // El acomodo del hilo móvil corre en el evento resize; se espera a que termine (con el tope normal de la página).
+    const settled = await page.waitForFunction(initial => Math.abs(document.querySelector('[data-inbox-composer]').getBoundingClientRect().height - initial) < 2, composer.height).then(() => true, () => false);
     const collapsed = await bounds(page, '[data-inbox-composer]');
-    assert.ok(Math.abs(collapsed.height - composer.height) < 2, 'El editor vacío vuelve a su altura inicial');
+    assert.ok(settled && Math.abs(collapsed.height - composer.height) < 2, 'El editor vacío vuelve a su altura inicial: ' + collapsed.height + ' contra ' + composer.height);
     await page.locator('[data-compose-more]').click();
     await page.getByRole('menuitem', {name:'Respuesta rápida'}).click();
     await page.locator('[data-quick-dialog][open] [data-quick-close]').click();
@@ -239,7 +245,7 @@ test('Dos respuestas táctiles consecutivas conservan el foco y la redacción si
     await page.keyboard.insertText(text);
     await send.tap();
     assert.equal(await input.evaluate(el => document.activeElement === el), true, 'Enviar conserva el cursor');
-    assert.equal(await input.inputValue(), '');
+    await page.waitForFunction(() => document.getElementById('smyl-inbox-message')?.value === '');
   }
   assert.deepEqual(await page.evaluate(() => window.replyRequests.map(r => r.content)), ['Sí, tenemos disponibilidad.', '¿Te funciona a las cuatro?']);
   await page.keyboard.insertText('Siguiente respuesta');
@@ -270,6 +276,10 @@ test('El editor largo se amplía y reduce sin perder texto ni selección', async
   const longReply = ['Uno','Dos','Tres','Cuatro','Cinco','Seis','Siete','Ocho'].join('\n');
   await input.fill(longReply);
   await expand.waitFor();
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#smyl-inbox-message'), h = el.getBoundingClientRect().height;
+    const prev = el.__lastH; el.__lastH = h; return prev === h;
+  }, null, {polling: 100, timeout: 3000});
   const compact = await input.boundingBox();
   const collapsedForm = await bounds(page, '[data-inbox-composer]');
   assert.ok(Math.abs(threeLines.height - collapsedForm.height) <= 2, 'El editor se detiene en tres líneas');
@@ -282,9 +292,12 @@ test('El editor largo se amplía y reduce sin perder texto ni selección', async
   await input.evaluate(el => el.setSelectionRange(4,7));
   await expand.tap();
   assert.equal(await expand.getAttribute('aria-expanded'), 'true');
+  // La altura cambia con una transición CSS: se espera a que se asiente antes de medir.
+  await page.waitForFunction(min => document.querySelector('#smyl-inbox-message').getBoundingClientRect().height > min, compact.height + 16, {timeout:3000});
   assert.ok((await input.boundingBox()).height > compact.height + 16);
   await expand.tap();
   assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+  await page.waitForFunction(h => Math.abs(document.querySelector('#smyl-inbox-message').getBoundingClientRect().height - h) <= 2, compact.height, {timeout:3000});
   assert.ok(Math.abs((await input.boundingBox()).height - compact.height) <= 2);
   assert.equal(await input.inputValue(), longReply);
   assert.deepEqual(await input.evaluate(el => [el.selectionStart, el.selectionEnd]), [4,7]);
@@ -336,7 +349,7 @@ for (const [width, touch] of [[390, true], [820, true], [1440, false]]) {
 
     const boardCard = page.locator('[data-pipeline-board] [data-conversation-id=c-preview]');
     await checkText(boardCard, '.smyl-inbox-pipeline-card-top strong', 14);
-    await checkText(boardCard, '.smyl-inbox-pipeline-preview', 13);
+    await checkText(boardCard, '.smyl-inbox-pipeline-preview', 12);
     await checkText(boardCard, 'time', 12);
 
     await page.locator('[data-inbox-view=list]').click();

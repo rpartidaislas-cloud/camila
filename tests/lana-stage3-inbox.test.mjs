@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -18,8 +19,8 @@ test('SMYL provides a responsive operational inbox and canonical LANA thread', (
   assert.doesNotMatch(inbox, /Sincronización segura|Actualizado ahora/);
   assert.match(styles, /grid-template-columns:332px minmax\(420px,1fr\) 268px/);
   assert.match(styles, /@media\(max-width:760px\)/);
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
 });
 

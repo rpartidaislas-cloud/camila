@@ -100,7 +100,7 @@ test('la pantalla consulta el estado en Meta por la función whatsapp-templates 
 });
 
 test('Mensajería es desplegable y reúne chat, correo, masivos, plantillas y campañas', () => {
-  assert.match(nav, /var MESSAGING = \[\s*\['Chat', 'inbox', 'messages'\],\s*\['Correo', 'correo', 'email'\],\s*\['Mensajes masivos', 'mensajes-masivos', 'broadcast'\],\s*\['Plantillas WhatsApp', 'plantillas', 'templates'\],\s*\['Campañas', 'campanas', 'campaign'\]\s*\]/);
+  assert.match(nav, /var MESSAGING = \[\s*\['Chat', 'inbox', 'messages'\],\s*\['Canales', 'conexiones', 'channels'\],\s*\['Correo', 'correo', 'email'\],\s*\['Mensajes masivos', 'mensajes-masivos', 'broadcast'\],\s*\['Plantillas WhatsApp', 'plantillas', 'templates'\],\s*\['Campañas', 'campanas', 'campaign'\]\s*\]/);
   // La ruta sigue registrada (oculta) para que ningún módulo vuelva a agregar su botón suelto.
   assert.match(nav, /\['Plantillas de WhatsApp', 'plantillas', 'templates'\]/);
   // En escritorio el grupo arranca cerrado y se abre solo al entrar a una de sus pantallas (maqueta 2026-11-08).
@@ -133,9 +133,9 @@ test('web, móvil y PWA publican las plantillas', () => {
   assert.match(app, /<link rel="stylesheet" href="smyl-templates\.css\?v=7">/);
   assert.match(app, /<script defer src="smyl-template-catalog\.js\?v=12"><\/script>\s*<script defer src="smyl-templates\.js\?v=10"><\/script>/);
   for (const file of ['smyl-templates.css?v=7', 'smyl-template-catalog.js?v=12', 'smyl-templates.js?v=10']) assert.ok(worker.includes("'/camila/" + file + "'"), file);
-  for (const file of ['smyl-messaging.css?v=1', 'smyl-messaging.js?v=1']) assert.ok(worker.includes("'/camila/" + file + "'"), file);
-  assert.match(app, /smyl-messaging\.css\?v=1/);
-  assert.match(app, /smyl-messaging\.js\?v=1/);
+  for (const file of ['smyl-messaging.css?v=3', 'smyl-messaging.js?v=3']) assert.ok(worker.includes("'/camila/" + file + "'"), file);
+  assert.match(app, /smyl-messaging\.css\?v=3/);
+  assert.match(app, /smyl-messaging\.js\?v=3/);
   for (const file of ['smyl-templates.js', 'smyl-templates.css', 'smyl-template-catalog.js', 'smyl-navigation.js', 'smyl-navigation.css', 'smyl-messaging.js', 'smyl-messaging.css', 'smyl-gmail.js', 'smyl-inbox.js', 'app.html', 'sw.js']) assert.equal(read('../mobile/www/' + file), read('../' + file), file);
 });
 

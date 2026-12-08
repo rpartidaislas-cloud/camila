@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -26,12 +27,12 @@ test('la caja incorpora ubicación multicanal y mejora de redacción con MILA', 
 });
 
 test('ubicación usa el formato nativo en WhatsApp y un enlace de Maps en Instagram o Messenger', () => {
-  const location = inbox.slice(inbox.indexOf('async function sendLocation()'), inbox.indexOf('function retryPending('));
+  const location = inbox.slice(inbox.indexOf('async function sendLocation()'), inbox.indexOf('async function retryPending('));
   assert.match(location, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(location, /conversation\.channel === 'whatsapp'/);
-  assert.match(location, /type: 'location'/);
+  assert.match(location, /type:\s*'location'/);
   assert.match(location, /https:\/\/www\.google\.com\/maps\?q=/);
-  assert.match(location, /submitMessage\(content, key, pending\)/);
+  assert.match(location, /submitMessage\(content, key, pending, isWhatsapp/);
   assert.match(location, /state\.selectedId !== conversation\.id/);
   assert.doesNotMatch(location, /Ubicación de la clínica/);
 });
@@ -68,7 +69,7 @@ test('el servidor limita la corrección, conserva hechos verificables y registra
 test('web y PWA comparten exactamente las herramientas', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), inbox);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
-  assert.match(read('../app.html'), /smyl-inbox\.js\?v=103/);
-  assert.match(read('../app.html'), /smyl-inbox\.css\?v=84/);
+  assertAssetVersionAtLeast(read('../app.html'), 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(read('../app.html'), 'smyl-inbox.css', 86);
   assert.match(read('../sw.js'), /inbox-composer-rewrite-v1/);
 });

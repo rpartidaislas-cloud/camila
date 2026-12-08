@@ -375,7 +375,7 @@
       var exists = existingKeys[p.key] || existingNames[norm(p.name)], on = !exists && STARTER_DEFAULT.indexOf(p.key) >= 0 && state.data.services.length === 0;
       return '<label class="schedule-setup-option"' + (exists ? ' data-exists="true"' : '') + '><input type="checkbox" name="preset" value="' + esc(p.key) + '"' + (exists ? ' disabled' : on ? ' checked' : '') + '><span><strong>' + esc(p.name) + '</strong><small>' + p.duration_minutes + ' min' + (exists ? ' · ya existe' : '') + '</small></span></label>';
     }).join('');
-    dialog.innerHTML = '<form id="schedule-setup-form"><h2>Servicios iniciales</h2><p>Elige lo que ofreces. Salen del catálogo dental de SMYL; el precio y los datos fiscales los completas después en Servicios y planes.</p>' +
+    dialog.innerHTML = '<form id="schedule-setup-form"><h2>Servicios iniciales</h2><p>Elige lo que ofreces. Salen del catálogo dental de SMYL; el precio y los datos fiscales los completas después en Servicios y plantillas.</p>' +
       '<fieldset class="schedule-setup-days"><legend>Servicios del catálogo</legend><div class="schedule-setup-options">' + items + '</div></fieldset>' +
       '<label class="schedule-setup-check"><input type="checkbox" name="assign" checked' + (state.can.schedule ? '' : ' disabled') + '><span>Asignarlos a todos los profesionales activos</span></label>' +
       '<section class="schedule-setup-result" data-setup-preview aria-live="polite"></section>' +
@@ -417,7 +417,7 @@
         if (current.assignments.length) {
           await run(window.sb.from('smyl_professional_services').upsert(current.assignments.map(function (a) { return { tenant_id: tenant, professional_id: a.professional_id, service_id: a.service_id }; }), { onConflict: 'tenant_id,professional_id,service_id', ignoreDuplicates: true }).select('service_id'));
         }
-        await finish(dialog, current.create.length ? 'Servicios creados y asignados. Completa precio y datos fiscales en Servicios y planes.' : 'Servicios asignados a los profesionales.');
+        await finish(dialog, current.create.length ? 'Servicios creados y asignados. Completa precio y datos fiscales en Servicios y plantillas.' : 'Servicios asignados a los profesionales.');
       } catch (error) {
         notifyIn(dialog, saveError(error, savedServices, 'Se crearon los servicios, pero no se asignaron a los profesionales:'));
         saving = false; submit.textContent = 'Crear servicios'; submit.disabled = false;

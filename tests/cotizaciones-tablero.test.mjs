@@ -27,7 +27,7 @@ function loadHelpers() {
   const stage = src.match(/function proposalStage\(row,event\)\{[\s\S]*?\r?\n  \}\r?\n/)[0];
   const age = src.match(/function quoteAge\(iso\)\{[^\n]*\n/)[0] + src.match(/function quoteAgeLabel\(d\)\{[^\n]*\n/)[0] + src.match(/function quoteFirstName\(row\)\{[^\n]*\n/)[0] + src.match(/function quoteTitle\(row\)\{[^\n]*\n/)[0] + src.match(/function quoteTotal\(row\)\{[^\n]*\n/)[0];
   // proposalStage delega en SmylProposalModel.stage; sin enlace, plan ni lote de cargos se comporta como antes.
-  const ctx = 'var M=arguments[0],shareSignals=new Map(),quotePlans=new Map(),quoteBatches=new Map(),quoteFinanceVisible=true;';
+  const ctx = 'var M=arguments[0],shareSignals=new Map(),quotePlans=new Map(),quoteBatches=new Map(),quoteDecisions=new Map(),quoteFinanceVisible=true;function proposalPlanKey(row){return String(row.patient_id||"")+":"+String(row.plan_revision||"");}';
   return new Function(ctx + stage + age + ';return {proposalStage,quoteAge,quoteAgeLabel,quoteFirstName,quoteTitle,quoteTotal};')(require('../smyl-proposal-model.js'));
 }
 
@@ -61,7 +61,7 @@ test('acciones rápidas por etapa, con permiso de seguimiento y sin enviar nada 
     const p = read(base + 'smyl-proposals.js');
     assert.match(p, /access\.followup&&key==='ready'\)box\.append\(b\('Marcar presentada'/);
     assert.match(p, /access\.followup&&key==='awaiting'\)box\.append\(b\('Registrar respuesta'/);
-    assert.match(p, /key==='accepted'&&window\.SmylFinance&&typeof window\.SmylFinance\.fromProposal==='function'\)box\.append\(b\('Iniciar tratamiento'/);
+    assert.match(p, /\(key==='accepted'\|\|key==='partial'\)&&window\.SmylFinance&&typeof window\.SmylFinance\.fromProposal==='function'\)box\.append\(b\('Iniciar tratamiento'/);
     assert.match(p, /smyl_record_proposal_event',\{p_event_id:eventId,p_proposal_id:item\.row\.id,p_proposal_revision:item\.row\.revision/);
     assert.match(p, /if\(\(type==='declined'\|\|type==='changes_requested'\)&&!text\)/);
     assert.match(p, /from\('camila_lana_handoffs'\)\.select\('patient_id,lana_conversation_id,lana_channel,updated_at'\)/);

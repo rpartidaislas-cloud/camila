@@ -22,9 +22,9 @@ Estado: **construido y probado en SANDBOX** (lógica contra la API real de sandb
    `plan_key + periodo + token + sesión de dispositivo`. Nunca se manda precio, `plan_id` ni número de tarjeta.
 2. `openpay-billing` (solo el dueño) resuelve el `plan_id` en `smyl_billing_plans`, crea el cliente y la tarjeta, y suscribe. **El primer cobro es inmediato**;
    si el banco lo rechaza no cambia nada. Al cambiar de plan se crea la nueva y después se cancela la anterior (sin prorrata).
-3. Al activarse: `camila_tenants.plan`, `activo`, `vence_en` (= próximo cobro + 3 días de gracia) y `limite_diagnosticos` (valores de hoy: 15/40/100).
+3. Al activarse: `camila_tenants.plan`, `vence_en` (= próximo cobro + 3 días de gracia) y `limite_diagnosticos` (valores de hoy: 15/40/100). **El cobro nunca escribe `activo`**: ese interruptor es solo de la suspensión administrativa (la decide el dueño de la plataforma y bloquea todo el acceso en el servidor).
 4. `openpay-billing-webhook`: Openpay avisa de cada cobro; el aviso solo identifica a la clínica y **se reconsulta la API** (no se cree el contenido). Idempotente por evento.
-   Un cobro fallido deja la cuenta activa durante la gracia; vencida, se apaga. Cancelar = dejar de renovar, con acceso hasta el fin del periodo pagado.
+   Un cobro fallido mantiene `vence_en` = próximo cobro + gracia; pasada la gracia la clínica queda **vencida** (sigue pudiendo consultar, exportar y renovar; se bloquea el consumo de pago), nunca suspendida. Cancelar = dejar de renovar, con acceso de pago hasta el fin del periodo pagado (`vence_en` = fin del periodo).
 
 ## Topes y decisiones tomadas
 

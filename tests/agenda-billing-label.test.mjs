@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
@@ -22,7 +23,7 @@ test('la etiqueta sólo se pide y se muestra con permiso finance.read, y sólo a
 test('usa una sola consulta de sólo lectura con tope de 300 citas y no bloquea la carga de la agenda', () => {
   assert.match(js, /rpc\('smyl_appointment_billing',\{p_appointment_ids:ids\}\)/);
   assert.match(js, /\.slice\(0,300\)/);
-  assert.match(js, /state\.loaded=true;renderAll\(\);loadBilling\(\);/);
+  assert.match(js, /state\.loaded=true;if\(!state\.reloadAfterLoad\)\{renderAll\(\);loadBilling\(\);loadPrevisit\(\);\}/);
   assert.doesNotMatch(js, /smyl_post_charge|smyl_mark_appointment_no_charge/, 'la agenda nunca crea cargos');
 });
 
@@ -55,8 +56,8 @@ test('la migración y las versiones quedan publicadas y sincronizadas con la app
   assert.ok(fs.existsSync(path.join(root, 'supabase/migrations/20261108150000_smyl_appointment_billing_status.sql')));
   assert.match(read('.github/workflows/smyl-pendientes-cargo-migracion.yml'), /20261108150000_smyl_appointment_billing_status\.sql/);
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-schedule\.js\?v=71/);
-    assert.match(read(file), /smyl-schedule\.css\?v=40/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.css', 41);
   }
   for (const file of ['smyl-schedule.js', 'smyl-schedule.css', 'smyl-finance.js', 'app.html', 'sw.js']) {
     assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);

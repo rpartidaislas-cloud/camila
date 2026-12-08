@@ -61,7 +61,7 @@ test('migración: estado de la solicitud en plan y comprobante, y bitácora ampl
   const sql = read('supabase/migrations/20261117170000_smyl_cfdi_cancellation.sql');
   assert.match(sql, /smyl_cfdi_cancellation_plans[\s\S]*add column if not exists provider_message text not null default ''/);
   assert.match(sql, /add column if not exists cancellation_status text/);
-  assert.match(sql, /check \(action in \('stamp', 'reconcile', 'download', 'cancel', 'cancel_check'\)\)/);
+  assert.match(sql, /check \(action in \('stamp', 'reconcile', 'download', 'cancel', 'cancel_check', 'email'\)\)/);
   const versions = fs.readdirSync(new URL('../supabase/migrations/', import.meta.url)).map((f) => f.split('_')[0]);
   assert.equal(versions.filter((v) => v === '20261117170000').length, 1);
 });

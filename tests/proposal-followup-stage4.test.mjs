@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read=(path)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const sql=read('supabase/migrations/20261013060000_smyl_proposal_followup_v1.sql');
@@ -36,8 +37,8 @@ test('la interfaz registra medio, nota y estado sin afirmar consentimiento',()=>
 });
 
 test('web, móvil y PWA publican la misma etapa de seguimiento',()=>{
-  assert.match(app,/smyl-proposals\.css\?v=25/);
-  assert.match(app,/smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.css', 26);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assert.match(sw,/smyl-v263-lana-connection-recovery/);
   assert.equal(app,read('mobile/www/app.html'));
   assert.equal(ui,read('mobile/www/smyl-proposals.js'));

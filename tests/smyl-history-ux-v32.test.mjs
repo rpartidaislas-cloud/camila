@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -134,10 +135,10 @@ test('Web, móvil y PWA publican la misma versión de Historia clínica', () => 
   assert.equal(app, mobileApp);
   assert.equal(read('smyl-patient-360.js'), read('mobile/www/smyl-patient-360.js'));
   assert.equal(css, read('mobile/www/smyl-patient-360.css'));
-  assert.match(app, /smyl-patient-360\.css\?v=23/);
-  assert.match(sw, /smyl-patient-360\.css\?v=23/);
-  assert.match(app, /smyl-patient-360\.js\?v=41/);
-  assert.match(sw, /smyl-patient-360\.js\?v=41/);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.css', 23);
+  assertAssetVersionAtLeast(sw, 'smyl-patient-360.css', 23);
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
+  assertAssetVersionAtLeast(sw, 'smyl-patient-360.js', 41);
   assert.match(sw, /history-focused-v71/);
 });
 

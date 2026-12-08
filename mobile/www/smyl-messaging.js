@@ -44,12 +44,12 @@
   }
 
   function buildEmail() {
-    var section = page('correo', 'MENSAJERÍA · CORREO', 'Correo', 'Conecta el remitente de la clínica y consulta la actividad de propuestas enviadas.');
-    var grid = el('div', 'messaging-grid');
+    var section = page('correo', 'MENSAJERÍA · CORREO', 'Correo de propuestas', 'Conecta las cuentas de tu clínica y deja que SMYL elija el remitente correcto para cada sucursal.');
+    section.classList.add('messaging-email-page');
+    section.querySelector('.messaging-status').remove();
+    var grid = el('div', 'messaging-email-layout');
     var host = el('div', 'messaging-email-host'); host.id = 'messaging-email-host';
-    var guide = el('aside', 'messaging-card messaging-guardrail');
-    guide.append(el('strong', '', 'Correo bajo control'), el('p', '', 'SMYL utiliza el servicio conectado para entregar enlaces autorizados. No expone contraseñas ni envía contenido clínico sin una acción del equipo.'));
-    grid.append(host, guide); section.append(grid);
+    grid.append(host); section.append(grid);
     return section;
   }
 
@@ -94,7 +94,7 @@
     if (!content || document.getElementById('p-correo')) return;
     content.append(buildEmail(), buildBulk(), buildCampaigns());
     window.TITULOS = window.TITULOS || {};
-    window.TITULOS.correo = 'Correo';
+    window.TITULOS.correo = 'Correo de propuestas';
     window.TITULOS['mensajes-masivos'] = 'Mensajes masivos';
     window.TITULOS.campanas = 'Campañas';
   }

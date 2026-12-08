@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -50,7 +51,7 @@ test('la etapa final publica recursos nuevos con paridad web y móvil', () => {
   assert.equal(mobileInbox, inbox);
   assert.equal(mobileCss, css);
   assert.equal(mobileApp, app);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(worker, /smyl-inbox\.js\?v=103/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
 });

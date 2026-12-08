@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../supabase/functions/invite-staff/index.ts', import.meta.url), 'utf8');
 const start = source.indexOf('const APP_URL_DEFAULT');
 const end = source.indexOf('const APP_URL = appBase');
+const bundle = readFileSync(new URL('../docs/bundles/invite-staff.single-file.ts', import.meta.url), 'utf8');
 const body = source.slice(start, end).replace(/: string \| undefined/g, '').replace(/\): string \{/, ') {').replace(/new Set\(\[/, 'new Set([');
 const appBase = new Function(body + '; return appBase;')();
 
@@ -23,7 +24,7 @@ test('acepta los dominios de SMYL y respeta la ruta de github.io', () => {
 });
 
 test('la invitación usa esa base y conserva ?invite=1', () => {
-  assert.match(source, /const APP_URL = appBase\(Deno\.env\.get\("APP_URL"\)\);/);
+  assert.match(source, /const APP_URL = appBase\(Deno\.env\.get\("APP_URL"\) \|\| "https:\/\/app\.smyldesign\.ai"\);/);
   assert.match(source, /redirectTo: `\$\{APP_URL\}\/app\.html\?invite=1`/);
   assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /localhost/, 'ningún destino fijo a localhost fuera de comentarios');
 });
@@ -39,4 +40,9 @@ test('reenviar invitación: la función renueva la pendiente sin contarla de nue
   assert.match(admin, /Reenviar invitación/);
   assert.match(admin, /if \(state\.canTeam\) \{\s*var resend/);
   assert.equal(admin, readFileSync(new URL('../mobile/www/smyl-clinic-admin.js', import.meta.url), 'utf8'));
+});
+
+test('el paquete de un solo archivo para el panel de Supabase incluye lo mismo', () => {
+  assert.match(bundle, /function appBase\(raw/);
+  assert.match(bundle, /const resend = body\?\.resend === true;/);
 });

@@ -36,11 +36,12 @@ const complete = () => M.buildDocument(form([
   ['emergency_contact', 'María Pérez 3312345678'], ['notes', 'Prefiere tardes']
 ]));
 
-test('records(): recorta, descarta filas vacías y prefiere los registros nuevos', () => {
+test('records(): recorta, descarta filas vacías y une los nombres de la lista antigua que falten', () => {
   const rows = M.records({ allergy_records: [{ substance: ' Látex ', reaction: '', severity: '' }, { substance: '', reaction: '  ', severity: '' }, null, 'x'] }, 'allergy_records');
   assert.deepEqual(rows, [{ substance: 'Látex', reaction: '', severity: '' }]);
   const both = M.records({ allergy_records: [{ substance: 'Nuevo' }], allergies: ['Viejo'] }, 'allergy_records');
-  assert.deepEqual(both, [{ substance: 'Nuevo' }]);
+  assert.deepEqual(both, [{ substance: 'Nuevo' }, { substance: 'Viejo' }]);
+  assert.deepEqual(M.records({ allergy_records: [{ substance: 'Nuevo' }], allergies: ['nuevo', { substance: 'obj' }, 7] }, 'allergy_records'), [{ substance: 'Nuevo' }], 'solo texto, igual que el servidor');
 });
 
 test('records(): reconstruye cada registro desde las listas antiguas', () => {
@@ -196,7 +197,7 @@ test('el modelo es puro y la ficha lo carga antes que la vista y la ficha, tambi
   assert.doesNotMatch(model.replace(/root\.SmylHistoryModel/, ''), /\bdocument\.|\bwindow\.|\bfetch\(|XMLHttpRequest|localStorage|\.innerHTML/, 'sin DOM ni red');
   const order = ['smyl-history-model.js', 'smyl-history-read.js', 'smyl-patient-360.js'].map((f) => app.indexOf(`src="${f}?v=`));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], 'el modelo se carga antes que la vista y la ficha');
-  assert.match(sw, /\/camila\/smyl-history-model\.js\?v=3/);
+  assert.match(sw, /\/camila\/smyl-history-model\.js\?v=4/);
   for (const f of ['smyl-history-model.js', 'smyl-history-read.js', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `${f}: copia móvil`);
   for (const gone of ['historyRecords', 'historyStatus', 'historyCoverage', 'historyPendingLabels', 'historyMissing', 'historyFormRecords', 'historyFormStatus', 'historyReadModel', 'defaultHistory', 'allergySummary'])
     assert.doesNotMatch(patient, new RegExp(`function ${gone}\\(`), `${gone}: ya no se redefine en la ficha, se toma del modelo`);

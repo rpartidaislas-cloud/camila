@@ -11,11 +11,11 @@ const review = read('../smyl-radiograph-review.js');
 const dental = read('../smyl-dental-record.js');
 const css = read('../smyl-radiograph-workbench.css');
 
-assert.match(app, /smyl-radiograph-workbench\.css\?v=26/);
-assert.match(app, /smyl-radiograph-review\.js\?v=34/);
-assert.match(app, /smyl-dental-record\.js\?v=38/);
+assert.match(app, /smyl-radiograph-workbench\.css\?v=27/);
+assert.match(app, /smyl-radiograph-review\.js\?v=35/);
+assert.match(app, /smyl-dental-record\.js\?v=44/);
 assert.match(worker, /radiograph-navigation-v43/);
-assert.match(worker, /smyl-radiograph-workbench\.css\?v=26/);
+assert.match(worker, /smyl-radiograph-workbench\.css\?v=27/);
 assert.match(worker, /radiograph-guided-process-v15/);
 assert.match(worker, /radiograph-mobile-reading-v18/);
 assert.match(worker, /radiograph-anatomic-odontogram-v20/);
@@ -93,7 +93,7 @@ for (const family of ['incisor', 'canine', 'premolar', 'molar']) assert.match(cs
 assert.match(css, /\.rr-tooth-glyph\.is-lower\s*\{[^}]*rotate\(180deg\)/s);
 assert.match(css, /\.rr-tooth-option\.is-selected\s*\{/);
 assert.match(css, /\.rr-tooth-option\.is-suggested::after\s*\{/);
-assert.match(css, /\.rr-canvas\.has-tooth-dock\s*\{[^}]*--rr-tooth-dock-space:\s*240px/s);
+assert.match(css, /\.rr-canvas\.has-tooth-dock\s*\{[^}]*--rr-tooth-dock-space:\s*288px/s);
 assert.match(css, /\.rr-canvas\.has-tooth-dock \.rr-image-wrap\s*\{[^}]*bottom:\s*var\(--rr-tooth-dock-space\)/s);
 assert.match(css, /\.rr-canvas\.has-tooth-dock \.rr-tooth-dock\s*\{[^}]*position:\s*absolute[^}]*bottom:\s*12px/s);
 assert.match(css, /\.rr-signal-nav\s*\{/);

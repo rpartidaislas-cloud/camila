@@ -15,14 +15,15 @@ test('las secciones siguen las tareas administrativas de la clínica', () => {
   assert.ok(hub.SECTIONS.every(section => section.icon), 'cada área necesita un icono funcional');
   assert.ok(hub.SECTIONS.every(section => section.items.every(item => item.group && item.icon)), 'cada tarea debe pertenecer a un grupo y tener icono');
   assert.deepEqual(hub.groupedItems(hub.SECTIONS[4]).map(group => [group.name, group.items.length]), [
-    ['Cuentas de mensajería', 3],
-    ['Asistente', 1],
-    ['Plantillas y reglas', 2]
+    ['Cuentas conectadas', 3],
+    ['Atención automática', 2],
+    ['Mensajes', 1],
+    ['Herramientas del equipo', 2]
   ]);
   // Sin duplicados: cada pantalla aparece una sola vez y las que ya viven en otro módulo no se repiten aquí.
   const titles = hub.SECTIONS.flatMap(s => s.items.map(i => i.title));
   assert.equal(new Set(titles).size, titles.length, 'no hay entradas repetidas');
-  for (const gone of ['Recibos', 'Corte de caja', 'Horarios y servicios', 'Confirmaciones', 'Probar al asistente', 'Mi cuenta', 'Formas de pago y anticipo']) {
+  for (const gone of ['Recibos', 'Corte de caja', 'Horarios y servicios', 'Confirmaciones', 'Mi cuenta', 'Formas de pago y anticipo']) {
     assert.ok(!titles.includes(gone), `${gone} ya no está en Configuración`);
   }
 });
@@ -56,13 +57,16 @@ test('los avisos de estado salen de verificaciones reales y no inventan nada si 
   assert.equal(hub.pendingCount(canales, null, null), 0);
 });
 
-test('el menú tiene un solo acceso a Configuración y mantiene registradas las rutas para los demás módulos', () => {
+test('el menú da acceso directo a Canales y mantiene registradas las demás rutas administrativas', () => {
   const nav = read('smyl-navigation.js');
   assert.match(nav, /var SETTINGS = \[\['Configuración', 'configuracion', 'settings'\]\];/);
+  assert.match(nav, /\['Chat', 'inbox', 'messages'\],\s*\['Canales', 'conexiones', 'channels'\]/);
   assert.match(nav, /var REGISTRY = \[/);
-  for (const route of ['clinica', 'conexiones', 'lanzamiento', 'seguridad', 'mi-cuenta', 'sim-config', 'directorio']) {
+  for (const route of ['clinica', 'lanzamiento', 'seguridad', 'mi-cuenta', 'sim-config', 'directorio']) {
     assert.match(nav, new RegExp(`\\['[^']+', '${route}', '[a-z]+'\\]`), `${route} debe seguir registrada`);
   }
+  assert.doesNotMatch(nav, /\['Canales y asistente', 'conexiones'/);
+  assert.doesNotMatch(nav.match(/var SETTINGS_ROUTES = \[[^\]]+\]/)[0], /conexiones/);
   assert.match(nav, /registry\.hidden = true/);
   assert.match(nav, /\['Simulaciones', 'historial', 'history'\]/);
   assert.match(nav, /button\.dataset\.also = SETTINGS_ROUTES\.join\(' '\)/);
@@ -79,13 +83,16 @@ test('la pantalla solo navega: no escribe datos y no guarda secretos', () => {
 });
 
 test('la configuración se distribuye igual en web, móvil y PWA', () => {
-  for (const file of ['smyl-settings-hub.js', 'smyl-settings-hub.css', 'smyl-navigation.js', 'smyl-clinic-setup.js', 'smyl-professional-v3.js', 'app.html', 'sw.js']) {
+  for (const file of ['smyl-settings-hub.js', 'smyl-settings-hub.css', 'smyl-navigation.js', 'smyl-navigation.css', 'smyl-connections.js', 'smyl-connections.css', 'smyl-clinic-setup.js', 'smyl-professional-v3.js', 'app.html', 'sw.js']) {
     assert.equal(read(path.join('mobile', 'www', file)), read(file), `${file} difiere en mobile/www`);
   }
-  assert.match(read('app.html'), /smyl-settings-hub\.js\?v=24/);
-  assert.match(read('app.html'), /smyl-settings-hub\.css\?v=7/);
-  assert.match(read('sw.js'), /\/camila\/smyl-settings-hub\.js\?v=24/);
-  assert.match(read('sw.js'), /\/camila\/smyl-settings-hub\.css\?v=7/);
+  const app = read('app.html'), sw = read('sw.js');
+  for (const asset of ['smyl-settings-hub.js', 'smyl-settings-hub.css', 'smyl-navigation.js', 'smyl-navigation.css', 'smyl-connections.js', 'smyl-connections.css']) {
+    const escaped = asset.replaceAll('.', '\\.');
+    const pin = app.match(new RegExp(`${escaped}\\?v=(\\d+)`));
+    assert.ok(pin, `${asset} debe tener versión en app.html`);
+    assert.match(sw, new RegExp(`/camila/${escaped}\\?v=${pin[1]}`), `${asset} debe usar la misma versión en el service worker`);
+  }
 });
 
 test('el espacio evita el título duplicado y separa las tareas en grupos y filas', () => {
@@ -102,26 +109,31 @@ test('el espacio evita el título duplicado y separa las tareas en grupos y fila
   assert.match(css, /settings-hub-row-action/);
 });
 
-test('cada tarjeta abre la pestaña exacta de su pantalla y las pantallas ofrecen volver a Configuración', () => {
+test('cada acceso abre el área exacta sin sondear ni simular clics repetidos', () => {
   const targets = Object.fromEntries(hub.SECTIONS.flatMap(s => s.items).filter(i => i.target).map(i => [i.title, i.target]));
+  const workspaces = Object.fromEntries(hub.SECTIONS.flatMap(s => s.items).filter(i => i.workspace).map(i => [i.title, i.workspace]));
   assert.equal(targets['Personas'], '[data-ca-team-view="people"]');
   assert.equal(targets['Roles y permisos'], '[data-ca-team-view="roles"]');
   assert.equal(targets['Profesionales'], '.clinic-admin-filter[data-filter="doctors"]');
   assert.equal(targets['Sucursales y espacios'], '[data-ca-tab="operacion"]');
   assert.equal(targets['Facturación'], undefined); // se incrusta por elemento, no por pestaña
-  assert.equal(targets['WhatsApp Business'], '[data-connection-tab="whatsapp"]');
-  assert.equal(targets['Messenger'], '[data-connection-tab="messenger"]');
-  assert.equal(targets['Instagram'], '[data-connection-tab="instagram"]');
-  assert.equal(targets['SMYL Asistente'], '[data-connection-tab="assistant"]');
-  assert.equal(targets['Reglas del asistente'], '[data-connection-tab="automations"]');
+  assert.equal(workspaces['WhatsApp Business'], 'whatsapp');
+  assert.equal(workspaces['Messenger'], 'messenger');
+  assert.equal(workspaces['Instagram'], 'instagram');
+  assert.equal(workspaces['SMYL Asistente'], 'assistant');
+  assert.equal(workspaces['Automatizaciones'], 'automations');
+  assert.equal(workspaces['Plantillas de WhatsApp'], 'templates');
+  assert.equal(workspaces['Probar al asistente'], 'lab');
   // Cada selector existe de verdad en el código de su pantalla.
   assert.match(read('smyl-clinic-admin.js'), /data-ca-tab/);
   assert.match(read('smyl-finance.js'), /id="billing-setup"|sec\.id='billing-setup'/);
   assert.match(read('smyl-navigation.js'), /dataset\.connectionTab = entry\[0\]/);
-  assert.match(read('smyl-schedule.js'), /data-schedule-tab="settings"/);
+  assert.match(read('smyl-schedule.js'), /data-schedule-settings/);
   const source = read('smyl-settings-hub.js');
-  assert.match(source, /Volver a Configuración/);
-  assert.match(source, /if \(route !== state\.from\) \{ back\.hidden = true; state\.from = ''; return; \}/);
+  assert.match(source, /Abrir centro de canales/);
+  assert.match(source, /SmylConnectionsWorkspace/);
+  const goBlock = source.slice(source.indexOf('function go(item)'), source.indexOf('function actionLabel'));
+  assert.doesNotMatch(goBlock, /tries\+\+ < 80/);
   assert.doesNotMatch(read('smyl-navigation.js').match(/var SETTINGS_ROUTES = \[[^\]]+\]/)[0], /plantillas/);
 });
 

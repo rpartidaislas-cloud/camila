@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const js = read('smyl-clinic-admin.js');
@@ -70,8 +71,8 @@ test('el CSS nuevo no baja de 12 px ni agrega microtexto', () => {
 
 test('la copia móvil y la caché publican la misma versión', () => {
   for (const file of ['smyl-clinic-admin.js', 'smyl-clinic-admin.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + file), read(file), `mobile/www/${file} difiere`);
-  assert.match(read('app.html'), /smyl-clinic-admin\.js\?v=27/);
-  assert.match(read('app.html'), /smyl-clinic-admin\.css\?v=21/);
-  assert.match(read('sw.js'), /\/camila\/smyl-clinic-admin\.js\?v=27/);
-  assert.match(read('sw.js'), /\/camila\/smyl-clinic-admin\.css\?v=21/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-clinic-admin.js', 27);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-clinic-admin.css', 21);
+  assertAssetVersionAtLeast(read('sw.js'), 'smyl-clinic-admin.js', 27); assert.match(read('sw.js'), /\/camila\/smyl-clinic-admin\.js\?v=\d+/);
+  assertAssetVersionAtLeast(read('sw.js'), 'smyl-clinic-admin.css', 21); assert.match(read('sw.js'), /\/camila\/smyl-clinic-admin\.css\?v=\d+/);
 });

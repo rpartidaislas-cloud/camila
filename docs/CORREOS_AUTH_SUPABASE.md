@@ -27,15 +27,16 @@ cualquier otro valor del secret (vacío, `http`, `localhost`) vuelve al dominio 
    - **Site URL:** `https://app.smyldesign.ai`
    - **Redirect URLs:** agrega `https://app.smyldesign.ai/**` (y, si se sigue usando, `https://rpartidaislas-cloud.github.io/camila/**`).
    - Quita `http://localhost:3000` de la lista si está.
-2. **Desplegar la función** (requiere sesión de Supabase CLI o el token del proyecto):
+2. **Desplegar la función.** Con la CLI desde la carpeta del repositorio, o pegando `docs/bundles/invite-staff.single-file.ts` en el editor
+   de Edge Functions del panel (no requiere CLI):
 
    ```bash
    supabase functions deploy invite-staff --project-ref rpxshsiwoxdbuevjjpfw --use-api
    ```
 
    Si el secret `APP_URL` existe, debe ser `https://app.smyldesign.ai` (o bórralo para usar el valor por omisión).
-3. **Authentication → Emails → Templates → Invite user:** pega `docs/supabase-auth-templates/invitacion-equipo.html` (asunto
-   «Te invitaron a SMYL»). Haz lo mismo con «Reset password» si quieres el correo de contraseña en español.
+3. **Plantillas de correo:** ya están en `docs/correos-auth/` (6 plantillas en español) y la configuración del remitente en
+   `docs/CORREOS_AUTH_HOSTINGER.md`. Pega cada una en Authentication → Emails → Templates.
 4. **Reenviar la invitación quemada:** en Configuración → Equipo → Personas, abre a la persona con invitación pendiente y pulsa
    **Reenviar invitación** (requiere haber desplegado la función y publicado la pantalla). El enlace anterior se invalida y la
    invitación vence otra vez en 7 días.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · Dentición permanente, mixta y temporal (datos sintéticos)</title>
+<link rel="stylesheet" href="../../smyl-dental-record.css?v=7">
+<link rel="stylesheet" href="../../smyl-case-workspace.css?v=48">
+<style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#f4f7fb}.stage{max-width:640px;margin:0 auto}.cw-map-stage{display:block;padding:12px 18px 0;border:1px solid #dce4eb;border-radius:12px;background:#fff}#out{font-size:13px;margin:8px 0}</style>
+</head><body>
+<div class="stage">
+<div id="control"></div><p id="note" role="status" class="cw-help cw-map-dentition-note"></p>
+<div class="cw-map-stage"><div class="dr-orientation" style="display:flex;justify-content:space-between;font-size:12px"><span>Derecha del paciente</span><span>Izquierda del paciente</span></div><div id="map" class="cw-clinical-odontogram"></div></div>
+<p id="out" role="status"></p>
+</div>
+<script src="../../smyl-dental-model.js?v=7"></script>
+<script src="../../smyl-tooth-map.js?v=4"></script>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),M=window.SmylDentalModel;
+  function id(n){return 'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0');}
+  function ev(n,t,s,c,state){return {id:id(n),tooth:t,surface:s,conditionCode:c||'caries',condition:{caries:'Caries',restoration:'Restauración',missing:'Ausente'}[c||'caries'],state:state||'active',capture:'touch',supersedes:null,sourceRef:null};}
+  var doc={schema:1,teeth:{},studies:[],findings:{schema:2,events:[ev(1,'16','O'),ev(2,'26','M'),ev(3,'36','whole','restoration'),ev(4,'55','O'),ev(5,'64','D'),ev(6,'75','O','restoration'),ev(7,'52','I')]}};
+  /* ?d=primary: sólo hallazgos temporales (paciente infantil); ?d=none: sin hallazgos. */
+  if(q.get('d')==='primary')doc.findings.events=doc.findings.events.filter(function(e){return Number(e.tooth[0])>4;});
+  if(q.get('d')==='none')doc.findings.events=[];
+  var mode=q.get('m')||'permanent'; if(mode!=='permanent')doc.dentition=mode;
+  var selected=q.get('sel')||'';
+  function stateOf(tooth){
+    var list=M.activeFindings(doc,{tooth:tooth}); var surfaces={};
+    list.forEach(function(f){surfaces[f.surface]=surfaces[f.surface]||{count:0,tone:M.findingTone(f)};surfaces[f.surface].count++;});
+    var sel=tooth===selected;
+    return {selected:sel,className:(list.length?'cw-map-manual cw-map-pending ':'')+(sel?'cw-map-selected':''),label:list.length?list.map(M.findingLabel).join(' · '):'Sin anotación',count:list.length,surfaces:surfaces};
+  }
+  function draw(){
+    var effective=M.effectiveDentition(doc);
+    SmylToothMap.render(document.getElementById('map'),{dentition:effective,state:stateOf,onSelect:function(t){selected=t;draw();document.getElementById('out').textContent='Pieza seleccionada: '+t;}});
+    var c=SmylToothMap.dentitionControl({value:effective,onChange:function(next){
+      var r=M.setDentition(doc,next),note=document.getElementById('note');
+      if(r.ok){note.textContent='';}else if(r.reason==='hidden'){note.textContent='No se cambió: hay registros vigentes en las piezas '+r.teeth.join(', ')+'. Nada se borra.';}
+      draw();
+    }});
+    document.getElementById('control').replaceChildren(c);
+    document.body.dataset.teeth=String(document.querySelectorAll('#map .dr-tooth').length);
+  }
+  draw();
+})();
+</script></body></html>

@@ -292,7 +292,7 @@
     if (!rows.length) listHost.append(el('p', 'ortho-empty', 'Todavía no hay controles ortodónticos. Registra el primero como borrador clínico.'));
     panel.append(listHost);
     var note = el('aside', 'ortho-safety'); note.append(icon('lock'), el('p', '', 'Guardar crea un borrador. Para que el control quede firmado e inmutable, revísalo y fírmalo en Consulta.'));
-    var openNotes = button('Abrir Consulta', function () { window.SmylPatient360 && window.SmylPatient360.open && window.SmylPatient360.open('notes'); }, 'ortho-link'); note.append(openNotes); panel.append(note);
+    var openNotes = button('Abrir Consulta', function () { window.SmylPatient360 && window.SmylPatient360.open && window.SmylPatient360.open('visits'); }, 'ortho-link'); note.append(openNotes); panel.append(note);
   }
 
   function countEvidence(data, names) {

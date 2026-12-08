@@ -15,6 +15,7 @@ import {
   normalizeHistory,
   quoteFound,
   splitDate,
+  summarizeKnownHistory,
   surfaceAllowed,
 } from '../supabase/functions/_shared/mila-interview-contract.mjs';
 
@@ -167,7 +168,7 @@ test('la función protege la sesión: QR de un solo uso, dispositivo, consentimi
 test('la app carga MILA y la copia móvil está sincronizada', () => {
   const app = read('../app.html');
   assert.match(app, /vendor\/qrcode-generator-1\.4\.4\.js/);
-  assert.match(app, /smyl-mila-interview\.js\?v=7/);
+  assert.match(app, /smyl-mila-interview\.js\?v=8/);
   for (const file of ['app.html', 'mila-movil.html', 'smyl-mila-interview.js', 'smyl-mila-interview.css', 'smyl-history-model.js', 'smyl-history-read.js', 'smyl-patient-360.js', 'smyl-case-workspace.js', 'sw.js', 'vendor/qrcode-generator-1.4.4.js']) {
     assert.equal(read(`../mobile/www/${file}`), read(`../${file}`), `${file} sincronizado`);
   }
@@ -240,7 +241,8 @@ test('ahorro sin perder calidad: ruido, intervenciones breves y cierre por silen
 test('pantalla v2: anillo de temas, karaoke, pantalla de terminado y continuar entrevista', () => {
   const phone = read('../mila-movil.html');
   assert.doesNotMatch(phone, /class="live-badge"/, 'sin la etiqueta MILA arriba');
-  assert.match(phone, /id="ring"/);
+  assert.match(phone, /id="live-segs"/, 'avance de temas en barra de pasos');
+  assert.match(phone, /id="live-rail"/, 'lista de temas en tablet horizontal');
   assert.match(phone, /function detectTopic/);
   assert.match(phone, /function karaoke/);
   assert.match(phone, /id="rt-done"/);
@@ -263,9 +265,10 @@ test('el resumen final no se corta: tope amplio, reanudación y actividad mientr
   assert.match(phone, /if\(ORB\.state==='mila'\|\|ORB\.state==='listening'\|\|ORB\.state==='thinking'\)rt\.last=Date\.now\(\);/);
 });
 
-test('orbe v3: cintas de luz que siguen la voz, sin filtros de desenfoque', () => {
+test('orbe v4 «Perla»: sonrisa de luz que sigue la voz, sin filtros de desenfoque', () => {
   const phone = read('../mila-movil.html');
-  assert.match(phone, /Orbe v3: esfera de vidrio con cintas de luz/);
+  assert.match(phone, /Orbe v4 «Perla»/);
+  assert.doesNotMatch(phone, /filter=|ctx\.filter|g\.filter/, 'sin filtros de canvas (lentos en celular)');
   assert.doesNotMatch(phone, /CANVAS_BLUR/);
   assert.match(phone, /paintOrb\(g,ORB\.size,t,ORB\.state/);
 });
@@ -322,7 +325,7 @@ test('entrevista previa: formulario sin IA, identidad, plantilla y seguimiento',
 
 test('el orbe siempre es circular aunque el subtítulo sea largo', () => {
   const phone = read('../mila-movil.html');
-  assert.match(phone, /\.orbwrap\{position:relative;flex:none;width:min\(78vw,320px,38vh\);height:auto;aspect-ratio:1\/1;/);
+  assert.match(phone, /\.orbwrap\{position:relative;flex:none;width:min\(78vw,340px,40vh\);height:auto;aspect-ratio:1\/1;/);
   assert.match(phone, /Math\.abs\(w-ORB\.size\)>2/, 'el lienzo se ajusta si cambia el tamaño');
 });
 
@@ -446,5 +449,128 @@ test('agilidad de MILA: acuses breves, sin anunciar preguntas y velocidad con re
   const fn = read('../supabase/functions/mila-interview/index.ts');
   assert.match(fn, /OPENAI_MILA_VOICE_SPEED/);
   assert.match(fn, /Math\.min\(1\.25, Math\.max\(0\.8, n\)\)/);
-  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false\)/, 'si rechaza speed reintenta sin él');
+  assert.match(fn, /!resp\.ok && VOICE_SPEED !== 1 && \/speed\/i\.test\(answer\)[\s\S]{0,200}openCall\(false, textOnly\)/, 'si rechaza speed reintenta sin él');
+});
+
+test('pantalla en vivo v3: una composición por dispositivo, subtítulo sin duplicar y fuente propia', () => {
+  const phone = read('../mila-movil.html');
+  assert.match(phone, /@media \(orientation:landscape\) and \(max-height:520px\)\{/, 'celular horizontal en dos columnas');
+  assert.match(phone, /@media \(min-width:700px\) and \(min-height:900px\)\{/, 'tablet vertical');
+  assert.match(phone, /@media \(min-width:1024px\) and \(orientation:landscape\) and \(min-height:600px\)\{/, 'tablet horizontal con temas y conversación');
+  assert.doesNotMatch(phone, /id="live-pat"/, 'lo del paciente ya no se repite en una cápsula');
+  assert.match(phone, /if\(role==='patient'&&ORB\.state!=='listening'\)return;/);
+  assert.match(phone, /src:url\("fonts\/fraunces-latin\.woff2"\)/, 'la fuente se aloja en el sitio, sin Google');
+  assert.doesNotMatch(phone, /fonts\.googleapis|fonts\.gstatic/);
+  assert.ok(fs.existsSync(new URL('../fonts/fraunces-latin.woff2', import.meta.url)) && fs.existsSync(new URL('../fonts/OFL-Fraunces.txt', import.meta.url)), 'fuente y licencia OFL');
+  assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/, 'las alertas en vivo no se muestran al paciente que contesta solo');
+  assert.doesNotMatch(phone, /\w\?\.[A-Za-z_(\[]|\?\?[^.]/, 'sin ?. ni ?? en el cliente');
+});
+
+test('pausa: al reanudar, un «no» corto se contesta (MILA no queda creyendo que sigue hablando)', async () => {
+  const html = read('../mila-movil.html');
+  const block = html.slice(html.indexOf('// MARK:turns'), html.indexOf('// MARK:/turns'));
+  const vm = await import('node:vm');
+  const sent = [];
+  const ctx = { st: { rt: { ctl: true, muted: false } }, sendRt: (e) => sent.push(e.type), performance: { now: () => ctx.now }, now: 0 };
+  vm.createContext(ctx);
+  vm.runInContext(block, ctx);
+  const ev = (e, at) => { if (at != null) ctx.now = at; vm.runInContext('onTurnEvent(' + JSON.stringify(e) + ')', ctx); };
+  ev({ type: 'response.created' });
+  ctx.st.rt.muted = true; // pausa a media respuesta
+  ev({ type: 'response.done' });
+  assert.equal(ctx.st.rt.respActive, false, 'el fin de la respuesta se registra aunque esté en pausa');
+  ctx.st.rt.muted = false; // reanudar
+  ev({ type: 'input_audio_buffer.speech_started' }, 1000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 1300);
+  ev({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'No.' });
+  assert.deepEqual(sent, ['response.create'], 'MILA contesta el «no»');
+  // en pausa no se responde a nada
+  sent.length = 0; ctx.st.rt.muted = true;
+  ev({ type: 'input_audio_buffer.speech_started' }, 5000);
+  ev({ type: 'input_audio_buffer.speech_stopped' }, 6000);
+  assert.deepEqual(sent, []);
+  // el botón de pausa corta lo que MILA estaba diciendo y al reanudar rehabilita el audio
+  assert.match(html, /if\(rt\.muted\)\{cutVoice\(rt\);if\(rt\.respActive\)\{sendRt\(\{type:'response\.cancel'\}\)/);
+  assert.match(html, /if\(rt\.voice\)rt\.voice\.unlock\(\);/);
+});
+
+test('MILA no pierde su identidad: ninguna indicación puntual reemplaza las instrucciones de la sesión', () => {
+  for (const f of ['../mila-movil.html', '../mila.html']) {
+    const html = read(f);
+    assert.doesNotMatch(html, /response\.create['"],\s*response:\s*\{\s*instructions/, f + ': response.instructions reemplaza la identidad (decía «Soy ChatGPT»)');
+  }
+  assert.match(read('../mila-movil.html'), /function nudgeRt\(text\)\{sendRt\(\{type:'conversation\.item\.create',item:\{type:'message',role:'system'/);
+});
+
+test('pantallas Perla: inicio, conversación por temas, terminado y enlace del paciente', () => {
+  const phone = read('../mila-movil.html');
+  assert.equal(phone, read('../mobile/www/mila-movil.html'), 'copia móvil idéntica');
+  // una sola marca: la perla reemplaza las iniciales y los orbes de degradado
+  assert.match(phone, /<span class="perla" id="avatar"/);
+  assert.doesNotMatch(phone, /conic-gradient/, 'sin el orbe de degradado anterior');
+  assert.doesNotMatch(phone, /\$\('avatar'\)\.textContent/);
+  // inicio: el saludo de ejemplo va por textContent y «Yo pregunto» es un enlace
+  assert.match(phone, /\$\('hero-quote'\)\.textContent=/);
+  assert.match(phone, /id="who-me"/);
+  assert.match(phone, /id="who-ai"/);
+  assert.match(phone, /'Empezar con MILA'/);
+  // conversación agrupada por tema y alertas en línea (no en la previa)
+  assert.match(phone, /d\.className='sec'/);
+  assert.match(phone, /q\.className='flag-line';q\.textContent=/);
+  assert.match(phone, /var items=st\.pv\?\[\]:alertItems\(\)/);
+  // terminado: botón con los temas que faltan; el último intercambio se clona del chat
+  assert.match(phone, /'Preguntar lo que falta \('/);
+  // la tarjeta «Terminar y enviar» solo se oculta con MILA si no hay nada capturado y el cierre no falló
+  assert.match(phone, /hasData=st\.rtFinishFailed\|\|/);
+  assert.match(phone, /catch\(_\)\{st\.rtFinishFailed=true;\}/);
+  assert.match(phone, /var lc=\$\('live-chat'\);lc\.scrollTop=lc\.scrollHeight;/, 'la conversación abre en lo más reciente');
+  assert.match(phone, /id="rt-peek-chat"/);
+  // enlace del paciente: saludo por nombre y hora límite con textContent
+  assert.match(phone, /\$\('choose-title'\)\.textContent=/);
+  assert.match(phone, /\$\('choose-win'\)\.querySelector\('span'\)\.textContent=w/);
+});
+
+test('temas: «alérgica… anestesia» es Alergias, no Motivo y dental', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  const topics = phone.match(/var TOPICS=\[[\s\S]*?\];\n/)[0];
+  const detect = phone.match(/function detectTopic\(text\)\{[\s\S]*?\n  \}\n/)[0];
+  const ctx = { st: { rt: { topic: -1, visited: {} } }, renderRing() {} };
+  vm.runInNewContext(topics + detect + 'this.detectTopic=detectTopic;this.TOPICS=TOPICS;', ctx);
+  const name = (q) => { ctx.detectTopic(q); return ctx.TOPICS[ctx.st.rt.topic][0]; };
+  assert.equal(name('¿Eres alérgica a algún medicamento, como penicilina o anestesia?'), 'allergies');
+  assert.equal(name('¿Qué te trae a tu cita?'), 'dental');
+  assert.equal(name('¿Tomas aspirina de forma diaria?'), 'alerts');
+  assert.equal(name('¿Te duele al tomar frío?'), 'dental');
+  assert.equal(name('¿Le duele cuando toma algo frío?'), 'dental');
+  assert.equal(name('¿Le sangran las encías al cepillarse?'), 'dental');
+});
+
+test('saludo: espera a que la sesión tenga las instrucciones de MILA y repite su identidad', async () => {
+  const vm = await import('node:vm');
+  const phone = read('../mila-movil.html');
+  // session.created puede llegar antes de que OpenAI aplique las instrucciones: solo se saluda si ya dicen MILA; si no, se espera
+  assert.match(phone, /var ins=e\.session&&e\.session\.instructions;if\(typeof ins==='string'&&ins\.indexOf\('MILA'\)>=0\)greetRt\(\);else if\(!st\.rt\.greeted&&!st\.rt\.greetT\)st\.rt\.greetT=setTimeout\(greetRt,1500\);/);
+  assert.match(phone, /rt\.greeted=false;clearTimeout\(rt\.greetT\);rt\.greetT=0;/, 'al detener se cancela el saludo pendiente');
+  const greet = phone.match(/function greetRt\(\)\{[\s\S]*?\n  function waitIce/)[0].replace(/\n  function waitIce$/, '');
+  const sent = [];
+  const ctx = { st: { patient: 'María Fernanda López', pv: null, rt: { greeted: false, cont: false } }, firstName: (n) => String(n || '').trim().split(/\s+/)[0] || '', nudgeRt: (t) => sent.push(t), clearTimeout() {} };
+  vm.runInNewContext(greet + ';this.greetRt=greetRt;', ctx);
+  ctx.greetRt(); ctx.greetRt();
+  assert.equal(sent.length, 1, 'saluda una sola vez');
+  assert.match(sent[0], /^Eres MILA/);
+  assert.match(sent[0], /No eres ChatGPT/);
+  assert.match(sent[0], /saluda a María por su nombre, preséntate como MILA/);
+  // el asistente de la computadora también deja clara su identidad en el saludo
+  assert.match(read('../mila.html'), /Eres MILA, la asistente del consultorio; no eres ChatGPT/);
+  assert.equal(read('../mila.html'), read('../mobile/www/mila.html'));
+});
+
+test('lo que MILA ya sabe: alergias de los registros más las de la lista corta, sin repetir; «negó» solo si no hay ninguna', () => {
+  const k = (doc) => summarizeKnownHistory(doc).find((l) => /^Alergias/.test(l));
+  assert.equal(k({ allergies: ['Penicilina'] }), 'Alergias: Penicilina', 'documento viejo: solo lista corta');
+  assert.equal(k({ allergy_records: [{ substance: 'Penicilina' }], allergies: ['penicilina', 'Látex', 'látex', '', 7] }), 'Alergias: Penicilina, Látex');
+  assert.equal(k({ allergies: ['Látex'], allergies_status: 'no' }), 'Alergias: Látex', 'un nombre registrado gana sobre «negó»');
+  assert.equal(k({ allergies: [], allergies_status: 'no' }), 'Alergias: negó tener');
+  assert.equal(k({}), undefined);
 });

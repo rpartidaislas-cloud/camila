@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const js = read('../smyl-inbox.js');
@@ -45,7 +46,9 @@ test('las tarjetas se mueven arrastrando o con «Mover a» y solo con permiso', 
 });
 
 test('el pipeline no marca como leídas conversaciones que nadie abrió', () => {
-  assert.match(js, /window\.innerWidth > 760 && state\.view !== 'pipeline'/);
+  assert.doesNotMatch(js, /autoOpenFirst\(/);
+  const open = js.slice(js.indexOf('async function openConversation('), js.indexOf('function applyConversationResult('));
+  assert.match(open, /action: 'read'/);
 });
 
 for (const mobile of [false,true]) {
@@ -103,6 +106,12 @@ for (const mobile of [false,true]) {
     if (mobile) await page.locator('[data-inbox-back]').click();
     await page.locator('[data-inbox-view=pipeline]').click();
     const columns = page.locator('[data-pipeline-stage]');
+    // Desde #517 el tablero oculta por omisión las columnas vacías; «Mostrar vacías» las devuelve todas.
+    const emptyToggle = page.locator('[data-pipeline-empty-toggle]');
+    assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Cita confirmada']);
+    assert.equal(await emptyToggle.getAttribute('aria-pressed'), 'true');
+    await emptyToggle.click();
+    assert.equal(await emptyToggle.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await columns.locator('header strong').allTextContents(), ['Entrada','Cita confirmada','Llegó','Atendido']);
     const card = stage => page.locator('[data-pipeline-stage="'+stage+'"] article[data-conversation-id="c-preview"]');
     const status = page.locator('[data-pipeline-status]');
@@ -169,7 +178,7 @@ test('sincroniza 205 tarjetas una vez por canal y recupera solo el lote de etapa
     document.addEventListener('DOMContentLoaded', () => {
       const original = window.fetch;
       const initialCursor = '2026-11-18T10:00:00.000Z';
-      const paging = window.paging = {phase:0, calls:[], originals:[]};
+      const paging = window.paging = {phase:0, poll:0, calls:[], originals:[]};
       const idAt = n => n === 0 ? 'c-preview' : 'card-'+n;
       const visit = id => ({id,stage_id:'smyl:arrived',pipeline:{stage_id:'smyl:arrived',source:'agenda',revision:1},appointment:{id:'visit-'+id,status:'arrived',starts_at:'2026-11-18T10:00:00Z'}});
       window.fetch = async (url, init) => {
@@ -186,7 +195,10 @@ test('sincroniza 205 tarjetas una vez por canal y recupera solo el lote de etapa
         }
         if (action !== 'sync' && action !== 'pipeline_updates') return original(url,init);
         const ids = p.get('visible_ids').split(','), since = p.get('since'), phase = paging.phase;
-        if (phase) paging.calls.push({phase,action,ids,since});
+        // Cada sync abre un sondeo; sus pipeline_updates van dentro del mismo sondeo (la app no deja que se encimen).
+        // En una máquina lenta el temporizador de 5 s puede disparar otro sondeo en la misma fase: se analiza solo el primero.
+        if (action === 'sync') paging.poll++;
+        if (phase) paging.calls.push({phase,poll:paging.poll,action,ids,since});
         if (action === 'sync') {
           const promoted = {...paging.originals[204],pinned:true};
           return Response.json({conversations:phase===1 ? [promoted] : [],synced_at:phase ? '2026-11-18T10:01:00.000Z' : initialCursor});
@@ -210,7 +222,8 @@ test('sincroniza 205 tarjetas una vez por canal y recupera solo el lote de etapa
   assert.equal(await page.locator('[data-inbox-live]').isVisible(),true, 'un problema de sincronización se anuncia en el tablero');
   assert.equal(await page.locator('[data-pipeline-stage="smyl:arrived"] [data-conversation-id=card-130]').count(),1);
   assert.equal(await page.locator('[data-inbox-list] [data-conversation-id=card-131]').count(),0);
-  const first = await page.evaluate(()=>window.paging.calls.filter(x=>x.phase===1));
+  const firstPoll = phase => page.evaluate(n => { const calls = window.paging.calls.filter(x=>x.phase===n); return calls.filter(x=>x.poll===calls[0].poll); },phase);
+  const first = await firstPoll(1);
   assert.equal(first.filter(x=>x.action==='sync').length,1);
   assert.deepEqual(first.map(x=>x.ids.length).sort((a,b)=>a-b),[5,100,100]);
   assert.equal(new Set(first.flatMap(x=>x.ids)).size,205);
@@ -218,7 +231,7 @@ test('sincroniza 205 tarjetas una vez por canal y recupera solo el lote de etapa
   await poll(2);
   await page.waitForSelector('[data-pipeline-stage="smyl:arrived"] [data-conversation-id=card-204]');
   await page.locator('[data-inbox-live]').waitFor({state:'hidden'});
-  const second = await page.evaluate(()=>window.paging.calls.filter(x=>x.phase===2));
+  const second = await firstPoll(2);
   assert.equal(second.filter(x=>x.action==='sync').length,1);
   assert.equal(second.find(x=>x.action==='sync').since,'2026-11-18T10:01:00.000Z');
   assert.ok(second.find(x=>x.action==='sync').ids.includes('card-204'));
@@ -231,12 +244,12 @@ test('web, móvil y PWA publican el pipeline', () => {
   assert.equal(read('../mobile/www/smyl-inbox.js'), js);
   assert.equal(read('../mobile/www/smyl-inbox.css'), css);
   for (const shell of [app, read('../mobile/www/app.html')]) {
-    assert.match(shell, /serviceWorker\.register\('sw\.js\?v=chat-control-icons-v1',\s*\{\s*updateViaCache:\s*'none'\s*}/);
+    assert.match(shell, /serviceWorker\.register\('sw\.js\?v=sidebar-motion-continuity-v2',\s*\{\s*updateViaCache:\s*'none'\s*}/);
   }
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
-  assert.match(worker, /smyl-inbox\.js\?v=103/);
-  assert.match(worker, /smyl-inbox\.css\?v=84/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(worker, 'smyl-inbox.css', 86);
 });
 
 test('sin canales conectados el Inbox muestra una sola explicación en lugar de lista, hilo y compositor vacíos', () => {

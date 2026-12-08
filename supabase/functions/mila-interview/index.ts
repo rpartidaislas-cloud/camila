@@ -20,7 +20,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorCanAccessPatient } from "../_shared/patient-scope.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
+import { generarVoz } from "../_shared/mila-tts-run.ts";
+import { limpiarTextoVoz, contextoVoz, ajustesVoz, topesTts } from "../_shared/mila-tts-core.mjs";
 import { lanaRequest } from "../_shared/lana-linked.ts";
 import {
   ALERT_LABELS,
@@ -44,6 +47,7 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | unde
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
+const SB_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SB_ANON_KEY") || "";
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") || "";
 const TRANSCRIBE_MODEL = Deno.env.get("OPENAI_TRANSCRIBE_MODEL") || "gpt-transcribe";
 const EXTRACT_MODEL =
@@ -71,8 +75,19 @@ const SESSION_MINUTES = 90;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_SEGMENT_SECONDS = 180;
 const MAX_REALTIME_SECONDS = 45 * 60;
+// Voz de MILA en la conversación en tiempo real. «openai» (por defecto): la voz de OpenAI de siempre. «elevenlabs»: OpenAI escucha y piensa pero responde con TEXTO,
+// y cada frase se convierte en voz con ElevenLabs (acción `tts`). Solo se usa si está activado, ElevenLabs está configurado y el paciente autorizó el uso de IA.
+const REALTIME_VOICE_PROVIDER = (Deno.env.get("MILA_REALTIME_VOICE_PROVIDER") || "openai").toLowerCase() === "elevenlabs" ? "elevenlabs" : "openai";
+// Una entrevista larga dice cientos de frases: el tope por hora de la voz se cuenta por entrevista (no por persona) y es más amplio que el del orbe.
+const TTS_ENTREVISTA_POR_HORA = Math.max(60, Number(Deno.env.get("MILA_TTS_INTERVIEW_HOURLY_LIMIT")) || 400);
 // Entrevista previa (el paciente solo): una conversación de voz, máx. 15 min; el enlace vence 1 día después de la cita o en 7 días.
 const MAX_PREVISIT_REALTIME_SECONDS = 15 * 60;
+// Entrevista previa: el paciente tiene una VENTANA fija para contestar desde que se le manda (puede cerrar y volver a abrir el enlace dentro de ella).
+// Al enviarla queda «por revisar» (PREVISIT_REVIEW_DAYS) hasta que el doctor la valide o la descarte; después se borra.
+const PREVISIT_ANSWER_MINUTES = Math.max(30, Math.min(24 * 60, Number(Deno.env.get("MILA_PREVISIT_ANSWER_MINUTES")) || 120));
+const PREVISIT_REVIEW_DAYS = Math.max(3, Math.min(90, Number(Deno.env.get("MILA_PREVISIT_REVIEW_DAYS")) || 30));
+// Tiempo total de voz de una entrevista previa (suma de todas las veces que se retoma): evita gasto sin tope si se abre y cierra muchas veces.
+const MAX_PREVISIT_TOTAL_VOICE_SECONDS = 25 * 60;
 const PREVISIT_TEMPLATE = "entrevista_previa_v1";
 const APP_BASE = Deno.env.get("SMYL_APP_BASE_URL") || "https://app.smyldesign.ai";
 const CRON_SECRET = (Deno.env.get("SMYL_REMINDERS_CRON_SECRET") || "").trim();
@@ -132,6 +147,9 @@ function background(task: Promise<unknown>) {
   const safe = task.catch((e) => console.error("[mila-interview:background]", e instanceof Error ? e.message : e));
   EdgeRuntime!.waitUntil(safe);
 }
+
+// Al enviarse, la entrevista previa deja de vencer con la ventana de contestación y queda «por revisar» PREVISIT_REVIEW_DAYS días.
+const reviewDeadline = () => new Date(Date.now() + PREVISIT_REVIEW_DAYS * 86_400_000).toISOString();
 
 async function purgeExpired() {
   await admin.from("smyl_mila_interviews").delete().lt("expires_at", new Date().toISOString());
@@ -385,8 +403,7 @@ async function createPrevisit(o: {
   let mode = o.mode;
   if (mode !== "form" && (await permisoIA(admin, tenantId, String(patient.id))) !== "allowed") mode = "form";
   const label = appt ? appointmentLabel(appt.starts_at) : "";
-  const apptEnd = appt ? Date.parse(appt.starts_at) + 24 * 3600_000 : 0;
-  const expires = new Date(Math.max(Date.now() + 2 * 3600_000, Math.min(apptEnd || Infinity, Date.now() + 7 * 24 * 3600_000))).toISOString();
+  const expires = new Date(Date.now() + PREVISIT_ANSWER_MINUTES * 60_000).toISOString();
   // Un solo envío vigente por paciente: el anterior sin responder se reemplaza.
   await admin.from("smyl_mila_interviews").delete()
     .eq("tenant_id", tenantId).eq("patient_id", patient.id).eq("kind", "previsit").is("submitted_at", null);
@@ -503,7 +520,7 @@ async function previsitOverview(tenantId: string, appointmentIds: string[], with
     else if (r.status === "reviewed") state = "reviewed";
     else if (iv) {
       const res = iv.result || {};
-      const answered = !!(iv.submitted_at || res.history || res.finished_at || res.realtime?.finished_at);
+      const answered = !!iv.submitted_at;
       state = answered ? "answered" : iv.consent_at ? "in_progress" : "sent";
       alerts = alertsOf(res).length;
     } else state = "expired";
@@ -567,7 +584,7 @@ Deno.serve(async (req: Request) => {
     return json(200, { items: await previsitOverview(tenantId, ids, clinical), can_send: clinical, auto: settings.enabled });
   }
 
-  if (["create", "status", "close", "previsit_create", "pending", "previsit_settings", "previsit_settings_save"].includes(action)) {
+  if (["create", "status", "close", "previsit_create", "pending", "pending_all", "previsit_settings", "previsit_settings_save"].includes(action)) {
     const auth = await requireUser(req, CORS);
     if (auth.response) return auth.response;
     const denied = await requirePermission(auth, CORS, "clinical.write");
@@ -606,7 +623,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre,apellido")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       const negada = respuestaIAnegada(await permisoIA(admin, tenantId, patientId));
       if (negada) return json(negada.status, negada.body);
       await purgeExpired();
@@ -631,7 +648,7 @@ Deno.serve(async (req: Request) => {
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
       const { data: patient } = await admin.from("camila_pacientes").select("id,nombre")
         .eq("tenant_id", tenantId).eq("id", patientId).maybeSingle();
-      if (!patient) return json(404, { error: "El paciente no pertenece a tu clínica." });
+      if (!patient || !await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(404, { error: "El paciente no pertenece a tu clínica." });
       if (mode !== "form" && !OPENAI_API_KEY) return json(503, { error: "MILA no está configurada todavía; usa el formulario." });
       await purgeExpired();
       const appt = await nextAppointment(tenantId, patientId, field("appointment_id"));
@@ -640,10 +657,37 @@ Deno.serve(async (req: Request) => {
       return json(200, out);
     }
 
+    // Bandeja «Entrevistas por revisar»: las entrevistas previas YA ENVIADAS por los pacientes que nadie ha validado ni descartado.
+    // Solo se listan pacientes que esta persona puede ver (el alcance lo decide la base con su sesión, no el navegador); si no se puede comprobar, no se lista nada.
+    if (action === "pending_all") {
+      const { data: rows, error: listError } = await admin.from("smyl_mila_interviews")
+        .select("id,patient_id,previsit_mode,appointment_label,sent_via,submitted_at,result,expires_at")
+        .eq("tenant_id", tenantId).eq("kind", "previsit").not("submitted_at", "is", null).neq("status", "closed")
+        .gt("expires_at", new Date().toISOString()).order("submitted_at", { ascending: false }).limit(100);
+      if (listError) return json(503, { error: "No se pudo cargar la bandeja.", code: "inbox_unavailable" });
+      const ids = Array.from(new Set((rows || []).map((r: Row) => String(r.patient_id))));
+      if (!ids.length) return json(200, { items: [], total: 0 });
+      const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+      const asUser = createClient(SB_URL, SB_ANON_KEY, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
+      const { data: visibles, error: scopeError } = await asUser.from("camila_pacientes").select("id,nombre,apellido").eq("tenant_id", tenantId).in("id", ids);
+      if (scopeError) return json(503, { error: "No se pudo comprobar a qué pacientes tienes acceso.", code: "inbox_unavailable" });
+      const names = new Map((visibles || []).map((p: Row) => [String(p.id), [p.nombre, p.apellido].map((v) => cleanText(v, 80)).filter(Boolean).join(" ") || "Paciente"]));
+      const items = (rows || []).filter((r: Row) => names.has(String(r.patient_id))).map((r: Row) => {
+        const res = r.result || {};
+        return {
+          id: r.id, patient_id: r.patient_id, patient: names.get(String(r.patient_id)), mode: r.previsit_mode, appointment: r.appointment_label,
+          submitted_at: r.submitted_at, expires_at: r.expires_at, alerts: alertsOf(res).length, coverage: res.history?.coverage || null,
+          source: res.history?.source || (res.realtime ? "voice" : "form"),
+        };
+      });
+      return json(200, { items, total: items.length });
+    }
+
     // Borradores de MILA de este paciente que nadie ha guardado (consultorio terminado o entrevista previa respondida).
     if (action === "pending") {
       const patientId = field("patient_id");
       if (!UUID.test(patientId)) return json(400, { error: "Paciente inválido." });
+      if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, "clinical")) return json(403, { error: "Sin acceso a este paciente." });
       const { data: rows } = await admin.from("smyl_mila_interviews")
         .select("id,kind,previsit_mode,appointment_label,sent_via,created_by,consent_at,submitted_at,result,expires_at,created_at")
         .eq("tenant_id", tenantId).eq("patient_id", patientId).neq("status", "closed")
@@ -653,7 +697,7 @@ Deno.serve(async (req: Request) => {
         return {
           id: r.id, kind: r.kind, mode: r.previsit_mode, appointment: r.appointment_label, sent_via: r.sent_via,
           consent_at: r.consent_at, submitted_at: r.submitted_at, created_at: r.created_at, expires_at: r.expires_at,
-          has_history: !!res.history, finished: !!(res.finished_at || r.submitted_at || res.realtime?.finished_at),
+          has_history: !!res.history, finished: r.kind === "previsit" ? !!r.submitted_at : !!(res.finished_at || r.submitted_at || res.realtime?.finished_at),
           alerts: alertsOf(res), coverage: res.history?.coverage || null, source: res.history?.source || (res.realtime ? "voice" : "recording"),
         };
       });
@@ -681,18 +725,29 @@ Deno.serve(async (req: Request) => {
   // -------------------------------------------------------------- celular
   if (!UUID.test(id)) return json(400, { error: "Código QR inválido." });
   const { data: row } = await admin.from("smyl_mila_interviews").select("*").eq("id", id).maybeSingle();
-  if (!row || row.status === "closed" || Date.parse(row.expires_at) < Date.now()) {
-    return json(410, { error: "Este código ya no es válido. Genera uno nuevo desde la computadora." });
+  // Entrevista previa: si la ventana de contestación termina mientras la paciente escribe o habla, se le da un margen para ENVIAR lo que ya contestó (nunca para empezar o retomar).
+  const gracia = row?.kind === "previsit" && !row?.submitted_at && ["form_submit", "realtime_finish", "realtime_suspend", "realtime_turn", "realtime_alert", "finish", "state"].includes(action) ? 15 * 60_000 : 0;
+  if (!row || row.status === "closed" || Date.parse(row.expires_at) + gracia < Date.now()) {
+    return json(410, { error: row?.kind === "previsit" ? "Pasó el tiempo para contestar esta entrevista (tienes unas horas desde que te la mandan). Pide a tu clínica que te envíe otra." : "Este código ya no es válido. Genera uno nuevo desde la computadora." });
   }
 
   if (action === "pair") {
     const token = field("token");
     if (!token || !sameHash(await sha256(token), row.pair_token_hash)) return json(403, { error: "Código QR inválido." });
-    if (row.device_hash) return json(409, { error: row.kind === "previsit" ? "Este enlace ya se abrió en otro dispositivo. Ábrelo en el mismo celular o pide a tu clínica uno nuevo." : "Este código ya se usó en otro celular. Genera uno nuevo." });
+    // Entrevista previa sin enviar: quien tiene el enlace puede volver a entrar (otro navegador, datos borrados, WhatsApp → Safari).
+    // El dispositivo anterior deja de valer y se vuelve a pedir la fecha de nacimiento, así que un enlace reenviado no da acceso sin ella.
+    const reentrada = row.kind === "previsit" && !!row.device_hash && !row.submitted_at;
+    if (row.device_hash && !reentrada) return json(409, { error: row.kind === "previsit" ? "Esta entrevista ya fue enviada. ¡Gracias! Tu dentista la revisará en tu cita." : "Este código ya se usó en otro celular. Genera uno nuevo." });
+    if (reentrada) {
+      // Sin fecha de nacimiento en la ficha no hay con qué comprobar a quien reentra: el enlace solo no basta para heredar el avance.
+      const { data: p0 } = await admin.from("camila_pacientes").select("fecha_nacimiento").eq("tenant_id", row.tenant_id).eq("id", row.patient_id).maybeSingle();
+      if (!p0?.fecha_nacimiento) return json(409, { error: "Esta entrevista ya se abrió en otro celular. Pide a tu clínica que te envíe otra." });
+    }
     const device = randomToken();
-    const { data: updated } = await admin.from("smyl_mila_interviews")
-      .update({ device_hash: await sha256(device), status: "paired", updated_at: new Date().toISOString() })
-      .eq("id", row.id).is("device_hash", null).select("id").maybeSingle();
+    const cambio = admin.from("smyl_mila_interviews")
+      .update({ device_hash: await sha256(device), status: "paired", updated_at: new Date().toISOString(), ...(reentrada ? { identity_verified_at: null } : {}) })
+      .eq("id", row.id);
+    const { data: updated } = await (reentrada ? cambio.eq("device_hash", row.device_hash) : cambio.is("device_hash", null)).select("id").maybeSingle();
     if (!updated) return json(409, { error: "Este código ya se usó en otro celular. Genera uno nuevo." });
     const { data: patient } = await admin.from("camila_pacientes").select("nombre,apellido,fecha_nacimiento")
       .eq("tenant_id", row.tenant_id).eq("id", row.patient_id).maybeSingle();
@@ -702,7 +757,7 @@ Deno.serve(async (req: Request) => {
       if (!needsDob) await admin.from("smyl_mila_interviews").update({ identity_verified_at: new Date().toISOString() }).eq("id", row.id);
       return json(200, {
         device, kind: "previsit", patient: firstName(patient?.nombre) || "Paciente", clinic: await clinicName(row.tenant_id),
-        appointment: row.appointment_label || "", mode: row.previsit_mode || "choice", needs_dob: needsDob,
+        appointment: row.appointment_label || "", mode: row.previsit_mode || "choice", needs_dob: needsDob, resumed: reentrada,
         submitted: !!row.submitted_at, guide: INTERVIEW_GUIDE, expires_at: row.expires_at,
         voice_available: !!OPENAI_API_KEY, max_voice_seconds: MAX_PREVISIT_REALTIME_SECONDS,
       });
@@ -746,22 +801,30 @@ Deno.serve(async (req: Request) => {
     const history = { ...buildFromForm(answers), updated_at: new Date().toISOString() };
     const now = new Date().toISOString();
     await admin.from("smyl_mila_interviews").update({
-      result: { ...result, history, finished_at: now }, submitted_at: now, updated_at: now,
+      result: { ...result, history, finished_at: now }, submitted_at: now, updated_at: now, expires_at: reviewDeadline(),
     }).eq("id", row.id);
     return json(200, { submitted: true, coverage: history.coverage });
   }
   if (action === "finish") {
     const now = new Date().toISOString();
-    await admin.from("smyl_mila_interviews").update({ result: { ...result, finished_at: now }, updated_at: now, ...(row.kind === "previsit" && result.history ? { submitted_at: now } : {}) }).eq("id", row.id);
+    // Una conversación suspendida (cerró la ventana) nunca se envía sola: solo la paciente la retoma o la completa con el formulario.
+    if (row.kind === "previsit" && result.realtime?.suspended) return json(409, { error: "Tu conversación con MILA quedó a medias. Continúala o complétala con el formulario." });
+    await admin.from("smyl_mila_interviews").update({ result: { ...result, finished_at: now }, updated_at: now, ...(row.kind === "previsit" && result.history ? { submitted_at: now, expires_at: reviewDeadline() } : {}) }).eq("id", row.id);
     return json(200, { finished: true });
   }
   if (action === "state") {
+    // Entrevista previa sin fecha de nacimiento confirmada: no se devuelve nada de lo contestado (un enlace reenviado no debe leer la historia parcial).
+    if (row.kind === "previsit" && !row.identity_verified_at) {
+      return json(200, { verified: false, submitted: !!row.submitted_at, expires_at: row.expires_at, consent: false, segments: [], history: null, exam: null, alerts: [], interpreting: false, tokens: [], realtime_active: false, resumable: false });
+    }
     const pending = result.pending || {};
     return json(200, {
       consent: !!row.consent_at, segments: row.segments, history: result.history || null, exam: result.exam || null,
       alerts: alertsOf(result), interpreting: !!(pending.history || pending.exam), tokens: await sessionTokens(row.tenant_id, row.id),
       audio_seconds: row.audio_seconds,
       realtime_active: !!(result.realtime?.started_at && !result.realtime?.finished_at),
+      resumable: !!(result.realtime?.suspended && !row.submitted_at && (Number(result.realtime?.total_seconds) || 0) < MAX_PREVISIT_TOTAL_VOICE_SECONDS),
+      expires_at: row.expires_at,
       verified: row.kind !== "previsit" || !!row.identity_verified_at, submitted: !!row.submitted_at,
     });
   }
@@ -773,7 +836,8 @@ Deno.serve(async (req: Request) => {
     const sdp = field("sdp");
     if (!sdp || sdp.length > 100_000) return json(400, { error: "Falta la oferta de audio." });
     if (row.kind === "previsit" && row.previsit_mode === "form") return json(400, { error: "Esta entrevista es por formulario." });
-    if (row.kind === "previsit" && result.realtime?.finished_at) return json(409, { error: "Ya platicaste con MILA. Si falta algo puedes completarlo con el formulario." });
+    if (row.kind === "previsit" && result.realtime?.finished_at && !result.realtime?.suspended) return json(409, { error: "Ya platicaste con MILA. Si falta algo puedes completarlo con el formulario." });
+    if (row.kind === "previsit" && (Number(result.realtime?.total_seconds) || 0) >= MAX_PREVISIT_TOTAL_VOICE_SECONDS) return json(409, { error: "Ya usaste el tiempo de la conversación con MILA. Puedes completar lo que falte con el formulario." });
     if (result.realtime?.started_at && !result.realtime?.finished_at) {
       return json(409, { error: "Ya hay una entrevista de MILA en curso en esta sesión." });
     }
@@ -797,7 +861,7 @@ Deno.serve(async (req: Request) => {
     }
     const knownLines = await knownHistory(row.tenant_id, row.patient_id);
     const previsitClinic = row.kind === "previsit" ? await clinicName(row.tenant_id) : "";
-    const buildSession = (withSpeed: boolean) => ({
+    const buildSession = (withSpeed: boolean, textOnly: boolean) => ({
       type: "realtime",
       model: REALTIME_MODEL,
       instructions: buildInterviewerInstructions(firstName(patient?.nombre), {
@@ -807,6 +871,8 @@ Deno.serve(async (req: Request) => {
       }),
       // Sin tope por respuesta: la voz consume muchos tokens y con un límite el resumen final se cortaba a media frase.
       max_output_tokens: "inf",
+      // Con voz de ElevenLabs la respuesta es solo texto: ya no hay voz ni velocidad de OpenAI que configurar.
+      ...(textOnly ? { output_modalities: ["text"] } : {}),
       audio: {
         input: {
           transcription: { model: REALTIME_TRANSCRIBE_MODEL, languages: ["es"] },
@@ -816,15 +882,15 @@ Deno.serve(async (req: Request) => {
             ? { type: "semantic_vad", eagerness: VAD_EAGERNESS, create_response: false, interrupt_response: false }
             : { type: "server_vad", threshold: 0.62, prefix_padding_ms: 300, silence_duration_ms: 800, create_response: true, interrupt_response: true },
         },
-        output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) },
+        ...(textOnly ? {} : { output: { voice: REALTIME_VOICE, ...(withSpeed && VOICE_SPEED !== 1 ? { speed: VOICE_SPEED } : {}) } }),
       },
       tools: INTERVIEWER_TOOLS,
       tool_choice: "auto",
     });
-    const openCall = async (withSpeed: boolean) => {
+    const openCall = async (withSpeed: boolean, textOnly: boolean) => {
       const provider = new FormData();
       provider.set("sdp", sdp);
-      provider.set("session", JSON.stringify(buildSession(withSpeed)));
+      provider.set("session", JSON.stringify(buildSession(withSpeed, textOnly)));
       const r = await fetch("https://api.openai.com/v1/realtime/calls", {
         method: "POST",
         headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
@@ -833,11 +899,22 @@ Deno.serve(async (req: Request) => {
       return { resp: r, answer: await r.text() };
     };
     try {
-      let { resp, answer } = await openCall(true);
+      // ¿Voz de ElevenLabs? Solo si está activada, configurada y el paciente autorizó la IA (el texto de MILA saldrá a un tercero).
+      let textOnly = false;
+      if (REALTIME_VOICE_PROVIDER === "elevenlabs" && Deno.env.get("ELEVENLABS_API_KEY") && ajustesVoz(Deno.env).voiceId && row.patient_id) {
+        textOnly = (await permisoIA(admin, row.tenant_id, String(row.patient_id))) === "allowed";
+      }
+      let { resp, answer } = await openCall(true, textOnly);
+      // Si el servicio no acepta la salida solo de texto, se abre la conversación con la voz de OpenAI: la entrevista nunca debe fallar por eso.
+      if (!resp.ok && textOnly && /modalit/i.test(answer)) {
+        console.warn("[mila-interview:realtime] salida de texto rechazada; se usa la voz de OpenAI", row.id);
+        textOnly = false;
+        ({ resp, answer } = await openCall(true, false));
+      }
       // Si el servicio no acepta el parámetro de velocidad, se reintenta sin él: la entrevista nunca debe fallar por eso.
       if (!resp.ok && VOICE_SPEED !== 1 && /speed/i.test(answer)) {
         console.warn("[mila-interview:realtime] speed rechazado; reintentando sin velocidad", row.id);
-        ({ resp, answer } = await openCall(false));
+        ({ resp, answer } = await openCall(false, textOnly));
       }
       if (!resp.ok) {
         console.error("[mila-interview:realtime]", row.id, resp.status, answer.slice(0, 400));
@@ -846,10 +923,10 @@ Deno.serve(async (req: Request) => {
       const startedAt = new Date().toISOString();
       const { data: fresh } = await admin.from("smyl_mila_interviews").select("result").eq("id", row.id).maybeSingle();
       await admin.from("smyl_mila_interviews").update({
-        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt } },
+        result: { ...(fresh?.result || {}), realtime: { started_at: startedAt, total_seconds: Number(result.realtime?.total_seconds) || 0, ...(textOnly ? { voice: "elevenlabs" } : {}) } },
         updated_at: startedAt,
       }).eq("id", row.id);
-      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server" });
+      return json(200, { answer_sdp: answer, started_at: startedAt, turn_control: TURN_MODE === "semantic" ? "client" : "server", voice: textOnly ? "elevenlabs" : "openai" });
     } catch (error) {
       console.error("[mila-interview:realtime]", row.id, error instanceof Error ? error.message : error);
       return json(502, { error: "No se pudo conectar con el servicio de voz." });
@@ -865,6 +942,16 @@ Deno.serve(async (req: Request) => {
     return json(200, { ok: true });
   }
 
+  // Voz de ElevenLabs para UNA frase que MILA va a decir en la entrevista. Solo con el celular vinculado, consentimiento y una conversación abierta en modo texto;
+  // el paciente es el de la sesión (su autorización de IA se comprobó al abrir la conversación). Los topes se cuentan por entrevista.
+  if (action === "tts") {
+    const rt = result.realtime || {};
+    if (!row.consent_at || !rt.started_at || rt.finished_at || rt.voice !== "elevenlabs") return json(409, { error: "La voz de ElevenLabs no está activa en esta entrevista.", code: "tts_not_active" });
+    const texto = limpiarTextoVoz(typeof body.text === "string" ? body.text : "");
+    if (!texto) return json(400, { error: "No hay texto para decir." });
+    return await generarVoz({ admin, cors: CORS, tenantId: row.tenant_id, texto, claveUso: `i:${row.id}`, contexto: contextoVoz(body.prev, body.next), topes: { ...topesTts(Deno.env), usuarioHora: TTS_ENTREVISTA_POR_HORA }, enforced: CONSUMABLES_ENFORCED, env: Deno.env });
+  }
+
   if (action === "realtime_alert") {
     const tipo = ALERT_TYPES.includes(field("tipo")) ? field("tipo") : "otra";
     const detalle = cleanText(field("detalle"), 240);
@@ -876,10 +963,14 @@ Deno.serve(async (req: Request) => {
     return json(200, { ok: true, alerts });
   }
 
-  if (action === "realtime_finish") {
+  // «Suspender» (solo entrevista previa): el paciente cerró la ventana a media conversación. Se cobra lo hablado y se guarda lo dicho, pero la entrevista
+  // NO se envía: puede retomarla dentro de su ventana de contestación. «Terminar» (realtime_finish) sí la envía.
+  if (action === "realtime_finish" || (action === "realtime_suspend" && row.kind === "previsit")) {
+    const suspender = action === "realtime_suspend";
     const rt = result.realtime || {};
-    if (!rt.started_at) return json(409, { error: "No hay una entrevista de MILA en curso." });
+    if (!rt.started_at) return suspender ? json(200, { suspended: false }) : json(409, { error: "No hay una entrevista de MILA en curso." });
     if (rt.finished_at) {
+      if (suspender) return json(200, { suspended: !!rt.suspended });
       return json(200, { history: result.history || null, alerts: alertsOf(result), tokens: await sessionTokens(row.tenant_id, row.id), seconds: rt.seconds || 0 });
     }
     const seconds = Math.max(1, Math.min(row.kind === "previsit" ? MAX_PREVISIT_REALTIME_SECONDS : MAX_REALTIME_SECONDS, Math.ceil((Date.now() - Date.parse(rt.started_at)) / 1000)));
@@ -906,14 +997,15 @@ Deno.serve(async (req: Request) => {
     const { data: fresh } = await admin.from("smyl_mila_interviews").select("result,transcript_history,audio_seconds").eq("id", row.id).maybeSingle();
     const finishedAt = new Date().toISOString();
     await admin.from("smyl_mila_interviews").update({
-      result: { ...(fresh?.result || {}), realtime: { ...rt, finished_at: finishedAt, seconds }, ...(row.kind === "previsit" ? { finished_at: finishedAt } : {}) },
-      ...(row.kind === "previsit" ? { submitted_at: finishedAt } : {}),
+      result: { ...(fresh?.result || {}), realtime: { ...rt, finished_at: finishedAt, seconds, total_seconds: (Number(rt.total_seconds) || 0) + seconds, ...(suspender ? { suspended: true } : {}) }, ...(row.kind === "previsit" && !suspender ? { finished_at: finishedAt } : {}) },
+      ...(row.kind === "previsit" && !suspender ? { submitted_at: finishedAt, expires_at: reviewDeadline() } : {}),
       audio_seconds: (Number(fresh?.audio_seconds) || 0) + seconds,
       updated_at: finishedAt,
     }).eq("id", row.id);
     const transcript = String(fresh?.transcript_history || "");
     const next = transcript ? await interpretAndStore(row.id, row.tenant_id, "history", transcript, key) : fresh?.result;
     if (!accepted) return json(402, { error: "Se agotó el tiempo de MILA de la clínica." });
+    if (suspender) return json(200, { suspended: true, seconds });
     return json(200, { history: next?.history || null, alerts: alertsOf(next || {}), tokens: await sessionTokens(row.tenant_id, row.id), seconds });
   }
 

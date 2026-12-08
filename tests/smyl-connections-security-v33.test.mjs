@@ -16,7 +16,7 @@ test('Conexiones v3.3 comunica estado y progreso sin cambiar su integración', (
   assert.match(connectionsJs, /Estado: mensajería activa/);
   assert.match(connectionsJs, /button\.setAttribute\('aria-label', button\.textContent \+ ' ' \+ channelName\(name\)\)/);
   assert.match(connectionsJs, /request\('provision'\)/);
-  assert.match(connectionsJs, /channelRequest\('POST', \{ action: 'disconnect', channel: channel \}\)/);
+  assert.match(connectionsJs, /\{ action: 'disconnect', channel: channel \}\)/);
   assert.match(connectionsJs, /trainingRequest\('POST', 'publish'/);
 });
 
@@ -65,4 +65,9 @@ test('fixture y QA cubren 1440, 1024 y 390 sin servicios externos', () => {
   assert.match(browserQa, /textUnder12/);
   assert.match(browserQa, /smallTargets/);
   assert.match(browserQa, /horizontalOverflow/);
+});
+
+test('conectar canal: si la ventana con nombre ya está en otro origen, no se lee su documento sin protección', () => {
+  const src = read('../smyl-connections.js');
+  assert.match(src, /try \{\s*popup\.document\.title = 'Preparando conexión…';[\s\S]*?\} catch \(crossOrigin\)/);
 });

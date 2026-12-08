@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = relative => fs.readFileSync(path.resolve(here, relative), 'utf8');
@@ -51,8 +52,8 @@ test('los controles móviles mantienen 44 px y el flujo se apila', () => {
 });
 
 test('web, PWA y fuente móvil distribuyen la tarea clínica v3.8', () => {
-  assert.match(app, /smyl-case-workspace\.css\?v=36/);
-  assert.match(app, /smyl-case-workspace\.js\?v=52/);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
+  assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(worker, /clinical-task-panel-v38/);
   assert.match(worker, /single-odontogram-v39/);
 assert.match(worker, /radiograph-navigation-v43/);

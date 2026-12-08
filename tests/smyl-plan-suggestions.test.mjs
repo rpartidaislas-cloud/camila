@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const S = createRequire(import.meta.url)('../smyl-plan-suggestions.js');
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -57,6 +58,7 @@ test('el plan ofrece las sugerencias con un toque y el odontograma expone sus ha
   for (const f of ['smyl-plan-suggestions.js', 'smyl-clinic.js', 'smyl-clinic.css', 'smyl-dental-record.js', 'app.html', 'sw.js']) {
     assert.equal(read('mobile/www/' + f), read(f), f + ' sincronizado');
   }
-  assert.match(read('app.html'), /smyl-plan-suggestions\.js\?v=1[\s\S]{0,300}smyl-clinic\.js\?v=38/, 'el módulo carga antes que el plan');
+  assert.match(read('app.html'), /smyl-plan-suggestions\.js\?v=1[\s\S]{0,300}smyl-clinic\.js\?v=\d+/, 'el módulo carga antes que el plan');
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-clinic.js', 39);
   assert.match(read('sw.js'), /smyl-plan-suggestions\.js\?v=1/);
 });

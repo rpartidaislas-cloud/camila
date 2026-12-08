@@ -1,15 +1,32 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const fixture = new URL('./fixtures/smyl-inbox-stage7-preview.html?focus=1&composer-tools=1', import.meta.url);
+// La página se sirve por HTTP local y no como file://: en Windows, Chromium no deja que la página lea el catálogo
+// de emoji (assets/emoji/catalog-es-v1.json) con fetch desde file://, y la ventana mostraba «No se pudo cargar el catálogo.».
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const file = path.resolve(root, '.' + decodeURIComponent(req.url.split('?')[0]));
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (error, body) => {
+    if (error) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(body);
+  });
+});
+let fixture;
 const sizes = [[1440, 960], [1024, 900], [390, 844]];
 let browser;
 let skipReason;
 
 before(async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  fixture = new URL('http://127.0.0.1:' + server.address().port + '/tests/fixtures/smyl-inbox-stage7-preview.html?focus=1&composer-tools=1');
   try {
     browser = await require('playwright').chromium.launch({
       executablePath: process.env.SMYL_CHROMIUM,
@@ -20,7 +37,7 @@ before(async () => {
     skipReason = 'Se necesita Playwright con Chromium.';
   }
 });
-after(async () => { await browser?.close(); });
+after(async () => { await browser?.close(); server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)); });
 
 async function openTool(page, name) {
   await page.locator('[data-compose-more]').click();
@@ -61,7 +78,16 @@ for (const [width, height] of sizes) {
     await openTool(page, 'emoji');
     const emoji = page.locator('[data-emoji-dialog][open]');
     const next = emoji.getByRole('button', {name:'Siguiente', exact:true});
-    await next.waitFor();
+    // Si no aparece, la falla dice qué muestra la ventana (p. ej. «No se pudo cargar el catálogo.» si falla la carga del JSON).
+    await next.waitFor().catch(async (error) => {
+      const seen = await page.evaluate(() => {
+        const d = document.querySelector('[data-emoji-dialog]');
+        return { abierta: Boolean(d && d.open), estado: d?.querySelector('.smyl-emoji-status')?.textContent || null,
+          botones: Array.from(d?.querySelectorAll('.smyl-emoji-footer button') || []).map((b) => b.textContent + (b.hidden ? ' (oculto)' : '')),
+          emojis: d?.querySelectorAll('.smyl-emoji-item').length || 0 };
+      });
+      throw new Error('No apareció «Siguiente» en la ventana de emoji: ' + JSON.stringify(seen) + ' — ' + error.message.split('\n')[0]);
+    });
     t.diagnostic('Catálogo ' + JSON.stringify(await checkLayout(page, emoji, 'catalogo', width)));
     const first = await emoji.locator('.smyl-emoji-item').first().textContent();
     await next.click();
@@ -122,3 +148,57 @@ for (const [width, height] of sizes) {
     assert.deepEqual(errors, []);
   });
 }
+
+// Al terminar de cargar una fuente de respuestas, la lista se volvía a dibujar aunque no cambiara: si la pulsación caía en el
+// botón viejo y la liberación en el nuevo, el clic se perdía y el atajo «/…» se quedaba en la caja (falla intermitente).
+test('Respuestas rápidas: redibujar la lista sin cambios no pierde el clic en curso', async (t) => {
+  if (!browser) return t.skip(skipReason);
+  const page = await browser.newPage({viewport:{width:1024, height:900}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(6500);
+  await page.goto(fixture.href);
+  await page.waitForSelector('html[data-preview-ready="true"]');
+  const input = page.locator('#smyl-inbox-message');
+  await input.fill('/valoracion');
+  const quick = page.locator('[data-quick-dialog][open]');
+  const row = quick.locator('.smyl-inbox-quick-row').filter({hasText:'/valoracion'});
+  await row.waitFor();
+  await page.waitForFunction(() => !/Actualizando/.test(document.querySelector('[data-quick-summary]').textContent));
+  const handle = await row.elementHandle();
+  const redraw = () => page.evaluate(() => document.querySelector('[data-quick-search]').dispatchEvent(new Event('input')));
+  await redraw();
+  assert.equal(await handle.evaluate((el) => el.isConnected), true, 'el botón sigue siendo el mismo');
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await redraw();
+  await page.mouse.up();
+  await quick.waitFor({state:'hidden'});
+  assert.match(await input.inputValue(), /^Hola, con gusto te ayudamos a agendar tu valoración dental\./);
+});
+
+// El evento close de <dialog> llega en una tarea aparte. Si la ventana de respuestas se volvía a abrir antes (escribiendo
+// «/atajo» justo después de cerrarla), ese cierre atrasado soltaba la sesión nueva y elegir una respuesta no hacía nada.
+test('Respuestas rápidas: reabrir la ventana antes de que llegue el cierre anterior conserva la sesión', async (t) => {
+  if (!browser) return t.skip(skipReason);
+  const page = await browser.newPage({viewport:{width:1024, height:900}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(6500);
+  await page.goto(fixture.href);
+  await page.waitForSelector('html[data-preview-ready="true"]');
+  const input = page.locator('#smyl-inbox-message');
+  await input.fill('');
+  await openTool(page, 'quick');
+  const quick = page.locator('[data-quick-dialog][open]');
+  await quick.locator('.smyl-inbox-quick-row').first().waitFor();
+  await page.evaluate(() => {
+    document.querySelector('[data-quick-dialog]').close();
+    document.querySelector('[data-compose-quick]').click();
+  });
+  const row = quick.locator('.smyl-inbox-quick-row').filter({hasText:'/valoracion'});
+  await row.waitFor();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  await row.click();
+  await quick.waitFor({state:'hidden'});
+  assert.match(await input.inputValue(), /^Hola, con gusto te ayudamos a agendar tu valoración dental\./);
+});

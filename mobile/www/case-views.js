@@ -1,7 +1,7 @@
 // Optional original photographs; loading never calls a generation service.
 var CASE_VIEW_GROUPS=[
-  {name:'Rostro y sonrisa',views:[['frontal','Frontal sonriendo'],['left','Perfil izquierdo'],['right','Perfil derecho'],['tresCuartos','Vista 3/4'],['extraoral','Detalle de sonrisa']]},
-  {name:'Intraorales',views:[['intraoral','Frontal intraoral'],['intraoralLeft','Lateral intraoral izquierda'],['intraoralRight','Lateral intraoral derecha']]}
+  {name:'Rostro y sonrisa',views:[['frontal','Frontal sonriendo'],['left','Perfil izquierdo'],['right','Perfil derecho'],['tresCuartos','Vista 3/4'],['extraoral','Foto de la cara · sonrisa']]},
+  {name:'Fotos de cerca de los dientes',views:[['intraoral','Foto de cerca de los dientes'],['intraoralLeft','Foto de cerca · lado izquierdo'],['intraoralRight','Foto de cerca · lado derecho']]}
 ];
 var optionalViewSelected=null,optionalViewBusy=false;
 function renderVistasOpcionales(){

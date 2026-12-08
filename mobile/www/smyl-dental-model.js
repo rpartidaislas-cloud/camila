@@ -4,6 +4,14 @@
   const upper=[18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28];
   const lower=[48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38];
   const teeth=[...upper,...lower].map(String), types=['panoramic','periapical','bitewing','other'];
+  // Dentición temporal (Fase 3a): 51-55, 61-65, 71-75, 81-85. `teeth`/`upper`/`lower` siguen siendo sólo permanentes:
+  // el periodontograma, las marcas de radiografía y las fotos usan esa lista. Las notas por pieza y los hallazgos usan `allTeeth`.
+  const primaryUpper=[55,54,53,52,51,61,62,63,64,65];
+  const primaryLower=[85,84,83,82,81,71,72,73,74,75];
+  const primaryTeeth=[...primaryUpper,...primaryLower].map(String), allTeeth=[...teeth,...primaryTeeth];
+  const dentitions=Object.freeze({permanent:'Permanente',mixed:'Mixta',primary:'Temporal'});
+  const isPrimary=tooth=>primaryTeeth.includes(String(tooth));
+  const dentitionOf=doc=>doc&&typeof doc==='object'&&Object.prototype.hasOwnProperty.call(doc,'dentition')?doc.dentition:'permanent';
   // Mismos topes que smyl_save_dental_record (20261210100000). Las radiografías originales no se quitan del expediente.
   const limits=Object.freeze({studies:60,events:1000});
   const surfaces=['whole','M','D','V','L','O','I'];
@@ -53,7 +61,7 @@
     return doc.findings;
   }
   function surfaceAllowed(tooth,surface){
-    if(!teeth.includes(String(tooth))||!surfaces.includes(surface))return false;
+    if(!allTeeth.includes(String(tooth))||!surfaces.includes(surface))return false;
     const unit=Number(String(tooth)[1]);
     if(surface==='O')return unit>=4&&unit<=8;
     if(surface==='I')return unit>=1&&unit<=3;
@@ -66,7 +74,7 @@
     if(surface==='V')return 'Vestibular';
     if(surface==='O')return 'Oclusal';
     if(surface==='I')return 'Incisal';
-    if(surface==='L')return /^[12]/.test(String(tooth||''))?'Palatina':'Lingual';
+    if(surface==='L')return /^[1256]/.test(String(tooth||''))?'Palatina':'Lingual';
     return '';
   }
   const conditionLabel=code=>conditions.find(item=>item.code===code)?.label||'';
@@ -86,7 +94,7 @@
   }
   function validFinding(event,seen){
     const keys=['id','tooth','surface','conditionCode','condition','state','capture','supersedes','sourceRef'];
-    if(!exact(event,keys)||!uuid(event.id)||seen.has(event.id)||!teeth.includes(event.tooth)||!surfaceAllowed(event.tooth,event.surface))return false;
+    if(!exact(event,keys)||!uuid(event.id)||seen.has(event.id)||!allTeeth.includes(event.tooth)||!surfaceAllowed(event.tooth,event.surface))return false;
     if(!conditionCodes.includes(event.conditionCode)||typeof event.condition!=='string'||!event.condition.trim()||event.condition.length>180)return false;
     if(!['active','following','resolved'].includes(event.state)||!['touch','voice'].includes(event.capture)||!validSourceRef(event.sourceRef))return false;
     if(event.supersedes!==null&&(!uuid(event.supersedes)||!seen.has(event.supersedes)))return false;
@@ -131,11 +139,37 @@
     if(event.state==='resolved')return 'resolved';
     return conditions.find(item=>item.code===event.conditionCode)?.tone||'condition';
   }
+  // Piezas con algo vigente (hallazgo no resuelto o nota escrita): el dibujo nunca las oculta.
+  function toothHasRecord(doc,tooth){
+    const note=doc?.teeth?.[tooth];
+    return activeFindings(doc,{tooth}).length>0||!!(note&&(String(note.observation||'').trim()||String(note.action||'').trim()));
+  }
+  // Modo con el que se dibuja: el elegido, o «mixta» si el elegido ocultaría una pieza con registros vigentes (p. ej. un documento
+  // guardado por otra versión). Nunca borra nada: sólo decide qué se dibuja.
+  function effectiveDentition(doc){
+    const chosen=typeof dentitionOf(doc)==='string'&&Object.prototype.hasOwnProperty.call(dentitions,dentitionOf(doc))?dentitionOf(doc):'permanent';
+    if(chosen==='mixed')return 'mixed';
+    const hidden=chosen==='permanent'?primaryTeeth:teeth;
+    return hidden.some(tooth=>toothHasRecord(doc,tooth))?'mixed':chosen;
+  }
+  // Piezas con registros vigentes que un modo ocultaría (vacío = se puede cambiar).
+  function hiddenByDentition(doc,mode){
+    const hidden=mode==='permanent'?primaryTeeth:mode==='primary'?teeth:[];
+    return hidden.filter(tooth=>toothHasRecord(doc,tooth));
+  }
+  function setDentition(doc,mode){
+    if(!doc||typeof doc!=='object'||Array.isArray(doc)||typeof mode!=='string'||!Object.prototype.hasOwnProperty.call(dentitions,mode))return {ok:false,reason:'invalid'};
+    const hidden=hiddenByDentition(doc,mode);
+    if(hidden.length)return {ok:false,reason:'hidden',teeth:hidden};
+    if(mode==='permanent')delete doc.dentition;else doc.dentition=mode;
+    return {ok:true};
+  }
   function validate(doc,tenant,patient){
     const text=(v,max)=>typeof v==='string'&&v.length<=max;
     if(!uuid(tenant)||!uuid(patient)||!doc||doc.schema!==1||!doc.teeth||typeof doc.teeth!=='object'||Array.isArray(doc.teeth)||!Array.isArray(doc.studies)||doc.studies.length>limits.studies)return false;
     if(doc.periodontogram!==undefined&&!validPeriodontalExam(doc.periodontogram))return false;
-    for(const [tooth,n] of Object.entries(doc.teeth))if(!teeth.includes(tooth)||!n||!text(n.observation,2000)||!text(n.action,2000)||!['pending','following','done'].includes(n.status))return false;
+    if(doc.dentition!==undefined&&(typeof doc.dentition!=='string'||!Object.prototype.hasOwnProperty.call(dentitions,doc.dentition)))return false;
+    for(const [tooth,n] of Object.entries(doc.teeth))if(!allTeeth.includes(tooth)||!n||!text(n.observation,2000)||!text(n.action,2000)||!['pending','following','done'].includes(n.status))return false;
     if(doc.findings!==undefined){
       if(!exact(doc.findings,['schema','events'])||doc.findings.schema!==2||!Array.isArray(doc.findings.events)||doc.findings.events.length>limits.events)return false;
       const findingIds=new Set(),findingById=new Map(),supersededIds=new Set();
@@ -155,7 +189,7 @@
       ids.add(s.id);if(s.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!Number.isFinite(Date.parse(s.date))||new Date(s.date).toISOString().slice(0,10)!==s.date))return false;
       const a=s.asset;if(!a||!['image/png','image/jpeg'].includes(a.mime)||!Number.isInteger(a.bytes)||a.bytes<16||a.bytes>20971520||!/^[a-f0-9]{64}$/.test(a.sha256))return false;
       if(a.path!==`${tenant}/${patient}/${s.id}/${a.sha256}.${a.mime.split('/')[1]}`)return false;
-      const marks=new Set();for(const m of s.marks){if(!m||!uuid(m.id)||marks.has(m.id)||!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.x<0||m.x>1||m.y<0||m.y>1||!text(m.note,2000)||!(m.tooth===''||teeth.includes(m.tooth)))return false;marks.add(m.id);}
+      const marks=new Set();for(const m of s.marks){if(!m||!uuid(m.id)||marks.has(m.id)||!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.x<0||m.x>1||m.y<0||m.y>1||!text(m.note,2000)||!(m.tooth===''||allTeeth.includes(m.tooth)))return false;marks.add(m.id);}
     }return true;
   }
   const hash=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -166,5 +200,5 @@
     if(!valid)throw new Error('El contenido no corresponde a una imagen JPG o PNG.');
     const sha256=await hash(data);return {path:`${tenant}/${patient}/${id}/${sha256}.${file.type.split('/')[1]}`,sha256,bytes:file.size,mime:file.type};
   }
-  return {limits,upper,lower,teeth,types,surfaces,conditions,uuid,empty,periodontalSites,createPeriodontalExam,validPeriodontalExam,ensureFindings,surfaceAllowed,surfaceLabel,conditionLabel,conditionCodeFromText,createFinding,activeFindings,findingsForTooth,findingLabel,findingTone,validate,hash,asset};
+  return {limits,upper,lower,teeth,primaryUpper,primaryLower,primaryTeeth,allTeeth,dentitions,isPrimary,dentitionOf,effectiveDentition,hiddenByDentition,setDentition,types,surfaces,conditions,uuid,empty,periodontalSites,createPeriodontalExam,validPeriodontalExam,ensureFindings,surfaceAllowed,surfaceLabel,conditionLabel,conditionCodeFromText,createFinding,activeFindings,findingsForTooth,findingLabel,findingTone,validate,hash,asset};
 });

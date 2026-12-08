@@ -75,7 +75,7 @@ test('la base guarda texto exacto, huella, firma y profesional con cédula; no s
   assert.match(sql, /smyl_valid_signature_png/);
   assert.match(sql, /p_idempotency_key uuid/);
   assert.doesNotMatch(sql, /pg_trigger_depth\(\) = 1/);
-  assert.match(read('smyl-patient-360.js'), /window\.SmylInformedConsent\.mount\(\{host:s\.historyHost/);
+  assert.match(read('smyl-patient-360.js'), /window\.SmylInformedConsent&&s\.consentsHost\)window\.SmylInformedConsent\.mount\(opts\(s\.consentsHost\)\)/, 'ficha etapa 4: consentimientos al pie de Tratamiento');
   assert.match(read('app.html'), /smyl-informed-consent\.js\?v=4/);
 });
 

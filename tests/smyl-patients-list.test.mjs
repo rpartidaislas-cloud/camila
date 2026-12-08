@@ -9,7 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const clinic = read('smyl-clinic.js');
 
 test('la lista de pacientes se pide por páginas para no perder a nadie pasando de 1,000', () => {
-  assert.match(clinic, /async function fetchAllPatients\(tenant\)/);
+  assert.match(clinic, /async function fetchAllPatients\(tenant, branchId\)/);
   assert.match(clinic, /\.range\(page \* size, page \* size \+ size - 1\)/);
   assert.match(clinic, /if \(chunk\.length < size\) return \{ rows: rows, truncated: false \}/);
   assert.match(clinic, /page < 10/);

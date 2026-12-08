@@ -95,7 +95,7 @@
    if(!run.source){s.append(n('p','rr-note','Abre el panel desde una radiografía para anotar su referencia.'));return s;}
    const form=n('div','rv-form rv-annotate'),kind=n('select'),fdi=n('select'),cat=n('select'),present=n('select'),adj=n('input'),adjLab=n('label','rr-consent');
    [['tooth','Pieza'],['finding','Señal']].forEach(([v,l])=>kind.add(new Option(l,v)));kind.setAttribute('aria-label','Tipo de anotación');
-   (window.SmylDentalModel?.teeth||[]).forEach(x=>fdi.add(new Option('Pieza '+x,x)));fdi.setAttribute('aria-label','Pieza FDI');
+   (window.SmylDentalModel?.teeth||[]).forEach(x=>fdi.add(new Option('Pieza '+x,x)));{const group=document.createElement('optgroup');group.label='Dientes temporales';(window.SmylDentalModel?.primaryTeeth||[]).forEach(x=>group.append(new Option('Pieza '+x+' (temporal)',x)));fdi.append(group);}fdi.setAttribute('aria-label','Pieza FDI');
    cat.add(new Option('— sin categoría (pieza) —',''));['restoration','crown','implant','endodontic','apparently_missing','density','contour','support','development','other'].forEach(c=>cat.add(new Option(c,c)));cat.setAttribute('aria-label','Categoría de señal');
    [['true','Presente'],['false','Ausente / no visible']].forEach(([v,l])=>present.add(new Option(l,v)));present.setAttribute('aria-label','Presencia');
    adj.type='checkbox';adj.id='rv-adj';adjLab.htmlFor='rv-adj';adjLab.append(adj,document.createTextNode('Adjudicación (resuelve desacuerdos)'));

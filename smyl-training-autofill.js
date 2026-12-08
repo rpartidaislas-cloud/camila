@@ -61,7 +61,7 @@
       if (branches.length > 1) partes.push('Atiende en ' + branches.length + ' sucursales.');
       if (services.length) partes.push('Ofrece servicios como ' + list(uniq(services.map(function (s) { return s.patient_name || s.name; })).slice(0, 5)) + '.');
       if (pros.length > 1) partes.push('Cuenta con un equipo de ' + pros.length + ' profesionales.');
-      put('clinic_description', partes.join(' '), 'dato', 'Mi clínica, equipo y Servicios y planes');
+      put('clinic_description', partes.join(' '), 'dato', 'Mi clínica, equipo y Servicios y plantillas');
     }
     if (especialidades.length) put('specialties', especialidades.join(', '), 'dato', 'Servicios y equipo');
     var idiomas = uniq([].concat.apply([], profiles.map(function (p) { return Array.isArray(p.languages) ? p.languages : []; })));
@@ -99,7 +99,7 @@
       : 'Para cancelar o reprogramar, el paciente avisa a la clínica y una persona del equipo gestiona el cambio.', fee > 0 ? 'dato' : 'sugerido', fee > 0 ? 'Cobros: cargo por inasistencia' : 'Texto neutral: revísalo');
     put('pricing_policy', conPrecio.length
       ? 'Solo comparte los precios de referencia de la lista de servicios, siempre como «desde $X, sujeto a valoración». Nunca inventes, redondees ni calcules importes; el precio final lo confirma la clínica después de la valoración. Si un servicio no trae precio, di que se cotiza en consulta.'
-      : 'No compartas precios: la clínica los informa en consulta.', conPrecio.length ? 'dato' : 'sugerido', conPrecio.length ? 'Servicios y planes' : 'Texto neutral: revísalo');
+      : 'No compartas precios: la clínica los informa en consulta.', conPrecio.length ? 'dato' : 'sugerido', conPrecio.length ? 'Servicios y plantillas' : 'Texto neutral: revísalo');
     var pagoLinea = !!cfg.pago_en_linea;
     put('payment_policy', pagoLinea
       ? 'La clínica ofrece pago en línea con un enlace que envía el equipo. Los cobros y anticipos los gestiona una persona; nunca pidas datos de tarjeta por el chat.'

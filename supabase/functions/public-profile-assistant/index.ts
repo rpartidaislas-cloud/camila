@@ -6,6 +6,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { asistentePublicoApagado } from "../_shared/ia-interruptor-clinica.ts";
+import { ipDelRequest } from "../_shared/limits.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -16,6 +17,7 @@ const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SB_SERVICE_ROLE_KEY") || "";
 const MODEL = "claude-opus-5-5";
 const MESSAGES_PER_HOUR_PER_IP = Number(Deno.env.get("ASSISTANT_HOURLY_LIMIT") || "60");
+const NEW_CONVERSATIONS_PER_HOUR_PER_IP = Number(Deno.env.get("ASSISTANT_NEW_CONVERSATIONS_HOURLY_LIMIT") || "10");
 const MAX_TURNS_PER_CONVERSATION = 40;
 const MAX_TOOL_ROUNDS = 4;
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
@@ -31,10 +33,10 @@ function json(status: number, body: Record<string, unknown>): Response {
 function clean(value: unknown, max: number): string {
   return String(value ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
+// La IP sale de la cabecera del borde (cf-connecting-ip), que el cliente no puede escribir; x-forwarded-for solo es el último recurso.
+// Antes iba primero y bastaba cambiar esa cabecera para tener un tope nuevo en cada petición.
 function ip(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "sin-ip";
+  return ipDelRequest(req);
 }
 async function visitorKey(req: Request, visitorId: string): Promise<string> {
   const raw = visitorId ? "v:" + visitorId : `${ip(req)}|${req.headers.get("user-agent") || ""}`;
@@ -170,7 +172,9 @@ Deno.serve(async (req: Request) => {
   const rate = await admin.rpc("camila_anon_rate_check", {
     p_ip: "assistant:" + ip(req), p_limite: MESSAGES_PER_HOUR_PER_IP, p_ventana_seg: 3600,
   });
-  if (!rate.error && !rate.data) return json(429, { error: "Demasiados mensajes por ahora. Intenta en unos minutos." });
+  // Es un control de costo: si no se puede verificar el tope, se rechaza (antes un error del RPC dejaba pasar sin límite).
+  if (rate.error) { console.error("[assistant] rate_check", rate.error.message); return json(503, { error: "El asistente no está disponible por ahora. Puedes escribir a la clínica directamente." }); }
+  if (!rate.data) return json(429, { error: "Demasiados mensajes por ahora. Intenta en unos minutos." });
 
   const { data: p } = await admin.from("smyl_professional_directory").select("*").eq("slug", slug).maybeSingle();
   if (!p) return json(404, { error: "Este perfil no está disponible." });
@@ -212,6 +216,12 @@ Deno.serve(async (req: Request) => {
     if (data && new Date(data.expires_at).getTime() > Date.now()) convo = data;
   }
   if (!convo) {
+    // Omitir conversation_id abre una conversación nueva en cada petición y evitaba el tope de turnos: las nuevas también tienen tope por IP.
+    const fresh = await admin.rpc("camila_anon_rate_check", {
+      p_ip: "assistant-new:" + ip(req), p_limite: NEW_CONVERSATIONS_PER_HOUR_PER_IP, p_ventana_seg: 3600,
+    });
+    if (fresh.error) { console.error("[assistant] rate_check nuevas", fresh.error.message); return json(503, { error: "El asistente no está disponible por ahora. Puedes escribir a la clínica directamente." }); }
+    if (!fresh.data) return json(429, { error: "Demasiadas conversaciones nuevas por ahora. Intenta en unos minutos." });
     const { data, error } = await admin.from("smyl_public_assistant_conversations")
       .insert({ tenant_id: p.tenant_id, professional_id: professionalId, profile_slug: slug, visitor_key: visitor })
       .select("*").single();

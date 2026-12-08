@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -85,14 +86,18 @@ test('Nueva cita usa el tablero, sin cambiar cómo se guarda ni lo demás', () =
   const range = schedule.slice(schedule.indexOf('async function rangeBusy'), schedule.indexOf('function renderBoard'));
   assert.doesNotMatch(range, /eq\('branch_id'/);
   assert.match(read('smyl-schedule-board.js'), /api\.pick\(/);
+  assert.match(read('smyl-schedule-board.js'), /api\.input\(s\.start, g\.branchId\)/, 'el valor datetime-local se calcula con la zona de la sucursal del horario');
+  assert.match(read('smyl-schedule-board.js'), /api\.time\(s\.start, g\.branchId\)/, 'la hora visible usa la misma sucursal');
+  assert.match(schedule, /input:function\(date,branchId\)\{return localInput\(date,branchId\);\}/);
+  assert.match(schedule, /time:function\(date,branchId\)\{return fmtTime\(date,branchId\);\}/);
   assert.doesNotMatch(read('smyl-schedule-board.js'), /\.from\('|\.rpc\(|fetch\(|XMLHttpRequest/, 'el tablero no consulta ni escribe datos por su cuenta');
 });
 
 test('web, PWA y móvil publican el tablero', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-schedule-board\.js\?v=3/);
-    assert.match(read(file), /smyl-schedule\.js\?v=71/);
-    assert.match(read(file), /smyl-schedule\.css\?v=40/);
+    assert.match(read(file), /smyl-schedule-board\.js\?v=4/);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.js', 72);
+    assertAssetVersionAtLeast(read(file), 'smyl-schedule.css', 41);
   }
   assert.ok(read('app.html').indexOf('smyl-schedule-slots.js') < read('app.html').indexOf('smyl-schedule-board.js') && read('app.html').indexOf('smyl-schedule-board.js') < read('app.html').indexOf('smyl-schedule.js?'), 'el tablero se carga después de las horas libres y antes de la Agenda');
   for (const file of ['smyl-schedule-board.js', 'smyl-schedule.js', 'smyl-schedule.css', 'app.html', 'sw.js']) assert.equal(read(`mobile/www/${file}`), read(file), `mobile/www/${file} difiere`);

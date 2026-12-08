@@ -23,7 +23,7 @@ test('architecture assigns clinical data to SMYL and messaging infrastructure to
 });
 
 test('dentist-facing copy presents one SMYL product', () => {
-  assert.match(connections, /Canales e IA/);
+  assert.match(connections, /TITULOS\.conexiones = 'Canales'/);
   assert.match(connections, /pro-primary-nav/);
   assert.match(connections, /mobileButton\.textContent = 'Canales'/);
   assert.doesNotMatch(connections, /settings\.insertBefore\(button/);

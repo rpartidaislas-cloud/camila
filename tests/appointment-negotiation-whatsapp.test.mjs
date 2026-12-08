@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/20261026210000_smyl_negotiation_whatsapp_delivery.sql');
@@ -71,7 +72,7 @@ test('Agenda dispatches each layer and keeps an explicit manual fallback', () =>
 
 test('web, mobile and offline versions stay synchronized', () => {
   assert.match(app, /smyl-schedule\.js\?v=(?:2[6-9]|[3-9][0-9])/);
-  assert.match(app, /smyl-inbox\.js\?v=103/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(worker, /whatsapp-callbacks/);
   assert.equal(schedule, read('../mobile/www/smyl-schedule.js'));
   assert.equal(inbox, read('../mobile/www/smyl-inbox.js'));

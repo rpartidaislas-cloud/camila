@@ -101,7 +101,9 @@ function loadShared(file) {
   let code = stripExports(text.split('\n').filter((line) => !/^import\s/.test(line)).join('\n'));
   // Los .mjs no declaran tipos; el bundle es TypeScript estricto, así que se anotan los parámetros sueltos.
   if (file.endsWith('.mjs')) {
-    code = code.replace(/function\s*(\w*)\s*\(([^)]*)\)/g, (match, name, params) => {
+    // `(?<![\w$])`: solo la palabra clave `function`, no un nombre que la contiene (p. ej. `pg_get_functiondef(` dentro de un SQL
+    // de sentinel, que antes se convertía en `pg_get_function def(` y rompía la comprobación de esa migración en «Salud»).
+    code = code.replace(/(?<![\w$])function\s*(\w*)\s*\(([^)]*)\)/g, (match, name, params) => {
       // Se parte por comas de primer nivel (no las de dentro de llaves, corchetes o paréntesis) y solo se anotan los parámetros simples.
       // Un parámetro como `{ cer, key, password } = {}` se deja tal cual: partirlo por comas convertía `key` en `key: any`,
       // que en JavaScript renombra la variable y rompe la función.
@@ -115,9 +117,12 @@ function loadShared(file) {
       return 'function ' + name + '(' + typed + ')';
     });
   }
-  const exports = exportedNames(text);
   // "admin as smylAdmin" se exporta con otro nombre: se asigna aparte.
   const aliased = [...text.matchAll(/^export\s+\{([^}]*)\}/gm)].flatMap((m) => m[1].split(',')).map((p) => p.trim().split(/\s+as\s+/)).filter((p) => p[1]);
+  // `import { a } from './otro.ts'; export { a };` solo reexporta un nombre que el otro módulo ya dejó en el nivel superior del
+  // bundle: declararlo otra vez sería `const a` duplicado (BOOT_ERROR al pegarlo en el panel). Se omite de este bloque.
+  const importedHere = new Set(imports.flatMap((line) => ((line.match(SHARED_IMPORT) || [])[1] || '').split(',').map((n) => n.trim()).filter(Boolean)));
+  const exports = exportedNames(text).filter((exported) => !importedHere.has(exported) || aliased.some((p) => p[1] === exported));
   const returns = exports.map((exported) => {
     const alias = aliased.find((p) => p[1] === exported);
     return alias ? `${exported}: ${alias[0]}` : exported;

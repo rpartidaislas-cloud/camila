@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import test from 'node:test';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -10,6 +11,7 @@ const hoursValidation = read('../supabase/migrations/20261012260000_smyl_profess
 const app = read('../app.html');
 const script = read('../smyl-schedule.js');
 const styles = read('../smyl-schedule.css');
+const shellStyles = read('../smyl-schedule-shell.css');
 const worker = read('../sw.js');
 
 test('agenda owns the complete dental scheduling domain in SMYL', () => {
@@ -49,7 +51,7 @@ test('direct writes are denied for operational and immutable schedule records', 
 test('assistant requests cannot silently become confirmed appointments', () => {
   assert.match(schema, /status text not null default 'pending'/);
   assert.match(script, /Por confirmar/);
-  assert.match(script, /Coordina profesional, paciente y espacio antes de crear la cita/);
+  assert.match(script, /Solicitudes que todavía necesitan una decisión del equipo/);
   assert.match(actions, /smyl_accept_appointment_request/);
   assert.match(actions, /v_req\.status<>'pending'/);
   assert.doesNotMatch(script, /from\('smyl_appointment_requests'\)\.insert/);
@@ -74,14 +76,15 @@ test('agenda UI supports calendar, requests, services, availability and mobile',
 });
 
 test('agenda adopts the SMYL visual policy without duplicating the shell title', () => {
-  assert.match(script, /class="schedule-eyebrow">AGENDA CLÍNICA/);
-  assert.match(script, /<h1>Organiza tu día<\/h1>/);
-  assert.match(script, /Citas, llegadas y disponibilidad\./);
-  assert.match(styles, /Agenda v3 · adopción de la política visual SMYL/);
-  assert.match(styles, /linear-gradient\(135deg,#1b2477,#101a4a\)/);
-  assert.match(styles, /#p-agenda \.schedule-metrics\{[\s\S]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(styles, /#p-agenda \.schedule-tabs>button\[aria-selected=true\]/);
-  assert.match(styles, /#p-agenda :is\(button,select,input,textarea\):focus-visible/);
+  assertAssetVersionAtLeast(app, 'smyl-schedule-shell.css', 1);
+  assert.match(script, /<header class="schedule-head">[\s\S]*<h1>Agenda<\/h1>/);
+  assert.match(script, /class="schedule-head-date" id="schedule-context-date"/);
+  assert.doesNotMatch(script, /schedule-eyebrow">AGENDA CLÍNICA|<h1>Organiza tu día<\/h1>|Citas, llegadas y disponibilidad\./);
+  assert.match(shellStyles, /SMYL · Agenda profesional/);
+  assert.doesNotMatch(shellStyles, /linear-gradient/);
+  assert.match(shellStyles, /#p-agenda \.schedule-metrics \{/);
+  assert.match(shellStyles, /#p-agenda \.schedule-tabs > button\[aria-selected="true"\]/);
+  assert.match(shellStyles, /#p-agenda :is\(button, select, input, textarea\):focus-visible/);
 });
 
 test('web, mobile and offline assets stay in lockstep', () => {

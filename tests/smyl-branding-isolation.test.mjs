@@ -47,7 +47,12 @@ function offendingHtmlText(source) {
 
 // Única excepción (pedido de Ricardo, 2026-11-21): la pantalla de Pagos en línea explica que Openpay opera a través de LANA
 // como aplicación externa (Openpay validó a LANA, no a SMYL). Solo se aceptan esas frases en ese archivo.
-const EXCEPCIONES = { 'smyl-online-pay-setup.js': /aplicación externa|LANA procesa el cobro|pasarela de LANA|LANA · Openpay|ni SMYL ni LANA/ };
+// Segunda excepción (pedido de Ricardo, 2026-12-05): el pie de app.html acredita a LANA como proveedor de tecnología de Meta
+// (agregado a propósito en 0aea5ce1). Solo se aceptan exactamente esas dos frases: el texto visible y su aria-label.
+const EXCEPCIONES = {
+  'smyl-online-pay-setup.js': /aplicación externa|LANA procesa el cobro|pasarela de LANA|LANA · Openpay|ni SMYL ni LANA/,
+  'app.html': /^(?:Mensajería con LANA · Proveedor de tecnología de Meta|Mensajería con LANA, proveedor de tecnología de Meta\. Abrir sitio de LANA)$/,
+};
 function sinExcepciones(file, hits) {
   const permitido = EXCEPCIONES[path.basename(file)];
   return permitido ? hits.filter((h) => !permitido.test(h)) : hits;
@@ -75,7 +80,7 @@ test('las páginas HTML de SMYL no muestran el nombre del motor ni de otros tena
       const file = path.join(dir, name);
       if (!fs.existsSync(file)) continue;
       const source = fs.readFileSync(file, 'utf8');
-      const hits = [...offendingHtmlText(source), ...offendingLiterals(source)];
+      const hits = sinExcepciones(file, [...offendingHtmlText(source), ...offendingLiterals(source)]);
       const text = report(file, hits);
       if (text) problems.push(text);
     }
@@ -89,4 +94,12 @@ test('la excepción de Pagos en línea solo permite nombrar a LANA para explicar
   assert.ok(nombran.length > 0, 'la pantalla debe explicar que Openpay opera a través de LANA');
   assert.deepEqual(sinExcepciones(path.join(root, 'smyl-online-pay-setup.js'), nombran), []);
   assert.match(src, /Openpay opera en SMYL a través de LANA como aplicación externa/);
+});
+
+test('la excepción del pie de app.html solo permite la acreditación de LANA como proveedor de Meta', () => {
+  const app = path.join(root, 'app.html');
+  const nombran = offendingHtmlText(fs.readFileSync(app, 'utf8'));
+  assert.ok(nombran.includes('Mensajería con LANA · Proveedor de tecnología de Meta'), 'el pie debe acreditar a LANA');
+  assert.deepEqual(sinExcepciones(app, nombran), []);
+  assert.deepEqual(sinExcepciones(app, ['Habla con LANA', 'Mensajería con LANA · Proveedor de tecnología de Meta y más']), ['Habla con LANA', 'Mensajería con LANA · Proveedor de tecnología de Meta y más']);
 });

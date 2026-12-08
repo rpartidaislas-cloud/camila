@@ -113,31 +113,33 @@
 
       /* Estado de la consulta de hoy y aviso de cambios pendientes (la tarjeta con los botones la arma la Ficha). */
       function paintToday() {
-        var line = el('div', 'p360-today-line');
+        /* Si no hay consulta abierta no se pinta nada: la consulta se abre sola al guardar la primera nota o procedimiento. */
         if (current) {
+          var line = el('div', 'p360-today-line');
           line.append(el('span', 'p360-today-dot'), el('span', '', 'Consulta abierta · ' + when(current.opened_at) + ' · ' + plural(Number(current.notes) || 0, 'nota', 'notas')));
-          if (ctx.canWrite) { var close = el('button', 'p360-enc-linkbtn', 'Cerrar consulta'); close.type = 'button'; close.onclick = async function () { close.disabled = true; try { await rpc(sb, 'smyl_close_encounter', { p_encounter_id: current.id }); if (globalThis.SmylEncounters) globalThis.SmylEncounters.forgetKey(ctx.patient, current.appointment_id || null); await again(); } catch (err) { close.disabled = false; note.textContent = (err && err.message) || 'No se pudo cerrar la consulta.'; } }; line.append(close); }
-        } else {
-          line.append(el('span', 'p360-today-dot is-off'), el('span', '', 'Sin consulta abierta · se abre sola al guardar la primera nota o procedimiento'));
-          if (ctx.canWrite) {
-            var add = el('button', 'p360-enc-linkbtn', 'Abrir consulta de hoy'); add.type = 'button';
-            add.onclick = async function () { add.disabled = true; try { var E = globalThis.SmylEncounters; var enc = E && await E.open({ patientId: ctx.patient, source: 'consulta' }); if (!enc) throw new Error('No se pudo abrir la consulta. Si tienes varias sucursales, ábrela desde una cita.'); await again(); } catch (e) { add.disabled = false; note.textContent = (e && e.message) || 'No se pudo abrir la consulta.'; } };
-            line.append(add);
-          }
+          if (ctx.canWrite) { var close = el('button', 'p360-enc-linkbtn', 'Terminar consulta'); close.type = 'button'; close.dataset.encWrapUp = ''; close.onclick = function () { openWrapUp(sb, ctx, current, again); }; line.append(close); }
+          host.append(line);
         }
-        host.append(line);
         if (props.length) {
           var warn = el('div', 'p360-today-warn'); warn.append(el('span', '', plural(props.length, 'cambio propuesto', 'cambios propuestos') + ' a los antecedentes por confirmar (aún no son parte de la historia).'));
           if (ctx.onReviewProposals) { var go = el('button', 'p360-enc-linkbtn', 'Revisar'); go.type = 'button'; go.onclick = function () { ctx.onReviewProposals(); }; warn.append(go); }
           host.append(warn);
         }
+        if (!host.firstChild) { hideHost(host); return; }
         host.append(note);
       }
 
       /* Antecedentes propuestos (vive en Historia clínica). */
       function paintProposals() {
-        var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', 'Cambios propuestos a los antecedentes');
-        section.append(ptitle, el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación. El origen que se muestra es el declarado al proponer; no cambia quién puede confirmar.'));
+        var notify = function () { if (ctx.onProposals) { try { ctx.onProposals(props.length); } catch (e) {} } };
+        /* Sin nada por confirmar la sección no existe; solo aparece al proponer («Más → Proponer cambio») o si hay propuestas. */
+        if (!props.length && !host._proposing) { hideHost(host); notify(); return; }
+        var section = el('section', 'p360-enc-props'), ptitle = el('h3', '', props.length ? plural(props.length, 'cambio por confirmar', 'cambios por confirmar') : 'Proponer un cambio');
+        ptitle.id = 'p360-hc-proposals-t';
+        section.append(ptitle);
+        if (props.length) section.append(el('p', 'p360-readonly', 'Aún no son parte de la historia: una persona con permiso de aprobación debe confirmarlos.'));
+        var why = el('details', 'p360-enc-why'); why.append(el('summary', '', '¿Qué es esto?'),
+          el('p', 'p360-readonly', 'Nada cambia en los antecedentes hasta que una persona con permiso de aprobación lo confirme. Lo que sale de un dictado o de IA también necesita esa confirmación. El origen que se muestra es el declarado al proponer; no cambia quién puede confirmar.'));
         if (policy && policy.history_proposal_review) {
           var rule = el('p', 'p360-enc-rule'); rule.append(el('strong', '', 'Regla de la clínica: '), document.createTextNode(POLICY[policy.history_proposal_review] || ''));
           if (policy.can_manage) {
@@ -145,8 +147,9 @@
             sw.onclick = async function () { sw.disabled = true; try { await rpc(sb, 'smyl_set_clinical_policy', { p_history_proposal_review: other }); await again(); } catch (err) { sw.disabled = false; note.textContent = (err && err.message) || 'No se pudo cambiar la regla.'; } };
             rule.append(' ', sw);
           }
-          section.append(rule);
+          why.append(rule);
         }
+        section.append(why);
         props.forEach(function (p) {
           var line = el('div', 'p360-enc-prop'), mine = !!(ctx.actor && p.proposed_by === ctx.actor);
           line.append(el('span', '', proposalText(p) + ' — origen declarado: ' + (ORIGIN[p.origin] || '—') + (mine ? ' (tuya)' : '')));
@@ -168,20 +171,20 @@
           if (mine) act('Retirar', function () { return rpc(sb, 'smyl_withdraw_history_proposal', { p_id: p.id }); });
           line.append(acts); section.append(line);
         });
-        if (!props.length) section.append(el('p', 'p360-readonly', 'No hay cambios pendientes.'));
-        if (ctx.canWrite) {
+        if (ctx.canWrite && host._proposing) {
           var form = el('div', 'p360-enc-link'), kind = el('select'), input = el('input'), send = el('button', '', 'Proponer'); send.type = 'button';
           kind.setAttribute('aria-label', 'Tipo de antecedente'); [['allergy_records', 'Alergia'], ['condition_records', 'Condición'], ['medication_records', 'Medicamento']].forEach(function (k) { var o = el('option', '', k[1]); o.value = k[0]; kind.append(o); });
           input.type = 'text'; input.maxLength = 120; input.placeholder = 'Ej. Penicilina'; input.setAttribute('aria-label', 'Qué se propone agregar');
           send.onclick = async function () {
             var v = String(input.value || '').trim(); if (!v) { note.textContent = 'Escribe qué se propone agregar.'; return; }
             send.disabled = true;
-            try { await rpc(sb, 'smyl_propose_history_change', { p_patient_id: ctx.patient, p_source_note_id: null, p_target: 'history', p_op: 'add_record', p_field: kind.value, p_payload: kind.value === 'allergy_records' ? { substance: v } : { name: v }, p_origin: 'professional', p_idempotency_key: uuid(), p_encounter_id: open[key] || null }); await again(); }
+            try { host._proposing = false; await rpc(sb, 'smyl_propose_history_change', { p_patient_id: ctx.patient, p_source_note_id: null, p_target: 'history', p_op: 'add_record', p_field: kind.value, p_payload: kind.value === 'allergy_records' ? { substance: v } : { name: v }, p_origin: 'professional', p_idempotency_key: uuid(), p_encounter_id: open[key] || null }); await again(); }
             catch (err) { send.disabled = false; note.textContent = (err && err.message) || 'No se pudo proponer el cambio.'; }
           };
           form.append(kind, input, send); section.append(form);
+          var cancel = el('button', 'p360-enc-linkbtn', 'Cancelar'); cancel.type = 'button'; cancel.onclick = function () { host._proposing = false; again(); }; section.append(cancel);
         }
-        host.append(section, note);
+        host.append(section, note); notify();
       }
 
       /* Historial de consultas (plegado en la Ficha): reales, anteriores, citas sin registro y notas sin consulta. */
@@ -193,6 +196,7 @@
         shown.forEach(function (e) { card.append(row(e)); });
         legacy.forEach(function (g) { card.append(row({ virtual: true, id: null, appointment_id: g.appointment_id, opened_at: g.starts_at, source: 'legacy', status: 'closed', notes: g.notes })); });
         host.append(note, card);
+        if (ctx.onCount) { try { ctx.onCount(shown.length + legacy.length); } catch (e) {} }
         if (hiddenEmpty) {
           var ed = el('details', 'p360-enc-legacy'); ed.append(el('summary', '', 'Consultas sin registros (' + hiddenEmpty + ')'), el('p', 'p360-readonly', 'Se abrieron pero no tienen notas, procedimientos, recetas, consumos ni estudios. Se conservan; solo no se muestran en la lista.'));
           encs.filter(function (e) { return e.has_content === false && e.status !== 'open'; }).forEach(function (e) { ed.append(el('div', 'p360-enc-line', when(e.opened_at) + ' · ' + (SOURCE[e.source] || 'Consulta'))); });
@@ -278,6 +282,62 @@
     (mounted[key] = mounted[key] || []).push({ host: host, paint: paint });
     await paint();
   }
+  /* «Terminar consulta»: la lista corta que se revisa antes de cerrar (nota, procedimiento, cobro, siguiente cita). Función pura para poder probarla.
+   * ov = smyl_encounter_overview (o null si no se pudo leer); x = {account: {due} | null, financeKnown, nextAppointment: texto | null, hasNext}.
+   * No bloquea: cada fila dice qué falta; terminar se permite aunque falte algo. Un bloque sin permiso dice «Sin acceso». */
+  function wrapUpItems(ov, x) {
+    x = x || {}; var items = [];
+    if (!ov) return [{ key: 'error', state: 'info', title: 'No se pudo revisar la consulta', detail: 'Puedes terminarla de todos modos.' }];
+    var clinical = ov.clinical || {}, notes = clinical.notes || [], perf = clinical.performances || [], drafts = notes.filter(function (n) { return n.status === 'draft'; }).length;
+    if (!notes.length) items.push({ key: 'note', state: 'todo', title: 'Sin nota en esta consulta', detail: 'Escribe la nota de lo que hiciste hoy.', action: 'note' });
+    else if (drafts) items.push({ key: 'note', state: 'todo', title: plural(drafts, 'nota sin firmar', 'notas sin firmar'), detail: 'Se queda como borrador en «Por terminar» hasta que la firmes.', action: 'drafts' });
+    else items.push({ key: 'note', state: 'done', title: notes.length === 1 ? 'Nota firmada' : plural(notes.length, 'nota firmada', 'notas firmadas') });
+    if (perf.length) items.push({ key: 'procedure', state: 'done', title: plural(perf.length, 'procedimiento registrado', 'procedimientos registrados') });
+    else items.push({ key: 'procedure', state: 'todo', title: 'Sin procedimientos registrados', detail: 'Si hoy no hubo procedimiento, no hace falta.', action: 'procedure' });
+    var fin = ov.finance || {};
+    if (fin.restricted) items.push({ key: 'charge', state: 'locked', title: 'Cobro', detail: 'Sin acceso' });
+    else if (x.account && Number(x.account.due) > 0) items.push({ key: 'charge', state: 'todo', title: 'Cobrar ' + money(x.account.due), detail: 'Saldo pendiente del paciente.', action: 'charge' });
+    else if (x.account) items.push({ key: 'charge', state: 'done', title: 'Sin saldo pendiente' });
+    else items.push({ key: 'charge', state: 'info', title: 'Cobro', detail: 'Revisa el saldo en el Resumen del paciente.' });
+    if (x.hasNext === false) items.push({ key: 'next', state: 'todo', title: 'Sin próxima cita', detail: 'Agenda la siguiente cita si el tratamiento sigue.', action: 'schedule' });
+    else if (x.nextAppointment) items.push({ key: 'next', state: 'done', title: 'Próxima cita: ' + x.nextAppointment });
+    return items;
+  }
+  async function openWrapUp(sb, ctx, current, done) {
+    var doc = globalThis.document, dlg = el('dialog', 'p360-wrap'), title = el('h2', '', 'Antes de terminar'), list = el('ul', 'p360-wrap-list'), status = el('p', 'p360-readonly');
+    title.id = 'p360-wrap-title'; dlg.setAttribute('aria-labelledby', title.id); status.setAttribute('role', 'status');
+    var head = el('div', 'p360-wrap-head'); head.append(el('span', 'p360-wrap-eyebrow', 'Consulta de hoy · ' + when(current.opened_at)), title, el('p', '', 'Revisa estas cosas. Lo que falte lo puedes hacer ahora.'));
+    list.append(el('li', 'p360-wrap-loading', 'Revisando la consulta…'));
+    var foot = el('div', 'p360-wrap-foot'), hint = el('small', '', 'Puedes terminar aunque falte algo.'), stay = el('button', 'btn btn-secondary', 'Seguir en la consulta'), finish = el('button', 'btn btn-primary', 'Terminar consulta');
+    stay.type = 'button'; finish.type = 'button'; foot.append(hint, stay, finish);
+    dlg.append(head, list, status, foot); doc.body.append(dlg);
+    var closed = false, closeDlg = function () { if (closed) return; closed = true; try { if (dlg.open && dlg.close) dlg.close(); } catch (e) {} dlg.remove(); };
+    dlg.addEventListener('close', closeDlg); dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDlg(); });
+    stay.onclick = closeDlg;
+    finish.onclick = async function () {
+      finish.disabled = true; stay.disabled = true; status.textContent = '';
+      try { await rpc(sb, 'smyl_close_encounter', { p_encounter_id: current.id }); if (globalThis.SmylEncounters) globalThis.SmylEncounters.forgetKey(ctx.patient, current.appointment_id || null); closeDlg(); await done(); }
+      catch (err) { finish.disabled = false; stay.disabled = false; status.textContent = (err && err.message) || 'No se pudo terminar la consulta.'; }
+    };
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    finish.focus();
+    var ov = null; try { ov = await rpc(sb, 'smyl_encounter_overview', { p_encounter_id: current.id }); } catch (e) { ov = null; }
+    if (closed) return;
+    var extra = {};
+    try { extra.account = typeof ctx.account === 'function' ? ctx.account() : null; } catch (e) { extra.account = null; }
+    try { if (typeof ctx.nextAppointment === 'function') { extra.nextAppointment = ctx.nextAppointment(); extra.hasNext = !!extra.nextAppointment; } } catch (e) {}
+    var ACTIONS = { note: ['Escribir nota', ctx.onNewNote], drafts: ['Ir a la nota', ctx.onOpenDrafts], procedure: ['Registrar procedimiento', ctx.onNewProcedure], charge: ['Cobrar', ctx.onCharge], schedule: ['Agendar', ctx.onSchedule] };
+    list.replaceChildren();
+    wrapUpItems(ov, extra).forEach(function (it) {
+      var li = el('li', 'p360-wrap-item'); li.dataset.state = it.state; li.dataset.key = it.key;
+      var mark = el('span', 'p360-wrap-mark', it.state === 'done' ? '✓' : ''); mark.setAttribute('aria-hidden', 'true');
+      var txt = el('div', 'p360-wrap-text'); txt.append(el('strong', '', it.title)); if (it.detail) txt.append(el('small', '', it.detail));
+      li.append(mark, txt);
+      var a = it.action && ACTIONS[it.action];
+      if (a && typeof a[1] === 'function' && ctx.canWrite !== false) { var b = el('button', 'btn btn-secondary', a[0]); b.type = 'button'; b.onclick = function () { closeDlg(); a[1](); }; li.append(b); }
+      list.append(li);
+    });
+  }
   function openEncounterId(tenant, patient) { return open[tenant + ':' + patient] || null; }
-  return { mount: mount, blocks: blocks, openEncounterId: openEncounterId, proposalText: proposalText, ORIGIN: ORIGIN };
+  return { mount: mount, repaint: function (tenant, patient) { return repaintAll(tenant + ':' + patient); }, startProposing: function (tenant, patient) { (mounted[tenant + ':' + patient] || []).forEach(function (m) { if (m.host && m.host.hasAttribute('data-p360-proposals')) m.host._proposing = true; }); return repaintAll(tenant + ':' + patient); }, blocks: blocks, wrapUpItems: wrapUpItems, openEncounterId: openEncounterId, proposalText: proposalText, ORIGIN: ORIGIN };
 });

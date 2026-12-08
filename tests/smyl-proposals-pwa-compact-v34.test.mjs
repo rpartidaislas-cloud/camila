@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
@@ -31,8 +32,8 @@ test('seguimiento y activación son acciones progresivas sin perder controles',(
 test('versiones PWA y espejos móviles quedan sincronizados',()=>{
   const app=read('app.html');
   const worker=read('sw.js');
-  assert.match(app,/smyl-proposals\.css\?v=25/);
-  assert.match(app,/smyl-proposals\.js\?v=37/);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.css', 26);
+  assertAssetVersionAtLeast(app, 'smyl-proposals.js', 37);
   assert.match(app,/smyl-treatment-quote-stage3\.css\?v=3/);
   assert.match(worker,/proposal-pwa-compact-v1/);
   for(const file of ['app.html','sw.js','smyl-proposals.css','smyl-proposals.js','smyl-treatment-quote-stage3.css']){

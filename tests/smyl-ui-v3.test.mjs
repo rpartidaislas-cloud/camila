@@ -76,8 +76,8 @@ test('la deuda tipográfica queda medida y no puede crecer silenciosamente',()=>
   files.push(app);
   const tiny=files.flatMap(source=>[...source.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)])
     .filter(match=>Number(match[1])<12);
-  // Tope reconciliado a 968 en HEAD el 29-nov-2026; Inicio no añade microtexto nuevo.
-  assert.ok(tiny.length<=968,`la deuda de microtexto subió de 968 a ${tiny.length}`);
+  // Tope bajado a 955 el 8-dic-2026, al subir a 12 px el microtexto nuevo (Gmail, Agenda, Inbox). Solo puede bajar.
+  assert.ok(tiny.length<=955,`la deuda de microtexto subió de 955 a ${tiny.length}`);
   assert.match(audit,/3,045/);
   assert.match(audit,/29\.5/);
   assert.match(audit,/897/);

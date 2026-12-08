@@ -120,6 +120,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');
@@ -202,6 +221,57 @@ const corsHeaders = corsPublic;
 return { makeCors, corsPublic, corsHeaders };
 })();
 
+// ── _shared/patient-scope.ts ──
+const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+// Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
+// Un valor que declara el navegador no decide la regla: la base la resuelve con
+// smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
+// Falla cerrado: ante cualquier error o respuesta que no sea `true`, el acceso se niega.
+interface RpcClient {
+  // deno-lint-ignore no-explicit-any
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: any; error: any }>;
+}
+
+// Dominios válidos en la base: patients, schedule, clinical, messages, finance (otro valor se niega).
+async function actorCanAccessPatient(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  patientId: string,
+  domain = "clinical",
+): Promise<boolean> {
+  if (!tenantId || !actorId || !patientId) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_can_access_patient_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_patient: patientId,
+      p_domain: domain,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+// Conserva solo las filas cuyo paciente puede ver quien llama. `idOf` lee el id del paciente de la fila.
+async function filterAccessiblePatients<T>(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  rows: T[],
+  idOf: (row: T) => string,
+  domain = "clinical",
+): Promise<T[]> {
+  const checks = await Promise.all(
+    rows.map((row) => actorCanAccessPatient(admin, tenantId, actorId, idOf(row), domain)),
+  );
+  return rows.filter((_row, i) => checks[i]);
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients };
+})();
+
 // ── mila-actions/index.ts ──
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
 const SB_SERVICE_ROLE_KEY =
@@ -226,8 +296,10 @@ async function hasPermission(tenantId: string, userId: string, permission: strin
   return !error && data === true;
 }
 
-async function getPatient(tenantId: string, patientId: string) {
+async function getPatient(tenantId: string, userId: string, patientId: string, domain: string) {
   if (!isUuid(patientId)) return null;
+  // El service role se salta la RLS: el alcance por paciente/sucursal se valida aquí, en el servidor.
+  if (!await actorCanAccessPatient(admin, tenantId, userId, patientId, domain)) return null;
   const { data } = await admin.from("camila_pacientes")
     .select("id,nombre,apellido,telefono,email")
     .eq("tenant_id", tenantId)
@@ -275,7 +347,7 @@ async function prepareAppointment(tenantId: string, userId: string, sessionId: s
     throw new Error("No tienes permiso para administrar la agenda.");
   }
   const patientId = cleanText(args.paciente_id, 50);
-  const patient = await getPatient(tenantId, patientId);
+  const patient = await getPatient(tenantId, userId, patientId, "schedule");
   if (!patient) throw new Error("No encontré ese paciente en tu clínica.");
   const branchId = cleanText(args.sucursal_id, 50);
   const professionalId = cleanText(args.profesional_id, 50);
@@ -334,7 +406,7 @@ async function prepareQuote(tenantId: string, userId: string, sessionId: string 
     throw new Error("No tienes permiso para crear propuestas.");
   }
   const patientId = cleanText(args.paciente_id, 50);
-  const patient = await getPatient(tenantId, patientId);
+  const patient = await getPatient(tenantId, userId, patientId, "patients");
   if (!patient) throw new Error("No encontré ese paciente en tu clínica.");
   const requested = Array.isArray(args.partidas) ? args.partidas : [];
   if (!requested.length || requested.length > 20) throw new Error("Incluye entre 1 y 20 partidas.");
@@ -538,9 +610,11 @@ Deno.serve(async (req: Request) => {
         .select("id,nombre,apellido,telefono")
         .eq("tenant_id", tenantId)
         .or(`nombre.ilike.%${query}%,apellido.ilike.%${query}%,telefono.ilike.%${query}%`)
-        .limit(5);
+        .limit(25);
       if (error) throw new Error("No se pudo buscar pacientes.");
-      result = { ok: true, patients: data || [] };
+      // Solo los pacientes que esta persona puede ver por su alcance (el service role no aplica la RLS).
+      const visibles = await filterAccessiblePatients(admin, tenantId, user.id, data || [], (row: { id: string }) => row.id, "patients");
+      result = { ok: true, patients: visibles.slice(0, 5) };
     } else if (action === "buscar_opciones_clinica") {
       result = await getClinicOptions(tenantId, user.id, args);
     } else if (action === "preparar_cita") {

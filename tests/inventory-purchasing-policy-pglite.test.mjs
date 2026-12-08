@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import {randomUUID as uuid} from 'node:crypto';
-const require=createRequire(path.resolve(process.env.SMYL_PGLITE_DIR||'../.tmp/inventory-tools','loader.cjs'));
+const require=createRequire(path.resolve(process.env.SMYL_PGLITE_DIR || (existsSync('node_modules/@electric-sql/pglite') ? '.' : '../.tmp/inventory-tools'),'loader.cjs'));
 let PGlite;try{({PGlite}=require('@electric-sql/pglite'));}catch(e){if(process.env.SMYL_REQUIRE_PGLITE==='1')throw e;}
 const read=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('modalidad de compras, autorización y abastecimiento entre sucursales', {skip:!PGlite},async t=>{

@@ -36,7 +36,7 @@ function appBase(raw: string | undefined): string {
     return APP_URL_DEFAULT;
   }
 }
-const APP_URL = appBase(Deno.env.get("APP_URL"));
+const APP_URL = appBase(Deno.env.get("APP_URL") || "https://app.smyldesign.ai");
 
 const admin = createClient(SB_URL, SB_SERVICE_ROLE_KEY);
 

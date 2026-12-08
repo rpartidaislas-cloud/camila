@@ -2,17 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const p360 = read('smyl-patient-360.js');
 const bar = read('smyl-professional-v3.js');
 
-test('la barra del paciente ya no esconde acciones en «Más acciones»', () => {
-  const patientBar = bar.slice(bar.indexOf('function patientBar()'), bar.indexOf('function treatmentJourney()'));
-  assert.doesNotMatch(patientBar, /pro-patient-more|<summary>Más acciones/);
-  for (const label of ["'Agendar cita'", "'Nueva evolución'"]) assert.ok(patientBar.includes(label), label);
-  for (const label of ["'Cotizar'", "'Cobrar'", "'Enviar mensaje'"]) assert.ok(!patientBar.includes(label), `${label} ya no va en la barra`);
+test('ficha, etapa 2: sin barra encima de la ficha; cada acción vive en su pestaña', () => {
+  assert.doesNotMatch(bar, /function patientBar\(|pro-patient-workbar'|\['Nueva evolución','note'/);
+  assert.match(bar, /function enhance\(\)\{treatmentJourney\(\);/);
+  assert.match(p360, /data-p360-start-visit hidden>Empezar consulta<\/button>/, 'Resumen: un botón principal que lleva a Consulta');
+  assert.match(p360, /start\.hidden=!\(key==='overview'&&s\.canRead\)/);
+  const next = p360.slice(p360.indexOf('function nextCard(s)'), p360.indexOf('function lastVisitCard('));
+  assert.equal((next.match(/data-p360-ctx-schedule>Agendar cita</g) || []).length, 2, '«Agendar cita» con o sin cita próxima');
+  assert.match(p360, /data-new-note>Nueva nota</, 'Nueva nota sigue en Consulta de hoy');
 });
 
 test('«Datos del paciente» muestra datos generales y edita con el formulario de alta existente', () => {
@@ -41,9 +45,9 @@ test('el contacto vive solo en Datos del paciente (con Agregar si falta) y la fi
 
 test('web, móvil y PWA publican Datos del paciente', () => {
   for (const file of ['app.html', 'sw.js']) {
-    assert.match(read(file), /smyl-patient-360\.js\?v=52/);
-    assert.match(read(file), /smyl-patient-360\.css\?v=30/);
-    assert.match(read(file), /smyl-professional-v3\.js\?v=17/);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 61, file);
+    assertAssetVersionAtLeast(read(file), 'smyl-patient-360.css', 40, file);
+    assertAssetVersionAtLeast(read(file), 'smyl-professional-v3.js', 18);
     assert.match(read(file), /smyl-professional-v3\.css\?v=17/);
   }
   for (const file of ['smyl-patient-360.js', 'smyl-patient-360.css', 'smyl-professional-v3.js', 'smyl-professional-v3.css', 'app.html', 'sw.js']) {
@@ -53,8 +57,8 @@ test('web, móvil y PWA publican Datos del paciente', () => {
 
 test('organización v2: pestañas clínicas en orden de consulta y lo administrativo fuera de ellas', () => {
   const tabs = [...p360.matchAll(/data-p360-tab="([a-z]+)"[^>]*>([^<]+)</g)].map((m) => m[2]);
-  assert.deepEqual(tabs, ['Resumen', 'Historia clínica', 'Consulta', 'Tratamiento']);
-  assert.match(p360, /visits:\['notes','appointments','files'\]/, 'evoluciones, citas e imágenes y estudios viven en Consulta');
+  assert.deepEqual(tabs, ['Resumen', 'Consulta', 'Historia clínica', 'Tratamiento']);
+  assert.match(p360, /overview:\['overview','appointments','files'\],history:\['history','notelist'\],visits:\['notes'\],treatment:\['simulations'\]/, 'Consulta solo muestra lo de hoy; la lista de notas va en Historia clínica; citas e imágenes y estudios, en Resumen');
   assert.match(p360, /<dialog class="p360-drawer"/, 'datos del paciente en panel lateral');
   assert.match(p360, /function renderFlags\(s\)/);
   assert.match(p360, /if\(s\.canFinanceRead\)\{var a=s\.account/, 'saldo y datos fiscales solo con finance.read');

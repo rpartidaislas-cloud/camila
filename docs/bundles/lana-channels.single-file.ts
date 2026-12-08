@@ -120,6 +120,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');
@@ -490,7 +509,8 @@ Deno.serve(async (req: Request) => {
     const selected = channel(body.channel);
     if (!selected) return json(400, { error: "Canal no soportado." });
     if (body.action === "disconnect") {
-      if (selected === "whatsapp") return json(409, { error: "La desconexión de WhatsApp todavía requiere soporte." });
+      // WhatsApp apaga mensajes, recordatorios y respuestas del número: exige una confirmación explícita además del permiso de dueño.
+      if (selected === "whatsapp" && body.confirm_whatsapp !== true) return json(400, { error: "Confirma que quieres desconectar WhatsApp." });
       const remote = await lanaRequest(auth.tenantId, `/channels/${selected}`, { method: "DELETE" });
       if (!remote.response.ok) return json(remote.response.status, { error: String(remote.body.error || "No se pudo desconectar el canal.") });
       return json(200, { ...remote.body, can_manage: true });

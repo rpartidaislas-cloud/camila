@@ -120,6 +120,25 @@ async function requireUser(req: Request, cors: Record<string, string>): Promise<
           }),
         };
       }
+      // Suspensión administrativa (camila_tenants.activo = false): bloqueo total para titular y personal. No es lo mismo
+      // que una clínica vencida por falta de pago (vence_en), que sigue pudiendo consultar y renovar. Si la consulta
+      // falla cae al catch de abajo y se niega (503), igual que cualquier otra verificación de acceso.
+      const { data: clinica, error: errorClinica } = await admin
+        .from('camila_tenants')
+        .select('activo')
+        .eq('id', membresia.tenantId)
+        .maybeSingle();
+      if (errorClinica) throw errorClinica;
+      if (clinica && clinica.activo === false) {
+        return {
+          user: null,
+          tenantId: null,
+          response: new Response(JSON.stringify({ error: 'Esta clínica está suspendida. Escribe a soporte de SMYL.', code: 'tenant_suspended' }), {
+            status: 403,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+          }),
+        };
+      }
       return { user: { id: data.user.id, email: data.user.email }, tenantId: membresia.tenantId, response: null };
     } catch (error) {
       console.error('[auth] no se pudo resolver el tenant del usuario:', error instanceof Error ? error.message : 'error desconocido');
@@ -489,13 +508,30 @@ async function firmaValida(secreto: any, timestamp: any, cuerpo: any, firma: any
 }
 
 // Reparte el pago sobre los cargos abiertos (ya ordenados) y devuelve lo que cubre. `chargeIds` limita a esos cargos.
-function planDeCobro(abiertos: any, { chargeIds = null } = {}) {
-  const filas = (abiertos || [])
+// `monto` (opcional) cobra solo una parte, por ejemplo el anticipo de una cotización: se reparte sobre los cargos en el mismo orden, sin pasar de
+// lo que cada uno debe. Si `monto` es mayor que el saldo de esos cargos se rechaza (nunca se cobra de más).
+function planDeCobro(abiertos: any, { chargeIds = null, monto = null } = {}) {
+  let filas = (abiertos || [])
     .filter((c) => !chargeIds || chargeIds.includes(c.charge_id))
     .map((c) => ({ charge_id: c.charge_id, concept: String(c.concept || ""), amount: redondear2(c.open_amount) }))
     .filter((c) => c.amount > 0);
-  const total = redondear2(filas.reduce((s, c) => s + c.amount, 0));
   if (!filas.length) return { ok: false, error: "no_balance", mensaje: "El paciente no tiene saldo pendiente." };
+  if (monto !== null && monto !== undefined) {
+    const pedido = redondear2(monto);
+    if (!Number.isFinite(pedido) || pedido <= 0) return { ok: false, error: "invalid_amount", mensaje: "El monto a cobrar no es válido." };
+    const saldo = redondear2(filas.reduce((s, c) => s + c.amount, 0));
+    if (pedido > saldo) return { ok: false, error: "amount_exceeds_balance", mensaje: `El monto no puede ser mayor que el saldo pendiente ($${saldo}).` };
+    let resto = pedido;
+    const repartido = [];
+    for (const fila of filas) {
+      if (resto <= 0) break;
+      const parte = redondear2(Math.min(fila.amount, resto));
+      if (parte > 0) repartido.push({ ...fila, amount: parte });
+      resto = redondear2(resto - parte);
+    }
+    filas = repartido;
+  }
+  const total = redondear2(filas.reduce((s, c) => s + c.amount, 0));
   if (total < MONTO_MINIMO) return { ok: false, error: "amount_too_low", mensaje: `El monto mínimo para cobrar en línea es $${MONTO_MINIMO}.` };
   if (total > MONTO_MAXIMO) return { ok: false, error: "amount_too_high", mensaje: `El monto máximo por enlace es $${MONTO_MAXIMO}.` };
   return { ok: true, total, allocations: filas };
@@ -776,7 +812,10 @@ async function accionesPersonal(req: Request, body: Json, CORS: Record<string, s
   if (errAbiertos) return json(CORS, 500, { error: "No se pudo calcular el saldo." });
   const alcance = await autorizarCargos({ abiertos: abiertos || [], chargeIds, permisos });
   if (!alcance.ok) return json(CORS, 403, { error: "Este paciente tiene cargos de una sucursal fuera de tu alcance.", error_code: "branch_scope_denied" });
-  const plan = planDeCobro(abiertos || [], { chargeIds });
+  // `amount` (opcional): cobrar solo una parte del saldo de esos cargos, por ejemplo el anticipo de una cotización.
+  const monto = body.amount === undefined || body.amount === null ? null : Number(body.amount);
+  if (monto !== null && !Number.isFinite(monto)) return json(CORS, 422, { error: "El monto a cobrar no es válido.", error_code: "invalid_amount" });
+  const plan = planDeCobro(abiertos || [], { chargeIds, monto });
   if (!plan.ok) return json(CORS, 422, { error: plan.mensaje, error_code: plan.error });
 
   const [{ data: paciente }, { data: clinica }] = await Promise.all([

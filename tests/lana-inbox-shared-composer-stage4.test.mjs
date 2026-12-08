@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const inbox = read('../smyl-inbox.js');
@@ -36,8 +37,8 @@ test('voice notes require WhatsApp, a compatible recording format and explicit s
 });
 
 test('stage 4 ships synchronized web, mobile and PWA assets', () => {
-  assert.match(app, /smyl-inbox\.js\?v=103/);
-  assert.match(app, /smyl-inbox\.css\?v=84/);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
+  assertAssetVersionAtLeast(app, 'smyl-inbox.css', 86);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.equal(inbox, mobileInbox);
   assert.equal(css, mobileCss);

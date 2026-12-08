@@ -16,6 +16,21 @@
     return '';
   }
 
+  // Solo se renuevan enlaces del Storage de ESTE proyecto. Antes la dirección salía de la propia URL de la imagen (que puede venir de un dato
+  // que escribió un tercero) y el navegador mandaba la sesión del usuario a ese host: ahora el origen debe coincidir con el del proyecto.
+  function trustedOrigin() {
+    var candidates = [];
+    try { if (global.sb && global.sb.supabaseUrl) candidates.push(global.sb.supabaseUrl); } catch (_) {}
+    try { if (typeof SUPA_URL !== 'undefined' && SUPA_URL) candidates.push(SUPA_URL); } catch (_) {}
+    try { if (global.CFG && global.CFG.supaUrl) candidates.push(global.CFG.supaUrl); } catch (_) {}
+    try { if (typeof SUPABASE_EDITOR_URL !== 'undefined' && SUPABASE_EDITOR_URL) candidates.push(SUPABASE_EDITOR_URL); } catch (_) {}
+    try { if (typeof DB_URL !== 'undefined' && DB_URL) candidates.push(DB_URL); } catch (_) {}
+    for (var i = 0; i < candidates.length; i += 1) {
+      try { var url = new URL(String(candidates[i])); if (url.protocol === 'https:') return url.origin; } catch (_) {}
+    }
+    return '';
+  }
+
   async function accessToken() {
     try {
       var result = global.sb && global.sb.auth && await global.sb.auth.getSession();
@@ -32,6 +47,8 @@
     var match = PATTERN.exec(String(url || ''));
     if (!match) return null;
     var base = match[1], path = decodeURIComponent(match[2]);
+    var trusted = trustedOrigin();
+    if (!trusted || base !== trusted) return null;
     if (pending.has(path)) return pending.get(path);
     var job = (async function () {
       var token = await accessToken(), key = apiKey();

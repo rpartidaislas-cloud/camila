@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixture · Consulta por procedimiento</title>
+<link rel="stylesheet" href="../../smyl-dental-record.css">
+<link rel="stylesheet" href="../../smyl-protocol-checklist.css">
+<style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui,sans-serif;background:#f6f7f8}#host{margin:0 auto}</style>
+</head><body>
+<!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error -->
+<div id="host"></div>
+<script src="../../smyl-procedure-safety.js"></script>
+<script src="../../smyl-tooth-map.js"></script>
+<script src="../../smyl-consulta-plantillas.js"></script>
+<script src="../../smyl-protocol-checklist.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), host = document.getElementById('host');
+  if (q.get('ancho')) host.style.width = q.get('ancho') + 'px';
+  var tono = q.get('alergia') || 'alert';
+  window.__saves = []; window.__signs = []; window.__events = [];
+  window.sb = { rpc: function (name, args) { window.__signs.push([name, args]); if (name === 'smyl_list_treatments' && q.get('asa') === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } }); if (name === 'smyl_list_treatments' && q.get('asa') === 'rechazo') return Promise.reject(new Error('sin red')); if (name === 'smyl_post_consulta_charges') return Promise.resolve({ data: { appointment_id: args.p_appointment_id, amounts_included: false, manual_charges_present: false, items: (args.p_service_ids || []).map(function (id) { return { service_id: id, status: 'created', charge_id: 'c-' + id }; }) }, error: null }); return Promise.resolve({ data: name === 'smyl_list_informed_consents' ? [{ id: 'c-demo', procedure_title: 'Extracción quirúrgica', signed_at: '2026-12-01T10:00:00Z' }] : name === 'smyl_list_treatments' ? [{ status: 'active', asa: ['II', 'III', 'IV'].indexOf(q.get('asa')) >= 0 ? q.get('asa') : 'I' }] : null, error: null }); },
+    from: function (table) { var rows = table === 'smyl_services' ? [{ id: 's1', name: 'Limpieza dental', active: true, en_consulta: true }, { id: 's2', name: 'Extracción de muela', active: true, consulta_tipo: 'extraccion', en_consulta: true }, { id: 's3', name: 'Resina clase II', active: true, en_consulta: true }, { id: 's4', name: 'Consulta de valoración', active: true }] : []; var r = { select: function () { return r; }, eq: function () { return r; }, order: function () { return r; }, limit: function () { return r; }, then: function (ok) { return Promise.resolve({ data: rows }).then(ok); } }; return r; } };
+  var st = window.SmylProtocolChecklist.blank();
+  st.service = { items: [{ id: 's1', name: q.get('servicio') || 'Limpieza dental' }], seeded: true, proposed: q.get('confirmado') ? false : true, kit: {} };
+  window.__api = window.SmylProtocolChecklist.mount(host, {
+    patient: 'p-demo', tenant: 't-demo', state: st, canInventory: false,
+    patientLine: function () { return { name: 'Paciente de prueba', birth: '1990-01-15', when: '10:30 a. m.' }; },
+    safety: function () { return tono === 'error' ? null : { tone: tono, allergyText: tono === 'alert' ? 'Alergias: Penicilina (grave)' : tono === 'clear' ? 'Sin alergias referidas' : 'Alergias sin confirmar: pregunta antes de empezar' }; },
+    // Guarda de mentira: la prueba decide cuándo termina (done) o si falla (fail).
+    saveNote: function (values, flags, opts) {
+      return new Promise(function (ok, no) { window.__saves.push({ values: values, flags: flags, opts: opts, done: function (r) { ok(Object.assign({ noteId: flags.noteId, revision: 1, announce: function (x) { window.__events.push(x); } }, r || {})); }, fail: function (m) { no(new Error(m)); } }); if (q.get('auto')) window.__saves[window.__saves.length - 1].done(); });
+    },
+    nextAppointment: function () { return null; }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1' }; }, onChange: function () {}
+  });
+})();
+</script></body></html>

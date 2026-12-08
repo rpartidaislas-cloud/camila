@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 // Alta de pacientes v2: teléfono con prefijo, detección de duplicados con la
 // misma regla que la vinculación del chat, datos de atención y consentimiento.
@@ -61,7 +62,7 @@ test('web, móvil y PWA publican la misma alta de pacientes v2', () => {
   }
   for (const file of ['app.html', 'sw.js']) {
     const source = read(file);
-    assert.match(source, /smyl-clinic\.js\?v=28/, `${file} debe cargar smyl-clinic.js v28`);
-    assert.match(source, /smyl-clinic\.css\?v=20/, `${file} debe cargar smyl-clinic.css v12`);
+    assertAssetVersionAtLeast(source, 'smyl-clinic.js', 28, `${file} debe cargar smyl-clinic.js v28`);
+    assertAssetVersionAtLeast(source, 'smyl-clinic.css', 20, `${file} debe cargar smyl-clinic.css v12`);
   }
 });

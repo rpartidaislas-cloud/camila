@@ -19,11 +19,11 @@ export const CRITICAL = [
   /^lana-inbox-/, /^lana-stage[367]-/, /^smyl-chat-/, /^smyl-inbox-thread-assignment/, /^smyl-inbox-message-actions-browser/,
   /^smyl-branch-scope/, /^chat-por-sucursal/, /^chat-finance-scopes/, /^privacidad-chat/, /^appointment-negotiation/,
   /^smyl-confirmation-messages/, /^vincular-paciente-chat/, /^smyl-lana-/, /^inbox-confirmacion-completa/, /^lista-espera/,
-  /^cobros-chat-link/, /^smyl-inbox-ficha360-v4/, /^lana-unlink/, /^pausa-emergencia/, /^auditoria-chat-/, /^inventory-accuracy-pglite/
+  /^cobros-chat-link/, /^smyl-inbox-ficha360-v4/, /^lana-unlink/, /^pausa-emergencia/, /^auditoria-chat-/, /^inventory-accuracy-pglite/, /^branch-scope-core-pglite/, /^branch-locks-/
 ];
 
 export function criticalFiles(dir = testsDir) {
-  return fs.readdirSync(dir).filter((name) => /\.test\.mjs$/.test(name) && CRITICAL.some((rule) => rule.test(name))).sort().map((name) => path.join('tests', name));
+  return fs.readdirSync(dir).filter((name) => /\.test\.mjs$/.test(name) && CRITICAL.some((rule) => rule.test(name))).sort().map((name) => path.posix.join('tests', name));
 }
 
 export function summarize(tap) {

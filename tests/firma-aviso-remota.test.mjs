@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -55,10 +56,10 @@ test('Consultorio: «Pedir firma» pregunta dónde firma y, por celular, espera 
 test('versiones y caché del panel y su copia móvil', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
     const t = read(f);
-    assert.match(t, /smyl-consultorio\.js\?v=17/);
+    assertAssetVersionAtLeast(t, 'smyl-consultorio.js', 20);
     assert.match(t, /smyl-visit-model\.js\?v=7/);
   }
   assert.match(sw, /firma-aviso-remota-v1/);
   assert.match(read('mobile/www/sw.js'), /firma-aviso-remota-v1/);
-  assert.match(read('scripts/migration-sentinels.mjs'), /'20261124100000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20261124100000'/);
 });

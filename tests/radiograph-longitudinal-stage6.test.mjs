@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 const require = createRequire(import.meta.url);
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
@@ -81,7 +82,8 @@ test('cableado: mesa v2 compara sólo con comparables y explica los demás; Fich
   assert.match(ui, /'Alternar anterior \/ actual'/);
   assert.match(p360, /radiograph_source:'Radiografía',radiograph_report:'Informe radiográfico'/);
   assert.match(p360, /'radiograph_source','radiograph_report','clinical_plan'/);
-  for (const tag of ['smyl-radiograph-longitudinal.css?v=1', 'smyl-radiograph-longitudinal.js?v=2', 'smyl-radiograph-review-v2.js?v=6', 'smyl-patient-360.js?v=41']) { assert.ok(app.includes(tag), tag); assert.ok(sw.includes('/camila/' + tag), tag); }
+  for (const tag of ['smyl-radiograph-longitudinal.css?v=1', 'smyl-radiograph-longitudinal.js?v=2', 'smyl-radiograph-review-v2.js?v=7']) { assert.ok(app.includes(tag), tag); assert.ok(sw.includes('/camila/' + tag), tag); }
+  assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41); assertAssetVersionAtLeast(sw, 'smyl-patient-360.js', 41); assert.ok(sw.includes('/camila/smyl-patient-360.js?v='));
   assert.match(sw, /radiograph-longitudinal-v49/);
   for (const file of ['app.html', 'sw.js', 'smyl-radiograph-review-v2.js', 'smyl-radiograph-longitudinal.js', 'smyl-radiograph-longitudinal.css', 'smyl-patient-360.js']) assert.equal(read('mobile/www/' + file), read(file), 'mobile/www desincronizado: ' + file);
 });

@@ -71,25 +71,25 @@ test('queda auditoría sin secretos y el fallo de auditoría no bloquea la desvi
   assert.match(fn, /if \(audit\.error\) console\.error/);
 });
 
-test('el servidor sigue bloqueando la revocación de WhatsApp canal por canal', () => {
-  assert.match(channels, /if \(selected === "whatsapp"\) return json\(409,/);
+test('el servidor deja desconectar WhatsApp solo con confirmación explícita', () => {
+  assert.doesNotMatch(channels, /if \(selected === "whatsapp"\) return json\(409,/);
+  assert.match(channels, /selected === "whatsapp" && body\.confirm_whatsapp !== true\) return json\(400/);
 });
 
-test('la interfaz ofrece Desvincular en la tarjeta y en la fila de WhatsApp, con confirmación', () => {
+test('la interfaz ofrece Desvincular en la tarjeta de la conexión, con confirmación', () => {
   assert.match(ui, /data-unlink-lana>Desvincular mensajería<\/button>/);
   assert.match(ui, /data-unlink-dialog/);
   assert.match(ui, /data-unlink-confirm/);
-  assert.match(ui, /var canUnlink = connected && name === 'whatsapp' && owner;/);
-  assert.match(ui, /canUnlink \? 'Desvincular'/);
+  assert.match(ui, /var canUnlink = false;/);
   assert.match(ui, /dataset\.channelAction === 'unlink'[\s\S]*?openUnlinkDialog\(\)/);
   assert.match(ui, /request\('disconnect'\)/);
   assert.match(ui, /page\.querySelector\('\[data-unlink-confirm\]'\)\.addEventListener\('click', confirmUnlink\)/);
   assert.match(css, /connections-unlink-button/);
 });
 
-test('Messenger e Instagram conservan su desconexión canal por canal y WhatsApp no la usa', () => {
-  assert.match(ui, /var canDisconnect = connected && name !== 'whatsapp' && owner;/);
-  assert.match(ui, /channelRequest\('POST', \{ action: 'disconnect', channel: channel \}\)/);
+test('los tres canales se desconectan canal por canal y WhatsApp pide confirmación aparte', () => {
+  assert.match(ui, /var canDisconnect = connected && owner;/);
+  assert.match(ui, /\{ action: 'disconnect', channel: channel \}\)/);
 });
 
 test('el diálogo explica qué se detiene, qué se borra y qué NO se detiene, sin mostrar el nombre del motor', () => {

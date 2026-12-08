@@ -37,6 +37,7 @@
     if (new URLSearchParams(location.search).has('tablet')) document.documentElement.classList.add('qa-tablet');
     window.SUPA_URL = 'https://preview.invalid';
     window.SUPA_KEY = 'preview';
+    window.tenantId = 'tenant-preview';
     window.TITULOS = {};
     window.tenantData = { nombre:'Clínica Sonrisa', config:{ consultorio:'Clínica Sonrisa' } };
     window.sb = { auth: { getSession: async function () { return { data: { session: { access_token: 'preview' } } }; } } };
@@ -58,6 +59,7 @@
       { id:'m3', author_type:'patient', role:'user', content:'Perfecto, quiero confirmar el horario de mi valoración.', status:'sent', starred:true, created_at:new Date(Date.now()-25.5*3600000).toISOString() }
     ];
     var previewParams = new URLSearchParams(location.search);
+    window.previewReadCalls = [];
     if (previewParams.has('mobile-layout')) {
       conversation.channel = 'instagram';
       conversation.contact_name = 'Sofía de la Cruz';
@@ -172,6 +174,8 @@
       var action = url.searchParams.get('action'); var body = {};
       try { body = init && typeof init.body === 'string' ? JSON.parse(init.body) : {}; } catch (_) {}
       action = action || body.action;
+      if (action === 'read') window.previewReadCalls.push(body.conversation_id || url.searchParams.get('conversation_id'));
+      if (previewParams.has('attention-network-failure') && action === 'list') return Promise.reject(new TypeError('Failed to fetch'));
       var mode = previewParams.get('chat') || 'coordinator';
       var actor = {id:'owner-preview',role:'owner',name:'Dra. Mariana', chat_access:mode};
       var permitted = mode === 'coordinator' || mode === 'agent' && conversation.assignment && conversation.assignment.actor_id === actor.id;
@@ -183,7 +187,7 @@
       if (pipelineDemo && mode === 'coordinator') {
         var id = url.searchParams.get('conversation_id') || body.conversation_id;
         var demo = pipelineDemo.find(function (card) { return card.id === id; });
-        if (action === 'stages') return json({stages:[]});
+        if (action === 'stages') return json({stages:previewParams.has('pipeline-empty-stage') ? [{id:'stage-empty',name:'Seguimiento pendiente',order:9}] : []});
         if (action === 'list') return json({actor:actor,conversations:pipelineDemo,page:{total:pipelineDemo.length,has_more:false},synced_at:new Date().toISOString()});
         if (demo && action === 'messages') return json({conversation:demo,messages:demoThreads.get(id),page:{has_more:false}});
         if (demo && action === 'read') { demo.unread_count=0; return json({unread_count:0}); }
@@ -244,13 +248,20 @@
   <script src="../../smyl-chat-media-viewer.js?v=1"></script>
   <script src="../../smyl-schedule-suggest.js?v=1"></script>
   <script src="../../smyl-visit-message.js?v=1"></script>
+  <script src="../../smyl-account-identity.js?v=2"></script>
   <script src="../../smyl-inbox.js?v=88"></script>
   <script>
     window.addEventListener('load', function () {
       window.ir('inbox');
-      setTimeout(function () {
+      // Antes se esperaban 180 ms fijos: en una máquina lenta la lista aún no cargaba, no se abría la conversación
+      // (en celular hace falta el clic) y la vista se marcaba lista de todos modos. Ahora se espera a que la lista termine.
+      var listStarted = Date.now();
+      setTimeout(function openPreviewConversation() {
+        var list = document.querySelector('[data-inbox-list]');
+        var listReady = list && (list.querySelector('[data-conversation-id]') || (list.childElementCount && !/Cargando conversaciones/.test(list.textContent)));
+        if (!listReady && Date.now() - listStarted < 15000) { setTimeout(openPreviewConversation, 50); return; }
         var row = document.querySelector('[data-conversation-id="c-preview"]');
-        if (row && !pipelineDemo) row.click();
+        if (row && !pipelineDemo && !previewParams.has('attention-no-auto-open')) row.click();
         setTimeout(function () {
           var preview = new URLSearchParams(location.search);
           if (preview.has('composer-draft')) {

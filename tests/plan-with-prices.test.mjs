@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 const require = createRequire(import.meta.url);
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -32,6 +33,6 @@ test('el plan muestra precio por tratamiento, total vivo y agrega servicios del 
 test('web, PWA y móvil publican la misma versión', () => {
   for (const f of ['smyl-clinic.js', 'smyl-clinic.css', 'smyl-proposal-model.js', 'smyl-proposals.js', 'app.html', 'sw.js'])
     assert.equal(read(f), read('mobile/www/' + f), f);
-  assert.match(read('app.html'), /smyl-clinic\.js\?v=38/);
+  assertAssetVersionAtLeast(read('app.html'), 'smyl-clinic.js', 39);
   assert.match(read('sw.js'), /plan-con-precios-v1/);
 });

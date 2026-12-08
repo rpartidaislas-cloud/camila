@@ -280,26 +280,47 @@ dialog[data-smyl-dialog-system="true"] .schedule-form-grid .schedule-slots,.sche
 .schedule-timeline-event[data-event-id]{touch-action:pan-y}
 .schedule-drag-tip{position:absolute;right:8px;top:-26px;padding:3px 9px;border-radius:7px;background:#0d1e74;color:#fff;font-size:11px;font-weight:650;white-space:nowrap;pointer-events:none;z-index:7}
 
-/* Ficha de la cita v2: el sistema de ventanas deja el dialog sin relleno, así que cada franja lo trae */
-dialog.schedule-dialog .sched-ficha{display:flex;flex-direction:column;gap:0;max-height:calc(100dvh - 50px);overflow-y:auto;background:#fff}
-.sched-ficha-head{padding:20px 24px 16px;background:color-mix(in srgb,var(--schedule-accent,#4152be) 9%,#fff);border-bottom:1px solid color-mix(in srgb,var(--schedule-accent,#4152be) 18%,#e3e5e9);align-items:center}
-.sched-ficha-head>b{width:48px;height:48px;font-size:16px;background:var(--schedule-accent,#4152be);color:#fff}
-.sched-ficha-head h2{font-size:20px;font-weight:650;letter-spacing:-.2px}
-.sched-ficha-head p{font-size:13px}
-.sched-ficha-when{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:16px 24px 0;padding:14px 18px;border-radius:14px;background:linear-gradient(135deg,#0d1e74,#1b32ca);color:#fff}
-.sched-ficha-when strong{font-size:24px;font-weight:650;letter-spacing:-.4px}
-.sched-ficha-when span{font-size:13px;opacity:.85}
-.sched-ficha-facts{margin:16px 24px 0;padding:0;border:0;grid-template-columns:1fr 1fr;gap:10px}
-.sched-ficha-facts li,.sched-ficha-facts li+li{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid #e3e5e9;border-radius:12px;background:#fafbfc}
-.sched-ficha-facts span{font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:#7a8a84}
-.sched-ficha-facts strong{font-size:15px}
-.sched-ficha-facts small{display:block;margin:2px 0 0}
-.sched-ficha-facts li.is-note{grid-column:1/-1}
-.sched-ficha-reminders{margin:12px 24px 0;padding:10px 14px;border-radius:10px;background:#f4f5f7}
-.sched-ficha [data-ficha-messages]:not([hidden]){margin:16px 24px 0}
-.sched-ficha-actions{position:sticky;bottom:0;margin-top:20px;padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #e3e5e9;background:#fff;gap:10px}
-.sched-ficha-minors{gap:2px}
-@media(max-width:640px){.sched-ficha-facts{grid-template-columns:1fr}.sched-ficha-head,.sched-ficha-actions{padding-left:16px;padding-right:16px}.sched-ficha-when,.sched-ficha-facts,.sched-ficha-reminders,.sched-ficha [data-ficha-messages]:not([hidden]){margin-left:16px;margin-right:16px}}
+/* Ficha de cita compacta: una lectura rápida, una acción principal y herramientas bajo demanda. */
+dialog.schedule-dialog:has(.sched-ficha){width:min(760px,calc(100% - 32px));max-height:min(90dvh,780px);padding:0;overflow:hidden}
+dialog.schedule-dialog .sched-ficha{display:flex;flex-direction:column;gap:0;max-height:min(90dvh,780px);overflow-y:auto;overscroll-behavior:contain;background:#fff}
+.sched-ficha-head{padding:14px 18px 12px;background:color-mix(in srgb,var(--schedule-accent,#4152be) 7%,#fff);border-bottom:1px solid color-mix(in srgb,var(--schedule-accent,#4152be) 16%,#e3e5e9);align-items:center}
+.sched-ficha-head>b{width:40px;height:40px;font-size:14px;background:var(--schedule-accent,#4152be);color:#fff}
+.sched-ficha-head h2{font-size:18px;font-weight:680;letter-spacing:-.15px}
+.sched-ficha-head p{font-size:12px}
+.sched-ficha-head .schedule-status{margin:0;padding:5px 9px;font-size:12px}
+.sched-ficha-when{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 18px;padding:12px 0 10px;border-bottom:1px solid #e7ebe8;color:#111f35}
+.sched-ficha-when strong{font-size:21px;font-weight:680;letter-spacing:-.35px;color:#1737b8}
+.sched-ficha-when span{font-size:12px;color:#66766f}
+.sched-ficha-facts{margin:0 18px;padding:2px 0 4px;border:0;border-bottom:1px solid #e7ebe8;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.sched-ficha-facts li,.sched-ficha-facts li+li{display:flex;min-width:0;flex-direction:column;gap:3px;padding:9px 12px;border:0;border-radius:0;background:transparent;border-bottom:1px solid #f0f2f1}
+.sched-ficha-facts li:nth-last-child(-n+3){border-bottom:0}
+.sched-ficha-facts span{font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#71817a}
+.sched-ficha-facts strong{font-size:13px;font-weight:620;line-height:1.35;overflow-wrap:anywhere}
+.sched-ficha-facts small{display:block;margin:2px 0 0;font-size:12px}
+.sched-ficha-facts li.is-note{grid-column:1/-1;padding-block:9px}
+.sched-extra strong{display:flex;align-items:center;gap:8px}
+.sched-extra-adjust{position:relative}
+.sched-extra-adjust>summary{list-style:none;cursor:pointer;color:#1737b8;font-size:12px;font-weight:700}.sched-extra-adjust>summary::-webkit-details-marker{display:none}
+.sched-extra-adjust[open]>.sched-extra-chips{display:flex}
+.sched-extra-adjust>.sched-extra-chips{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:5;width:max-content;padding:7px;border:1px solid #d8dfe0;border-radius:10px;background:#fff;box-shadow:0 10px 28px rgba(18,30,55,.16)}
+.sched-extra-chips button{min-height:30px;padding:3px 10px}
+.sched-ficha-disclosure{margin:10px 18px 0;border:1px solid #dfe5e2;border-radius:10px;background:#fff}
+.sched-ficha-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px;padding:0 12px;list-style:none;cursor:pointer;color:#15243a;font-size:12px;font-weight:700}
+.sched-ficha-disclosure>summary::-webkit-details-marker{display:none}.sched-ficha-disclosure>summary::after{content:'›';color:#6d7c76;font-size:18px;transform:rotate(90deg);transition:transform .14s}.sched-ficha-disclosure[open]>summary::after{transform:rotate(-90deg)}
+.sched-ficha-disclosure>summary small{margin-left:auto;color:#74837d;font-size:12px;font-weight:500;white-space:nowrap}
+.sched-ficha-disclosure>div,.sched-ficha-disclosure>[data-ficha-messages]{border-top:1px solid #edf0ee;padding:10px 12px}
+.sched-ficha-disclosure .sched-ficha-reminders{margin:0;padding:0;background:transparent}
+.sched-ficha-disclosure .sched-ficha-reminders+.sched-ficha-reminders{margin-top:7px;padding-top:7px;border-top:1px solid #edf0ee}
+.sched-ficha-disclosure .sched-msg{border:0;border-radius:0;padding:0;background:transparent}
+.sched-ficha-actions{position:sticky;bottom:0;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e3e8e5;background:rgba(255,255,255,.97);box-shadow:0 -8px 24px rgba(20,32,48,.05)}
+.sched-ficha-main{display:flex;gap:7px;flex-wrap:wrap;margin-left:auto}.sched-ficha-main .btn{min-height:38px;padding:0 14px;font-size:12px}
+.sched-ficha-more{position:relative}
+.sched-ficha-more>summary{display:flex;align-items:center;min-height:38px;padding:0 12px;border:1px solid #d5dcdf;border-radius:9px;list-style:none;cursor:pointer;color:#263650;font-size:12px;font-weight:700;background:#fff}.sched-ficha-more>summary::-webkit-details-marker{display:none}.sched-ficha-more>summary::after{content:'···';margin-left:8px;color:#6e7b78;letter-spacing:1px}
+.sched-ficha-more[open]>summary{border-color:#83949c;box-shadow:0 0 0 2px rgba(23,55,184,.1)}
+.sched-ficha-more>div{position:absolute;left:0;bottom:calc(100% + 8px);z-index:10;width:230px;padding:6px;border:1px solid #d7dfe0;border-radius:12px;background:#fff;box-shadow:0 16px 40px rgba(18,30,55,.2)}
+.sched-ficha-menu-item{display:flex;width:100%;min-height:38px;align-items:center;border:0;border-radius:8px;background:transparent;color:#263650;padding:7px 10px;text-align:left;font:600 12px Inter,sans-serif;cursor:pointer}.sched-ficha-menu-item:hover,.sched-ficha-menu-item:focus-visible{background:#f0f4f3;outline:0}.sched-ficha-menu-item.is-danger{color:#a1442e}.sched-ficha-menu-item.is-danger:hover{background:#fbeeea}
+body:has(#schedule-dialog[open] .sched-ficha) :is(.fab-wrap,#smyl-mila-dock){display:none!important}
+@media(max-width:640px){dialog.schedule-dialog:has(.sched-ficha){width:100%;max-height:92dvh;padding:0}.sched-ficha-head{grid-template-columns:auto 1fr auto;padding:12px 14px 10px}.sched-ficha-head .schedule-status{grid-column:2;justify-self:start}.sched-ficha-x{grid-column:3;grid-row:1}.sched-ficha-when,.sched-ficha-facts{margin-left:14px;margin-right:14px}.sched-ficha-facts{grid-template-columns:1fr 1fr}.sched-ficha-facts li.is-note{grid-column:1/-1}.sched-ficha-disclosure{margin-left:14px;margin-right:14px}.sched-ficha-actions{flex-direction:row;align-items:center;padding-left:14px;padding-right:14px}.sched-ficha-main{flex:1;justify-content:flex-end}.sched-ficha-main .btn{flex:0 1 auto}.sched-ficha-more>div{left:0;width:min(250px,calc(100vw - 28px))}.sched-ficha-disclosure>summary small{max-width:45%;overflow:hidden;text-overflow:ellipsis}.sched-msg-send{width:100%}}
 
 /* Agenda v3 · adopción de la política visual SMYL. */
 body.smyl-ui-governed #p-agenda{

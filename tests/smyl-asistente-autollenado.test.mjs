@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { assertAssetVersionAtLeast, assetIndex } from './helpers/asset-version.mjs';
 const require = createRequire(import.meta.url);
 const { compose, MAX, clip } = require("../smyl-training-autofill.js");
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
@@ -81,11 +82,11 @@ test("valores raros no rompen: nulos, tipos incorrectos y precios no numéricos"
   assert.match(r.fields.pricing_policy.text, /No compartas precios/);
 });
 
-test("la pantalla: chips «Autollenar con mis datos» y «Rehacer desde mi clínica», lectura con tolerancia a columnas ausentes y sin pisar lo escrito", () => {
+test("la pantalla: acciones «Completar campos vacíos» y «Rehacer desde mi clínica», lectura con tolerancia a columnas ausentes y sin pisar lo escrito", () => {
   const conn = read("smyl-connections.js");
   assert.match(conn, /data-autofill disabled/);
   assert.match(conn, /data-autofill-redo disabled/);
-  const fn = conn.slice(conn.indexOf("async function loadAutofillContext"), conn.indexOf("// Barra fija del asistente"));
+  const fn = conn.slice(conn.indexOf("async function loadAutofillContext"), conn.indexOf("function renderAssistantControls()"));
   // Cada lectura es independiente y tolerante: una tabla o columna ausente no tumba el autollenado.
   assert.match(fn, /async function safe\(promise\) \{ try \{ var r = await promise; if \(r && r\.error\) fallidas \+= 1; return r && !r\.error \? \(r\.data \|\| null\) : null; \} catch \(_\) \{ fallidas \+= 1; return null; \} \}/);
   for (const t of ["camila_tenants", "smyl_branches", "smyl_services", "smyl_professionals", "smyl_professional_profiles", "smyl_ai_scheduling_settings", "smyl_finance_settings", "smyl_reminder_settings", "smyl_issuer_fiscal_profiles"]) assert.ok(fn.includes(`from('${t}')`), t);
@@ -98,7 +99,7 @@ test("la pantalla: chips «Autollenar con mis datos» y «Rehacer desde mi clín
   assert.match(fn, /state\.autofillBusy/);
   // Arranque automático solo con la capacitación vacía y una vez por sesión.
   assert.match(conn, /if \(state\.trainingLoaded && blankForm && !state\.autofillTried && trainingIsBlank\(blankForm\)\) \{ state\.autofillTried = true; await runAutofill\(\{ initial: true \}\); \}/);
-  // Los chips solo se activan con permiso y conexión.
+  // Las acciones solo se activan con permiso y conexión.
   assert.match(conn, /var listo = Boolean\(state\.status && state\.status\.connected && state\.status\.can_manage && state\.trainingLoaded && !state\.autofillBusy\);/);
   assert.ok(!/localStorage|sessionStorage/.test(conn), "nada en el navegador");
 });
@@ -107,8 +108,9 @@ test("estilos, carga del script y copia móvil con versiones coherentes", () => 
   assert.match(read("smyl-navigation.css"), /\.assistant-autofill-badge\.is-suggested/);
   for (const base of ["", "mobile/www/"]) {
     const app = read(`${base}app.html`);
-    assert.ok(app.indexOf("smyl-training-autofill.js?v=1") > 0 && app.indexOf("smyl-training-autofill.js?v=1") < app.indexOf("smyl-connections.js?v=33"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
-    assert.match(read(`${base}sw.js`), /\/camila\/smyl-training-autofill\.js\?v=1/);
+    assertAssetVersionAtLeast(app, "smyl-connections.js", 34, `${base}app.html`);
+    assert.ok(assetIndex(app, "smyl-training-autofill.js") > 0 && assetIndex(app, "smyl-training-autofill.js") < assetIndex(app, "smyl-connections.js"), `${base}app.html: el módulo carga antes que smyl-connections.js`);
+    assertAssetVersionAtLeast(read(`${base}sw.js`), "/camila/smyl-training-autofill.js", 1);
   }
   for (const f of ["smyl-training-autofill.js", "smyl-connections.js", "smyl-navigation.css"]) assert.equal(read(`mobile/www/${f}`), read(f), f);
   assert.match(read("mobile/scripts/sync-web.js"), /smyl-training-autofill\.js/);

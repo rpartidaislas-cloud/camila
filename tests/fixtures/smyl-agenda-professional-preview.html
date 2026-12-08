@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SMYL · Agenda profesional</title>
+  <link rel="stylesheet" href="../../smyl-ui-template-v3.css">
+  <link rel="stylesheet" href="../../smyl-schedule.css">
+  <link rel="stylesheet" href="../../smyl-schedule-shell.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f6f9;font-family:Inter,"Segoe UI",Arial,sans-serif}.preview-shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}.preview-side{padding:26px 16px;background:#10273f;color:#fff}.preview-brand{font-size:22px;font-weight:760}.preview-clinic{margin:25px 0 20px;padding:11px 12px;border:1px solid #496079;border-radius:10px;color:#e9eef4;font-size:13px}.preview-side small{display:block;margin:20px 9px 8px;color:#91a4b8;font-size:10px;font-weight:700;letter-spacing:.1em}.preview-side nav{display:grid;gap:4px}.preview-side nav span{padding:11px 12px;border-radius:9px;color:#b8c5d1;font-size:13px}.preview-side nav .active{background:#29425d;color:#fff;font-weight:650}.preview-main{min-width:0;padding:24px 28px 40px}.contenido{max-width:1440px;margin:auto}.preview-mobile-nav{display:none}
+    @media(max-width:760px){body{padding-bottom:74px}.preview-shell{display:block}.preview-side{display:none}.preview-main{padding:10px}.preview-mobile-nav{position:fixed;z-index:50;right:0;bottom:0;left:0;display:flex;justify-content:space-around;padding:9px 6px 14px;border-top:1px solid #d8e0e9;background:#fff}.preview-mobile-nav span{color:#68788c;font-size:11px}.preview-mobile-nav .active{color:#18324d;font-weight:700}}
+  </style>
+</head>
+<body class="smyl-ui-governed">
+  <div class="preview-shell">
+    <aside class="preview-side"><div class="preview-brand">smyl</div><div class="preview-clinic">Clínica Andares</div><small>TRABAJO DIARIO</small><nav><span>Inicio</span><span class="active">Agenda</span><span>Pacientes</span><span>Cotizaciones</span></nav><small>GESTIÓN</small><nav><span>Mi clínica</span><span>Configuración</span></nav></aside>
+    <main class="preview-main"><div class="contenido"><section id="p-agenda" class="pantalla schedule-page">
+      <header class="schedule-head">
+        <div class="schedule-head-context"><h1>Agenda</h1><p class="schedule-head-date">Hoy · domingo 6 de diciembre</p><span class="schedule-head-sync" data-state="connected">Google Calendar conectado</span></div>
+        <div class="schedule-head-actions"><button class="btn btn-primary" id="schedule-new">Nueva cita</button><button type="button" class="schedule-more" aria-expanded="false">Más</button></div>
+      </header>
+      <section class="schedule-focus is-collapsed"><div class="schedule-focus-head"><div class="schedule-focus-title"><span>Requiere atención</span><h2>2 asuntos por resolver</h2><div class="schedule-focus-chips"><em>1 · Pidió cita</em><em>1 · Aviso sin enviar</em></div></div><div class="schedule-focus-actions"><button class="btn">Ver el día</button><button class="schedule-focus-toggle">Mostrar</button></div></div></section>
+      <section class="schedule-metrics" aria-label="Resumen de hoy"><span><strong>5</strong> por llegar</span><span><strong>1</strong> en espera</span><span><strong>2</strong> en consulta</span></section>
+      <div class="schedule-tabs" data-operational role="tablist"><button role="tab" aria-selected="true">Agenda</button><button role="tab" aria-selected="false">Por confirmar <span id="schedule-request-count">1</span></button><button role="tab" aria-selected="false">Lista de espera</button></div>
+      <section>
+        <div class="schedule-toolbar">
+          <div class="schedule-period-nav"><button aria-label="Anterior">‹</button><button>Hoy</button><button aria-label="Siguiente">›</button><strong>30 nov — 6 dic 2026</strong></div>
+          <div class="schedule-filters"><label class="schedule-filter"><span>Sucursal</span><select><option>Todas las sucursales</option></select></label><label class="schedule-filter"><span>Profesional</span><select><option>Todo el equipo</option></select></label><div class="schedule-view-toggle"><button>Mes</button><button aria-pressed="true">Semana</button><button>Día</button><button>Lista</button></div></div>
+        </div>
+        <div class="schedule-calendar week is-empty"><section class="schedule-week-empty"><div class="schedule-week-empty-copy"><div><h3>Semana sin citas</h3><p>Selecciona un día disponible para crear la primera cita.</p></div></div><div class="schedule-week-empty-actions"><button class="btn btn-primary">Crear cita</button></div><div class="schedule-week-availability"><button><span>Lun 30</span><strong>9:00 am a 6:00 pm</strong><small>Disponible</small></button><button><span>Mar 1</span><strong>9:00 am a 8:00 pm</strong><small>Disponible</small></button><button><span>Mié 2</span><strong>9:00 am a 6:00 pm</strong><small>Disponible</small></button><button><span>Jue 3</span><strong>9:00 am a 8:00 pm</strong><small>Disponible</small></button><button><span>Vie 4</span><strong>9:00 am a 7:00 pm</strong><small>Disponible</small></button><button><span>Sáb 5</span><strong>9:00 am a 3:00 pm</strong><small>Disponible</small></button><button data-empty-settings><span>Dom 6</span><strong>Cerrado</strong><small>Sin atención</small></button></div><footer><span>6 días disponibles esta semana</span></footer></section></div>
+      </section>
+    </section></div></main>
+  </div>
+  <nav class="preview-mobile-nav"><span>Inicio</span><span class="active">Agenda</span><span>Pacientes</span><span>Chat</span><span>Más</span></nav>
+</body>
+</html>

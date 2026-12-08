@@ -12,7 +12,8 @@
  const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
  const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
  const text=(v,n,min=0)=>typeof v==='string'&&v.length<=n&&v.trim().length>=min;
- const tooth=v=>v===''||(D?.teeth||[]).includes(String(v));
+ // Permanentes y temporales (D.allTeeth); si el modelo dental es anterior, solo permanentes.
+ const tooth=v=>v===''||(D?.allTeeth||D?.teeth||[]).includes(String(v));
  function canonical(v){return Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;}
  const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 
@@ -33,11 +34,12 @@
  }
  // Coherencia entre la pieza y su ubicación en una panorámica: la derecha del paciente queda a la izquierda de la imagen.
  // Cuadrantes 1 y 4 = derecha del paciente (izquierda de la imagen), 2 y 3 = izquierda; 1 y 2 = arcada superior, 3 y 4 = inferior.
+ // Las temporales siguen el mismo lado y arcada: 5→1, 6→2, 7→3, 8→4.
  // Devuelve '' si es coherente o no aplica, 'side' si el lado no coincide y 'arch' si la arcada no coincide. Es solo un aviso:
  // los márgenes son amplios para no avisar de más cerca de la línea media o del plano oclusal.
  function positionIssue(studyType,toothNumber,x,y){
-  if(studyType!=='panoramic'||!/^[1-4][1-8]$/.test(String(toothNumber||''))||typeof x!=='number'||typeof y!=='number')return '';
-  const q=Number(String(toothNumber)[0]),right=q===1||q===4,upper=q<=2;
+  if(studyType!=='panoramic'||!/^([1-4][1-8]|[5-8][1-5])$/.test(String(toothNumber||''))||typeof x!=='number'||typeof y!=='number')return '';
+  const q=(Number(String(toothNumber)[0])-1)%4+1,right=q===1||q===4,upper=q<=2;
   if(right?x>.58:x<.42)return 'side';
   // El plano de mordida de una panorámica se curva hacia arriba en los extremos (curva de sonrisa): los terceros molares
   // quedan más altos que los incisivos. El margen se mide contra esa curva, no contra una línea recta.
@@ -50,6 +52,8 @@
 // número FDI, porque es preferible pedir al profesional que la ubique a mostrar una marca engañosa.
 function automaticPositionIssue(studyType,toothNumber,x,y){
  const broad=positionIssue(studyType,toothNumber,x,y);if(broad)return broad;
+ // La distancia esperada desde la línea media solo está calibrada para permanentes: una temporal se revisa solo por lado y arcada
+ // (arriba), sin inventar posiciones de dentición infantil.
  const fdi=String(toothNumber||'');
  if(studyType!=='panoramic'||!/^[1-4][1-8]$/.test(fdi)||typeof x!=='number'||typeof y!=='number'||!Number.isFinite(x)||!Number.isFinite(y))return '';
  const q=Number(fdi[0]),digit=Number(fdi[1]),right=q===1||q===4,upper=q<=2;

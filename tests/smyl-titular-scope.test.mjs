@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
 
 // La cuenta titular (id = clínica) sin fila de dueño en camila_usuarios caía en
 // el alcance 'own': guardar un paciente fallaba con 42501 al pedir la fila de
@@ -39,5 +40,5 @@ test('web, móvil y PWA publican la misma pantalla', () => {
   for (const file of ['smyl-clinic.js', 'app.html', 'sw.js']) {
     assert.equal(read(path.join('mobile', 'www', file)), read(file), `${file} difiere en mobile/www`);
   }
-  for (const file of ['app.html', 'sw.js']) assert.match(read(file), /smyl-clinic\.js\?v=28/);
+  for (const file of ['app.html', 'sw.js']) assertAssetVersionAtLeast(read(file), 'smyl-clinic.js', 28);
 });
