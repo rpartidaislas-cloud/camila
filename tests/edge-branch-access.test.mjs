@@ -72,3 +72,13 @@ test('la migración de correcciones de 2A: guard solo en escrituras directas, ta
   assert.match(sql, /smyl_is_global_actor\(v_tenant\)/);
   assert.doesNotMatch(sql, /\bupdate\s+public\.\w+\s+set\s+branch_id/i, 'no reclasifica datos');
 });
+
+test('lana-inbox: horarios sin sucursal en la petición se filtran, la lectura del vínculo previo falla cerrado y el cliente dice «Sin acceso»', () => {
+  const src = read('supabase/functions/lana-inbox/index.ts');
+  assert.match(src, /if \(!branchId\) \{\n\s*const scope = await actorBranches\(admin, tenantId, actor\.id\);\n\s*slots = filterByBranches\(scope, slots/);
+  assert.match(src, /if \(previous\.error\) return json\(500/);
+  const client = read('smyl-lana-handoff.js');
+  assert.match(client, /existing_link\.restricted/);
+  assert.match(client, /Sin acceso: esta conversación está vinculada a un expediente de otra sucursal\./);
+  assert.equal(read('mobile/www/smyl-lana-handoff.js'), client, 'copia móvil igual');
+});

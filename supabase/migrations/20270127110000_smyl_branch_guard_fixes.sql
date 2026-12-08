@@ -5,12 +5,12 @@
 --     firma de una nota a ejecuciones y desempeños) los pagaba la persona: la cita o la firma fallaban si la fila
 --     afectada era de otra sucursal. Ahora el guard solo revisa escrituras directas (pg_trigger_depth() = 1).
 --  2. Tablas clínicas (ejecuciones, desempeños, atenciones, recetas): además de la sucursal se acepta el acceso clínico
---     al paciente (paciente compartido o trasladado con una cotización de otra sucursal).
+--     al paciente para INSERTAR (cotización de otra sede) y MODIFICAR sin cambiar la sucursal; nunca para borrar ni mover.
 --  3. smyl_waitlist_add avisa claro cuando el paciente ya espera en otra sucursal.
 --  4. smyl_guard_patient_write: el perfil global pasa sin más y los efectos secundarios no se revisan.
---  5. smyl_treatment_operations: una clínica con una sola sucursal activa no bloquea a sus usuarios.
+--  5. smyl_treatment_operations: una clínica con una sola sucursal (activa o no) no bloquea a sus usuarios.
 -- Aditiva e idempotente. No reclasifica datos. No re-ejecutes 20261214200000: está superada por esta y por
--- 20261229110000/120000 (sus envoltorios y el corte de costos de inventario).
+-- cambios posteriores (20261229110000/120000 reemplazaron varias de las lecturas envueltas y añadieron el corte de costos de inventario).
 
 begin;
 
@@ -29,19 +29,29 @@ begin
   if tg_op <> 'INSERT' then
     v_old := nullif(to_jsonb(old) ->> v_col, '')::uuid;
     if v_old is not null and not public.smyl_actor_in_branch(old.tenant_id, v_old) then
-      v_patient := case when v_clinical then nullif(to_jsonb(old) ->> 'patient_id', '')::uuid end;
+      -- Tablas clínicas: quien puede ver clínicamente al paciente puede MODIFICAR la fila sin cambiarla de sucursal;
+      -- no puede borrarla ni cambiarle la sucursal.
+      v_patient := case when v_clinical and tg_op = 'UPDATE'
+                          and nullif(to_jsonb(new) ->> v_col, '') is not distinct from nullif(to_jsonb(old) ->> v_col, '')
+                        then nullif(to_jsonb(old) ->> 'patient_id', '')::uuid end;
       if v_patient is null or not public.smyl_can_access_patient(old.tenant_id, v_patient, 'clinical') then
         raise exception using errcode = '42501', message = 'Ese registro es de otra sucursal a la que no perteneces.';
       end if;
     end if;
   end if;
-  if tg_op <> 'DELETE' then
+  if tg_op = 'INSERT' then
     v_new := nullif(to_jsonb(new) ->> v_col, '')::uuid;
     if v_new is not null and not public.smyl_actor_in_branch(new.tenant_id, v_new) then
+      -- Insertar con la sucursal de la cotización de otra sede (p. ej. ejecuciones de procedimientos): vale con acceso clínico.
       v_patient := case when v_clinical then nullif(to_jsonb(new) ->> 'patient_id', '')::uuid end;
       if v_patient is null or not public.smyl_can_access_patient(new.tenant_id, v_patient, 'clinical') then
         raise exception using errcode = '42501', message = 'No puedes registrar datos en una sucursal a la que no perteneces.';
       end if;
+    end if;
+  elsif tg_op = 'UPDATE' then
+    v_new := nullif(to_jsonb(new) ->> v_col, '')::uuid;
+    if v_new is not null and v_new is distinct from v_old and not public.smyl_actor_in_branch(new.tenant_id, v_new) then
+      raise exception using errcode = '42501', message = 'No puedes registrar datos en una sucursal a la que no perteneces.';
     end if;
   end if;
   if tg_op = 'DELETE' then return old; end if;
@@ -146,7 +156,7 @@ language plpgsql security definer stable set search_path = pg_catalog, public as
 declare v_tenant uuid := public.smyl_current_tenant();
 begin
   if v_tenant is not null and not public.smyl_is_global_actor(v_tenant)
-     and (select count(*) from public.smyl_branches b where b.tenant_id = v_tenant and b.active) > 1 then
+     and (select count(*) from public.smyl_branches b where b.tenant_id = v_tenant) > 1 then
     raise exception using errcode = '42501', message = 'Este reporte abarca todas las sucursales y es del perfil «Todas las sucursales».';
   end if;
   return public.smyl_treatment_operations_unscoped(p_from, p_to);

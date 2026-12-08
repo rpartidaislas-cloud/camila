@@ -103,6 +103,6 @@ test('esc() de smyl-lana-handoff escapa comillas y no deja salir de un atributo'
   assert.doesNotMatch(out, /["']/);
   assert.equal(esc('<b>&'), '&lt;b&gt;&amp;');
   assert.equal(esc(null), '');
-  assert.match(read('app.html'), /smyl-lana-handoff\.js\?v=9/);
+  assert.match(read('app.html'), /smyl-lana-handoff\.js\?v=10/);
   assert.equal(read('mobile/www/smyl-lana-handoff.js'), src);
 });

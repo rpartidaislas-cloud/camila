@@ -10,7 +10,9 @@
 --  4. smyl_actor_patient_in_branches_explicit(actor, tenant, patient) → registrado, compartido o con cita en sus sucursales
 --  5. smyl_actor_can_access_patient_explicit: degrada `clinic` y usa (4) en `branches`.
 --  6. smyl_lana_patient_candidates(…, p_actor): con actor, solo candidatos que ese actor puede ver.
---  7. camila_confirmar_lana_handoff: el paciente creado desde un chat nace con sucursal (la del chat o la principal del actor).
+--  7. camila_confirmar_lana_handoff: el paciente creado desde un chat nace con sucursal (la del chat, la principal del actor o,
+--     como último recurso, la predeterminada de la clínica).
+-- ORDEN DE DESPLIEGUE: primero esta migración y después las funciones edge (las funciones nuevas llaman a estas ayudas).
 -- Aditiva e idempotente. No reclasifica datos.
 
 begin;
@@ -18,7 +20,7 @@ begin;
 create or replace function public.smyl_actor_is_global_explicit(p_actor uuid, p_tenant uuid)
 returns boolean
 language sql stable security definer set search_path = pg_catalog, public as $$
-  select p_actor is not null and p_tenant is not null and (
+  select p_actor is not null and p_tenant is not null and public.smyl_tenant_active(p_tenant) and (
        exists (select 1 from public.camila_tenants t where t.id = p_tenant and t.id = p_actor and t.activo)
     or exists (select 1 from public.camila_usuarios u where u.id = p_actor and u.tenant_id = p_tenant and u.activo and u.rol = 'dueño')
     or (exists (select 1 from public.camila_usuarios u where u.id = p_actor and u.tenant_id = p_tenant and u.activo)
@@ -32,12 +34,13 @@ language sql stable security definer set search_path = pg_catalog, public as $$
   select mb.branch_id
     from public.smyl_member_branches mb
     join public.camila_usuarios u on u.tenant_id = mb.tenant_id and u.id = mb.user_id and u.activo
-   where mb.tenant_id = p_tenant and mb.user_id = p_actor
+   where mb.tenant_id = p_tenant and mb.user_id = p_actor and public.smyl_tenant_active(p_tenant)
   union
   select pb.branch_id
     from public.smyl_professional_branches pb
     join public.smyl_professionals p on p.tenant_id = pb.tenant_id and p.id = pb.professional_id and p.user_id = p_actor and p.active
-   where pb.tenant_id = p_tenant
+    join public.camila_usuarios u on u.tenant_id = p.tenant_id and u.id = p.user_id and u.activo
+   where pb.tenant_id = p_tenant and public.smyl_tenant_active(p_tenant)
 $$;
 
 create or replace function public.smyl_actor_in_branch_explicit(p_actor uuid, p_tenant uuid, p_branch uuid)
@@ -52,15 +55,18 @@ $$;
 create or replace function public.smyl_actor_patient_in_branches_explicit(p_actor uuid, p_tenant uuid, p_patient uuid)
 returns boolean
 language sql stable security definer set search_path = pg_catalog, public as $$
-  select p_actor is not null and p_tenant is not null and p_patient is not null and (
-       exists (select 1 from public.camila_pacientes p
-                join public.smyl_actor_branch_ids_explicit(p_actor, p_tenant) b(id) on b.id = p.branch_id
+  -- Igual que smyl_patient_in_my_branches (la RLS): solo cuentan las sucursales ASIGNADAS a la persona.
+  with mine as (
+    select mb.branch_id from public.smyl_member_branches mb
+      join public.camila_usuarios u on u.tenant_id = mb.tenant_id and u.id = mb.user_id and u.activo
+     where mb.tenant_id = p_tenant and mb.user_id = p_actor
+  )
+  select p_actor is not null and p_tenant is not null and p_patient is not null and public.smyl_tenant_active(p_tenant) and (
+       exists (select 1 from public.camila_pacientes p join mine on mine.branch_id = p.branch_id
                where p.tenant_id = p_tenant and p.id = p_patient)
-    or exists (select 1 from public.smyl_patient_branch_shares s
-                join public.smyl_actor_branch_ids_explicit(p_actor, p_tenant) b(id) on b.id = s.branch_id
+    or exists (select 1 from public.smyl_patient_branch_shares s join mine on mine.branch_id = s.branch_id
                where s.tenant_id = p_tenant and s.patient_id = p_patient and s.revoked_at is null)
-    or exists (select 1 from public.smyl_appointments a
-                join public.smyl_actor_branch_ids_explicit(p_actor, p_tenant) b(id) on b.id = a.branch_id
+    or exists (select 1 from public.smyl_appointments a join mine on mine.branch_id = a.branch_id
                where a.tenant_id = p_tenant and a.patient_id = p_patient)
   )
 $$;
@@ -249,11 +255,14 @@ begin
     -- nacía sin sucursal y quien lo registró dejaba de verlo (la función corre con llave de servicio: el trigger no actúa).
     select coalesce(
       (select cb.branch_id from public.smyl_conversation_branches cb
+         join public.smyl_branches cbb on cbb.tenant_id = cb.tenant_id and cbb.id = cb.branch_id and cbb.active
         where cb.tenant_id = p_tenant_id and cb.conversation_id = p_lana_conversation_id),
       (select mb.branch_id from public.smyl_member_branches mb
          join public.smyl_branches b on b.tenant_id = mb.tenant_id and b.id = mb.branch_id and b.active
         where mb.tenant_id = p_tenant_id and mb.user_id = p_actor_id
-        order by mb.is_primary desc, b.is_default desc, b.created_at, b.id limit 1)
+        order by mb.is_primary desc, b.is_default desc, b.created_at, b.id limit 1),
+      (select b.id from public.smyl_branches b
+        where b.tenant_id = p_tenant_id and b.active order by b.is_default desc, b.created_at, b.id limit 1)
     ) into v_branch;
     insert into public.camila_pacientes (tenant_id, nombre, apellido, email, telefono, notas, branch_id)
     values (

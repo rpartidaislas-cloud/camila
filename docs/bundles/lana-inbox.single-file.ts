@@ -1415,7 +1415,13 @@ async function availableSlots(actor: Actor, tenantId: string, url: URL): Promise
     const forbidden = error.code === "42501";
     return json(forbidden ? 403 : 400, { error: forbidden ? "Tu rol no permite consultar disponibilidad." : "No se pudo calcular la disponibilidad solicitada." });
   }
-  return json(200, { ok: true, slots: data || [], generated_at: new Date().toISOString(), holds_created: false });
+  // Sin sucursal en la petición el cálculo abarca toda la clínica: quien no es del perfil global solo recibe horarios de sus sucursales.
+  let slots = data || [];
+  if (!branchId) {
+    const scope = await actorBranches(admin, tenantId, actor.id);
+    slots = filterByBranches(scope, slots, (row: { branch_id: string | null }) => row.branch_id);
+  }
+  return json(200, { ok: true, slots, generated_at: new Date().toISOString(), holds_created: false });
 }
 
 async function appointmentContext(actor: Actor, tenantId: string, conversationId: string, requestsOnly = false): Promise<Response> {
@@ -1748,6 +1754,7 @@ async function confirmPatientLink(actor: Actor, tenantId: string, conversationId
     return json(403, { error: "Ese expediente no es de tus sucursales." });
   }
   const previous = await admin.from("camila_lana_handoffs").select("patient_id").eq("tenant_id", tenantId).eq("lana_conversation_id", conversationId).maybeSingle();
+  if (previous.error) return json(500, { error: "No se pudo revisar si la conversación ya estaba vinculada." });
   if (previous.data?.patient_id && !(await actorCanAccessPatient(admin, tenantId, actor.id, String(previous.data.patient_id), "patients"))) {
     return json(403, { error: "Esta conversación ya está vinculada a un expediente de otra sucursal." });
   }

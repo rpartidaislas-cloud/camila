@@ -243,19 +243,32 @@ test('PostgreSQL: cada sucursal ve solo lo suyo; solo el perfil global ve todo',
     await q('insert into smyl_encounters(tenant_id,patient_id,branch_id) values($1,$2,$3)', [T, P.p2, b2]);
   });
 
+  await t.test('correcciones: en tablas clínicas el acceso al paciente permite modificar, pero no borrar ni mover la fila de otra sucursal', async () => {
+    await as(recep1);
+    await q("update smyl_encounters set note = 'corregida' where patient_id = $1 and branch_id = $2", [P.p1, b2]);
+    await assert.rejects(q('update smyl_encounters set branch_id = $1 where patient_id = $2 and branch_id = $3', [b1, P.p1, b2]), { code: '42501' }, 'no se «rescata» cambiándola de sucursal');
+    await assert.rejects(q('delete from smyl_encounters where patient_id = $1 and branch_id = $2', [P.p1, b2]), { code: '42501' }, 'no se borra');
+  });
+
   await t.test('correcciones: el guard de pacientes deja pasar al perfil global', async () => {
     await as(global);
     await q('insert into smyl_payment_plans(tenant_id,patient_id) values($1,$2)', [T, P.p3]);
   });
 
-  await t.test('correcciones: una clínica con una sola sucursal activa no bloquea el recorrido de tratamientos', async () => {
+  await t.test('correcciones: una clínica con una sola sucursal no bloquea el recorrido de tratamientos; con varias (aunque estén inactivas) sí', async () => {
+    await exec('reset role');
+    const T2 = uuid(), solo = uuid();
+    await q('insert into auth.users(id) values($1),($2)', [T2, solo]);
+    await q("insert into camila_tenants(id,nombre) values($1,'Clínica chica')", [T2]);
+    await q("insert into camila_usuarios(id,tenant_id,rol) values($1,$2,'staff')", [solo, T2]);
+    await q("insert into smyl_branches(tenant_id,name,is_default) values($1,'Única',true)", [T2]);
+    await as(solo);
+    assert.equal((await q('select smyl_treatment_operations(current_date,current_date) r')).rows[0].r.ok, true, 'una sola sucursal: sin bloqueo');
     await exec('reset role');
     await q('update smyl_branches set active = false where tenant_id = $1 and id <> $2', [T, b1]);
     await as(recep1);
-    assert.equal((await q('select smyl_treatment_operations(current_date,current_date) r')).rows[0].r.ok, true);
+    await assert.rejects(q('select smyl_treatment_operations(current_date,current_date)'), { code: '42501' }, 'con sucursales inactivas con historial sigue siendo del perfil global');
     await exec('reset role');
     await q('update smyl_branches set active = true where tenant_id = $1', [T]);
-    await as(recep1);
-    await assert.rejects(q('select smyl_treatment_operations(current_date,current_date)'), { code: '42501' }, 'con varias sucursales vuelve a ser del perfil global');
   });
 });
