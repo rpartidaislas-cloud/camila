@@ -283,14 +283,85 @@ const module = { exports: {} };
     return [slot.service_id || '', slot.branch_id || '', slot.professional_id || '', new Date(slot.starts_at).toISOString()].join('|');
   }
 
+  // El chat solo ofrece una pista para que recepción confirme. No deducir un tratamiento de síntomas.
+  function normalize(text: any) {
+    return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/\b([ap])\s*\.?\s*m\b\.?/g, '$1m').replace(/[^a-z0-9:]+/g, ' ').trim();
+  }
+
+  function timeHint(text: any, hint: any) {
+    var morning = /\b(?:por|en) las? mananas?\b/.test(text);
+    var afternoon = /\b(?:por|en) las? tardes?\b/.test(text);
+    // «Mañana» sin «por la» también puede ser el día siguiente. «A las 5» no distingue am de pm.
+    var bounds = text.match(/\b(?:a partir de|desde|despues de|antes de|hasta|entre|a las?)\b/g) || [];
+    if (morning || afternoon) {
+      if (bounds.length || morning === afternoon) return;
+      if (morning) hint.untilMinute = AFTERNOON_FROM * 60;
+      else hint.fromMinute = AFTERNOON_FROM * 60;
+      hint.label = morning ? 'Por la mañana' : 'Por la tarde';
+      return;
+    }
+    if (bounds.length !== 1) return;
+    var match = text.match(/\b(desde|a partir de|despues de|antes de) (?:las? )?(\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)(?::(\d{2}))? *(am|pm|de la manana|de la tarde|de la noche)?(?=$| )(?! *(?:\d|y media|y cuarto|:))/);
+    if (!match) return;
+    var hour = Number(match[2]);
+    if (!Number.isFinite(hour)) hour = 'cero una dos tres cuatro cinco seis siete ocho nueve diez once doce'.split(' ').indexOf(match[2]);
+    var minute = Number(match[3] || 0), period = match[4];
+    if (minute > 59 || hour > 23) return;
+    if (period) {
+      if (hour < 1 || hour > 12) return;
+      if (hour === 12 && period === 'de la manana') return;
+      hour = hour % 12 + (period === 'am' || period === 'de la manana' || (hour === 12 && period === 'de la noche') ? 0 : 12);
+    } else if (hour < 12 && !/^0\d$/.test(match[2])) return;
+    var clock = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    var value = hour * 60 + minute, after = match[1] === 'despues de';
+    if (match[1] === 'antes de') { hint.untilMinute = value; hint.label = 'Antes de las ' + clock; }
+    else { hint.fromMinute = value + (after ? 1 : 0); hint.label = (after ? 'Después de las ' : 'Desde las ') + clock; }
+  }
+
+  function patientHint(messages: any, conversation: any, services: any, now: any) {
+    var hint = { serviceId: '', fromMinute: null, untilMinute: null, label: '' };
+    if (!conversation || !conversation.id || !Array.isArray(messages)) return hint;
+    // Los mensajes de la bandeja llegan en orden cronológico. Una corrección o un archivo nuevo
+    // invalidan la petición anterior, aunque el equipo o el asistente hayan intervenido entretanto.
+    var last = messages.slice().reverse().find(function (m: any) {
+      return m && (!m.conversation_id || m.conversation_id === conversation.id) &&
+        (!m.channel || m.channel === conversation.channel) && (!m.tenant_id || m.tenant_id === conversation.tenant_id) &&
+        (!m.role || m.role === 'user') && (m.author_type ? m.author_type === 'patient' : m.role === 'user');
+    });
+    if (!last || last.deleted || last.deleted_at || last.is_deleted || last.is_system || last.placeholder || last.is_placeholder ||
+        last.media_url || last.file || last.attachment || (last.attachments && last.attachments.length) ||
+        (last.media_type && last.media_type !== 'text') || typeof last.content !== 'string') return hint;
+    var age = (now == null ? Date.now() : Number(now)) - Date.parse(last.created_at);
+    if (!last.created_at && (conversation.mock === true || last.mock === true)) age = 0;
+    if (!Number.isFinite(age) || age < 0 || age > 24 * HOUR) return hint;
+    var text = normalize(last.content);
+    if (!text || /\b(?:no|ni|sin|nunca|tampoco|cancel[a-z]*|descart[a-z]*|o|u|tal vez|quizas?|en vez de)\b/.test(text)) return hint;
+    timeHint(text, hint);
+    var words = text.replace(/[: ]+/g, ' ').trim();
+    if (/\b(?:duele|duelen|dolor|molestia[s]?|sangr[a-z]*|inflama[a-z]*|hicieron|hice|hizo|precio[s]?|cuesta|costos?|cotiza[a-z]*)\b/.test(words)) return hint;
+    var matched = (Array.isArray(services) ? services : []).filter(function (service: any) {
+      if (!service || !service.id || service.active === false) return false;
+      var name = normalize(service.name).replace(/[: ]+/g, ' ').trim();
+      if (name.length < 4 || !(' ' + words + ' ').includes(' ' + name + ' ')) return false;
+      return true;
+    });
+    if (matched.length === 1) {
+      var name = normalize(matched[0].name).replace(/[: ]+/g, ' ').trim();
+      var prefix = words.slice(0, (' ' + words + ' ').indexOf(' ' + name + ' ')).trim();
+      if (words === name || /\b(?:agendar|agendarme|reservar|programar|cita|quiero|quisiera|necesito|me gustaria|solicito|horarios?|disponibilidad)(?: (?:de|para|una?|la|el|hacerme|realizarme))*$/.test(prefix)) hint.serviceId = matched[0].id;
+    }
+    return hint;
+  }
+
   // Día (YYYY-MM-DD) y hora en la zona de la sucursal; sin zona o con una inválida usa la del navegador.
   function localParts(iso: any, timeZone: any) {
     var date = new Date(iso);
     function from(zone: any) {
-      var options = { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' };
+      var options = { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' };
       if (zone) options.timeZone = zone;
       var out = {}; new Intl.DateTimeFormat('en-CA', options).formatToParts(date).forEach(function (part: any) { out[part.type] = part.value; });
-      return { day: out.year + '-' + out.month + '-' + out.day, hour: Number(out.hour) % 24 };
+      return { day: out.year + '-' + out.month + '-' + out.day, hour: Number(out.hour) % 24, minute: Number(out.minute) };
     }
     try { return from(timeZone); } catch (error) { return from(undefined); }
   }
@@ -306,8 +377,11 @@ const module = { exports: {} };
       if (!slot || !slot.starts_at) return;
       var start = new Date(slot.starts_at).getTime();
       if (!Number.isFinite(start) || start < earliest || excluded[keyOf(slot)]) return;
+      if (config.serviceId && slot.service_id !== config.serviceId) return;
       if (config.professionalId && slot.professional_id !== config.professionalId) return;
       var parts = localParts(slot.starts_at, slot.timezone);
+      var minute = parts.hour * 60 + parts.minute;
+      if ((config.fromMinute != null && minute < config.fromMinute) || (config.untilMinute != null && minute >= config.untilMinute)) return;
       rows.push({ slot: slot, start: start, day: parts.day, part: daypart(parts) });
     });
     rows.sort(function (a: any, b: any) { return a.start - b.start || String(a.slot.professional_name || '').localeCompare(String(b.slot.professional_name || '')); });
@@ -322,7 +396,7 @@ const module = { exports: {} };
     return null;
   }
 
-  // slots: lista del servidor. config: { now, limit (≤3), branchId, professionalId, preferredProfessionalId, exclude: [clave], minLeadMinutes }
+  // slots: lista del servidor. fromMinute inclusive y untilMinute exclusivo, en hora local de la sucursal.
   function suggest(slots: any, config: any) {
     config = config || {};
     var limit = Math.min(Math.max(Number(config.limit) || 3, 1), 3);
@@ -370,7 +444,7 @@ const module = { exports: {} };
     return '';
   }
 
-  return { suggest: suggest, describe: describe, keyOf: keyOf, localParts: localParts, AFTERNOON_FROM: AFTERNOON_FROM };
+  return { suggest: suggest, describe: describe, patientHint: patientHint, keyOf: keyOf, localParts: localParts, AFTERNOON_FROM: AFTERNOON_FROM };
 });
 
 const suggest = module.exports.suggest;
@@ -481,6 +555,11 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
   const lanaTenantId = uuid(body.lana_tenant_id), offerKey = body.offer_key == null ? null : uuid(body.offer_key);
   const index = Number.isInteger(body.option_index) ? body.option_index : null;
   const name = typeof body.name === "string" ? body.name.trim() : "", contact = typeof body.contact === "string" ? body.contact.trim() : "";
+  const whatsapp = body.channel === "whatsapp" && !agenda;
+  if (whatsapp && (!offerKey || !/^\+?\d{10,15}$/.test(contact))) {
+    await log("invalid", {reason:"whatsapp_offer"});
+    return fail(400,"invalid_request","Vuelve a consultar las opciones en esta conversación.");
+  }
   if (!lanaTenantId || (body.offer_key != null && !offerKey) || index === null || index < 1 || index > 3) { await log("invalid", { reason: "fields" }); return fail(400, "invalid_request", "Faltan lana_tenant_id u option_index (1 a 3), o offer_key no es un UUID."); }
   if (body.privacy_consent !== true) { await log("denied", { reason: "consent_required" }); return fail(400, "consent_required", ERRORES_SOLICITUD[0][3]); }
   if (typeof body.privacy_notice_version !== "string" || !NOTICE_RE.test(body.privacy_notice_version)) { await log("invalid", { reason: "notice_version" }); return fail(400, "invalid_request", "privacy_notice_version no es válida."); }
@@ -488,7 +567,8 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
   if (!(await deps.lanaTenantMatches(tenantId, lanaTenantId))) { await log("denied", { reason: "lana_mismatch" }); return fail(403, "lana_mismatch", "La conversación no pertenece a la cuenta de LANA vinculada a esta clínica."); }
   let result;
   try {
-    const datos = { tenantId, lanaTenantId, conversationId, offerKey, optionIndex: index, name, contact, privacyNoticeVersion: body.privacy_notice_version };
+    const datos = { tenantId, lanaTenantId, conversationId, offerKey, optionIndex: index, name, contact, privacyNoticeVersion: body.privacy_notice_version,
+      ...(whatsapp ? {channel:"whatsapp"} : {}) };
     result = agenda ? await deps.book(datos) : await deps.createRequest(datos);
   } catch (error) {
     const text = String((error && error.message) || error), code = String((error && error.code) || "");
@@ -496,6 +576,10 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
     if (hit) { await log(hit[2] === "capped" ? "capped" : hit[2] === "offer_expired" ? "expired" : "invalid", { reason: hit[2] }); return fail(hit[1], hit[2], hit[3], {}, hit[2] === "capped" ? { "Retry-After": "3600" } : {}); }
     if (code === "23P01" || /ya no est[aá] disponible/i.test(text)) { await log("taken", { option: index }); return fail(409, "slot_taken", "Ese horario ya no está disponible. Consulta los horarios de nuevo para ofrecer otras opciones."); }
     throw error;
+  }
+  if (whatsapp && (!uuid(result?.request_id) || result?.status !== "pending" || !isoDate(result?.starts_at) || !isoDate(result?.ends_at))) {
+    await log("error", {reason:"missing_receipt"});
+    return fail(502,"missing_receipt","La agenda no devolvió una solicitud pendiente verificable.");
   }
   const slot = result && typeof result.slot === "object" && result.slot ? result.slot : {};
   const label = String(slot.local_label || etiquetaLocal(result.starts_at, slot.timezone));
@@ -757,7 +841,8 @@ const deps = {
     if (error) throw error;
   },
   createRequest: async (q: Row): Promise<Row> => {
-    const { data, error } = await admin.rpc("smyl_ai_scheduling_create_request", {
+    const rpc = q.channel === "whatsapp" ? "smyl_whatsapp_create_request" : "smyl_ai_scheduling_create_request";
+    const { data, error } = await admin.rpc(rpc, {
       p_tenant_id: q.tenantId, p_lana_tenant_id: q.lanaTenantId, p_conversation_id: q.conversationId, p_offer_key: q.offerKey,
       p_option_index: q.optionIndex, p_name: q.name, p_contact: q.contact, p_consent: true, p_notice_version: q.privacyNoticeVersion,
     });

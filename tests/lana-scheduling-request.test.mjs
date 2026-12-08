@@ -155,7 +155,8 @@ test("la función conecta la oferta, la verificación de la cuenta de LANA y la 
   assert.match(idx, /lanaTenantMatches: async/);
   assert.match(idx, /lana\.estado === "conectada"/);
   assert.match(idx, /from\("smyl_assistant_slot_offers"\)\.insert/);
-  assert.match(idx, /rpc\("smyl_ai_scheduling_create_request"/);
+  assert.match(idx, /q\.channel === "whatsapp" \? "smyl_whatsapp_create_request" : "smyl_ai_scheduling_create_request"/);
+  assert.match(idx, /admin\.rpc\(rpc, \{/);
   assert.match(idx, /p_consent: true/);
   const sql = readFileSync(new URL("../supabase/migrations/20261128100000_smyl_ai_scheduling_request.sql", import.meta.url), "utf8");
   assert.match(sql, /grant execute on function public\.smyl_ai_scheduling_create_request\([^)]*\) to service_role;/);

@@ -96,6 +96,11 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
   const lanaTenantId = uuid(body.lana_tenant_id), offerKey = body.offer_key == null ? null : uuid(body.offer_key);
   const index = Number.isInteger(body.option_index) ? body.option_index : null;
   const name = typeof body.name === "string" ? body.name.trim() : "", contact = typeof body.contact === "string" ? body.contact.trim() : "";
+  const whatsapp = body.channel === "whatsapp" && !agenda;
+  if (whatsapp && (!offerKey || !/^\+?\d{10,15}$/.test(contact))) {
+    await log("invalid", {reason:"whatsapp_offer"});
+    return fail(400,"invalid_request","Vuelve a consultar las opciones en esta conversación.");
+  }
   if (!lanaTenantId || (body.offer_key != null && !offerKey) || index === null || index < 1 || index > 3) { await log("invalid", { reason: "fields" }); return fail(400, "invalid_request", "Faltan lana_tenant_id u option_index (1 a 3), o offer_key no es un UUID."); }
   if (body.privacy_consent !== true) { await log("denied", { reason: "consent_required" }); return fail(400, "consent_required", ERRORES_SOLICITUD[0][3]); }
   if (typeof body.privacy_notice_version !== "string" || !NOTICE_RE.test(body.privacy_notice_version)) { await log("invalid", { reason: "notice_version" }); return fail(400, "invalid_request", "privacy_notice_version no es válida."); }
@@ -103,7 +108,8 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
   if (!(await deps.lanaTenantMatches(tenantId, lanaTenantId))) { await log("denied", { reason: "lana_mismatch" }); return fail(403, "lana_mismatch", "La conversación no pertenece a la cuenta de LANA vinculada a esta clínica."); }
   let result;
   try {
-    const datos = { tenantId, lanaTenantId, conversationId, offerKey, optionIndex: index, name, contact, privacyNoticeVersion: body.privacy_notice_version };
+    const datos = { tenantId, lanaTenantId, conversationId, offerKey, optionIndex: index, name, contact, privacyNoticeVersion: body.privacy_notice_version,
+      ...(whatsapp ? {channel:"whatsapp"} : {}) };
     result = agenda ? await deps.book(datos) : await deps.createRequest(datos);
   } catch (error) {
     const text = String((error && error.message) || error), code = String((error && error.code) || "");
@@ -111,6 +117,10 @@ async function solicitar({ body, settings, tenantId, conversationId, now, deps, 
     if (hit) { await log(hit[2] === "capped" ? "capped" : hit[2] === "offer_expired" ? "expired" : "invalid", { reason: hit[2] }); return fail(hit[1], hit[2], hit[3], {}, hit[2] === "capped" ? { "Retry-After": "3600" } : {}); }
     if (code === "23P01" || /ya no est[aá] disponible/i.test(text)) { await log("taken", { option: index }); return fail(409, "slot_taken", "Ese horario ya no está disponible. Consulta los horarios de nuevo para ofrecer otras opciones."); }
     throw error;
+  }
+  if (whatsapp && (!uuid(result?.request_id) || result?.status !== "pending" || !isoDate(result?.starts_at) || !isoDate(result?.ends_at))) {
+    await log("error", {reason:"missing_receipt"});
+    return fail(502,"missing_receipt","La agenda no devolvió una solicitud pendiente verificable.");
   }
   const slot = result && typeof result.slot === "object" && result.slot ? result.slot : {};
   const label = String(slot.local_label || etiquetaLocal(result.starts_at, slot.timezone));

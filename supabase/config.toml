@@ -169,6 +169,9 @@ verify_jwt = false
 [functions.lana-scheduling]
 verify_jwt = false
 
+[functions.chat-appointment-notices]
+verify_jwt = false
+
 # Solo LANA. Firma del cuerpo con dominio propio y verificación de vínculo en cada operación.
 [functions.lana-auto-media]
 verify_jwt = false

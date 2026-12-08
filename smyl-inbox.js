@@ -3568,6 +3568,12 @@
         appointmentCard.append(node('strong', 'smyl-inbox-appointment-status is-' + effectiveStatus, statusText));
         appointmentCard.append(node('p', '', serviceName + ' · ' + availabilityDate(actualAppointment.starts_at || currentAppointment.requested_start, actualAppointment.timezone || currentAppointment.branch?.timezone)));
         appointmentCard.append(node('small', '', professionalName + ' · ' + branchName));
+        if (effectiveStatus === 'pending' && currentAppointment.reviewInAgenda) {
+          var reviewRequest = node('button', 'btn btn-primary btn-sm', 'Revisar en Agenda');
+          reviewRequest.type = 'button';
+          reviewRequest.onclick = function () { openRequestReview(currentAppointment.id); };
+          appointmentCard.append(reviewRequest);
+        }
         var draftAppointment = node('button', 'btn btn-secondary btn-sm', effectiveStatus === 'confirmed' || effectiveStatus === 'accepted' ? 'Preparar confirmación' : 'Preparar seguimiento');
         draftAppointment.type = 'button'; draftAppointment.disabled = !canOperate(conversation, 'messages.respond');
         draftAppointment.onclick = function () {
@@ -4667,10 +4673,55 @@
     await loadAccountContext(conversationId);
   }
 
+  // La decisión para una solicitud de WhatsApp se toma en Agenda tras revisar la ficha.
+  async function markAgendaReviews(rows) {
+    var ids = rows.filter(function (row) { return row.status === 'pending' && row.id; }).map(function (row) { return row.id; });
+    if (!ids.length || !window.sb || !window.sb.rpc || !hasPermission('schedule.read')) return;
+    try {
+      var query = window.sb.rpc('smyl_chat_request_reviews', {}).select('request_id').in('request_id', ids);
+      var result = await (typeof window.sbTimeout === 'function' ? window.sbTimeout(query) : query);
+      if (result.error || !Array.isArray(result.data)) return;
+      var reviews = new Set(result.data.map(function (row) { return row.request_id; }));
+      rows.forEach(function (row) { if (reviews.has(row.id)) row.reviewInAgenda = true; });
+    } catch (_) { /* La guarda en servidor también impide saltarse la revisión con un cliente anterior. */ }
+  }
+
+  function openRequestReview(id) {
+    if (!window.SmylSchedule || !window.SmylSchedule.openRequests || !hasPermission('schedule.read')) {
+      window.alert('Pide al equipo que revise esta solicitud en Agenda → Por aprobar.');
+      return;
+    }
+    if (currentAvailability(availabilitySession)) availabilitySession.dialog.close();
+    if (state.contextOpen && !contextDocked()) closeContext(false);
+    window.SmylSchedule.openRequests(id);
+  }
+
+  async function linkForAgenda(id, requestId) {
+    var tenant = window.tenantId;
+    state.agendaResume = null;
+    if (window.ir('inbox') === false || !await openConversation(id)) return;
+    if (tenant !== window.tenantId || state.selectedId !== id || !hasPermission('schedule.read')) return;
+    var ficha = state.clinical[id];
+    // El chat puede haber encontrado un vínculo al abrirse. Agenda siempre lo comprueba otra vez.
+    if (ficha && ficha.linked && ficha.patient && ficha.patient.id) return openRequestReview(requestId);
+    if (!canOperate(selectedConversation(), 'patients.manage') || !hasPermission('clinical.read') || !window.SmylLanaHandoff || (ficha && ficha.clinical_restricted)) {
+      window.alert('Pide al equipo con acceso a la ficha que revise el vínculo antes de aprobar.');
+      return;
+    }
+    state.agendaResume = {id:id, requestId:requestId, tenant:tenant, epoch:accessEpoch, sequence:openSequence, at:Date.now()};
+    state.availabilityResume = null;
+    window.SmylLanaHandoff.open(id, {stay:true});
+  }
+
   async function loadAppointmentContext(conversationId) {
     if (!conversationId || !hasPermission('schedule.read')) return;
+    var epoch = accessEpoch, revision = threadEpoch.get(conversationId);
     state.appointmentContextLoading[conversationId] = true; renderContext();
-    try { state.appointmentContext[conversationId] = await request('GET', { action: 'appointment_context', conversation_id: conversationId }); }
+    try {
+      var data = await request('GET', { action: 'appointment_context', conversation_id: conversationId });
+      await markAgendaReviews(data.items || []);
+      if (accessEpoch === epoch && threadEpoch.get(conversationId) === revision) state.appointmentContext[conversationId] = data;
+    }
     catch (_) { state.appointmentContext[conversationId] = { linked: false, unavailable: true, items: [] }; }
     finally { state.appointmentContextLoading[conversationId] = false; if (state.selectedId === conversationId) { renderContext(); } }
   }
@@ -4783,6 +4834,12 @@
     state.patientLinkChecked[id] = true;
     if (state.selectedId === id) { renderCareBar(); renderThreadHeader(); renderContext(); refreshAvailabilityPatientIdentity(); }
     loadClinicalContext(id);
+    var agenda = state.agendaResume; state.agendaResume = null;
+    if (agenda && agenda.id === id && agenda.tenant === window.tenantId && agenda.epoch === accessEpoch &&
+        agenda.sequence === openSequence && Date.now() - agenda.at < 15 * 60 * 1000 && state.selectedId === id &&
+        document.getElementById('p-inbox')?.classList.contains('activa')) {
+      return openRequestReview(agenda.requestId);
+    }
     var resume = state.availabilityResume; state.availabilityResume = null;
     if (resume && resume.id === id && Date.now() - resume.at < 15 * 60 * 1000 && state.selectedId === id) openAvailabilityDialog();
   });
@@ -4894,7 +4951,7 @@
           return requestRow.service_id === slot.service_id && requestRow.preferred_branch_id === slot.branch_id && requestRow.preferred_professional_id === slot.professional_id && new Date(requestRow.requested_start).getTime() === new Date(slot.starts_at).getTime();
         });
         if (requestRow) {
-          var manage = node('button', 'btn btn-primary btn-sm', requestRow && requestRow.status === 'pending' ? 'Confirmar cita' : requestRow && requestRow.status === 'accepted' ? 'Cita confirmada' : 'Registrar elección');
+          var manage = node('button', 'btn btn-primary btn-sm', requestRow && requestRow.status === 'pending' ? (requestRow.reviewInAgenda ? 'Revisar en Agenda' : 'Confirmar cita') : requestRow && requestRow.status === 'accepted' ? 'Cita confirmada' : 'Registrar elección');
           manage.type = 'button'; manage.disabled = Boolean(state.availabilityAction) || Boolean(requestRow && requestRow.status === 'accepted');
           manage.onclick = function (event) { event.stopPropagation(); if (requestRow && requestRow.status === 'pending') confirmAvailabilityRequest(requestRow); else recordAvailabilityChoice(slot); };
           actions.append(manage);
@@ -5095,6 +5152,7 @@
 
   async function loadAvailabilityRequests(conversationId) {
     var data = await request('GET', { action: 'appointment_requests', conversation_id: conversationId });
+    await markAgendaReviews(data.requests || []);
     return data.requests || [];
   }
 
@@ -5248,6 +5306,8 @@
   }
 
   async function confirmAvailabilityRequest(requestRow) {
+    if (requestRow.reviewInAgenda) return openRequestReview(requestRow.id);
+    var session = availabilitySession;
     if (!window.confirm('¿Confirmar esta cita? SMYL volverá a comprobar la disponibilidad antes de guardarla.')) return;
     state.availabilityAction = 'confirm'; renderAvailabilityResults();
     try {
@@ -5258,7 +5318,11 @@
       if (window.SmylReminders) window.SmylReminders.dispatch(true);
       announceBookedAppointment(requestRow.requested_start, requestRow.preferred_branch_id, requestRow.preferred_professional_id, '', 'El chat no envió ningún mensaje automáticamente; si los recordatorios están activos, el paciente recibirá uno 24 horas antes.');
       offerAppointmentNotice('confirmed', data && data.appointment_id);
-    } catch (error) { window.alert(error.message || 'No se pudo confirmar la cita. Consulta nuevamente la disponibilidad.'); }
+    } catch (error) {
+      if (!currentAvailability(session)) return;
+      if (/visto bueno del profesional en Agenda/i.test(error.message || '')) return openRequestReview(requestRow.id);
+      window.alert(error.message || 'No se pudo confirmar la cita. Consulta nuevamente la disponibilidad.');
+    }
     finally { state.availabilityAction = ''; renderAvailabilityResults(); }
   }
 
@@ -5609,6 +5673,7 @@
         conversation.unread_count = 0; renderList(); refreshUnreadBadge();
       } catch (_) {}
     }
+    return sequence === openSequence && epoch === accessEpoch && state.selectedId === id && page.classList.contains('activa');
   }
 
   function applyConversationResult(conversation, data) {
@@ -6924,6 +6989,7 @@
 
   window.SmylInbox = {
     canAccess: chatEnabled,
+    linkForAgenda: linkForAgenda,
     open: function (conversationId) { window.ir('inbox'); return openConversation(conversationId); },
     // Abre la conversación y, ya dentro, «Agendar cita» (con «Sugerir horarios»). Solo prepara: la persona revisa y envía.
     offerSlots: async function (conversationId) { window.ir('inbox'); await openConversation(conversationId); if (state.selectedId !== conversationId) return false; await openAvailabilityDialog(); return true; },
