@@ -529,7 +529,7 @@ return { ZipError, readZipEntries };
 })();
 
 // ── _shared/replicate-sam-lab.ts ──
-const { LabError, DEFAULT_VERSION, MAX_IMAGE_BYTES, MAX_BODY_CHARS, MAX_ZIP_BYTES, MAX_MASKS, encodeBase64, parseStartBody, parsePredictionId, resolveVersion, buildInput, createPrediction, validateOutputUrl, masksFromZip, getStatus, cancelPrediction, checkAccess, parseHourlyLimit, signPrediction, verifyPrediction } = (() => {
+const { LabError, DEFAULT_VERSION, MAX_IMAGE_BYTES, MAX_BODY_CHARS, MAX_ZIP_BYTES, MAX_MASKS, encodeBase64, parseStartBody, parsePredictionId, resolveVersion, buildInput, createPrediction, validateOutputUrl, masksFromZip, getStatus, cancelPrediction, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, signPrediction, verifyPrediction } = (() => {
 // Núcleo del motor remoto del laboratorio de segmentación en radiografías (SAM 3 alojado en Replicate, con prompt de texto).
 // Es una herramienta de COMPARACIÓN para la persona propietaria, no parte del flujo clínico: no recibe paciente, no guarda la imagen ni
 // las máscaras, y no escribe nada en la base. Lo que sí hace es enviar la imagen a un tercero (Replicate), por eso el handler exige
@@ -731,12 +731,19 @@ function checkAccess(i: AccessInput): LabError | null {
   if (!i.token) return new LabError(503, 'El motor remoto no está configurado.');
   const allowed = String(i.allowList ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
   if (!allowed.length) return new LabError(503, 'El motor remoto no tiene clínicas autorizadas.');
-  if (!i.userId || !i.tenantId || i.userId !== i.tenantId || !allowed.includes(i.tenantId.toLowerCase())) return new LabError(403, 'Esta cuenta no está autorizada para usar este motor.');
+  // Siempre la persona titular (su id es el de la clínica). «*» abre el motor a cualquier titular; sin «*», sólo a los ids listados.
+  if (!i.userId || !i.tenantId || i.userId !== i.tenantId) return new LabError(403, 'Sólo la persona titular de la clínica puede usar este motor.');
+  if (!allowed.includes('*') && !allowed.includes(i.tenantId.toLowerCase())) return new LabError(403, 'Esta cuenta no está autorizada para usar este motor.');
   return null;
 }
 function parseHourlyLimit(raw: string | undefined | null): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 20;
+}
+// Tope global por hora (todas las clínicas juntas): protege el saldo de Replicate cuando el motor está abierto a cualquier titular.
+function parseGlobalHourlyLimit(raw: string | undefined | null): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 100;
 }
 async function hmacHex(secret: string, text: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -753,7 +760,7 @@ async function verifyPrediction(secret: string, predictionId: string, tenantId: 
   if (diff !== 0) throw new LabError(403, 'Esa predicción no pertenece a esta clínica.');
 }
 
-return { LabError, DEFAULT_VERSION, MAX_IMAGE_BYTES, MAX_BODY_CHARS, MAX_ZIP_BYTES, MAX_MASKS, encodeBase64, parseStartBody, parsePredictionId, resolveVersion, buildInput, createPrediction, validateOutputUrl, masksFromZip, getStatus, cancelPrediction, checkAccess, parseHourlyLimit, signPrediction, verifyPrediction };
+return { LabError, DEFAULT_VERSION, MAX_IMAGE_BYTES, MAX_BODY_CHARS, MAX_ZIP_BYTES, MAX_MASKS, encodeBase64, parseStartBody, parsePredictionId, resolveVersion, buildInput, createPrediction, validateOutputUrl, masksFromZip, getStatus, cancelPrediction, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, signPrediction, verifyPrediction };
 })();
 
 // ── radiograph-sam-lab/index.ts ──
@@ -764,6 +771,7 @@ return { LabError, DEFAULT_VERSION, MAX_IMAGE_BYTES, MAX_BODY_CHARS, MAX_ZIP_BYT
 // la imagen se manda por confirmación explícita, sin paciente y sin guardarse (esta función no escribe en ninguna tabla).
 
 const LIMITE_POR_HORA = parseHourlyLimit(Deno.env.get("RADIOGRAPH_SAM_LAB_HOURLY_LIMIT"));
+const LIMITE_GLOBAL_POR_HORA = parseGlobalHourlyLimit(Deno.env.get("RADIOGRAPH_SAM_LAB_GLOBAL_HOURLY_LIMIT"));
 
 // Lee el cuerpo por trozos y corta al pasar el tope, aunque falte content-length.
 async function readBodyText(req: Request, maxChars: number): Promise<string> {
@@ -813,8 +821,14 @@ Deno.serve(async (req: Request) => {
 
     if (action === "start") {
       const request = parseStartBody(body); // valida confirmación, imagen y texto antes de gastar cupo
-      const limit = await checkLimitClinicaPorHora(auth.tenantId, cors, { prefijo: "rx-sam-lab", limite: LIMITE_POR_HORA });
+      // La clínica debe existir, estar activa y con plan vigente. OJO: una cuenta recién registrada SÍ pasa (el alta crea la fila con un mes de prueba); el freno real al gasto son los topes de abajo.
+      const plan = await checkLimitSinConsumir(tenantId, cors);
+      if (!plan.allowed) return plan.response as Response;
+      const limit = await checkLimitClinicaPorHora(tenantId, cors, { prefijo: "rx-sam-lab", limite: LIMITE_POR_HORA });
       if (!limit.allowed) return limit.response as Response;
+      // Tope global (todas las clínicas): cuenta como «clínica» fija. Se cobra después del tope por clínica para no gastarlo con rechazos.
+      const global = await checkLimitClinicaPorHora("global", cors, { prefijo: "rx-sam-lab-global", limite: LIMITE_GLOBAL_POR_HORA });
+      if (!global.allowed) return reply(429, { error: "El motor remoto alcanzó su tope general por hora. Intenta más tarde." });
       const { id, version } = await createPrediction(deps, request);
       return reply(200, { predictionId: id, ticket: await signPrediction(token, id, tenantId), version });
     }
