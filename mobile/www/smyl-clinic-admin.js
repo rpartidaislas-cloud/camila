@@ -35,7 +35,7 @@
     { key: 'clinical', label: 'Expediente clínico' }, { key: 'messages', label: 'Chat de quien coordina' },
     { key: 'finance', label: 'Cobros y caja' }
   ];
-  var state = { branchStep: {}, orphans: { status: 'idle', rows: [], shown: 100, choice: {}, busy: false, error: '', token: 0, tenant: null },
+  var state = { branchStep: {}, orphans: { status: 'idle', rows: [], busy: false, error: '', token: 0, tenant: null },
     tenant: null, actor: null, loading: false, loaded: false, mutating: false,
     tab: 'operacion', teamView: 'people', selectedBranch: null, branchFilter: 'active', branchQuery: '', branches: [], rooms: [], hours: [],
     users: [], roles: [], permissions: [], roleScopes: [], memberRoles: [], memberBranches: [],
@@ -388,19 +388,9 @@
   // ── Pacientes sin sucursal (Fase 5A) ───────────────────────────────────────────────────────────────────────────────
   // Solo el perfil «Todas las sucursales» ve esta tarjeta (orden en pantalla; el servidor exige lo mismo). Cambiar la
   // sucursal de registro es un dato administrativo: no toca historia clínica y deja registro de quién lo hizo.
-  var ORPHAN_PAGE = 100;
-
   function isGlobalActor() {
     var scope = window.SmylBranchScope;
     return !!(scope && typeof scope.isGlobal === 'function' && scope.isGlobal());
-  }
-
-  function orphanReason(row) {
-    var where = row.proposed_branch_name || 'la sucursal propuesta';
-    if (row.basis === 'unica_sucursal') return 'Única sucursal de la clínica';
-    if (row.basis === 'citas') return 'Todas sus citas son en ' + where;
-    if (row.basis === 'ultima_cita') return 'Última cita en ' + where + ' · revisar';
-    return 'Sin evidencia: elige la sucursal';
   }
 
   function orphanCounts(rows) {
@@ -430,7 +420,7 @@
     try {
       var rows = await query(window.sb.rpc('smyl_patient_branch_backfill_preview'));
       if (token !== o.token || tenant !== window.tenantId) return;
-      o.rows = Array.isArray(rows) ? rows : []; o.status = 'ready'; o.tenant = tenant; o.shown = ORPHAN_PAGE;
+      o.rows = Array.isArray(rows) ? rows : []; o.status = 'ready'; o.tenant = tenant;
     } catch (error) {
       if (token !== o.token) return;
       o.status = 'error'; o.error = errorMessage(error);
@@ -463,18 +453,6 @@
     }, function () { return assigned === 1 ? 'Se asignó sucursal a 1 paciente.' : 'Se asignó sucursal a ' + assigned + ' pacientes.'; });
   }
 
-  async function assignOneOrphan(row, branchId) {
-    var name = row.patient_name || 'el paciente';
-    await runOrphanAction(async function () {
-      // Si eligió la misma sucursal que propone la vista previa, queda con el motivo registrado; si no, es un traslado manual.
-      if (row.proposed_branch_id && row.proposed_branch_id === branchId) {
-        await query(window.sb.rpc('smyl_patient_branch_backfill_apply', { p_patient_ids: [row.patient_id] }));
-      } else {
-        await query(window.sb.rpc('smyl_transfer_patient_branch', { p_patient_id: row.patient_id, p_to_branch: branchId, p_reason: 'Asignación de sucursal a paciente existente' }));
-      }
-    }, 'Se asignó la sucursal a ' + name + '.');
-  }
-
   function renderOrphans() {
     var card = document.getElementById('clinic-admin-orphans');
     var summary = document.getElementById('clinic-admin-orphans-summary');
@@ -500,33 +478,7 @@
       all.addEventListener('click', function () { assignSuggestedOrphans(counts.firm); });
       var actions = el('div', 'clinic-admin-actions clinic-admin-orphans-actions'); actions.append(all); body.append(actions);
     }
-    var active = state.branches.filter(function (branch) { return branch.active; });
-    var list = el('ul', 'clinic-admin-orphans-list');
-    rows.slice(0, o.shown).forEach(function (row) {
-      var item = el('li', 'clinic-admin-orphan');
-      var info = el('div', 'clinic-admin-orphan-info');
-      info.append(el('strong', '', row.patient_name || 'Paciente sin nombre'), el('small', '', orphanReason(row) + (row.basis === 'citas' || row.basis === 'ultima_cita' ? ' (' + row.appointments + (row.appointments === 1 ? ' cita)' : ' citas)') : '')));
-      var field = el('label', 'clinic-admin-orphan-field');
-      field.append(el('span', 'clinic-admin-sr', 'Sucursal para ' + (row.patient_name || 'el paciente')));
-      var select = el('select'); select.disabled = o.busy || !active.length;
-      select.append(new Option('Elige la sucursal…', ''));
-      active.forEach(function (branch) { select.append(new Option(branch.name, branch.id)); });
-      var chosen = o.choice[row.patient_id] != null ? o.choice[row.patient_id] : (row.proposed_branch_id || '');
-      select.value = active.some(function (branch) { return branch.id === chosen; }) ? chosen : '';
-      var assign = el('button', 'btn btn-secondary', 'Asignar'); assign.type = 'button';
-      assign.setAttribute('aria-label', 'Asignar sucursal a ' + (row.patient_name || 'el paciente'));
-      assign.disabled = o.busy || !select.value;
-      select.addEventListener('change', function () { o.choice[row.patient_id] = select.value; assign.disabled = o.busy || !select.value; });
-      assign.addEventListener('click', function () { if (select.value) assignOneOrphan(row, select.value); });
-      field.append(select);
-      item.append(info, field, assign); list.append(item);
-    });
-    body.append(list);
-    if (rows.length > o.shown) {
-      var more = el('button', 'btn btn-secondary', 'Mostrar más (' + (rows.length - o.shown) + ' restantes)'); more.type = 'button';
-      more.addEventListener('click', function () { o.shown += ORPHAN_PAGE; renderOrphans(); });
-      body.append(more);
-    }
+    body.append(el('p', 'clinic-admin-orphans-note', 'El resto se asigna desde la ficha del paciente o desde su chat.'));
   }
 
   function branchActionsMenu(branch, compact) {

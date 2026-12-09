@@ -154,6 +154,9 @@
     branch.value = (patient && patient.branch_id) || activeInList || (list.length === 1 && preferred ? preferred.id : (isGlobal ? '' : (preferred ? preferred.id : '')));
     if (patient && patient.branch_id && branch.value !== patient.branch_id) branch.value = '';
     document.getElementById('mp-sucursal-fg').hidden = list.length < 2 && !(patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; }));
+    // Paciente existente sin sucursal: aquí no se asigna (se hace desde su ficha o su chat, con registro); no se muestra una sucursal que no se guardaría.
+    branch.disabled = !!(patient && patient.id && !patient.branch_id);
+    if (branch.disabled) { branch.replaceChildren(new Option('Sin sucursal · se asigna desde la ficha del paciente', '')); branch.value = ''; document.getElementById('mp-sucursal-fg').hidden = false; }
     professional.value = (patient && patient.professional_id) || '';
     if (patient && patient.professional_id && professional.value !== patient.professional_id) professional.value = '';
     updatePatientClinicLine();
@@ -1343,6 +1346,9 @@
       alertas_medicas: readAlerts(),
       consentimiento_whatsapp: document.getElementById('mp-consent-wa').checked
     };
+    // La sucursal de un paciente existente no se reescribe desde este formulario salvo que la persona la haya cambiado en una
+    // sucursal ya asignada; asignar la de un paciente sin sucursal es una acción aparte (smyl_set_patient_branch, con registro).
+    if (editing && original && (!original.branch_id || original.branch_id === extra.branch_id)) delete extra.branch_id;
     if (!duplicateAck) {
       var hits = [];
       try { hits = await findDuplicates(tenant, data.email, data.telefono, editing); } catch (_) { hits = []; }

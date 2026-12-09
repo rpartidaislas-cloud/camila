@@ -1,5 +1,5 @@
 // Humo de navegador de «Pacientes sin sucursal» (Mi clínica → Sucursales): la tarjeta solo la ve el perfil global,
-// muestra resumen y lista, asigna las sugeridas tras confirmar, asigna a mano y ofrece «Reintentar» si falla la revisión.
+// muestra solo un resumen compacto (sin lista), asigna las sugeridas tras confirmar y ofrece «Reintentar» si falla la revisión.
 // Datos sintéticos; Supabase simulado (tests/qa/fake-supabase-agenda.js ampliado aquí).
 //   NODE_PATH=$(npm root -g) node tests/qa/pacientes-sin-sucursal-smoke.cjs      (requiere Playwright y Chromium)
 // Sale con código 1 si algo falla.
@@ -84,23 +84,18 @@ server.listen(0, '127.0.0.1', async () => {
       check(errs.length === 0, 'no global: sin errores de página ' + JSON.stringify(errs));
       await ctx.close();
     }
-    // 2) Perfil global: resumen, lista de 100, mostrar más, asignar sugeridas con confirmación, asignar a mano.
+    // 2) Perfil global: resumen compacto (sin lista), asignar sugeridas con confirmación.
     {
       const { ctx, page, errs } = await open(b, { global: true, size: { width: 390, height: 844 } });
       check(await page.evaluate(() => !document.getElementById('clinic-admin-orphans').hidden), 'global: la tarjeta se ve');
       const summary = (await page.innerText('#clinic-admin-orphans-summary')).trim();
       check(summary === '123 pacientes sin sucursal: 2 con propuesta firme, 1 por revisar, 120 sin evidencia', 'resumen correcto: ' + summary);
       check(await page.getAttribute('#clinic-admin-orphans-summary', 'aria-live') === 'polite', 'el resumen es aria-live');
-      check(await page.locator('.clinic-admin-orphan').count() === 100, 'se muestran 100 filas como máximo');
+      check(await page.locator('.clinic-admin-orphan').count() === 0 && await page.locator('#clinic-admin-orphans select').count() === 0, 'no hay lista ni selectores por fila');
+      check(await page.getByRole('button', { name: /Mostrar más/ }).count() === 0, 'no hay «Mostrar más»');
+      check(/El resto se asigna desde la ficha del paciente o desde su chat\./.test(await page.innerText('#clinic-admin-orphans')), 'explica dónde se asigna el resto');
       check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'a 390 px no hay desborde horizontal');
-      const first = await page.evaluate(() => { const li = document.querySelector('.clinic-admin-orphan'); return { text: li.innerText, bold: li.querySelectorAll('b').length, sel: li.querySelector('select').value }; });
-      check(/Ana Prueba <b>x<\/b>/.test(first.text) && first.bold === 0, 'el nombre del servidor se pinta como texto, no como HTML');
-      check(/Todas sus citas son en Centro \(3 citas\)/.test(first.text), 'motivo en español: ' + first.text.replace(/\s+/g, ' '));
-      check(first.sel === 'b1', 'preselecciona la sucursal propuesta');
-      const more = await page.getByRole('button', { name: /Mostrar más/ });
-      check(await more.count() === 1, 'hay botón «Mostrar más»');
-      await more.click();
-      check(await page.locator('.clinic-admin-orphan').count() === 123, '«Mostrar más» muestra el resto');
+      check(await page.evaluate(() => document.getElementById('clinic-admin-orphans').getBoundingClientRect().height < 300), 'la tarjeta es compacta');
       // Sugeridas: cancelar no llama; aceptar llama apply con null.
       await page.getByRole('button', { name: 'Asignar las 2 sugeridas' }).click();
       await page.waitForSelector('#clinic-admin-confirm[open]');
@@ -112,20 +107,10 @@ server.listen(0, '127.0.0.1', async () => {
       await page.click('#clinic-admin-confirm .btn-primary'); await page.waitForTimeout(1200);
       const applies = await calls(page, 'smyl_patient_branch_backfill_apply');
       check(applies.length === 1 && applies[0].p_patient_ids === null, 'confirmar llama a apply con p_patient_ids = null: ' + JSON.stringify(applies));
+      check((await calls(page, 'smyl_transfer_patient_branch')).length === 0, 'Ajustes no llama al traslado');
       check(/Se asignó sucursal a 2 pacientes/.test(await page.innerText('#clinic-admin-feedback')), 'avisa de éxito');
       check(/121 pacientes sin sucursal: 0 con propuesta firme, 1 por revisar, 120 sin evidencia/.test(await page.innerText('#clinic-admin-orphans-summary')), 'recarga la vista previa');
       check(await page.getByRole('button', { name: /sugeridas/ }).count() === 0, 'sin firmes ya no hay botón de sugeridas');
-      // A mano: «sin evidencia» exige elegir sucursal y usa el traslado.
-      const row = page.locator('.clinic-admin-orphan', { hasText: 'Paciente Sintético 0' });
-      check(await row.locator('button').isDisabled(), 'sin evidencia: «Asignar» espera a que se elija sucursal');
-      await row.locator('select').selectOption('b2');
-      await row.locator('button').click(); await page.waitForTimeout(1200);
-      const tr = await calls(page, 'smyl_transfer_patient_branch');
-      check(tr.length === 1 && tr[0].p_patient_id === 'q0' && tr[0].p_to_branch === 'b2', 'asignar a mano usa smyl_transfer_patient_branch: ' + JSON.stringify(tr));
-      // Por revisar con su propuesta: apply con la lista de un paciente.
-      await page.locator('.clinic-admin-orphan', { hasText: 'Carla Prueba' }).locator('button').click(); await page.waitForTimeout(1200);
-      const one = (await calls(page, 'smyl_patient_branch_backfill_apply')).filter((a) => a.p_patient_ids);
-      check(one.length === 1 && one[0].p_patient_ids[0] === 'r1', 'por revisar con su propuesta usa apply con ese paciente: ' + JSON.stringify(one));
       check(errs.length === 0, 'global: sin errores de página ' + JSON.stringify(errs));
       await ctx.close();
     }

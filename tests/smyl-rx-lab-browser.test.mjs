@@ -247,14 +247,15 @@ test('motor remoto (SAM 3): exige confirmación, no envía nada antes, compara c
     const body = JSON.parse(route.request().postData()); calls.push({ action: body.action, auth: route.request().headers().authorization, body });
     const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: CORS_OK, body: JSON.stringify(data) });
     if (body.action === 'start') return json({ predictionId: 'abcd1234efgh', ticket: 'firma-de-prueba', version: 'v'.repeat(64) });
-    if (body.action === 'status') return ++polls < 2 ? json({ status: 'processing' }) : json({ status: 'succeeded', masks: [{ name: 'mask_1.png', png: await maskPng(0) }, { name: 'mask_2.png', png: await maskPng(120) }] });
+    if (body.action === 'status') return ++polls < 2 ? json({ status: 'processing' }) : json({ status: 'succeeded', masks: [{ name: 'mask_1.png', png: await maskPng(0) }, { name: 'mask_2.png', png: await maskPng(120) }, { name: 'mask_3.png', png: await maskPng(0) }] });
     return json({ ok: true });
   });
   try {
     await load(page);
     await clickImage(page, TEETH[4].cx, TEETH[4].cy); await waitProposal(page); await page.click('#approve');
     await page.evaluate(() => { document.getElementById('remote-box').open = true; });
-    assert.equal(await page.locator('#remote-start').isDisabled(), true, 'sin confirmación no se puede enviar');
+    await page.click('#remote-start');
+    assert.match(await page.locator('#remote-status').textContent(), /Marca la casilla/); assert.match(await page.locator('#status').textContent(), /Marca la casilla/, 'el aviso también sale en la barra de estado visible');
     assert.equal(calls.length, 0); assert.deepEqual(external, [], 'antes de confirmar no hay ninguna petición externa');
     assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill');
     await page.evaluate(() => { document.getElementById('remote-advanced').open = true; }); await page.check('#remote-confirm'); await page.fill('#remote-prompt', 'teeth'); await page.fill('#remote-threshold', '0,1');
@@ -265,6 +266,7 @@ test('motor remoto (SAM 3): exige confirmación, no envía nada antes, compara c
     assert.deepEqual([calls[0].body.confirm, calls[0].body.mime, calls[0].body.prompt, calls[0].body.threshold], [true, 'image/jpeg', 'teeth', 0.1]);
     assert.ok(calls[0].body.imageBase64.length > 100); assert.ok(!JSON.stringify(calls[0].body).includes('caso-real-nombre-paciente'), 'el nombre del archivo no viaja');
     assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/); assert.match(await page.locator('#privacy-text').textContent(), /servicio externo/);
+    assert.match(await page.locator('#status').textContent(), /2 candidato\(s\) \(de 3: se quitaron 1 repetidos/, 'el candidato repetido se quita y se informa');
     const items = await page.locator('#remote-list li').allTextContents();
     const first = Number(/IoU (\d+(?:,\d+)?)/.exec(items[0])[1].replace(',', '.')), second = Number(/IoU (\d+(?:,\d+)?)/.exec(items[1])[1].replace(',', '.'));
     assert.ok(first > 0.9, 'el candidato igual al contorno aprobado coincide: ' + first); assert.ok(second < 0.5, 'el desplazado casi no coincide: ' + second);
@@ -292,6 +294,7 @@ test('motor remoto: un error del servicio se muestra sin romper el laboratorio',
     await page.check('#remote-confirm'); await page.click('#remote-start');
     await page.waitForFunction(() => /Sólo la persona titular/.test(document.getElementById('remote-status').textContent));
     assert.equal(await page.locator('#remote-start').isDisabled(), false, 'se puede reintentar');
+    assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill', 'un rechazo previo al envío no marca la imagen como enviada');
     await page.locator('#remote-start').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, 0));
     await clickImage(page, TEETH[2].cx, TEETH[2].cy); await waitProposal(page);
     assert.deepEqual(errors, []);
