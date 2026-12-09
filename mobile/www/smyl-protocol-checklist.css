@@ -330,3 +330,12 @@ textarea.pc-input{resize:vertical;min-height:64px}
 
 /* Con la hoja «Firmar nota» abierta, la burbuja de MILA no tapa nada. */
 @media (max-width:640px){ body:has(.nt-live .nt-sign:not([hidden])) .mila-dock{display:none!important} }
+
+/* Parte del plan de tratamiento ligada a la cita («Esta consulta realiza…»). */
+.pc-plan{display:grid;gap:8px;margin:0 0 12px;padding:12px 14px;border:1px solid #c9d6ef;border-radius:10px;background:#f4f7fd}
+.pc-plan[hidden]{display:none}
+.pc-plan-line{margin:0;font-weight:600;color:#1d2a4d}
+.pc-plan-check{display:flex;align-items:center;gap:10px;cursor:pointer;color:#1d2a4d}
+.pc-plan-check input{width:20px;height:20px;margin:0;accent-color:#2d3a9e}
+.pc-plan-check input:disabled{cursor:not-allowed}
+.pc-plan-check input:focus-visible{outline:2px solid #194391;outline-offset:2px}

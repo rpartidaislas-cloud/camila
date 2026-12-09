@@ -110,6 +110,8 @@
       materials: { text: '', na: false, items: [], location: '', noteSaved: false, op: null, proposed: false, result: '' },
       instructions: { text: '', na: false },
       next: { na: false, has: false },
+      // Parte del plan de tratamiento ligada a la cita: solo la ejecución y si ya quedó ligada (la nota se guarda una vez con ella); off = el doctor desmarcó la casilla.
+      plan: { executionId: '', linked: false, off: false },
       message: '',
       details: []
     };
@@ -131,6 +133,7 @@
     // Estado guardado antes de las plantillas (o escrito a mano): el texto de «Qué se hizo» pasa a «Otro» sin perder nada.
     var T0 = plantillas();
     if (T0 && !b.proc.id && b.did.text.trim()) { b.proc.id = 'otro'; b.proc.auto = false; b.proc.values.que = b.did.text.trim().slice(0, MAX_DID); }
+    b.plan.executionId = str(b.plan.executionId); b.plan.linked = b.plan.linked === true; b.plan.off = b.plan.off === true;
     if (!Array.isArray(b.charge.ids)) b.charge.ids = [];
     if (!Array.isArray(b.charge.items)) b.charge.items = [];
     if (!b.charge.names || typeof b.charge.names !== 'object') b.charge.names = {};
@@ -448,6 +451,8 @@
       return e;
     }
     function btn(text, cls, fn) { var b = el('button', cls || 'pc-btn', text, { type: 'button' }); if (fn) b.addEventListener('click', fn); return b; }
+    // Parte del plan de la cita (la lee el anfitrión con loadPlanItem): {executionId,label,serviceId,teeth,surfaces,status} o null. Solo se guarda en `st.plan` lo mínimo.
+    var plan = null, planNotice = '', planPending = false;
     function persist() { if (typeof c.onChange === 'function') c.onChange(st); }
     function changed() { st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
     function clearHit() { hitOn = false; if (hitTimer) { clearTimeout(hitTimer); hitTimer = null; } }
@@ -460,7 +465,7 @@
     function frozen() { return locked() || signBusy; }
     function runOf() { var op = st.materials.op; return op ? runs[op.key] || null : null; }
     function busy() { var r = runOf(); return !!(r && r.status === 'running'); }
-    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; aiState = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; view = 0; viewTouched = false; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
+    function finish(msg, details) { st = blank(); plan = null; planNotice = ''; planPending = false; st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; aiState = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; view = 0; viewTouched = false; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
     // Las dos pistas de después de guardar (descuento y cuenta) son independientes; el resumen sale cuando ambas terminaron.
     function matPart() {
       var r = st.materials.result;
@@ -641,7 +646,7 @@
         if (els['acc_' + step.key]) els['acc_' + step.key].hidden = status !== 'proposed';
         if (els['na_' + step.key]) els['na_' + step.key].setAttribute('aria-pressed', String(status === 'na'));
       });
-      paintPatient(); paintNote(); paintSteps(); paintAside();
+      paintPatient(); paintNote(); paintSteps(); paintAside(); paintPlan();
       if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
       if (els.matHint) els.matHint.textContent = kitApplied() ? matHintText() : 'Se descuenta al firmar.';
@@ -1134,6 +1139,47 @@
       st.service.items = st.service.items.filter(function (x) { return x.id !== id; }); st.service.proposed = false;
       kitDrop(id); st.message = ''; var g = followService(), m = st.message; changed(); st.message = m; if (g) draw(); else paint(); if (pk && pk.refresh) pk.refresh();
     }
+    function planSurfaces() { var T = plantillas(); return plan ? (T ? T.SURFACES.filter(function (k) { return plan.surfaces.indexOf(k) >= 0; }) : plan.surfaces) : []; }
+    function planLine() {
+      var teeth = plan.teeth.slice().sort(function (a, b) { return Number(a) - Number(b); }), sf = planSurfaces();
+      return 'Parte del plan: ' + plan.label + (teeth.length ? ' · ' + (teeth.length > 1 ? 'piezas ' : 'pieza ') + teeth.join(', ') : '') + (sf.length ? ' · caras ' + sf.join('-') : '');
+    }
+    // La casilla «Esta consulta realiza…»: marcada por omisión; una vez ligada (primer guardado con la ejecución) queda fija.
+    // Solo se puede ligar en el alta de la nota: si ya se guardó (borrador con revisión o descuento hecho) sin la parte, ya no se promete «realizada».
+    function noteSaved() { return !!st.materials.noteSaved || st.note.revision != null; }
+    function planWanted() { return !!plan && (st.plan.linked || (!st.plan.off && !noteSaved())); }
+    // Una sola vez por parte: servicio (si no hay), pieza y caras (si están vacías), como «propuesto» para que el doctor lo confirme. Nunca pisa lo que ya puso.
+    function seedPlan(retry) {
+      if (!plan || locked() || signBusy) return false;
+      var first = st.plan.executionId !== plan.executionId;
+      if (retry ? !planPending : !first) return false;
+      planPending = false;
+      if (first) st.plan = { executionId: plan.executionId, linked: false, off: false };
+      var svcChanged = false, T = plantillas(), PS = safety();
+      if (first && plan.serviceId && !st.service.items.length) { st.service.items.push({ id: plan.serviceId, name: '' }); st.service.seeded = true; svcChanged = true; }
+      if (svcChanged) { var f0 = catalog.rows.filter(function (y) { return y.id === plan.serviceId; })[0]; if (f0) st.service.items[0].name = str(f0.name); followService(); }
+      var pd = procDef(st), seeded = false;
+      if (plan.teeth.length && !str(st.site.tooth).trim() && !(pd && pd.site === 'scope')) {
+        var tx = PS && PS.formatTeeth ? PS.formatTeeth(plan.teeth) : plan.teeth.join(', ');
+        if (tx) { st.site.tooth = tx; st.site.confirmed = false; st.site.at = null; st.site.proposed = true; seeded = true; }
+      }
+      var sf = planSurfaces();
+      if (sf.length && !st.proc.surfaces.length) {
+        if (pd && pd.site === 'teeth_surfaces') { st.proc.surfaces = sf; st.site.proposed = true; seeded = true; }
+        else if (catalog.status === 'idle' || catalog.status === 'loading') planPending = true;
+      }
+      if (plan.teeth.length && !str(st.site.tooth).trim() && (catalog.status === 'idle' || catalog.status === 'loading')) planPending = true;
+      persist();
+      if (svcChanged) applyKit(plan.serviceId);
+      return svcChanged || seeded;
+    }
+    function setPlanItem(res) {
+      if (disposed) return;
+      var r0 = res && typeof res === 'object' && ('item' in res || 'notice' in res) ? res : { item: res, notice: '' };
+      plan = cleanPlan(r0.item); planNotice = plan ? '' : str(r0.notice);
+      if (plan) seedPlan(false);
+      if (host.isConnected) draw();
+    }
     // Servicio de la cita de hoy: se toma una sola vez y llega ya elegido (el doctor lo revisa en la hoja de firma: «Al firmar queda por cobrar: …»).
     function seedService() {
       var s0 = st.service, a = appt(); if (s0.seeded || !a) return;
@@ -1163,7 +1209,7 @@
         return Promise.resolve(sb().from('smyl_service_categories').select('key,name,sort_order,hidden').eq('tenant_id', c.tenant)).then(function (rc) { catalog.cats = rc && !rc.error && Array.isArray(rc.data) ? rc.data : []; }, function () { catalog.cats = []; });
       }).then(function () {
         st.service.items.forEach(function (x) { if (!x.name) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (f) x.name = str(f.name); } });
-      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (!viewTouched) view = 0; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
+      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (!viewTouched) view = 0; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); if (planPending && seedPlan(true)) { persist(); draw(); } });
     }
     // Formato de nota que daría un servicio (lo decide procedureFor: «Tipo de consulta» del servicio y, si no, su nombre).
     function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
@@ -1843,6 +1889,8 @@
       persist(); signBusy = true; closePop(false); paint();
       return (complete ? safetyReady() : Promise.resolve()).then(function () {
         var values = valuesFor(), opts = procOpts(); if (fixed && fixed.id) opts.appointmentId = fixed.id;
+        // Primer guardado con la casilla marcada: la nota nace ligada a la parte del plan (la base la completa al firmar).
+        var sendsPlan = planWanted() && !st.plan.linked; if (sendsPlan) opts.execution = { id: plan.executionId };
         if (PS && typeof PS.prepareProcedure === 'function') {
           var chk = PS.prepareProcedure(values, { asa: opts.asa, asaError: opts.asaError }, complete);
           if (chk.error) { signBusy = false; signErr = chk.error; paint(); return null; }
@@ -1852,6 +1900,8 @@
         var flags = { complete: complete, silent: true, noteId: st.note.id, revision: st.note.revision }, saved = null;
         return saveNote(values, flags, opts).then(function (res) {
           saved = res || {};
+          // sendsPlan solo es verdad en el alta (la nota aún no existía): saveProcedureNote usa entonces smyl_create_procedure_note_v1 con la ejecución.
+          if (sendsPlan) { st.plan.linked = true; st.plan.executionId = plan.executionId; }
           if (saved.noteId) st.note.id = saved.noteId;
           if (saved.revision != null) st.note.revision = saved.revision;
           persist();
@@ -1962,6 +2012,7 @@
       var pend = [st.bp.proposed && 'presión', st.site.proposed && 'pieza', st.anesthesia.proposed && 'anestesia', st.did.proposed && 'observaciones'].filter(Boolean), dflt = defaultsPending();
       els.signDetail.textContent = [(typeof c.patientLine === 'function' && (c.patientLine() || {}).name) || 'Paciente', siteText(), allergyShort()].join(' · ') + (pend.length ? ' y lo que propuso MILA (' + pend.join(', ') + ')' : '') + (dflt ? ' y lo de siempre prellenado (marcado en la nota)' : '');
       els.sumMat.textContent = signMaterialText(); els.sumCta.textContent = signCuentaText();
+      var pw = planWanted(); els.sumPlanT.hidden = !pw; els.sumPlan.hidden = !pw; els.sumPlan.textContent = pw ? 'Al firmar, «' + plan.label + '» queda como realizada en el plan.' : '';
       paintSignNotes();
       els.signErr.hidden = !signErr; els.signErr.textContent = signErr || '';
       els.signGo.disabled = signBusy; els.signBack.disabled = signBusy; els.signCb.disabled = signBusy;
@@ -1986,7 +2037,8 @@
       els.signExtra = el('div', 'nt-extra');
       var sum = el('dl', 'nt-sum');
       els.sumMat = el('dd', null, ''); els.sumCta = el('dd', null, '');
-      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'Ya no se edita; se corrige con adenda.'), el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta);
+      els.sumPlanT = el('dt', null, 'Plan'); els.sumPlan = el('dd', null, ''); els.sumPlanT.hidden = true; els.sumPlan.hidden = true;
+      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'Ya no se edita; se corrige con adenda.'), el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta); sum.append(els.sumPlanT, els.sumPlan);
       els.signErr = el('p', 'pc-err', '', { role: 'alert' }); els.signErr.hidden = true;
       var foot = el('div', 'nt-foot nt-sign-foot'); els.signBack = btn('Volver', 'pc-btn nt-link', function () { closeSign(); els.saveBtn.focus(); });
       els.signGo = btn('Firmar', 'pc-btn pc-primary pc-sign-go', function () { runSave(true); });
@@ -1995,6 +2047,32 @@
       return w;
     }
 
+    // «Parte del plan»: qué parte del tratamiento aceptado trae esta cita y la casilla que la liga a la nota (solo texto del servidor con textContent).
+    function planBlock() {
+      var w = el('section', 'pc-plan', null, { 'aria-label': 'Parte del plan de tratamiento', 'data-pc-plan': '' }); els.plan = w; w.hidden = true;
+      els.planLine = el('p', 'pc-plan-line'); els.planLine.dataset.pcPlanLine = '';
+      var lab = el('label', 'pc-plan-check'); els.planCb = el('input', null, null, { type: 'checkbox', 'data-pc-plan-check': '' }); els.planCbText = el('span');
+      lab.append(els.planCb, els.planCbText);
+      els.planCb.addEventListener('change', function () { if (frozen() || st.plan.linked || !plan) { paint(); return; } st.plan.off = !els.planCb.checked; signErr = ''; persist(); paint(); });
+      els.planNote = el('p', 'pc-hint pc-plan-note', '', { role: 'status' }); els.planNote.dataset.pcPlanNote = '';
+      w.append(els.planLine, lab, els.planNote);
+      return w;
+    }
+    function paintPlan() {
+      if (!els.plan) return;
+      var show = !!plan || !!planNotice; els.plan.hidden = !show; if (!show) return;
+      els.planLine.hidden = !plan; els.planCb.parentNode.hidden = !plan;
+      if (plan) {
+        var saved = st.plan.linked || st.materials.noteSaved || st.note.revision != null;
+        els.planLine.textContent = planLine();
+        els.planCb.checked = planWanted();
+        els.planCb.disabled = signBusy || saved || locked();
+        els.planCbText.textContent = st.plan.linked ? 'Ligada a «' + plan.label + '»' : 'Esta consulta realiza «' + plan.label + '»';
+        els.planCb.parentNode.hidden = !st.plan.linked && saved;
+        els.planNote.textContent = st.plan.linked ? 'Queda en curso y pasa a realizada cuando firmes la nota.' : saved ? 'Esta nota ya se guardó sin ligar la parte; regístrala desde Procedimientos aceptados.' : '';
+        els.planNote.hidden = !els.planNote.textContent;
+      } else { els.planNote.textContent = planNotice; els.planNote.hidden = false; }
+    }
     function draw() {
       closePop(false); if (sheet) sheet.close(false);
       els = {};
@@ -2063,7 +2141,7 @@
       els.stn4.textContent = '4';
       var main = el('div', 'nt-main'); main.append(stages, step1, card, closeBox, els.retry);
       var cols = el('div', 'nt-cols'); cols.append(main, aside);
-      wrap.append(bar, els.msg, els.details, panel, cols);
+      wrap.append(bar, planBlock(), els.msg, els.details, panel, cols);
       host.replaceChildren(wrap);
       loadAsaView();
       paint(); if (mila) showPanel(mila);
@@ -2142,14 +2220,42 @@
 
     seedService();
     initProc();
+    plan = cleanPlan(typeof c.planItem === 'function' ? (function () { try { return c.planItem(); } catch (e) { return null; } })() : c.planItem);
+    if (plan) seedPlan(false);
     draw();
     watch();
     applyKits();
     ensureCatalog();
-    return { receive: receive, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
-  return { STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
+  /* La parte del plan que la cita lleva ligada (smyl_appointment_procedure). La lee quien monta la tarjeta y se la pasa con setPlanItem.
+     Entra solo una parte «aceptada», o «en curso» con la nota de esta misma consulta. Sin permiso o sin la función en el servidor: no se muestra nada. Otro fallo: aviso discreto; nunca bloquea la consulta. */
+  function cleanPlan(x) {
+    if (!x || typeof x !== 'object') return null;
+    var id = str(x.executionId || x.execution_id); if (!id) return null;
+    function list(v) { return Array.isArray(v) ? v.map(str).filter(Boolean) : []; }
+    return { executionId: id, label: str(x.label).trim() || 'Procedimiento del plan', serviceId: str(x.serviceId || x.service_id), teeth: list(x.teeth), surfaces: list(x.surfaces), status: str(x.status) };
+  }
+  var PLAN_READ_FAIL = 'No se pudo leer la parte del plan de esta cita';
+  function loadPlanItem(appointment, state) {
+    var a = appointment && appointment.id ? appointment : null;
+    if (!a || !root.sb || typeof root.sb.rpc !== 'function') return Promise.resolve({ item: null, notice: '' });
+    return Promise.resolve().then(function () { return root.sb.rpc('smyl_appointment_procedure', { p_appointment_id: a.id }); }).then(function (r) {
+      if (r && r.error) throw r.error;
+      var row = r ? r.data : null; if (Array.isArray(row)) row = row[0] || null;
+      if (!row || typeof row !== 'object' || !row.execution_id) return { item: null, notice: '' };
+      var mine = !!(state && state.plan && state.plan.linked && state.plan.executionId === row.execution_id);
+      if (row.status !== 'accepted' && !(row.status === 'in_progress' && mine)) return { item: null, notice: '' };
+      return { item: cleanPlan({ executionId: row.execution_id, label: row.label, serviceId: row.service_id, teeth: row.teeth, surfaces: row.surfaces, status: row.status }), notice: '' };
+    }).then(null, function (e) {
+      var code = e && e.code, msg = str(e && e.message);
+      if (isNoAccess(e) || code === 'PGRST202' || code === '42883' || /could not find the function|function .* does not exist/i.test(msg)) return { item: null, notice: '' };
+      return { item: null, notice: PLAN_READ_FAIL };
+    });
+  }
+
+  return { loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
     noteText: noteText, noteModel: noteModel, ageText: ageText, chargeFailure: chargeFailure, chargeOutcome: chargeOutcome, chargeSummary: chargeSummary, CHARGE_STATES: CHARGE_STATES,
     todayKey: todayKey, usableLots: usableLots, stockItems: stockItems, planConsumption: planConsumption, eligibleLocations: eligibleLocations, materialSummary: materialSummary, NO_ACCESS_TEXT: NO_ACCESS_TEXT };
 });

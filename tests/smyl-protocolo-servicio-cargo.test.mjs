@@ -45,7 +45,16 @@ const MUTATIONS = {
   siguiente_no_avanza: () => mutate('if (n < 3) setView(n + 1, true); else openSign();', 'if (n < 3) setView(n, true); else openSign();'),
   ir_a_no_abre_etapa: () => mutate("setView(key === 'services' ? 1 : key === 'materials' ? 3 : 2, false);", ''),
   firmar_no_abre_firma: () => mutate("if (n < 4) setView(n, true); else openSign();", 'if (n < 4) setView(n, true);'),
-  plegada_no_abre: () => mutate("if (view !== n && !locked()) setView(n, true); });", "});")
+  plegada_no_abre: () => mutate("if (view !== n && !locked()) setView(n, true); });", "});"),
+  // Parte del plan de la cita (Fase 6).
+  plan_ejecucion_con_casilla_desmarcada: () => mutate('var sendsPlan = planWanted() && !st.plan.linked;', 'var sendsPlan = !!plan && !st.plan.linked;'),
+  plan_promete_con_nota_guardada: () => mutate('function planWanted() { return !!plan && (st.plan.linked || (!st.plan.off && !noteSaved())); }', 'function planWanted() { return !!plan && (st.plan.linked || !st.plan.off); }'),
+  plan_ejecucion_en_cada_guardado: () => mutate('var sendsPlan = planWanted() && !st.plan.linked;', 'var sendsPlan = planWanted();'),
+  plan_siembra_pisa_la_pieza: () => mutate("if (plan.teeth.length && !str(st.site.tooth).trim() && !(pd && pd.site === 'scope')) {", "if (plan.teeth.length && !(pd && pd.site === 'scope')) {"),
+  plan_casilla_editable_tras_ligar: () => mutate('els.planCb.disabled = signBusy || saved || locked();', 'els.planCb.disabled = signBusy;'),
+  plan_hoja_de_firma_sin_texto: () => mutate("els.sumPlan.textContent = pw ?", "els.sumPlan.textContent = false ?"),
+  plan_sin_permiso_como_error: () => mutate("if (isNoAccess(e) || code === 'PGRST202'", "if (code === 'PGRST202'"),
+  plan_siembra_sin_marcar_propuesta: () => mutate("st.site.tooth = tx; st.site.confirmed = false; st.site.at = null; st.site.proposed = true;", "st.site.tooth = tx; st.site.confirmed = false; st.site.at = null; st.site.proposed = false;")
 };
 if (MUTATE) { assert.ok(MUTATIONS[MUTATE], 'mutación desconocida: ' + MUTATE); MUTATIONS[MUTATE](); }
 
@@ -118,6 +127,7 @@ window.__mk = function (cfg) {
     smyl_service_material_usual: (a) => cfg.usualError ? { error: cfg.usualError } : { data: ((cfg.usual || {})[a.p_service_id]) || [] },
     smyl_save_treatment_kit: () => cfg.saveKitError ? { error: cfg.saveKitError } : { data: { ok: true } },
     smyl_sign_clinical_note: () => ({ data: { ok: true } }),
+    smyl_appointment_procedure: () => cfg.planError ? { error: cfg.planError } : { data: cfg.plan === undefined ? null : cfg.plan },
     smyl_post_inventory_movement: (a) => {
       const hit = log.movements.find((m) => m.key === a.p_idempotency_key); if (hit) return { data: hit.id };
       for (const ln of a.p_lines) if (on[ln.item_id] < ln.quantity) return { error: err('Existencia insuficiente en la ubicación y lote seleccionados.', '23514') };
@@ -157,7 +167,7 @@ window.__boot = (o) => {
   const host = document.createElement('div'); document.body.append(host);
   const cur = { host, fake, saves: [], charged: 0, appt: o.appointment === undefined ? { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } : o.appointment, st: Object.assign(window.SmylProtocolChecklist.blank(), o.state || {}) };
   cur.opts = { patient: o.patient || 'pac1', tenant: 't1', canInventory: o.canInventory !== false, canManageInventory: !!o.canManageInventory, appointment: () => cur.appt, safety: () => ({ allergyText: 'Sin alergias' }),
-    saveNote: (prefill, flags) => new Promise((ok) => cur.saves.push({ prefill, flags, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), onChange: (s) => { cur.st = s; }, onCharged: () => { cur.charged++; } };
+    planItem: o.planItem, saveNote: (prefill, flags, opts) => new Promise((ok) => cur.saves.push({ prefill, flags, opts, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), onChange: (s) => { cur.st = s; }, onCharged: () => { cur.charged++; } };
   cur.api = window.SmylProtocolChecklist.mount(host, Object.assign({}, cur.opts, { state: cur.st }));
   cur.q = (s) => host.querySelector(s); cur.text = () => host.textContent;
   cur.msg = () => host.querySelector('.pc-msg').textContent; cur.lines = () => [...host.querySelectorAll('.pc-details li')].map((e) => e.textContent);
@@ -887,4 +897,141 @@ test('IA: una respuesta tardía tras «Sin material» o durante la firma no entr
   }, [LIMP, AIOK]));
   assert.deepEqual(out.sinMaterial, [[], 0, true, 'na']);
   assert.equal(out.firmando[1], 0); assert.equal(out.firmando[2], 0, 'nada de IA se descuenta');
+});
+
+/* ---------- Parte del plan de tratamiento ligada a la cita (Fase 6) ---------- */
+const PLAN = { executionId: 'ex1', label: 'Resina diente 36', serviceId: 's-resina', teeth: ['36'], surfaces: ['D', 'O'], status: 'accepted' };
+
+test('plan: loadPlanItem entrega la parte aceptada (o en curso con la nota de esta consulta); sin permiso o sin la función no muestra nada; otro fallo avisa discreto', async () => {
+  const row = (status) => ({ data: { execution_id: 'ex1', status, label: 'Resina diente 36', service_id: 's-resina', teeth: ['36'], surfaces: ['O', 'D'], plan_item_id: 'p', proposal_id: 'q', proposal_item_id: 'r' } });
+  const run = async (res, state) => { const calls = []; globalThis.sb = { rpc: async (n, a) => { calls.push([n, a]); if (res instanceof Error) throw res; return res; } }; const out = await C.loadPlanItem({ id: 'cita1' }, state); delete globalThis.sb; return [out, calls]; };
+  const [acc, calls] = await run(row('accepted'));
+  assert.deepEqual(calls, [['smyl_appointment_procedure', { p_appointment_id: 'cita1' }]]);
+  assert.deepEqual(acc, { item: { executionId: 'ex1', label: 'Resina diente 36', serviceId: 's-resina', teeth: ['36'], surfaces: ['O', 'D'], status: 'accepted' }, notice: '' });
+  const mine = { plan: { executionId: 'ex1', linked: true, off: false } };
+  assert.equal((await run(row('in_progress'), mine))[0].item.status, 'in_progress', 'en curso con la nota de esta consulta: sigue visible');
+  assert.equal((await run(row('in_progress'), { plan: { executionId: 'otra', linked: true } }))[0].item, null);
+  assert.equal((await run(row('in_progress')))[0].item, null, 'en curso por otra nota: no se ofrece');
+  for (const st of ['completed', 'cancelled', 'deferred']) assert.equal((await run(row(st), mine))[0].item, null, st);
+  assert.deepEqual((await run({ data: null }))[0], { item: null, notice: '' });
+  assert.deepEqual((await run({ error: { code: '42501', message: 'permission denied' } }))[0], { item: null, notice: '' }, 'sin permiso: no se muestra, no es error');
+  assert.deepEqual((await run({ error: { code: 'PGRST202', message: 'Could not find the function' } }))[0], { item: null, notice: '' }, 'migración sin aplicar');
+  assert.deepEqual((await run({ error: { code: '500', message: 'boom' } }))[0], { item: null, notice: 'No se pudo leer la parte del plan de esta cita' });
+  assert.deepEqual((await run(new Error('Failed to fetch')))[0], { item: null, notice: 'No se pudo leer la parte del plan de esta cita' });
+  assert.deepEqual(await C.loadPlanItem(null, null), { item: null, notice: '' }, 'sin cita no se llama');
+});
+
+test('plan: la tarjeta avisa de la parte, siembra propuesta sin pisar lo del doctor y no reseembra al recargar', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async (PLAN) => {
+    const r = {}, B = () => window.SmylProtocolChecklist.blank();
+    // Aviso arriba de la nota.
+    let c = window.__boot({ canInventory: false, patient: 'a', state: window.__ready({ service: window.__svcDone(['s-resina']) }), planItem: PLAN }); await window.__wait(80);
+    r.aviso = [c.q('[data-pc-plan-line]').textContent, c.q('[data-pc-plan-check]').checked, c.q('[data-pc-plan-check]').disabled, c.q('.pc-plan-check').textContent, c.q('[data-pc-plan]').hidden];
+    // Siembra: cita sin servicio, nota vacía.
+    c = window.__boot({ canInventory: false, patient: 'b', appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, state: B(), planItem: PLAN }); await window.__wait(150);
+    let s = c.api.state(); r.siembra = [s.service.items.map((x) => x.id), s.site.tooth, s.site.proposed, s.proc.id, s.proc.surfaces, s.plan];
+    c = window.__boot({ canInventory: false, patient: 'b2', appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, state: B(), planItem: Object.assign({}, PLAN, { surfaces: [] }) }); await window.__wait(150);
+    r.soloPieza = [c.api.state().site.tooth, c.api.state().site.proposed, c.api.state().proc.surfaces];
+    // Sin pisar: el doctor ya puso servicio y pieza (otro servicio), o pieza y caras (resina).
+    const mine = B(); mine.service = window.__svcDone(['s-endo']); mine.site.tooth = '46';
+    c = window.__boot({ canInventory: false, patient: 'c', appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, state: mine, planItem: PLAN }); await window.__wait(150);
+    s = c.api.state(); r.sinPisar = [s.service.items.map((x) => x.id), s.site.tooth, s.site.proposed];
+    const mine2 = B(); mine2.service = window.__svcDone(['s-resina']); mine2.site.tooth = '46'; mine2.site.confirmed = true; mine2.proc.surfaces = ['M']; mine2.proc.id = 'resina'; mine2.proc.auto = false;
+    c = window.__boot({ canInventory: false, patient: 'c2', state: mine2, planItem: PLAN }); await window.__wait(150);
+    s = c.api.state(); r.sinPisar2 = [s.site.tooth, s.proc.surfaces, s.site.confirmed];
+    // Recarga: la parte ya se sembró una vez; si el doctor vació la pieza, no vuelve.
+    const again = B(); again.service = window.__svcDone(['s-resina']); again.plan = { executionId: 'ex1', linked: false, off: false };
+    c = window.__boot({ canInventory: false, patient: 'd', state: again, planItem: PLAN }); await window.__wait(150);
+    r.recarga = [c.api.state().site.tooth, c.api.state().proc.surfaces];
+    // La parte llega tarde (setPlanItem) y un aviso discreto cuando la lectura falló.
+    c = window.__boot({ canInventory: false, patient: 'e', state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); await window.__wait(60); r.antes = c.q('[data-pc-plan]').hidden;
+    c.api.setPlanItem({ item: PLAN, notice: '' }); await window.__wait(30); r.tarde = c.q('[data-pc-plan-line]').textContent;
+    c = window.__boot({ canInventory: false, patient: 'f', state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); await window.__wait(60);
+    c.api.setPlanItem({ item: null, notice: 'No se pudo leer la parte del plan de esta cita' }); await window.__wait(30);
+    r.aviso2 = [c.q('[data-pc-plan]').hidden, c.q('[data-pc-plan-note]').textContent, c.q('[data-pc-plan-check]').offsetParent === null, c.q('.pc-save').disabled];
+    return r;
+  }, PLAN));
+  assert.deepEqual(out.aviso, ['Parte del plan: Resina diente 36 · pieza 36 · caras O-D', true, false, 'Esta consulta realiza «Resina diente 36»', false]);
+  assert.deepEqual(out.siembra, [['s-resina'], '36', true, 'resina', ['O', 'D'], { executionId: 'ex1', linked: false, off: false }], 'servicio, pieza y caras de la parte; pieza y caras quedan «propuestas»');
+  assert.deepEqual(out.soloPieza, ['36', true, []], 'la pieza sembrada queda «propuesta» (por confirmar)');
+  assert.deepEqual(out.sinPisar, [['s-endo'], '46', false], 'lo que el doctor ya puso no se pisa'); assert.deepEqual(out.sinPisar2, ['46', ['M'], true]);
+  assert.deepEqual(out.recarga, ['', []], 'se siembra una sola vez');
+  assert.equal(out.antes, true); assert.equal(out.tarde, 'Parte del plan: Resina diente 36 · pieza 36 · caras O-D');
+  assert.deepEqual(out.aviso2, [false, 'No se pudo leer la parte del plan de esta cita', true, false], 'el aviso no bloquea la consulta');
+});
+
+test('plan: casilla marcada = el primer guardado lleva la ejecución; desmarcada = nota normal; una vez ligada la casilla queda fija y no se vuelve a mandar', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async (PLAN) => {
+    const r = {}, st0 = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) });
+    const draft = async (c) => { c.q('.pc-draft').click(); await window.__wait(5); return c.saves[c.saves.length - 1]; };
+    // Marcada (por omisión): borrador → lleva la ejecución.
+    let c = window.__boot({ canInventory: false, patient: 'a', state: st0(), planItem: PLAN }); await window.__wait(60);
+    let sv = await draft(c); r.marcada = [sv.opts.execution, c.api.state().plan.linked]; sv.done(); await window.__wait(40);
+    r.ligada = [c.api.state().plan, c.q('[data-pc-plan-check]').checked, c.q('[data-pc-plan-check]').disabled, c.q('.pc-plan-check').textContent];
+    c.q('[data-pc-plan-check]').click(); await window.__wait(20); r.tras = [c.q('[data-pc-plan-check]').checked, c.api.state().plan.off];
+    sv = await draft(c); r.segundo = [sv.opts.execution, sv.flags.revision];
+    // Recarga con la nota ya ligada: sigue fija.
+    const h = window.__remount(); r.recarga = [h.querySelector('[data-pc-plan-check]') === null];
+    c = window.__boot({ canInventory: false, patient: 'a2', state: c.api.state(), planItem: Object.assign({}, PLAN, { status: 'in_progress' }) }); await window.__wait(60);
+    r.recargada = [c.q('[data-pc-plan-check]').checked, c.q('[data-pc-plan-check]').disabled, c.q('.pc-plan-check').textContent];
+    // Desmarcada: nota normal, sin ejecución; y no se puede ligar después.
+    c = window.__boot({ canInventory: false, patient: 'b', state: st0(), planItem: PLAN }); await window.__wait(60);
+    const cb = c.q('[data-pc-plan-check]'); cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); await window.__wait(10);
+    r.off = c.api.state().plan.off; sv = await draft(c); r.desmarcada = [sv.opts.execution === undefined, 'execution' in sv.opts, c.api.state().plan.linked]; sv.done(); await window.__wait(40);
+    r.despues = [c.q('[data-pc-plan-check]').checked, c.q('[data-pc-plan-check]').disabled];
+    sv = await draft(c); r.sigue = sv.opts.execution === undefined;
+    // Firma: la ejecución viaja en el primer guardado también al firmar.
+    c = window.__boot({ canInventory: false, patient: 'c', state: st0(), planItem: PLAN }); await window.__wait(60);
+    c.sign(); await window.__wait(5); r.firma = c.saves[0] && c.saves[0].opts.execution;
+    return r;
+  }, PLAN));
+  assert.deepEqual(out.marcada, [{ id: 'ex1' }, false], 'el estado solo dice «ligada» cuando el guardado salió bien');
+  assert.deepEqual(out.ligada, [{ executionId: 'ex1', linked: true, off: false }, true, true, 'Ligada a «Resina diente 36»']);
+  assert.deepEqual(out.tras, [true, false], 'ligada: no se puede desmarcar');
+  assert.deepEqual(out.segundo, [undefined, 1], 'la ejecución solo viaja en el primer guardado');
+  assert.deepEqual(out.recargada, [true, true, 'Ligada a «Resina diente 36»']);
+  assert.equal(out.off, true); assert.deepEqual(out.desmarcada, [true, false, false]);
+  assert.deepEqual(out.despues, [false, true], 'guardada sin la parte: ya no se puede ligar'); assert.equal(out.sigue, true);
+  assert.deepEqual(out.firma, { id: 'ex1' });
+});
+
+test('plan: nota ya guardada (borrador) cuando llega la parte: no promete «realizada», no manda la ejecución y no queda ligada', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async (PLAN) => {
+    const r = {}, st0 = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) });
+    const c = window.__boot({ canInventory: false, patient: 'tarde', state: st0() }); await window.__wait(60);
+    c.q('.pc-draft').click(); await window.__wait(5); c.saves[c.saves.length - 1].done(); await window.__wait(40);
+    r.revision = c.api.state().note.revision;
+    c.api.setPlanItem({ item: PLAN, notice: '' }); await window.__wait(30);
+    r.casilla = [c.q('[data-pc-plan-check]').checked, c.q('[data-pc-plan-check]').parentNode.hidden, c.q('[data-pc-plan-note]').textContent];
+    c.q('.pc-save').click();
+    r.hoja = [...c.host.querySelectorAll('.nt-sum dd')].filter((d) => !d.hidden).map((d) => d.textContent);
+    const n0 = c.saves.length; c.sign(); await window.__wait(5);
+    const sv = c.saves[n0]; r.firma = sv ? ['execution' in sv.opts, c.api.state().plan.linked] : null;
+    return r;
+  }, PLAN));
+  assert.equal(out.revision, 1, 'el borrador ya tiene revisión');
+  assert.deepEqual(out.casilla, [false, true, 'Esta nota ya se guardó sin ligar la parte; regístrala desde Procedimientos aceptados.']);
+  assert.ok(!out.hoja.some((t) => /realizada en el plan/.test(t)), JSON.stringify(out.hoja));
+  assert.deepEqual(out.firma, [false, false], 'no manda la ejecución y no queda ligada');
+});
+
+test('plan: la hoja de firma dice que la parte queda realizada; desmarcada o sin parte, no lo dice', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async (PLAN) => {
+    const r = {}, st0 = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) });
+    const sheet = (c) => { c.q('.pc-save').click(); return [...c.host.querySelectorAll('.nt-sum dd')].filter((d) => !d.hidden).map((d) => d.textContent); };
+    let c = window.__boot({ canInventory: false, patient: 'a', state: st0(), planItem: PLAN }); await window.__wait(60); r.con = sheet(c);
+    c = window.__boot({ canInventory: false, patient: 'b', state: st0(), planItem: PLAN }); await window.__wait(60);
+    const cb = c.q('[data-pc-plan-check]'); cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); r.sin = sheet(c);
+    c = window.__boot({ canInventory: false, patient: 'c', state: st0() }); await window.__wait(60); r.nada = sheet(c);
+    return r;
+  }, PLAN));
+  assert.ok(out.con.includes('Al firmar, «Resina diente 36» queda como realizada en el plan.'), JSON.stringify(out.con));
+  assert.ok(!out.sin.some((t) => /realizada en el plan/.test(t)), 'casilla desmarcada: no dice nada del plan');
+  assert.ok(!out.nada.some((t) => /realizada en el plan/.test(t)), 'sin parte: no dice nada del plan');
+});
+
+test('plan: la tarjeta muestra el texto del servidor con textContent y no se sirve CSS ni cambia nada fuera de lo pedido', () => {
+  assert.doesNotMatch(source.slice(source.indexOf('function planBlock()'), source.indexOf('function draw()')), /innerHTML/);
+  for (const [f, re] of [['smyl-consultorio.js', /C\.loadPlanItem\(planAppt \? \{ id: planAppt\.id \} : null, state\.protocol\[dr\.id\]\)/], ['smyl-patient-360.js', /loadPlanItem\(planRow\?\{id:planRow\.id\}:null,s\.protocol\)/]]) assert.match(read(f), re, f + ' lee la parte de la cita y se la pasa a la tarjeta');
+  assert.match(read('smyl-consultorio.js'), /if \(dr\.ctl === planCtl\) planCtl\.setPlanItem\(res\)/, 'una tarjeta ya cerrada no recibe la parte');
 });
