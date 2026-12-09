@@ -124,3 +124,12 @@ test('el núcleo no toca red ni almacenamiento', async () => {
   const src = readFileSync(new URL('../segmentacion-rx-core.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|document\./);
 });
+
+test('dedupeRegions: quita regiones repetidas o casi contenidas y conserva las distintas', () => {
+  const w = 40, h = 20, rect = (x0, x1) => { const m = new Uint8Array(w * h); for (let y = 2; y < 18; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; return m; };
+  const items = [rect(0, 10), rect(1, 10), rect(0, 5), rect(15, 25), rect(30, 40)].map((mask) => ({ mask, area: mask.reduce((a, b) => a + b, 0) }));
+  // 0 es la mayor; 1 casi igual (IoU alto); 2 está dentro de 0; 3 y 4 son distintas.
+  assert.deepEqual(C.dedupeRegions(items).sort(), [0, 3, 4]);
+  assert.deepEqual(C.dedupeRegions([]), []);
+  assert.deepEqual(C.dedupeRegions(items, { maxIou: 1.01, maxContain: 1.01 }).length, 5, 'con umbrales imposibles no quita nada');
+});

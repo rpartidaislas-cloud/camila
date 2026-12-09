@@ -1,3 +1,9 @@
+## 2026-12-09 — Claude — Laboratorio: primera corrida real de SAM 3 y limpieza de candidatos
+
+- **Primera prueba real del motor remoto (Ricardo):** SAM 3 devolvió **91 candidatos** sobre una panorámica y los contornos siguen bien cada pieza (sin bloques fusionados); confirma entrada/salida del modelo `mattsays/sam3-image`. Había muchos repetidos y algún objeto que no era diente (paladar).
+- **Limpieza (cliente):** `dedupeRegions` en `segmentacion-rx-core.js` (quita traslapes IoU ≥ 0,5 o contenidos ≥ 80 %); se descartan áreas fuera de 0,05–5 % de la imagen (20 % si no es panorámica); numeración por posición izquierda→derecha (no es FDI). El mensaje y el JSON (`remote.filtered`) dicen cuántos se quitaron. Sensibilidad por omisión 0,08 → 0,15. `segmentacion-rx-lab.js?v=5`, `core?v=3`.
+- No verificado: calidad del filtro con otras radiografías (los límites de tamaño son heurísticos).
+
 ## 2026-12-09 — Claude — Laboratorio: la franja ámbar sólo cuando la imagen pudo salir
 
 - La franja «Esta sesión envió una imagen…» se marcaba antes de saber si la función aceptaba la solicitud (Ricardo la vio ámbar con «El motor remoto no tiene clínicas autorizadas», sin que saliera nada). Ahora se marca al aceptarse el envío, o ante errores en que sí pudo salir (red, Replicate); no ante rechazos previos (permisos, configuración, tamaño, sesión). `segmentacion-rx-lab.js?v=4`.
