@@ -84,7 +84,7 @@ Lenguaje descriptivo radiográfico, **sin** nombrar enfermedades, riesgo, deriva
 
 ## Preguntas para el responsable clínico
 1. ¿Qué guía de selección adopta la clínica (ADA/AAOMR 2026, europea/SEDENTEXCT, normativa mexicana)? ¿Pueden facilitar el texto oficial, que el entorno de desarrollo no puede abrir?
-2. ¿Qué lenguaje de incertidumbre se acepta («compatible con», «sugiere», «no se descarta») y cuál no?
+2. ¿Qué lenguaje de incertidumbre descriptiva se acepta («aparente», «zona», «no valorable en esta imagen»)? (Fórmulas como «compatible con <entidad>» quedan fuera mientras no las decida el asesor regulatorio.)
 3. ¿Qué hallazgos incidentales deben generar aviso y derivación (carotídeo, sinusal, ATM, estiloides)? ¿A qué especialista?
 4. ¿Debe SMYL nombrar la modalidad de confirmación (periapical, aleta de mordida, CBCT) o solo indicar que se requiere otra?
 5. ¿Qué límites de edad, embarazo y pediatría deben figurar en la descripción?
