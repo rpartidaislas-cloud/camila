@@ -1,3 +1,10 @@
+## 2026-12-09 — Claude — Humo de la ficha: «Agregar» se comprueba por fila (no por conteo de botones)
+
+- **Qué fallaba:** desde 5A-bis (PR 531), `tests/qa/ficha-contexto-smoke.cjs` contaba todos los `.p360-inline-link` de «Datos del paciente» y la fila «Sucursal» añadió su propio botón («Asignar sucursal» / «Cambiar»). La app está bien: el botón vive en su fila (`branchRow`, `smyl-patient-360.js`), no en las de contacto.
+- **Arreglo (solo la prueba):** nuevo `datosRowButtons()` lee los botones de cada fila por su rótulo `<dt>`. Comprueba: sin teléfono ni correo → «Agregar» en Teléfono y en Correo; con teléfono → nada en Teléfono y «Agregar» en Correo; en ambos casos ningún «Agregar» (`data-p360-edit-patient`) en otra fila. El clic que abre «Editar paciente» ahora apunta a `[data-p360-edit-patient]`.
+- **Mutaciones (revertidas):** quitar «Agregar» de `contactRow` → falla la comprobación 4; mostrarlo aunque haya teléfono → falla la de «solo en el correo». Con la app intacta: «Todo bien» (corrido de día; las 2 de fecha nocturnas no se vieron).
+- Sin cambios en la app ni en versiones de caché.
+
 ## 2026-12-09 — Claude — Sucursales, 5B-1: registro de accesos entre sucursales (SQL; en revisión final)
 
 - **Qué es:** cuando alguien abre la ficha de un paciente (perfil o chat) que está registrado en una sucursal a la que esa persona NO pertenece (le llegó por una cita, un compartido o el equipo tratante), queda una fila: quién, qué paciente, de qué sucursal y desde dónde. Lo lee solo el perfil «Todas las sucursales» **con permiso de pacientes** (el reporte devuelve nombres). **Es un registro de uso de la app, NO un control de acceso**: lo escribe la pantalla al abrir la ficha; una lectura directa por la API no pasa por aquí. Lo que impide el acceso son los candados de las Fases 1 a 4.
