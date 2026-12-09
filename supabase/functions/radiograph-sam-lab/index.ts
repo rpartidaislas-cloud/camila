@@ -5,12 +5,13 @@
 // la imagen se manda por confirmación explícita, sin paciente y sin guardarse (esta función no escribe en ninguna tabla).
 import { requireUser } from "../_shared/auth.ts";
 import { makeCors } from "../_shared/cors.ts";
-import { checkLimitClinicaPorHora } from "../_shared/limits.ts";
+import { checkLimitClinicaPorHora, checkLimitSinConsumir } from "../_shared/limits.ts";
 import {
-  LabError, MAX_BODY_CHARS, cancelPrediction, checkAccess, createPrediction, getStatus, parseHourlyLimit, parsePredictionId, parseStartBody, resolveVersion, signPrediction, verifyPrediction,
+  LabError, MAX_BODY_CHARS, cancelPrediction, checkAccess, createPrediction, getStatus, parseGlobalHourlyLimit, parseHourlyLimit, parsePredictionId, parseStartBody, resolveVersion, signPrediction, verifyPrediction,
 } from "../_shared/replicate-sam-lab.ts";
 
 const LIMITE_POR_HORA = parseHourlyLimit(Deno.env.get("RADIOGRAPH_SAM_LAB_HOURLY_LIMIT"));
+const LIMITE_GLOBAL_POR_HORA = parseGlobalHourlyLimit(Deno.env.get("RADIOGRAPH_SAM_LAB_GLOBAL_HOURLY_LIMIT"));
 
 // Lee el cuerpo por trozos y corta al pasar el tope, aunque falte content-length.
 async function readBodyText(req: Request, maxChars: number): Promise<string> {
@@ -60,8 +61,14 @@ Deno.serve(async (req: Request) => {
 
     if (action === "start") {
       const request = parseStartBody(body); // valida confirmación, imagen y texto antes de gastar cupo
-      const limit = await checkLimitClinicaPorHora(auth.tenantId, cors, { prefijo: "rx-sam-lab", limite: LIMITE_POR_HORA });
+      // La clínica debe existir, estar activa y con plan vigente. OJO: una cuenta recién registrada SÍ pasa (el alta crea la fila con un mes de prueba); el freno real al gasto son los topes de abajo.
+      const plan = await checkLimitSinConsumir(tenantId, cors);
+      if (!plan.allowed) return plan.response as Response;
+      const limit = await checkLimitClinicaPorHora(tenantId, cors, { prefijo: "rx-sam-lab", limite: LIMITE_POR_HORA });
       if (!limit.allowed) return limit.response as Response;
+      // Tope global (todas las clínicas): cuenta como «clínica» fija. Se cobra después del tope por clínica para no gastarlo con rechazos.
+      const global = await checkLimitClinicaPorHora("global", cors, { prefijo: "rx-sam-lab-global", limite: LIMITE_GLOBAL_POR_HORA });
+      if (!global.allowed) return reply(429, { error: "El motor remoto alcanzó su tope general por hora. Intenta más tarde." });
       const { id, version } = await createPrediction(deps, request);
       return reply(200, { predictionId: id, ticket: await signPrediction(token, id, tenantId), version });
     }
