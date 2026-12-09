@@ -47,6 +47,7 @@ test('«lo de siempre»: llena solo lo vacío con opciones válidas, dice de qu�
   assert.equal(p.defaultsFrom, 's1'); assert.deepEqual(Object.keys(p.defaults).sort(), ['hizo', 'placa', 'sarro']);
   assert.deepEqual(await defLine(page), { hidden: false, text: 'Con lo de siempre de Limpieza dental: revisa lo marcado' });
   assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/, 'lo prellenado cuenta como lleno');
+  assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '2', '«lo de siempre» sin revisar abre en la nota, no salta al cierre');
   // Cada dato prellenado queda marcado «por revisar» (como lo de MILA) y la hoja de firma lo nombra.
   assert.deepEqual(await page.$$eval('.nt-paper .nt-bl.is-proposed', (bs) => bs.map((b) => b.getAttribute('data-blank')).sort()), ['hizo', 'placa', 'sarro']);
   await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
@@ -63,7 +64,7 @@ test('«lo de siempre»: llena solo lo vacío con opciones válidas, dice de qu�
   assert.deepEqual([s.anes.agent, s.anes.none, s.anes.carts, s.tooth, s.obs], ['', false, null, 'Boca completa', undefined]);
   assert.equal(await page.evaluate(() => window.__selects[0]), 'id,name,active,category,consulta_tipo,en_consulta,consulta_defaults,next_visit_days');
   // Una sola vez por servicio: lo que el doctor cambia después no se vuelve a pisar.
-  await pick(page, 'placa', 'Abundante');
+  await page.click('[data-stage="2"]'); await pick(page, 'placa', 'Abundante');
   assert.equal((await proc(page)).values.placa, 'Abundante');
   assert.equal(await page.locator('.nt-paper .nt-bl.is-proposed[data-blank="placa"]').count(), 0, 'lo que el doctor cambió ya no se marca');
   await page.evaluate(() => window.__api.receive('hecho'));
@@ -85,8 +86,8 @@ test('«lo de siempre» no pisa lo que ya había (doctor o MILA) y sin defaults 
 
 test('cambiar de servicio: lo de siempre del anterior que no se tocó se quita, lo tocado pasa a Observaciones y se aplica lo del nuevo', { skip }, con(async (browser) => {
   const { page, errs } = await abrir(browser, 'defaults=1&servicio=' + encodeURIComponent('Limpieza dental'));
-  await pick(page, 'placa', 'Abundante');   // el doctor tocó «Placa»
-  await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))'); await page.waitForTimeout(150);
+  await page.click('[data-stage="2"]'); await pick(page, 'placa', 'Abundante');   // el doctor tocó «Placa»
+  await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))'); await page.waitForTimeout(150);
   const p = await proc(page);
   assert.equal(p.id, 'resina'); assert.equal(p.defaultsFrom, 's3');
   assert.equal(p.values.aislamiento, 'Absoluto'); assert.equal(p.values.color, 'A2');
@@ -111,7 +112,7 @@ test('próxima cita sugerida: fecha larga y cada cuánto; «Agendar» manda pref
   const esperado = await page.evaluate(() => { const n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 30, 14, 30, 0, 0); return { iso: d.toISOString(), largo: d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }; });
   assert.equal(await page.textContent('[data-step=next] .pc-dat'), 'Sugerida: ' + esperado.largo + ' · en 1 mes');
   assert.equal(await page.getAttribute('[data-step=next]', 'data-state'), 'todo', 'sugerir no cuenta como cita agendada');
-  await page.click('[data-step=next] button');
+  await page.click('[data-stage="3"]'); await page.click('[data-step=next] button');
   const sched = await page.evaluate(() => window.__sched);
   assert.deepEqual(sched, [{ preferredStart: esperado.iso, serviceId: 's1' }]);
   assert.deepEqual(errs, []);
@@ -129,11 +130,11 @@ test('próxima cita sugerida: fecha larga y cada cuánto; «Agendar» manda pref
 test('sin next_visit_days, con otra cita próxima o con «No aplica» no hay sugerencia y «Agendar» sale como siempre', { skip }, con(async (browser) => {
   let { page } = await abrir(browser, 'servicio=' + encodeURIComponent('Limpieza dental'));
   assert.equal(await page.textContent('[data-step=next] .pc-dat'), 'Sin cita próxima');
-  await page.click('[data-step=next] button'); assert.deepEqual(await page.evaluate(() => window.__sched), [null], 'onSchedule() sin datos');
+  await page.click('[data-stage="3"]'); await page.click('[data-step=next] button'); assert.deepEqual(await page.evaluate(() => window.__sched), [null], 'onSchedule() sin datos');
   await page.close();
   ({ page } = await abrir(browser, 'proxima=30&haycita=1'));
   assert.equal(await page.textContent('[data-step=next] .pc-dat'), 'jueves 24 de diciembre');
-  await page.click('[data-step=next] button'); assert.deepEqual(await page.evaluate(() => window.__sched), [null]);
+  await page.click('[data-stage="3"]'); await page.click('[data-step=next] button'); assert.deepEqual(await page.evaluate(() => window.__sched), [null]);
   await page.close();
   ({ page } = await abrir(browser, 'proxima=800'));
   assert.equal(await page.textContent('[data-step=next] .pc-dat'), 'Sin cita próxima', 'fuera de 1–730 se ignora');

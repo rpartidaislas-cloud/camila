@@ -178,7 +178,7 @@ test('en pantalla: tocar los espacios llena la nota, MILA propone y «Guardar bo
     assert.match(texto, /Color A2\./); assert.match(texto, /Observaciones: Sin molestias\.$/);
     // Material sin inventario: aviso y campo de texto. Próxima cita: se agenda desde la tarjeta.
     assert.match(await page.textContent('.nt-close'), /Sin acceso a inventario: el material se anota pero no se descuenta/);
-    await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
+    await page.click('[data-stage="3"]'); await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
     assert.equal(await page.textContent('[data-step=next] button'), 'Agendar', 'sin próxima cita el enlace dice «Agendar»');
     await page.click('[data-step=next] button'); assert.equal(await page.evaluate(() => window.__sched), 1);
     await page.waitForFunction(() => document.querySelector('[data-step=next]').textContent.includes('mar 9 dic'));
@@ -325,7 +325,7 @@ test('firma: al abrirla reemplaza la lista y el ASA; la confirmación no repite 
     try {
       await page.evaluate(() => { const st = window.__api.state(); st.site.tooth = 'Boca completa'; st.proc.id = 'otro'; st.proc.values.que = 'Valoración'; st.anesthesia.none = true; st.service.items = []; });
       await page.evaluate(() => window.__api.receive(''));
-      await page.click('.pc-save');
+      await page.click('[data-stage="3"]'); await page.click('.pc-save');
       await page.waitForSelector('.nt-sign:visible');
       assert.equal(await page.locator('.nt-ck:visible').count(), 0, 'la lista se oculta mientras se firma');
       assert.equal(await page.locator('.nt-asa:visible').count(), 0);
@@ -349,7 +349,7 @@ test('material de hoy: un solo «Listo» y la pista cambia con el kit; la cuenta
   const { browser, page } = await montar(1100, { __js: "{ canInventory: false, appointment: () => ({ id: 'c1', branchId: 'b', serviceId: 's1', status: 'arrived' }) }" });
   try {
     assert.equal(await page.textContent('[data-step=cuenta] .pc-cuenta'), 'Al firmar queda por cobrar: Resina');
-    await page.click('.pc-add-mat');
+    await page.click('[data-stage="3"]'); await page.click('.pc-add-mat');
     assert.equal(await page.locator('.nt-more button:text-is("Listo")').count(), 1, 'un solo «Listo» en «Material de hoy»');
     assert.equal(await page.textContent('.nt-sheet-hint'), 'Se descuenta al firmar.', 'sin kit aplicado no se dice que viene del kit');
     await page.click('.nt-sheet-done');

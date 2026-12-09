@@ -425,7 +425,7 @@ return { FISCAL_EXTRACT_MODEL, FISCAL_EXTRACT_MAX_TOKENS, FISCAL_EXTRACT_EFFORT,
 })();
 
 // ── _shared/material-suggest-core.mjs ──
-const { MATERIAL_SUGGEST_FEATURE, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTIDAD, TOPES_MATERIAL_PREDETERMINADOS, UUID_RE, esUuid, topesMaterialDeEntorno, evaluarTopeMaterial, esFarmaco, prepararInventario, MATERIAL_SYSTEM, MATERIAL_SCHEMA, construirTextoMaterial, leerSugerencia } = (() => {
+const { MATERIAL_SUGGEST_FEATURE, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTIDAD, TOPES_MATERIAL_PREDETERMINADOS, UUID_RE, esUuid, topesMaterialDeEntorno, evaluarTopeMaterial, esFarmaco, prepararInventario, MATERIAL_SYSTEM, MATERIAL_SCHEMA, construirTextoMaterial, leerSugerencia, MAX_CATALOGO_ENVIADO, MAX_FALTANTES, UNIDAD_PREDETERMINADA, MATERIAL_MODOS, prepararCatalogo, KIT_SYSTEM, KIT_SCHEMA, construirTextoKit, leerKit } = (() => {
 // Sugerencia de material con IA (función material-suggest), sin Deno ni red. La IA SOLO sugiere: el doctor revisa y confirma en pantalla.
 // A la IA viaja únicamente el nombre (y categoría / tipo de consulta) del servicio y la lista de insumos (nombre y unidad): nada del paciente, la cita, la nota, el profesional ni costos.
 const MATERIAL_SUGGEST_FEATURE = "material_suggest";
@@ -539,7 +539,119 @@ function leerSugerencia(text: any, items: any) {
   return out;
 }
 
-return { MATERIAL_SUGGEST_FEATURE, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTIDAD, TOPES_MATERIAL_PREDETERMINADOS, UUID_RE, esUuid, topesMaterialDeEntorno, evaluarTopeMaterial, esFarmaco, prepararInventario, MATERIAL_SYSTEM, MATERIAL_SCHEMA, construirTextoMaterial, leerSugerencia };
+// ───────── Modo «service_kit»: kit de un servicio a partir del CATÁLOGO de inventario (sin existencias) ─────────
+// A la IA viaja solo el servicio (nombre, categoría, tipo de consulta) y el catálogo (nombre y unidad). Nada de pacientes, costos ni existencias.
+const MAX_CATALOGO_ENVIADO = 300;
+const MAX_FALTANTES = 8;
+const UNIDAD_PREDETERMINADA = "pieza";
+const MATERIAL_MODOS = ["consulta", "service_kit"];
+
+// Para comparar nombres sin acentos, mayúsculas ni espacios de más.
+const normalizar = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+// Filas de smyl_inventory_items (id, name, unit, category) → catálogo para la IA: sin fármacos ni duplicados, por nombre, máx. 300. El índice de la IA es la posición.
+function prepararCatalogo(rows: any) {
+  const vistos = new Set();
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || !esUuid(r.id) || vistos.has(r.id)) continue;
+    if (esFarmaco({ item_name: r.name, category: r.category })) continue;
+    const name = limpiar(r.name, 120);
+    if (!name) continue;
+    vistos.add(r.id);
+    out.push({ item_id: r.id, name, unit: limpiar(r.unit, 30) });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  return out.slice(0, MAX_CATALOGO_ENVIADO);
+}
+
+const KIT_SYSTEM = `Eres un asistente de una clínica dental. Propones el material típico de un kit para un servicio odontológico, con cantidades aproximadas por cita. Es solo una SUGERENCIA que el doctor revisa y corrige.
+Reglas:
+- Para lo que ya existe en el catálogo de la clínica usa SOLO índices de la lista que se te da, con la cantidad por cita en la unidad de la lista. No inventes índices.
+- En "missing" pon solo insumos de consumo típicos del servicio que NO estén en la lista (nombre corto y unidad, por ejemplo "pieza" o "caja").
+- No incluyas fármacos, anestésicos ni dosis, ni en items ni en missing. No tomes decisiones clínicas.
+- Máximo ${MAX_RENGLONES} renglones en items y ${MAX_FALTANTES} en missing. Sin repetir.
+- Si no estás seguro de algo, déjalo fuera: las listas pueden ir vacías.`;
+
+// Sin maxItems/minimum/maxLength: la API rechaza esas restricciones; los topes se aplican en leerKit.
+const KIT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["items", "missing"],
+  properties: {
+    items: {
+      type: "array",
+      description: `Insumos del catálogo para el kit (máximo ${MAX_RENGLONES}), solo por índice de la lista.`,
+      items: {
+        type: "object", additionalProperties: false, required: ["index", "quantity"],
+        properties: {
+          index: { type: "integer", description: "Número del insumo en la lista." },
+          quantity: { type: "number", description: `Cantidad por cita, mayor que 0 y de hasta ${MAX_CANTIDAD}, en la unidad de la lista.` },
+        },
+      },
+    },
+    missing: {
+      type: "array",
+      description: `Insumos de consumo típicos que NO están en la lista (máximo ${MAX_FALTANTES}). Sin fármacos ni anestésicos.`,
+      items: {
+        type: "object", additionalProperties: false, required: ["name", "unit"],
+        properties: {
+          name: { type: "string", description: "Nombre corto del insumo." },
+          unit: { type: "string", description: "Unidad de medida, por ejemplo pieza, caja, par." },
+        },
+      },
+    },
+  },
+};
+
+// Texto para la IA: solo servicio (nombre, categoría, tipo de consulta) y catálogo (índice, nombre y unidad).
+function construirTextoKit(servicio: any, catalogo: any) {
+  const lineas = [`Servicio: ${limpiar(servicio?.name, 100)}`];
+  if (limpiar(servicio?.category, 50)) lineas.push(`Categoría: ${limpiar(servicio.category, 50)}`);
+  if (limpiar(servicio?.consulta_tipo, 30)) lineas.push(`Tipo de consulta: ${limpiar(servicio.consulta_tipo, 30)}`);
+  lineas.push("", catalogo.length ? "Catálogo de insumos de la clínica (índice. nombre — unidad):" : "Catálogo de insumos de la clínica: vacío (todo lo típico va en missing).");
+  catalogo.forEach((it, i) => lineas.push(`${i}. ${it.name}${it.unit ? ` — ${it.unit}` : ""}`));
+  return lineas.join("\n");
+}
+
+// Texto JSON de la IA → { items:[{item_id,quantity}], missing:[{name,unit}] } validado; null si no es JSON con la forma esperada (error de la IA).
+// items: índices válidos sin duplicados, cantidad > 0 y ≤ 50 a 3 decimales, máx. 12. missing: nombre limpio de 2 a 80, unidad 1 a 30 (si no sirve, «pieza»),
+// sin los que ya están en el catálogo (sin acentos ni mayúsculas), sin fármacos, sin repetidos, máx. 8.
+function leerKit(text: any, catalogo: any) {
+  let raw;
+  try { raw = JSON.parse(String(text || "")); } catch { return null; }
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return null;
+  const usados = new Set();
+  const items = [];
+  for (const r of raw.items) {
+    if (items.length >= MAX_RENGLONES) break;
+    if (!r || typeof r !== "object") continue;
+    const i = r.index, q = r.quantity;
+    if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= catalogo.length || usados.has(i)) continue;
+    if (typeof q !== "number" || !Number.isFinite(q)) continue;
+    const cantidad = Math.round(q * 1000) / 1000;
+    if (!(cantidad > 0) || cantidad > MAX_CANTIDAD) continue;
+    usados.add(i);
+    items.push({ item_id: catalogo[i].item_id, quantity: cantidad });
+  }
+  const enCatalogo = new Set(catalogo.map((c) => normalizar(c.name)));
+  const vistos = new Set();
+  const missing = [];
+  for (const m of Array.isArray(raw.missing) ? raw.missing : []) {
+    if (missing.length >= MAX_FALTANTES) break;
+    if (!m || typeof m !== "object" || typeof m.name !== "string") continue;
+    const name = limpiar(m.name, 80);
+    const clave = normalizar(name);
+    if (name.length < 2 || enCatalogo.has(clave) || vistos.has(clave) || esFarmaco({ item_name: name })) continue;
+    let unit = typeof m.unit === "string" ? limpiar(m.unit, 30) : "";
+    if (!/[\p{L}\p{N}]/u.test(unit)) unit = UNIDAD_PREDETERMINADA;
+    vistos.add(clave);
+    missing.push({ name, unit });
+  }
+  return { items, missing };
+}
+
+return { MATERIAL_SUGGEST_FEATURE, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTIDAD, TOPES_MATERIAL_PREDETERMINADOS, UUID_RE, esUuid, topesMaterialDeEntorno, evaluarTopeMaterial, esFarmaco, prepararInventario, MATERIAL_SYSTEM, MATERIAL_SCHEMA, construirTextoMaterial, leerSugerencia, MAX_CATALOGO_ENVIADO, MAX_FALTANTES, UNIDAD_PREDETERMINADA, MATERIAL_MODOS, prepararCatalogo, KIT_SYSTEM, KIT_SCHEMA, construirTextoKit, leerKit };
 })();
 
 // ── material-suggest/index.ts ──
@@ -548,6 +660,8 @@ return { MATERIAL_SUGGEST_FEATURE, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTID
 // Permiso: quien puede LEER el inventario (inventory.read o inventory.manage; el dueño también), decidido aquí con la sesión de la persona.
 // A la IA solo viaja el nombre (y categoría / tipo de consulta) del servicio y la lista de insumos (nombre y unidad): nada del paciente, la cita, la nota, el profesional ni costos.
 // El inventario se lee con la sesión de la persona (smyl_inventory_snapshot) para que el alcance por sucursal lo imponga la base de datos.
+// Segundo modo, body.mode = «service_kit» (Servicios): propone el kit de un servicio a partir del CATÁLOGO de inventario (sin existencias) y avisa qué insumos típicos no están registrados.
+// Exige inventory.manage (el resultado sirve para crear insumos y guardar kits); el catálogo se lee con la sesión de la persona. Mismo feature, topes y cobro que el modo consulta.
 // Tope diario y mensual por clínica (feature «material_suggest»); 1 crédito de IA por sugerencia, cobrado solo si la IA respondió con algo legible.
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || Deno.env.get("SB_URL") || "";
@@ -563,15 +677,92 @@ type Json = Record<string, any>;
 const json = (cors: Record<string, string>, status: number, body: Json) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-async function medir(tenantId: string, r: { ok: boolean; id: string | null; usage: Json | null; ms: number; stop: string | null }) {
+async function medir(tenantId: string, r: { ok: boolean; id: string | null; usage: Json | null; ms: number; stop: string | null }, prefijo = "mat") {
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
   const { error } = await admin.from("smyl_ai_usage_log").insert({
-    tenant_id: tenantId, feature: MATERIAL_SUGGEST_FEATURE, model: FISCAL_EXTRACT_MODEL, request_id: r.id ? `mat:${r.id}`.slice(0, 120) : null, outcome: r.ok ? "ok" : "error",
+    tenant_id: tenantId, feature: MATERIAL_SUGGEST_FEATURE, model: FISCAL_EXTRACT_MODEL, request_id: r.id ? `${prefijo}:${r.id}`.slice(0, 120) : null, outcome: r.ok ? "ok" : "error",
     input_tokens: n(r.usage?.input_tokens), output_tokens: n(r.usage?.output_tokens), cache_read_tokens: n(r.usage?.cache_read_input_tokens),
     cache_write_tokens: n(r.usage?.cache_creation_input_tokens), duration_ms: n(r.ms), stop_reason: r.stop ? r.stop.slice(0, 40) : null,
     estimated_cost_usd: costoEstimadoUsd(FISCAL_EXTRACT_MODEL, r.usage),
   });
   if (error) console.error("[material-suggest] no se pudo medir la IA:", error.message);
+}
+
+// ───────── Modo service_kit ─────────
+// Orden: permiso (manage) → servicio → catálogo → ¿IA configurada? → topes y créditos → IA → medir → cobro.
+async function modoKit(req: Request, CORS: Record<string, string>, tenantId: string, body: Json) {
+  if (!esUuid(body.service_id)) return json(CORS, 400, { ok: false, code: "bad_request", error: "Elige un servicio válido." });
+  const serviceId: string = body.service_id;
+
+  // Permiso decidido en el servidor con la sesión de la persona. Solo inventory.read NO alcanza.
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const asUser = createClient(SB_URL, SB_ANON_KEY, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
+  const permiso = await asUser.rpc("smyl_has_permission", { p_tenant_id: tenantId, p_permission: "inventory.manage" });
+  if (permiso.error) return json(CORS, 503, { ok: false, code: "unavailable", error: "No se pudo verificar tu permiso. Intenta de nuevo." });
+  if (permiso.data !== true) return json(CORS, 403, { ok: false, code: "forbidden", error: "Tu rol no permite administrar el inventario." });
+
+  // Servicio activo de ESTA clínica.
+  const { data: servicio, error: errServicio } = await admin.from("smyl_services").select("name,category,consulta_tipo").eq("tenant_id", tenantId).eq("id", serviceId).eq("active", true).maybeSingle();
+  if (errServicio) return json(CORS, 503, { ok: false, code: "unavailable", error: "No se pudo leer el servicio. Intenta de nuevo." });
+  if (!servicio) return json(CORS, 400, { ok: false, code: "bad_request", error: "El servicio no existe o está inactivo." });
+
+  // Catálogo de insumos activos, con la sesión de la persona (la política de la tabla impone el permiso). Sin existencias ni costos. Catálogo vacío: la IA igual puede avisar qué falta.
+  const cat = await asUser.from("smyl_inventory_items").select("id,name,unit,category").eq("tenant_id", tenantId).eq("active", true).order("name", { ascending: true }).limit(MAX_CATALOGO_ENVIADO * 3);
+  if (cat.error && cat.error.code === "42501") return json(CORS, 403, { ok: false, code: "forbidden", error: "Tu rol no permite administrar el inventario." });
+  if (cat.error) return json(CORS, 503, { ok: false, code: "unavailable", error: "No se pudo leer el catálogo de insumos. Intenta de nuevo." });
+  const catalogo = prepararCatalogo(cat.data);
+
+  const aiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!aiKey) return json(CORS, 503, { ok: false, code: "ai_not_configured", error: "La IA no está configurada todavía. Arma el kit a mano." });
+
+  const ahora = new Date();
+  const [dia, mes] = await Promise.all(
+    [inicioDiaUTC(ahora), inicioMesUTC(ahora)].map((desde) =>
+      admin.from("smyl_ai_usage_log").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("feature", MATERIAL_SUGGEST_FEATURE).gte("created_at", desde)),
+  );
+  const tope = evaluarTopeMaterial(dia.count || 0, mes.count || 0, topesMaterialDeEntorno(Deno.env));
+  if (!tope.permitido) return json(CORS, 429, { ok: false, code: "quota", error: tope.mensaje });
+  if (CONSUMABLES_ENFORCED) {
+    const { data: wallet } = await admin.from("smyl_wallets").select("balance_units").eq("tenant_id", tenantId).eq("resource", "ai_credits").maybeSingle();
+    if (!wallet || Number(wallet.balance_units) < 1) return json(CORS, 402, { ok: false, code: "credits", error: "No hay créditos de IA suficientes. Arma el kit a mano." });
+  }
+
+  const inicio = Date.now();
+  let message: Json | null = null;
+  try {
+    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal: AbortSignal.timeout(FISCAL_EXTRACT_TIMEOUT_MS),
+      headers: { "content-type": "application/json", "x-api-key": aiKey, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: FISCAL_EXTRACT_MODEL, max_tokens: FISCAL_EXTRACT_MAX_TOKENS, system: KIT_SYSTEM,
+        messages: [{ role: "user", content: [{ type: "text", text: construirTextoKit(servicio, catalogo) }] }],
+        output_config: { effort: "low", format: { type: "json_schema", schema: KIT_SCHEMA } },
+      }),
+    });
+    const m = await resp.json().catch(() => ({}));
+    if (resp.ok) message = m;
+    else {
+      const detalle = `${resp.status} ${String(m?.error?.type || "")}: ${String(m?.error?.message || "").replace(/\s+/g, " ").slice(0, 240)}`.trim();
+      console.error("[material-suggest] la IA rechazó la solicitud del kit:", detalle);
+    }
+  } catch { console.error("[material-suggest] no se pudo contactar a la IA"); }
+  const ms = Date.now() - inicio;
+
+  const texto = message && Array.isArray(message.content) ? message.content.filter((b: Json) => b?.type === "text").map((b: Json) => b.text).join("") : "";
+  const kit = message ? leerKit(texto, catalogo) : null;
+  await medir(tenantId, { ok: !!kit, id: message?.id || null, usage: message?.usage || null, ms, stop: message ? (typeof message.stop_reason === "string" ? message.stop_reason : null) : "error" }, "kit");
+  // Sin respuesta legible de la IA: no se cobra.
+  if (!kit) return json(CORS, 502, { ok: false, code: "ai_error", error: "La IA no dio una respuesta clara. Arma el kit a mano." });
+
+  // 1 crédito por propuesta (también si ambos arreglos vienen vacíos: la IA respondió).
+  const { error: errConsumo } = await admin.rpc("smyl_consume", {
+    p_tenant_id: tenantId, p_resource: "ai_credits", p_quantity_units: 1, p_idempotency_key: `material-suggest:kit:${message?.id || crypto.randomUUID()}`,
+    p_source_type: MATERIAL_SUGGEST_FEATURE, p_source_id: null, p_provider: "anthropic", p_provider_model: FISCAL_EXTRACT_MODEL,
+    p_metadata: { mode: "service_kit", token_usage: message?.usage || null, estimated_cost_usd: costoEstimadoUsd(FISCAL_EXTRACT_MODEL, message?.usage), outcome: "ok", renglones: kit.items.length, faltantes: kit.missing.length },
+    p_enforce: CONSUMABLES_ENFORCED,
+  });
+  if (errConsumo) console.error("[material-suggest] no se pudo registrar el consumo del kit:", errConsumo.message);
+  return json(CORS, 200, { ok: true, items: kit.items, missing: kit.missing });
 }
 
 Deno.serve(async (req: Request) => {
@@ -586,6 +777,10 @@ Deno.serve(async (req: Request) => {
   if (raw.length > MAX_BODY) return json(CORS, 400, { ok: false, code: "bad_request", error: "Solicitud inválida." });
   let body: Json;
   try { body = JSON.parse(raw); } catch { return json(CORS, 400, { ok: false, code: "bad_request", error: "Solicitud inválida." }); }
+  // El modo se valida antes que todo lo demás; sin modo (o «consulta») todo sigue como siempre.
+  const modo = body && typeof body === "object" ? body.mode : undefined;
+  if (modo !== undefined && modo !== "consulta" && modo !== "service_kit") return json(CORS, 400, { ok: false, code: "bad_request", error: "Modo no reconocido." });
+  if (modo === "service_kit") return await modoKit(req, CORS, tenantId, body);
   if (!body || typeof body !== "object" || !esUuid(body.service_id) || !esUuid(body.location_id)) {
     return json(CORS, 400, { ok: false, code: "bad_request", error: "Elige un servicio y una ubicación válidos." });
   }

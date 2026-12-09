@@ -33,6 +33,72 @@
 - **Entorno:** se permitieron en el entorno Default `pubmed.ncbi.nlm.nih.gov`, `pmc.ncbi.nlm.nih.gov`, `eutils.ncbi.nlm.nih.gov`, `doi.org`, `api.crossref.org`, `www.ebi.ac.uk`. `WebFetch` no resuelve DNS ni así; `curl` por Bash sí (`doi.org` da 403).
 - **Límites:** no hay cambios en `supabase/` ni en el cliente; el prompt de producción no cambió; nada está activo. No se consultó normativa mexicana ni se afirma cumplimiento. Falta: aprobación regulatoria del uso previsto (asesor) y clínica (responsable) de la ficha; verificar con texto completo las cifras de Ege y del consenso ADA/AAOMR 2026; huecos sin fuente (guía específica de panorámica, RS sin IA para caries y pérdida ósea, control de calidad). Siguiente: fichas de periapical, aleta de mordida y cefalometría; módulos de prompt solo tras aprobación.
 
+## 2026-12-09 — Claude — Fase 5 · Material del servicio con IA en Servicios (sin SQL; republicar `material-suggest`)
+
+- **Función `material-suggest`, modo nuevo `service_kit`** (cuerpo `{mode:'service_kit', service_id}`). El modo de la consulta (Fase 3b) no cambió. **Hay que volver a publicarla** con `docs/bundles/material-suggest.single-file.ts`.
+  - **Permiso:** `inventory.manage`, validado en el servidor con la sesión de quien llama.
+  - **Catálogo:** los insumos activos se leen con la sesión de quien llama; sin fármacos, máximo 300, sin exigir existencia.
+  - **A la IA solo van** el servicio (nombre, categoría y tipo de consulta) y el nombre y la unidad de cada insumo.
+  - **Respuesta:** `{items, missing}`. `missing` va limpio: máximo 8, sin fármacos y sin lo que ya está en el catálogo.
+  - **Topes y cobro:** comparte el feature `material_suggest` y sus topes. Cobra 1 crédito solo si la IA respondió.
+- **Servicios** (`smyl-service-catalog.js` `?v=29`, `smyl-service-catalog-stage1.css` `?v=12`): sección «Material del servicio».
+  - **Cuándo aparece:** solo con `inventory.manage` o para el dueño, en un servicio guardado y activo.
+  - **Edición del kit:** se lee el kit actual («Sin acceso» si la lectura falla por permisos) y se edita: cantidades, quitar y agregar a mano.
+  - **«Sugerir con IA»:** mezcla lo sugerido sin pisar lo que ya había y lo marca con el chip «IA».
+  - **«No está en tu inventario»:** ofrece «Dar de alta en Inventario» con `smyl_create_inventory_item`, con SKU `IA-…`, `p_id` estable y sin precio ni existencias. El cliente también descarta lo que ya existe en su catálogo, incluidos los inactivos.
+  - **Guardado:** solo con «Guardar material del servicio» (`smyl_save_treatment_kit` con `p_expected`; el 40001 avisa y recarga). Si se pulsa «Guardar» del servicio con material sin guardar, pregunta antes de perderlo.
+- `CACHE_VERSION` `-servicio-material-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/servicio-material-kit.test.mjs` (18 pruebas, 12 mutaciones) y las ampliaciones en `tests/material-suggest-core.test.mjs` y `tests/material-suggest.test.mjs`. Se ajustaron `smyl-service-consulta-tipo`, `servicio-editor-smoke` y las pruebas que fijan versiones.
+- **Límites / no probado:**
+  - La IA real y la función en Supabase.
+  - Las RPC contra Postgres real: las pruebas usan un doble.
+  - Inventario no se recarga solo tras dar de alta desde Servicios.
+  - Si el alta llegó y la persona cambió el nombre antes de reintentar, queda el nombre del primer intento.
+- **Siguiente:** Fase 6, la cita vinculada al plan de tratamiento (SQL grande).
+
+## 2026-12-09 — Claude — Humo de la ficha: «Agregar» se comprueba por fila (no por conteo de botones)
+
+- **Qué fallaba:** desde 5A-bis (PR 531), `tests/qa/ficha-contexto-smoke.cjs` contaba todos los `.p360-inline-link` de «Datos del paciente» y la fila «Sucursal» añadió su propio botón («Asignar sucursal» / «Cambiar»). La app está bien: el botón vive en su fila (`branchRow`, `smyl-patient-360.js`), no en las de contacto.
+- **Arreglo (solo la prueba):** nuevo `datosRowButtons()` lee los botones de cada fila por su rótulo `<dt>`. Comprueba: sin teléfono ni correo → «Agregar» en Teléfono y en Correo; con teléfono → nada en Teléfono y «Agregar» en Correo; en ambos casos ningún «Agregar» (`data-p360-edit-patient`) en otra fila. El clic que abre «Editar paciente» ahora apunta a `[data-p360-edit-patient]`.
+- **Mutaciones (revertidas):** quitar «Agregar» de `contactRow` → falla la comprobación 4; mostrarlo aunque haya teléfono → falla la de «solo en el correo». Con la app intacta: «Todo bien» (corrido de día; las 2 de fecha nocturnas no se vieron).
+- Sin cambios en la app ni en versiones de caché.
+
+## 2026-12-09 — Claude — Sucursales, 5B-1: registro de accesos entre sucursales (SQL; en revisión final)
+
+- **Qué es:** cuando alguien abre la ficha de un paciente (perfil o chat) que está registrado en una sucursal a la que esa persona NO pertenece (le llegó por una cita, un compartido o el equipo tratante), queda una fila: quién, qué paciente, de qué sucursal y desde dónde. Lo lee solo el perfil «Todas las sucursales» **con permiso de pacientes** (el reporte devuelve nombres). **Es un registro de uso de la app, NO un control de acceso**: lo escribe la pantalla al abrir la ficha; una lectura directa por la API no pasa por aquí. Lo que impide el acceso son los candados de las Fases 1 a 4.
+- **Migración `20270131100000_smyl_cross_branch_access_log.sql`** (aditiva e idempotente; la aplica Ricardo a mano; no cambia permisos ni lo que cada quien ve; sentinel registrado): tabla `smyl_patient_access_log` (RLS: lee solo global; sin escritura directa), `smyl_log_patient_access(p_patient_id, p_via)` (registra solo si el paciente tiene sucursal, el actor puede acceder a él, NO es global y NO pertenece a esa sucursal por `smyl_my_branch_ids` —persona y perfil profesional—; una fila por persona y paciente por hora, con bloqueo asesor para que no se duplique; devuelve false sin distinguir casos, así no es un oráculo) y `smyl_cross_branch_access_report(p_days, p_limit)`.
+- **Pantalla:** `smyl-patient-branch.js` v2 (`logAccess`, silenciosa, una vez por paciente cada 30 min por página), llamada desde `smyl-patient-360.js` v75 (al cargar la ficha) y `smyl-inbox.js` v116 (ficha del chat con paciente vinculado); tarjeta «Accesos entre sucursales» al final de Mi clínica → Sucursales (`smyl-clinic-admin.js` v43, css v31; solo perfil global; 7/30/90 días; 50 + «Mostrar más»; «Reintentar»; texto «Registra lo que se abre desde la app. No sustituye los permisos de cada sucursal.»). `CACHE_VERSION` termina en `-accesos-sucursales-v1`. No hay lugar natural en «Cuenta y seguridad» (solo enlaza a otras pantallas): la tarjeta se puede mover entera.
+- **Revisión independiente (reviewer):** aprobada. Corregido: el reporte exigía solo «Todas las sucursales» y un rol (p. ej. contador) sin permiso de pacientes habría leído nombres → ahora también `patients.read`; anti-repetición atómica. Mutaciones comprobadas (quitar acceso previo, anti-repetición, exclusión del global, permiso del reporte, pertenencia por perfil profesional) hacen fallar la prueba.
+- **Límites / anotado sin corregir:** sin retención ni purga (el responsable decide cuánto se guarda); el acceso se evalúa con el dominio `patients` también desde el chat, y la anti-repetición no distingue ficha de chat (queda la primera); si la función falla o la migración no está aplicada, el aviso no se reintenta 30 min por paciente (es secundario); `home_branch` no se llama `*branch_id` a propósito para no entrar al registro de candados (convención: columnas de sucursal que no son de alcance se nombran distinto, y solo si no hace falta un candado). No probado: pantalla contra servidor real; que `logAccess` se dispare al abrir ficha/chat en navegador (solo prueba estática de las llamadas); app móvil nativa.
+- Pruebas: `tests/cross-branch-access-log-pglite.test.mjs` (PostgreSQL real, 8 subpruebas), `tests/cross-branch-access-ui.test.mjs`, humo `tests/qa/accesos-sucursales-smoke.cjs`.
+- **Pendiente de la Fase 5B:** rol por sucursal (cambio grande de permisos; decidir si hace falta), «ver como» (solo lectura), prueba de fugas final.
+## 2026-12-09 — Claude — Fase 4 · La consulta, una etapa a la vez (sin SQL)
+
+- **Consulta** (`smyl-protocol-checklist.js` `?v=21`, `.css` `?v=15`):
+  - **Barra de etapas:** ① Servicio ② Nota ③ Cierre ④ Firmar.
+  - **Una etapa abierta a la vez:** las demás se pliegan con un resumen («Limpieza dental», «Sin material») y se abren al tocarlas, con teclado incluido.
+  - **«Siguiente»** al pie de cada etapa; en Cierre dice «Revisar y firmar».
+  - **④ y «Revisar y firmar» llaman `openSign()`** con las mismas reglas de siempre y llevan a Cierre, para que en celular se vea el aviso si la firma falla.
+- **Etapa con la que abre:** la primera sin terminar.
+  - Si «lo de siempre» llenó la nota y no se ha revisado, abre en Nota.
+  - Tras cargar el catálogo se recalcula una sola vez, si la persona aún no navegó.
+  - La etapa abierta no se guarda.
+- **Celular:**
+  - Solo se ve la etapa abierta, con «Siguiente» fijo abajo.
+  - El pie «Firmar nota / Guardar borrador» aparece en Cierre; su aviso de error se ve en cualquier etapa.
+- **Escritorio:** «Antes de firmar» sigue igual.
+- **Sin cambios** en firma, guardado, descuento ni cuenta.
+- `CACHE_VERSION` `-consulta-fase4-v1`. Copias en `mobile/www/`.
+- **Pruebas:**
+  - 4 pruebas nuevas y 6 mutaciones en `smyl-protocolo-servicio-cargo`.
+  - Ajustes en `smyl-consulta-plantillas`, `smyl-consulta-prellenada`, `smyl-protocolo-consulta` y `tests/qa/ficha-contexto-smoke.cjs`: solo se abre la etapa antes de la misma acción.
+- **Límites / no probado:**
+  - Teléfono real e iPhone (`safe-area`).
+  - Lector de pantalla.
+  - En celular, «Guardar borrador» solo se alcanza desde Cierre.
+  - **Pruebas que ya fallaban:** `servicios_repetidos` ninguna prueba la mata; `catalogo_vacio_dice_no_hay` ya no encuentra su cadena. Ya pasaba en main.
+- **Siguiente:** Fase 5, la IA en Servicios sugiere el kit y registra los insumos que falten.
+
 ## 2026-12-09 — Claude — Laboratorio: primera corrida real de SAM 3 y limpieza de candidatos
 
 - **Primera prueba real del motor remoto (Ricardo):** SAM 3 devolvió **91 candidatos** sobre una panorámica y los contornos siguen bien cada pieza (sin bloques fusionados); confirma entrada/salida del modelo `mattsays/sam3-image`. Había muchos repetidos y algún objeto que no era diente (paladar).
