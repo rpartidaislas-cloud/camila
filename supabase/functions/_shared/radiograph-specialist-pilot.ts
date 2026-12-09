@@ -6,7 +6,7 @@
 // confirmación explícita y topes por hora. Todo lo de red se inyecta (`deps.fetch`) para probarlo sin Internet. Sin tipos especiales:
 // corre igual en Deno y en Node.
 import { RADIOGRAPH_EFFORT, RADIOGRAPH_MODEL, RADIOGRAPH_TIMEOUT_MS } from "./radiograph-claude.ts";
-import { findForbiddenDeep } from "./radiograph-specialist-filter.ts";
+import { findForbiddenDeep, findForbiddenToken } from "./radiograph-specialist-filter.ts";
 import { MODALITIES, MODALITY_LABELS, SPECIALIST_PROMPTS, isPlaceholder } from "./radiograph-specialist-prompts.ts";
 import type { Modality } from "./radiograph-specialist-prompts.ts";
 
@@ -142,6 +142,7 @@ export interface PilotDeps {
   fetch: (input: string, init?: Record<string, unknown>) => Promise<Response>;
   apiKey: string;
   timeoutMs?: number;
+  debug?: boolean; // diagnóstico: en un rechazo devuelve la palabra que coincidió (apagado por defecto)
   log?: (event: Record<string, unknown>) => void;
 }
 
@@ -209,18 +210,18 @@ export function validateOutput(value: unknown, modality: Modality): SpecialistOu
   return { schema: 1, modality, imageQuality: value.imageQuality, qualityNote: value.qualityNote, observations, limitations };
 }
 
-export type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string };
+export type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string; token?: string };
 
 // Valida el esquema y aplica el filtro estricto. Nunca devuelve ni registra el texto rechazado: sólo la categoría.
-export function finalize(raw: unknown, modality: Modality): AnalysisResult {
+export function finalize(raw: unknown, modality: Modality, debug = false): AnalysisResult {
   const output = validateOutput(raw, modality);
   if (!output) throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado.");
   const category = findForbiddenDeep(output);
-  if (category) return { ok: false, code: "output_rejected", message: REJECTED_MESSAGE, category };
+  if (category) return { ok: false, code: "output_rejected", message: REJECTED_MESSAGE, category, ...(debug ? { token: findForbiddenToken(output)?.token ?? "" } : {}) };
   return { ok: true, payload: { ok: true, ...output, notice: NOTICE, pilot: true } };
 }
 
 export async function analyze(deps: PilotDeps, req: SpecialistRequest): Promise<AnalysisResult> {
   const system = promptFor(req.modality);
-  return finalize(await callAnthropic(deps, req, system), req.modality);
+  return finalize(await callAnthropic(deps, req, system), req.modality, deps.debug === true);
 }

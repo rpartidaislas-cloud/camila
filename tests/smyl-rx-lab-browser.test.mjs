@@ -355,7 +355,7 @@ test('análisis por IA (piloto): 403, 429, 503 y salida rechazada se explican; s
   const { context, page, errors } = await openLab(t);
   const calls = []; let mode = 'x'; await withSession(page);
   await routePilot(page, calls, () => ({ 403: { status: 403, body: { error: 'Esta cuenta no está autorizada para usar este piloto.' } }, 429: { status: 429, body: { error: 'Tu clínica alcanzó el límite de análisis por hora. Intenta de nuevo en un rato.' } }, 503: { status: 503, body: { error: 'Esta modalidad aún no está disponible en el piloto.' } },
-    rejected: { body: { ok: false, code: 'output_rejected', message: 'La salida no cumplió las reglas de lenguaje y no se muestra.' } }, bad: { body: { ok: true, observations: 'x' } } }[mode]));
+    rejected: { body: { ok: false, code: 'output_rejected', message: 'La salida no cumplió las reglas de lenguaje y no se muestra.', category: 'normalidad' } }, bad: { body: { ok: true, observations: 'x' } } }[mode]));
   try {
     await load(page); await page.check('#spec-test'); await page.check('#spec-external');
     const run = async (m) => { mode = m; await page.click('#spec-start'); await page.waitForFunction(() => !document.getElementById('spec-start').disabled); };
@@ -364,7 +364,7 @@ test('análisis por IA (piloto): 403, 429, 503 y salida rechazada se explican; s
     assert.equal(await page.locator('#spec-out').isVisible(), false);
     await run('429'); assert.match(await page.locator('#spec-status').textContent(), /límite de análisis por hora/); assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/, '429 es ambiguo (nuestro tope o el del proveedor): se marca por prudencia');
     await page.evaluate(() => document.getElementById('privacy-pill').classList.remove('sent'));
-    await run('rejected'); assert.match(await page.locator('#spec-status').textContent(), /no cumplió las reglas de lenguaje y no se muestra/); assert.equal(await page.locator('#spec-out').isVisible(), false, 'no se muestra nada');
+    await run('rejected'); assert.match(await page.locator('#spec-status').textContent(), /no cumplió las reglas de lenguaje y no se muestra \(regla: normalidad\)/); assert.equal(await page.locator('#spec-out').isVisible(), false, 'no se muestra nada');
     assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/, 'con salida rechazada la imagen sí salió');
     await run('bad'); assert.match(await page.locator('#spec-status').textContent(), /formato esperado/); assert.equal(await page.locator('#spec-out').isVisible(), false);
     assert.equal(calls.length, 5); assert.deepEqual(errors, []);

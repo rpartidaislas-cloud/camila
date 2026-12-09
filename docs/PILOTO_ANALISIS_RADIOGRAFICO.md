@@ -26,6 +26,7 @@ Una herramienta de **prueba** para clínicas autorizadas por lista. La persona t
 |---|---|---|
 | `RADIOGRAPH_SPECIALIST_PILOT` | Debe ser exactamente `1` para encender | apagada |
 | `ANTHROPIC_API_KEY` | Clave del proveedor (ya existe para la función `claude`); sin ella la función responde 503 | — |
+| `RADIOGRAPH_SPECIALIST_PILOT_DEBUG` | Diagnóstico: con `1`, un rechazo del filtro incluye además la palabra concreta que coincidió (≤30 caracteres, no la frase). Úsalo solo con imágenes de prueba y apágalo después | apagado |
 | `RADIOGRAPH_SPECIALIST_PILOT_TENANTS` | Ids de clínica autorizados, separados por coma. Vacía = nadie. **`*` no se admite**: si aparece se ignora toda la lista | vacía |
 | `RADIOGRAPH_SPECIALIST_PILOT_HOURLY_LIMIT` | Análisis por clínica y hora (1–50) | 10 |
 | `RADIOGRAPH_SPECIALIST_PILOT_GLOBAL_HOURLY_LIMIT` | Análisis por hora de todas las clínicas juntas (1–200) | 30 |

@@ -65,10 +65,11 @@ Deno.serve(async (req: Request) => {
     if (!global.allowed) return reply(429, { error: "El piloto alcanzó su tope general por hora. Intenta más tarde." });
 
     // Los registros llevan sólo códigos y categorías: nunca la imagen, el base64, la salida ni texto alguno.
-    const result = await analyze({ fetch: fetch.bind(globalThis), apiKey, log: (e) => console.log("[radiograph-specialist-pilot]", JSON.stringify(e)) }, request);
+    const result = await analyze({ fetch: fetch.bind(globalThis), apiKey, debug: Deno.env.get("RADIOGRAPH_SPECIALIST_PILOT_DEBUG") === "1", log: (e) => console.log("[radiograph-specialist-pilot]", JSON.stringify(e)) }, request);
     if (!result.ok) {
       console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "output_rejected", category: result.category, modality: request.modality }));
-      return reply(200, { ok: false, code: result.code, message: result.message });
+      // La categoría es un NOMBRE de una lista cerrada del filtro (nunca texto de la salida): sirve para afinar el prompt.
+      return reply(200, { ok: false, code: result.code, message: result.message, category: result.category, ...(result.token !== undefined ? { token: result.token } : {}) });
     }
     console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "analysis_ok", modality: request.modality }));
     return reply(200, result.payload);

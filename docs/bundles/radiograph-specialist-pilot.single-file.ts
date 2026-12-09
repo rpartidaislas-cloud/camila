@@ -64,6 +64,7 @@ interface PilotDeps {
   fetch: (input: string, init?: Record<string, unknown>) => Promise<Response>;
   apiKey: string;
   timeoutMs?: number;
+  debug?: boolean; // diagnóstico: en un rechazo devuelve la palabra que coincidió (apagado por defecto)
   log?: (event: Record<string, unknown>) => void;
 }
 
@@ -72,7 +73,7 @@ interface SpecialistOutput {
   observations: { id: string; location: string; seen: string; toConfirm: string }[]; limitations: string[];
 }
 
-type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string };
+type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string; token?: string };
 
 // ── _shared/auth-membership.ts ──
 const { decidirMembresia } = (() => {
@@ -626,7 +627,7 @@ return { RADIOGRAPH_ACTION, RADIOGRAPH_MAP_ACTION, RADIOGRAPH_MODEL, RADIOGRAPH_
 })();
 
 // ── _shared/radiograph-specialist-filter.ts ──
-const { normalizeForFilter, FORBIDDEN_CATEGORIES, findForbidden, findForbiddenDeep } = (() => {
+const { normalizeForFilter, FORBIDDEN_CATEGORIES, findForbidden, findForbiddenDeep, findForbiddenToken } = (() => {
 // Filtro de salida ESTRICTO del piloto de análisis radiográfico especializado (radiograph-specialist-pilot).
 //
 // Si CUALQUIER cadena de la salida coincide con alguna regla, se rechaza TODA la salida (nunca se «limpia» ni se muestra a medias).
@@ -686,7 +687,23 @@ function findForbiddenDeep(value: unknown, depth = 0): string | null {
   return null;
 }
 
-return { normalizeForFilter, FORBIDDEN_CATEGORIES, findForbidden, findForbiddenDeep };
+// SOLO diagnóstico (modo apagado por defecto): devuelve la categoría y la palabra concreta que coincidió (≤30 caracteres, normalizada), no la frase.
+function findForbiddenToken(value: unknown, depth = 0): { category: string; token: string } | null {
+  if (depth > 8) return null;
+  if (typeof value === "string") {
+    const category = findForbidden(value);
+    if (!category) return null;
+    const flat = squash(normalizeForFilter(value));
+    const re = category === "FORBIDDEN_CLAIM" ? FORBIDDEN_CLAIM : (FORBIDDEN_CATEGORIES.find(([n]) => n === category)?.[1]);
+    const m = re ? new RegExp(re.source, re.flags.replace("g", "")).exec(flat) : null;
+    return { category, token: (m ? m[0] : "").slice(0, 30) };
+  }
+  const items = Array.isArray(value) ? value : (value && typeof value === "object" ? Object.values(value) : []);
+  for (const item of items) { const hit = findForbiddenToken(item, depth + 1); if (hit) return hit; }
+  return null;
+}
+
+return { normalizeForFilter, FORBIDDEN_CATEGORIES, findForbidden, findForbiddenDeep, findForbiddenToken };
 })();
 
 // ── _shared/radiograph-specialist-prompts.ts ──
@@ -924,17 +941,17 @@ function validateOutput(value: unknown, modality: Modality): SpecialistOutput | 
 
 
 // Valida el esquema y aplica el filtro estricto. Nunca devuelve ni registra el texto rechazado: sólo la categoría.
-function finalize(raw: unknown, modality: Modality): AnalysisResult {
+function finalize(raw: unknown, modality: Modality, debug = false): AnalysisResult {
   const output = validateOutput(raw, modality);
   if (!output) throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado.");
   const category = findForbiddenDeep(output);
-  if (category) return { ok: false, code: "output_rejected", message: REJECTED_MESSAGE, category };
+  if (category) return { ok: false, code: "output_rejected", message: REJECTED_MESSAGE, category, ...(debug ? { token: findForbiddenToken(output)?.token ?? "" } : {}) };
   return { ok: true, payload: { ok: true, ...output, notice: NOTICE, pilot: true } };
 }
 
 async function analyze(deps: PilotDeps, req: SpecialistRequest): Promise<AnalysisResult> {
   const system = promptFor(req.modality);
-  return finalize(await callAnthropic(deps, req, system), req.modality);
+  return finalize(await callAnthropic(deps, req, system), req.modality, deps.debug === true);
 }
 
 return { PilotError, ANTHROPIC_URL, ANTHROPIC_VERSION, MAX_TOKENS, MAX_IMAGE_BYTES, MAX_BASE64_CHARS, MAX_BODY_CHARS, PILOT_TIMEOUT_MS, NOTICE, REJECTED_MESSAGE, PLACEHOLDER_MESSAGE, userText, SPECIALIST_SCHEMA, parseAllowList, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, parseBody, promptFor, buildAnthropicBody, callAnthropic, validateOutput, finalize, analyze };
@@ -1002,10 +1019,11 @@ Deno.serve(async (req: Request) => {
     if (!global.allowed) return reply(429, { error: "El piloto alcanzó su tope general por hora. Intenta más tarde." });
 
     // Los registros llevan sólo códigos y categorías: nunca la imagen, el base64, la salida ni texto alguno.
-    const result = await analyze({ fetch: fetch.bind(globalThis), apiKey, log: (e) => console.log("[radiograph-specialist-pilot]", JSON.stringify(e)) }, request);
+    const result = await analyze({ fetch: fetch.bind(globalThis), apiKey, debug: Deno.env.get("RADIOGRAPH_SPECIALIST_PILOT_DEBUG") === "1", log: (e) => console.log("[radiograph-specialist-pilot]", JSON.stringify(e)) }, request);
     if (!result.ok) {
       console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "output_rejected", category: result.category, modality: request.modality }));
-      return reply(200, { ok: false, code: result.code, message: result.message });
+      // La categoría es un NOMBRE de una lista cerrada del filtro (nunca texto de la salida): sirve para afinar el prompt.
+      return reply(200, { ok: false, code: result.code, message: result.message, category: result.category, ...(result.token !== undefined ? { token: result.token } : {}) });
     }
     console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "analysis_ok", modality: request.modality }));
     return reply(200, result.payload);

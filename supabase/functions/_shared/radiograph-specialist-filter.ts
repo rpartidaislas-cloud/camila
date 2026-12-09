@@ -56,3 +56,19 @@ export function findForbiddenDeep(value: unknown, depth = 0): string | null {
   if (value && typeof value === "object") { for (const item of Object.values(value)) { const hit = findForbiddenDeep(item, depth + 1); if (hit) return hit; } return null; }
   return null;
 }
+
+// SOLO diagnóstico (modo apagado por defecto): devuelve la categoría y la palabra concreta que coincidió (≤30 caracteres, normalizada), no la frase.
+export function findForbiddenToken(value: unknown, depth = 0): { category: string; token: string } | null {
+  if (depth > 8) return null;
+  if (typeof value === "string") {
+    const category = findForbidden(value);
+    if (!category) return null;
+    const flat = squash(normalizeForFilter(value));
+    const re = category === "FORBIDDEN_CLAIM" ? FORBIDDEN_CLAIM : (FORBIDDEN_CATEGORIES.find(([n]) => n === category)?.[1]);
+    const m = re ? new RegExp(re.source, re.flags.replace("g", "")).exec(flat) : null;
+    return { category, token: (m ? m[0] : "").slice(0, 30) };
+  }
+  const items = Array.isArray(value) ? value : (value && typeof value === "object" ? Object.values(value) : []);
+  for (const item of items) { const hit = findForbiddenToken(item, depth + 1); if (hit) return hit; }
+  return null;
+}

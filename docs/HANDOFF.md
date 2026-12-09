@@ -1,3 +1,14 @@
+## 2026-12-09 — Claude — Piloto radiográfico: modo diagnóstico del filtro (`RADIOGRAPH_SPECIALIST_PILOT_DEBUG`)
+
+- **Por qué:** primera prueba real rechazada por la regla `normalidad`; sin la palabra exacta no se puede afinar el prompt. Con el secreto en `1`, `output_rejected` añade `token` (solo la coincidencia, ≤30 caracteres). Apagado por defecto. Cliente `?v=8` lo muestra.
+- **Falta:** con la palabra, afinar el prompt (los md son la fuente; `scripts/sync-specialist-prompts.mjs`) o el filtro, y apagar el secreto.
+
+## 2026-12-09 — Claude — Piloto radiográfico: la respuesta `output_rejected` incluye la categoría del filtro
+
+- **Por qué:** en la primera prueba real (panorámica de prueba) la cadena funcionó hasta Anthropic y el filtro rechazó la salida; no había forma de saber qué regla. Ahora la función devuelve `category` (nombre de una lista cerrada, nunca texto) y la pantalla la muestra («regla: …»). `segmentacion-rx-lab.js?v=7`.
+- **Archivos:** `radiograph-specialist-pilot/index.ts`, `segmentacion-rx-lab.{html,js}`, `tests/smyl-rx-lab-browser.test.mjs`, bundle regenerado.
+- **Falta:** redesplegar el bundle; con la categoría afinar el prompt o el filtro.
+
 ## 2026-12-09 — Claude — Piloto cerrado de análisis radiográfico especializado (sin commit)
 
 - **Qué:** función Edge `radiograph-specialist-pilot` (apagada salvo `RADIOGRAPH_SPECIALIST_PILOT=1`, clave `ANTHROPIC_API_KEY`, solo persona titular y solo ids en `RADIOGRAPH_SPECIALIST_PILOT_TENANTS`; `*` se ignora). Imagen de PRUEBA, prompt por modalidad en el servidor, esquema fijo, topes por clínica (10/h) y global (30/h), no se guarda imagen ni salida (sólo el contador de topes por hora). Filtro de salida estricto que rechaza TODA la salida (`output_rejected`, HTTP 200) si una cadena toca `FORBIDDEN_CLAIM` (copia idéntica, verificada por prueba) o la lista ampliada por categorías.
