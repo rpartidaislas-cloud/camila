@@ -1,3 +1,10 @@
+## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
+
+- **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
+- **Qué:** los tres prompts piden describir solo cómo se ve (nunca qué es), glosar o evitar términos raros y escribir en «qué confirmar» una acción de revisión de la imagen o comprobación visual distinta por señal (sin tratamientos, pruebas, nuevas tomas ni estudios). Glosario +5 términos (`segmentacion-rx-lab.js?v=11`). Tope de longitud de prompt en la prueba: 9000 → 10000. Bundle regenerado.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (acción concreta demasiado abierta) aplicados; ver REGISTRO.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba, ahora también con una panorámica nítida (¿aporta algo cuando la imagen es buena?). La prueba de SAM del navegador falló una vez y pasó al repetir (intermitente).
+
 ## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
 
 - **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
