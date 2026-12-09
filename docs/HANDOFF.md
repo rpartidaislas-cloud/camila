@@ -1,3 +1,28 @@
+## 2026-12-09 — Claude — Fase 3a · Material sugerido en la consulta y «Guardar como kit» (SQL chico)
+
+- **Migración** `20270129100000_smyl_service_material_usual.sql` (solo lectura; **aplicar a mano en SMYL**). La RPC `smyl_service_material_usual(p_service_id, p_days=180)` devuelve qué insumos suele usar la clínica con un servicio.
+  - **Regla:** cuenta solo si hay 3 citas o más con consumo. Incluye los insumos usados en al menos la mitad de esas citas, con la mediana por cita como cantidad.
+  - **Qué excluye:** movimientos compensados, insumos inactivos y ubicaciones no visibles para quien la llama. Copia la regla de `smyl_inventory_consumption_report`.
+  - **Seguridad:** es `security definer`. Pide `inventory.read` o `inventory.manage`, igual que el reporte y el RLS de movimientos; con solo `inventory.consume` responde «sin acceso». No devuelve costos ni pacientes.
+  - **Registro:** tiene sentinel y los bundles están regenerados.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=19`):
+  - **Si el servicio no tiene kit**, se sugiere lo que usa la clínica. Entra por el mismo camino que el kit: tope por existencia, «por confirmar», se resta al quitar el servicio y bloquea la firma hasta confirmarlo.
+  - **Textos:** «Sugerido, por confirmar», «Confirmar el material sugerido» y chips «sugerido».
+  - **Si falta algo, queda como hoy («sin kit»):** sin RPC, con error o sin datos.
+  - **«Guardar como kit de {servicio}»** aparece en la hoja de material.
+    - Requiere `canManageInventory`, nuevo en el contexto, que pasan la ficha (`?v=73`) y el consultorio (`?v=23`).
+    - Sale solo con un servicio elegido y si el material difiere del kit.
+    - Lee el kit fresco y confirma antes de reemplazarlo; usa `smyl_save_treatment_kit` con `p_expected`.
+    - No confirma ni descuenta nada.
+- `CACHE_VERSION` `-consulta-fase3a-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-service-material-usual-pglite.test.mjs` (12 mutaciones) y 3 pruebas nuevas en `smyl-protocolo-servicio-cargo`.
+- **Límites / no probado:**
+  - El historial se atribuye por `smyl_appointments.service_id`: si una cita tuvo varios servicios, el material no se reparte.
+  - No se probó contra Supabase real ni en teléfono real.
+  - El `window.confirm` no se probó en la app nativa.
+  - **Prueba en pantalla:** `tests/qa/ficha-contexto-smoke.cjs` falla 2 comprobaciones también en `main`. Pasa según la hora del día: de noche en México la cita de prueba cae al día siguiente. No es un fallo de la app. Pendiente: fijar el reloj en esa prueba.
+- **Siguiente:** Fase 3b, sugerencia con IA desde el inventario (función nueva en el servidor, con tope y permisos propios; solo el nombre del servicio y la lista del inventario, sin datos del paciente).
+
 ## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
 
 - **Migración** `20270128110000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
