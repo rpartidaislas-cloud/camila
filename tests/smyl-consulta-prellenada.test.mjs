@@ -154,8 +154,8 @@ test('los anfitriones reenvían fecha y servicio sin romper a los demás llamado
 test('la próxima cita sugerida abre «Próxima cita» (no «Primera cita del tratamiento»), con fuente manual y el servicio de hoy si sigue activo', () => {
   const sch = readFileSync(new URL('../smyl-schedule.js', import.meta.url), 'utf8');
   assert.match(sch, /followUp=Boolean\(opts&&opts\.followUp&&patientId\)/);
-  assert.match(sch, /p_source:patientId&&!followUp\?'accepted_proposal':'manual'/);
-  assert.match(sch, /request\?'Solicitud de cita':follow\?'Próxima cita':patientId\?'Primera cita del tratamiento':'Nueva cita'/);
+  assert.match(sch, /p_source:patientId&&!followUp&&!proc\?'accepted_proposal':'manual'/);
+  assert.match(sch, /request\?'Solicitud de cita':proc\?'Agendar: '\+esc\(proc\.label\):follow\?'Próxima cita':patientId\?'Primera cita del tratamiento':'Nueva cita'/);
   assert.match(sch, /\(follow&&state\.services\.some\(function\(x\)\{return x\.active&&x\.id===follow\.serviceId;\}\)\?follow\.serviceId:''\)/);
   assert.match(readFileSync(new URL('../smyl-consultorio.js', import.meta.url), 'utf8'), /followUp: true \}\)/);
   assert.match(readFileSync(new URL('../smyl-patient-360.js', import.meta.url), 'utf8'), /\{serviceId:o\.serviceId\|\|'',followUp:true\}/);

@@ -4,6 +4,56 @@
 - **Arreglo (solo pruebas):** mismo patrón que el resto: se busca el módulo en el proyecto y luego en la carpeta de la variable; sin él, las pruebas que lo necesitan se omiten con un motivo que dice qué variable definir (las estáticas siguen corriendo); con `SMYL_REQUIRE_PGLITE=1` y sin PGlite, el archivo falla.
 - **Comprobado:** sin variables → 2 pasan y 7 se omiten en las dos primeras; con variables → 14 pasan; `SMYL_REQUIRE_PGLITE=1` sin PGlite → error. Suite completa en main bf9315f con las variables y sin `node_modules` (antes del arreglo de gmail): 4976 pasan, 0 fallan, 6 omitidas (5 piden un PostgreSQL local; 1 era la de gmail, que ya corre y pasa con `SMYL_PGLITE_DIR`).
 
+## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL `20270201100000`: APLICADA en SMYL, verificación toda en true)
+
+- **Migración `20270201100000_smyl_appointment_procedure_link.sql`** (aditiva e idempotente; se aplica a mano; sentinel registrado; bundles `smyl-contacto`, `smyl-intake-interview` y `smyl-platform` regenerados).
+  - **Tabla `smyl_appointment_procedures`:** una parte (`smyl_procedure_executions`) por cita. RLS de solo lectura (`clinical.read` con alcance clínico, o `schedule.read` con alcance de agenda). Sin escritura directa. Auditoría al ligar y al quitar.
+  - **`smyl_link_appointment_procedure(cita, ejecución)`:**
+    - Exige `schedule.manage` y alcance de agenda sobre la cita y el paciente.
+    - Solo liga ejecuciones `accepted` del mismo paciente, en una cita viva.
+    - Una ejecución no puede estar ligada a dos citas vivas (bloqueo asesor). Repetir la misma pareja es idempotente.
+    - Si la parte ya tiene cargo, también liga el renglón de la cotización (`quote_linked`), y la consulta la ve «cubierta».
+  - **`smyl_unlink_appointment_procedure(cita)`:** solo si la parte no tiene nota (`accepted`, `deferred` o `cancelled`). Una vez en curso o realizada, no se quita.
+    - Lee la ejecución con `for share`.
+    - Si el ligado creó el enlace de cotización (`quote_link_created`) y la cita no tiene cargo vigente, también retira ese enlace. Así, quitar y agendar en otra cita no cobra dos veces ni deja «cubierta» la cita vieja.
+  - **`smyl_appointment_procedure(cita)`:** la parte ligada (etiqueta, servicio, piezas, caras). Exige `clinical.read` con alcance clínico; sin acceso es error 42501, no vacío.
+  - **`smyl_patient_procedure_appointments(paciente)`:** citas vivas ligadas, filtradas por el alcance de agenda de cada cita.
+  - **Cadena reutilizada, sin cambios:**
+    - El primer guardado de la nota usa `smyl_create_procedure_note_v1` con la cita, y la parte pasa a «en curso».
+    - Al firmar, el disparador existente la completa y registra la realización.
+- **Pantalla:**
+  - Versiones: `smyl-schedule.js` v81, `smyl-procedure-safety.js` v12, `smyl-protocol-checklist.js` v22 y `.css` v16, `smyl-consultorio.js` v24, `smyl-patient-360.js` v76. `CACHE_VERSION` termina en `-plan-cita-v1`. Copias idénticas en `mobile/www/`.
+  - **Procedimientos aceptados:**
+    - «Agendar» abre la agenda con «Agendar: <parte>», el servicio preseleccionado y `p_source:'manual'`, para que sí lleve recordatorios.
+    - Tras agendar se liga la parte. Si el ligado falla, la cita queda y se avisa.
+    - Ya agendada muestra «Agendada: …» y «Quitar de la cita».
+    - Solo aparece con `schedule.manage` (vía `smyl_has_permission`). Sin migración, la lista queda como antes.
+  - **Consulta:**
+    - Banner «Parte del plan: …».
+    - Pieza y caras se siembran como propuestas sin pisar lo del doctor.
+    - Casilla «Esta consulta realiza «…»», marcada por omisión. El primer guardado con la casilla marcada liga la nota a la parte y luego la casilla queda fija.
+    - Si la nota ya se había guardado sin la parte, no la promete: avisa que se registre desde «Procedimientos aceptados».
+    - La hoja de firma avisa que la parte quedará realizada.
+- **Pruebas:**
+  - `tests/smyl-appointment-procedure-link-pglite.test.mjs` (Postgres real, cadena completa ligar → nota → firma → realizada; 12 mutaciones).
+  - `tests/smyl-plan-cita-cliente.test.mjs` (7 mutaciones).
+  - 5 pruebas y 7 mutaciones nuevas en `tests/smyl-protocolo-servicio-cargo.test.mjs`.
+  - Regex ajustadas en `smyl-consulta-prellenada`, `smyl-patients-list` y `treatment-activation-stage6`.
+- **Límites / no probado:**
+  - Las pantallas contra el servidor real: los RPC van con dobles en las pruebas de cliente.
+  - El flujo completo de `openNew` en navegador.
+  - La forma real de `item_snapshot` (piezas y caras como arreglo o texto con comas).
+  - Concurrencia real del bloqueo (PGlite es monohilo).
+  - La hora de «Agendada» usa la zona del navegador.
+  - Una parte cancelada o diferida mientras estaba ligada ya no muestra «Quitar de la cita» en la lista (el servidor sí lo permite).
+  - Si el doctor ya guardó la nota ligada, la parte no se puede desligar: pasa a realizada al firmar.
+  - **Revisión (reviewer):** aprobada tras corregir el doble cobro al quitar y volver a ligar, y el aviso falso «quedará realizada» con la nota ya guardada.
+  - **Menores anotados sin corregir:**
+    - Si la parte pasó a en curso por la nota de otra cita, el vínculo con esta cita queda fijo.
+    - Reactivar una cita cancelada podría dejar dos citas vivas ligadas a la misma parte.
+    - La FK a `camila_pacientes` debe sumarse al procedimiento de borrado manual de `20261126100000`.
+    - La agenda no avisa cuando `quote_linked` sale falso.
+- **Siguiente:** Fase 7 (extras).
 ## 2026-12-09 — Claude — Piloto radiográfico: modo diagnóstico del filtro (`RADIOGRAPH_SPECIALIST_PILOT_DEBUG`)
 
 - **Por qué:** primera prueba real rechazada por la regla `normalidad`; sin la palabra exacta no se puede afinar el prompt. Con el secreto en `1`, `output_rejected` añade `token` (solo la coincidencia, ≤30 caracteres). Apagado por defecto. Cliente `?v=8` lo muestra.

@@ -50,7 +50,7 @@ test('Agendar cita abre Nueva cita con el paciente ya elegido y sin la marca de 
   assert.match(schedule, /bookFor:function\(p\)/);
   assert.match(schedule, /cachePatients\(\[p\]\);openNew\(null,null\);/);
   // forPatient (cotización aceptada) sigue siendo el único camino con p_source accepted_proposal.
-  assert.match(schedule, /p_source:patientId&&!followUp\?'accepted_proposal':'manual'/);
+  assert.match(schedule, /p_source:patientId&&!followUp&&!proc\?'accepted_proposal':'manual'/);
   assert.match(read('app.html'), /placeholder="Nombre, teléfono o correo"/);
 });
 
