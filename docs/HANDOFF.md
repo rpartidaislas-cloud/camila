@@ -1,3 +1,22 @@
+## 2026-12-09 — Claude — Fase 7 · Indicaciones posconsulta al firmar desde la Consulta (sin SQL)
+
+- **Qué:** al firmar la nota desde la tarjeta «Consulta», el resumen final ofrece «Preparar indicaciones y seguimiento». Abre el diálogo de posconsulta que ya existía (`SmylAftercare.openNote`, módulo «Después de la consulta» de Codex). Hasta ahora solo se ofrecía al firmar desde la lista de Notas de la ficha. No hay envío nuevo ni SQL: el servidor (`smyl_aftercare` `note`/`enqueue` y el trabajador `lana-aftercare`) sigue validando el consentimiento de WhatsApp, el chat ligado, la cédula, quién firmó, la plantilla fuera de las 24 h y un solo envío por nota.
+- **Tarjeta** (`smyl-protocol-checklist.js` v23):
+  - Nueva opción del anfitrión `offerAftercare(noteId)`.
+  - El id de la nota firmada se guarda en memoria y sobrevive al resumen. Se limpia al editar, al guardar de nuevo o al elegir otro formato.
+  - No aparece con un borrador ni sin `SmylAftercare`.
+  - No toca material ni cuenta.
+- **Anfitriones:**
+  - `smyl-patient-360.js` v77: abre `openAftercare`. Si la nota aún no está en la lista, refresca los datos clínicos primero.
+  - `smyl-consultorio.js` v25: lee la fila de `smyl_clinical_notes` y abre `openNote` con el servicio de la cita.
+- `CACHE_VERSION` `-posconsulta-firma-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-posconsulta-firma.test.mjs` (5 pruebas, 3 mutaciones: `boton_con_borrador`, `sin_id` y `sin_guardia_aftercare`). En el fixture `smyl-consulta-procedimiento-preview.html` se agregó `acare=1`.
+- **Límites / no probado:**
+  - Ficha y Consultorio solo tienen prueba estática; no corrí el diálogo real en navegador.
+  - No probé la rama de refresco de la ficha ni el envío real por WhatsApp.
+  - El botón no reaparece tras recargar; queda la opción en la lista de Notas.
+  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. No se verificó desde aquí que la función `lana-aftercare` esté desplegada.
+
 ## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL `20270201100000`: APLICADA en SMYL, verificación toda en true)
 
 - **Migración `20270201100000_smyl_appointment_procedure_link.sql`** (aditiva e idempotente; se aplica a mano; sentinel registrado; bundles `smyl-contacto`, `smyl-intake-interview` y `smyl-platform` regenerados).

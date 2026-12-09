@@ -18,7 +18,7 @@
   var q = new URLSearchParams(location.search), host = document.getElementById('host');
   if (q.get('ancho')) host.style.width = q.get('ancho') + 'px';
   var tono = q.get('alergia') || 'alert';
-  window.__saves = []; window.__signs = []; window.__events = []; window.__selects = []; window.__sched = [];
+  window.__saves = []; window.__signs = []; window.__events = []; window.__selects = []; window.__sched = []; window.__acare = [];
   window.sb = { rpc: function (name, args) { window.__signs.push([name, args]); if (name === 'smyl_list_treatments' && q.get('asa') === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } }); if (name === 'smyl_list_treatments' && q.get('asa') === 'rechazo') return Promise.reject(new Error('sin red')); if (name === 'smyl_post_consulta_charges') return Promise.resolve({ data: { appointment_id: args.p_appointment_id, amounts_included: false, manual_charges_present: false, items: (args.p_service_ids || []).map(function (id) { return { service_id: id, status: 'created', charge_id: 'c-' + id }; }) }, error: null }); return Promise.resolve({ data: name === 'smyl_list_informed_consents' ? [{ id: 'c-demo', procedure_title: 'Extracción quirúrgica', signed_at: '2026-12-01T10:00:00Z' }] : name === 'smyl_list_treatments' ? [{ status: 'active', asa: ['II', 'III', 'IV'].indexOf(q.get('asa')) >= 0 ? q.get('asa') : 'I' }] : null, error: null }); },
     from: function (table) {
       var rows = table === 'smyl_services' ? [{ id: 's1', name: 'Limpieza dental', active: true, en_consulta: true }, { id: 's2', name: 'Extracción de muela', active: true, consulta_tipo: 'extraccion', en_consulta: true }, { id: 's3', name: 'Resina clase II', active: true, en_consulta: true }, { id: 's4', name: 'Consulta de valoración', active: true }] : [], cols = '';
@@ -40,6 +40,7 @@
     saveNote: function (values, flags, opts) {
       return new Promise(function (ok, no) { window.__saves.push({ values: values, flags: flags, opts: opts, done: function (r) { ok(Object.assign({ noteId: flags.noteId, revision: 1, announce: function (x) { window.__events.push(x); } }, r || {})); }, fail: function (m) { no(new Error(m)); } }); if (q.get('auto')) window.__saves[window.__saves.length - 1].done(); });
     },
+    offerAftercare: q.get('acare') ? function (id) { window.__acare.push(id); } : undefined,
     nextAppointment: function () { return q.get('haycita') ? 'jueves 24 de diciembre' : null; }, onSchedule: function (o) { window.__sched.push(o === undefined ? null : o); }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1', startsAt: hoy.toISOString() }; }, onChange: function () {}
   });
 })();
