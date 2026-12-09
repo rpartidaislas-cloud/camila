@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
+
+- **Causa (consola de Ricardo):** «Creating a worker from `https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0` violates … worker-src 'self' blob:». Corregido: `worker-src 'self' blob: https://cdn.jsdelivr.net` en `segmentacion-rx-lab.html` (+ aserción en la prueba estática).
+- **No verificado:** que el modelo cargue después (sin acceso a jsDelivr/Hugging Face desde aquí). Si aún falla, mirar la consola otra vez. El aviso de `cloudflareinsights` en la consola es del contador de Cloudflare y es ajeno.
+
 ## 2026-12-09 — Claude — Sentinelas de posconsulta (20270123110000 y 20270123111000)
 
 - **Qué:** `supabase/functions/_shared/migration-sentinels.mjs` registra las dos migraciones de posconsulta de Codex, que no tenían sentinela. `20270123110000`: existen `smyl_aftercare_protocols`, `smyl_aftercare_jobs`, `smyl_aftercare_replies` y las funciones `smyl_aftercare`, `smyl_aftercare_worker`, `smyl_aftercare_asset`, `smyl_aftercare_target`. `20270123111000`: existe `smyl_aftercare_tick()` sin argumentos y su cuerpo llama a `/functions/v1/lana-aftercare` (el `cron.schedule` va en la misma transacción, así que la función solo existe si el programador quedó). Ninguna migración posterior redefine esos objetos.

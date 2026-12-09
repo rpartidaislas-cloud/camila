@@ -301,6 +301,7 @@ test('motor remoto: un error del servicio se muestra sin romper el laboratorio',
 test('el laboratorio no usa almacenamiento propio y sólo llama a la función remota opcional', async () => {
   const html = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.js'), 'utf8'), worker = fs.readFileSync(path.join(root, 'segmentacion-rx-worker.js'), 'utf8');
   assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.huggingface\.co https:\/\/\*\.hf\.co/);
+  assert.match(html, /worker-src 'self' blob: https:\/\/cdn\.jsdelivr\.net;/, 'transformers.js crea un worker desde jsDelivr');
   assert.match(html, /noindex/); assert.match(html, /object-src 'none'/);
   for (const src of [js, worker]) { assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|navigator\.sendBeacon/); }
   assert.equal((js.match(/fetch\(/g) || []).length, 1, 'la única petición propia es la del motor remoto opcional');
