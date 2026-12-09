@@ -28,7 +28,7 @@
     filter: 'all', channel: '', search: '', selectedId: null, filterPanelOpen: false, branches: [], branchFilter: '', branchMenu: null,
     messages: {}, pages: {}, pending: {}, loadingList: false, loadingThread: false,
     listError: '', threadError: '', syncedAt: null, actor: null, stages: [], stageCatalogStatus: 'idle',
-    threadController: null, contextOpen: false, contextSections: {}, contextReturnFocus: null, f360Open: null, f360Tab: {}, f360Visits: {}, f360VisitsAll: {}, f360Movements: {}, f360File: {}, f360Filter: {}, f360Shared: {}, f360Summary: {}, contextDockedPreferred: initialDockedContextPreference(), polling: false,
+    threadController: null, contextOpen: false, contextSections: {}, contextReturnFocus: null, f360Open: null, f360Tab: {}, f360Visits: {}, f360VisitsAll: {}, f360Movements: {}, f360File: {}, f360Filter: {}, f360Shared: {}, f360Summary: {}, f360PatientBranch: {}, contextDockedPreferred: initialDockedContextPreference(), polling: false,
     replyTo: null, attachment: null, clinical: {}, clinicalLoading: {},
     copilot: {}, copilotLoading: {},
     templates: [], templatesLoaded: false, templatesLoading: false,
@@ -3945,6 +3945,19 @@
       if (ficha.provisional_contact) chips.push({ text: 'Contacto provisional', tone: 'warn' });
       if (patient && typeof patient.whatsapp_consent === 'boolean' && !patient.whatsapp_consent) chips.push({ text: 'Sin consentimiento de WhatsApp', tone: 'warn' });
     }
+    // Sucursal de REGISTRO del paciente (no la de la conversación). Se lee aparte porque ficha.patient no la trae.
+    var branchActions = [];
+    if (linked && hasPermission('patients.manage') && window.SmylPatientBranch) {
+      var branchEntry = state.f360PatientBranch[patientBranchKey(ficha.patient.id)];
+      if (branchEntry && branchEntry.status === 'ready') {
+        if (!branchEntry.visible) chips.push({ text: 'Sucursal: sin acceso', tone: 'neutral' });
+        else {
+          var branchLabel = branchEntry.branchId ? window.SmylPatientBranch.branchName(branchEntry.branchId) : '';
+          chips.push(branchEntry.branchId ? { text: 'Sucursal: ' + (branchLabel || 'sucursal registrada'), tone: 'neutral' } : { text: 'Paciente sin sucursal', tone: 'warn' });
+          branchActions.push({ label: branchEntry.branchId ? 'Cambiar sucursal' : 'Asignar sucursal', run: function () { openPatientBranch(conversation, ficha.patient, branchEntry.branchId, branchLabel); } });
+        }
+      }
+    }
     var subtitle = patient ? [patient.phone, patient.email].filter(Boolean).join(' · ') : (conversation.contact_phone || '');
     var lastSeen = conversation.last_message_at
       ? F && typeof F.shortDate === 'function' ? F.shortDate(conversation.last_message_at, true) : availabilityDate(conversation.last_message_at)
@@ -4015,7 +4028,7 @@
 
     sections.forEach(function (section) { section.open = Boolean(open[section.id]); });
     return F.shell({
-      initials: initials(conversation.contact_name), subtitle: subtitle, meta: meta, chips: chips,
+      initials: initials(conversation.contact_name), subtitle: subtitle, meta: meta, chips: chips, actions: branchActions,
       medical: patient && patient.medical_alerts && typeof patient.medical_alerts === 'object' ? patient.medical_alerts
         : hasPermission('clinical.read') && !linked && !state.patientLinking[conversation.id] ? { unlinked: true, onLink: function () { openPatientContext(conversation.id); } } : null,
       onCompleteHistory: function () { openPatientContext(conversation.id); },
@@ -4051,11 +4064,45 @@
     if (open.summary && hasPermission('messages.read') && !state.f360Summary[id]) loadStoredSummary(id);
     var patientId = ficha && ficha.linked && ficha.patient && ficha.patient.id;
     if (!patientId) return;
+    if (hasPermission('patients.manage')) loadPatientBranch(patientId, false);
     if (!ficha.clinical_restricted && hasPermission('schedule.read')) loadCareHistory(id, patientId, false);
     var visits = state.f360Visits[id];
     if (hasPermission('schedule.read') && (!visits || (!visits.loading && Date.now() - (visits.at || 0) > 60000))) loadPatientVisits(id, patientId, false);
     var moves = state.f360Movements[id];
     if (open.cuenta && hasPermission('finance.read') && (!moves || (!moves.loading && Date.now() - (moves.at || 0) > 60000))) loadPatientMovements(id, patientId, false);
+  }
+
+  // Sucursal de registro del paciente: una lectura por paciente (se invalida al asignar). Nunca se supone un valor:
+  // si la lectura falla no se muestra nada; si el servidor no devuelve la fila, se dice «sin acceso».
+  function patientBranchKey(patientId) { return (window.tenantId || '') + ':' + patientId; }
+  async function loadPatientBranch(patientId, force) {
+    var key = patientBranchKey(patientId), entry = state.f360PatientBranch[key];
+    if (entry && (entry.status === 'loading' || (!force && entry.status === 'ready') || (!force && entry.status === 'error' && Date.now() - entry.at < 60000))) return;
+    state.f360PatientBranch[key] = { status: 'loading', at: Date.now() };
+    try {
+      var builder = window.sb.from('camila_pacientes').select('id,branch_id').eq('id', patientId).maybeSingle();
+      var result = await (typeof window.sbTimeout === 'function' ? window.sbTimeout(builder) : builder);
+      if (result && result.error) throw result.error;
+      var row = result && result.data;
+      if (row && row.branch_id && window.SmylPatientBranch) { try { await window.SmylPatientBranch.load(false); } catch (_) {} }
+      state.f360PatientBranch[key] = { status: 'ready', at: Date.now(), visible: Boolean(row && row.id === patientId), branchId: row && row.branch_id || null };
+    } catch (_) {
+      state.f360PatientBranch[key] = { status: 'error', at: Date.now() };
+    }
+    var open = selectedConversation(), current = state.clinical[open && open.id];
+    if (state.contextOpen && current && current.linked && current.patient && current.patient.id === patientId) renderContext();
+  }
+  function openPatientBranch(conversation, patient, currentBranchId, currentBranchName) {
+    if (!window.SmylPatientBranch || !patient || !patient.id) return;
+    window.SmylPatientBranch.open({
+      patientId: patient.id, patientName: patient.full_name || patient.name || [patient.first_name, patient.last_name].filter(Boolean).join(' ') || conversation.contact_name || 'Paciente',
+      currentBranchId: currentBranchId || null, currentBranchName: currentBranchName || '',
+      onDone: function () {
+        delete state.f360PatientBranch[patientBranchKey(patient.id)];
+        loadPatientBranch(patient.id, true);
+        var chosen = selectedConversation(); if (chosen && state.contextOpen) renderContext();
+      },
+    });
   }
 
   var careHistoryCache = new Map();

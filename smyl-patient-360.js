@@ -386,11 +386,23 @@
   function regimeLabel(code){var R=window.SmylFiscalRules,r=R&&R.REGIMENES&&R.REGIMENES[code];return code?(r?code+' · '+r.name:code):'';}
   function useLabel(code){var R=window.SmylFiscalRules,u=R&&R.USOS&&R.USOS.find(function(x){return x.code===code;});return code?(u?code+' · '+(u.label||u.name||''):code):'';}
   function fiscalAddress(f){var line=[f.street,f.exterior_number?'#'+f.exterior_number:'',f.interior_number?'Int. '+f.interior_number:''].filter(Boolean).join(' ');return [line,f.neighborhood?'Col. '+f.neighborhood:'',f.municipality||f.locality,f.state].filter(Boolean).join(', ');}
+  // Sucursal de registro: quien puede editar al paciente la asigna (si falta) o la cambia desde aquí, sin ir a Ajustes.
+  function branchRow(p,branch){var has=!!p.branch_id,name=branch?branch.name:(window.SmylPatientBranch?window.SmylPatientBranch.branchName(p.branch_id):''),can=canEditPatient()&&window.SmylPatientBranch;
+    return '<div><dt>Sucursal</dt><dd'+(name?'':' class="is-empty"')+'>'+esc(name||(has?'Sucursal registrada':'Sin asignar'))+(can?' <button type="button" class="p360-inline-link'+(has?'':' is-warn')+'" data-p360-branch>'+(has?'Cambiar':'Asignar sucursal')+'</button>':'')+'</dd></div>';}
+  function assignBranch(s,name){var p=window.pacienteActual;if(!current(s)||!p||!window.SmylPatientBranch)return;
+    window.SmylPatientBranch.open({patientId:s.patient,patientName:name||'Paciente',currentBranchId:p.branch_id||null,currentBranchName:p.branch_id&&(((s.branches||[]).find(function(b){return b.id===p.branch_id;})||{}).name)||'',onDone:function(id){
+      var pa=window.pacienteActual;if(pa&&pa.id===s.patient)pa.branch_id=id;
+      if(!current(s))return;renderDatos(s);
+      var label=((s.branches||[]).find(function(b){return b.id===id;})||{}).name||window.SmylPatientBranch.branchName(id);
+      var text=label?'Sucursal del paciente: '+label+'.':'Sucursal del paciente actualizada.';
+      if(s.datosHost){var ok=n('p','p360-notice',text);ok.dataset.tone='success';ok.setAttribute('role','status');s.datosHost.insertBefore(ok,s.datosHost.firstChild);}
+      notify(s,text,'success');
+      var again=s.datosHost&&s.datosHost.querySelector('[data-p360-branch]');if(again)again.focus({preventScroll:true});}});}
   function renderDatos(s){
     if(!s.datosHost)return;var p=window.pacienteActual&&window.pacienteActual.id===s.patient?window.pacienteActual:{},name=[p.nombre,p.apellido].filter(Boolean).join(' ');
     var branch=(s.branches||[]).find(function(b){return b.id===p.branch_id;}),pro=(s.professionals||[]).find(function(x){return x.id===p.professional_id;}),birth=p.fecha_nacimiento?date(p.fecha_nacimiento+'T12:00:00')+(age(p.fecha_nacimiento)?' · '+age(p.fecha_nacimiento):''):'';
     var general='<article class="p360-card p360-datos-card"><div class="p360-section-head"><div><span>DATOS GENERALES</span><h2>Información del paciente</h2><p>Contacto y datos de registro. Se usan para citas, mensajes y recordatorios.</p></div>'+(canEditPatient()?'<button type="button" class="btn btn-secondary" data-p360-edit-patient>Editar datos</button>':'')+'</div><dl class="p360-datos-list">'+
-      dataRow('Nombre completo',name)+contactRow('Teléfono / WhatsApp',p.telefono)+contactRow('Correo',p.email)+dataRow('Fecha de nacimiento',birth)+dataRow('Género',GENEROS[p.genero]||'')+dataRow('Sucursal',branch?branch.name:'',p.branch_id?'Sucursal registrada':'Sin asignar')+dataRow('Profesional de cabecera',pro?pro.display_name:'',p.professional_id?'Profesional registrado':'Sin asignar')+dataRow('Cómo nos conoció',p.origen)+dataRow('Mensajes por WhatsApp',p.consentimiento_whatsapp?'Autorizados':'',  'Sin autorización')+
+      dataRow('Nombre completo',name)+contactRow('Teléfono / WhatsApp',p.telefono)+contactRow('Correo',p.email)+dataRow('Fecha de nacimiento',birth)+dataRow('Género',GENEROS[p.genero]||'')+branchRow(p,branch)+dataRow('Profesional de cabecera',pro?pro.display_name:'',p.professional_id?'Profesional registrado':'Sin asignar')+dataRow('Cómo nos conoció',p.origen)+dataRow('Mensajes por WhatsApp',p.consentimiento_whatsapp?'Autorizados':'',  'Sin autorización')+
       '</dl>'+(p.notas?'<div class="p360-datos-notes"><strong>Notas administrativas</strong><p>'+esc(p.notas)+'</p></div>':'')+'</article>';
     var fiscal='';
     if(s.canFinanceRead){var f=s.fiscal||null,ready=f&&fiscalReady(f),R=window.SmylFiscalRules,canCapture=s.canFinanceManage&&window.SmylFiscalCapture&&R;
@@ -401,6 +413,7 @@
     s.datosHost.innerHTML='<div class="p360-datos-grid">'+general+fiscal+accountCard(s)+'</div>';
     var acct=s.datosHost.querySelector('[data-p360-account]');if(acct)acct.onclick=function(){closeDatos(s);window.SmylFinance.account(s.patient);};
     s.datosHost.querySelectorAll('[data-p360-edit-patient]').forEach(function(b){b.onclick=editPatient;});
+    var bb=s.datosHost.querySelector('[data-p360-branch]');if(bb)bb.onclick=function(){assignBranch(s,name);};
     var fb=s.datosHost.querySelector('[data-p360-fiscal]');if(fb)fb.onclick=function(){window.SmylFiscalCapture.open({tenant:s.tenant,actor:s.actor,patientId:s.patient,patientName:name||'el paciente',current:s.fiscal||{},onError:function(m){notify(s,m,'error');},onSaved:async function(){try{s.fiscal=await q(window.sb.from('smyl_patient_fiscal_profiles').select('*').eq('tenant_id',s.tenant).eq('patient_id',s.patient).maybeSingle());}catch(e){}if(!current(s))return;renderDatos(s);renderFlags(s);notify(s,'Datos fiscales guardados.','success');}});};
   }
   function openDatos(s){if(!current(s)||!s.drawer)return;renderDatos(s);if(!s.drawer.open){if(typeof s.drawer.showModal==='function')s.drawer.showModal();else s.drawer.setAttribute('open','');}var c=s.drawer.querySelector('[data-p360-close-datos]');if(c)c.focus({preventScroll:true});}

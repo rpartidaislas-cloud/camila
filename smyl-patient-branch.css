@@ -16,3 +16,5 @@
 .smyl-pbranch-actions .btn{min-height:44px}
 .smyl-pbranch-live{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media(max-width:480px){.smyl-pbranch-actions{flex-direction:column-reverse}.smyl-pbranch-actions .btn{width:100%}}
+/* Botón junto a «Sucursal» en la ficha del paciente: resaltado como aviso cuando falta asignarla. */
+.p360-inline-link.is-warn{color:#8a5a0a;background:#fff4dc;padding:3px 8px;border-radius:999px;text-decoration:none}

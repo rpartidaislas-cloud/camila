@@ -1,0 +1,20 @@
+/* SMYL · Sucursal de un paciente (asignar / trasladar). Cuadro modal pequeño; 16 px en campos para no ampliar en iPhone. */
+.smyl-pbranch-dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;overflow:auto}
+.smyl-pbranch-dialog::backdrop{background:rgba(16,34,57,.45)}
+.smyl-pbranch-form{display:grid;gap:12px;padding:20px}
+.smyl-pbranch-form h2{margin:0;font:var(--smyl-type-dialog,600 18px/24px inherit)}
+.smyl-pbranch-form h2:focus-visible{outline:2px solid var(--smyl-focus,#2563eb);outline-offset:3px;border-radius:4px}
+.smyl-pbranch-who{margin:0;font-weight:600;overflow-wrap:anywhere}
+.smyl-pbranch-current{margin:0;color:var(--smyl-text-secondary,#526173);font-size:13px}
+.smyl-pbranch-field{display:grid;gap:6px;font-size:13px;font-weight:600}
+.smyl-pbranch-field select,.smyl-pbranch-field input{width:100%;min-height:44px;font:inherit;font-size:16px;font-weight:400;padding:8px 10px;border:1px solid var(--smyl-border-strong,#b7c4d1);border-radius:8px;background:#fff;color:inherit;box-sizing:border-box}
+.smyl-pbranch-note{margin:0;color:var(--smyl-text-secondary,#526173);font-size:12px;line-height:1.5}
+.smyl-pbranch-warn{margin:0;padding:8px 10px;border-radius:8px;background:#fff4dc;color:#8a5a0a;font-size:12px;line-height:1.5}
+.smyl-pbranch-message{margin:0;padding:8px 10px;border-radius:8px;background:#fdecec;color:#9b1c1c;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.smyl-pbranch-message[hidden]{display:none}
+.smyl-pbranch-actions{display:flex;justify-content:flex-end;gap:10px}
+.smyl-pbranch-actions .btn{min-height:44px}
+.smyl-pbranch-live{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:480px){.smyl-pbranch-actions{flex-direction:column-reverse}.smyl-pbranch-actions .btn{width:100%}}
+/* Botón junto a «Sucursal» en la ficha del paciente: resaltado como aviso cuando falta asignarla. */
+.p360-inline-link.is-warn{color:#8a5a0a;background:#fff4dc;padding:3px 8px;border-radius:999px;text-decoration:none}
