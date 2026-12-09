@@ -262,6 +262,7 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
     const antes = await page.evaluate(() => JSON.stringify(window.__api.state().proc));
     assert.equal(await page.isDisabled('.nt-sign input[type=checkbox]'), true);
     
+    await page.click('[data-stage="2"]');   // firmar lleva al cierre: se reabre la nota para intentar editarla
     await page.click('[data-blank="placa"]', { force: true }); assert.equal(await page.locator('.nt-pop').count(), 0, 'los espacios no abren ventana');
     assert.equal(await page.evaluate(() => JSON.stringify(window.__api.state().proc)), antes);
     await page.evaluate(() => window.__saves[0].fail('Sin conexión.'));

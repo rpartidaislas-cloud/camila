@@ -100,7 +100,7 @@ test('Cliente: copias de mobile/www idénticas, ?v= iguales en app.html y sw.js,
   assert.ok(Number(app.match(/smyl-inbox\.js\?v=(\d+)/)[1]) >= 116, 'bandeja subió de versión');
   assert.ok(Number(app.match(/smyl-clinic-admin\.js\?v=(\d+)/)[1]) >= 43, 'ajustes subió de versión');
   const cache = sw.match(/const CACHE_VERSION = '([^']+)'/)[1];
-  assert.match(cache, /-sucursal-paciente-v\d+/, 'CACHE_VERSION conserva -sucursal-paciente-vN');
+  assert.match(cache, /-sucursal-paciente-v\d+(-|$)/, 'CACHE_VERSION lleva -sucursal-paciente-vN (otras fases pueden agregar su sufijo después)');
 });
 
 test('el formulario de edición del paciente no reescribe la sucursal de un paciente sin sucursal ni la que no cambió', async () => {

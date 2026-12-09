@@ -7,6 +7,32 @@
 - **Límites / anotado sin corregir:** sin retención ni purga (el responsable decide cuánto se guarda); el acceso se evalúa con el dominio `patients` también desde el chat, y la anti-repetición no distingue ficha de chat (queda la primera); si la función falla o la migración no está aplicada, el aviso no se reintenta 30 min por paciente (es secundario); `home_branch` no se llama `*branch_id` a propósito para no entrar al registro de candados (convención: columnas de sucursal que no son de alcance se nombran distinto, y solo si no hace falta un candado). No probado: pantalla contra servidor real; que `logAccess` se dispare al abrir ficha/chat en navegador (solo prueba estática de las llamadas); app móvil nativa.
 - Pruebas: `tests/cross-branch-access-log-pglite.test.mjs` (PostgreSQL real, 8 subpruebas), `tests/cross-branch-access-ui.test.mjs`, humo `tests/qa/accesos-sucursales-smoke.cjs`.
 - **Pendiente de la Fase 5B:** rol por sucursal (cambio grande de permisos; decidir si hace falta), «ver como» (solo lectura), prueba de fugas final.
+## 2026-12-09 — Claude — Fase 4 · La consulta, una etapa a la vez (sin SQL)
+
+- **Consulta** (`smyl-protocol-checklist.js` `?v=21`, `.css` `?v=15`):
+  - **Barra de etapas:** ① Servicio ② Nota ③ Cierre ④ Firmar.
+  - **Una etapa abierta a la vez:** las demás se pliegan con un resumen («Limpieza dental», «Sin material») y se abren al tocarlas, con teclado incluido.
+  - **«Siguiente»** al pie de cada etapa; en Cierre dice «Revisar y firmar».
+  - **④ y «Revisar y firmar» llaman `openSign()`** con las mismas reglas de siempre y llevan a Cierre, para que en celular se vea el aviso si la firma falla.
+- **Etapa con la que abre:** la primera sin terminar.
+  - Si «lo de siempre» llenó la nota y no se ha revisado, abre en Nota.
+  - Tras cargar el catálogo se recalcula una sola vez, si la persona aún no navegó.
+  - La etapa abierta no se guarda.
+- **Celular:**
+  - Solo se ve la etapa abierta, con «Siguiente» fijo abajo.
+  - El pie «Firmar nota / Guardar borrador» aparece en Cierre; su aviso de error se ve en cualquier etapa.
+- **Escritorio:** «Antes de firmar» sigue igual.
+- **Sin cambios** en firma, guardado, descuento ni cuenta.
+- `CACHE_VERSION` `-consulta-fase4-v1`. Copias en `mobile/www/`.
+- **Pruebas:**
+  - 4 pruebas nuevas y 6 mutaciones en `smyl-protocolo-servicio-cargo`.
+  - Ajustes en `smyl-consulta-plantillas`, `smyl-consulta-prellenada`, `smyl-protocolo-consulta` y `tests/qa/ficha-contexto-smoke.cjs`: solo se abre la etapa antes de la misma acción.
+- **Límites / no probado:**
+  - Teléfono real e iPhone (`safe-area`).
+  - Lector de pantalla.
+  - En celular, «Guardar borrador» solo se alcanza desde Cierre.
+  - **Pruebas que ya fallaban:** `servicios_repetidos` ninguna prueba la mata; `catalogo_vacio_dice_no_hay` ya no encuentra su cadena. Ya pasaba en main.
+- **Siguiente:** Fase 5, la IA en Servicios sugiere el kit y registra los insumos que falten.
 
 ## 2026-12-09 — Claude — Laboratorio: primera corrida real de SAM 3 y limpieza de candidatos
 
