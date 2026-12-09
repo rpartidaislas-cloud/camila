@@ -1,3 +1,11 @@
+## 2026-12-09 — Claude — Sentinelas de posconsulta (20270123110000 y 20270123111000)
+
+- **Qué:** `supabase/functions/_shared/migration-sentinels.mjs` registra las dos migraciones de posconsulta de Codex, que no tenían sentinela. `20270123110000`: existen `smyl_aftercare_protocols`, `smyl_aftercare_jobs`, `smyl_aftercare_replies` y las funciones `smyl_aftercare`, `smyl_aftercare_worker`, `smyl_aftercare_asset`, `smyl_aftercare_target`. `20270123111000`: existe `smyl_aftercare_tick()` sin argumentos y su cuerpo llama a `/functions/v1/lana-aftercare` (el `cron.schedule` va en la misma transacción, así que la función solo existe si el programador quedó). Ninguna migración posterior redefine esos objetos.
+- **Bundles:** `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo cambian esas líneas).
+- **Pruebas:** `tests/migration-sentinels-match.test.mjs` comprueba que ambas sentinelas dan `true` con todas las migraciones y `false` sin cada objeto, y que `20270123111000` da `false` si solo está aplicada la primera.
+- **Sin migración ni cambios de permisos.** No probé contra la base real (la sentinela no se consultó en SMYL).
+- **Suite tras traer main (9b1f25e8):** 4 fallas nuevas que vienen de `305027e0` (solicitudes de WhatsApp en Agenda), no de este cambio: `smyl-inbox.js` vuelve a leer `window.tenantId` en `linkForAgenda` (3 pruebas de «el chat no toca el tenant») y `smyl-schedule.js` tiene 7 llamadas a `remindersChanged()` donde `tests/smyl-appointment-reminders.test.mjs` espera 6.
+
 ## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
 
 - **Migración** `20270128110000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:

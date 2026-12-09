@@ -52,3 +52,28 @@ test('PostgreSQL: con todas las migraciones, las sentinelas del 2026-12-06 dan o
   }
   await db.close();
 });
+
+// Posconsulta (Codex, 2026-12-06): faltaban sus sentinelas; sin ellas «Salud» no podía distinguir si estaban aplicadas.
+const POSCONSULTA = ['20270123110000', '20270123111000'];
+
+test('las migraciones de posconsulta tienen sentinela que revisa sus tablas y funciones', () => {
+  for (const v of POSCONSULTA) assert.ok(SENTINELAS[v]?.sentinel, v);
+  for (const n of ['smyl_aftercare_protocols', 'smyl_aftercare_jobs', 'smyl_aftercare_replies', 'smyl_aftercare', 'smyl_aftercare_worker'])
+    assert.ok(nombres(SENTINELAS['20270123110000'].sentinel).includes(n), n);
+  assert.deepEqual(nombres(SENTINELAS['20270123111000'].sentinel), ['smyl_aftercare_tick']);
+});
+
+test('PostgreSQL: las sentinelas de posconsulta dan ok con sus migraciones; sin cada objeto, no', { skip: pglitePath ? false : 'Instala @electric-sql/pglite o define SMYL_PGLITE_DIR.' }, async () => {
+  const db = await bootFullSchema();
+  const ok = async (sql) => (await db.query(sql)).rows[0].ok;
+  for (const v of POSCONSULTA) {
+    const sql = SENTINELAS[v].sentinel;
+    assert.equal(await ok(sql), true, `${v} reconoce la migración aplicada`);
+    for (const n of nombres(sql)) assert.equal(await ok(sql.replaceAll(`'${n}'`, `'no_existe'`).replaceAll(`public.${n}'`, `public.no_existe'`)), false, `${v} sin ${n}`);
+  }
+  // 20270123111000 sin aplicar: la función de 20270123110000 existe pero no el programador.
+  await db.exec('drop function public.smyl_aftercare_tick()');
+  assert.equal(await ok(SENTINELAS['20270123111000'].sentinel), false);
+  assert.equal(await ok(SENTINELAS['20270123110000'].sentinel), true);
+  await db.close();
+});
