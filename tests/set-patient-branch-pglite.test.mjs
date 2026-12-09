@@ -156,12 +156,17 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
   await exec('grant execute on function smyl_is_branch_member(uuid,uuid) to authenticated');
   await admin();
   // Pacientes sin sucursal: n1 visible para recepción de Lomas (tiene una cita ahí); n2 sin ninguna relación.
-  const N1 = uuid(), N2 = uuid(), N3 = uuid();
+  const N1 = uuid(), N2 = uuid(), N3 = uuid(), N4 = uuid(), OTHER = uuid(), TX = uuid();
+  await q("insert into auth.users(id) values($1)", [TX]);
+  await q("insert into camila_tenants(id,nombre) values($1,'Otra clínica')", [TX]);
+  await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$2,'Ajeno',null)", [OTHER, TX]);
+  // Política de edición directa como en producción (20261015040000): patients.manage y acceso al paciente.
+  await exec("create policy pacientes_edit on camila_pacientes for update to authenticated using (tenant_id = smyl_current_tenant() and smyl_has_permission(tenant_id,'patients.manage') and smyl_can_access_patient(tenant_id,id,'patients')) with check (tenant_id = smyl_current_tenant() and smyl_has_permission(tenant_id,'patients.manage'))");
   await q("update camila_pacientes set branch_id = $2 where tenant_id = $1", [T, b1]);
   await q("update smyl_branches set active = true where tenant_id = $1", [T]);
-  await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$4,'N1 con cita en Lomas',null),($2,$4,'N2 sin relación',null),($3,$4,'N3 otra sucursal',null)", [N1, N2, N3, T]);
+  await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$5,'N1 con cita en Lomas',null),($2,$5,'N2 sin relación',null),($3,$5,'N3 otra sucursal',null),($4,$5,'N4 citas en varias',null)", [N1, N2, N3, N4, T]);
   await q("delete from smyl_appointments where tenant_id = $1", [T]);
-  await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$4,'completed',now()-interval '3 days')", [T, N1, b1, prof]);
+  await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$4,'completed',now()-interval '3 days'),($1,$5,$3,$4,'completed',now()-interval '4 days'),($1,$5,$6,$4,'completed',now()-interval '2 days')", [T, N1, b1, prof, N4, b2]);
   const home = async (id) => (await q('select branch_id from camila_pacientes where id = $1', [id])).rows[0].branch_id;
   const setBranch = async (user, patient, branch, reason = '') => { await as(user); return (await q('select smyl_set_patient_branch($1,$2,$3) v', [patient, branch, reason])).rows[0].v; };
 
@@ -186,7 +191,8 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     await admin();
     assert.equal(await home(N2), null);
     await as(recep1);
-    await assert.rejects(q('select smyl_set_patient_branch($1,$2,$3)', [uuid(), b1, '']), { code: 'P0002' });
+    await assert.rejects(q('select smyl_set_patient_branch($1,$2,$3)', [uuid(), b1, '']), { code: '42501', message: /No tienes acceso/ }, 'no distingue «no existe» de «no lo veo»');
+    await assert.rejects(q('select smyl_set_patient_branch($1,$2,$3)', [OTHER, b1, '']), { code: '42501' }, 'un paciente de otra clínica tampoco');
   });
 
   await t.test('el perfil global asigna a cualquier sucursal activa; una inactiva no', async () => {
@@ -215,5 +221,34 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     await q("update camila_pacientes set branch_id = $2 where id = $1", [N2, b1]);
     const r = await setBranch(global, N2, b2);
     assert.equal(r.from, b1, 'se trata como traslado, no como asignación');
+  });
+  await t.test('una edición directa NO asigna sucursal en silencio (solo la función lo hace)', async () => {
+    await admin();
+    await q("update camila_pacientes set branch_id = null where id = $1", [N1]);
+    await as(recep1);
+    await assert.rejects(q('update camila_pacientes set branch_id = $2, telefono = $3 where id = $1', [N1, b1, '5555']), { code: '42501' });
+    await q("update camila_pacientes set telefono = $2 where id = $1", [N1, '5555']);
+    await admin();
+    assert.equal(await home(N1), null, 'corregir el teléfono no reclama al paciente');
+  });
+
+  await t.test('quien no es global no asigna a un paciente con citas en varias sucursales ni en otra distinta; el global sí', async () => {
+    await as(recep1);
+    await assert.rejects(q('select smyl_set_patient_branch($1,$2,$3)', [N4, b1, '']), { code: '42501', message: /citas en otra sucursal/ });
+    await admin();
+    assert.equal(await home(N4), null);
+    await setBranch(global, N4, b2);
+    await admin();
+    assert.equal(await home(N4), b2);
+  });
+
+  await t.test('un rechazo no cambia nada y un traslado no escribe en el registro de asignaciones', async () => {
+    await admin();
+    const before = (await q("select count(*)::int n from smyl_patient_branch_backfill_log")).rows[0].n;
+    await q("update camila_pacientes set branch_id = $2 where id = $1", [N2, b1]);
+    await setBranch(global, N2, b2, 'traslado');
+    await admin();
+    assert.equal((await q("select count(*)::int n from smyl_patient_branch_backfill_log")).rows[0].n, before, 'el traslado no es una asignación');
+    assert.equal(await home(N2), b2);
   });
 });
