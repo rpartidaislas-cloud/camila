@@ -13,7 +13,7 @@ const mobileScript = read('../mobile/www/smyl-clinic-admin.js');
 const mobileStyles = read('../mobile/www/smyl-clinic-admin.css');
 
 test('Mi clínica is loaded as a first-class panel module', () => {
-  assert.match(app, /smyl-clinic-admin\.css\?v=28/);
+  assert.match(app, /smyl-clinic-admin\.css\?v=29/);
   assertAssetVersionAtLeast(app, 'smyl-clinic-admin.js', 37);
   assert.match(script, /window\.TITULOS\.clinica = 'Mi clínica'/);
   assert.match(script, /navButton\('Mi clínica', 'clinica'\)/);
@@ -60,7 +60,7 @@ test('web, mobile and offline cache include the same clinic module', () => {
   assert.equal(styles, mobileStyles);
 assert.match(worker, /professional-invitations/);
   assertAssetVersionAtLeast(worker, 'smyl-clinic-admin.js', 37);
-  assert.match(worker, /smyl-clinic-admin\.css\?v=28/);
+  assert.match(worker, /smyl-clinic-admin\.css\?v=29/);
 });
 
 test('el perfil del profesional permite asignar los servicios activos de la clínica que realiza (escritura directa bajo RLS, solo con schedule.manage)', () => {

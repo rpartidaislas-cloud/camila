@@ -35,7 +35,7 @@
     { key: 'clinical', label: 'Expediente clínico' }, { key: 'messages', label: 'Chat de quien coordina' },
     { key: 'finance', label: 'Cobros y caja' }
   ];
-  var state = { branchStep: {},
+  var state = { branchStep: {}, orphans: { status: 'idle', rows: [], shown: 100, choice: {}, busy: false, error: '', token: 0, tenant: null },
     tenant: null, actor: null, loading: false, loaded: false, mutating: false,
     tab: 'operacion', teamView: 'people', selectedBranch: null, branchFilter: 'active', branchQuery: '', branches: [], rooms: [], hours: [],
     users: [], roles: [], permissions: [], roleScopes: [], memberRoles: [], memberBranches: [],
@@ -383,6 +383,150 @@
       bindBranchActionsMenu(row, branch);
       list.append(row);
     });
+  }
+
+  // ── Pacientes sin sucursal (Fase 5A) ───────────────────────────────────────────────────────────────────────────────
+  // Solo el perfil «Todas las sucursales» ve esta tarjeta (orden en pantalla; el servidor exige lo mismo). Cambiar la
+  // sucursal de registro es un dato administrativo: no toca historia clínica y deja registro de quién lo hizo.
+  var ORPHAN_PAGE = 100;
+
+  function isGlobalActor() {
+    var scope = window.SmylBranchScope;
+    return !!(scope && typeof scope.isGlobal === 'function' && scope.isGlobal());
+  }
+
+  function orphanReason(row) {
+    var where = row.proposed_branch_name || 'la sucursal propuesta';
+    if (row.basis === 'unica_sucursal') return 'Única sucursal de la clínica';
+    if (row.basis === 'citas') return 'Todas sus citas son en ' + where;
+    if (row.basis === 'ultima_cita') return 'Última cita en ' + where + ' · revisar';
+    return 'Sin evidencia: elige la sucursal';
+  }
+
+  function orphanCounts(rows) {
+    var out = { firm: 0, review: 0, none: 0 };
+    rows.forEach(function (row) {
+      if (row.firm) out.firm += 1; else if (row.basis === 'ultima_cita') out.review += 1; else out.none += 1;
+    });
+    return out;
+  }
+
+  function syncOrphans() {
+    var scope = window.SmylBranchScope;
+    function go() {
+      var card = document.getElementById('clinic-admin-orphans');
+      if (!card) return;
+      var o = state.orphans;
+      if (!isGlobalActor()) { o.token += 1; card.hidden = true; return; }
+      card.hidden = false;
+      if (o.status === 'ready' && o.tenant === state.tenant) renderOrphans(); else loadOrphans();
+    }
+    if (scope && typeof scope.whenReady === 'function') scope.whenReady().then(go, go); else go();
+  }
+
+  async function loadOrphans() {
+    var o = state.orphans, token = ++o.token, tenant = state.tenant;
+    o.status = 'loading'; o.error = ''; renderOrphans();
+    try {
+      var rows = await query(window.sb.rpc('smyl_patient_branch_backfill_preview'));
+      if (token !== o.token || tenant !== window.tenantId) return;
+      o.rows = Array.isArray(rows) ? rows : []; o.status = 'ready'; o.tenant = tenant; o.shown = ORPHAN_PAGE;
+    } catch (error) {
+      if (token !== o.token) return;
+      o.status = 'error'; o.error = errorMessage(error);
+    }
+    renderOrphans();
+  }
+
+  async function runOrphanAction(task, success) {
+    var o = state.orphans;
+    if (o.busy) return;
+    o.busy = true; renderOrphans();
+    var ok = false;
+    try { await task(); ok = true; } catch (error) { feedback(errorMessage(error), 'error'); }
+    o.busy = false;
+    await loadOrphans();
+    if (ok) feedback(typeof success === 'function' ? success() : success, 'success');
+    var heading = document.querySelector('#clinic-admin-orphans h2');
+    if (heading) heading.focus();
+  }
+
+  async function assignSuggestedOrphans(count) {
+    var accepted = await askConfirm('Se asignará la sucursal propuesta a ' + count + (count === 1 ? ' paciente con propuesta firme.' : ' pacientes con propuesta firme.') +
+      ' Solo cambia la sucursal de registro; no toca historia clínica. Quedará un registro de quién lo hizo.',
+      { title: 'Asignar sucursal a los pacientes sugeridos', confirmLabel: 'Asignar', danger: false });
+    if (!accepted) return;
+    var assigned = 0;
+    await runOrphanAction(async function () {
+      var result = await query(window.sb.rpc('smyl_patient_branch_backfill_apply', { p_patient_ids: null }));
+      assigned = Number(result && result.assigned) || 0;
+    }, function () { return assigned === 1 ? 'Se asignó sucursal a 1 paciente.' : 'Se asignó sucursal a ' + assigned + ' pacientes.'; });
+  }
+
+  async function assignOneOrphan(row, branchId) {
+    var name = row.patient_name || 'el paciente';
+    await runOrphanAction(async function () {
+      // Si eligió la misma sucursal que propone la vista previa, queda con el motivo registrado; si no, es un traslado manual.
+      if (row.proposed_branch_id && row.proposed_branch_id === branchId) {
+        await query(window.sb.rpc('smyl_patient_branch_backfill_apply', { p_patient_ids: [row.patient_id] }));
+      } else {
+        await query(window.sb.rpc('smyl_transfer_patient_branch', { p_patient_id: row.patient_id, p_to_branch: branchId, p_reason: 'Asignación de sucursal a paciente existente' }));
+      }
+    }, 'Se asignó la sucursal a ' + name + '.');
+  }
+
+  function renderOrphans() {
+    var card = document.getElementById('clinic-admin-orphans');
+    var summary = document.getElementById('clinic-admin-orphans-summary');
+    var body = document.getElementById('clinic-admin-orphans-body');
+    if (!card || !summary || !body) return;
+    var o = state.orphans;
+    body.replaceChildren();
+    if (o.status === 'loading' || o.status === 'idle') { summary.textContent = 'Revisando pacientes sin sucursal…'; return; }
+    if (o.status === 'error') {
+      summary.textContent = 'No se pudo revisar la lista de pacientes sin sucursal. ' + o.error;
+      var retry = el('button', 'btn btn-secondary', 'Reintentar'); retry.type = 'button';
+      retry.addEventListener('click', function () { loadOrphans(); });
+      body.append(retry); return;
+    }
+    var rows = o.rows;
+    if (!rows.length) { summary.textContent = 'Todos los pacientes tienen sucursal ✓'; return; }
+    var counts = orphanCounts(rows);
+    summary.textContent = rows.length + (rows.length === 1 ? ' paciente sin sucursal: ' : ' pacientes sin sucursal: ') +
+      counts.firm + ' con propuesta firme, ' + counts.review + ' por revisar, ' + counts.none + ' sin evidencia';
+    if (counts.firm > 0) {
+      var all = el('button', 'btn btn-primary', 'Asignar las ' + counts.firm + ' sugeridas'); all.type = 'button'; all.disabled = o.busy;
+      all.dataset.caOrphanAll = '1';
+      all.addEventListener('click', function () { assignSuggestedOrphans(counts.firm); });
+      var actions = el('div', 'clinic-admin-actions clinic-admin-orphans-actions'); actions.append(all); body.append(actions);
+    }
+    var active = state.branches.filter(function (branch) { return branch.active; });
+    var list = el('ul', 'clinic-admin-orphans-list');
+    rows.slice(0, o.shown).forEach(function (row) {
+      var item = el('li', 'clinic-admin-orphan');
+      var info = el('div', 'clinic-admin-orphan-info');
+      info.append(el('strong', '', row.patient_name || 'Paciente sin nombre'), el('small', '', orphanReason(row) + (row.basis === 'citas' || row.basis === 'ultima_cita' ? ' (' + row.appointments + (row.appointments === 1 ? ' cita)' : ' citas)') : '')));
+      var field = el('label', 'clinic-admin-orphan-field');
+      field.append(el('span', 'clinic-admin-sr', 'Sucursal para ' + (row.patient_name || 'el paciente')));
+      var select = el('select'); select.disabled = o.busy || !active.length;
+      select.append(new Option('Elige la sucursal…', ''));
+      active.forEach(function (branch) { select.append(new Option(branch.name, branch.id)); });
+      var chosen = o.choice[row.patient_id] != null ? o.choice[row.patient_id] : (row.proposed_branch_id || '');
+      select.value = active.some(function (branch) { return branch.id === chosen; }) ? chosen : '';
+      var assign = el('button', 'btn btn-secondary', 'Asignar'); assign.type = 'button';
+      assign.setAttribute('aria-label', 'Asignar sucursal a ' + (row.patient_name || 'el paciente'));
+      assign.disabled = o.busy || !select.value;
+      select.addEventListener('change', function () { o.choice[row.patient_id] = select.value; assign.disabled = o.busy || !select.value; });
+      assign.addEventListener('click', function () { if (select.value) assignOneOrphan(row, select.value); });
+      field.append(select);
+      item.append(info, field, assign); list.append(item);
+    });
+    body.append(list);
+    if (rows.length > o.shown) {
+      var more = el('button', 'btn btn-secondary', 'Mostrar más (' + (rows.length - o.shown) + ' restantes)'); more.type = 'button';
+      more.addEventListener('click', function () { o.shown += ORPHAN_PAGE; renderOrphans(); });
+      body.append(more);
+    }
   }
 
   function branchActionsMenu(branch, compact) {
@@ -1885,7 +2029,7 @@
   }
 
   function renderAll() {
-    renderReadiness(); renderMetrics(); renderOperations(); renderTeam(); setTab(state.tab);
+    renderReadiness(); renderMetrics(); renderOperations(); renderTeam(); setTab(state.tab); syncOrphans();
     var branchButton = document.getElementById('clinic-admin-add-branch');
     if (branchButton) branchButton.hidden = !state.canClinic;
   }
@@ -2250,7 +2394,7 @@
     page.innerHTML = '<header class="clinic-admin-head"><div><span class="pro-eyebrow">OPERACIÓN DE LA CLÍNICA</span><h1>Mi clínica</h1><p>Organiza sedes, espacios, horarios y responsabilidades con una guía clara para preparar la operación diaria.</p></div><div class="clinic-admin-head-actions"><span class="clinic-admin-status">Datos protegidos en SMYL</span><button type="button" class="btn btn-secondary" id="clinic-admin-refresh">Actualizar</button></div></header>' +
       '<div id="clinic-admin-feedback" class="clinic-admin-feedback" aria-live="polite"></div><section id="clinic-admin-readiness" class="clinic-admin-readiness" aria-label="Preparación operativa"></section><section id="clinic-admin-metrics" class="clinic-admin-metrics" aria-label="Resumen de la clínica"></section>' +
       '<div class="clinic-admin-tabs" role="tablist" aria-label="Áreas de Mi clínica"><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="operacion" aria-selected="true">Sucursales y horarios</button><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="equipo" aria-label="Equipo de la clínica" aria-selected="false">Equipo</button></div>' +
-      '<section class="clinic-admin-panel" data-ca-panel="operacion"><div class="clinic-admin-layout"><aside class="clinic-admin-sidebar"><div class="clinic-admin-sidebar-head"><div><span class="pro-eyebrow">SEDES</span><h2>Sucursales</h2></div><button type="button" class="btn btn-primary clinic-admin-add-branch" id="clinic-admin-add-branch">+ Nueva</button></div><label class="clinic-admin-branch-search"><span class="clinic-admin-sr">Buscar sucursales</span><input type="search" id="clinic-admin-branch-search" placeholder="Buscar sucursal" autocomplete="off"></label><div id="clinic-admin-branch-filters" class="clinic-admin-branch-filters" role="group" aria-label="Filtrar sucursales"></div><div id="clinic-admin-branch-list" class="clinic-admin-branch-list"></div></aside><div id="clinic-admin-branch-detail" class="clinic-admin-main"><div class="clinic-admin-loading">Abre Mi clínica para cargar la operación.</div></div></div></section>' +
+      '<section class="clinic-admin-panel" data-ca-panel="operacion"><section id="clinic-admin-orphans" class="clinic-admin-card clinic-admin-orphans" aria-labelledby="clinic-admin-orphans-title" hidden><div class="clinic-admin-section-head"><div><span class="pro-eyebrow">PACIENTES EXISTENTES</span><h2 id="clinic-admin-orphans-title" tabindex="-1">Pacientes sin sucursal</h2></div></div><p id="clinic-admin-orphans-summary" class="clinic-admin-card-intro" aria-live="polite">Revisando pacientes sin sucursal…</p><div id="clinic-admin-orphans-body"></div></section><div class="clinic-admin-layout"><aside class="clinic-admin-sidebar"><div class="clinic-admin-sidebar-head"><div><span class="pro-eyebrow">SEDES</span><h2>Sucursales</h2></div><button type="button" class="btn btn-primary clinic-admin-add-branch" id="clinic-admin-add-branch">+ Nueva</button></div><label class="clinic-admin-branch-search"><span class="clinic-admin-sr">Buscar sucursales</span><input type="search" id="clinic-admin-branch-search" placeholder="Buscar sucursal" autocomplete="off"></label><div id="clinic-admin-branch-filters" class="clinic-admin-branch-filters" role="group" aria-label="Filtrar sucursales"></div><div id="clinic-admin-branch-list" class="clinic-admin-branch-list"></div></aside><div id="clinic-admin-branch-detail" class="clinic-admin-main"><div class="clinic-admin-loading">Abre Mi clínica para cargar la operación.</div></div></div></section>' +
       '<section class="clinic-admin-panel clinic-admin-team-panel" data-ca-panel="equipo" hidden>' +
         '<nav class="clinic-admin-team-views" role="tablist" aria-label="Configuración de personas"><button type="button" role="tab" data-ca-team-view="people" aria-selected="true">Personas</button><button type="button" role="tab" data-ca-team-view="roles" aria-selected="false">Roles y permisos</button></nav>' +
         '<section class="clinic-admin-team-view-panel" data-ca-team-panel="people"><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">PERSONAS</span><h2>Personas</h2><p>Quién trabaja en la clínica, qué rol tiene y quién atiende pacientes. Cada persona conserva una sola ficha.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-member">Invitar persona</button></div></header><p class="clinic-admin-team-legend"><span><strong>Rol</strong> define qué puede hacer en SMYL.</span><span><strong>Atiende pacientes</strong> significa que aparece en la agenda y recibe citas.</span></p><article class="clinic-admin-card clinic-admin-people-card"><div class="clinic-admin-section-head"><div><h2>Equipo de la clínica</h2><p class="clinic-admin-card-intro">Abre una ficha para revisar contacto, rol, sedes y acceso.</p></div><span class="clinic-admin-section-count" id="clinic-admin-member-count" aria-live="polite">0 personas</span></div><div class="clinic-admin-team-toolbar"><label class="clinic-admin-search"><span class="clinic-admin-sr">Buscar personas</span><input type="search" id="clinic-admin-people-search" placeholder="Buscar por nombre, correo, especialidad o sede" autocomplete="off"></label><div class="clinic-admin-filters" id="clinic-admin-filters" role="group" aria-label="Filtrar personas"></div></div><div id="clinic-admin-people" class="clinic-admin-people-list"></div></article><article class="clinic-admin-card clinic-admin-travel-card" id="clinic-admin-travel-card" hidden><div class="clinic-admin-section-head"><div><h2>Traslado entre sedes</h2><p class="clinic-admin-card-intro">Aplica a toda la clínica y evita horarios sin tiempo suficiente para cambiar de sede.</p></div></div><div id="clinic-admin-travel"></div></article></section>' +
@@ -2260,7 +2404,7 @@
     page.querySelectorAll('[data-ca-tab]').forEach(function (button) { button.addEventListener('click', function () { setTab(button.dataset.caTab); }); });
     page.querySelectorAll('[data-ca-team-view]').forEach(function (button) { button.addEventListener('click', function () { setTeamView(button.dataset.caTeamView); }); });
     page.querySelectorAll('.clinic-admin-tabs, .clinic-admin-team-views').forEach(enableArrowTabs);
-    page.querySelector('#clinic-admin-refresh').addEventListener('click', function () { load(true); });
+    page.querySelector('#clinic-admin-refresh').addEventListener('click', function () { state.orphans.status = 'idle'; load(true); });
     page.querySelector('#clinic-admin-people-search').addEventListener('input', function (event) { state.personQuery = event.target.value; renderPeople(); });
     page.querySelector('#clinic-admin-branch-search').addEventListener('input', function (event) { state.branchQuery = event.target.value; renderBranches(); });
     var personSheet = page.querySelector('#clinic-admin-person');
