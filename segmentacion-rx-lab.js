@@ -469,7 +469,7 @@
   }
   async function callRemote(action, payload) {
     var token = await accessToken();
-    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-sam-lab', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store' });
+    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-sam-lab', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store', signal: AbortSignal.timeout(action === 'start' ? 90000 : 45000) }).catch(function (e) { throw new Error(e && e.name === 'TimeoutError' ? 'El servicio no respondió a tiempo. Revisa que la función esté desplegada y sus secretos configurados.' : 'No se pudo contactar a la función (' + ((e && e.message) || 'sin conexión') + ').'); });
     var data = null; try { data = await res.json(); } catch (e) { data = null; }
     if (!res.ok) throw new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.');
     return data || {};
