@@ -4027,13 +4027,19 @@
     }
 
     sections.forEach(function (section) { section.open = Boolean(open[section.id]); });
-    return F.shell({
-      initials: initials(conversation.contact_name), subtitle: subtitle, meta: meta, chips: chips, actions: branchActions,
+    var fichaNode = F.shell({
+      initials: initials(conversation.contact_name), subtitle: subtitle, meta: meta, chips: chips,
       medical: patient && patient.medical_alerts && typeof patient.medical_alerts === 'object' ? patient.medical_alerts
         : hasPermission('clinical.read') && !linked && !state.patientLinking[conversation.id] ? { unlinked: true, onLink: function () { openPatientContext(conversation.id); } } : null,
       onCompleteHistory: function () { openPatientContext(conversation.id); },
       sections: sections, onToggle: toggleF360Section,
     });
+    // La acción de sucursal va como botón junto a sus chips (la ficha no lleva barra de botones grandes).
+    var chipHost = branchActions.length ? fichaNode.querySelector('.smyl-f360-chips') : null;
+    if (chipHost) branchActions.forEach(function (action) {
+      var actionChip = node('button', 'smyl-f360-chip is-action', action.label); actionChip.type = 'button'; actionChip.onclick = action.run; chipHost.append(actionChip);
+    });
+    return fichaNode;
   }
 
   function buildFichaFiles(conversation, ficha) {
@@ -4074,7 +4080,7 @@
 
   // Sucursal de registro del paciente: una lectura por paciente (se invalida al asignar). Nunca se supone un valor:
   // si la lectura falla no se muestra nada; si el servidor no devuelve la fila, se dice «sin acceso».
-  function patientBranchKey(patientId) { return (window.tenantId || '') + ':' + patientId; }
+  function patientBranchKey(patientId) { return (state.actor && state.actor.id || '') + ':' + patientId; }
   async function loadPatientBranch(patientId, force) {
     var key = patientBranchKey(patientId), entry = state.f360PatientBranch[key];
     if (entry && (entry.status === 'loading' || (!force && entry.status === 'ready') || (!force && entry.status === 'error' && Date.now() - entry.at < 60000))) return;

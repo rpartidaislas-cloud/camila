@@ -1343,6 +1343,9 @@
       alertas_medicas: readAlerts(),
       consentimiento_whatsapp: document.getElementById('mp-consent-wa').checked
     };
+    // La sucursal de un paciente existente no se reescribe desde este formulario salvo que la persona la haya cambiado en una
+    // sucursal ya asignada; asignar la de un paciente sin sucursal es una acción aparte (smyl_set_patient_branch, con registro).
+    if (editing && original && (!original.branch_id || original.branch_id === extra.branch_id)) delete extra.branch_id;
     if (!duplicateAck) {
       var hits = [];
       try { hits = await findDuplicates(tenant, data.email, data.telefono, editing); } catch (_) { hits = []; }
