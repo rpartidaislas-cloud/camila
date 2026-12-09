@@ -178,6 +178,9 @@ test('checkAccess: falla cerrado — bandera, token, lista de clínicas y titula
   assert.equal(Lab.checkAccess({ ...ok, token: '' }).status, 503);
   for (const allowList of [undefined, '', ' , ']) assert.equal(Lab.checkAccess({ ...ok, allowList }).status, 503, 'sin lista nadie entra: ' + allowList);
   assert.equal(Lab.checkAccess({ ...ok, allowList: 'zzz' }).status, 403, 'cualquier cuenta registrada no basta');
+  assert.equal(Lab.checkAccess({ ...ok, allowList: '*', userId: 'zzz', tenantId: 'zzz' }), null, '«*» abre a cualquier titular');
+  assert.equal(Lab.checkAccess({ ...ok, allowList: '*', userId: 'u', tenantId: 'clinica' }).status, 403, 'con «*» el staff sigue sin entrar');
+  assert.equal(Lab.checkAccess({ ...ok, allowList: '*', token: '' }).status, 503); assert.equal(Lab.checkAccess({ ...ok, allowList: '*', flag: '0' }).status, 503);
   assert.equal(Lab.checkAccess({ ...ok, tenantId: 'bbb' }).status, 403, 'staff (usuario distinto de la clínica) no entra aunque la clínica esté autorizada');
   assert.equal(Lab.checkAccess({ ...ok, userId: null }).status, 403); assert.equal(Lab.checkAccess({ ...ok, tenantId: null }).status, 403);
 });
@@ -186,6 +189,11 @@ test('parseHourlyLimit: un valor mal escrito no desactiva el tope', () => {
   assert.equal(Lab.parseHourlyLimit(undefined), 20); assert.equal(Lab.parseHourlyLimit('veinte'), 20); assert.equal(Lab.parseHourlyLimit('1e9'), 20);
   assert.equal(Lab.parseHourlyLimit('0'), 20); assert.equal(Lab.parseHourlyLimit('-3'), 20); assert.equal(Lab.parseHourlyLimit('2.5'), 20);
   assert.equal(Lab.parseHourlyLimit('5'), 5); assert.equal(Lab.parseHourlyLimit('100'), 100);
+});
+
+test('parseGlobalHourlyLimit: por omisión 100 y un valor mal escrito no quita el tope', () => {
+  assert.equal(Lab.parseGlobalHourlyLimit(undefined), 100); assert.equal(Lab.parseGlobalHourlyLimit('x'), 100); assert.equal(Lab.parseGlobalHourlyLimit('0'), 100); assert.equal(Lab.parseGlobalHourlyLimit('1e9'), 100);
+  assert.equal(Lab.parseGlobalHourlyLimit('250'), 250); assert.equal(Lab.parseGlobalHourlyLimit('1000'), 1000); assert.equal(Lab.parseGlobalHourlyLimit('1001'), 100);
 });
 
 test('firma de predicción: status/cancel sólo para la clínica que la creó', async () => {
@@ -199,7 +207,7 @@ test('firma de predicción: status/cancel sólo para la clínica que la creó', 
 test('el handler comprueba bandera y autorización antes de validar o gastar cupo, y firma status/cancel', () => {
   const src = readFileSync(new URL('../supabase/functions/radiograph-sam-lab/index.ts', import.meta.url), 'utf8');
   const at = (re) => src.search(re);
-  assert.ok(at(/checkAccess\(\{ flag: Deno/) < at(/requireUser\(/) && at(/requireUser\(/) < at(/RADIOGRAPH_SAM_LAB_TENANTS/) && at(/RADIOGRAPH_SAM_LAB_TENANTS/) < at(/parseStartBody\(body\)/) && at(/parseStartBody\(body\)/) < at(/checkLimitClinicaPorHora\(/) && at(/checkLimitClinicaPorHora\(/) < at(/createPrediction\(deps/));
+  assert.ok(at(/checkAccess\(\{ flag: Deno/) < at(/requireUser\(/) && at(/requireUser\(/) < at(/RADIOGRAPH_SAM_LAB_TENANTS/) && at(/RADIOGRAPH_SAM_LAB_TENANTS/) < at(/parseStartBody\(body\)/) && at(/parseStartBody\(body\)/) < at(/checkLimitSinConsumir\(/) && at(/checkLimitSinConsumir\(/) < at(/checkLimitClinicaPorHora\(tenantId/) && at(/checkLimitClinicaPorHora\(tenantId/) < at(/checkLimitClinicaPorHora\("global"/) && at(/checkLimitClinicaPorHora\("global"/) < at(/createPrediction\(deps/));
   assert.match(src, /verifyPrediction\(token, id, tenantId, body\.ticket\)/); assert.match(src, /parseHourlyLimit\(/);
   assert.match(src, /readBodyText\(req/);
   assert.match(readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8'), /\[functions\.radiograph-sam-lab\]\s*verify_jwt = true/);
