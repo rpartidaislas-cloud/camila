@@ -260,7 +260,7 @@
           prompts: r.prompts ? { positives: r.prompts.positives.map(norm), negatives: r.prompts.negatives.map(norm), box: r.prompts.box ? { x: norm([r.prompts.box.x, r.prompts.box.y])[0], y: norm([r.prompts.box.x, r.prompts.box.y])[1], w: Math.round(r.prompts.box.w / img.w * 10000) / 10000, h: Math.round(r.prompts.box.h / img.h * 10000) / 10000 } : null } : null,
           reference: r.reference ? { dice: Math.round(r.reference.dice * 1000) / 1000, iou: Math.round(r.reference.iou * 1000) / 1000, hd95Px: Math.round(r.reference.hd95Px * 10) / 10, meanPx: Math.round(r.reference.meanPx * 10) / 10, hd95PctDiagonal: Math.round(r.reference.hd95PctDiagonal * 1000) / 1000, geometry: C.toGeometry(r.reference.pixels, img.w, img.h) } : null };
       }),
-      remote: state.remote && state.remote.sent ? { used: true, info: state.remote.info, candidates: state.remote.candidates.map(function (c) { return { n: c.n, areaPct: Math.round(c.areaPct * 1000) / 1000, vertices: c.vertices, iouWithApproved: c.best.iou == null ? null : Math.round(c.best.iou * 1000) / 1000, comparedWith: c.best.label, geometry: c.geometry }; }), note: 'La imagen reducida se envió a un servicio externo; el proveedor la retiene un tiempo limitado.' } : { used: false },
+      remote: state.remote && state.remote.sent ? { used: true, info: state.remote.info, filtered: state.remote.dropped || null, candidates: state.remote.candidates.map(function (c) { return { n: c.n, areaPct: Math.round(c.areaPct * 1000) / 1000, vertices: c.vertices, iouWithApproved: c.best.iou == null ? null : Math.round(c.best.iou * 1000) / 1000, comparedWith: c.best.label, geometry: c.geometry }; }), note: 'La imagen reducida se envió a un servicio externo; el proveedor la retiene un tiempo limitado.' } : { used: false },
       measures: state.measures.map(function (m) { return { type: m.type, percent: Math.round(m.percent * 10) / 10, clamped: m.clamped, points: { cej: norm(m.points[0]), crest: norm(m.points[1]), apex: norm(m.points[2]) }, note: 'Medida del profesional asistida; proporción sin escala calibrada.' }; })
     };
   }
@@ -452,7 +452,7 @@
   /* ── Motor remoto opcional: SAM 3 en Replicate, sólo para comparar ───────────────────────── */
   var REMOTE = { url: 'https://rpxshsiwoxdbuevjjpfw.supabase.co', key: 'sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo', side: 1600, maxBytes: 1400000, pollMs: 2500, maxMs: 240000 };
   var rm = { confirm: $('remote-confirm'), prompt: $('remote-prompt'), threshold: $('remote-threshold'), start: $('remote-start'), cancel: $('remote-cancel'), status: $('remote-status'), list: $('remote-list'), pill: $('privacy-pill'), pillText: $('privacy-text') };
-  state.remote = { running: false, token: 0, id: null, candidates: [], sent: false, info: null, ticket: null };
+  state.remote = { running: false, token: 0, id: null, candidates: [], sent: false, info: null, ticket: null, dropped: null };
   var supa = null;
   function rsay(t) { rm.status.textContent = t; if (t) say(t, /no |error|inicia|sólo|tard|saturad|cancel/i.test(t) ? 'warn' : ''); }
   function remoteSync() { if (!rm.start) return; rm.start.disabled = state.remote.running; rm.cancel.hidden = !state.remote.running; }
@@ -471,7 +471,7 @@
     var token = await accessToken();
     var res = await fetch(REMOTE.url + '/functions/v1/radiograph-sam-lab', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store', signal: AbortSignal.timeout(action === 'start' ? 90000 : 45000) }).catch(function (e) { throw new Error(e && e.name === 'TimeoutError' ? 'El servicio no respondió a tiempo. Revisa que la función esté desplegada y sus secretos configurados.' : 'No se pudo contactar a la función (' + ((e && e.message) || 'sin conexión') + ').'); });
     var data = null; try { data = await res.json(); } catch (e) { data = null; }
-    if (!res.ok) throw new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.');
+    if (!res.ok) { var err = new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.'); err.status = res.status; throw err; }
     return data || {};
   }
   function toBase64(blob) { return new Promise(function (resolve, reject) { var fr = new FileReader(); fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { reject(new Error('No se pudo preparar la imagen.')); }; fr.readAsDataURL(blob); }); }
@@ -495,7 +495,7 @@
     var best = { iou: null, label: null };
     approvedTeeth().concat(state.results.filter(function (r) { return r.kind !== 'tooth' && r.pixels && r.state === 'aprobada'; })).forEach(function (r) { var v = C.polygonIoU(poly.pixels, r.pixels, img.w, img.h); if (best.iou == null || v > best.iou) best = { iou: v, label: r.label }; });
     var area = C.polygonArea(poly.pixels);
-    return { n: index, pixels: poly.pixels, geometry: poly.geometry, pieces: poly.pieces, areaPct: area / (img.w * img.h) * 100, vertices: poly.pixels.length, best: best };
+    return { n: index, pixels: poly.pixels, geometry: poly.geometry, pieces: poly.pieces, areaPct: area / (img.w * img.h) * 100, vertices: poly.pixels.length, best: best, center: [poly.pixels.reduce(function (a, q) { return a + q[0]; }, 0) / poly.pixels.length, poly.pixels.reduce(function (a, q) { return a + q[1]; }, 0) / poly.pixels.length] };
   }
   function remoteRecompare() { var img = state.image; state.remote.candidates.forEach(function (c) { var best = { iou: null, label: null }; state.results.forEach(function (r) { if (!r.pixels || r.state !== 'aprobada') return; var v = C.polygonIoU(c.pixels, r.pixels, img.w, img.h); if (best.iou == null || v > best.iou) best = { iou: v, label: r.label }; }); c.best = best; }); remoteList(); }
   function remoteList() {
@@ -523,8 +523,9 @@
     var mine = ++r.token; r.running = true; r.candidates = []; remoteList(); remoteSync();
     try {
       rsay('Preparando la imagen…'); var prepared = await remoteImage();
-      if (mine !== r.token) return; rsay('Enviando…'); remoteMarkSent();
+      if (mine !== r.token) return; rsay('Enviando…');
       var started = await callRemote('start', { confirm: true, mime: 'image/jpeg', imageBase64: await toBase64(prepared.blob), prompt: text, threshold: th });
+      remoteMarkSent();
       var id = started.predictionId, ticket = started.ticket;
       if (mine !== r.token) { callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); return; }
       r.id = id; r.ticket = ticket; r.info = { prompt: text, threshold: th, sentAt: new Date().toISOString(), sentWidth: prepared.w, sentHeight: prepared.h, provider: 'replicate', model: 'SAM 3 (texto)', version: started.version || null };
@@ -540,15 +541,21 @@
       if (mine !== r.token) return; if (!result) throw new Error('SAM 3 tardó demasiado; se canceló.');
       var made = [];
       for (var i = 0; i < result.masks.length; i++) { var mask = await decodeMask(result.masks[i].png); if (mine !== r.token) return; var c = mask && candidateFrom(mask, made.length + 1); if (c) made.push(c); }
+      var raw = made.length, panoramic = els.study.value === 'panoramic', maxPct = panoramic ? 5 : 20, plausible = made.filter(function (c) { return c.areaPct >= 0.05 && c.areaPct <= maxPct; });
+      var lows = plausible.map(function (c) { var l = lowMask(c.pixels); return { mask: l.mask, area: C.polygonArea(c.pixels) }; }), keep = C.dedupeRegions(lows);
+      made = keep.map(function (k) { return plausible[k]; }).sort(function (a, b) { return a.center[0] - b.center[0]; }); made.forEach(function (c, k) { c.n = k + 1; });
+      r.dropped = { raw: raw, outOfRange: raw - plausible.length, duplicates: plausible.length - made.length };
       r.candidates = made; remoteList(); render();
-      rsay(made.length ? made.length + ' candidato(s). Elige uno para revisarlo como propuesta.' : 'SAM 3 no devolvió contornos para «' + text + '». Prueba con otro texto o un umbral menor.');
+      rsay(made.length ? made.length + ' candidato(s)' + (r.dropped && r.dropped.raw > made.length ? ' (de ' + r.dropped.raw + ': se quitaron ' + r.dropped.duplicates + ' repetidos y ' + r.dropped.outOfRange + ' de tamaño poco probable)' : '') + '. Elige uno para revisarlo como propuesta.' : 'SAM 3 no devolvió contornos para «' + text + '». Prueba con otro texto o un umbral menor.');
     } catch (error) {
+      // La franja ámbar sólo si la imagen pudo salir: un rechazo previo al envío (permisos, configuración, tamaño) no cuenta.
+      if (mine === r.token && !(error.status === 400 || error.status === 401 || error.status === 403 || error.status === 413 || /desactivado|no está configurado|no tiene clínicas|autorizada|Inicia sesión|Marca la casilla/.test(error.message))) remoteMarkSent();
       if (mine === r.token) { rsay(error.message); if (r.id) callRemote('cancel', { predictionId: r.id, ticket: r.ticket }).catch(function () {}); }
     } finally { if (mine === r.token) { r.running = false; r.id = null; remoteSync(); } }
   }
   function remoteCancel() { var r = state.remote, id = r.id, ticket = r.ticket; r.token++; r.running = false; r.id = null; remoteSync(); rsay('Cancelado.'); if (id) callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); }
     if (rm.confirm && rm.start && rm.cancel) { rm.confirm.addEventListener('change', remoteSync); rm.start.addEventListener('click', remoteRun); rm.cancel.addEventListener('click', remoteCancel); }
-  function remoteReset() { if (!rm.confirm) return; var r = state.remote; r.token++; r.running = false; r.id = null; r.ticket = null; r.sent = false; r.info = null; rm.confirm.checked = false; r.candidates = []; remoteList(); remoteSync(); rsay(''); }
+  function remoteReset() { if (!rm.confirm) return; var r = state.remote; r.token++; r.running = false; r.id = null; r.ticket = null; r.sent = false; r.info = null; r.dropped = null; rm.confirm.checked = false; r.candidates = []; remoteList(); remoteSync(); rsay(''); }
 
 
   var requested = new URLSearchParams(location.search).get('motor');
