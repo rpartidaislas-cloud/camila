@@ -1005,7 +1005,8 @@ Deno.serve(async (req: Request) => {
     const result = await analyze({ fetch: fetch.bind(globalThis), apiKey, log: (e) => console.log("[radiograph-specialist-pilot]", JSON.stringify(e)) }, request);
     if (!result.ok) {
       console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "output_rejected", category: result.category, modality: request.modality }));
-      return reply(200, { ok: false, code: result.code, message: result.message });
+      // La categoría es un NOMBRE de una lista cerrada del filtro (nunca texto de la salida): sirve para afinar el prompt.
+      return reply(200, { ok: false, code: result.code, message: result.message, category: result.category });
     }
     console.log("[radiograph-specialist-pilot]", JSON.stringify({ event: "analysis_ok", modality: request.modality }));
     return reply(200, result.payload);
