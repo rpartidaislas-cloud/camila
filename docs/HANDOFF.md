@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Piloto radiográfico: 502 «no pudo completar la respuesta» (max_tokens) → esfuerzo medium, 8000 tokens, 110/120 s
+
+- **Por qué:** tercera prueba real: 502 a los 42 s. Es `stop_reason: max_tokens` (o `refusal`): con esfuerzo `high` y 4000 tokens el razonamiento consume el tope y el JSON queda cortado. Ahora `PILOT_EFFORT=medium`, `MAX_TOKENS=8000`, servidor corta a 110 s y el navegador espera 120 s (`segmentacion-rx-lab.js?v=9`). Con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: max_tokens|refusal]`.
+- **Falta:** repetir la prueba; si es `refusal`, el modelo se negó (revisar prompt) y no es un tema de tokens.
+
 ## 2026-12-09 — Claude — Piloto radiográfico: textos largos se recortan y el 502 de formato trae motivo (debug)
 
 - **Por qué:** segunda prueba real: «La respuesta del servicio de análisis no tuvo el formato esperado». El esquema enviado a la API no puede declarar longitudes máximas, y la validación del servidor descartaba toda la salida si un texto pasaba de 400/300/200/80 caracteres. Ahora esos textos se recortan en el último espacio con «…» (el filtro de lenguaje corre después). Siguen rechazándose: claves extra, modalidad distinta, más de 10 observaciones o 6 límites, ids repetidos o inválidos.

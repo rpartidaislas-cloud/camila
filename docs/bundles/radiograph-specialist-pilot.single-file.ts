@@ -743,7 +743,7 @@ return { MODALITIES, MODALITY_LABELS, PLACEHOLDER_PREFIX, SPECIALIST_PROMPTS, is
 })();
 
 // ── _shared/radiograph-specialist-pilot.ts ──
-const { PilotError, ANTHROPIC_URL, ANTHROPIC_VERSION, MAX_TOKENS, MAX_IMAGE_BYTES, MAX_BASE64_CHARS, MAX_BODY_CHARS, PILOT_TIMEOUT_MS, NOTICE, REJECTED_MESSAGE, PLACEHOLDER_MESSAGE, userText, SPECIALIST_SCHEMA, parseAllowList, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, parseBody, promptFor, buildAnthropicBody, callAnthropic, validateOutput, finalize, analyze } = (() => {
+const { PilotError, ANTHROPIC_URL, ANTHROPIC_VERSION, MAX_TOKENS, PILOT_EFFORT, MAX_IMAGE_BYTES, MAX_BASE64_CHARS, MAX_BODY_CHARS, PILOT_TIMEOUT_MS, NOTICE, REJECTED_MESSAGE, PLACEHOLDER_MESSAGE, userText, SPECIALIST_SCHEMA, parseAllowList, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, parseBody, promptFor, buildAnthropicBody, callAnthropic, validateOutput, finalize, analyze } = (() => {
 // Núcleo del PILOTO CERRADO de análisis radiográfico especializado (función radiograph-specialist-pilot).
 //
 // Qué hace: analiza una imagen de PRUEBA (sin datos de pacientes) con Claude, con un prompt por modalidad guardado en el servidor, y
@@ -759,12 +759,14 @@ class PilotError extends Error {
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
-const MAX_TOKENS = 4000;
+// Con esfuerzo alto y 4000 tokens la respuesta quedaba cortada (stop_reason max_tokens): el razonamiento consume parte del tope. El JSON final es pequeño; el resto es margen.
+const MAX_TOKENS = 8000;
+const PILOT_EFFORT = "medium";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 const MAX_BODY_CHARS = MAX_BASE64_CHARS + 2000;
-// El navegador espera 90 s: el servidor corta antes para responder con un error claro. Nunca más que la constante compartida.
-const PILOT_TIMEOUT_MS = Math.min(RADIOGRAPH_TIMEOUT_MS, 85_000);
+// El navegador espera 120 s: el servidor corta antes para responder con un error claro. Nunca más que la constante compartida.
+const PILOT_TIMEOUT_MS = Math.min(RADIOGRAPH_TIMEOUT_MS, 110_000);
 const NOTICE = "Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.";
 const REJECTED_MESSAGE = "La salida no cumplió las reglas de lenguaje y no se muestra.";
 const PLACEHOLDER_MESSAGE = "Esta modalidad aún no está disponible en el piloto.";
@@ -870,7 +872,7 @@ function buildAnthropicBody(req: SpecialistRequest, system: string): Record<stri
     model: RADIOGRAPH_MODEL,
     max_tokens: MAX_TOKENS,
     system,
-    output_config: { effort: RADIOGRAPH_EFFORT, format: { type: "json_schema", schema: SPECIALIST_SCHEMA } },
+    output_config: { effort: PILOT_EFFORT, format: { type: "json_schema", schema: SPECIALIST_SCHEMA } },
     messages: [{ role: "user", content: [
       { type: "image", source: { type: "base64", media_type: req.mime, data: req.imageBase64 } },
       { type: "text", text: userText(req.modality) },
@@ -907,7 +909,7 @@ async function callAnthropic(deps: PilotDeps, req: SpecialistRequest, system: st
   if (!res.ok) { deps.log?.({ event: "provider_rejected", upstream: res.status }); throw mapUpstream(res.status); }
   let data: any;
   try { data = await res.json(); } catch { throw new PilotError(502, "El servicio de análisis respondió algo inesperado."); }
-  if (data?.stop_reason === "max_tokens" || data?.stop_reason === "refusal") { deps.log?.({ event: "provider_stop", stopReason: String(data.stop_reason) }); throw new PilotError(502, "El servicio de análisis no pudo completar la respuesta."); }
+  if (data?.stop_reason === "max_tokens" || data?.stop_reason === "refusal") { deps.log?.({ event: "provider_stop", stopReason: String(data.stop_reason) }); throw new PilotError(502, "El servicio de análisis no pudo completar la respuesta." + (deps.debug ? " [motivo: " + String(data.stop_reason) + "]" : "")); }
   const text = Array.isArray(data?.content) ? data.content.filter((blk: any) => blk?.type === "text" && typeof blk.text === "string").map((blk: any) => blk.text).join("") : "";
   try { return JSON.parse(text); } catch { throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado." + (deps.debug ? " [motivo: json_no_valido, " + text.length + " caracteres]" : "")); }
 }
@@ -969,7 +971,7 @@ async function analyze(deps: PilotDeps, req: SpecialistRequest): Promise<Analysi
   return finalize(await callAnthropic(deps, req, system), req.modality, deps.debug === true);
 }
 
-return { PilotError, ANTHROPIC_URL, ANTHROPIC_VERSION, MAX_TOKENS, MAX_IMAGE_BYTES, MAX_BASE64_CHARS, MAX_BODY_CHARS, PILOT_TIMEOUT_MS, NOTICE, REJECTED_MESSAGE, PLACEHOLDER_MESSAGE, userText, SPECIALIST_SCHEMA, parseAllowList, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, parseBody, promptFor, buildAnthropicBody, callAnthropic, validateOutput, finalize, analyze };
+return { PilotError, ANTHROPIC_URL, ANTHROPIC_VERSION, MAX_TOKENS, PILOT_EFFORT, MAX_IMAGE_BYTES, MAX_BASE64_CHARS, MAX_BODY_CHARS, PILOT_TIMEOUT_MS, NOTICE, REJECTED_MESSAGE, PLACEHOLDER_MESSAGE, userText, SPECIALIST_SCHEMA, parseAllowList, checkAccess, parseHourlyLimit, parseGlobalHourlyLimit, parseBody, promptFor, buildAnthropicBody, callAnthropic, validateOutput, finalize, analyze };
 })();
 
 // ── radiograph-specialist-pilot/index.ts ──

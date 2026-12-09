@@ -568,7 +568,7 @@
 
 
   /* ── Análisis por IA (piloto cerrado): Claude describe una imagen de PRUEBA; sólo señales por confirmar ─────────────────────── */
-  var SPEC = { side: 1600, quality: 0.85, timeoutMs: 90000, notice: 'Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.',
+  var SPEC = { side: 1600, quality: 0.85, timeoutMs: 120000, notice: 'Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.',
     byStudy: { panoramic: 'panoramica', periapical: 'periapical', bitewing: 'aleta_mordida' }, qualityText: { usable: 'utilizable', limited: 'limitada', unusable: 'no utilizable' } };
   var sp = { modality: $('spec-modality'), test: $('spec-test'), external: $('spec-external'), start: $('spec-start'), why: $('spec-why'), status: $('spec-status'), out: $('spec-out'), notice: $('spec-notice'), quality: $('spec-quality'), list: $('spec-list'), limits: $('spec-limits') };
   var specState = { running: false, token: 0 };
@@ -580,7 +580,7 @@
   function specSync() {
     if (!sp.start) return;
     var missing = specMissing();
-    sp.start.disabled = specState.running; sp.start.textContent = specState.running ? 'Analizando… (hasta 90 s)' : 'Analizar con IA';
+    sp.start.disabled = specState.running; sp.start.textContent = specState.running ? 'Analizando… (hasta 2 min)' : 'Analizar con IA';
     sp.why.textContent = specState.running ? 'La imagen ya se envió; espera la respuesta.' : missing.length ? 'Para analizar falta: ' + missing.join('; ') + '.' : 'Listo: la imagen se reducirá a ' + SPEC.side + ' px y se enviará a un servicio externo.';
   }
   function specClear() { sp.out.hidden = true; sp.notice.textContent = ''; sp.quality.replaceChildren(); sp.list.replaceChildren(); sp.limits.replaceChildren(); }
@@ -595,7 +595,7 @@
   }
   async function specCall(payload) {
     var token = await accessToken();
-    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-specialist-pilot', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(payload), cache: 'no-store', signal: AbortSignal.timeout(SPEC.timeoutMs) }).catch(function (e) { var err = new Error(e && e.name === 'TimeoutError' ? 'El análisis no respondió en 90 s. Puede que la imagen sí haya llegado al servicio; inténtalo de nuevo más tarde.' : 'No se pudo contactar a la función del piloto (' + ((e && e.message) || 'sin conexión') + ').'); err.status = 0; throw err; });
+    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-specialist-pilot', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(payload), cache: 'no-store', signal: AbortSignal.timeout(SPEC.timeoutMs) }).catch(function (e) { var err = new Error(e && e.name === 'TimeoutError' ? 'El análisis no respondió en 2 minutos. Puede que la imagen sí haya llegado al servicio; inténtalo de nuevo más tarde.' : 'No se pudo contactar a la función del piloto (' + ((e && e.message) || 'sin conexión') + ').'); err.status = 0; throw err; });
     var data = null; try { data = await res.json(); } catch (e) { data = null; }
     if (!res.ok) {
       var fallback = { 403: 'Esta cuenta no está autorizada para el piloto (sólo la persona titular de una clínica incluida en la lista).', 429: 'Se alcanzó el límite de análisis por hora del piloto. Intenta más tarde.', 503: 'El piloto no está disponible por ahora.' }[res.status] || 'El servicio respondió con error ' + res.status + '.';
@@ -624,7 +624,7 @@
     var mine = ++specState.token; specState.running = true; specClear(); specSync();
     try {
       ssay('Preparando la imagen…'); var prepared = await specImage(); if (mine !== specState.token) return;
-      ssay('Enviando la imagen de prueba al servicio de IA… puede tardar hasta 90 s.');
+      ssay('Enviando la imagen de prueba al servicio de IA… puede tardar hasta 2 minutos.');
       var data = await specCall({ modality: sp.modality.value, imageBase64: prepared.b64, mime: 'image/jpeg', testImageConfirmed: true });
       markSent('anthropic'); if (mine !== specState.token) return;
       if (data.ok === false && data.code === 'output_rejected') { var cat = typeof data.category === 'string' && /^[a-zA-Z_ \/()áéíóúñ]{1,40}$/.test(data.category) ? ' (regla: ' + data.category + (typeof data.token === 'string' && /^[\w \-áéíóúñ]{1,30}$/.test(data.token) ? '; palabra: «' + data.token + '»' : '') + ')' : ''; ssay('La salida no cumplió las reglas de lenguaje y no se muestra' + cat + '. Si lo intentas de nuevo, la imagen se envía otra vez.', 'warn'); return; }

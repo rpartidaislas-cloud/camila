@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import * as Pilot from '../supabase/functions/_shared/radiograph-specialist-pilot.ts';
 import * as Filter from '../supabase/functions/_shared/radiograph-specialist-filter.ts';
 import * as Prompts from '../supabase/functions/_shared/radiograph-specialist-prompts.ts';
-import { RADIOGRAPH_EFFORT, RADIOGRAPH_MODEL } from '../supabase/functions/_shared/radiograph-claude.ts';
+import { RADIOGRAPH_MODEL } from '../supabase/functions/_shared/radiograph-claude.ts';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const jpeg = (extra = 200) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(extra, 3)]);
@@ -107,7 +107,7 @@ test('cuerpo enviado a Anthropic: URL, cabeceras, modelo y esfuerzo de las const
     const c = f.calls[0], sent = JSON.parse(c.init.body);
     assert.equal(c.url, 'https://api.anthropic.com/v1/messages');
     assert.equal(c.init.headers['x-api-key'], 'sk-ant-SECRETO'); assert.equal(c.init.headers['anthropic-version'], '2023-06-01'); assert.equal(c.init.redirect, 'error');
-    assert.equal(sent.model, RADIOGRAPH_MODEL); assert.equal(sent.max_tokens, 4000); assert.equal(sent.output_config.effort, RADIOGRAPH_EFFORT);
+    assert.equal(sent.model, RADIOGRAPH_MODEL); assert.equal(sent.max_tokens, 8000); assert.equal(sent.output_config.effort, 'medium');
     assert.equal(sent.output_config.format.type, 'json_schema'); assert.deepEqual(sent.output_config.format.schema, Pilot.SPECIALIST_SCHEMA);
     assert.equal(sent.system, 'PROMPT DE PRUEBA del servidor');
     assert.equal(sent.messages.length, 1); const [img, txt] = sent.messages[0].content;

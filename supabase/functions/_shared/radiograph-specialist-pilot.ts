@@ -5,7 +5,7 @@
 // en ninguna tabla. La imagen sale a un tercero (Anthropic), por eso el handler exige bandera, clave, lista de clínicas, titularidad,
 // confirmación explícita y topes por hora. Todo lo de red se inyecta (`deps.fetch`) para probarlo sin Internet. Sin tipos especiales:
 // corre igual en Deno y en Node.
-import { RADIOGRAPH_EFFORT, RADIOGRAPH_MODEL, RADIOGRAPH_TIMEOUT_MS } from "./radiograph-claude.ts";
+import { RADIOGRAPH_MODEL, RADIOGRAPH_TIMEOUT_MS } from "./radiograph-claude.ts";
 import { findForbiddenDeep, findForbiddenToken } from "./radiograph-specialist-filter.ts";
 import { MODALITIES, MODALITY_LABELS, SPECIALIST_PROMPTS, isPlaceholder } from "./radiograph-specialist-prompts.ts";
 import type { Modality } from "./radiograph-specialist-prompts.ts";
@@ -17,12 +17,14 @@ export class PilotError extends Error {
 
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 export const ANTHROPIC_VERSION = "2023-06-01";
-export const MAX_TOKENS = 4000;
+// Con esfuerzo alto y 4000 tokens la respuesta quedaba cortada (stop_reason max_tokens): el razonamiento consume parte del tope. El JSON final es pequeño; el resto es margen.
+export const MAX_TOKENS = 8000;
+export const PILOT_EFFORT = "medium";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 export const MAX_BODY_CHARS = MAX_BASE64_CHARS + 2000;
-// El navegador espera 90 s: el servidor corta antes para responder con un error claro. Nunca más que la constante compartida.
-export const PILOT_TIMEOUT_MS = Math.min(RADIOGRAPH_TIMEOUT_MS, 85_000);
+// El navegador espera 120 s: el servidor corta antes para responder con un error claro. Nunca más que la constante compartida.
+export const PILOT_TIMEOUT_MS = Math.min(RADIOGRAPH_TIMEOUT_MS, 110_000);
 export const NOTICE = "Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.";
 export const REJECTED_MESSAGE = "La salida no cumplió las reglas de lenguaje y no se muestra.";
 export const PLACEHOLDER_MESSAGE = "Esta modalidad aún no está disponible en el piloto.";
@@ -130,7 +132,7 @@ export function buildAnthropicBody(req: SpecialistRequest, system: string): Reco
     model: RADIOGRAPH_MODEL,
     max_tokens: MAX_TOKENS,
     system,
-    output_config: { effort: RADIOGRAPH_EFFORT, format: { type: "json_schema", schema: SPECIALIST_SCHEMA } },
+    output_config: { effort: PILOT_EFFORT, format: { type: "json_schema", schema: SPECIALIST_SCHEMA } },
     messages: [{ role: "user", content: [
       { type: "image", source: { type: "base64", media_type: req.mime, data: req.imageBase64 } },
       { type: "text", text: userText(req.modality) },
@@ -174,7 +176,7 @@ export async function callAnthropic(deps: PilotDeps, req: SpecialistRequest, sys
   if (!res.ok) { deps.log?.({ event: "provider_rejected", upstream: res.status }); throw mapUpstream(res.status); }
   let data: any;
   try { data = await res.json(); } catch { throw new PilotError(502, "El servicio de análisis respondió algo inesperado."); }
-  if (data?.stop_reason === "max_tokens" || data?.stop_reason === "refusal") { deps.log?.({ event: "provider_stop", stopReason: String(data.stop_reason) }); throw new PilotError(502, "El servicio de análisis no pudo completar la respuesta."); }
+  if (data?.stop_reason === "max_tokens" || data?.stop_reason === "refusal") { deps.log?.({ event: "provider_stop", stopReason: String(data.stop_reason) }); throw new PilotError(502, "El servicio de análisis no pudo completar la respuesta." + (deps.debug ? " [motivo: " + String(data.stop_reason) + "]" : "")); }
   const text = Array.isArray(data?.content) ? data.content.filter((blk: any) => blk?.type === "text" && typeof blk.text === "string").map((blk: any) => blk.text).join("") : "";
   try { return JSON.parse(text); } catch { throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado." + (deps.debug ? " [motivo: json_no_valido, " + text.length + " caracteres]" : "")); }
 }
