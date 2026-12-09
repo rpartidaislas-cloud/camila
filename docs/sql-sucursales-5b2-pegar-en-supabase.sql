@@ -13,12 +13,14 @@ begin
   end if;
 end $$;
 
+create index if not exists camila_lana_handoffs_case_idx on public.camila_lana_handoffs (tenant_id, case_id, created_at desc);
+
 create or replace function public.smyl_case_visible(p_tenant uuid, p_case uuid, p_paciente uuid, p_user uuid)
 returns boolean
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 declare v_patient uuid := p_paciente;
 begin
-  if p_tenant is null then return false; end if;
+  if p_tenant is null or p_tenant is distinct from public.smyl_current_tenant() then return false; end if;
   if public.smyl_is_global_actor(p_tenant) then return true; end if;
   if v_patient is null and p_case is not null then
     select h.patient_id into v_patient from public.camila_lana_handoffs h
@@ -57,16 +59,14 @@ begin
     new.es_prospecto := false;
     return new;
   end if;
-  if public.smyl_is_global_actor(public.camila_uuid_seguro(new.tenant_id)) then return new; end if;
+  if public.smyl_is_global_actor(public.camila_uuid_seguro(old.tenant_id)) then return new; end if;
   if old.paciente_id is not null and new.paciente_id is null then
     raise exception using errcode = '42501', message = 'No se puede quitar el paciente de un caso.';
   end if;
   if coalesce(new.es_prospecto, false) and not coalesce(old.es_prospecto, false) then
     raise exception using errcode = '42501', message = 'Solo el servicio marca un caso como prospecto.';
   end if;
-  if new.user_id is distinct from old.user_id and not (old.user_id is null and new.user_id = auth.uid()) then
-    new.user_id := old.user_id;
-  end if;
+  new.user_id := old.user_id;
   return new;
 end $$;
 revoke all on function public.smyl_camila_casos_guard() from public, anon, authenticated;

@@ -9,7 +9,8 @@ select policyname, cmd, qual from pg_policies where schemaname = 'storage' and t
 
 -- ── Bloque 3 · Qué casos verá cada quien después de aplicar la migración, por clínica ──────────────────────────────
 -- con_paciente: los ve quien puede acceder a ese paciente (y el perfil global). con_creador_sin_paciente: solo quien lo creó
--- y el perfil global (hoy casi ninguno: el simulador no manda user_id; la migración lo llena al crear de ahora en adelante).
+-- y el perfil global. COMPRUÉBALO antes de aplicar: si este número es alto (el simulador no manda user_id, pero la columna pudo
+-- llenarse de otra forma), esos casos pasan a ser privados de su creador y el resto del equipo deja de verlos; avísame.
 -- sin_creador_sin_paciente: casos viejos y prospectos del enlace público; SIGUEN visibles para quien tenga permiso clínico
 -- (fuga residual a propósito: no tienen sucursal ni dueño; si hay muchos, decide el responsable qué hacer con ellos).
 select t.nombre as clinica,

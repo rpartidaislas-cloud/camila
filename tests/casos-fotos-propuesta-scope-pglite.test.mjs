@@ -98,6 +98,39 @@ test('PostgreSQL: casos y fotos de propuesta solo de las sucursales de cada quie
     assert.equal((await db.query(`select datos->>'n' n from camila_casos where datos->>'n' = 'hack'`)).rows.length, 0);
   });
 
+  await t.test('nadie «toma» un caso sin creador ni pisa el de otra persona con un upsert', async () => {
+    await as(l1);
+    await db.query(`update camila_casos set user_id = '${l1}' where id in ('${C.c3}','${C.c7}')`);
+    await adm('select 1');
+    assert.equal((await db.query(`select count(*)::int n from camila_casos where id in ('${C.c3}','${C.c7}') and user_id is null`)).rows[0].n, 2, 'los casos viejos y los prospectos siguen sin creador');
+    assert.ok((await casos(l2)).includes('c3-viejo-sin-creador'), 'siguen visibles para el equipo');
+    await as(l2);
+    await assert.rejects(db.query(`insert into camila_casos(id,tenant_id,datos) values ('${C.c4}','${T}','{"n":"pisado-por-l2"}') on conflict (id) do update set datos = excluded.datos`), { code: '42501' }, 'el upsert sobre el caso de otra persona falla y no lo pisa');
+    await db.query(`insert into camila_casos(id,tenant_id,datos) values ('${C.c3}','${T}','{"n":"c3-editado"}') on conflict (id) do update set datos = excluded.datos`);
+    await adm('select 1');
+    assert.equal((await db.query(`select datos->>'n' n, user_id from camila_casos where id = '${C.c3}'`)).rows[0].user_id, null, 'el upsert sobre un caso viejo funciona y no le pone creador');
+    assert.equal((await db.query(`select datos->>'n' n from camila_casos where id = '${C.c4}'`)).rows[0].n, 'c4-de-l1');
+  });
+
+  await t.test('la versión para funciones edge aplica la misma regla que la RLS', async () => {
+    await adm('select 1');
+    const vis = async (actor, caso, pac, user) => (await db.query('select smyl_actor_case_visible_explicit($1,$2,$3,$4,$5) v', [actor, T, caso, pac, user])).rows[0].v;
+    assert.equal(await vis(l1, C.c6, null, null), false, 'caso de Lana del paciente de otra sucursal');
+    assert.equal(await vis(l2, C.c6, null, null), true);
+    assert.equal(await vis(l1, C.c5, null, l2), false, 'caso de otra persona');
+    assert.equal(await vis(l2, C.c5, null, l2), true, 'el suyo');
+    assert.equal(await vis(l1, C.c3, null, null), true, 'viejo sin creador: como hasta ahora');
+    assert.equal(await vis(l1, C.c2, P.p2, null), false, 'paciente de otra sucursal');
+    assert.equal(await vis(l1, C.c1, P.p1, null), true);
+    assert.equal(await vis(uA, C.c2, P.p2, null), true, 'el perfil global ve todo');
+    assert.equal(await vis(null, C.c1, P.p1, null), false, 'sin actor falla cerrado');
+  });
+
+  await t.test('smyl_case_visible no responde por otra clínica', async () => {
+    await as(l1);
+    assert.equal((await db.query(`select smyl_case_visible($1, $2, null, null) v`, [U(98), C.c3])).rows[0].v, false);
+  });
+
   await t.test('una modificación sin filtro solo toca los casos que la persona puede ver', async () => {
     await as(l1);
     await db.query(`update camila_casos set datos = '{"n":"pisado"}'`); // sin filtro y sin leer la fila: solo la política de UPDATE lo frena
