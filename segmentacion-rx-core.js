@@ -201,6 +201,8 @@
   }
 
   /* ── Métricas ─────────────────────────────────────────────────────────────────────────────── */
+  // IoU entre dos polígonos (píxeles) rasterizados en una cuadrícula w×h.
+  function polygonIoU(a, b, w, h) { return iou(polygonToMask(a, w, h), polygonToMask(b, w, h)); }
   function iou(a, b) { var inter = 0, uni = 0; for (var i = 0; i < a.length; i++) { var x = a[i] ? 1 : 0, y = b[i] ? 1 : 0; inter += x & y; uni += x | y; } return uni ? inter / uni : 0; }
   function dice(a, b) { var inter = 0, sa = 0, sb = 0; for (var i = 0; i < a.length; i++) { var x = a[i] ? 1 : 0, y = b[i] ? 1 : 0; inter += x & y; sa += x; sb += y; } return sa + sb ? 2 * inter / (sa + sb) : 0; }
   function overlapFraction(a, b) { var inter = 0, sa = 0, sb = 0; for (var i = 0; i < a.length; i++) { var x = a[i] ? 1 : 0, y = b[i] ? 1 : 0; inter += x & y; sa += x; sb += y; } var small = Math.min(sa, sb); return small ? inter / small : 0; }
@@ -368,7 +370,7 @@
     MAX_VERTICES: MAX_VERTICES, OVERLAP_LIMIT: OVERLAP_LIMIT, FUSION_RATIO: FUSION_RATIO, VARIANTS: VARIANTS,
     count: count, components: components, componentAt: componentAt, fillHoles: fillHoles, smooth: smooth, dilate: dilate, erode: erode,
     outerContour: outerContour, simplifyClosed: simplifyClosed, polygonArea: polygonArea, toGeometry: toGeometry, maskToPolygon: maskToPolygon, polygonToMask: polygonToMask,
-    iou: iou, dice: dice, overlapFraction: overlapFraction, consensus: consensus, contourDistance: contourDistance, bboxOf: bboxOf, centroid: centroid, sanityFlags: sanityFlags,
+    iou: iou, polygonIoU: polygonIoU, dice: dice, overlapFraction: overlapFraction, consensus: consensus, contourDistance: contourDistance, bboxOf: bboxOf, centroid: centroid, sanityFlags: sanityFlags,
     toGray: toGray, boxBlur: boxBlur, applyVariant: applyVariant, grayToRgba: grayToRgba, cropWindow: cropWindow, pasteMask: pasteMask,
     boxToPrompts: boxToPrompts, fdiSequence: fdiSequence, isFdi: isFdi, boneLossRatio: boneLossRatio, practiceSegment: practiceSegment
   };
