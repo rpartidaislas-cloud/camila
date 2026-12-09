@@ -1,4 +1,4 @@
-## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL: `20270201100000`)
+## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL `20270201100000`: APLICADA en SMYL, verificación toda en true)
 
 - **Migración `20270201100000_smyl_appointment_procedure_link.sql`** (aditiva e idempotente; se aplica a mano; sentinel registrado; bundles `smyl-contacto`, `smyl-intake-interview` y `smyl-platform` regenerados).
   - **Tabla `smyl_appointment_procedures`:** una parte (`smyl_procedure_executions`) por cita. RLS de solo lectura (`clinical.read` con alcance clínico, o `schedule.read` con alcance de agenda). Sin escritura directa. Auditoría al ligar y al quitar.
