@@ -125,7 +125,7 @@ Lenguaje descriptivo radiográfico, sin nombrar enfermedades, riesgo, plan ni ot
 ## Preguntas para el responsable clínico
 1. ¿Qué guía adopta la clínica para indicaciones e intervalos de aleta por riesgo de caries (ADA/AAOMR 2026, EAPD, europea, normativa mexicana)? ¿Pueden facilitar el texto completo?
 2. ¿Qué lenguaje de incertidumbre descriptiva se acepta («aparente», «zona», «no valorable en esta imagen»)? (Fórmulas como «compatible con <entidad>» quedan fuera mientras no las decida el asesor regulatorio.)
-3. ¿Cómo debe expresarse una superficie solapada: «no evaluable» o lectura limitada? ¿Se acepta sugerir repetir la toma? (la respuesta requiere también al asesor regulatorio; mientras no haya respuesta, SMYL no sugiere repetir ni indica estudios)
+3. ¿Cómo debe expresarse una superficie solapada: «no evaluable» o lectura limitada? Repetir la toma es decisión del profesional (la respuesta requiere también al asesor regulatorio; mientras no haya respuesta, SMYL no sugiere repetir ni indica estudios)
 4. ¿Qué umbral de profundidad aparente (esmalte / tercio de dentina) debe describirse y con qué vocabulario (criterios ICDAS/ICCMS u otro)?
 5. ¿Debe SMYL describir furcas y cálculo en aletas, dado el rendimiento bajo documentado?
 6. ¿Quién cotejará con el texto completo las cifras que aquí solo se leyeron en resumen?

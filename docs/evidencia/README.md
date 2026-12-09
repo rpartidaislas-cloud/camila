@@ -27,6 +27,6 @@ Lentes de especialidad (orden de atención, no conclusión): endodoncia, periodo
 | Modalidad | Ficha | Estado |
 |---|---|---|
 | Panorámica | `fichas/panoramica-lectura-sistematica.md` | revisada-compuerta (lenguaje) — falta decisión del asesor y aprobación clínica |
-| Periapical | `fichas/periapical-lectura-sistematica.md` | borrador — correcciones de 2.ª pasada aplicadas; falta 3.ª pasada de la compuerta |
-| Aleta de mordida | `fichas/aleta-mordida-lectura-sistematica.md` | borrador — correcciones de 2.ª pasada aplicadas; falta 3.ª pasada de la compuerta |
-| Cefalometría lateral | `fichas/cefalometria-lectura-sistematica.md` | borrador — correcciones de 2.ª pasada aplicadas; falta 3.ª pasada de la compuerta (y contrato propio, ver registro) |
+| Periapical | `fichas/periapical-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor y aprobación clínica |
+| Aleta de mordida | `fichas/aleta-mordida-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor y aprobación clínica |
+| Cefalometría lateral | `fichas/cefalometria-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor, contrato propio (ver registro) y aprobación clínica |

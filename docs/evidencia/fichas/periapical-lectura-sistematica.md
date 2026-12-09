@@ -80,7 +80,7 @@ Lenguaje descriptivo radiográfico, **sin** nombrar enfermedades, riesgo, pronó
 - Conductos: número aparente, trayecto, ensanchamiento o estrechamiento y presencia de material en su interior; la imagen bidimensional puede no mostrar un conducto adicional (filas 10, 11).
 - Contorno radicular: zonas con pérdida de contorno o irregularidad, descritas por localización y extensión aparente, con la salvedad de que el tamaño real puede ser mayor (filas 12, 13).
 - Nivel de la cresta ósea interproximal respecto a la unión amelocementaria, como descripción aproximada sin medidas exactas (fila 14; criterio clínico por validar).
-- Zonas radiolúcidas interproximales o bajo restauraciones, descritas por superficie y profundidad aparente, como señal candidata; la detección es más fiable en zonas avanzadas que en zonas radiolúcidas poco extensas (filas 15, 16).
+- Zonas radiolúcidas interproximales o bajo restauraciones, descritas por superficie y profundidad aparente, como señal candidata; la detección es más fiable en zonas radiolúcidas extensas que en zonas poco extensas (filas 15, 16).
 - Relación aparente de los ápices con seno maxilar o conducto mandibular, descrita como superposición en la imagen y no como contacto (fila 10).
 - Restauraciones, coronas, postes y materiales radiopacos, descritos por localización (criterio clínico por validar).
 - Los criterios derivan de estudios mayoritariamente en adultos; en dentición mixta no hay respaldo más allá de la fila 19 (criterio clínico por validar).
