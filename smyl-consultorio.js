@@ -385,6 +385,7 @@
       setTimeout(function () { if (window.SmylPatient360 && typeof window.SmylPatient360.open === 'function') window.SmylPatient360.open('visits'); }, 700);
     }).catch(function () {});
   }
+  function canManageInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0); }
   function canConsumeInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0 || a.perms.indexOf('inventory.consume') >= 0); }
   function openDrawer(apptId, trigger) {
     var r = apptRow(apptId), host = $('[data-co-drawer]'); if (!r || !r.patient_id || !host) return;
@@ -445,7 +446,7 @@
         if (o && o.preferredStart && S && typeof S.forPatient === 'function') { S.forPatient(patient, o.preferredStart, { serviceId: o.serviceId || '', followUp: true }); return; }
         if (typeof window.ir === 'function') window.ir('agenda');
       },
-      nextAppointment: nextText, canInventory: canConsumeInventory(),
+      nextAppointment: nextText, canInventory: canConsumeInventory(), canManageInventory: canManageInventory(),
       appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '', startsAt: cur.starts_at || '' } : null; },
       onCharged: function () { scheduleRefresh(dr.id); },
       state: state.protocol[dr.id],
