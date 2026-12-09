@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Piloto radiográfico: regla «Redacción» en los prompts (rechazo por «compatible con»)
+
+- **Por qué:** cuarta prueba real: la cadena completa funcionó y el filtro rechazó por `atenuantes`, palabra «compatible con». Los prompts v1 (panorámica, periapical, aleta de mordida) ahora llevan una regla que enumera las fórmulas a evitar (atenuantes, normalidad, «lesión/infección/inflamación/enfermedad») y pide describir el aspecto. Aprobada por `cofepris-guard` (REGISTRO). Cefalometría sigue sin cargar.
+- **Falta:** repetir la prueba; cada rechazo nuevo muestra la palabra exacta (modo debug). El filtro no se afloja.
+
 ## 2026-12-09 — Claude — Piloto radiográfico: 502 «no pudo completar la respuesta» (max_tokens) → esfuerzo medium, 8000 tokens, 110/120 s
 
 - **Por qué:** tercera prueba real: 502 a los 42 s. Es `stop_reason: max_tokens` (o `refusal`): con esfuerzo `high` y 4000 tokens el razonamiento consume el tope y el JSON queda cortado. Ahora `PILOT_EFFORT=medium`, `MAX_TOKENS=8000`, servidor corta a 110 s y el navegador espera 120 s (`segmentacion-rx-lab.js?v=9`). Con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: max_tokens|refusal]`.
