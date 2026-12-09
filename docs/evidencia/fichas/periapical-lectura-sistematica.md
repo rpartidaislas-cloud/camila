@@ -62,11 +62,11 @@ Nivel: **G** guía/consenso de sociedad · **RS** revisión sistemática/metaan�
 8. **Límites generales.** La imagen es bidimensional: la superposición de estructuras y el solapamiento anatómico limitan la lectura (filas 9, 10, 12). Es una síntesis de las fuentes; los resúmenes no contienen una declaración explícita y cuantificada sobre superposición.
 9. **IA.** La IA en periapicales tiene cifras de investigación, riesgo de sesgo y casi sin validación externa (filas 17–20). En un estudio pediátrico, el rendimiento bajó en validación externa (fila 19). No son desempeño de SMYL.
 
-## Lente de especialidad: endodoncia (orden de atención, no conclusión)
-Si el profesional abre la imagen desde endodoncia, una secuencia de lectura **para ordenar la atención** (no para concluir nada) puede ser:
+## Lente de especialidad: endodoncia (orden de lectura, no de atención clínica ni conclusión)
+Si el profesional abre la imagen desde endodoncia, una secuencia de lectura **para ordenar la lectura** (no para priorizar ni concluir nada) puede ser:
 1. Calidad técnica: cobertura del ápice y de la región periapical, angulación y superposiciones (fila 6).
 2. Región periapical del diente de interés: radiolucideces o radiopacidades por localización, forma y bordes (filas 7–10); continuidad de la lámina dura y espacio del ligamento periodontal (criterio clínico por validar).
-3. Conductos: número y trayecto aparentes, material de obturación y su extensión relativa al ápice (filas 4, 11).
+3. Conductos: número y trayecto aparentes, material de obturación y su extensión relativa al ápice, descrita sin calificarla (ver «Qué NO debe afirmarse») (filas 4, 11).
 4. Contornos radiculares: zonas de pérdida de contorno por localización y extensión aparente (filas 12, 13).
 5. Estructuras vecinas: seno maxilar o conducto mandibular en relación con los ápices (fila 10).
 6. Corona: restauraciones, líneas de interfaz y zonas radiolúcidas bajo ellas (filas 15, 16).
@@ -103,7 +103,7 @@ Lenguaje descriptivo radiográfico, **sin** nombrar enfermedades, riesgo, pronó
 - Cifras de IA de ningún estudio como desempeño de SMYL, ni que SMYL esté validada externamente (filas 17–20).
 - Cumplimiento de NOM ni de guías ADA/AAOMR/AAE/ESE.
 - Que esta ficha respalda un prompt de producción antes de la aprobación regulatoria y clínica.
-- **Advertencia para quien redacte el prompt:** estas viñetas se escriben como reglas del sistema, no como texto que el modelo deba repetir; el servidor rechaza solo una parte de los términos (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`). La tabla de fuentes, la Síntesis y los Huecos no se copian al prompt (contienen nombres de entidades y cifras de estudios).
+- **Advertencia para quien redacte el prompt:** estas viñetas se escriben como reglas del sistema, no como texto que el modelo deba repetir; el servidor rechaza solo una parte de los términos (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`). La tabla de fuentes, la Síntesis y los Huecos no se copian al prompt (contienen nombres de entidades y cifras de estudios). Solo «Qué puede observarse», la lente y las reglas generales de «Qué NO debe afirmarse» son insumo de prompt; la lista entre paréntesis de la viñeta sobre entidades no se copia literalmente: el prompt usa la regla general («no nombrar entidades ni hipótesis, tampoco con atenuantes») y la lista sirve como comprobación de salida (vectores de prueba o filtro ampliado), decisión de diseño pendiente.
 
 ## Preguntas para el responsable clínico
 1. ¿Qué guía de selección adopta la clínica (ADA/AAOMR 2026, AAE/AAOMR, ESE, normativa mexicana)? ¿Pueden facilitar los textos completos que el entorno de desarrollo no puede abrir?

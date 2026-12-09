@@ -119,11 +119,12 @@ Lenguaje descriptivo radiográfico, sin nombrar enfermedades, riesgo, plan ni ot
 - Cifras de IA de cualquier estudio como desempeño de SMYL, ni que SMYL tenga validación externa (filas 17–22).
 - Cumplimiento de NOM ni de guías ADA/AAOMR/EAPD.
 - Que esta ficha respalda un prompt de producción antes de la aprobación regulatoria y clínica.
-- **Advertencia para quien redacte el prompt:** estas viñetas se escriben como reglas del sistema, no como texto que el modelo deba repetir; el servidor rechaza solo una parte de los términos (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`). La tabla de fuentes, la síntesis y los huecos no se copian al prompt (contienen nombres de entidades y cifras de estudios).
+- Nombrar entidades o hipótesis (caries, caries secundaria, cálculo, enfermedad periodontal), tampoco con atenuantes («compatible con», «sugiere», «probable», «no se descarta»); solo se describe lo visible.
+- **Advertencia para quien redacte el prompt:** estas viñetas se escriben como reglas del sistema, no como texto que el modelo deba repetir; el servidor rechaza solo una parte de los términos (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`). La tabla de fuentes, la síntesis y los huecos no se copian al prompt (contienen nombres de entidades y cifras de estudios). Solo «Qué puede observarse», las lentes y las reglas generales de «Qué NO debe afirmarse» son insumo de prompt; la lista entre paréntesis de la viñeta sobre entidades no se copia literalmente: el prompt usa la regla general y la lista sirve como comprobación de salida (vectores de prueba o filtro ampliado), decisión de diseño pendiente.
 
 ## Preguntas para el responsable clínico
 1. ¿Qué guía adopta la clínica para indicaciones e intervalos de aleta por riesgo de caries (ADA/AAOMR 2026, EAPD, europea, normativa mexicana)? ¿Pueden facilitar el texto completo?
-2. ¿Qué lenguaje de incertidumbre se acepta («radiolucidez compatible con», «sugiere», «no se descarta») y cuál no?
+2. ¿Qué lenguaje de incertidumbre descriptiva se acepta («aparente», «zona», «no valorable en esta imagen»)? (Fórmulas como «compatible con <entidad>» quedan fuera mientras no las decida el asesor regulatorio.)
 3. ¿Cómo debe expresarse una superficie solapada: «no evaluable» o lectura limitada? ¿Se acepta sugerir repetir la toma? (la respuesta requiere también al asesor regulatorio; mientras no haya respuesta, SMYL no sugiere repetir ni indica estudios)
 4. ¿Qué umbral de profundidad aparente (esmalte / tercio de dentina) debe describirse y con qué vocabulario (criterios ICDAS/ICCMS u otro)?
 5. ¿Debe SMYL describir furcas y cálculo en aletas, dado el rendimiento bajo documentado?

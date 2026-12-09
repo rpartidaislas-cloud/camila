@@ -59,7 +59,7 @@ Nivel: **G** guía/consenso de sociedad · **RS** revisión sistemática/metaan�
 8. **IA / cefalometría automática.** Las cifras son de estudios con riesgo de sesgo alto y poca validación externa (filas 18, 19); un estudio técnico de validación cruzada mostró que la exactitud cae de forma marcada fuera de la base de entrenamiento y entre equipos (fila 20). No son desempeño de SMYL.
 
 ## Qué puede observarse
-Lenguaje descriptivo radiográfico: puntos y relaciones como **mediciones por validar por el profesional**; sin clasificar maloclusiones, sin riesgo, pronóstico, derivación, estudios ni plan de tratamiento. Orden de atención de ortodoncia. La fila entre paréntesis indica el respaldo; «criterio clínico por validar» = sin fuente verificada en esta ficha.
+Lenguaje descriptivo radiográfico: puntos y relaciones como **mediciones por validar por el profesional**; sin clasificar maloclusiones, sin riesgo, pronóstico, derivación, estudios ni plan de tratamiento. Orden de lectura, no de atención clínica. La fila entre paréntesis indica el respaldo; «criterio clínico por validar» = sin fuente verificada en esta ficha.
 1. **Calidad y condiciones de la imagen:** posición de la cabeza, dientes en oclusión o no, visibilidad de cráneo, perfil blando y vértebras cervicales, presencia de regla de calibración o escala, y superposición de estructuras bilaterales, como límite previo de cualquier medida (filas 7, 8, 9; «escala», «posición de la cabeza», «dientes en oclusión» y «visibilidad de cráneo, perfil blando y vértebras» son criterio clínico por validar).
 2. **Puntos cefalométricos reconocibles** (p. ej. nasion, A, B, pogonion, gonion, porion, ápices e incisales de incisivos), descritos como ubicaciones aparentes que el profesional debe validar sobre la imagen, con la salvedad de que varios dependen de estructuras superpuestas (fila 7).
 3. **Relación sagital entre bases óseas:** valores **medidos** de ANB, SNA, SNB y Wits, con los puntos que los definen visibles para que el profesional los valide; sin compararlos con ninguna norma, sin indicar si quedan dentro o fuera de rango ni su desviación, y sin nombrar clase ni patrón (ANB, fila 10; SNA, SNB y Wits: criterio clínico por validar; normas, filas 11, 12).
@@ -67,9 +67,9 @@ Lenguaje descriptivo radiográfico: puntos y relaciones como **mediciones por va
 5. **Inclinación y posición de incisivos superior e inferior** respecto de sus bases óseas, como valores medidos con tolerancia amplia por la variabilidad individual reportada en incisivos (fila 9).
 6. **Tejidos blandos del perfil:** posición aparente de labios y nariz respecto de líneas de referencia del análisis elegido (criterio clínico por validar).
 7. **Vértebras cervicales:** solo si son visibles o evaluables en la imagen; sin describir los rasgos que definen estadios de maduración hasta que el responsable clínico responda la pregunta 4; **sin asignar estadio de maduración como hecho**; el estadio, si el profesional lo registra, es lectura propia con acuerdo entre lectores sustancial pero imperfecto (filas 13, 14, 15).
-8. **Vía aérea faríngea:** espesores o áreas aparentes en el plano sagital, expresadas como medida bidimensional en esa proyección (filas 16, 17).
+8. **Vía aérea faríngea:** espesores o áreas aparentes en el plano sagital, expresadas como medida bidimensional en esa proyección (filas 16, 17); solo si el responsable clínico responde la pregunta 8; mientras tanto, fuera (el alcance requiere verificación del asesor regulatorio).
 9. **Comparación con imágenes previas del mismo paciente**, solo cuando las condiciones de adquisición (equipo, escala, posición) se declaran comparables (filas 8, 9; criterio clínico por validar).
-10. **Norma de referencia:** solo la que el profesional haya elegido, con su análisis y población de origen; SMYL no elige ni aplica una norma por su cuenta (filas 11, 12).
+10. **Norma de referencia:** SMYL no elige ni aplica ninguna norma y no compara los valores con ella. Si el profesional registra una norma propia, solo se nombra el análisis y la población de origen, sin juicio de rango; si se muestran normas en pantalla es la pregunta 2 y requiere verificación del asesor regulatorio (filas 11, 12).
 
 ## Qué NO debe afirmarse
 - Normalidad, «sin hallazgos» o «sin alteración» por no ver algo o por quedar un valor dentro de una norma; una norma publicada no es un criterio de normalidad individual (filas 11, 12).
@@ -92,15 +92,15 @@ Lenguaje descriptivo radiográfico: puntos y relaciones como **mediciones por va
 - Cumplimiento de NOM ni de guías ADA/AAOMR u otras.
 - Que esta ficha respalda un prompt de producción antes de la aprobación regulatoria y clínica.
 - **Advertencia para quien redacte el prompt:** estas viñetas se escriben como reglas del sistema, no como texto que el modelo deba repetir; el servidor rechaza solo una parte de los términos (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`), de modo que cumplir el filtro no sustituye la revisión clínica del lenguaje.
-- Solo «Qué puede observarse» y «Qué NO debe afirmarse» son insumo de prompt; la tabla, la síntesis y los huecos son para quien diseña y nunca se copian al prompt ni a pantalla.
+- Solo «Qué puede observarse» y las **reglas generales** de «Qué NO debe afirmarse» son insumo de prompt. Las listas de términos (entre comillas o tras «entre otras») no se copian al prompt: son lista de comprobación de salida (vectores de prueba o filtro ampliado), decisión de diseño pendiente antes de cualquier activación. La tabla, la síntesis y los huecos son para quien diseña y nunca se copian al prompt ni a pantalla.
 
 ## Preguntas para el responsable clínico
 1. ¿Qué guía de selección adopta la clínica para la telerradiografía lateral (ADA/AAOMR 2026, europea, normativa mexicana)? ¿Pueden facilitar el texto oficial?
-2. ¿Qué análisis y qué normas (por población, sexo y edad) debe mostrar SMYL, o debe limitarse a puntos sin normas?
+2. ¿Qué análisis y qué normas (por población, sexo y edad) debe mostrar SMYL, o debe limitarse a puntos sin normas? (mostrar normas en pantalla requiere verificación del asesor regulatorio)
 3. ¿Se acepta mostrar valores numéricos (ANB, Wits, inclinaciones) y con qué tolerancia, dado el error de identificación de puntos?
 4. ¿Debe SMYL mencionar vértebras cervicales o dejarlas fuera hasta una decisión explícita?
-5. ¿Qué lenguaje de incertidumbre se acepta («compatible con», «aparente») y cuál no?
-6. ¿Cómo declarar una lateral sin escala de calibración, con cabeza girada o sin oclusión: lectura limitada o repetir?
+5. ¿Qué lenguaje de incertidumbre descriptiva se acepta («aparente», «zona», «no valorable en esta imagen»)? (Fórmulas como «compatible con <entidad>» quedan fuera mientras no las decida el asesor regulatorio.)
+6. ¿Cómo declarar una lateral sin escala de calibración, con cabeza girada o sin oclusión: lectura limitada? Repetir la toma es decisión del profesional; (la respuesta requiere también al asesor regulatorio; mientras no haya respuesta, SMYL no sugiere repetir ni indica estudios)
 7. ¿Quién cotejará con el texto completo las cifras que aquí solo se leyeron en resumen?
 8. ¿Debe SMYL medir la vía aérea o dejarla fuera?
 
