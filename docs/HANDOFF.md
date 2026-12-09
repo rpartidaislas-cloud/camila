@@ -1,11 +1,51 @@
 ## 2026-12-09 — Claude — Sucursales, Fase 5A: pacientes existentes sin sucursal (SQL; en revisión, pantalla en curso)
 
 - **Por qué:** con la separación estricta, un paciente con `camila_pacientes.branch_id` nulo solo lo ve quien es «global» (cuenta titular, rol dueño o permiso `branches.all`). Antes de aplicar, corre `docs/sql-sucursales-fase5a-revision-pegar-en-supabase.sql` (solo lectura: cuántos hay por clínica, con qué evidencia y quién los ve).
-- **Migración `20270129100000_smyl_patient_branch_backfill.sql`** (aditiva e idempotente; la aplica Ricardo a mano; **no reclasifica nada por sí sola**; sentinel registrado): tabla `smyl_patient_branch_backfill_log` (solo la lee el perfil global); `smyl_patient_branch_backfill_preview()` (solo global; propone sucursal con evidencia `unica_sucursal` / `citas` / `ultima_cita` / `sin_evidencia`; cuenta solo citas completadas, con llegada o en curso, y solo sucursales ACTIVAS; hasta 1000 filas); `smyl_patient_branch_backfill_apply(uuid[])` (solo global; asigna solo donde `branch_id` es nulo y la sucursal está activa; sin lista solo propuestas firmes; con lista también «última cita»; devuelve `assigned`, `requested`, `skipped`; registra quién y cuándo; no toca historia clínica); trigger `smyl_patient_branch_default` en altas: con UNA sola sucursal activa y alta de llave de servicio / sin uid / perfil global sin sucursal, se usa esa; con varias se deja sin asignar a propósito. Los «sin evidencia» se asignan uno por uno con `smyl_transfer_patient_branch` (acepta origen nulo).
+- **Migración `20270129120000_smyl_patient_branch_backfill.sql`** (aditiva e idempotente; la aplica Ricardo a mano; **no reclasifica nada por sí sola**; sentinel registrado): tabla `smyl_patient_branch_backfill_log` (solo la lee el perfil global); `smyl_patient_branch_backfill_preview()` (solo global; propone sucursal con evidencia `unica_sucursal` / `citas` / `ultima_cita` / `sin_evidencia`; cuenta solo citas completadas, con llegada o en curso, y solo sucursales ACTIVAS; hasta 1000 filas); `smyl_patient_branch_backfill_apply(uuid[])` (solo global; asigna solo donde `branch_id` es nulo y la sucursal está activa; sin lista solo propuestas firmes; con lista también «última cita»; devuelve `assigned`, `requested`, `skipped`; registra quién y cuándo; no toca historia clínica); trigger `smyl_patient_branch_default` en altas: con UNA sola sucursal activa y alta de llave de servicio / sin uid / perfil global sin sucursal, se usa esa; con varias se deja sin asignar a propósito. Los «sin evidencia» se asignan uno por uno con `smyl_transfer_patient_branch` (acepta origen nulo).
 - **Revisión independiente (reviewer):** corregido que se proponía/aplicaba una sucursal inactiva, que `no_show`/canceladas contaban como evidencia, el límite de 1000 en «aplicar» con lista y el texto del SQL de revisión (faltaban dueños). Mutaciones comprobadas: quitar el filtro de sucursal activa, el de estado o el de clínica hace fallar la prueba; quitar el chequeo global dentro de `apply` o `branch_id is null` en el UPDATE no (los cubre la vista previa; defensa redundante).
 - Pruebas: `tests/patient-branch-backfill-pglite.test.mjs` (PostgreSQL real, 5 subpruebas: solo global, evidencia, firmes vs revisión, otra clínica, sucursal inactiva, altas).
 - **Límites / pendiente:** la vista previa y «aplicar» necesitan sesión (no corren en el SQL Editor); su pantalla («Pacientes sin sucursal» en Sucursales, solo perfil global) está en curso y se documenta aparte. No se probó contra el Supabase real. Falta comprobar en producción que no haya triggers sobre `camila_pacientes` fuera de las migraciones (`select tgname from pg_trigger where tgrelid='public.camila_pacientes'::regclass and not tgisinternal`). Pendiente de la Fase 5: rol por sucursal, sucursal activa validada en el servidor, «ver como», registro de accesos entre sucursales.
 
+## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
+
+- **Causa (consola de Ricardo):** «Creating a worker from `https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0` violates … worker-src 'self' blob:». Corregido: `worker-src 'self' blob: https://cdn.jsdelivr.net` en `segmentacion-rx-lab.html` (+ aserción en la prueba estática).
+- **No verificado:** que el modelo cargue después (sin acceso a jsDelivr/Hugging Face desde aquí). Si aún falla, mirar la consola otra vez. El aviso de `cloudflareinsights` en la consola es del contador de Cloudflare y es ajeno.
+
+## 2026-12-09 — Claude — Sentinelas de posconsulta (20270123110000 y 20270123111000)
+
+- **Qué:** `supabase/functions/_shared/migration-sentinels.mjs` registra las dos migraciones de posconsulta de Codex, que no tenían sentinela. `20270123110000`: existen `smyl_aftercare_protocols`, `smyl_aftercare_jobs`, `smyl_aftercare_replies` y las funciones `smyl_aftercare`, `smyl_aftercare_worker`, `smyl_aftercare_asset`, `smyl_aftercare_target`. `20270123111000`: existe `smyl_aftercare_tick()` sin argumentos y su cuerpo llama a `/functions/v1/lana-aftercare` (el `cron.schedule` va en la misma transacción, así que la función solo existe si el programador quedó). Ninguna migración posterior redefine esos objetos.
+- **Bundles:** `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo cambian esas líneas).
+- **Pruebas:** `tests/migration-sentinels-match.test.mjs` comprueba que ambas sentinelas dan `true` con todas las migraciones y `false` sin cada objeto, y que `20270123111000` da `false` si solo está aplicada la primera.
+- **Sin migración ni cambios de permisos.** No probé contra la base real (la sentinela no se consultó en SMYL).
+- **Suite tras traer main (9b1f25e8):** 4 fallas nuevas de `305027e0` (solicitudes de WhatsApp en Agenda), ya corregidas:
+  - `smyl-inbox.js` (`?v=114`) volvía a leer `window.tenantId` en `linkForAgenda` para no seguir a Agenda si cambiaba la clínica. Ahora compara `sessionKey()` (clínica + persona vía `SmylAccountIdentity.sessionScope`, la misma llave de la cola cifrada): también corta si cambia la persona, y sin llave no sigue. `tests/agenda-sincroniza-chat.test.mjs` usa esa llave en su arnés y suma el caso «sin identidad no sigue».
+  - `smyl-schedule.js` agregó un 7.º `remindersChanged()` al aprobar una solicitud del chat (crea la cita, así que es correcto). `tests/smyl-appointment-reminders.test.mjs` espera 7 y exige que esa llamada vaya después de la respuesta de `smyl_approve_chat_request`.
+  - `CACHE_VERSION` con sufijo `-agenda-sesion-v1`; copias en `mobile/www/`. Suite completa: 0 fallas.
+
+## 2026-12-09 — Claude — Fase 3a · Material sugerido en la consulta y «Guardar como kit» (SQL chico)
+
+- **Migración** `20270129100000_smyl_service_material_usual.sql` (solo lectura; **aplicar a mano en SMYL**). La RPC `smyl_service_material_usual(p_service_id, p_days=180)` devuelve qué insumos suele usar la clínica con un servicio.
+  - **Regla:** cuenta solo si hay 3 citas o más con consumo. Incluye los insumos usados en al menos la mitad de esas citas, con la mediana por cita como cantidad.
+  - **Qué excluye:** movimientos compensados, insumos inactivos y ubicaciones no visibles para quien la llama. Copia la regla de `smyl_inventory_consumption_report`.
+  - **Seguridad:** es `security definer`. Pide `inventory.read` o `inventory.manage`, igual que el reporte y el RLS de movimientos; con solo `inventory.consume` responde «sin acceso». No devuelve costos ni pacientes.
+  - **Registro:** tiene sentinel y los bundles están regenerados.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=19`):
+  - **Si el servicio no tiene kit**, se sugiere lo que usa la clínica. Entra por el mismo camino que el kit: tope por existencia, «por confirmar», se resta al quitar el servicio y bloquea la firma hasta confirmarlo.
+  - **Textos:** «Sugerido, por confirmar», «Confirmar el material sugerido» y chips «sugerido».
+  - **Si falta algo, queda como hoy («sin kit»):** sin RPC, con error o sin datos.
+  - **«Guardar como kit de {servicio}»** aparece en la hoja de material.
+    - Requiere `canManageInventory`, nuevo en el contexto, que pasan la ficha (`?v=73`) y el consultorio (`?v=23`).
+    - Sale solo con un servicio elegido y si el material difiere del kit.
+    - Lee el kit fresco y confirma antes de reemplazarlo; usa `smyl_save_treatment_kit` con `p_expected`.
+    - No confirma ni descuenta nada.
+- `CACHE_VERSION` `-consulta-fase3a-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-service-material-usual-pglite.test.mjs` (12 mutaciones) y 3 pruebas nuevas en `smyl-protocolo-servicio-cargo`.
+- **Límites / no probado:**
+  - El historial se atribuye por `smyl_appointments.service_id`: si una cita tuvo varios servicios, el material no se reparte.
+  - No se probó contra Supabase real ni en teléfono real.
+  - El `window.confirm` no se probó en la app nativa.
+  - **Prueba en pantalla:** `tests/qa/ficha-contexto-smoke.cjs` falla 2 comprobaciones también en `main`. Pasa según la hora del día: de noche en México la cita de prueba cae al día siguiente. No es un fallo de la app. Pendiente: fijar el reloj en esa prueba.
+- **Siguiente:** Fase 3b, sugerencia con IA desde el inventario (función nueva en el servidor, con tope y permisos propios; solo el nombre del servicio y la lista del inventario, sin datos del paciente).
 ## 2026-12-08 — Claude — Sucursales, Fase 4: los doctores pertenecen a las sucursales que les corresponden (SQL)
 
 - **Migración `20270128120000_smyl_doctor_branch_scope.sql`** (aditiva e idempotente; la aplica Ricardo a mano; **no reclasifica datos**; sentinel registrado). Corre antes `docs/sql-sucursales-fase4-revision-pegar-en-supabase.sql` (solo lectura: doctores con citas en una sucursal que no tienen asignada, doctores sin ninguna sucursal, bloqueos vigentes, asignaciones con citas futuras).

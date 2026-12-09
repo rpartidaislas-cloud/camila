@@ -1,5 +1,5 @@
 -- SMYL · Sucursales · Fase 5A (pacientes existentes sin sucursal) — REVISIÓN (solo lectura). Pégalo bloque por bloque en
--- el SQL Editor. No modifica nada y se puede correr antes o después de aplicar 20270129100000.
+-- el SQL Editor. No modifica nada y se puede correr antes o después de aplicar 20270129120000.
 
 -- ── Bloque 1 · Cuántos pacientes no tienen sucursal, por clínica ─────────────────────────────────────────────────────
 -- Con la separación estricta solo los ve el perfil «Todas las sucursales» hasta que se les asigne una.

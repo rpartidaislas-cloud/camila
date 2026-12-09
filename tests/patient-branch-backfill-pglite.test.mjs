@@ -17,7 +17,7 @@ const fixes = read('supabase/migrations/20270127110000_smyl_branch_guard_fixes.s
 const helpers = read('supabase/migrations/20270127100000_smyl_branch_actor_helpers.sql');
 const phase4 = read('supabase/migrations/20270128120000_smyl_doctor_branch_scope.sql');
 
-const phase5 = read('supabase/migrations/20270129100000_smyl_patient_branch_backfill.sql');
+const phase5 = read('supabase/migrations/20270129120000_smyl_patient_branch_backfill.sql');
 
 test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y altas (Fase 5A)', { skip: pglite ? false : 'Define SMYL_PGLITE_DIR para ejecutar el contrato.' }, async (t) => {
   const { PGlite } = await import(pathToFileURL(pglite).href);
@@ -148,7 +148,7 @@ test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y alt
   const as = async (user) => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub',$1,false)", [user || '']); await exec('set role authenticated'); };
 
   const { SENTINELAS: SENT } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENT['20270129100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENT['20270129120000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
   await exec('grant execute on function smyl_is_branch_member(uuid,uuid) to authenticated');
   await admin();
   // Pacientes sin sucursal: u1 sin citas; u2 con citas solo en Plaza Sol; u3 con citas en Lomas y Plaza Sol (la más reciente en Plaza Sol).

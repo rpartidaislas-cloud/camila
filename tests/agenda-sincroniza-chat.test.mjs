@@ -51,12 +51,14 @@ test('la confirmación desde Mensajes delega la verificación y respeta la guard
 
 test('al vincular vuelve a la solicitud original y descarta cualquier retorno si cambió la sesión', async () => {
   const handoffs=[],opened=[];
-  const env={tenantId:'clinic',ir:()=>true,SmylLanaHandoff:{open:id=>handoffs.push(id)},addEventListener:(_name,cb)=>env.linked=cb};
+  // La llave de sesión (clínica + persona) la da SmylAccountIdentity; aquí depende de env.tenantId como en la app.
+  const env={tenantId:'clinic',SmylAccountIdentity:{sessionScope:u=>env.tenantId&&u?env.tenantId+':'+u:''},ir:()=>true,SmylLanaHandoff:{open:id=>handoffs.push(id)},addEventListener:(_name,cb)=>env.linked=cb};
   const state={selectedId:'thread',clinical:{},patientLinkChecked:{}};
-  const fn=inbox.slice(inbox.indexOf('  async function linkForAgenda('),inbox.indexOf('  async function loadAppointmentContext('));
+  const fn=inbox.slice(inbox.indexOf('  function outboxScopeFor('),inbox.indexOf('  function outboxScope()'))
+    +inbox.slice(inbox.indexOf('  function sessionKey()'),inbox.indexOf('  async function loadAppointmentContext('));
   const event=inbox.slice(inbox.indexOf("  window.addEventListener('smyl:chat-patient-linked'"),inbox.indexOf('  function resetAvailabilityScope('));
   const make=Function('window','state','openRequestReview','document',`
-    var accessEpoch=1,openSequence=1;
+    var accessEpoch=1,openSequence=1,accessUser='user-a';
     const canOperate=()=>true,hasPermission=()=>true,openConversation=async()=>true,selectedConversation=()=>({});
     const renderCareBar=()=>{}, renderThreadHeader=()=>{}, renderContext=()=>{}, refreshAvailabilityPatientIdentity=()=>{}, loadClinicalContext=()=>{};
     ${fn} ${event}
@@ -94,4 +96,19 @@ test('al abrir la Agenda se comprueba al momento si hay citas más nuevas, sin e
 
 test('web y móvil entregan lo mismo', () => {
   for (const file of ['smyl-schedule.js', 'smyl-inbox.js', 'app.html', 'sw.js']) assert.equal(read(file), read(`mobile/www/${file}`), file);
+});
+
+test('sin llave de sesión (no cargó la identidad) el chat no sigue a Agenda', async () => {
+  const opened=[];
+  const env={ir:()=>true,addEventListener:()=>{}};
+  const state={selectedId:'thread',clinical:{thread:{linked:true,patient:{id:'p'}}},patientLinkChecked:{}};
+  const fn=inbox.slice(inbox.indexOf('  function outboxScopeFor('),inbox.indexOf('  function outboxScope()'))
+    +inbox.slice(inbox.indexOf('  function sessionKey()'),inbox.indexOf('  async function loadAppointmentContext('));
+  const link=Function('window','state','openRequestReview',`
+    var accessEpoch=1,openSequence=1,accessUser='user-a';
+    const canOperate=()=>true,hasPermission=()=>true,openConversation=async()=>true,selectedConversation=()=>({});
+    ${fn} return linkForAgenda;`)(env,state,id=>opened.push(id));
+  await link('thread','request');
+  assert.deepEqual(opened,[]);
+  assert.doesNotMatch(inbox,/window\.tenantId/);
 });
