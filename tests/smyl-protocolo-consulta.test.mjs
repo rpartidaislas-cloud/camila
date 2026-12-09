@@ -164,8 +164,8 @@ test('en pantalla: tocar los espacios llena la nota, MILA propone y «Guardar bo
     assert.match(await page.textContent('.pc-allergy'), /Sin alergias referidas/);
     assert.equal(await page.locator('.pc-bar, .pc-count, .pc-box').count(), 0, 'sin barra, círculos ni «N de 6 pasos»');
     assert.match(await page.textContent('.pc-missing'), /^Falta \d: .*pieza/);
-    // Pieza y caras en una ventana con odontograma.
-    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]');
+    // Pieza y caras en una ventana con odontograma (la nota está en «Durante»).
+    await page.click('[data-stage="2"]'); await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]');
     await page.click('.pc-surf-b:text-is("O")'); await page.click('.pc-surf-b:text-is("D")'); await page.keyboard.press('Escape');
     // Anestesia: agente y cartuchos.
     await page.click('[data-blank="agent"]'); await page.click('.nt-opt:text-is("Articaína 4%")'); await page.click('[aria-label="Más cartuchos"]');
@@ -177,12 +177,13 @@ test('en pantalla: tocar los espacios llena la nota, MILA propone y «Guardar bo
     assert.match(texto, /^Restauración con resina · pieza 36 caras O-D\. Anestesia articaína 4% × 2 cartuchos, técnica infiltrativa\. Aislamiento absoluto\./);
     assert.match(texto, /Color A2\./); assert.match(texto, /Observaciones: Sin molestias\.$/);
     // Material sin inventario: aviso y campo de texto. Próxima cita: se agenda desde la tarjeta.
-    assert.match(await page.textContent('.nt-close'), /Sin acceso a inventario: el material se anota pero no se descuenta/);
-    await page.click('[data-stage="3"]'); await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
+    assert.match(await page.textContent('.nt-proc'), /Sin acceso a inventario: el material se anota pero no se descuenta/, 'el material está en «Antes»');
+    await page.click('[data-stage="1"]'); await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
+    await page.click('[data-stage="3"]');
     assert.equal(await page.textContent('[data-step=next] button'), 'Agendar', 'sin próxima cita el enlace dice «Agendar»');
     await page.click('[data-step=next] button'); assert.equal(await page.evaluate(() => window.__sched), 1);
     await page.waitForFunction(() => document.querySelector('[data-step=next]').textContent.includes('mar 9 dic'));
-    assert.equal(await page.textContent('.pc-missing'), '✓ Listo para firmar');
+    assert.equal(await page.textContent('.pc-missing'), 'Falta 1: confirmar paciente, sitio y alergias', 'solo falta la seguridad de «Antes»');
     assert.equal(await page.textContent('[data-step=next] button'), 'Cambiar', 'con próxima cita el enlace dice «Cambiar»');
     const medidas = await page.evaluate(() => ({ sinScroll: document.documentElement.scrollWidth <= 390, minBtn: Math.min(...[...document.querySelectorAll('.pc-wrap button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height)) }));
     assert.ok(medidas.sinScroll, 'sin scroll horizontal a 390 px'); assert.ok(medidas.minBtn >= 44, 'botones de 44 px: ' + medidas.minBtn);
@@ -258,14 +259,15 @@ test('pendientes en un solo lugar: la lista del panel es la misma que el botón 
   const { browser, page } = await montar(1100);
   try {
     const falta = async () => (await page.textContent('.pc-missing')).replace(/^Falta \d+: /, '').split(', ');
-    assert.match(await page.textContent('.pc-save'), /^Firmar nota · falta 3$/);
-    assert.match(await page.textContent('.pc-missing'), /^Falta 3: /);
+    assert.match(await page.textContent('.pc-save'), /^Firmar nota · falta 4$/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta 4: confirmar paciente, sitio y alergias, /);
     let filas = await listaTexto(page);
-    assert.equal(filas.length, 3, 'tantas filas como pendientes del botón: ' + filas.join(' | '));
+    assert.equal(filas.length, 4, 'tantas filas como pendientes del botón: ' + filas.join(' | '));
+    assert.match(filas[0], /Confirmar paciente, sitio y alergias/, 'la seguridad de «Antes» va primero');
     assert.ok(!filas.some((f) => /Servicio|Material/.test(f)), 'servicio y material no bloquean la firma: no van en la lista');
     assert.ok(filas.every((f) => /^○ ?Falta: /.test(f)));
     // La pieza y las caras (resina) se cumplen: sigue la fila con ✓ y el contador baja.
-    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.click('.pc-surf-b:text-is("O")'); await page.keyboard.press('Escape');
+    await page.click('[data-stage="2"]'); await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.click('.pc-surf-b:text-is("O")'); await page.keyboard.press('Escape');
     filas = await listaTexto(page);
     const pendientes = filas.filter((f) => f.startsWith('○')).length, hechas = filas.filter((f) => f.startsWith('✓')).length;
     assert.ok(hechas >= 1 && pendientes + hechas === filas.length);
@@ -291,7 +293,8 @@ test('servicio por confirmar: una sola fila «Confirmar el servicio»; firmar co
     assert.equal(await page.locator('.nt-foot-err:visible').count(), 0, 'sin párrafo rojo');
     assert.ok(await page.locator('.nt-ck-i.is-hit').count() >= 1, 'se marcan los pendientes');
     assert.ok(!/Antes de firmar completa/.test(await page.textContent('.pc-wrap')));
-    await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.nt-safety input[type=checkbox]')), true, 'lleva a la seguridad de «Antes»');
+    await page.click('[data-stage="2"]'); await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.keyboard.press('Escape');
     assert.equal(await page.locator('.nt-ck-i.is-hit').count(), 0, 'cualquier cambio quita la marca');
   } finally { await browser.close(); }
 });
@@ -325,12 +328,15 @@ test('firma: al abrirla reemplaza la lista y el ASA; la confirmación no repite 
     try {
       await page.evaluate(() => { const st = window.__api.state(); st.site.tooth = 'Boca completa'; st.proc.id = 'otro'; st.proc.values.que = 'Valoración'; st.anesthesia.none = true; st.service.items = []; });
       await page.evaluate(() => window.__api.receive(''));
+      await page.click('[data-stage="1"]');
+      const detalle = await page.textContent('.nt-safety .nt-check small');
+      assert.ok(!/alergias: alergias/i.test(detalle) && /· Alergias sin confirmar$/.test(detalle), detalle);
+      await page.check('.nt-safety input[type=checkbox]');
       await page.click('[data-stage="3"]'); await page.click('.pc-save');
       await page.waitForSelector('.nt-sign:visible');
       assert.equal(await page.locator('.nt-ck:visible').count(), 0, 'la lista se oculta mientras se firma');
       assert.equal(await page.locator('.nt-asa:visible').count(), 0);
-      const detalle = await page.textContent('.nt-sign .nt-check small');
-      assert.ok(!/alergias: alergias/i.test(detalle) && /· Alergias sin confirmar$/.test(detalle), detalle);
+      assert.match(await page.textContent('.nt-sum'), /Seguridad.*· Alergias sin confirmar/, 'el resumen dice lo que se confirmó en «Antes»');
       if (ancho === 390) {
         assert.equal((await page.textContent('.nt-sign-t')).trim(), 'Firmar nota');
         assert.equal(await page.locator('.nt-sign-scrim:visible').count(), 1, 'fondo atenuado');
@@ -349,7 +355,7 @@ test('material de hoy: un solo «Listo» y la pista cambia con el kit; la cuenta
   const { browser, page } = await montar(1100, { __js: "{ canInventory: false, appointment: () => ({ id: 'c1', branchId: 'b', serviceId: 's1', status: 'arrived' }) }" });
   try {
     assert.equal(await page.textContent('[data-step=cuenta] .pc-cuenta'), 'Al firmar queda por cobrar: Resina');
-    await page.click('[data-stage="3"]'); await page.click('.pc-add-mat');
+    await page.click('[data-stage="1"]'); await page.click('.pc-add-mat');
     assert.equal(await page.locator('.nt-more button:text-is("Listo")').count(), 1, 'un solo «Listo» en «Material de hoy»');
     assert.equal(await page.textContent('.nt-sheet-hint'), 'Se descuenta al firmar.', 'sin kit aplicado no se dice que viene del kit');
     await page.click('.nt-sheet-done');

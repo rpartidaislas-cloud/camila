@@ -1,3 +1,31 @@
+## 2026-12-09 — Claude — Consulta: etapas «Antes · Durante · Después» (Fase A, sin SQL)
+
+- **Qué:** la tarjeta «Consulta» (`smyl-protocol-checklist.js` v24, `.css` v17) pasa de «Servicio / Nota / Cierre / Firmar» a tres etapas:
+  - **Antes:** servicio, material (antes estaba en «Cierre») y un bloque nuevo «Seguridad». Ahí está la casilla «Confirmé paciente, sitio y alergias» (antes se marcaba al firmar), junto con consentimiento, presión y peso cuando el procedimiento los pide. También hay un botón para revisar o cambiar la pieza o zona, que usa el mismo odontograma.
+  - **Durante:** la nota (espacios, odontograma, anestesia, «Dictar»). Termina en «Firmar nota».
+  - **Después:** cuenta y próxima cita. También termina en «Firmar nota».
+  - Firmar ya no es una etapa: es el botón al final de «Durante» y «Después», y el de la columna «Para firmar» (antes «Antes de firmar»).
+- **Reglas:**
+  - Sin la seguridad confirmada, «Firmar nota» lleva a «Antes» y enfoca la casilla.
+  - Si la pieza cambia después de confirmarla (en la nota, por MILA o por el plan), hay que confirmarla de nuevo.
+  - La hoja de firma muestra lo confirmado. Solo pide una casilla («Revisé lo que propuso MILA o lo de siempre») si hay algo que propuso MILA (presión, anestesia u observaciones) o «lo de siempre» sin revisar. Sin marcarla no se firma.
+  - Si el procedimiento exige consentimiento o presión y faltan, «Firmar nota» también lleva a «Antes» y dice qué falta. Si aun así la validación de la firma los rechaza, «Corregir en «Antes»» lleva ahí.
+  - Al entrar a «Antes» se releen consentimientos, presión, peso y ASA (p. ej. un consentimiento firmado durante la visita).
+  - La casilla de revisión se puede desmarcar: lo propuesto vuelve a «por revisar». Si MILA propone algo nuevo con la casilla marcada, se desmarca.
+  - En celular, si la firma falla, la tarjeta pasa a «Después», donde se ve el aviso.
+  - No cambiaron la validación (`PS.prepareProcedure`), el guardado, la firma, el descuento ni la cuenta.
+- **Odontograma:** en escritorio se abre dentro de la tarjeta (debajo de la nota o de «Seguridad»), así ya no tapa la barra de etapas ni la nota. En celular sigue siendo una hoja desde abajo.
+- **Archivos:** `smyl-protocol-checklist.{js,css}`, `app.html`, `sw.js` (`CACHE_VERSION` `-antes-durante-despues-v1`) y sus copias en `mobile/www/`.
+- **Revisión (reviewer, Opus):** pidió cambios: desmarcar la revisión no surtía efecto; la lectura de seguridad no se refrescaba; en celular el error de firma quedaba fuera de vista; consentimiento o presión faltantes se descubrían al firmar. Todo quedó arreglado. Tienen prueba: desmarcar la revisión, la pieza en «Antes», el cambio de pieza y la anestesia de MILA (nueva al final de `smyl-nota-firma`). **Sin prueba propia:** que falte consentimiento o presión lleve a «Antes» antes de firmar, la relectura de seguridad al volver a «Antes» (`refreshSafety`) y el paso a la etapa 3 en celular cuando falla la firma. Pendiente menor: si solo falta consentimiento o presión, el foco va a la casilla de seguridad y no al campo que falta; y mientras se relee la seguridad, el campo de presión puede aparecer un instante. `smyl-protocolo-material` fija con regex la rama de firma fallida y se ajustó para aceptar el cambio de vista en celular.
+- **Pruebas adaptadas al flujo nuevo** (mismas comprobaciones, ahora en su lugar nuevo, y algunas nuevas: llevar a «Antes», reconfirmar, la casilla de revisión, «Corregir en «Antes»»): `smyl-nota-firma`, `smyl-consulta-prellenada`, `smyl-consulta-plantillas`, `smyl-protocolo-consulta`, `smyl-protocolo-servicio-cargo`, `smyl-posconsulta-firma`, `smyl-consultorio-panel` y `tests/qa/ficha-contexto-smoke.cjs` («Todo bien»).
+- **Límites / no probado:**
+  - No lo probé en un teléfono real ni con la app conectada a SMYL; solo con fixtures y el humo.
+  - El contenido clínico de la lista de seguridad lo debe validar el responsable clínico. No se afirma cumplimiento de ninguna NOM.
+- **Falta (fases acordadas):**
+  - **B:** en «Después», mensajes por WhatsApp (indicaciones/posconsulta, cobro, confirmación de cita, recordatorio).
+  - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
+  - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
+
 ## 2026-12-09 — Claude — Fase 7 · Indicaciones posconsulta al firmar desde la Consulta (sin SQL)
 
 - **Qué:** al firmar la nota desde la tarjeta «Consulta», el resumen final ofrece «Preparar indicaciones y seguimiento». Abre el diálogo de posconsulta que ya existía (`SmylAftercare.openNote`, módulo «Después de la consulta» de Codex). Hasta ahora solo se ofrecía al firmar desde la lista de Notas de la ficha. No hay envío nuevo ni SQL: el servidor (`smyl_aftercare` `note`/`enqueue` y el trabajador `lana-aftercare`) sigue validando el consentimiento de WhatsApp, el chat ligado, la cédula, quién firmó, la plantilla fuera de las 24 h y un solo envío por nota.
