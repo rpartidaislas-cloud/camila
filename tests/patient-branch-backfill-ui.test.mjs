@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const admin = read('smyl-clinic-admin.js');
 
-test('Pacientes sin sucursal: llama a las tres RPC del servidor', () => {
+test('Pacientes sin sucursal: la tarjeta solo llama a la vista previa y a «asignar sugeridas» (sin lista ni traslado)', () => {
   assert.match(admin, /window\.sb\.rpc\('smyl_patient_branch_backfill_preview'\)/);
   assert.match(admin, /window\.sb\.rpc\('smyl_patient_branch_backfill_apply', \{ p_patient_ids: null \}\)/, 'las sugeridas se asignan sin lista (solo firmes)');
-  assert.match(admin, /window\.sb\.rpc\('smyl_patient_branch_backfill_apply', \{ p_patient_ids: \[row\.patient_id\] \}\)/);
-  assert.match(admin, /window\.sb\.rpc\('smyl_transfer_patient_branch', \{ p_patient_id: row\.patient_id, p_to_branch: branchId/);
+  assert.doesNotMatch(admin, /p_patient_ids: \[row\.patient_id\]/, 'ya no hay asignación por fila');
+  assert.doesNotMatch(admin, /smyl_transfer_patient_branch/, 'el traslado vive en la ficha y el chat, no en Ajustes');
+  for (const dead of ['assignOneOrphan', 'orphanReason', 'ORPHAN_PAGE', 'clinic-admin-orphans-list', 'clinic-admin-orphan-field', 'Mostrar más (']) assert.ok(!admin.includes(dead), 'sin código muerto: ' + dead);
 });
 
 test('Pacientes sin sucursal: la tarjeta solo se muestra al perfil global (orden en pantalla; el servidor lo exige igual)', () => {
@@ -28,9 +29,7 @@ test('Pacientes sin sucursal: estados, confirmación y textos claros', () => {
   assert.match(admin, /'Asignar las ' \+ counts\.firm \+ ' sugeridas'/);
   assert.match(admin, /Solo cambia la sucursal de registro; no toca historia clínica\. Quedará un registro de quién lo hizo\./);
   assert.match(admin, /askConfirm\('Se asignará la sucursal propuesta/);
-  assert.match(admin, /var ORPHAN_PAGE = 100;/);
-  assert.match(admin, /'Mostrar más \('/);
-  for (const reason of ['Única sucursal de la clínica', 'Todas sus citas son en ', 'Última cita en ', 'Sin evidencia: elige la sucursal']) assert.ok(admin.includes(reason), reason);
+  assert.match(admin, /El resto se asigna desde la ficha del paciente o desde su chat\./);
   assert.match(admin, /id="clinic-admin-orphans-summary"[^>]*aria-live="polite"/, 'el resumen se anuncia');
 });
 
@@ -41,7 +40,6 @@ test('Pacientes sin sucursal: el texto del servidor se pinta con textContent, no
   const block = admin.slice(a, b);
   assert.doesNotMatch(block, /innerHTML|insertAdjacentHTML/);
   assert.match(block, /summary\.textContent = /);
-  assert.match(block, /el\('strong', '', row\.patient_name/);
   assert.match(admin, /function esc\(value\)/);
 });
 
@@ -52,12 +50,12 @@ test('Cliente: copias de mobile/www idénticas y versiones alineadas', () => {
   assert.ok(sw.includes(`/camila/smyl-clinic-admin.js?v=${js}'`), 'sw.js usa el mismo ?v= del JS');
   assert.ok(sw.includes(`/camila/smyl-clinic-admin.css?v=${css}'`), 'sw.js usa el mismo ?v= del CSS');
   const cache = sw.match(/const CACHE_VERSION = '([^']+)'/)[1];
-  assert.ok(cache.endsWith('-pacientes-sin-sucursal-v1'), 'CACHE_VERSION termina con el sufijo nuevo');
+  assert.ok(cache.includes('-pacientes-sin-sucursal-v1'), 'CACHE_VERSION conserva el sufijo de esta tarjeta');
 });
 
-test('Cliente: estilos mínimos reutilizan clinic-admin-* y se ven a 390 px', () => {
+test('Cliente: estilos mínimos de la tarjeta compacta (sin estilos de lista)', () => {
   const css = read('smyl-clinic-admin.css');
-  assert.match(css, /\.clinic-admin-orphan\{/);
-  assert.match(css, /@media\(max-width:760px\)\{\.clinic-admin-orphan\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(css, /\.clinic-admin-orphans-note\{/);
   assert.match(css, /\.clinic-admin-orphans h2:focus-visible/);
+  assert.doesNotMatch(css, /\.clinic-admin-orphan\{|\.clinic-admin-orphans-list\{/);
 });
