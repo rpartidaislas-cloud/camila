@@ -52,7 +52,7 @@ test('Cliente: copias de mobile/www idénticas y versiones alineadas', () => {
   assert.ok(sw.includes(`/camila/smyl-clinic-admin.js?v=${js}'`), 'sw.js usa el mismo ?v= del JS');
   assert.ok(sw.includes(`/camila/smyl-clinic-admin.css?v=${css}'`), 'sw.js usa el mismo ?v= del CSS');
   const cache = sw.match(/const CACHE_VERSION = '([^']+)'/)[1];
-  assert.ok(cache.endsWith('-pacientes-sin-sucursal-v1'), 'CACHE_VERSION termina con el sufijo nuevo');
+  assert.ok(cache.includes('-pacientes-sin-sucursal-v1'), 'CACHE_VERSION lleva el sufijo nuevo (otras fases pueden agregar el suyo después)');
 });
 
 test('Cliente: estilos mínimos reutilizan clinic-admin-* y se ven a 390 px', () => {
