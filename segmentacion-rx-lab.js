@@ -361,6 +361,7 @@
     [els.exportJson, els.exportCsv].forEach(function (b) { b.disabled = !has || !any; }); [els.exportOverlay, els.exportLabels].forEach(function (b) { b.disabled = !has || !state.results.some(function (r) { return r.pixels; }); });
     els.study.disabled = false;
     if (state.remote) remoteSync();
+    if (typeof specSync === 'function') specSync();
   }
   function setTool(tool) {
     if (state.tool === tool) return; state.tool = tool; clearCurrent(); state.refPoints = []; state.ratioPoints = [];
@@ -372,6 +373,7 @@
     if (worker) call('reset').catch(function () {});
     state.sweep = { sequence: [], index: 0 }; if (state.tool === 'sweep') sweepReset();
     if (state.remote && typeof remoteReset === 'function') remoteReset();
+    if (typeof specReset === 'function') specReset();
     if (!keepEngine) { state.image = null; els.empty.hidden = false; els.info.textContent = 'Sin imagen cargada.'; els.file.value = ''; }
   }
 
@@ -512,7 +514,14 @@
     state.proposal = { pixels: c.pixels, geometry: c.geometry, flags: [{ code: 'remoto', message: 'Candidato de SAM 3 (remoto). Revísalo igual que uno local.' }].concat(c.pieces > 1 ? [{ code: 'fusion', message: 'El resultado tenía varias piezas separadas; sólo se usa la mayor.' }] : []), agreement: null, ms: 0, mode: 'sam3-remoto', source: 'remoto', pieces: c.pieces, scores: null, cropped: false, prompts: null };
     say('Candidato ' + c.n + ' como propuesta. Apruébalo o descártalo.', 'ok'); syncUI(); render();
   }
-  function remoteMarkSent() { rm.pill.classList.add('sent'); rm.pillText.textContent = 'Esta sesión envió una imagen a un servicio externo (SAM 3 · Replicate)'; }
+  // Franja de privacidad: una sola para todo lo que puede sacar la imagen (SAM 3 en Replicate y el análisis del piloto en Anthropic).
+  var sentTo = {};
+  function markSent(provider) {
+    sentTo[provider] = true; rm.pill.classList.add('sent');
+    var names = []; if (sentTo.replicate) names.push('SAM 3 · Replicate'); if (sentTo.anthropic) names.push('Claude · Anthropic');
+    rm.pillText.textContent = 'Esta sesión envió una imagen a ' + (names.length > 1 ? 'servicios externos (' + names.join(' y ') + ')' : 'un servicio externo (' + names[0] + ')');
+  }
+  function remoteMarkSent() { markSent('replicate'); }
   async function remoteRun() {
     var r = state.remote; if (r.running) return;
     if (!state.image) { rsay('Primero carga una radiografía (paso 1).'); return; }
@@ -557,6 +566,80 @@
     if (rm.confirm && rm.start && rm.cancel) { rm.confirm.addEventListener('change', remoteSync); rm.start.addEventListener('click', remoteRun); rm.cancel.addEventListener('click', remoteCancel); }
   function remoteReset() { if (!rm.confirm) return; var r = state.remote; r.token++; r.running = false; r.id = null; r.ticket = null; r.sent = false; r.info = null; r.dropped = null; rm.confirm.checked = false; r.candidates = []; remoteList(); remoteSync(); rsay(''); }
 
+
+  /* ── Análisis por IA (piloto cerrado): Claude describe una imagen de PRUEBA; sólo señales por confirmar ─────────────────────── */
+  var SPEC = { side: 1600, quality: 0.85, timeoutMs: 90000, notice: 'Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.',
+    byStudy: { panoramic: 'panoramica', periapical: 'periapical', bitewing: 'aleta_mordida' }, qualityText: { usable: 'utilizable', limited: 'limitada', unusable: 'no utilizable' } };
+  var sp = { modality: $('spec-modality'), test: $('spec-test'), external: $('spec-external'), start: $('spec-start'), why: $('spec-why'), status: $('spec-status'), out: $('spec-out'), notice: $('spec-notice'), quality: $('spec-quality'), list: $('spec-list'), limits: $('spec-limits') };
+  var specState = { running: false, token: 0 };
+  function ssay(t, tone) { sp.status.textContent = t; if (t) say(t, tone || ''); }
+  function specMissing() {
+    var m = []; if (!state.image) m.push('cargar una radiografía de prueba (paso 1)'); if (!sp.test.checked) m.push('marcar que es una imagen de prueba, sin datos identificables de pacientes'); if (!sp.external.checked) m.push('marcar que entiendes que la imagen se envía a un servicio externo de IA (Anthropic)');
+    return m;
+  }
+  function specSync() {
+    if (!sp.start) return;
+    var missing = specMissing();
+    sp.start.disabled = specState.running; sp.start.textContent = specState.running ? 'Analizando… (hasta 90 s)' : 'Analizar con IA';
+    sp.why.textContent = specState.running ? 'La imagen ya se envió; espera la respuesta.' : missing.length ? 'Para analizar falta: ' + missing.join('; ') + '.' : 'Listo: la imagen se reducirá a ' + SPEC.side + ' px y se enviará a un servicio externo.';
+  }
+  function specClear() { sp.out.hidden = true; sp.notice.textContent = ''; sp.quality.replaceChildren(); sp.list.replaceChildren(); sp.limits.replaceChildren(); }
+  function specReset() { if (!sp.start) return; specState.token++; specState.running = false; sp.test.checked = false; sp.external.checked = false; specClear(); sp.status.textContent = ''; specSync(); }
+  // Reduce a ≤ 1600 px de lado largo y codifica JPEG calidad 0.85 en un canvas: no viaja el archivo original ni su nombre ni sus metadatos.
+  async function specImage() {
+    var img = state.image, k = Math.min(1, SPEC.side / Math.max(img.w, img.h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.w * k)); c.height = Math.max(1, Math.round(img.h * k));
+    c.getContext('2d').drawImage(img.base, 0, 0, c.width, c.height);
+    var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', SPEC.quality); });
+    if (!blob) throw new Error('No se pudo preparar la imagen.');
+    return { b64: await toBase64(blob), w: c.width, h: c.height };
+  }
+  async function specCall(payload) {
+    var token = await accessToken();
+    var res = await fetch(REMOTE.url + '/functions/v1/radiograph-specialist-pilot', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(payload), cache: 'no-store', signal: AbortSignal.timeout(SPEC.timeoutMs) }).catch(function (e) { var err = new Error(e && e.name === 'TimeoutError' ? 'El análisis no respondió en 90 s. Puede que la imagen sí haya llegado al servicio; inténtalo de nuevo más tarde.' : 'No se pudo contactar a la función del piloto (' + ((e && e.message) || 'sin conexión') + ').'); err.status = 0; throw err; });
+    var data = null; try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) {
+      var fallback = { 403: 'Esta cuenta no está autorizada para el piloto (sólo la persona titular de una clínica incluida en la lista).', 429: 'Se alcanzó el límite de análisis por hora del piloto. Intenta más tarde.', 503: 'El piloto no está disponible por ahora.' }[res.status] || 'El servicio respondió con error ' + res.status + '.';
+      var err = new Error((data && typeof data.error === 'string' && data.error) || fallback); err.status = res.status; throw err;
+    }
+    return data || {};
+  }
+  function specLine(parent, label, text) { var d = document.createElement('div'); d.className = 'meta'; var b = document.createElement('b'); b.textContent = label + ' '; d.append(b, document.createTextNode(String(text))); parent.append(d); }
+  // Todo texto del servidor entra con textContent. Si la forma no es la esperada, no se muestra nada.
+  function specRender(data) {
+    var obs = Array.isArray(data.observations) ? data.observations.slice(0, 10) : null, lims = Array.isArray(data.limitations) ? data.limitations.slice(0, 6) : null;
+    if (data.ok !== true || !obs || !lims || !SPEC.qualityText[data.imageQuality]) throw new Error('La respuesta del servicio no tuvo el formato esperado.');
+    specClear(); sp.out.hidden = false; sp.notice.textContent = SPEC.notice;
+    specLine(sp.quality, 'Calidad de la imagen:', SPEC.qualityText[data.imageQuality] + (data.qualityNote ? '. ' + data.qualityNote : ''));
+    obs.forEach(function (o) {
+      var li = document.createElement('li'), box = document.createElement('div'); li.style.gridTemplateColumns = 'minmax(0,1fr)';
+      var t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = String(o.id || '') + ' · ' + String(o.location || ''); box.append(t);
+      specLine(box, 'Qué se ve:', o.seen || ''); specLine(box, 'Qué debe confirmar el profesional:', o.toConfirm || ''); li.append(box); sp.list.append(li);
+    });
+    if (!obs.length) { var le = document.createElement('li'); specLine(le, '', 'Sin señales para mostrar. Esto no significa que no haya nada: revisa la imagen y los límites.'); sp.list.append(le); }
+    if (lims.length) { specLine(sp.limits, 'Límites del análisis:', ''); lims.forEach(function (l) { var d = document.createElement('div'); d.className = 'meta'; d.textContent = '• ' + String(l); sp.limits.append(d); }); }
+  }
+  async function specRun() {
+    if (specState.running) return;
+    var missing = specMissing(); if (missing.length) { ssay('Antes de analizar: ' + missing.join('; ') + '.', 'warn'); return; }
+    var mine = ++specState.token; specState.running = true; specClear(); specSync();
+    try {
+      ssay('Preparando la imagen…'); var prepared = await specImage(); if (mine !== specState.token) return;
+      ssay('Enviando la imagen de prueba al servicio de IA… puede tardar hasta 90 s.');
+      var data = await specCall({ modality: sp.modality.value, imageBase64: prepared.b64, mime: 'image/jpeg', testImageConfirmed: true });
+      markSent('anthropic'); if (mine !== specState.token) return;
+      if (data.ok === false && data.code === 'output_rejected') { var cat = typeof data.category === 'string' && /^[a-zA-Z_ \/()áéíóúñ]{1,40}$/.test(data.category) ? ' (regla: ' + data.category + (typeof data.token === 'string' && /^[\w \-áéíóúñ]{1,30}$/.test(data.token) ? '; palabra: «' + data.token + '»' : '') + ')' : ''; ssay('La salida no cumplió las reglas de lenguaje y no se muestra' + cat + '. Si lo intentas de nuevo, la imagen se envía otra vez.', 'warn'); return; }
+      specRender(data); ssay('Análisis listo: ' + data.observations.length + ' señal(es) por confirmar. No es un diagnóstico.', 'ok');
+    } catch (error) {
+      // La franja ámbar sólo si la imagen pudo salir: un rechazo previo (permisos, configuración, tamaño, modalidad aún no disponible) no cuenta.
+      var before = error.status === 400 || error.status === 401 || error.status === 403 || error.status === 413 || error.status === 503 || /Inicia sesión|preparar la imagen|cliente de sesión/.test(error.message);
+      if (mine === specState.token) { if (!before) markSent('anthropic'); specClear(); ssay(error.message, 'error'); }
+    } finally { if (mine === specState.token) { specState.running = false; specSync(); } }
+  }
+  if (sp.start) {
+    [sp.test, sp.external].forEach(function (c) { c.addEventListener('change', specSync); });
+    sp.start.addEventListener('click', specRun);
+    els.study.addEventListener('change', function () { if (SPEC.byStudy[els.study.value]) sp.modality.value = SPEC.byStudy[els.study.value]; });
+  }
 
   var requested = new URLSearchParams(location.search).get('motor');
   if (requested === 'practica') { els.engine.value = 'practica'; state.engine = 'practica'; }

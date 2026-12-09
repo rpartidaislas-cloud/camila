@@ -11,9 +11,9 @@ const agents = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.md
   return [meta.name, { file: f, meta, body: text.slice(m[0].length) }];
 }));
 
-test('los cuatro agentes existen, con su modelo y sin pisar el nombre de archivo', () => {
-  assert.deepEqual(Object.keys(agents).sort(), ['explorer', 'implementer', 'reviewer', 'tester']);
-  assert.deepEqual(Object.fromEntries(Object.entries(agents).map(([n, a]) => [n, a.meta.model])), { explorer: 'haiku', implementer: 'sonnet', reviewer: 'opus', tester: 'sonnet' });
+test('los agentes existen, con su modelo y sin pisar el nombre de archivo', () => {
+  assert.deepEqual(Object.keys(agents).sort(), ['cofepris-guard', 'dental-radiology-analyst', 'evidence-reviewer', 'evidence-searcher', 'explorer', 'implementer', 'reviewer', 'tester']);
+  assert.deepEqual(Object.fromEntries(Object.entries(agents).map(([n, a]) => [n, a.meta.model])), { 'cofepris-guard': 'opus', 'dental-radiology-analyst': 'opus', 'evidence-reviewer': 'opus', 'evidence-searcher': 'sonnet', explorer: 'haiku', implementer: 'sonnet', reviewer: 'opus', tester: 'sonnet' });
   for (const [name, a] of Object.entries(agents)) {
     assert.equal(a.file, `${name}.md`);
     assert.ok(a.meta.description.length > 40, `${name}: descripción`);
