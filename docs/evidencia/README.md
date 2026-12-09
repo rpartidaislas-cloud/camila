@@ -26,4 +26,4 @@ Lentes de especialidad (orden de atención, no conclusión): endodoncia, periodo
 ## Índice
 | Modalidad | Ficha | Estado |
 |---|---|---|
-| Panorámica | `fichas/panoramica-lectura-sistematica.md` | borrador verificado por agente — pendiente de revisión (20 fuentes cotejadas en PubMed/Crossref) |
+| Panorámica | `fichas/panoramica-lectura-sistematica.md` | borrador — revisión científica y regulatoria con cambios aplicados; falta aprobación regulatoria y clínica |
