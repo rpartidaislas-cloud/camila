@@ -293,6 +293,7 @@ test('motor remoto: un error del servicio se muestra sin romper el laboratorio',
     await page.check('#remote-confirm'); await page.click('#remote-start');
     await page.waitForFunction(() => /Sólo la persona titular/.test(document.getElementById('remote-status').textContent));
     assert.equal(await page.locator('#remote-start').isDisabled(), false, 'se puede reintentar');
+    assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill', 'un rechazo previo al envío no marca la imagen como enviada');
     await page.locator('#remote-start').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, 0));
     await clickImage(page, TEETH[2].cx, TEETH[2].cy); await waitProposal(page);
     assert.deepEqual(errors, []);

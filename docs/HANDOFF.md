@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Laboratorio: la franja ámbar sólo cuando la imagen pudo salir
+
+- La franja «Esta sesión envió una imagen…» se marcaba antes de saber si la función aceptaba la solicitud (Ricardo la vio ámbar con «El motor remoto no tiene clínicas autorizadas», sin que saliera nada). Ahora se marca al aceptarse el envío, o ante errores en que sí pudo salir (red, Replicate); no ante rechazos previos (permisos, configuración, tamaño, sesión). `segmentacion-rx-lab.js?v=4`.
+- Con esa captura quedó confirmado de punta a punta: sesión, token, bandera y CORS bien; faltaba el secreto `RADIOGRAPH_SAM_LAB_TENANTS` (`*` o ids).
+
 ## 2026-12-09 — Claude — Laboratorio: el botón «Enviar y comparar» ya no calla
 
 - Ricardo: «le doy click y no pasa nada». El botón estaba **deshabilitado** sin explicar por qué (faltaba imagen o la casilla) y los mensajes del motor remoto salían abajo del panel, fuera de vista. Ahora el botón sólo se deshabilita mientras envía; si falta algo, dice qué, y todos los mensajes del motor remoto salen también en la barra de estado junto al visor. `segmentacion-rx-lab.js?v=3`.

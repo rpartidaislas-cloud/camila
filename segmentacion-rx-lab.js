@@ -471,7 +471,7 @@
     var token = await accessToken();
     var res = await fetch(REMOTE.url + '/functions/v1/radiograph-sam-lab', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: REMOTE.key }, body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store', signal: AbortSignal.timeout(action === 'start' ? 90000 : 45000) }).catch(function (e) { throw new Error(e && e.name === 'TimeoutError' ? 'El servicio no respondió a tiempo. Revisa que la función esté desplegada y sus secretos configurados.' : 'No se pudo contactar a la función (' + ((e && e.message) || 'sin conexión') + ').'); });
     var data = null; try { data = await res.json(); } catch (e) { data = null; }
-    if (!res.ok) throw new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.');
+    if (!res.ok) { var err = new Error((data && data.error) || 'El servicio respondió con error ' + res.status + '.'); err.status = res.status; throw err; }
     return data || {};
   }
   function toBase64(blob) { return new Promise(function (resolve, reject) { var fr = new FileReader(); fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { reject(new Error('No se pudo preparar la imagen.')); }; fr.readAsDataURL(blob); }); }
@@ -523,8 +523,9 @@
     var mine = ++r.token; r.running = true; r.candidates = []; remoteList(); remoteSync();
     try {
       rsay('Preparando la imagen…'); var prepared = await remoteImage();
-      if (mine !== r.token) return; rsay('Enviando…'); remoteMarkSent();
+      if (mine !== r.token) return; rsay('Enviando…');
       var started = await callRemote('start', { confirm: true, mime: 'image/jpeg', imageBase64: await toBase64(prepared.blob), prompt: text, threshold: th });
+      remoteMarkSent();
       var id = started.predictionId, ticket = started.ticket;
       if (mine !== r.token) { callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); return; }
       r.id = id; r.ticket = ticket; r.info = { prompt: text, threshold: th, sentAt: new Date().toISOString(), sentWidth: prepared.w, sentHeight: prepared.h, provider: 'replicate', model: 'SAM 3 (texto)', version: started.version || null };
@@ -543,6 +544,8 @@
       r.candidates = made; remoteList(); render();
       rsay(made.length ? made.length + ' candidato(s). Elige uno para revisarlo como propuesta.' : 'SAM 3 no devolvió contornos para «' + text + '». Prueba con otro texto o un umbral menor.');
     } catch (error) {
+      // La franja ámbar sólo si la imagen pudo salir: un rechazo previo al envío (permisos, configuración, tamaño) no cuenta.
+      if (mine === r.token && !(error.status === 400 || error.status === 401 || error.status === 403 || error.status === 413 || /desactivado|no está configurado|no tiene clínicas|autorizada|Inicia sesión|Marca la casilla/.test(error.message))) remoteMarkSent();
       if (mine === r.token) { rsay(error.message); if (r.id) callRemote('cancel', { predictionId: r.id, ticket: r.ticket }).catch(function () {}); }
     } finally { if (mine === r.token) { r.running = false; r.id = null; remoteSync(); } }
   }
