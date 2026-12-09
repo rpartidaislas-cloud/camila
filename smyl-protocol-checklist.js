@@ -431,8 +431,8 @@
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
     var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null, reqSeen = { proc: '', list: [] }, hitOn = false, hitTimer = null;
-    var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {};
-    var canInv = !!c.canInventory;
+    var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {}, kitSnap = {}, kitSaving = false, kitSaveMsg = '', kitSaveTone = '';
+    var canInv = !!c.canInventory, canManage = !!c.canManageInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
     live.push(self);
     function el(tag, cls, text, attrs) {
@@ -592,7 +592,7 @@
         }
         case 'anesthesia': { var a = s.anesthesia; if (a.none) return 'Sin anestesia'; var ag = PS && a.agent ? PS.ANESTHETICS.filter(function (x) { return x.id === a.agent; })[0] : null; return ag ? prop + ag.short + (a.carts ? ' ×' + a.carts : ' · faltan los cartuchos') : 'Sin registrar'; }
         case 'did': return prop ? 'MILA propone texto: revísalo' : '';
-        case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? 'Del kit, por confirmar: ' : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
+        case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? (histOnly() ? 'Sugerido, por confirmar: ' : 'Del kit, por confirmar: ') : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
         case 'instructions': return s.instructions.na ? 'No aplica' : s.instructions.text.trim() || 'Opcional';
         case 'next': { if (s.next.na) return 'No aplica'; var nx = nextText(); if (nx) return nx; var sg = nextSuggestion(); return sg ? sg.text : 'Sin cita próxima'; }
         default: return '';
@@ -639,7 +639,9 @@
       paintPatient(); paintNote(); paintSteps(); paintAside();
       if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
-      if (els.matHint) els.matHint.textContent = kitApplied() ? 'Viene del kit del servicio. Se descuenta al firmar.' : 'Se descuenta al firmar.';
+      if (els.matHint) els.matHint.textContent = kitApplied() ? (histOnly() ? histHint() : 'Viene del kit del servicio. Se descuenta al firmar.') : 'Se descuenta al firmar.';
+      if (els.acc_materials) els.acc_materials.textContent = histOnly() ? 'Confirmar el material sugerido' : 'Confirmar el material del kit';
+      if (els.matKit) paintSaveKit();
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
       if (els.details) {
@@ -674,7 +676,7 @@
     // Lo que falta para firmar: los espacios obligatorios de la nota y lo propuesto por confirmar (servicio, kit).
     function missingList() {
       var T = plantillas(), pd = procDef(st), miss = T.blanksMissing(pd.id, noteModel(st));
-      if (st.materials.proposed && st.materials.items.length) miss.unshift('confirmar el material del kit');
+      if (st.materials.proposed && st.materials.items.length) miss.unshift(histOnly() ? 'confirmar el material sugerido' : 'confirmar el material del kit');
       if (st.service.proposed && st.service.items.length) miss.unshift('confirmar el servicio');
       return miss;
     }
@@ -903,7 +905,7 @@
       els.matChips.replaceChildren(); els.matChips.hidden = !st.materials.items.length;
       var anyKit = st.materials.items.some(function (x) { return kitQtyOf(x.item_id) > 0; });
       st.materials.items.forEach(function (it) {
-        var k = Math.min(kitQtyOf(it.item_id), it.qty), tag = k > 0 ? (k >= it.qty ? 'del kit' : 'kit + a mano') : anyKit ? 'a mano' : '';
+        var k = Math.min(kitQtyOf(it.item_id), it.qty), sug = fromHistoryOnly(it.item_id), tag = k > 0 ? (k >= it.qty ? (sug ? 'sugerido' : 'del kit') : (sug ? 'sugerido + a mano' : 'kit + a mano')) : anyKit ? 'a mano' : '';
         var b = btn(materialLabel(it) + (tag ? ' · ' + tag : '') + '  ✕', 'pc-btn pc-chip pc-mat-chip', function () { if (locked()) return; setQty(it.item_id, 0); });
         b.setAttribute('aria-label', 'Quitar ' + it.name); b.disabled = locked(); els.matChips.append(b);
       });
@@ -926,9 +928,19 @@
     /* ---------- Servicio y kit sugerido ---------- */
     // ¿Algún kit puso material? (si no, el material es solo lo que el doctor eligió)
     function kitApplied() { return Object.keys(st.service.kit).some(function (k) { var r = st.service.kit[k]; return !!(r && r.status === 'ok' && (r.c || []).length); }); }
+    // ¿Todo lo propuesto viene del historial de la clínica (no de un kit guardado)?
+    function histRecs() { return Object.keys(st.service.kit).map(function (k) { return { id: k, rec: st.service.kit[k] }; }).filter(function (x) { return x.rec && x.rec.status === 'ok' && (x.rec.c || []).length; }); }
+    function histOnly() { var l = histRecs(); return !!l.length && l.every(function (x) { return x.rec.src === 'history'; }); }
+    function histHint() {
+      var h = histRecs()[0], sv = h && st.service.items.filter(function (x) { return x.id === h.id; })[0], n = h ? Math.round(num(h.rec.n)) : 0;
+      return 'Sugerido por lo que usa la clínica con ' + (sv ? svcLabel(sv) : 'este servicio') + (n > 0 ? ' (' + n + (n === 1 ? ' consulta' : ' consultas') + ')' : '') + '. Se descuenta al firmar.';
+    }
+    function confirmMatMsg() { return 'Confirma el material ' + (histOnly() ? 'sugerido' : 'del kit') + ' (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; }
     function svcLabel(x) { return x.name || 'Servicio de la cita'; }
     function r3(n) { return Math.round(n * 1000) / 1000; }
     function inSvc(sid) { return st.service.items.some(function (x) { return x.id === sid; }); }
+    // ¿Lo que puso este insumo vino solo del historial de la clínica (no de un kit guardado)? Para decir «sugerido» en vez de «del kit».
+    function fromHistoryOnly(itemId) { var any = false, all = true; Object.keys(st.service.kit).forEach(function (k) { var r = st.service.kit[k]; (r.c || []).forEach(function (x) { if (x.item_id === itemId && num(x.qty) > 0) { any = true; if (r.src !== 'history') all = false; } }); }); return any && all; }
     function kitQtyOf(itemId) { var t = 0; Object.keys(st.service.kit).forEach(function (k) { (st.service.kit[k].c || []).forEach(function (x) { if (x.item_id === itemId) t += num(x.qty); }); }); return r3(t); }
     // Lo que los kits pusieron nunca supera lo que hay elegido: si el doctor bajó la cantidad a mano, se descuenta de los últimos kits.
     function kitClamp(itemId) {
@@ -953,8 +965,18 @@
     function kitRows(sid) {
       return Promise.resolve(sb().from('smyl_service_materials').select('item_id,expected_quantity').eq('tenant_id', c.tenant).eq('service_id', sid)).then(function (r) { if (r && r.error) throw r.error; return (r && r.data) || []; });
     }
+    // Sin kit: lo que la clínica suele usar con este servicio (RPC nueva). Si no existe o falla, se queda como «sin kit», sin error visible.
+    function usualRows(sid) {
+      return Promise.resolve().then(function () { return sb().rpc('smyl_service_material_usual', { p_service_id: sid, p_days: 180 }); }).then(function (r) {
+        if (r && r.error) throw r.error; var d = r && r.data; return Array.isArray(d) ? d : [];
+      }).then(null, function (e) { if (isNoAccess(e)) throw e; return []; });
+    }
+    function kitLines(rows) {
+      return (rows || []).map(function (r) { return { item_id: str(r.item_id), expected_quantity: r3(num(r.expected_quantity)) }; }).filter(function (r) { return r.item_id && r.expected_quantity > 0; })
+        .sort(function (a, b) { return a.item_id < b.item_id ? -1 : a.item_id > b.item_id ? 1 : 0; });
+    }
     // Suma el kit a la selección: tope = existencia utilizable; sin existencia no se agrega y se avisa.
-    function kitAdd(sid, stock, rows) {
+    function kitAdd(sid, stock, rows, meta) {
       var m = st.materials, contrib = [], notes = [], added = false;
       rows.forEach(function (r) {
         var want = r3(num(r.expected_quantity)); if (want <= 0) return;
@@ -969,7 +991,7 @@
         contrib.push({ item_id: it.item_id, qty: add }); added = true;
       });
       if (added) { m.na = false; m.location = stock.location; m.proposed = true; }
-      st.service.kit[sid] = { status: 'ok', c: contrib, notes: notes };
+      st.service.kit[sid] = { status: 'ok', c: contrib, notes: notes, src: meta && meta.src === 'history' ? 'history' : 'kit', n: meta && meta.n ? meta.n : 0 };
     }
     function applyKit(sid) {
       var rec = st.service.kit[sid];
@@ -980,14 +1002,26 @@
         if (!stock.locations.length) return { status: 'noloc', notes: [NO_STOCK_LOCATION_TEXT] };
         if (!stock.location) return { status: 'needloc', notes: ['Elige la ubicación en «Material» y se aplicará el kit'] };
         // Si la lectura de existencias salió bien, la persona tiene inventory.read: un kit vacío es «sin kit», no «sin acceso» (RLS no distingue).
-        return kitRows(sid).then(function (rows) { return rows.length ? { status: 'ok', stock: stock, rows: rows } : { status: 'nokit', notes: [KIT_NONE] }; });
+        return kitRows(sid).then(function (rows) {
+          if (rows.length) return { status: 'ok', stock: stock, rows: rows, snap: kitLines(rows) };
+          return usualRows(sid).then(function (h) {
+            var rs = [], n = 0;
+            h.forEach(function (x) {
+              var id = str(x && x.item_id), q = r3(num(x && x.typical_quantity));
+              if (!id || q <= 0 || !stock.items.some(function (i) { return i.item_id === id; })) return;     // sin existencia aquí: se omite en silencio
+              rs.push({ item_id: id, expected_quantity: q }); n = Math.max(n, Math.round(num(x.appointments)));
+            });
+            return rs.length ? { status: 'ok', stock: stock, rows: rs, src: 'history', n: n, snap: [] } : { status: 'nokit', notes: [KIT_NONE], snap: [] };
+          });
+        });
       }).then(null, function (e) {
         return isNoAccess(e) ? { status: 'noaccess', notes: [KIT_NO_ACCESS] } : { status: 'error', notes: ['No se pudo leer el kit: ' + friendly(e)] };
       }).then(function (r) {
         if (st.service.kit[sid] !== mine) { if (kitBusy[sid]) delete kitBusy[sid]; return; }     // se quitó el servicio, se reinició o esta vista ya no es la activa
         delete kitBusy[sid];
         if (disposed || !host.isConnected || !inSvc(sid)) { delete st.service.kit[sid]; return; }
-        if (r.status === 'ok') kitAdd(sid, r.stock, r.rows); else st.service.kit[sid] = { status: r.status, c: [], notes: r.notes };
+        if (r.snap) kitSnap[sid] = r.snap;
+        if (r.status === 'ok') { kitAdd(sid, r.stock, r.rows, r); if (r.src === 'history') st.service.kit[sid].notes = []; } else st.service.kit[sid] = { status: r.status, c: [], notes: r.notes };
         persist(); paint(); if (pk && pk.paintList) pk.paintList();
       });
     }
@@ -1103,7 +1137,7 @@
       items.forEach(function (x) {
         var rec = st.service.kit[x.id]; if (!rec) return;
         var lines = rec.status === 'loading' ? ['Buscando el kit…'] : rec.notes.slice();
-        if (rec.status === 'ok' && (rec.c || []).length) lines.unshift('Material del kit agregado: confírmalo en «Material»');
+        if (rec.status === 'ok' && (rec.c || []).length) lines.unshift(rec.src === 'history' ? 'Material sugerido por lo que usa la clínica' + (num(rec.n) > 0 ? ' (' + Math.round(num(rec.n)) + (Math.round(num(rec.n)) === 1 ? ' consulta' : ' consultas') + ')' : '') + ': confírmalo en «Material»' : 'Material del kit agregado: confírmalo en «Material»');
         lines.forEach(function (t) { var p = el('p', 'pc-hint pc-kit-note', svcLabel(x) + ': ' + t, { 'data-kit-note': rec.status }); els.svcNotes.append(p); });
         if (rec.status === 'error') els.svcNotes.append(btn('Reintentar kit', 'pc-btn pc-step-btn', function () { applyKit(x.id); }));
       });
@@ -1538,6 +1572,40 @@
       var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Servicio'), servicesBlock());
       return w;
     }
+    /* ---------- Guardar lo de hoy como kit del servicio ---------- */
+    function todayLines() { return kitLines(st.materials.items.map(function (x) { return { item_id: x.item_id, expected_quantity: x.qty }; })); }
+    function sameLines(a, b) { return a.length === b.length && a.every(function (x, i) { return x.item_id === b[i].item_id && Math.abs(x.expected_quantity - b[i].expected_quantity) < 1e-6; }); }
+    function paintSaveKit() {
+      var sv = st.service.items.length === 1 ? st.service.items[0] : null, mine = todayLines(), snap = sv ? kitSnap[sv.id] : null;
+      var show = !!(canInv && canManage && sv && mine.length && !locked() && !st.materials.proposed && !(snap && sameLines(snap, mine)));
+      els.matKit.hidden = !show && !kitSaveMsg;
+      els.matKitBtn.hidden = !show; els.matKitBtn.disabled = kitSaving;
+      els.matKitBtn.textContent = 'Guardar como kit de ' + (sv ? svcLabel(sv) : 'este servicio');
+      els.matKitMsg.hidden = !kitSaveMsg; els.matKitMsg.textContent = kitSaveMsg; els.matKitMsg.className = kitSaveTone === 'err' ? 'pc-err' : 'pc-hint';
+    }
+    function kitSayNow(t, tone) { kitSaveMsg = t; kitSaveTone = tone || ''; kitSaving = false; if (host.isConnected && els.matKit) paintSaveKit(); }
+    function saveKit() {
+      var sv = st.service.items.length === 1 ? st.service.items[0] : null, mine = todayLines();
+      if (!canManage || kitSaving || !sv || !mine.length || locked()) return;
+      var sid = sv.id, nm = svcLabel(sv); kitSaving = true; kitSaveMsg = ''; paintSaveKit();
+      Promise.resolve(sb().from('smyl_service_materials').select('item_id,expected_quantity').eq('tenant_id', c.tenant).eq('service_id', sid)).then(function (r) {
+        if (r && r.error) throw r.error;
+        var exp = kitLines((r && r.data) || []), names = {};
+        st.materials.items.forEach(function (x) { names[x.item_id] = x.name; });
+        if (sameLines(exp, mine)) { kitSnap[sid] = exp; kitSayNow('El kit de ' + nm + ' ya es igual a lo de hoy.'); return; }
+        var list = mine.slice(0, 6).map(function (x) { return str(names[x.item_id]) + ' ×' + fmt(x.expected_quantity); }).join(', ') + (mine.length > 6 ? ' y ' + (mine.length - 6) + ' más' : '');
+        var ask = exp.length ? 'Esto reemplaza el kit de ' + nm + ' (' + exp.length + (exp.length === 1 ? ' insumo' : ' insumos') + ') por lo de hoy: ' + list + '.' : 'Se guarda como kit de ' + nm + ': ' + list + '.';
+        if (!(typeof root.confirm === 'function' && root.confirm(ask))) { kitSayNow(''); return; }
+        return call('smyl_save_treatment_kit', { p_service_id: sid, p_lines: mine, p_expected: exp }).then(function () {
+          kitSnap[sid] = mine;
+          var rec = st.service.kit[sid];
+          if (rec && rec.status === 'ok') rec.src = 'kit'; else if (inSvc(sid)) st.service.kit[sid] = { status: 'ok', c: [], notes: [], src: 'kit', n: 0 };
+          persist(); kitSayNow('Kit guardado'); paint();
+        });
+      }).then(null, function (e) {
+        kitSayNow(e && e.code === '40001' ? 'El kit cambió mientras tanto; vuelve a intentarlo.' : isNoAccess(e) ? 'Tu rol no puede editar kits.' : 'No se pudo guardar el kit.', 'err');
+      });
+    }
     function materialsRow() {
       var w = sec('materials', 'Material', 'pc-cl nt-row');
       var acts = el('div', 'nt-row-a'), more = el('div', 'nt-more', null, { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Material de hoy', tabindex: '-1' }); more.hidden = true;
@@ -1588,7 +1656,8 @@
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
       els.matHint = el('p', 'pc-hint nt-sheet-hint', 'Se descuenta al firmar.');
       more.append(sh, els.matHint);
-      if (canInv) more.append(els.matChips, picker, naBtn('materials', 'Sin material'), other);
+      if (canInv && canManage) { els.matKit = el('div', 'pc-savekit'); els.matKit.hidden = true; els.matKitBtn = btn('Guardar como kit', 'pc-btn pc-step-btn', saveKit); els.matKitMsg = el('p', 'pc-hint', '', { 'aria-live': 'polite' }); els.matKitMsg.hidden = true; els.matKit.append(els.matKitBtn, els.matKitMsg); }
+      if (canInv) more.append.apply(more, [els.matChips, picker].concat(els.matKit ? [els.matKit] : [], [naBtn('materials', 'Sin material'), other]));
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
       w.append(acts, els.svcNotes, scrim, more);
       return w;
@@ -1658,7 +1727,7 @@
       signErr = '';
       // El borrador solo guarda la nota: no deja cuenta ni descuenta material, así que no exige confirmarlos. Firmar sí.
       if (complete && st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de firmar: con él se deja la cuenta.'; closeSign(); paint(); goTo('services'); return Promise.resolve(); }
-      if (complete && st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; closeSign(); paint(); goTo('materials'); return Promise.resolve(); }
+      if (complete && st.materials.proposed && st.materials.items.length) { st.message = confirmMatMsg(); closeSign(); paint(); goTo('materials'); return Promise.resolve(); }
       // La cita es la de este momento (la misma que usará la cuenta, aunque la agenda cambie mientras se guarda); se fija solo si la validación pasa.
       var fixed = appt();
       if (!st.note.id) st.note.id = uuid();
@@ -1698,7 +1767,7 @@
       if (locked() || signBusy) return;
       var miss = missingList();
       if (st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de firmar: con él se deja la cuenta.'; paint(); goTo('services'); return; }
-      if (st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; paint(); goTo('materials'); return; }
+      if (st.materials.proposed && st.materials.items.length) { st.message = confirmMatMsg(); paint(); goTo('materials'); return; }
       if (miss.length) {
         // Sin párrafo rojo: se marcan los pendientes (lista y barra) un momento y se lleva al primer espacio obligatorio.
         signErr = ''; clearHit(); hitOn = true; paint();

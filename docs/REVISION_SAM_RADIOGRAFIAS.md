@@ -235,3 +235,40 @@ que `segmentacion-dental-worker.js`) y `segmentacion-rx-lab.js` (interfaz).
   las 3 máscaras candidatas) sigue el mismo patrón que `segmentacion-dental-worker.js`, pero **la primera ejecución real debe hacerla una persona**.
   Tampoco se midió el rendimiento en móvil ni la calidad en radiografías reales.
 - **Aproximación declarada:** la caja se convierte en puntos (positivos dentro, negativos justo fuera) porque el decodificador ONNX sólo recibe puntos.
+
+---
+
+# Anexo 3 — Motor remoto de comparación: SAM 3 en Replicate (2026-12-08)
+
+**Qué es.** Un segundo motor, opcional, dentro del laboratorio: manda la radiografía reducida a SAM 3 (alojado en Replicate, el mismo modelo que usó `segment-teeth` hasta 2026-08-23) con un **prompt de texto** («teeth») y devuelve máscaras que el laboratorio convierte en contornos candidatos. Sirve para **comparar** contra el motor local (SlimSAM/SAM base): cada candidato muestra su IoU contra los contornos que la persona ya aprobó. No es un camino de producción.
+
+**Por qué sigue siendo sólo laboratorio.** Con radiografías, SAM 3 por texto tendía a devolver bloques fusionados (la razón del abandono de 2026-08-23), y la imagen sale del dispositivo. El motor local sigue siendo el predeterminado y nunca sube nada.
+
+## Piezas
+| Pieza | Dónde |
+|---|---|
+| Edge Function | `supabase/functions/radiograph-sam-lab/index.ts` (`verify_jwt = true`) · bundle `docs/bundles/radiograph-sam-lab.single-file.ts` |
+| Núcleo (validación, Replicate, resultados) | `supabase/functions/_shared/replicate-sam-lab.ts` |
+| Lector de ZIP sin dependencias | `supabase/functions/_shared/zip-lite.ts` |
+| Cliente | sección «Comparar con SAM 3 (remoto)» de `segmentacion-rx-lab.html/.js` |
+| Pruebas | `tests/radiograph-sam-lab.test.mjs` (núcleo y ZIP, `fetch` falso) y 2 pruebas en `tests/smyl-rx-lab-browser.test.mjs` |
+
+## Cómo se enciende (todo lo hace una persona; el repositorio no aplica nada)
+1. Secretos de la función: `REPLICATE_API_TOKEN` (clave de Replicate; **nunca** en código, chat ni pruebas), `RADIOGRAPH_SAM_LAB=1` y `RADIOGRAPH_SAM_LAB_TENANTS` (ids de las clínicas autorizadas, separados por coma, o `*` para **cualquier persona titular**; **vacío = nadie entra**, porque el registro de cuentas es abierto). Con `*` la clínica además debe existir, estar activa y con plan no vencido; **una cuenta recién registrada sí cumple** (tiene un mes de prueba), así que el control real del gasto son los topes. El tope global (por omisión 100/h) puede agotarse una hora para todas con unas pocas cuentas, y su gasto máximo es tope × 24 × precio por predicción: fija además un límite de gasto en Replicate. Sin la bandera la función responde 503. Opcionales: `RADIOGRAPH_SAM_LAB_GLOBAL_HOURLY_LIMIT` (tope de todas las clínicas juntas; entero 1–1000, por omisión 100), `RADIOGRAPH_SAM_LAB_HOURLY_LIMIT` (entero 1–100; cualquier otro valor cae a 20 por clínica y hora) y `RADIOGRAPH_SAM_LAB_VERSION` (hash de 64 hex de otra versión del modelo; por omisión `d73db077…`).
+2. Desplegar `radiograph-sam-lab` (CLI desde la carpeta del repo o pegando el bundle en el editor de Edge Functions).
+3. Abrir `segmentacion-rx-lab.html` con la sesión de SMYL iniciada en el mismo navegador.
+
+## Controles de seguridad y privacidad
+- **Sólo la persona titular y sólo clínicas en la lista autorizada** (`user.id === tenantId` y presente en `RADIOGRAPH_SAM_LAB_TENANTS`); staff y cuentas nuevas reciben 403. `start` devuelve una firma (HMAC con el secreto del servidor) ligada a clínica+predicción; `status` y `cancel` la exigen, así que una clínica no puede leer ni cancelar la predicción de otra. Sin paciente: la función no lee ni escribe ninguna tabla.
+- **Confirmación explícita** en la página (casilla) y `confirm: true` en el servidor; nada sale antes. Tras enviar, la franja superior cambia a ámbar: «Esta sesión envió una imagen a un servicio externo».
+- La imagen se reduce a ≤1600 px y ≤1,4 MB JPEG en el navegador; no viaja el nombre del archivo. La función no la guarda ni la registra (los logs llevan sólo códigos).
+- Texto de búsqueda con lista de caracteres permitidos (sin JSON, HTML ni símbolos); id de predicción `^[a-z0-9]{8,64}$`; tipo y bytes mágicos de la imagen comprobados.
+- La salida sólo se descarga de `replicate.delivery` (https, sin credenciales, `redirect: error`) y **sin** el token; ZIP con límites de entradas, tamaño por entrada y total, y descompresión con tope (anti «zip bomb»).
+- Errores del proveedor se traducen; ni el token ni el cuerpo del proveedor llegan al navegador. Tope por hora que falla cerrado.
+
+## Límites y costos (honestidad)
+- **No se probó contra Replicate real**: las pruebas usan un `fetch` falso y archivos ZIP armados en la prueba. Los nombres de los campos de entrada (`image`, `prompt`, `threshold`, `mask_only`, `return_zip`, `save_overlay`) y el formato de salida (ZIP de PNG) se tomaron del código histórico de `segment-teeth`; si la versión del modelo ya no existe o cambió, Replicate responderá error y la función lo dirá como «servicio no disponible».
+- Tampoco se probó el inicio de sesión real del navegador (se simuló la sesión guardada por supabase-js con la clave `sb-<proyecto>-auth-token`).
+- Costo por predicción lo fija Replicate; el tope por hora acota el gasto. Replicate retiene entradas y salidas un tiempo limitado (consulta su política vigente antes de usar imágenes de pacientes: **no las uses**).
+- Una máscara con varias piezas separadas se reduce a la mayor y se avisa.
+- Sigue valiendo todo lo del resto del documento: propuestas que revisa el profesional, nada de diagnóstico, y clasificación regulatoria pendiente antes de cualquier uso clínico.

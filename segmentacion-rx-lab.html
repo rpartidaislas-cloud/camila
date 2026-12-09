@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#080916">
-  <!-- La imagen nunca sale del dispositivo: sólo se permite descargar el modelo (jsDelivr y Hugging Face) y nada más. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- Por omisión la imagen no sale del dispositivo: sólo se descarga el modelo (jsDelivr y Hugging Face). La única salida de la imagen es el motor remoto opcional (casilla de confirmación; Supabase → Replicate), y la franja superior avisa cuando ocurre. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://rpxshsiwoxdbuevjjpfw.supabase.co https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>SMYL · Laboratorio de segmentación en radiografías</title>
   <style>
     :root{color-scheme:dark;--bg:#080916;--panel:#111324;--panel2:#171a2f;--line:#2b2f49;--text:#f8f9ff;--muted:#a9b1cf;--blue:#3b82f6;--violet:#7357ff;--mint:#34d399;--red:#fb7185;--amber:#fbbf24;--cyan:#22d3ee}
@@ -32,6 +32,7 @@
     .section h2{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:center}.section h2 span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--violet);font-size:12px}
     .section p,.hint{margin:0 0 8px;font-size:12.5px;color:var(--muted);line-height:1.5}
     .field{display:grid;gap:4px;margin-bottom:8px;font-size:12.5px;color:var(--muted)}.field select,.field input[type=text]{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#0d0f1d;color:var(--text)}
+    .remote{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.remote summary{cursor:pointer;font-size:13px;font-weight:600}.pill.sent{border-color:#92400e;background:rgba(251,191,36,.12);color:#fde68a}.pill.sent i{background:#fbbf24}.field input[type=text]{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:inherit}
     .check{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:12.5px;color:var(--muted)}.check input{margin-top:3px}
     .row{display:flex;flex-wrap:wrap;gap:6px}.upload{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px dashed #4b5185;border-radius:10px;background:var(--panel2);font-weight:600;cursor:pointer}.upload input{position:absolute;opacity:0;width:1px;height:1px}
     .bar{height:6px;border-radius:99px;background:#0d0f1d;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--violet));transition:width .2s}
@@ -49,7 +50,7 @@
   <header class="top">
     <div class="brand">smyl</div>
     <h1>Laboratorio de segmentación en radiografías</h1>
-    <div class="pill"><i></i><span>La imagen permanece en este dispositivo</span></div>
+    <div class="pill" id="privacy-pill"><i></i><span id="privacy-text">La imagen permanece en este dispositivo</span></div>
   </header>
   <p class="notice"><strong>Herramienta de prueba.</strong> No es un dispositivo médico y no emite diagnóstico: propone contornos que el profesional revisa, ajusta y aprueba. Usa sólo imágenes autorizadas. Los archivos que exportes pueden contener información clínica.</p>
 
@@ -94,6 +95,16 @@
         <label class="field">Preparar la imagen<select id="variant"><option value="original">Original</option><option value="invertida">Invertida</option><option value="contraste-local">Contraste local</option></select></label>
         <label class="check"><input type="checkbox" id="opt-zoom"><span><b>Acercar a cada indicación.</b> Segmenta un recorte ampliado: más preciso, más lento.</span></label>
         <label class="check"><input type="checkbox" id="opt-consensus"><span><b>Consenso de variantes.</b> Repite con 3 versiones de la imagen y avisa si no coinciden.</span></label>
+        <details class="remote" id="remote-box">
+          <summary>Comparar con SAM 3 (remoto, opcional)</summary>
+          <p class="hint"><strong>Envía la imagen a un servicio externo</strong> (SAM 3 alojado en Replicate) para comparar su resultado con el motor local. Sólo la persona titular de la clínica, sólo imágenes sin datos de paciente y autorizadas. La imagen se reduce, no se guarda en SMYL y el proveedor la retiene un tiempo limitado.</p>
+          <label class="check"><input type="checkbox" id="remote-confirm"><span>Entiendo que esta imagen saldrá de este dispositivo y confirmo que está autorizada y sin datos de paciente.</span></label>
+          <label class="field">Qué buscar (en inglés da mejores resultados)<input type="text" id="remote-prompt" maxlength="60" value="teeth"></label>
+          <label class="field">Umbral de confianza (0,02 a 0,6)<input type="text" id="remote-threshold" inputmode="decimal" value="0.08"></label>
+          <div class="row"><button class="btn primary" id="remote-start" disabled>Enviar y comparar</button><button class="btn warn" id="remote-cancel" hidden>Cancelar</button></div>
+          <p class="hint" id="remote-status" aria-live="polite"></p>
+          <ul class="results" id="remote-list" aria-label="Candidatos de SAM 3"></ul>
+        </details>
       </section>
 
       <section class="section" id="step-tool">
@@ -128,7 +139,7 @@
     </aside>
   </div>
 </main>
-<script src="segmentacion-rx-core.js"></script>
-<script src="segmentacion-rx-lab.js"></script>
+<script src="segmentacion-rx-core.js?v=2"></script>
+<script src="segmentacion-rx-lab.js?v=2"></script>
 </body>
 </html>

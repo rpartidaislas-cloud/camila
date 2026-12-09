@@ -108,6 +108,8 @@ window.__mk = function (cfg) {
     smyl_inventory_lot_stock: () => ({ data: [] }),
     smyl_inventory_operation_status: (a) => ({ data: { found: log.movements.some((m) => m.key === a.p_idempotency_key) } }),
     smyl_declare_no_material: () => ({ data: { ok: true } }),
+    smyl_service_material_usual: (a) => cfg.usualError ? { error: cfg.usualError } : { data: ((cfg.usual || {})[a.p_service_id]) || [] },
+    smyl_save_treatment_kit: () => cfg.saveKitError ? { error: cfg.saveKitError } : { data: { ok: true } },
     smyl_sign_clinical_note: () => ({ data: { ok: true } }),
     smyl_post_inventory_movement: (a) => {
       const hit = log.movements.find((m) => m.key === a.p_idempotency_key); if (hit) return { data: hit.id };
@@ -141,7 +143,7 @@ window.__boot = (o) => {
   const cfg = Object.assign(window.__defaults(), o.cfg || {}), fake = window.__mk(cfg); window.sb = fake.sb;
   const host = document.createElement('div'); document.body.append(host);
   const cur = { host, fake, saves: [], charged: 0, appt: o.appointment === undefined ? { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } : o.appointment, st: Object.assign(window.SmylProtocolChecklist.blank(), o.state || {}) };
-  cur.opts = { patient: o.patient || 'pac1', tenant: 't1', canInventory: o.canInventory !== false, appointment: () => cur.appt, safety: () => ({ allergyText: 'Sin alergias' }),
+  cur.opts = { patient: o.patient || 'pac1', tenant: 't1', canInventory: o.canInventory !== false, canManageInventory: !!o.canManageInventory, appointment: () => cur.appt, safety: () => ({ allergyText: 'Sin alergias' }),
     saveNote: (prefill, flags) => new Promise((ok) => cur.saves.push({ prefill, flags, done: () => ok({ noteId: flags.noteId, revision: 1 }) })), onChange: (s) => { cur.st = s; }, onCharged: () => { cur.charged++; } };
   cur.api = window.SmylProtocolChecklist.mount(host, Object.assign({}, cur.opts, { state: cur.st }));
   cur.q = (s) => host.querySelector(s); cur.text = () => host.textContent;
@@ -524,12 +526,108 @@ test('el descuento y la cuenta son independientes: si uno falla el otro sigue, y
   });
 });
 
+const USUAL = { 's-limp': [{ item_id: 'guantes', appointments: 6, used_in: 5, typical_quantity: 2 }, { item_id: 'resina', appointments: 6, used_in: 4, typical_quantity: 0.5 }, { item_id: 'ionomero', appointments: 6, used_in: 3, typical_quantity: 1 }, { item_id: 'fantasma', appointments: 6, used_in: 3, typical_quantity: 1 }] };
+const LIMP = { appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-limp', status: 'arrived' } };
+
+test('sin kit: el historial de la clínica sugiere material por confirmar (cantidad típica, tope, sin avisos de existencia); quitar el servicio lo resta; firma bloqueada hasta confirmar', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([USUAL, LIMP]) => {
+    let c = window.__boot(Object.assign({ state: window.__ready(), cfg: { usual: USUAL } }, LIMP)); const r = {}; await window.__wait(120);
+    r.rpc = c.fake.log.rpc.filter((x) => x[0] === 'smyl_service_material_usual');
+    r.chips = c.chips(); r.notes = c.notes(); r.rec = c.api.state().service.kit['s-limp'];
+    r.state = c.q('[data-step=materials]').dataset.state; r.datum = c.q('[data-step=materials] .pc-dat').textContent; r.acc = c.q('[data-step=materials] .pc-accept').textContent;
+    r.hint = c.q('.nt-sheet-hint').textContent;
+    await c.save(); r.saves = c.saves.length; r.msg = c.msg(); r.missing = c.q('.pc-missing').textContent;
+    c.q('[data-step=materials] .pc-accept').click(); r.after = c.q('[data-step=materials]').dataset.state;
+    await c.save(); r.saves2 = c.saves.length;
+    r.guard = JSON.parse(JSON.stringify(c.api.state().service.kit));
+    c = window.__boot(Object.assign({ patient: 'q', state: window.__ready(), cfg: { usual: USUAL } }, LIMP)); await window.__wait(100); r.antes = c.chips();
+    c.q('[aria-label="Quitar Limpieza"]').click(); r.quitado = c.chips();
+    return r;
+  }, [USUAL, LIMP]));
+  assert.deepEqual(out.rpc, [['smyl_service_material_usual', { p_service_id: 's-limp', p_days: 180 }]]);
+  assert.deepEqual(out.chips, ['Guantes ×2 · sugerido ✕', 'Resina A2 ×0.5 · sugerido ✕'], 'ionómero (sin existencia) y el insumo desconocido se omiten');
+  assert.deepEqual(out.notes, ['Limpieza: Material sugerido por lo que usa la clínica (6 consultas): confírmalo en «Material»'], 'sin avisos «Sin existencia» para el historial');
+  assert.deepEqual([out.rec.status, out.rec.src, out.rec.n, out.rec.c], ['ok', 'history', 6, [{ item_id: 'guantes', qty: 2 }, { item_id: 'resina', qty: 0.5 }]]);
+  assert.equal(out.state, 'proposed'); assert.match(out.datum, /^Sugerido, por confirmar: /); assert.equal(out.acc, 'Confirmar el material sugerido');
+  assert.equal(out.hint, 'Sugerido por lo que usa la clínica con Limpieza (6 consultas). Se descuenta al firmar.');
+  assert.equal(out.saves, 0, 'material sugerido sin confirmar impide firmar'); assert.match(out.msg, /Confirma el material sugerido/); assert.match(out.missing, /confirmar el material sugerido/);
+  assert.equal(out.after, 'done'); assert.equal(out.saves2, 1);
+  assert.equal(out.guard['s-limp'].src, 'history'); assert.equal(out.antes.length, 2); assert.deepEqual(out.quitado, [], 'quitar el servicio resta lo sugerido');
+});
+
+test('sin kit y sin historial utilizable (RPC inexistente, con error, sin filas, solo insumos sin existencia): queda «sin kit», sin error visible; permiso negado = sin acceso; con kit no se consulta el historial; sin canInventory no se llama', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([USUAL, LIMP]) => {
+    const r = {}, run = async (name, o) => { const c = window.__boot(Object.assign({ patient: name, state: window.__ready() }, LIMP, o)); await window.__wait(100); return c; };
+    let c = await run('a', { cfg: { usualError: Object.assign(new Error('Could not find the function public.smyl_service_material_usual'), { code: 'PGRST202' }) } }); r.noexiste = [c.notes(), c.chips(), c.api.state().service.kit['s-limp'].status];
+    c = await run('b', { cfg: { usualError: Object.assign(new Error('boom'), { code: '500' }) } }); r.falla = [c.notes(), c.chips(), c.api.state().service.kit['s-limp'].status];
+    c = await run('c', { cfg: { usual: { 's-limp': [] } } }); r.vacio = [c.notes(), c.api.state().service.kit['s-limp'].status];
+    c = await run('d', { cfg: { usual: { 's-limp': [{ item_id: 'ionomero', appointments: 5, used_in: 5, typical_quantity: 1 }] } } }); r.sinStock = [c.notes(), c.chips(), c.api.state().service.kit['s-limp'].status];
+    c = await run('e', { cfg: { usualError: Object.assign(new Error('permission denied'), { code: '42501' }) } }); r.permiso = [c.notes(), c.api.state().service.kit['s-limp'].status];
+    c = await run('f', { cfg: { usual: USUAL }, appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } }); r.conKit = [c.chips(), c.fake.log.rpc.filter((x) => x[0] === 'smyl_service_material_usual').length, c.api.state().service.kit['s-resina'].src];
+    c = await run('g', { cfg: { usual: USUAL }, canInventory: false }); r.sinInv = [c.fake.log.rpc.filter((x) => x[0] === 'smyl_service_material_usual').length, c.api.state().service.kit['s-limp'].status];
+    return r;
+  }, [USUAL, LIMP]));
+  const nokit = [['Limpieza: Este servicio no tiene kit; agrégalo en Inventario'], [], 'nokit'];
+  assert.deepEqual(out.noexiste, nokit); assert.deepEqual(out.falla, nokit);
+  assert.deepEqual(out.vacio, [nokit[0], 'nokit']); assert.deepEqual(out.sinStock, nokit);
+  assert.deepEqual(out.permiso, [['Limpieza: Sin acceso al kit; elige el material a mano'], 'noaccess']);
+  assert.deepEqual(out.conKit, [['Resina A2 ×1 · del kit ✕', 'Guantes ×2 · del kit ✕'], 0, 'kit']);
+  assert.deepEqual(out.sinInv, [0, 'noaccess']);
+});
+
+test('«Guardar como kit»: solo con permiso de administrar inventario, un servicio y material distinto del kit; manda p_lines y p_expected; confirma antes; no toca lo elegido', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([USUAL, LIMP]) => {
+    const r = {}, calls = () => c.fake.log.rpc.filter((x) => x[0] === 'smyl_save_treatment_kit'), btnOf = () => c.q('.pc-savekit button');
+    window.__conf = []; window.__ans = true; window.confirm = (t) => { window.__conf.push(t); return window.__ans; };
+    const open = async () => { c.q('.pc-add-mat').click(); await window.__wait(60); };
+    // Sin permiso: no hay botón.
+    let c = window.__boot(Object.assign({ state: window.__ready(), cfg: { usual: USUAL } }, LIMP)); await window.__wait(100); await open(); r.sinPermiso = !c.q('.pc-savekit');
+    // Sin kit, con historial sugerido: se ofrece guardarlo.
+    c = window.__boot(Object.assign({ patient: 'b', state: window.__ready(), canManageInventory: true, cfg: { usual: USUAL } }, LIMP)); await window.__wait(100); await open();
+    // Mientras lo sugerido siga «por confirmar» no se ofrece guardarlo como kit; «Listo» lo confirma.
+    r.porConfirmar = !c.q('.pc-savekit') || btnOf().hidden;
+    c.q('.nt-sheet-done').click(); await window.__wait(40); await open();
+    r.visible = [!btnOf().hidden, btnOf().textContent]; const before = JSON.stringify(c.api.state().materials);
+    window.__ans = false; btnOf().click(); await window.__wait(60); r.cancelado = [calls().length, window.__conf.length];
+    window.__ans = true; btnOf().click(); await window.__wait(60);
+    r.sinKit = [calls().map((x) => x[1]), window.__conf[1], c.q('.pc-savekit p').textContent, c.api.state().service.kit['s-limp'].src, JSON.stringify(c.api.state().materials) === before, c.api.state().materials.proposed, c.fake.log.movements.length, btnOf().hidden];
+    // Con kit previo: se reemplaza y p_expected lleva el kit guardado (ordenado, numérico).
+    c = window.__boot(Object.assign({ patient: 'c', state: window.__ready(), canManageInventory: true }, { appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } })); await window.__wait(100); await open();
+    r.igual = btnOf().hidden;
+    c.q('[aria-label="Más Guantes"]').click(); await window.__wait(20); r.cambio = !btnOf().hidden; btnOf().click(); await window.__wait(60);
+    r.conKit = [calls().map((x) => x[1]), window.__conf[2], c.q('.pc-savekit p').textContent];
+    // Dos servicios: no hay botón.
+    await c.addService('Endodoncia'); await window.__wait(60); r.dos = !c.q('.pc-savekit') || btnOf().hidden;
+    // Errores.
+    for (const [k, e] of [['conflicto', Object.assign(new Error('x'), { code: '40001' })], ['permiso', Object.assign(new Error('permission denied'), { code: '42501' })], ['otro', new Error('boom')]]) {
+      const d = window.__boot(Object.assign({ patient: k, state: window.__ready(), canManageInventory: true, cfg: { usual: USUAL, saveKitError: e } }, LIMP)); await window.__wait(100);
+      d.q('.pc-add-mat').click(); await window.__wait(60); d.q('.nt-sheet-done').click(); await window.__wait(40); d.q('.pc-add-mat').click(); await window.__wait(60); d.q('.pc-savekit button').click(); await window.__wait(60);
+      r[k] = [d.q('.pc-savekit p').textContent, d.q('.pc-savekit p').className, d.api.state().service.kit['s-limp'].src];
+    }
+    return r;
+  }, [USUAL, LIMP]));
+  assert.equal(out.sinPermiso, true, 'sin canManageInventory no hay botón');
+  assert.equal(out.porConfirmar, true, 'lo sugerido sin confirmar no se puede guardar como kit');
+  assert.deepEqual(out.visible, [true, 'Guardar como kit de Limpieza']); assert.deepEqual(out.cancelado, [0, 1], 'confirmar que no: no se llama al servidor');
+  const lines1 = [{ item_id: 'guantes', expected_quantity: 2 }, { item_id: 'resina', expected_quantity: 0.5 }];
+  assert.deepEqual(out.sinKit[0], [{ p_service_id: 's-limp', p_lines: lines1, p_expected: [] }]);
+  assert.equal(out.sinKit[1], 'Se guarda como kit de Limpieza: Guantes ×2, Resina A2 ×0.5.');
+  assert.deepEqual(out.sinKit.slice(2), ['Kit guardado', 'kit', true, false, 0, true], 'el material elegido sigue igual (ya confirmado); no descuenta; el botón se oculta (ya es el kit)');
+  assert.equal(out.igual, true, 'lo de hoy es igual al kit: sin botón'); assert.equal(out.cambio, true);
+  assert.deepEqual(out.conKit[0], [{ p_service_id: 's-resina', p_lines: [{ item_id: 'guantes', expected_quantity: 3 }, { item_id: 'resina', expected_quantity: 1 }], p_expected: [{ item_id: 'guantes', expected_quantity: 2 }, { item_id: 'resina', expected_quantity: 1 }] }]);
+  assert.equal(out.conKit[1], 'Esto reemplaza el kit de Resina (2 insumos) por lo de hoy: Guantes ×3, Resina A2 ×1.'); assert.equal(out.conKit[2], 'Kit guardado');
+  assert.equal(out.dos, true, 'con dos servicios no se ofrece guardar');
+  assert.deepEqual(out.conflicto, ['El kit cambió mientras tanto; vuelve a intentarlo.', 'pc-err', 'history']);
+  assert.deepEqual(out.permiso, ['Tu rol no puede editar kits.', 'pc-err', 'history']); assert.deepEqual(out.otro, ['No se pudo guardar el kit.', 'pc-err', 'history']);
+});
+
 test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versiones al día', () => {
   const js = read('smyl-protocol-checklist.js');
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML|localStorage|sessionStorage/);
   assert.equal((js.match(/call\('smyl_post_consulta_charges'/g) || []).length, 1, 'una sola llamada en el código');
   assert.match(js, /smyl_service_materials/); assert.match(js, /from\('smyl_services'\)/);
   const p360 = read('smyl-patient-360.js'), co = read('smyl-consultorio.js');
+  assert.match(p360, /canManageInventory:!!s\.canInventoryManage/); assert.match(co, /canManageInventory: canManageInventory\(\)/); assert.match(co, /a\.owner \|\| a\.perms\.indexOf\('inventory\.manage'\) >= 0\); \}\n  function canConsumeInventory/);
   assert.match(p360, /serviceId:r\.service_id\|\|'',status:r\.status\|\|''/); assert.match(co, /serviceId: cur\.service_id \|\| '', status: cur\.status \|\| ''/); assert.match(co, /onCharged: function \(\) \{ scheduleRefresh\(dr\.id\); \}/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read(f), read('mobile/www/' + f), f);
   for (const f of ['app.html', 'sw.js']) { const t = read(f); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.js', 5); assertAssetVersionAtLeast(t, 'smyl-protocol-checklist.css', 4); assertAssetVersionAtLeast(t, 'smyl-patient-360.js', 66); assertAssetVersionAtLeast(t, 'smyl-consultorio.js', 20); }

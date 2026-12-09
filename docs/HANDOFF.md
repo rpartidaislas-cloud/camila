@@ -9,6 +9,57 @@
   - `smyl-schedule.js` agregó un 7.º `remindersChanged()` al aprobar una solicitud del chat (crea la cita, así que es correcto). `tests/smyl-appointment-reminders.test.mjs` espera 7 y exige que esa llamada vaya después de la respuesta de `smyl_approve_chat_request`.
   - `CACHE_VERSION` con sufijo `-agenda-sesion-v1`; copias en `mobile/www/`. Suite completa: 0 fallas.
 
+## 2026-12-09 — Claude — Fase 3a · Material sugerido en la consulta y «Guardar como kit» (SQL chico)
+
+- **Migración** `20270129100000_smyl_service_material_usual.sql` (solo lectura; **aplicar a mano en SMYL**). La RPC `smyl_service_material_usual(p_service_id, p_days=180)` devuelve qué insumos suele usar la clínica con un servicio.
+  - **Regla:** cuenta solo si hay 3 citas o más con consumo. Incluye los insumos usados en al menos la mitad de esas citas, con la mediana por cita como cantidad.
+  - **Qué excluye:** movimientos compensados, insumos inactivos y ubicaciones no visibles para quien la llama. Copia la regla de `smyl_inventory_consumption_report`.
+  - **Seguridad:** es `security definer`. Pide `inventory.read` o `inventory.manage`, igual que el reporte y el RLS de movimientos; con solo `inventory.consume` responde «sin acceso». No devuelve costos ni pacientes.
+  - **Registro:** tiene sentinel y los bundles están regenerados.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=19`):
+  - **Si el servicio no tiene kit**, se sugiere lo que usa la clínica. Entra por el mismo camino que el kit: tope por existencia, «por confirmar», se resta al quitar el servicio y bloquea la firma hasta confirmarlo.
+  - **Textos:** «Sugerido, por confirmar», «Confirmar el material sugerido» y chips «sugerido».
+  - **Si falta algo, queda como hoy («sin kit»):** sin RPC, con error o sin datos.
+  - **«Guardar como kit de {servicio}»** aparece en la hoja de material.
+    - Requiere `canManageInventory`, nuevo en el contexto, que pasan la ficha (`?v=73`) y el consultorio (`?v=23`).
+    - Sale solo con un servicio elegido y si el material difiere del kit.
+    - Lee el kit fresco y confirma antes de reemplazarlo; usa `smyl_save_treatment_kit` con `p_expected`.
+    - No confirma ni descuenta nada.
+- `CACHE_VERSION` `-consulta-fase3a-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-service-material-usual-pglite.test.mjs` (12 mutaciones) y 3 pruebas nuevas en `smyl-protocolo-servicio-cargo`.
+- **Límites / no probado:**
+  - El historial se atribuye por `smyl_appointments.service_id`: si una cita tuvo varios servicios, el material no se reparte.
+  - No se probó contra Supabase real ni en teléfono real.
+  - El `window.confirm` no se probó en la app nativa.
+  - **Prueba en pantalla:** `tests/qa/ficha-contexto-smoke.cjs` falla 2 comprobaciones también en `main`. Pasa según la hora del día: de noche en México la cita de prueba cae al día siguiente. No es un fallo de la app. Pendiente: fijar el reloj en esa prueba.
+- **Siguiente:** Fase 3b, sugerencia con IA desde el inventario (función nueva en el servidor, con tope y permisos propios; solo el nombre del servicio y la lista del inventario, sin datos del paciente).
+## 2026-12-08 — Claude — Sucursales, Fase 4: los doctores pertenecen a las sucursales que les corresponden (SQL)
+
+- **Migración `20270128120000_smyl_doctor_branch_scope.sql`** (aditiva e idempotente; la aplica Ricardo a mano; **no reclasifica datos**; sentinel registrado). Corre antes `docs/sql-sucursales-fase4-revision-pegar-en-supabase.sql` (solo lectura: doctores con citas en una sucursal que no tienen asignada, doctores sin ninguna sucursal, bloqueos vigentes, asignaciones con citas futuras).
+  - **Alcance propio / equipo tratante de un doctor limitado a sus sucursales ACTUALES** (las de su persona o las de su perfil profesional; `smyl_my_branch_ids`): `smyl_can_access_schedule_row`, `smyl_can_access_patient`, `smyl_patient_ids_in_scope`, `smyl_actor_can_access_patient_explicit` (ruta con llave de servicio) y la política `smyl_appointments_read`. Antes un doctor veía sus citas y los pacientes que le llegaban por citas en CUALQUIER sucursal, también de una de la que ya salió. El equipo tratante (asignación explícita al paciente) no cambia; una cita sin sucursal sigue siendo suya. **Efecto:** un doctor con citas en una sucursal no asignada deja de verlas hasta asignársela (por eso el bloque 1 de la revisión).
+  - **Un bloqueo de horario de un profesional vale en todas las sucursales** (`smyl_validate_service_appointment_slot`, copia exacta de la definición vigente con solo esa condición cambiada; una prueba lo verifica). El bloqueo de un sillón sigue siendo de su sucursal.
+  - **«Horas libres» y Lana (`smyl_schedule_free_slots`, `smyl_inbox_available_slots_v2`) usan la misma regla de bloqueos** que valida al confirmar (copias de la definición vigente; solo se quitó la sucursal del bloqueo del profesional). Sin esto ofrecían horas que luego se rechazaban.
+  - **No se puede quitar a un profesional de una sucursal con citas futuras o una consulta en curso** (trigger; código 23503; no frena el borrado en cascada, la llave de servicio ni el SQL Editor). Antes solo lo impedía la pantalla.
+- **Pantalla** (`smyl-schedule.js` v80, `smyl-clinic-admin.js` v40): Agenda muestra solo a los profesionales que atienden en las sucursales de la cuenta (y siempre al propio doctor) y Equipo solo a la gente de sus sucursales, a sí misma y a quien aún no tiene sucursal (para poder asignarla); el perfil «Todas las sucursales» ve todo. Es orden en pantalla: lo que cada quien puede leer lo decide la base de datos. Las lecturas de `smyl_professionals`, `smyl_member_branches` y `smyl_professional_branches` siguen abiertas a la clínica a propósito: el nombre del doctor de una nota o visita de otra sede debe poder leerse.
+- Pruebas: `tests/doctor-branch-scope-pglite.test.mjs` (PostgreSQL real: citas y pacientes del doctor, `smyl_can_access_patient` directo, equipo tratante con `care_team`, asignar y quitar sucursal, ruta con llave de servicio, trigger de quitar con cita futura, en curso y en cascada/llave de servicio). Mutaciones comprobadas: quitar la condición «en curso» y quitar el filtro de sucursal de `smyl_can_access_patient` hacen fallar la prueba; el bloqueo entre sucursales y las horas libres se fijan por comparación de texto con la definición vigente (en PGlite la validación es un stub: **el bloqueo entre sucursales no se probó ejecutándolo**) y `tests/doctor-branch-scope.test.mjs` (copia de la validación de horario idéntica salvo el bloqueo; pantallas y copias móviles).
+- **Límites / pendiente:** un doctor sin ninguna sucursal asignada con alcance propio no ve ninguna cita (estricto a propósito; el bloque 2 de la revisión los lista). `smyl_appointment_requests` y otras tablas con alcance propio por profesional usan la misma función de agenda. No se probó con una sesión real en el navegador. Revisión independiente (reviewer): corregidos las horas libres, la consulta en curso y los filtros de Agenda/Equipo; **sin corregir a propósito:** la política `smyl_appointments_read` calcula las sucursales por fila (solo afecta las citas propias del doctor; medir antes de optimizar), una consulta sin cita de un doctor sin sucursales podría crearse sin que él la lea (no probado) y no se verificó si las llaves foráneas de citas a profesional/sucursal son RESTRICT. **Al fusionar con `main`** (hecho): `main` ya tenía `20270128100000` (solicitudes de chat), así que esta migración pasó a `20270128120000`; `smyl-schedule.js` quedó en `?v=80` (main tenía 79) y `smyl-clinic-admin.js` en 40 (main 39); `CACHE_VERSION` = la de main + `-doctores-por-sucursal-v2`. Rol por sucursal (misma persona con distinto rol por sede), validar la sucursal activa en el servidor, «ver como» y registro de accesos entre sucursales: Fase 5.
+## 2026-12-09 — Claude — Motor remoto SAM 3: abierto a cualquier titular (`*`)
+
+- Decisión de Ricardo: que cualquier clínica pueda usar el **laboratorio** (sin pacientes). `RADIOGRAPH_SAM_LAB_TENANTS=*` abre el motor a cualquier **persona titular** (el staff sigue sin entrar); sin `*`, sólo los ids listados; vacío, nadie.
+- Se añadió: la clínica debe existir, estar activa y con plan no vencido (`checkLimitSinConsumir`), tope por clínica y **tope global por hora** (`RADIOGRAPH_SAM_LAB_GLOBAL_HOURLY_LIMIT`, por omisión 100).
+- **Límites honestos (reviewer):** una cuenta recién registrada **sí entra** con `*` (el alta le da un mes de prueba); el único freno real al gasto es el tope global (máx. 100/h ≈ 2 400 predicciones/día × precio de Replicate, que no conozco). Unas 5 cuentas desechables pueden agotar el tope global una hora para todas. Si se quiere exigir plan pagado hace falta un criterio en el servidor (p. ej. suscripción Stripe): **decisión de Ricardo**. Conviene fijar además un límite de gasto en el panel de Replicate. Una clínica que agotó sus simulaciones del plan también pierde el laboratorio (`checkLimitSinConsumir`). No sé si producción exige confirmar el correo al registrarse.
+- Sigue siendo laboratorio: sin pacientes, sin escritura en tablas. Integrarlo a radiografías de pacientes es otra fase (consentimiento, aviso de privacidad, COFEPRIS, retención de Replicate).
+- Requiere volver a desplegar `radiograph-sam-lab` (bundle regenerado).
+
+## 2026-12-08 — Claude — Laboratorio de segmentación: motor remoto SAM 3 (Replicate) para comparar
+
+- **Nuevo:** Edge Function `radiograph-sam-lab` (acciones `start`/`status`/`cancel`), núcleo `_shared/replicate-sam-lab.ts`, lector de ZIP `_shared/zip-lite.ts`, bundle `docs/bundles/radiograph-sam-lab.single-file.ts`, `verify_jwt = true` en `supabase/config.toml`. **No está desplegada ni encendida**: requiere `REPLICATE_API_TOKEN`, `RADIOGRAPH_SAM_LAB=1` y `RADIOGRAPH_SAM_LAB_TENANTS` (Anexo 3 de `docs/REVISION_SAM_RADIOGRAFIAS.md`).
+- **Cliente:** sección «Comparar con SAM 3 (remoto)» en el laboratorio: confirmación, texto y umbral, sondeo del estado, candidatos con IoU contra lo aprobado, «usar como propuesta», JSON con bloque `remote` y `source` por contorno, CSV con `origen`, franja ámbar tras enviar. `polygonIoU` en `segmentacion-rx-core.js`. CSP: se añadió el host de Supabase a `connect-src`.
+- **Revisión (reviewer) → corregido:** lista de clínicas autorizadas obligatoria (`RADIOGRAPH_SAM_LAB_TENANTS`, falla cerrado), firma HMAC de la predicción en `status`/`cancel`, tope validado (1–100), carrera de cancelación en el cliente, `sent/info` y la confirmación por imagen, `?v=2` en los scripts, ZIP ≤12 MB, timeouts de 25 s, cuerpo leído con tope, decisiones de acceso extraídas y probadas.
+- **Seguridad:** sólo la persona titular autorizada, sin paciente ni escritura en tablas, tope 20/hora por clínica, salida sólo de `replicate.delivery`, anti ZIP-bomb, errores sin token ni cuerpo del proveedor.
+- **No verificado:** Replicate real (entradas/salida tomadas de `segment-teeth` histórico), inicio de sesión real en el navegador (sesión simulada), calidad de SAM 3 con radiografías.
+- Pruebas: `tests/radiograph-sam-lab.test.mjs` (14) y 2 nuevas en `smyl-rx-lab-browser.test.mjs`.
+- Pendiente (Ricardo): decidir si se despliega; configurar secretos; probar con radiografías autorizadas y sin datos de paciente.
 ## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
 
 - **Migración** `20270128110000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
