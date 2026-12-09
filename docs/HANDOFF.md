@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Laboratorio: el botón «Enviar y comparar» ya no calla
+
+- Ricardo: «le doy click y no pasa nada». El botón estaba **deshabilitado** sin explicar por qué (faltaba imagen o la casilla) y los mensajes del motor remoto salían abajo del panel, fuera de vista. Ahora el botón sólo se deshabilita mientras envía; si falta algo, dice qué, y todos los mensajes del motor remoto salen también en la barra de estado junto al visor. `segmentacion-rx-lab.js?v=3`.
+- En los registros de Supabase sólo se veía un `OPTIONS 204` (la función está desplegada y el CORS pasa); el `POST` nunca llegó porque el botón no enviaba.
+
 ## 2026-12-09 — Claude — Laboratorio: panel simplificado y tiempo límite del motor remoto
 
 - A petición de Ricardo («no le entiendo a los parámetros»): el panel «Motor» queda con «¿Cómo quieres segmentar?» (IA / práctica) y un botón de cargar modelo; tamaño del modelo, contraste, «Mayor precisión» y «Verificar dos veces» pasan a «Opciones avanzadas»; el motor remoto muestra «Qué buscar» y «Sensibilidad» dentro de «Ajustes». Mismos ids; las pruebas abren esos `<details>`.
