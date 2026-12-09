@@ -481,6 +481,91 @@
     body.append(el('p', 'clinic-admin-orphans-note', 'El resto se asigna desde la ficha del paciente o desde su chat.'));
   }
 
+  // ── Accesos entre sucursales (Fase 5B-1) ──────────────────────────────────────────────────────────────────────────
+  // Solo el perfil «Todas las sucursales» ve esta tarjeta (el servidor exige lo mismo). Es un REGISTRO de uso de la app:
+  // lo escribe la pantalla al abrir la ficha o el chat de un paciente de otra sucursal; no sustituye los permisos.
+  var ACCESS_PAGE = 50, ACCESS_FETCH = 200;
+  function accessState() {
+    if (!state.access) state.access = { status: 'idle', rows: [], error: '', token: 0, tenant: null, days: 30, shown: ACCESS_PAGE };
+    return state.access;
+  }
+
+  function syncAccess() {
+    var scope = window.SmylBranchScope;
+    function go() {
+      var card = document.getElementById('clinic-admin-access');
+      if (!card) return;
+      var a = accessState();
+      if (!isGlobalActor()) { a.token += 1; a.status = 'idle'; card.hidden = true; return; }
+      card.hidden = false;
+      if (a.status === 'ready' && a.tenant === state.tenant) renderAccess();
+      else if (a.status === 'loading' && a.tenant === state.tenant) renderAccess();
+      else loadAccess();
+    }
+    if (scope && typeof scope.whenReady === 'function') scope.whenReady().then(go, go); else go();
+  }
+
+  async function loadAccess() {
+    var a = accessState(), token = ++a.token, tenant = state.tenant;
+    a.status = 'loading'; a.error = ''; a.tenant = tenant; a.shown = ACCESS_PAGE; renderAccess();
+    try {
+      var rows = await query(window.sb.rpc('smyl_cross_branch_access_report', { p_days: a.days, p_limit: ACCESS_FETCH }));
+      if (token !== a.token || tenant !== window.tenantId) return;
+      a.rows = Array.isArray(rows) ? rows : []; a.status = 'ready';
+    } catch (error) {
+      if (token !== a.token) return;
+      a.status = 'error'; a.error = errorMessage(error);
+    }
+    renderAccess();
+  }
+
+  function accessWhen(value) {
+    var date = new Date(value);
+    if (!value || isNaN(date.getTime())) return 'Fecha no disponible';
+    return date.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderAccess(focusIndex) {
+    var card = document.getElementById('clinic-admin-access');
+    var status = document.getElementById('clinic-admin-access-status');
+    var body = document.getElementById('clinic-admin-access-body');
+    var select = document.getElementById('clinic-admin-access-days');
+    if (!card || !status || !body) return;
+    var a = accessState();
+    if (select && String(a.days) !== select.value) select.value = String(a.days);
+    body.replaceChildren();
+    if (a.status === 'loading' || a.status === 'idle') { status.textContent = 'Revisando…'; return; }
+    if (a.status === 'error') {
+      status.textContent = 'No se pudo revisar los accesos entre sucursales. ' + a.error;
+      var retry = el('button', 'btn btn-secondary', 'Reintentar'); retry.type = 'button';
+      retry.addEventListener('click', function () { loadAccess(); });
+      body.append(retry); return;
+    }
+    var rows = a.rows;
+    if (!rows.length) { status.textContent = 'Nadie ha abierto pacientes de otra sucursal en los últimos ' + a.days + ' días.'; return; }
+    var visible = Math.min(a.shown, rows.length);
+    status.textContent = rows.length + (rows.length === 1 ? ' acceso' : ' accesos') + ' en los últimos ' + a.days + ' días' +
+      (visible < rows.length ? ' (se muestran ' + visible + ').' : '.');
+    var list = el('ul', 'clinic-admin-access-list');
+    rows.slice(0, visible).forEach(function (row) {
+      var item = el('li', 'clinic-admin-access-item'); item.tabIndex = -1;
+      var when = el('time', 'clinic-admin-access-when', accessWhen(row.accessed_at));
+      if (row.accessed_at) when.setAttribute('datetime', String(row.accessed_at));
+      var who = el('p', 'clinic-admin-access-who');
+      who.append(el('strong', '', row.actor_name || 'Persona'), document.createTextNode(' abrió a '), el('strong', '', row.patient_name || 'Paciente sin nombre'));
+      var where = el('p', 'clinic-admin-access-where', 'Paciente de la sucursal ' + (row.home_branch_name || 'sin nombre') + ' · ' + (row.via === 'chat' ? 'desde el chat' : 'desde la ficha'));
+      item.append(when, who, where); list.append(item);
+    });
+    body.append(list);
+    if (rows.length >= ACCESS_FETCH) body.append(el('p', 'clinic-admin-access-note', 'Se muestran como máximo los ' + ACCESS_FETCH + ' accesos más recientes del periodo.'));
+    if (visible < rows.length) {
+      var more = el('button', 'btn btn-secondary clinic-admin-access-more', 'Mostrar más'); more.type = 'button';
+      more.addEventListener('click', function () { var from = a.shown; a.shown += ACCESS_PAGE; renderAccess(from); });
+      body.append(more);
+    }
+    if (typeof focusIndex === 'number') { var target = list.children[focusIndex]; if (target) target.focus({ preventScroll: false }); }
+  }
+
   function branchActionsMenu(branch, compact) {
     if (!state.canClinic) return '';
     var label = compact ? '<span aria-hidden="true">•••</span>' : '<span>Más acciones</span>';
@@ -1981,7 +2066,7 @@
   }
 
   function renderAll() {
-    renderReadiness(); renderMetrics(); renderOperations(); renderTeam(); setTab(state.tab); syncOrphans();
+    renderReadiness(); renderMetrics(); renderOperations(); renderTeam(); setTab(state.tab); syncOrphans(); syncAccess();
     var branchButton = document.getElementById('clinic-admin-add-branch');
     if (branchButton) branchButton.hidden = !state.canClinic;
   }
@@ -2346,7 +2431,7 @@
     page.innerHTML = '<header class="clinic-admin-head"><div><span class="pro-eyebrow">OPERACIÓN DE LA CLÍNICA</span><h1>Mi clínica</h1><p>Organiza sedes, espacios, horarios y responsabilidades con una guía clara para preparar la operación diaria.</p></div><div class="clinic-admin-head-actions"><span class="clinic-admin-status">Datos protegidos en SMYL</span><button type="button" class="btn btn-secondary" id="clinic-admin-refresh">Actualizar</button></div></header>' +
       '<div id="clinic-admin-feedback" class="clinic-admin-feedback" aria-live="polite"></div><section id="clinic-admin-readiness" class="clinic-admin-readiness" aria-label="Preparación operativa"></section><section id="clinic-admin-metrics" class="clinic-admin-metrics" aria-label="Resumen de la clínica"></section>' +
       '<div class="clinic-admin-tabs" role="tablist" aria-label="Áreas de Mi clínica"><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="operacion" aria-selected="true">Sucursales y horarios</button><button type="button" class="clinic-admin-tab" role="tab" data-ca-tab="equipo" aria-label="Equipo de la clínica" aria-selected="false">Equipo</button></div>' +
-      '<section class="clinic-admin-panel" data-ca-panel="operacion"><section id="clinic-admin-orphans" class="clinic-admin-card clinic-admin-orphans" aria-labelledby="clinic-admin-orphans-title" hidden><div class="clinic-admin-section-head"><div><span class="pro-eyebrow">PACIENTES EXISTENTES</span><h2 id="clinic-admin-orphans-title" tabindex="-1">Pacientes sin sucursal</h2></div></div><p id="clinic-admin-orphans-summary" class="clinic-admin-card-intro" aria-live="polite">Revisando pacientes sin sucursal…</p><div id="clinic-admin-orphans-body"></div></section><div class="clinic-admin-layout"><aside class="clinic-admin-sidebar"><div class="clinic-admin-sidebar-head"><div><span class="pro-eyebrow">SEDES</span><h2>Sucursales</h2></div><button type="button" class="btn btn-primary clinic-admin-add-branch" id="clinic-admin-add-branch">+ Nueva</button></div><label class="clinic-admin-branch-search"><span class="clinic-admin-sr">Buscar sucursales</span><input type="search" id="clinic-admin-branch-search" placeholder="Buscar sucursal" autocomplete="off"></label><div id="clinic-admin-branch-filters" class="clinic-admin-branch-filters" role="group" aria-label="Filtrar sucursales"></div><div id="clinic-admin-branch-list" class="clinic-admin-branch-list"></div></aside><div id="clinic-admin-branch-detail" class="clinic-admin-main"><div class="clinic-admin-loading">Abre Mi clínica para cargar la operación.</div></div></div></section>' +
+      '<section class="clinic-admin-panel" data-ca-panel="operacion"><section id="clinic-admin-orphans" class="clinic-admin-card clinic-admin-orphans" aria-labelledby="clinic-admin-orphans-title" hidden><div class="clinic-admin-section-head"><div><span class="pro-eyebrow">PACIENTES EXISTENTES</span><h2 id="clinic-admin-orphans-title" tabindex="-1">Pacientes sin sucursal</h2></div></div><p id="clinic-admin-orphans-summary" class="clinic-admin-card-intro" aria-live="polite">Revisando pacientes sin sucursal…</p><div id="clinic-admin-orphans-body"></div></section><div class="clinic-admin-layout"><aside class="clinic-admin-sidebar"><div class="clinic-admin-sidebar-head"><div><span class="pro-eyebrow">SEDES</span><h2>Sucursales</h2></div><button type="button" class="btn btn-primary clinic-admin-add-branch" id="clinic-admin-add-branch">+ Nueva</button></div><label class="clinic-admin-branch-search"><span class="clinic-admin-sr">Buscar sucursales</span><input type="search" id="clinic-admin-branch-search" placeholder="Buscar sucursal" autocomplete="off"></label><div id="clinic-admin-branch-filters" class="clinic-admin-branch-filters" role="group" aria-label="Filtrar sucursales"></div><div id="clinic-admin-branch-list" class="clinic-admin-branch-list"></div></aside><div id="clinic-admin-branch-detail" class="clinic-admin-main"><div class="clinic-admin-loading">Abre Mi clínica para cargar la operación.</div></div></div><section id="clinic-admin-access" class="clinic-admin-card clinic-admin-access" aria-labelledby="clinic-admin-access-title" hidden><div class="clinic-admin-section-head"><div><span class="pro-eyebrow">REGISTRO DE USO</span><h2 id="clinic-admin-access-title" tabindex="-1">Accesos entre sucursales</h2></div><label class="clinic-admin-access-period"><span>Periodo</span><select id="clinic-admin-access-days"><option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option></select></label></div><p class="clinic-admin-card-intro">Registra lo que se abre desde la app. No sustituye los permisos de cada sucursal.</p><p id="clinic-admin-access-status" class="clinic-admin-access-status" role="status" aria-live="polite">Revisando…</p><div id="clinic-admin-access-body"></div></section></section>' +
       '<section class="clinic-admin-panel clinic-admin-team-panel" data-ca-panel="equipo" hidden>' +
         '<nav class="clinic-admin-team-views" role="tablist" aria-label="Configuración de personas"><button type="button" role="tab" data-ca-team-view="people" aria-selected="true">Personas</button><button type="button" role="tab" data-ca-team-view="roles" aria-selected="false">Roles y permisos</button></nav>' +
         '<section class="clinic-admin-team-view-panel" data-ca-team-panel="people"><header class="clinic-admin-team-hero"><div><span class="pro-eyebrow">PERSONAS</span><h2>Personas</h2><p>Quién trabaja en la clínica, qué rol tiene y quién atiende pacientes. Cada persona conserva una sola ficha.</p></div><div class="clinic-admin-team-actions"><button type="button" class="btn btn-primary" id="clinic-admin-add-member">Invitar persona</button></div></header><p class="clinic-admin-team-legend"><span><strong>Rol</strong> define qué puede hacer en SMYL.</span><span><strong>Atiende pacientes</strong> significa que aparece en la agenda y recibe citas.</span></p><article class="clinic-admin-card clinic-admin-people-card"><div class="clinic-admin-section-head"><div><h2>Equipo de la clínica</h2><p class="clinic-admin-card-intro">Abre una ficha para revisar contacto, rol, sedes y acceso.</p></div><span class="clinic-admin-section-count" id="clinic-admin-member-count" aria-live="polite">0 personas</span></div><div class="clinic-admin-team-toolbar"><label class="clinic-admin-search"><span class="clinic-admin-sr">Buscar personas</span><input type="search" id="clinic-admin-people-search" placeholder="Buscar por nombre, correo, especialidad o sede" autocomplete="off"></label><div class="clinic-admin-filters" id="clinic-admin-filters" role="group" aria-label="Filtrar personas"></div></div><div id="clinic-admin-people" class="clinic-admin-people-list"></div></article><article class="clinic-admin-card clinic-admin-travel-card" id="clinic-admin-travel-card" hidden><div class="clinic-admin-section-head"><div><h2>Traslado entre sedes</h2><p class="clinic-admin-card-intro">Aplica a toda la clínica y evita horarios sin tiempo suficiente para cambiar de sede.</p></div></div><div id="clinic-admin-travel"></div></article></section>' +
@@ -2356,7 +2441,8 @@
     page.querySelectorAll('[data-ca-tab]').forEach(function (button) { button.addEventListener('click', function () { setTab(button.dataset.caTab); }); });
     page.querySelectorAll('[data-ca-team-view]').forEach(function (button) { button.addEventListener('click', function () { setTeamView(button.dataset.caTeamView); }); });
     page.querySelectorAll('.clinic-admin-tabs, .clinic-admin-team-views').forEach(enableArrowTabs);
-    page.querySelector('#clinic-admin-refresh').addEventListener('click', function () { state.orphans.status = 'idle'; load(true); });
+    page.querySelector('#clinic-admin-refresh').addEventListener('click', function () { state.orphans.status = 'idle'; accessState().status = 'idle'; load(true); });
+    page.querySelector('#clinic-admin-access-days').addEventListener('change', function (event) { var days = Number(event.target.value); if (days !== 7 && days !== 30 && days !== 90) return; accessState().days = days; loadAccess(); });
     page.querySelector('#clinic-admin-people-search').addEventListener('input', function (event) { state.personQuery = event.target.value; renderPeople(); });
     page.querySelector('#clinic-admin-branch-search').addEventListener('input', function (event) { state.branchQuery = event.target.value; renderBranches(); });
     var personSheet = page.querySelector('#clinic-admin-person');
