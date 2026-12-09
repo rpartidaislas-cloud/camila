@@ -108,5 +108,5 @@ test('Cliente: copias de mobile/www idénticas, ?v= iguales en app.html y sw.js,
   assert.ok(Number(app.match(/smyl-clinic-admin\.js\?v=(\d+)/)[1]) >= 43, 'ajustes subió de versión');
   assert.ok(Number(app.match(/smyl-clinic-admin\.css\?v=(\d+)/)[1]) >= 31, 'estilos subieron de versión');
   const cache = sw.match(/const CACHE_VERSION = '([^']+)'/)[1];
-  assert.match(cache, /-accesos-sucursales-v\d+$/);
+  assert.match(cache, /-accesos-sucursales-v\d+(-|$)/, 'CACHE_VERSION lleva -accesos-sucursales-vN (otras fases pueden agregar su sufijo después)');
 });
