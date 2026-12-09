@@ -1,84 +1,96 @@
 # Ficha de evidencia: radiografía panorámica dental — indicaciones, lectura sistemática y límites
 
 - **Fecha de consulta:** 2026-12-09
-- **Estado:** BORRADOR INCOMPLETO. **0 fuentes verificadas.** Ninguna fuente pudo abrirse en esta sesión (ver «Bloqueo de red»). Nada de esta ficha debe usarse como base de un prompt de producción hasta verificar.
-- **Agente:** evidence-searcher (sin acceso a texto completo)
-
-## Bloqueo de red
-`WebFetch` falló con `getaddrinfo ENOTFOUND` para: pubmed.ncbi.nlm.nih.gov, www.ncbi.nlm.nih.gov, pmc.ncbi.nlm.nih.gov, www.ebi.ac.uk, api.crossref.org, link.springer.com, doi.org. Solo `WebSearch` funcionó, y devuelve títulos/URL y fragmentos, no el artículo. Por la regla «DOI/PMID que abriste y comprobaste», **ningún registro cuenta como verificado**. Para completar la ficha hay que permitir esos dominios en la red de la sesión y repetir la búsqueda.
+- **Estado:** BORRADOR — verificada por agente, pendiente de revisión científica y regulatoria
+- **Agente:** evidence-searcher
+- **Método de verificación:** cada registro se consultó en PubMed (E-utilities: esummary para título/primer autor/año/revista/DOI; efetch para leer el resumen) y el DOI se cotejó con Crossref. Se leyó el **resumen**, no el texto completo; las cifras citadas son las del resumen. Donde el resumen no permite afirmar algo, se dice.
 
 ## Pregunta
 ¿Qué indican guías/consensos sobre indicaciones y lectura sistemática de la panorámica, cuáles son sus límites diagnósticos conocidos, qué hallazgos incidentales son frecuentes y cómo debe tratarse la IA aplicada a panorámicas?
 
 ## Estrategia de búsqueda
-- Herramienta: WebSearch (motor general, US). Sin acceso a PubMed/Embase/Scopus.
-- Consultas (2026-12-09): «panoramic radiography diagnostic accuracy systematic review caries periapical lesions»; «European guidelines radiation protection dental radiology SEDENTEXCT panoramic selection criteria»; «ESR EADMFR position paper panoramic radiography indications OR AAOMR panoramic imaging position statement»; «incidental findings panoramic radiographs carotid artery calcifications systematic review»; «deep learning panoramic radiographs external validation systematic review diagnostic accuracy».
+- Bases: PubMed (esearch/esummary/efetch) y Crossref. WebSearch solo para descubrir candidatas (las 18 candidatas de la versión previa de esta ficha se re-verificaron una por una).
+- Términos (2026-12-09), combinados en inglés: panoramic radiography + guideline/position paper/consensus/selection criteria; ADA FDA patient selection; SEDENTEXCT; interproximal/proximal caries; periodontal/alveolar bone loss; positioning errors/focal trough; temporomandibular joint; maxillary sinus; carotid artery calcification; third molar–inferior alveolar canal; deep learning/AI + external validation; children.
+- Preferencia por los últimos 10 años; se usó una fuente de 2018 y otras de 2017–2019 solo cuando no había equivalente más reciente.
 
-## Fuentes verificadas
-**Ninguna.**
+## Fuentes verificadas (20)
+Nivel: **G** guía/consenso de sociedad · **RS** revisión sistemática/metaanálisis · **E** estudio primario · **RN** revisión narrativa/panorama. Todas «abiertas» = registro PubMed + Crossref coinciden; resumen leído.
 
-| Cita | DOI/PMID abierto | Tipo | Nivel | Hallazgo útil | Límite |
+| # | Cita | DOI / PMID | Tipo, nivel | Hallazgo útil | Límite |
 |---|---|---|---|---|---|
-| (vacío) | — | — | — | — | — |
+| 1 | Benavides E, et al. ADA y AAOMR: patient selection for dental radiography and CBCT — clinical recommendations. *J Am Dent Assoc* 2026 (publicada también en *Oral Surg Oral Med Oral Pathol Oral Radiol* 2026) | 10.1016/j.adaj.2025.10.013 / PMID 41500761; 10.1016/j.oooo.2025.11.013 / PMID 41581943 | Consenso de sociedades (panel de 6 + 18 consultores, revisión sistemática de apoyo, proceso no Delphi). **G** | Actualiza la guía ADA/FDA 2012. La historia y los hallazgos clínicos deben preceder al examen radiográfico; revisar imágenes previas; decidir por historia, examen, riesgo de enfermedad y condiciones específicas. | Por limitación de evidencia son «recomendaciones de consenso», no guías formales. El resumen no detalla cuándo indicar panorámica; leer el texto completo antes de citar indicaciones concretas. |
+| 2 | Matzen LH, et al. CBCT of the mandibular third molar: position paper EADMFR. *Dentomaxillofac Radiol* 2019 | 10.1259/dmfr.20190039 / PMID 30810357 | Posicionamiento de sociedad europea. **G** | El CBCT no debe ser rutinario antes de extraer terceros molares inferiores; solo ante una pregunta clínica concreta que no resuelva la imagen convencional (panorámica o intraoral). | Es sobre CBCT/tercer molar, no una guía general de panorámica. Actualiza Radiation Protection 172 solo en ese punto. |
+| 3 | Kühnisch J, et al. Best clinical practice guidance for prescribing dental radiographs in children and adolescents: EAPD policy document. *Eur Arch Paediatr Dent* 2020 | 10.1007/s40368-019-00493-x / PMID 31768893 | Documento de política de sociedad (4 revisiones sistemáticas + talleres). **G** | Hay evidencia nula o de bajo grado sobre eficacia de los exámenes radiográficos en población joven; justificación individual e indicada al paciente (principio ALADAIP). | Solo población pediátrica. Resumen sin recomendaciones específicas de panorámica. |
+| 4 | Tsiklakis K, et al. Systematic review of relative indications and contra-indications for panoramic radiographs in paediatric patients. *Eur Arch Paediatr Dent* 2020 | 10.1007/s40368-019-00478-w / PMID 31602555 | **RS** (16 estudios incluidos de 3420) | No fue posible metaanálisis; falta evidencia de alta calidad sobre eficacia diagnóstica de panorámicas en niños en caries, infección, trauma, anomalías, trastornos del desarrollo y patología. | Evidencia insuficiente, no negativa. Solo niños. |
+| 5 | Stera G, et al. Diagnostic accuracy of periapical and panoramic radiography in detecting apical periodontitis: SR and meta-analysis. *Radiol Med* 2024 | 10.1007/s11547-024-01882-z / PMID 39225920 | **RS** con metaanálisis (12 estudios) | Exactitud media 71 % periapical y 66 % panorámica; la periapical se recomienda en arcada superior e incisivos inferiores; en premolares/molares inferiores, exactitud similar. | Exactitud agregada de estudios heterogéneos; no es sensibilidad/especificidad de un uso concreto. |
+| 6 | Antony DP, et al. 2D periapical/panoramic vs CBCT in detection of periapical lesion after endodontic treatment: SR. *Cureus* 2020 | 10.7759/cureus.7736 / PMID 32440383 | **RS** (4 estudios; 2 de bajo y 2 de riesgo moderado) | Todos los estudios reportan mayor exactitud del CBCT que de periapical y panorámica; la panorámica queda en último lugar de las tres. | Pocos estudios, revista de baja jerarquía; solo dientes tratados endodónticamente. Resumen sin cifras. |
+| 7 | Anbiaee N, et al. Panoramic radiography accuracy in assessing interdental alveolar bone loss using CBCT. *Clin Exp Dent Res* 2024 | 10.1002/cre2.70042 / PMID 39563178 | **E** transversal, 80 pacientes | Exactitud global 85 % para pérdida ósea interdental; buena en molares inferiores posteriores; la panorámica mostró menos pérdida que la real. | Un centro, muestra pequeña; referencia CBCT. Subestima la pérdida: no sirve para cuantificar. |
+| 8 | Riecke B, et al. Impact of malpositioning on panoramic radiography in implant dentistry. *Clin Oral Investig* 2015 | 10.1007/s00784-014-1295-1 / PMID 25074723 | **E** experimental con modelo | Desplazamientos de hasta 5 mm o 5° cambian de forma relevante tamaño y distancias entre objetos; las mediciones no deben considerarse fiables salvo un objeto aislado bien posicionado en el plano focal. | Modelo in vitro de implantes; no cuantifica errores en pacientes. |
+| 9 | Khator AM, et al. Positioning errors in digital panoramic radiography and diagnostic image quality. *Indian J Dent Res* 2017 | 10.4103/ijdr.IJDR_781_16 / PMID 29256467 | **E** retrospectivo, 500 panorámicas | 95 % tenía al menos un error de posicionamiento; el más frecuente fue cabeza girada (33,8 %). | Un centro y equipos de 2007; concordancia entre observadores solo «aceptable». No indica el efecto de cada error sobre una lectura concreta. |
+| 10 | Ghassemzadeh S, et al. Incidental findings with panoramic radiography: prevalence in 2017 cases (Italian trauma and cancer centre). *Oral Radiol* 2021 | 10.1007/s11282-020-00488-1 / PMID 33215350 | **E** retrospectivo | Prevalencia de hallazgos incidentales 26,2 %; elongación de apófisis estiloides 12,6 %; calcificación carotídea 8,3 %; patología de seno maxilar 1,8 %; otros (sialolitos, tonsilolitos) 3,5 %. | Población de un centro de trauma y cáncer, no general; sin confirmación por otra modalidad en el resumen. |
+| 11 | Janiszewska-Olszowska J, et al. Carotid artery calcifications on panoramic radiographs. *Int J Environ Res Public Health* 2022 | 10.3390/ijerph192114056 / PMID 36360932 | **E** retrospectivo (no es revisión sistemática, a diferencia de lo anotado en la versión previa) | En pacientes ≥54 años con la zona visible (2189 de 4000), calcificaciones carotídeas en 21,7 %. | Solo 54,7 % de las imágenes mostraba la zona; prevalencia muy distinta a la del estudio 10 (diferente población y criterio). |
+| 12 | Momen M, et al. Recognition of giant cell arteritis and calcified carotid atheromas in dental practice: SR and meta-analysis. *Clin Oral Investig* 2026 | 10.1007/s00784-026-06865-0 / PMID 41984118 | **RS** con metaanálisis (34 estudios transversales) | Incidencia agrupada de ateromas carotídeos calcificados sospechosos ≈ 7 % (IC 5–9 %); la panorámica no es herramienta de cribado de enfermedad carotídea, pero hay que reconocer la imagen y derivar para valoración médica. | Heterogeneidad sustancial; estudios transversales. |
+| 13 | Ege B, et al. Diagnostic accuracy of panoramic radiography vs CBCT in maxillary sinus diseases. *Indian J Otolaryngol Head Neck Surg* 2023 | 10.1007/s12070-023-03475-0 / PMID 37206750 | **E** retrospectivo, 625 pacientes (1250 senos) | De 537 senos con lesión en CBCT, la panorámica acertó en 106 (19,7 %) y dio diagnósticos falsos positivos en otros; concluye que el CBCT permite un diagnóstico diferencial más exacto. | Un centro; análisis por seno; resumen con porcentajes parcialmente ambiguos. Dato claro: baja sensibilidad de la panorámica. |
+| 14 | Im YG, et al. Diagnostic accuracy and reliability of panoramic TMJ radiography to detect bony lesions in TMJ osteoarthritis. *J Dent Sci* 2018 | 10.1016/j.jds.2018.08.006 / PMID 30895151 | **E**, 55 ATM de 44 sujetos (referencia CBCT) | La panorámica convencional y las proyecciones ATM mostraron sensibilidad < 67 % para aplanamiento; exactitud máxima 64,3 % (combinación de proyecciones laterales y frontales). | Muestra pequeña, sujetos con osteoartritis ya diagnosticada (no cribado). |
+| 15 | Othman A, et al. Panoramic signs for predicting inferior alveolar nerve injury after mandibular third molar surgery: SR and meta-analysis. *J Clin Med* 2026 | 10.3390/jcm15218315 / PMID 43030458 | **RS** con metaanálisis (37 estudios; 10 con datos 2×2) | Desvío del conducto: especificidad 0,95 pero sensibilidad 0,27; los signos sirven para estratificar riesgo (informativos cuando están presentes, no cuando faltan). | Heterogeneidad muy alta (I² 91–98 %), ningún estudio con bajo riesgo en los 4 dominios QUADAS-2; las estimaciones son provisionales según los propios autores. |
+| 16 | Al Salieti H, et al. Deep learning for classifying mandibular third molar–canal contact on panoramic radiographs: SR and meta-analysis. *Imaging Sci Dent* 2025 | 10.5624/isd.20240239 / PMID 40607067 | **RS** con metaanálisis (7 estudios; 4955 panorámicas) | Rendimiento agrupado **de esos estudios**: exactitud 83,4 %, sensibilidad 80,2 %, especificidad 85,8 %. | Heterogeneidad I² > 90 %; selección de pacientes a menudo poco clara. Cifras de modelos de investigación, no de SMYL. |
+| 17 | Turosz N, et al. Applications of AI in the analysis of dental panoramic radiographs: overview of systematic reviews. *Dentomaxillofac Radiol* 2023 | 10.1259/dmfr.20230284 / PMID 37665008 | Revisión de revisiones (12 incluidas). **RN/RS** | Resume alta exactitud reportada de IA en caries, pérdida ósea, periapicales, senos, osteoporosis y numeración dental. | Los propios autores piden cautela: pocas revisiones, fuentes heterogéneas, se queda obsoleta rápido. Las cifras son de los estudios de origen. |
+| 18 | Alrayes A, et al. Systematic review of bias, validation and explainability of AI algorithms for dental diagnostics. *J Dent* 2026 | 10.1016/j.jdent.2026.107151 / PMID 42994554 | **RS** (96 estudios; panorámicas y CBCT las modalidades más usadas) | Exactitud reportada 81–99 %, pero 55,2 % de los estudios con alto riesgo de sesgo y la mayoría **sin validación externa**; 90,6 % retrospectivos. | Cubre todas las especialidades, no solo panorámica. Es la fuente principal para tratar la IA como apoyo y no como sustituto. |
+| 19 | Wang Y, et al. AI-based detection of proximal caries across radiographic modalities: SR and meta-analysis. *Dentomaxillofac Radiol* 2026 | 10.1093/dmfr/twag046 / PMID 42405553 | **RS** con metaanálisis (20 estudios: 15 aleta de mordida, 3 panorámica, 2 periapical) | Sensibilidad agrupada 76 %, especificidad 94 %; la aleta de mordida rindió algo mejor que la panorámica para caries proximal con IA. | Solo 3 estudios de panorámica; exactitud entre 28,5 % y 100 %; heterogeneidad alta y poca validación externa. No hay RS localizada de panorámica **sin IA** para caries proximal. |
+| 20 | Scarano G, et al. AI for detecting periodontal and alveolar bone loss in dental radiographs: SR and meta-analysis. *J Dent* 2026 | 10.1016/j.jdent.2026.107192 / PMID 43126268 | **RS** con metaanálisis (28 estudios; 5 con datos 2×2) | Sensibilidad agrupada 0,92 pero especificidad 0,75 con intervalo de predicción 0,18–0,97; insta a validación externa y a reference standards sólidos. | Mezcla panorámica, periapical, aleta y CBCT; alto riesgo de sesgo, anotador único, posible fuga de datos. No es específico de panorámica. |
 
-## No verificadas / candidatas (NO usar como base)
-Todas aparecieron en resultados de búsqueda; no se abrieron. Lo entre paréntesis es lo que decía el fragmento del buscador, no un hecho comprobado. Los DOI/PMID se anotan solo si figuraban en la URL del resultado; no están cotejados con título, autores ni año.
+**Nota:** todas las filas quedaron cotejadas en PubMed y Crossref (título, primer autor, año, revista, DOI). Durante la verificación se descartó un DOI vecino erróneo para la fila 4; el vigente es el de la tabla.
 
-### (a) Guías / consensos
-1. SEDENTEXCT, *Radiation Protection No. 172: Cone Beam CT for Dental and Maxillofacial Radiology* (Comisión Europea, 2012). URL vista: energy.ec.europa.eu/system/files/2014-11/172_1.pdf. Es sobre CBCT; los criterios específicos de panorámica NO se pudieron confirmar. Tipo esperado: guía.
-2. IAEA RPOP, «Justification in dental radiology» (iaea.org/resources/rpop/health-professionals/dentistry/justification). Material educativo, no guía de sociedad.
-3. Selección de imágenes: revista Odontos (UCR), «Selection Criteria for Radiographic Images in Dentistry: A Comprehensive Review of Updated Standards» (revistas.ucr.ac.cr/index.php/rOdontos/article/view/627). Revisión narrativa; fragmento menciona SEDENTEXCT y ADA/FDA. Sin DOI visto.
-4. Revisión narrativa en *Clinical Dentistry Reviewed* 2021 (DOI en URL: 10.1007/s41894-021-00111-4): la panorámica debe justificarse por indicación y no ser rutinaria.
-5. Página de posicionamientos de EADMFR (eadmfr.eu/position-statements/): el buscador no mostró un posicionamiento propio sobre panorámica. **Hueco:** no se confirmó ninguna guía ESR/EADMFR, AAOMR o ADA específica de panorámica. ADA/FDA «Dental Radiographic Examinations: Recommendations for Patient Selection and Limiting Radiation Exposure» no se localizó ni abrió.
+### Verificadas pero no usadas (existencia confirmada)
+- Petersson A, et al. *Int Endod J* 2012, DOI 10.1111/j.1365-2591.2012.02034.x, PMID 22429152: RS de diagnóstico radiográfico de lesiones periapicales; concluye evidencia insuficiente y ninguno de 26 estudios de alta calidad. Se omite por antigüedad (> 10 años) y por superposición con filas 5–6.
+- Ye F, et al. *Int Dent J* 2026, DOI 10.1016/j.identj.2026.109421, PMID 41655403 (metaanálisis de IA para calcificación carotídea; sensibilidad 0,88 / especificidad 0,94 por lado) y Ölmez D, et al. *Diagnostics* 2026, PMID 42650983 (panorámica vs CBCT en relación raíz–seno; modelo sin validación externa): redundantes con filas 10–13 y 18.
+- Zaborowicz K, et al. *J Clin Med* 2025, DOI 10.3390/jcm14093262, PMID 40364293: revisión narrativa sistemática de IA en panorámicas; no aporta validación.
 
-### (b) Limitaciones y desempeño diagnóstico
-6. Metaanálisis 2024 sobre periapical vs panorámica en periodontitis apical (PMC11554819; título visto: «Diagnostic accuracy of periapical radiography and panoramic radiography in the detection of apical periodontitis: a systematic review and meta-analysis»). El fragmento citaba exactitud promedio ~71 % (periapical) y ~66 % (panorámica) en 12 estudios y la superposición como limitación. **Cifras no verificadas.** Autores, revista, DOI/PMID: desconocidos.
-7. Revisión sistemática 2020 «Two-dimensional Periapical, Panoramic Radiography Versus Three-dimensional Cone-beam Computed Tomography in the Detection of Periapical Lesion After Endodontic Treatment» (PMC7237056). El fragmento decía que CBCT fue más exacta. Sin autores/DOI/PMID confirmados.
-8. Revisión sistemática 2012 «Radiological diagnosis of periapical bone tissue lesions in endodontics: a systematic review» (PMID 22429152 según URL; *Int Endod J*, según fragmento). Concluía evidencia insuficiente. No abierta.
-9. Revisión sistemática 2020 sobre eficacia diagnóstica de panorámicas en niños (boris.unibe.ch/134189). Sin datos más allá del resumen del buscador.
-10. **Hueco:** no se localizó revisión sistemática específica de panorámica para caries interproximal, pérdida ósea periodontal, zona de nitidez/distorsión ni errores de posicionamiento.
-
-### (c) Hallazgos incidentales
-11. «Carotid Artery Calcifications on Panoramic Radiographs» (PMID 36360932 según URL; revisión sistemática 2022, MDPI según fragmento). No abierta.
-12. Lim et al., revisión sistemática 2020, *Clin Oral Investig* (DOI en URL: 10.1007/s11282-020-00488-1). Fragmento sin resultados. No abierta.
-13. Series de prevalencia/casos de calcificación carotídea (PMC8214591, PMC9654866, PMC12614913, PMC10257549, nature.com/articles/s41415-021-2626-7). Prevalencias citadas por el buscador (p. ej. 8,28 % en 2.017 radiografías) provienen de un estudio no identificado; **no usar**.
-14. Posicionamiento EADMFR sobre CBCT del tercer molar mandibular (PMC6747425). Relevante para «confirmar con otra modalidad» el conducto dentario; no abierto.
-15. **Hueco:** senos maxilares y ATM sin fuente candidata localizada.
-
-### (d) IA en panorámicas
-16. Metaanálisis 2025 de IA en relación tercer molar–conducto mandibular (siete estudios, 4.955 radiografías; fragmento: exactitud 83,4 %, sensibilidad 80,2 %, especificidad 85,8 %). Cita no identificada (posible PMC12210121 o PMC11450407; no abiertas). Si se verifica, las cifras son **del estudio**, no de SMYL.
-17. «Artificial Intelligence Methods in the Detection of Oral Diseases on Pantomographic Images—A Systematic Narrative Review» (PMC12072333). Revisión narrativa, no abierta.
-18. Revisión narrativa sobre IA en periodoncia (PMC12872754) y otras revisiones de IA (osteoporosis, fracturas): solo vistas en fragmentos.
-19. Los fragmentos coinciden en que la validación externa multicéntrica es una brecha frecuente; esto es una impresión del buscador y debe confirmarse en los textos.
-
-## Síntesis provisional (NO verificada; orientativa para orientar la verificación)
-- La panorámica se plantea como técnica complementaria justificada por la clínica, no como cribado rutinario (fragmentos de fuentes 3 y 4).
-- Para lesiones periapicales, la panorámica parece rendir menos que la periapical y mucho menos que CBCT por superposición de estructuras (fuentes 6–7).
-- Los hallazgos incidentales extraoseos (p. ej. calcificaciones carotídeas) requieren confirmación y derivación médica, no diagnóstico desde la panorámica.
-- La IA sobre panorámicas se reporta con buenas cifras en estudios acotados; su generalización no está demostrada en lo localizado.
+## Síntesis
+1. **Indicación.** El consenso ADA/AAOMR 2026 y el documento pediátrico EAPD coinciden en que la imagen se indica por historia, examen clínico y riesgo, no de forma rutinaria; en niños la evidencia sobre eficacia de la panorámica es escasa (filas 1, 3, 4).
+2. **Lesiones periapicales.** La panorámica es menos exacta que la periapical y que el CBCT (≈ 66 % vs ≈ 71 % de exactitud media; CBCT superior en todos los estudios incluidos) (filas 5, 6).
+3. **Pérdida ósea.** Puede mostrar el patrón general, con exactitud aceptable en molares posteriores, pero tiende a subestimar la pérdida real (fila 7).
+4. **Caries.** No se localizó una revisión sistemática de panorámica sin IA para caries proximal; lo disponible sugiere que la aleta de mordida rinde mejor que la panorámica (fila 19, con la salvedad de ser datos de IA y solo 3 estudios de panorámica).
+5. **Técnica.** El posicionamiento condiciona la imagen: errores de 5 mm/5° alteran tamaños y distancias, y la gran mayoría de panorámicas presenta algún error (filas 8, 9). La calidad técnica debe declararse antes de cualquier lectura.
+6. **Incidentales.** Elongación de estiloides, calcificaciones carotídeas y patología sinusal son frecuentes (filas 10–12); la panorámica no es cribado vascular pero estas imágenes ameritan recomendar valoración médica (fila 12). Para seno y ATM la panorámica tiene sensibilidad baja frente a CBCT (filas 13, 14).
+7. **Tercer molar–conducto.** Los signos panorámicos informan riesgo solo cuando están presentes (alta especificidad, baja sensibilidad) y no excluyen contacto; el CBCT no es rutinario y se reserva a preguntas concretas (filas 2, 15).
+8. **IA.** Las cifras son de estudios de investigación; la mayoría carece de validación externa y tiene riesgo de sesgo elevado (filas 16–20). No son desempeño de SMYL.
 
 ## Qué puede observarse
-(Redacción prudente, a confirmar con fuentes verificadas antes de usarla.)
-- Visión de conjunto de maxilares y mandíbula: presencia/ausencia dental aparente, restauraciones, tratamientos endodónticos visibles, relación general entre dientes y estructuras vecinas.
-- Radiolucideces o radiopacidades **sospechosas** como motivo de pedir otra imagen, descritas como «imagen compatible con / sugiere», sin diagnóstico.
-- Estado general del hueso alveolar de forma gruesa (no cuantificación fina).
-- Calidad técnica de la imagen (posicionamiento, artefactos) como advertencia previa a cualquier lectura.
+(Redacción a validar por el responsable clínico; sustentada en las filas indicadas.)
+- Visión general de maxilares y mandíbula: ausencias dentales aparentes, restauraciones, tratamientos endodónticos visibles, retenciones/impactaciones aparentes (síntesis 1–2).
+- Radiolucideces o radiopacidades **sospechosas**, descritas como «imagen compatible con / sugiere», como motivo de otra imagen (filas 5, 6).
+- Patrón general de nivel óseo alveolar, sobre todo posterior mandibular, con la advertencia de subestimación (fila 7).
+- Señales sospechosas incidentales: calcificación en región cervical lateral, alargamiento de estiloides, opacidad sinusal, para recomendar valoración, no para diagnosticar (filas 10–13).
+- Signos del conducto/tercer molar (desvío del conducto, oscurecimiento radicular) como indicador de **riesgo**, no de contacto confirmado (fila 15).
+- Calidad técnica: posición de cabeza, zona de nitidez, artefactos, como advertencia previa (filas 8, 9).
 
 ## Qué NO debe afirmarse
-- No afirmar ausencia de caries (sobre todo interproximal u oclusal incipiente) ni de lesión periapical por no verse en panorámica.
-- No cuantificar pérdida ósea periodontal ni medir con precisión (distorsión y magnificación variables).
-- No diagnosticar patología de ATM, senos maxilares ni calcificaciones de tejido blando; solo señalar la imagen y sugerir confirmación por otra modalidad y valoración del profesional.
-- No afirmar relación segura entre tercer molar y conducto dentario; la superposición lo impide.
-- No presentar cifras de IA de ningún estudio como desempeño de SMYL, ni afirmar cumplimiento de ninguna NOM o guía.
-- No usar esta ficha como respaldo mientras no haya fuentes verificadas.
+- Ausencia de caries (sobre todo proximal incipiente) ni de lesión periapical por no verse en panorámica (filas 5, 6, 19).
+- Cuantificación o medición de pérdida ósea, distancias o tamaños (filas 7, 8).
+- Diagnóstico de patología de ATM, de seno maxilar o de una calcificación carotídea; ausencia de hallazgos en esas zonas (filas 12–14).
+- Que no hay contacto o relación íntima entre tercer molar y conducto dentario porque no hay signos (fila 15; filas 2).
+- Cifras de IA de ningún estudio como desempeño de SMYL, ni que esté validada externamente (filas 16–20).
+- Cumplimiento de NOM ni de guías ADA/AAOMR/EADMFR.
+- Que esta ficha respalda un prompt de producción antes de la revisión científica y regulatoria.
 
 ## Preguntas para el responsable clínico
-1. ¿Qué guía de selección de imágenes adopta la clínica (ADA/FDA, SEDENTEXCT/europea, normativa mexicana aplicable)? ¿Pueden facilitar el texto oficial, ya que desde el entorno de desarrollo no es accesible?
-2. ¿Qué lenguaje de incertidumbre se acepta («compatible con», «sugiere», «no se descarta») y qué se considera inaceptable?
-3. ¿Qué hallazgos incidentales deben generar aviso explícito y derivación (p. ej. calcificaciones carotídeas, imágenes sinusales, ATM)?
-4. ¿Debe SMYL recomendar la modalidad de confirmación (periapical, bitewing, CBCT) o solo indicar que se requiere?
-5. ¿Hay límites (edad, embarazo, pediatría) que deban figurar en la descripción?
-6. ¿Quién verifica las fuentes de esta ficha una vez desbloqueada la red?
+1. ¿Qué guía de selección adopta la clínica (ADA/AAOMR 2026, europea/SEDENTEXCT, normativa mexicana)? ¿Pueden facilitar el texto oficial, que el entorno de desarrollo no puede abrir?
+2. ¿Qué lenguaje de incertidumbre se acepta («compatible con», «sugiere», «no se descarta») y cuál no?
+3. ¿Qué hallazgos incidentales deben generar aviso y derivación (carotídeo, sinusal, ATM, estiloides)? ¿A qué especialista?
+4. ¿Debe SMYL nombrar la modalidad de confirmación (periapical, aleta de mordida, CBCT) o solo indicar que se requiere otra?
+5. ¿Qué límites de edad, embarazo y pediatría deben figurar en la descripción?
+6. ¿Cómo debe declararse una panorámica con errores de posicionamiento: lectura limitada o sugerir repetirla?
+7. ¿Quién cotejará con el texto completo las cifras que aquí solo se leyeron en resumen?
 
-## Siguiente paso
-Permitir en la red de la sesión pubmed.ncbi.nlm.nih.gov, pmc.ncbi.nlm.nih.gov, www.ncbi.nlm.nih.gov, doi.org, api.crossref.org y www.ebi.ac.uk, y repetir: abrir cada candidata, cotejar título/autores/año/revista/DOI-PMID, completar los huecos (guías ADA/FDA y ESR/EADMFR, caries interproximal, pérdida ósea, senos, ATM, validación externa de IA) y recién entonces llenar la tabla de verificadas.
+## No verificadas / huecos (NO sustentan nada)
+- **Radiation Protection No. 172 (SEDENTEXCT, Comisión Europea 2012):** el PDF (energy.ec.europa.eu) no pudo descargarse desde la sesión; no tiene PMID/DOI. Sin verificar.
+- **Guía ESR/EADMFR específica de panorámica:** no se encontró en PubMed. Solo el posicionamiento EADMFR de tercer molar (fila 2) y otros de CBCT/portátiles. Hueco.
+- **Guía AAOMR específica de panorámica:** solo se halló el posicionamiento de 2012 sobre implantología/CBCT (PMID 22668710), no verificado en su resumen ni usado. Hueco.
+- **Texto íntegro de ADA/AAOMR 2026:** las recomendaciones concretas sobre cuándo indicar panorámica no constan en el resumen. Pendiente.
+- **Revisión sistemática de panorámica sin IA para caries interproximal:** no localizada. Hueco.
+- **Revisión sistemática de panorámica para pérdida ósea periodontal:** solo estudios primarios (fila 7) y revisiones de IA. Hueco.
+- **ATM y seno:** solo estudios primarios (filas 13, 14); sin revisión sistemática localizada.
+- **Errores de posicionamiento/zona de nitidez:** solo estudios primarios (filas 8, 9); sin guía de control de calidad localizada.
+- **Validación externa de IA específica de panorámica:** solo se documenta como brecha general (fila 18); sin estudio de validación externa localizado.
+- **Normativa mexicana (NOM):** fuera del alcance del agente; no consultada.
