@@ -43,3 +43,29 @@ export async function filterAccessiblePatients<T>(
   );
   return rows.filter((_row, i) => checks[i]);
 }
+
+// Casos de simulación (camila_casos): con paciente rige el alcance del paciente; un prospecto (aún sin paciente) lo ve quien
+// tiene el permiso clínico, como hasta ahora; otro caso sin paciente lo ve quien lo creó y el perfil global. Falla cerrado.
+export interface CaseScopeRow {
+  paciente_id?: string | null;
+  user_id?: string | null;
+  es_prospecto?: boolean | null;
+}
+
+export async function actorCanAccessCase(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  row: CaseScopeRow | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !row) return false;
+  if (row.paciente_id) return await actorCanAccessPatient(admin, tenantId, actorId, row.paciente_id, "clinical");
+  if (row.es_prospecto === true) return true;
+  if (row.user_id && row.user_id === actorId) return true;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_is_global_explicit", { p_actor: actorId, p_tenant: tenantId });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
