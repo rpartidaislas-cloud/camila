@@ -51,6 +51,7 @@ async function openLab(t, query = '?motor=practica', width = 1440, stubWorker = 
   await page.goto(`${base}/segmentacion-rx-lab.html${query}`);
   return { context, page, external, errors };
 }
+const CORS_OK = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS' };
 const toolButton = (page, tool) => page.locator(`[data-tool="${tool}"]`);
 async function load(page) { await page.setInputFiles('#file', { name: 'caso-real-nombre-paciente.png', mimeType: 'image/png', buffer: pngBuffer }); await page.waitForFunction(() => /Imagen lista/.test(document.getElementById('status').textContent)); }
 // Convierte coordenadas de la imagen (1200×600) a coordenadas de pantalla usando el recuadro del lienzo y la vista ajustada.
@@ -234,11 +235,75 @@ test('si el modelo no se puede cargar, lo dice y deja usar el motor de práctica
   } finally { await context.close(); }
 });
 
-test('el laboratorio sólo permite descargar el modelo y no usa almacenamiento local', async () => {
+test('motor remoto (SAM 3): exige confirmación, no envía nada antes, compara con lo aprobado y deja constancia de que salió la imagen', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, external, errors } = await openLab(t);
+  const calls = []; let polls = 0;
+  await page.evaluate(() => localStorage.setItem('sb-rpxshsiwoxdbuevjjpfw-auth-token', JSON.stringify({ access_token: 'token-de-prueba', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'u1', aud: 'authenticated' } })));
+  // Máscara PNG del diente 5 (idéntica al contorno que aprobará la persona) y de un objeto desplazado.
+  const maskPng = async (dx) => Buffer.from((await page.evaluate(({ tooth, dx }) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 600; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1200, 600); x.fillStyle = '#fff'; x.beginPath(); x.ellipse(tooth.cx + dx, tooth.cy, tooth.rx, tooth.ry, 0, 0, Math.PI * 2); x.fill(); return c.toDataURL('image/png').split(',')[1]; }, { tooth: TEETH[4], dx })), 'base64').toString('base64');
+  await page.route('**/functions/v1/radiograph-sam-lab', async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_OK });
+    const body = JSON.parse(route.request().postData()); calls.push({ action: body.action, auth: route.request().headers().authorization, body });
+    const json = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: CORS_OK, body: JSON.stringify(data) });
+    if (body.action === 'start') return json({ predictionId: 'abcd1234efgh', ticket: 'firma-de-prueba', version: 'v'.repeat(64) });
+    if (body.action === 'status') return ++polls < 2 ? json({ status: 'processing' }) : json({ status: 'succeeded', masks: [{ name: 'mask_1.png', png: await maskPng(0) }, { name: 'mask_2.png', png: await maskPng(120) }] });
+    return json({ ok: true });
+  });
+  try {
+    await load(page);
+    await clickImage(page, TEETH[4].cx, TEETH[4].cy); await waitProposal(page); await page.click('#approve');
+    await page.evaluate(() => { document.getElementById('remote-box').open = true; });
+    assert.equal(await page.locator('#remote-start').isDisabled(), true, 'sin confirmación no se puede enviar');
+    assert.equal(calls.length, 0); assert.deepEqual(external, [], 'antes de confirmar no hay ninguna petición externa');
+    assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill');
+    await page.check('#remote-confirm'); await page.fill('#remote-prompt', 'teeth'); await page.fill('#remote-threshold', '0,1');
+    await page.click('#remote-start');
+    await page.waitForFunction(() => document.querySelectorAll('#remote-list li').length === 2, null, { timeout: 20000 });
+    assert.equal(calls[0].action, 'start'); assert.equal(calls[0].auth, 'Bearer token-de-prueba');
+    assert.ok(calls.filter((c) => c.action === 'status').every((c) => c.body.ticket === 'firma-de-prueba' && c.body.predictionId === 'abcd1234efgh'), 'status lleva la firma de start');
+    assert.deepEqual([calls[0].body.confirm, calls[0].body.mime, calls[0].body.prompt, calls[0].body.threshold], [true, 'image/jpeg', 'teeth', 0.1]);
+    assert.ok(calls[0].body.imageBase64.length > 100); assert.ok(!JSON.stringify(calls[0].body).includes('caso-real-nombre-paciente'), 'el nombre del archivo no viaja');
+    assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/); assert.match(await page.locator('#privacy-text').textContent(), /servicio externo/);
+    const items = await page.locator('#remote-list li').allTextContents();
+    const first = Number(/IoU (\d+(?:,\d+)?)/.exec(items[0])[1].replace(',', '.')), second = Number(/IoU (\d+(?:,\d+)?)/.exec(items[1])[1].replace(',', '.'));
+    assert.ok(first > 0.9, 'el candidato igual al contorno aprobado coincide: ' + first); assert.ok(second < 0.5, 'el desplazado casi no coincide: ' + second);
+    await page.locator('#remote-list button').first().click();
+    assert.match(await page.locator('#flags').textContent(), /SAM 3 \(remoto\)/);
+    await page.fill('#label', 'remoto-1'); await page.click('#approve');
+    const { data } = await exportJson(page);
+    assert.equal(data.contours.at(-1).source, 'remoto'); assert.equal(data.contours[0].source, 'local');
+    assert.equal(data.remote.used, true); assert.equal(data.remote.info.version, 'v'.repeat(64)); assert.equal(data.remote.candidates.length, 2); assert.equal(data.remote.info.prompt, 'teeth');
+    assert.ok(Contracts.isGeometry(data.remote.candidates[0].geometry));
+    await page.click('#clear-session');
+    assert.equal(await page.locator('#remote-list li').count(), 0);
+    assert.equal(await page.locator('#remote-confirm').isChecked(), false, 'la confirmación es por imagen');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('motor remoto: un error del servicio se muestra sin romper el laboratorio', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await openLab(t);
+  await page.evaluate(() => localStorage.setItem('sb-rpxshsiwoxdbuevjjpfw-auth-token', JSON.stringify({ access_token: 't', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: 'u1', aud: 'authenticated' } })));
+  await page.route('**/functions/v1/radiograph-sam-lab', (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: CORS_OK }) : route.fulfill({ status: 403, contentType: 'application/json', headers: CORS_OK, body: JSON.stringify({ error: 'Sólo la persona titular de la clínica puede usar este motor.' }) }));
+  try {
+    await load(page); await page.evaluate(() => { document.getElementById('remote-box').open = true; });
+    await page.check('#remote-confirm'); await page.click('#remote-start');
+    await page.waitForFunction(() => /Sólo la persona titular/.test(document.getElementById('remote-status').textContent));
+    assert.equal(await page.locator('#remote-start').isDisabled(), false, 'se puede reintentar');
+    await page.locator('#remote-start').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, 0));
+    await clickImage(page, TEETH[2].cx, TEETH[2].cy); await waitProposal(page);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('el laboratorio no usa almacenamiento propio y sólo llama a la función remota opcional', async () => {
   const html = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.js'), 'utf8'), worker = fs.readFileSync(path.join(root, 'segmentacion-rx-worker.js'), 'utf8');
-  assert.match(html, /connect-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.huggingface\.co https:\/\/\*\.hf\.co/);
+  assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.huggingface\.co https:\/\/\*\.hf\.co/);
   assert.match(html, /noindex/); assert.match(html, /object-src 'none'/);
   for (const src of [js, worker]) { assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|navigator\.sendBeacon/); }
-  assert.doesNotMatch(js, /fetch\(/, 'la página no hace peticiones');
+  assert.equal((js.match(/fetch\(/g) || []).length, 1, 'la única petición propia es la del motor remoto opcional');
+  assert.match(js, /radiograph-sam-lab/);
   assert.doesNotMatch(js, /innerHTML/, 'texto sólo con textContent');
 });
