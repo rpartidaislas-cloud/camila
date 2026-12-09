@@ -20,6 +20,23 @@
   - El filtro de fármacos es heurístico.
   - El guard de «firmando» (`frozen()`) se validó leyendo el código; su prueba cubre el caso con «Sin material».
 - **Siguiente:** Fase 4, según el orden acordado.
+
+## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
+
+- **Causa (consola de Ricardo):** «Creating a worker from `https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0` violates … worker-src 'self' blob:». Corregido: `worker-src 'self' blob: https://cdn.jsdelivr.net` en `segmentacion-rx-lab.html` (+ aserción en la prueba estática).
+- **No verificado:** que el modelo cargue después (sin acceso a jsDelivr/Hugging Face desde aquí). Si aún falla, mirar la consola otra vez. El aviso de `cloudflareinsights` en la consola es del contador de Cloudflare y es ajeno.
+
+## 2026-12-09 — Claude — Sentinelas de posconsulta (20270123110000 y 20270123111000)
+
+- **Qué:** `supabase/functions/_shared/migration-sentinels.mjs` registra las dos migraciones de posconsulta de Codex, que no tenían sentinela. `20270123110000`: existen `smyl_aftercare_protocols`, `smyl_aftercare_jobs`, `smyl_aftercare_replies` y las funciones `smyl_aftercare`, `smyl_aftercare_worker`, `smyl_aftercare_asset`, `smyl_aftercare_target`. `20270123111000`: existe `smyl_aftercare_tick()` sin argumentos y su cuerpo llama a `/functions/v1/lana-aftercare` (el `cron.schedule` va en la misma transacción, así que la función solo existe si el programador quedó). Ninguna migración posterior redefine esos objetos.
+- **Bundles:** `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo cambian esas líneas).
+- **Pruebas:** `tests/migration-sentinels-match.test.mjs` comprueba que ambas sentinelas dan `true` con todas las migraciones y `false` sin cada objeto, y que `20270123111000` da `false` si solo está aplicada la primera.
+- **Sin migración ni cambios de permisos.** No probé contra la base real (la sentinela no se consultó en SMYL).
+- **Suite tras traer main (9b1f25e8):** 4 fallas nuevas de `305027e0` (solicitudes de WhatsApp en Agenda), ya corregidas:
+  - `smyl-inbox.js` (`?v=114`) volvía a leer `window.tenantId` en `linkForAgenda` para no seguir a Agenda si cambiaba la clínica. Ahora compara `sessionKey()` (clínica + persona vía `SmylAccountIdentity.sessionScope`, la misma llave de la cola cifrada): también corta si cambia la persona, y sin llave no sigue. `tests/agenda-sincroniza-chat.test.mjs` usa esa llave en su arnés y suma el caso «sin identidad no sigue».
+  - `smyl-schedule.js` agregó un 7.º `remindersChanged()` al aprobar una solicitud del chat (crea la cita, así que es correcto). `tests/smyl-appointment-reminders.test.mjs` espera 7 y exige que esa llamada vaya después de la respuesta de `smyl_approve_chat_request`.
+  - `CACHE_VERSION` con sufijo `-agenda-sesion-v1`; copias en `mobile/www/`. Suite completa: 0 fallas.
+
 ## 2026-12-09 — Claude — Fase 3a · Material sugerido en la consulta y «Guardar como kit» (SQL chico)
 
 - **Migración** `20270129100000_smyl_service_material_usual.sql` (solo lectura; **aplicar a mano en SMYL**). La RPC `smyl_service_material_usual(p_service_id, p_days=180)` devuelve qué insumos suele usar la clínica con un servicio.
