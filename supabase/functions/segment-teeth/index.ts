@@ -576,7 +576,7 @@ serve(async (req) => {
     }
     const { data: casoExistente, error: casoExistenteError } = await createClient(SB_URL, SB_SERVICE_ROLE_KEY)
       .from("camila_casos")
-      .select("tenant_id, es_prospecto, paciente_id, user_id")
+      .select("id, tenant_id, es_prospecto, paciente_id, user_id")
       .eq("id", casoId)
       .maybeSingle();
     if (casoExistenteError) {

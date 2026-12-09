@@ -8,17 +8,21 @@ select policyname, permissive, cmd, qual, with_check from pg_policies where sche
 select policyname, cmd, qual from pg_policies where schemaname = 'storage' and tablename = 'objects' order by policyname;
 
 -- ── Bloque 3 · Qué casos verá cada quien después de aplicar la migración, por clínica ──────────────────────────────
--- con_paciente: los ve quien puede acceder a ese paciente. prospecto: como hasta ahora (quien tiene permiso clínico).
--- sin_paciente_con_creador: solo quien lo creó y el perfil global. sin_paciente_sin_creador: SOLO el perfil global
--- (casos viejos sin paciente ni creador: si hay muchos, avísame antes de aplicar).
+-- con_paciente: los ve quien puede acceder a ese paciente (y el perfil global). con_creador_sin_paciente: solo quien lo creó
+-- y el perfil global (hoy casi ninguno: el simulador no manda user_id; la migración lo llena al crear de ahora en adelante).
+-- sin_creador_sin_paciente: casos viejos y prospectos del enlace público; SIGUEN visibles para quien tenga permiso clínico
+-- (fuga residual a propósito: no tienen sucursal ni dueño; si hay muchos, decide el responsable qué hacer con ellos).
 select t.nombre as clinica,
        count(*) filter (where c.paciente_id is not null) as con_paciente,
-       count(*) filter (where c.paciente_id is null and coalesce(c.es_prospecto, false)) as prospecto,
-       count(*) filter (where c.paciente_id is null and not coalesce(c.es_prospecto, false) and c.user_id is not null) as sin_paciente_con_creador,
-       count(*) filter (where c.paciente_id is null and not coalesce(c.es_prospecto, false) and c.user_id is null) as sin_paciente_sin_creador
+       count(*) filter (where c.paciente_id is null and c.user_id is not null) as con_creador_sin_paciente,
+       count(*) filter (where c.paciente_id is null and c.user_id is null) as sin_creador_sin_paciente
 from public.camila_casos c
 left join public.camila_tenants t on t.id::text = c.tenant_id
 group by t.nombre order by 1;
+
+-- ── Bloque 3b · Tipos de las columnas de camila_casos (la migración exige que paciente_id y user_id sean uuid) ──────────
+select column_name, data_type, column_default, is_nullable from information_schema.columns
+where table_schema = 'public' and table_name = 'camila_casos' and column_name in ('paciente_id', 'user_id', 'es_prospecto');
 
 -- ── Bloque 4 · Fotos de propuestas: cuántas hay por clínica (la lectura pasará a depender de la propuesta) ─────────────
 select tenant_id, count(*) as fotos from public.smyl_file_security where bucket_id = 'smyl-proposal-photos' group by 1 order by 2 desc;

@@ -9,6 +9,8 @@ const migration = read('supabase/migrations/20270201100000_smyl_casos_proposal_p
 
 test('la migración agrega políticas restrictivas a camila_casos y reemplaza la lectura del bucket', () => {
   for (const p of ['camila_casos_scope_read', 'camila_casos_scope_update', 'camila_casos_scope_insert']) assert.match(migration, new RegExp(p + ' on public\\.camila_casos as restrictive'));
+  assert.match(migration, /smyl_case_visible\(/);
+  assert.match(migration, /smyl_actor_case_visible_explicit/);
   assert.match(migration, /smyl_proposal_photo_path_allowed\(name\)/);
   assert.match(migration, /security invoker/, 'la comprobación de la propuesta usa la RLS de quien pregunta');
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270201100000'/);
@@ -45,32 +47,63 @@ test('PostgreSQL: casos y fotos de propuesta solo de las sucursales de cada quie
   // ── camila_casos ──
   await adm('grant select, insert, update on camila_casos to authenticated'); // en producción ya tiene el permiso de tabla
   const T = uA;
-  const ins = (n, patient, user, prospect) => adm(`insert into camila_casos(tenant_id,paciente_id,user_id,es_prospecto,datos) values ('${T}',${patient ? `'${patient}'` : 'null'},${user ? `'${user}'` : 'null'},${prospect},'{"n":"${n}"}')`);
-  await ins('c1-p1', P.p1, null, false); await ins('c2-p2', P.p2, null, false);
-  await ins('c3-prospecto', null, null, true); await ins('c4-de-l1', null, l1, false); await ins('c5-de-l2', null, l2, false);
+  const C = Object.fromEntries(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'].map((k, i) => [k, `60000000-0000-4000-8000-00000000000${i + 1}`]));
+  const ins = (id, n, patient, user, prospect) => adm(`insert into camila_casos(id,tenant_id,paciente_id,user_id,es_prospecto,datos) values ('${id}','${T}',${patient ? `'${patient}'` : 'null'},${user ? `'${user}'` : 'null'},${prospect},'{"n":"${n}"}')`);
+  await ins(C.c1, 'c1-p1', P.p1, null, false); await ins(C.c2, 'c2-p2', P.p2, null, false);
+  await ins(C.c3, 'c3-viejo-sin-creador', null, null, false); await ins(C.c4, 'c4-de-l1', null, l1, false); await ins(C.c5, 'c5-de-l2', null, l2, false);
+  await ins(C.c6, 'c6-lana-de-p2', null, null, true); // caso de Lana de un paciente conocido: el paciente está en su vínculo de chat
+  await ins(C.c7, 'c7-prospecto', null, null, true);
+  await adm('set session_replication_role=replica');
+  await adm(`insert into camila_lana_handoffs(tenant_id,lana_conversation_id,lana_channel,patient_id,case_id,created_by) values ('${T}',gen_random_uuid(),'whatsapp','${P.p2}','${C.c6}','${uA}')`);
+  await adm('set session_replication_role=origin');
   const casos = async (u) => { await as(u); return (await db.query(`select datos->>'n' n from camila_casos order by 1`)).rows.map((r) => r.n); };
 
-  await t.test('cada sucursal ve los casos de sus pacientes, los prospectos y los suyos; el global todo', async () => {
-    assert.deepEqual(await casos(l1), ['c1-p1', 'c3-prospecto', 'c4-de-l1']);
-    assert.deepEqual(await casos(l2), ['c2-p2', 'c3-prospecto', 'c5-de-l2']);
-    assert.equal((await casos(uA)).length, 5);
+  await t.test('cada sucursal ve los casos de sus pacientes, los suyos y los viejos sin dueño; el global todo', async () => {
+    assert.deepEqual(await casos(l1), ['c1-p1', 'c3-viejo-sin-creador', 'c4-de-l1', 'c7-prospecto']);
+    assert.deepEqual(await casos(l2), ['c2-p2', 'c3-viejo-sin-creador', 'c5-de-l2', 'c6-lana-de-p2', 'c7-prospecto']);
+    assert.equal((await casos(uA)).length, 7);
   });
 
-  await t.test('no se puede modificar ni crear un caso de un paciente de otra sucursal', async () => {
+  await t.test('el caso de Lana de un paciente de otra sucursal no se ve aunque esté marcado como prospecto', async () => {
+    assert.equal((await casos(l1)).includes('c6-lana-de-p2'), false);
+  });
+
+  await t.test('el simulador: crear y guardar con upsert sin mandar user_id funciona y el caso queda del creador', async () => {
     await as(l1);
-    const r = await db.query(`update camila_casos set datos = '{"n":"hack"}' where datos->>'n' = 'c2-p2'`);
-    assert.equal(r.affectedRows, 0, 'el caso del paciente de otra sucursal no se modifica');
-    await assert.rejects(db.query(`insert into camila_casos(tenant_id,paciente_id,user_id,datos) values ('${T}','${P.p2}','${l1}','{}')`), { code: '42501' });
-    const ok = await db.query(`update camila_casos set datos = '{"n":"c1-p1"}' where datos->>'n' = 'c1-p1'`);
-    assert.equal(ok.affectedRows, 1, 'el suyo sí');
-    await assert.rejects(db.query(`update camila_casos set paciente_id = '${P.p2}' where datos->>'n' = 'c1-p1'`), { code: '42501' }); // no se puede «regalar» su caso a un paciente de otra sucursal
-    await adm(`select 1`);
+    const id = '60000000-0000-4000-8000-0000000000aa';
+    await db.query(`insert into camila_casos(id,tenant_id,datos) values ('${id}','${T}','{"n":"nuevo-l1"}') on conflict (id) do update set datos = excluded.datos`);
+    await db.query(`insert into camila_casos(id,tenant_id,datos) values ('${id}','${T}','{"n":"nuevo-l1-v2"}') on conflict (id) do update set datos = excluded.datos`);
+    assert.ok((await casos(l1)).includes('nuevo-l1-v2'), 'quien lo creó lo ve');
+    assert.equal((await casos(l2)).includes('nuevo-l1-v2'), false, 'otra persona no');
+    await adm('select 1');
+    assert.equal((await db.query(`select user_id from camila_casos where id = '${id}'`)).rows[0].user_id, l1, 'el disparador llenó el creador');
+    await as(l1);
+    // un user_id o es_prospecto declarados por el navegador no deciden nada
+    await db.query(`insert into camila_casos(id,tenant_id,user_id,es_prospecto,datos) values ('60000000-0000-4000-8000-0000000000ab','${T}','${l2}',true,'{"n":"falso-l2"}')`);
+    await adm('select 1');
+    const r = (await db.query(`select user_id, es_prospecto from camila_casos where id = '60000000-0000-4000-8000-0000000000ab'`)).rows[0];
+    assert.equal(r.user_id, l1); assert.equal(r.es_prospecto, false);
+  });
+
+  await t.test('no se puede crear ni modificar un caso de un paciente de otra sucursal, ni sacar uno de su paciente', async () => {
+    await as(l1);
+    assert.equal((await db.query(`update camila_casos set datos = '{"n":"hack"}' where datos->>'n' = 'c2-p2'`)).affectedRows, 0);
+    await assert.rejects(db.query(`insert into camila_casos(id,tenant_id,paciente_id,datos) values (gen_random_uuid(),'${T}','${P.p2}','{}')`), { code: '42501' });
+    await assert.rejects(db.query(`update camila_casos set paciente_id = '${P.p2}' where datos->>'n' = 'c1-p1'`), { code: '42501' });
+    await assert.rejects(db.query(`update camila_casos set paciente_id = null where datos->>'n' = 'c1-p1'`), { code: '42501' }, 'no se «libera» un caso de su paciente');
+    await assert.rejects(db.query(`update camila_casos set es_prospecto = true where datos->>'n' = 'c4-de-l1'`), { code: '42501' });
+    await db.query(`update camila_casos set user_id = '${l2}' where datos->>'n' = 'c4-de-l1'`);
+    await adm('select 1');
+    assert.equal((await db.query(`select user_id from camila_casos where id = '${C.c4}'`)).rows[0].user_id, l1, 'el creador no se cambia');
     assert.equal((await db.query(`select datos->>'n' n from camila_casos where datos->>'n' = 'hack'`)).rows.length, 0);
   });
 
-  await t.test('un caso sin paciente de otra persona no se lee ni se modifica', async () => {
+  await t.test('una modificación sin filtro solo toca los casos que la persona puede ver', async () => {
     await as(l1);
-    assert.equal((await db.query(`update camila_casos set datos = '{"n":"x"}' where datos->>'n' = 'c5-de-l2'`)).affectedRows, 0);
+    await db.query(`update camila_casos set datos = '{"n":"pisado"}'`); // sin filtro y sin leer la fila: solo la política de UPDATE lo frena
+    await adm('select 1');
+    const ajenos = (await db.query(`select count(*)::int n from camila_casos where id in ('${C.c2}','${C.c5}','${C.c6}') and datos->>'n' = 'pisado'`)).rows[0].n;
+    assert.equal(ajenos, 0, 'no alcanzó los casos de otra sucursal');
   });
 
   // ── fotos de propuesta ──
@@ -97,6 +130,22 @@ test('PostgreSQL: casos y fotos de propuesta solo de las sucursales de cada quie
     await adm(`insert into smyl_file_security(bucket_id,object_path,tenant_id,status,uploaded_by) values ('smyl-proposal-photos','${name}','${T}','clean','${l1}')`);
     assert.equal(await allowed(l1, name), true, 'lo subió él');
     assert.equal(await allowed(l2, name), false, 'otra persona no');
+  });
+
+  await t.test('listar el bucket solo devuelve las fotos de propuestas visibles', async () => {
+    await adm('grant select on storage.objects to authenticated');
+    for (const [prop] of [[PR.b1], [PR.b2]]) {
+      const name = `${T}/${prop}/f-before.jpg`;
+      await adm(`insert into storage.objects(bucket_id,name) values ('smyl-proposal-photos','${name}')`);
+      await adm(`insert into smyl_file_security(bucket_id,object_path,tenant_id,status) values ('smyl-proposal-photos','${name}','${T}','clean') on conflict (bucket_id,object_path) do update set status = 'clean'`); // el disparador de cuarentena la deja «pending» al subir
+    }
+    await as(l1);
+    const mine = (await db.query(`select name from storage.objects where bucket_id = 'smyl-proposal-photos' order by name`)).rows.map((r) => r.name);
+    assert.deepEqual(mine, [`${T}/${PR.b1}/f-before.jpg`]);
+    await as(l2);
+    assert.deepEqual((await db.query(`select name from storage.objects where bucket_id = 'smyl-proposal-photos' order by name`)).rows.map((r) => r.name), [`${T}/${PR.b2}/f-before.jpg`]);
+    await as(uA);
+    assert.equal((await db.query(`select name from storage.objects where bucket_id = 'smyl-proposal-photos'`)).rows.length, 2);
   });
 
   await t.test('la política del bucket usa la función de ruta', async () => {

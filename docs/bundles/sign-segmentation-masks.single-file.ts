@@ -269,12 +269,14 @@ async function filterAccessiblePatients<T>(
   return rows.filter((_row, i) => checks[i]);
 }
 
-// Casos de simulación (camila_casos): con paciente rige el alcance del paciente; un prospecto (aún sin paciente) lo ve quien
-// tiene el permiso clínico, como hasta ahora; otro caso sin paciente lo ve quien lo creó y el perfil global. Falla cerrado.
+// Casos de simulación (camila_casos): la base decide con smyl_actor_case_visible_explicit (misma regla que la RLS): con paciente
+// (propio o el de su vínculo de chat) rige el alcance del paciente; sin paciente y con creador, solo él y el perfil global;
+// sin paciente ni creador (casos viejos, prospectos), como hasta ahora (el permiso clínico lo comprueba quien llama).
+// Falla cerrado ante cualquier error.
 interface CaseScopeRow {
+  id?: string | null;
   paciente_id?: string | null;
   user_id?: string | null;
-  es_prospecto?: boolean | null;
 }
 
 async function actorCanAccessCase(
@@ -283,12 +285,15 @@ async function actorCanAccessCase(
   actorId: string,
   row: CaseScopeRow | null | undefined,
 ): Promise<boolean> {
-  if (!tenantId || !actorId || !row) return false;
-  if (row.paciente_id) return await actorCanAccessPatient(admin, tenantId, actorId, row.paciente_id, "clinical");
-  if (row.es_prospecto === true) return true;
-  if (row.user_id && row.user_id === actorId) return true;
+  if (!tenantId || !actorId || !row || !row.id) return false;
   try {
-    const { data, error } = await admin.rpc("smyl_actor_is_global_explicit", { p_actor: actorId, p_tenant: tenantId });
+    const { data, error } = await admin.rpc("smyl_actor_case_visible_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_case: row.id,
+      p_paciente: row.paciente_id ?? null,
+      p_user: row.user_id ?? null,
+    });
     return !error && data === true;
   } catch (_e) {
     return false;
@@ -331,7 +336,7 @@ Deno.serve(async(req:Request)=>{
   try{
     const body=await req.json();const caseId=String(body?.case_id||'');
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(caseId))return reply(400,{error:'Caso no válido.'});
-    const found=await admin.from('camila_casos').select('segmentacion,segmentacion_encia,paciente_id,user_id,es_prospecto').eq('id',caseId).eq('tenant_id',auth.tenantId).maybeSingle();
+    const found=await admin.from('camila_casos').select('id,segmentacion,segmentacion_encia,paciente_id,user_id').eq('id',caseId).eq('tenant_id',auth.tenantId).maybeSingle();
     if(found.error)throw found.error;if(!found.data)return reply(404,{error:'Caso no disponible.'});
     // La llave de servicio se salta la RLS: el alcance del caso (paciente / sucursal) se comprueba aquí con la persona de la sesión.
     if(!await actorCanAccessCase(admin,auth.tenantId||'',auth.user?.id||'',found.data))return reply(404,{error:'Caso no disponible.'});
