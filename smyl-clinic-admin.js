@@ -582,7 +582,7 @@
 
   async function upcomingAppointments(branchId, professionalId) {
     var builder = window.sb.from('smyl_appointments').select('id,starts_at').eq('tenant_id', state.tenant).eq('branch_id', branchId)
-      .gte('starts_at', new Date().toISOString()).in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
+      .or('starts_at.gte.' + new Date().toISOString() + ',status.in.(arrived,in_progress)').in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
     if (professionalId) builder = builder.eq('professional_id', professionalId);
     return await query(builder) || [];
   }
@@ -697,6 +697,24 @@
     return state.conflicts.filter(function (row) { return row.professional_id === professionalId; });
   }
 
+  // Doctores y personal por sucursal: quien no es del perfil «Todas las sucursales» ve en Equipo a la gente de sus sucursales
+  // (y a sí misma). Es orden en pantalla; lo que cada quien puede LEER lo decide la base de datos.
+  function visiblePeople(people) {
+    var scope = window.SmylBranchScope;
+    if (!scope || !scope.isGlobal || scope.isGlobal() || !scope.branches) return people;
+    var mine = scope.branches().map(function (row) { return row.branch_id; });
+    if (!mine.length) return people;
+    function inMine(id) { return !!id && mine.indexOf(id) !== -1; }
+    return people.filter(function (person) {
+      if (person.kind === 'user' && person.user && person.user.id === state.actor) return true;
+      // Quien aún no tiene sucursal se muestra para poder asignarla (si no, nadie sin «Todas las sucursales» podría hacerlo).
+      if (person.kind === 'invite') return !(person.invitation && person.invitation.branch_id) || inMine(person.invitation.branch_id);
+      if (person.kind === 'user' && state.memberBranches.some(function (row) { return row.user_id === person.user.id && inMine(row.branch_id); })) return true;
+      if (!(person.branches || []).length && !(person.kind === 'user' && state.memberBranches.some(function (row) { return row.user_id === person.user.id; }))) return true;
+      return (person.branches || []).some(function (branch) { return inMine(branch.id); });
+    });
+  }
+
   function buildPeople() {
     var people = [];
     var users = state.users;
@@ -730,7 +748,7 @@
         license: invitation.license_number || '', roleName: '', branches: branch ? [branch] : [], status: 'invited'
       });
     });
-    return people;
+    return visiblePeople(people);
   }
 
   function matchesFilter(person, filter) {
@@ -2135,7 +2153,7 @@
       var appointments = [];
       try {
         var builder = window.sb.from('smyl_appointments').select('id,starts_at').eq('tenant_id', state.tenant).eq('professional_id', professional.id)
-          .gte('starts_at', new Date().toISOString()).in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
+          .or('starts_at.gte.' + new Date().toISOString() + ',status.in.(arrived,in_progress)').in('status', ['confirmed', 'arrived', 'in_progress']).order('starts_at').limit(6);
         appointments = await query(builder) || [];
       } catch (error) { feedback('No pudimos comprobar las citas futuras. ' + errorMessage(error), 'error'); return; }
       if (appointments.length) { feedback(professional.display_name + ' tiene citas futuras. Reasígnalas o cancélalas antes de desactivarlo.', 'error'); return; }
