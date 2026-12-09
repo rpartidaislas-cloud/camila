@@ -72,8 +72,7 @@ interface SpecialistOutput {
   observations: { id: string; location: string; seen: string; toConfirm: string }[]; limitations: string[];
 }
 
-type AnalysisResult =
-  | { ok: true; payload: Record<string, unknown> }
+type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string };
 
 // ── _shared/auth-membership.ts ──
 const { decidirMembresia } = (() => {
@@ -923,7 +922,6 @@ function validateOutput(value: unknown, modality: Modality): SpecialistOutput | 
   return { schema: 1, modality, imageQuality: value.imageQuality, qualityNote: value.qualityNote, observations, limitations };
 }
 
-  | { ok: false; code: "output_rejected"; message: string; category: string };
 
 // Valida el esquema y aplica el filtro estricto. Nunca devuelve ni registra el texto rechazado: sólo la categoría.
 function finalize(raw: unknown, modality: Modality): AnalysisResult {

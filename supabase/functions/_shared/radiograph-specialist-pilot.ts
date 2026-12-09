@@ -209,9 +209,7 @@ export function validateOutput(value: unknown, modality: Modality): SpecialistOu
   return { schema: 1, modality, imageQuality: value.imageQuality, qualityNote: value.qualityNote, observations, limitations };
 }
 
-export type AnalysisResult =
-  | { ok: true; payload: Record<string, unknown> }
-  | { ok: false; code: "output_rejected"; message: string; category: string };
+export type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string };
 
 // Valida el esquema y aplica el filtro estricto. Nunca devuelve ni registra el texto rechazado: sólo la categoría.
 export function finalize(raw: unknown, modality: Modality): AnalysisResult {
