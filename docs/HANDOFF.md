@@ -1,3 +1,25 @@
+## 2026-12-09 — Claude — Fase 5 · Material del servicio con IA en Servicios (sin SQL; republicar `material-suggest`)
+
+- **Función `material-suggest`, modo nuevo `service_kit`** (cuerpo `{mode:'service_kit', service_id}`). El modo de la consulta (Fase 3b) no cambió. **Hay que volver a publicarla** con `docs/bundles/material-suggest.single-file.ts`.
+  - **Permiso:** `inventory.manage`, validado en el servidor con la sesión de quien llama.
+  - **Catálogo:** los insumos activos se leen con la sesión de quien llama; sin fármacos, máximo 300, sin exigir existencia.
+  - **A la IA solo van** el servicio (nombre, categoría y tipo de consulta) y el nombre y la unidad de cada insumo.
+  - **Respuesta:** `{items, missing}`. `missing` va limpio: máximo 8, sin fármacos y sin lo que ya está en el catálogo.
+  - **Topes y cobro:** comparte el feature `material_suggest` y sus topes. Cobra 1 crédito solo si la IA respondió.
+- **Servicios** (`smyl-service-catalog.js` `?v=29`, `smyl-service-catalog-stage1.css` `?v=12`): sección «Material del servicio».
+  - **Cuándo aparece:** solo con `inventory.manage` o para el dueño, en un servicio guardado y activo.
+  - **Edición del kit:** se lee el kit actual («Sin acceso» si la lectura falla por permisos) y se edita: cantidades, quitar y agregar a mano.
+  - **«Sugerir con IA»:** mezcla lo sugerido sin pisar lo que ya había y lo marca con el chip «IA».
+  - **«No está en tu inventario»:** ofrece «Dar de alta en Inventario» con `smyl_create_inventory_item`, con SKU `IA-…`, `p_id` estable y sin precio ni existencias. El cliente también descarta lo que ya existe en su catálogo, incluidos los inactivos.
+  - **Guardado:** solo con «Guardar material del servicio» (`smyl_save_treatment_kit` con `p_expected`; el 40001 avisa y recarga). Si se pulsa «Guardar» del servicio con material sin guardar, pregunta antes de perderlo.
+- `CACHE_VERSION` `-servicio-material-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/servicio-material-kit.test.mjs` (18 pruebas, 12 mutaciones) y las ampliaciones en `tests/material-suggest-core.test.mjs` y `tests/material-suggest.test.mjs`. Se ajustaron `smyl-service-consulta-tipo`, `servicio-editor-smoke` y las pruebas que fijan versiones.
+- **Límites / no probado:**
+  - La IA real y la función en Supabase.
+  - Las RPC contra Postgres real: las pruebas usan un doble.
+  - Inventario no se recarga solo tras dar de alta desde Servicios.
+  - Si el alta llegó y la persona cambió el nombre antes de reintentar, queda el nombre del primer intento.
+- **Siguiente:** Fase 6, la cita vinculada al plan de tratamiento (SQL grande).
 ## 2026-12-09 — Claude — Fase 4 · La consulta, una etapa a la vez (sin SQL)
 
 - **Consulta** (`smyl-protocol-checklist.js` `?v=21`, `.css` `?v=15`):

@@ -29,7 +29,7 @@ if(name==='smyl_patients_needing_quote'){return {data:[{patient_id:'p2000000-000
     console.log('editor ' + etiqueta + ':', JSON.stringify(r));
     check(r.eye === 'Editar servicio' && r.nombre === 'Consulta y valoración inicial', etiqueta + ': encabezado con «Editar servicio» y el nombre');
     check(r.pills[0] === 'Listo para operar' || r.pills.includes('Falta fiscal'), etiqueta + ': pastillas de estado ' + r.pills.join(' / '));
-    check(r.secs.join() === 'datos,consulta,agenda,paciente,facturacion', etiqueta + ': cinco secciones ' + r.secs.join());
+    check(r.secs.join() === 'datos,consulta,agenda,material,paciente,facturacion', etiqueta + ': seis secciones (con «Material del servicio» para el dueño) ' + r.secs.join());
     check(r.seg.join() === 'Automático,Limpieza,Resina,Extracción,Endodoncia,Nota libre' && r.segOn === '', etiqueta + ': formato de nota en botones, «Automático» marcado');
     check(r.frec === true && /Frecuente en la consulta/.test(r.frecTxt) && /★ Frecuentes/.test(r.frecTxt), etiqueta + ': «Frecuente en la consulta» marcado y con su ayuda');
     check(r.prev === '«Tu cita de Consulta y valoración inicial es el [fecha]. Trae tus estudios previos.»', etiqueta + ': vista previa «Así le llega en la confirmación»');

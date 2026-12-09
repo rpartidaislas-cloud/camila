@@ -241,7 +241,7 @@ test('editar servicio por secciones: encabezado con estado, cinco secciones, int
     return r;
   });
   assert.equal(out.eye, 'Editar servicio'); assert.equal(out.nombre, 'Servicio B');
-  assert.deepEqual(out.secs, ['datos', 'consulta', 'paciente', 'facturacion'].reduce((a, k) => (k === 'paciente' ? a.concat('agenda', k) : a.concat(k)), []).filter((k) => out.secs.includes(k)), 'orden: Datos, En la consulta, Agenda (si hay), Para el paciente, Facturación');
+  assert.deepEqual(out.secs, ['datos', 'consulta', 'agenda', 'material', 'paciente', 'facturacion'].filter((k) => out.secs.includes(k)), 'orden: Datos, En la consulta, Agenda (si hay), Material (si hay), Para el paciente, Facturación');
   assert.ok(out.secs[0] === 'datos' && out.secs.includes('consulta') && out.secs.slice(-2).join() === 'paciente,facturacion'); assert.deepEqual(out.nav.length, out.secs.length);
   assert.ok(out.interruptores.includes('checkbox:en_consulta'), 'los sí/no son casillas reales'); assert.ok(out.datos.includes('patient_name') && out.datos.includes('category') && out.datos.includes('duration_minutes') && out.datos.includes('reference_price'), 'nombre, categoría, duración y precio en Datos');
   assert.match(out.fis0, /^Falta/); assert.equal(out.fisAbierta, false); assert.match(out.fis1, /ClaveProdServ/); assert.equal(out.fis2, 'Revisada');
