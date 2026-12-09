@@ -4696,11 +4696,14 @@
     window.SmylSchedule.openRequests(id);
   }
 
+  // Clínica + persona de la sesión (SmylAccountIdentity): si cambian mientras se abre el chat, no se sigue a Agenda.
+  function sessionKey() { return outboxScopeFor(accessUser || (state.actor && state.actor.id)); }
+
   async function linkForAgenda(id, requestId) {
-    var tenant = window.tenantId;
+    var session = sessionKey();
     state.agendaResume = null;
     if (window.ir('inbox') === false || !await openConversation(id)) return;
-    if (tenant !== window.tenantId || state.selectedId !== id || !hasPermission('schedule.read')) return;
+    if (!session || session !== sessionKey() || state.selectedId !== id || !hasPermission('schedule.read')) return;
     var ficha = state.clinical[id];
     // El chat puede haber encontrado un vínculo al abrirse. Agenda siempre lo comprueba otra vez.
     if (ficha && ficha.linked && ficha.patient && ficha.patient.id) return openRequestReview(requestId);
@@ -4708,7 +4711,7 @@
       window.alert('Pide al equipo con acceso a la ficha que revise el vínculo antes de aprobar.');
       return;
     }
-    state.agendaResume = {id:id, requestId:requestId, tenant:tenant, epoch:accessEpoch, sequence:openSequence, at:Date.now()};
+    state.agendaResume = {id:id, requestId:requestId, session:session, epoch:accessEpoch, sequence:openSequence, at:Date.now()};
     state.availabilityResume = null;
     window.SmylLanaHandoff.open(id, {stay:true});
   }
@@ -4835,7 +4838,7 @@
     if (state.selectedId === id) { renderCareBar(); renderThreadHeader(); renderContext(); refreshAvailabilityPatientIdentity(); }
     loadClinicalContext(id);
     var agenda = state.agendaResume; state.agendaResume = null;
-    if (agenda && agenda.id === id && agenda.tenant === window.tenantId && agenda.epoch === accessEpoch &&
+    if (agenda && agenda.id === id && agenda.session && agenda.session === sessionKey() && agenda.epoch === accessEpoch &&
         agenda.sequence === openSequence && Date.now() - agenda.at < 15 * 60 * 1000 && state.selectedId === id &&
         document.getElementById('p-inbox')?.classList.contains('activa')) {
       return openRequestReview(agenda.requestId);

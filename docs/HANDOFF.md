@@ -4,7 +4,10 @@
 - **Bundles:** `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo cambian esas líneas).
 - **Pruebas:** `tests/migration-sentinels-match.test.mjs` comprueba que ambas sentinelas dan `true` con todas las migraciones y `false` sin cada objeto, y que `20270123111000` da `false` si solo está aplicada la primera.
 - **Sin migración ni cambios de permisos.** No probé contra la base real (la sentinela no se consultó en SMYL).
-- **Suite tras traer main (9b1f25e8):** 4 fallas nuevas que vienen de `305027e0` (solicitudes de WhatsApp en Agenda), no de este cambio: `smyl-inbox.js` vuelve a leer `window.tenantId` en `linkForAgenda` (3 pruebas de «el chat no toca el tenant») y `smyl-schedule.js` tiene 7 llamadas a `remindersChanged()` donde `tests/smyl-appointment-reminders.test.mjs` espera 6.
+- **Suite tras traer main (9b1f25e8):** 4 fallas nuevas de `305027e0` (solicitudes de WhatsApp en Agenda), ya corregidas:
+  - `smyl-inbox.js` (`?v=114`) volvía a leer `window.tenantId` en `linkForAgenda` para no seguir a Agenda si cambiaba la clínica. Ahora compara `sessionKey()` (clínica + persona vía `SmylAccountIdentity.sessionScope`, la misma llave de la cola cifrada): también corta si cambia la persona, y sin llave no sigue. `tests/agenda-sincroniza-chat.test.mjs` usa esa llave en su arnés y suma el caso «sin identidad no sigue».
+  - `smyl-schedule.js` agregó un 7.º `remindersChanged()` al aprobar una solicitud del chat (crea la cita, así que es correcto). `tests/smyl-appointment-reminders.test.mjs` espera 7 y exige que esa llamada vaya después de la respuesta de `smyl_approve_chat_request`.
+  - `CACHE_VERSION` con sufijo `-agenda-sesion-v1`; copias en `mobile/www/`. Suite completa: 0 fallas.
 
 ## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
 

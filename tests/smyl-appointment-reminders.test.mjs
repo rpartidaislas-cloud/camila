@@ -80,7 +80,9 @@ test('la Agenda configura los recordatorios y dispara la entrega al cambiar cita
   assert.match(ui, /Recordatorios por WhatsApp/);
   assert.doesNotMatch(ui, /localStorage/);
   assert.match(schedule, /function remindersChanged\(\)\{if\(window\.SmylReminders\)window\.SmylReminders\.dispatch\(true\);\}/);
-  assert.equal((schedule.match(/remindersChanged\(\);/g) || []).length, 6); // crear, confirmar negociación, cambiar horario, transición, mover arrastrando en el día y mover en el mes
+  assert.equal((schedule.match(/remindersChanged\(\);/g) || []).length, 7); // crear, confirmar negociación, cambiar horario, transición, mover arrastrando en el día, mover en el mes y aprobar la solicitud del chat
+  // La aprobación de una solicitud de WhatsApp crea la cita: dispara la entrega solo después de que el servidor la confirmó.
+  assert.match(schedule, /var saved=await rpc\('smyl_approve_chat_request'[\s\S]{0,400}if\(!saved\)throw[\s\S]{0,600}remindersChanged\(\);syncGoogle\(\);/);
   assert.match(schedule, /select\('id,appointment_id,reminder_type,scheduled_for,status/);
   assert.match(inbox, /window\.SmylReminders\.dispatch\(true\)/);
 });
