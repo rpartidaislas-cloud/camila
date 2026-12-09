@@ -18,6 +18,9 @@ verify_jwt = true
 [functions.radiograph-sam-lab]
 verify_jwt = true
 
+[functions.radiograph-specialist-pilot]
+verify_jwt = true
+
 [functions.segment-teeth]
 verify_jwt = true
 
