@@ -75,6 +75,12 @@ verify_jwt = false
 [functions.mila-tts]
 verify_jwt = false
 
+# Sugerencia de material con IA para un servicio sin kit ni historial. La función exige sesión válida (requireUser) y inventory.read o inventory.manage por su cuenta;
+# solo sugiere (no escribe ni descuenta inventario) y a la IA solo viajan el nombre del servicio y la lista de insumos de una ubicación (nunca datos de pacientes).
+# verify_jwt = false por el mismo motivo que patient-import-extract: el preflight CORS (OPTIONS, sin Authorization) daría 401 en la puerta de entrada; la autenticación la hace la propia función.
+[functions.material-suggest]
+verify_jwt = false
+
 # MILA prepara borradores administrativos de cumplimiento. Exige sesión y settings.manage;
 # no recibe datos de pacientes y nunca guarda ni certifica sin confirmación en la interfaz.
 [functions.compliance-assistant]

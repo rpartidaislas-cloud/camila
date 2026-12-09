@@ -37,6 +37,11 @@
   var CLOSED_CHARGE_TEXT = 'No se pudo confirmar la cuenta: revisa Cobros antes de registrarla a mano';
   var NO_CONFIRMED_SERVICE_TEXT = 'Servicio sin confirmar: la cuenta se registra en Cobros';
   var KIT_NO_ACCESS = 'Sin acceso al kit; elige el material a mano';
+  var DATUM_BY_ORIGIN = { kit: 'Del kit, por confirmar: ', history: 'Sugerido, por confirmar: ', sug: 'Sugerido, por confirmar: ', ai: 'Sugerido por IA, por confirmar: ' };
+  var CHIP_BY_ORIGIN = { kit: 'del kit', history: 'sugerido', sug: 'sugerido', ai: 'IA' };
+  var AI_NONE = 'La IA no encontró material de tu inventario para este servicio.';
+  var AI_ERRORS = { credits: 'Sin créditos de IA: recarga en Mi cuenta.', forbidden: 'Tu rol no puede pedir sugerencias de material.', no_inventory: 'No hay insumos con existencia en esta ubicación.', quota: 'Llegaste al límite de sugerencias de IA por ahora. Intenta más tarde.' };
+  var AI_FAIL = 'No se pudo obtener la sugerencia. Intenta de nuevo.';
   var KIT_NONE = 'Este servicio no tiene kit; agrégalo en Inventario';
   var MOVEMENT_REASON = 'Protocolo de la consulta de hoy';
   var NO_ACCESS_TEXT = 'Sin acceso a inventario: el material se anota pero no se descuenta';
@@ -431,7 +436,7 @@
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
     var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null, reqSeen = { proc: '', list: [] }, hitOn = false, hitTimer = null;
-    var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {}, kitSnap = {}, kitSaving = false, kitSaveMsg = '', kitSaveTone = '';
+    var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {}, aiState = {}, kitSnap = {}, kitSaving = false, kitSaveMsg = '', kitSaveTone = '';
     var canInv = !!c.canInventory, canManage = !!c.canManageInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
     live.push(self);
@@ -455,7 +460,7 @@
     function frozen() { return locked() || signBusy; }
     function runOf() { var op = st.materials.op; return op ? runs[op.key] || null : null; }
     function busy() { var r = runOf(); return !!(r && r.status === 'running'); }
-    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
+    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; aiState = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
     // Las dos pistas de después de guardar (descuento y cuenta) son independientes; el resumen sale cuando ambas terminaron.
     function matPart() {
       var r = st.materials.result;
@@ -592,7 +597,7 @@
         }
         case 'anesthesia': { var a = s.anesthesia; if (a.none) return 'Sin anestesia'; var ag = PS && a.agent ? PS.ANESTHETICS.filter(function (x) { return x.id === a.agent; })[0] : null; return ag ? prop + ag.short + (a.carts ? ' ×' + a.carts : ' · faltan los cartuchos') : 'Sin registrar'; }
         case 'did': return prop ? 'MILA propone texto: revísalo' : '';
-        case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? (histOnly() ? 'Sugerido, por confirmar: ' : 'Del kit, por confirmar: ') : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
+        case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? DATUM_BY_ORIGIN[matOrigin()] : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
         case 'instructions': return s.instructions.na ? 'No aplica' : s.instructions.text.trim() || 'Opcional';
         case 'next': { if (s.next.na) return 'No aplica'; var nx = nextText(); if (nx) return nx; var sg = nextSuggestion(); return sg ? sg.text : 'Sin cita próxima'; }
         default: return '';
@@ -639,8 +644,9 @@
       paintPatient(); paintNote(); paintSteps(); paintAside();
       if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
-      if (els.matHint) els.matHint.textContent = kitApplied() ? (histOnly() ? histHint() : 'Viene del kit del servicio. Se descuenta al firmar.') : 'Se descuenta al firmar.';
-      if (els.acc_materials) els.acc_materials.textContent = histOnly() ? 'Confirmar el material sugerido' : 'Confirmar el material del kit';
+      if (els.matHint) els.matHint.textContent = kitApplied() ? matHintText() : 'Se descuenta al firmar.';
+      if (els.matAi) paintAiBox(els.matAi, false);
+      if (els.acc_materials) els.acc_materials.textContent = matOrigin() === 'kit' ? 'Confirmar el material del kit' : 'Confirmar el material sugerido';
       if (els.matKit) paintSaveKit();
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
@@ -676,7 +682,7 @@
     // Lo que falta para firmar: los espacios obligatorios de la nota y lo propuesto por confirmar (servicio, kit).
     function missingList() {
       var T = plantillas(), pd = procDef(st), miss = T.blanksMissing(pd.id, noteModel(st));
-      if (st.materials.proposed && st.materials.items.length) miss.unshift(histOnly() ? 'confirmar el material sugerido' : 'confirmar el material del kit');
+      if (st.materials.proposed && st.materials.items.length) miss.unshift(matOrigin() === 'kit' ? 'confirmar el material del kit' : 'confirmar el material sugerido');
       if (st.service.proposed && st.service.items.length) miss.unshift('confirmar el servicio');
       return miss;
     }
@@ -867,7 +873,7 @@
         var o = st[key]; o.na = !o.na;
         if (o.na && o.text !== undefined) o.text = '';
         if (key === 'materials') o.proposed = false;
-        if (o.na && key === 'materials') { o.items = []; kitPurge(); if (pk && pk.refresh) pk.refresh(); }
+        if (o.na && key === 'materials') { o.items = []; aiState = {}; kitPurge(); if (pk && pk.refresh) pk.refresh(); }
         if (o.na && key === 'bp') { o.sys = ''; o.dia = ''; o.proposed = false; }
         changed(); draw();
       });
@@ -905,7 +911,7 @@
       els.matChips.replaceChildren(); els.matChips.hidden = !st.materials.items.length;
       var anyKit = st.materials.items.some(function (x) { return kitQtyOf(x.item_id) > 0; });
       st.materials.items.forEach(function (it) {
-        var k = Math.min(kitQtyOf(it.item_id), it.qty), sug = fromHistoryOnly(it.item_id), tag = k > 0 ? (k >= it.qty ? (sug ? 'sugerido' : 'del kit') : (sug ? 'sugerido + a mano' : 'kit + a mano')) : anyKit ? 'a mano' : '';
+        var k = Math.min(kitQtyOf(it.item_id), it.qty), org = itemOrigin(it.item_id), tag = k > 0 ? (k >= it.qty ? CHIP_BY_ORIGIN[org] : CHIP_BY_ORIGIN[org] === 'del kit' ? 'kit + a mano' : CHIP_BY_ORIGIN[org] + ' + a mano') : anyKit ? 'a mano' : '';
         var b = btn(materialLabel(it) + (tag ? ' · ' + tag : '') + '  ✕', 'pc-btn pc-chip pc-mat-chip', function () { if (locked()) return; setQty(it.item_id, 0); });
         b.setAttribute('aria-label', 'Quitar ' + it.name); b.disabled = locked(); els.matChips.append(b);
       });
@@ -935,12 +941,18 @@
       var h = histRecs()[0], sv = h && st.service.items.filter(function (x) { return x.id === h.id; })[0], n = h ? Math.round(num(h.rec.n)) : 0;
       return 'Sugerido por lo que usa la clínica con ' + (sv ? svcLabel(sv) : 'este servicio') + (n > 0 ? ' (' + n + (n === 1 ? ' consulta' : ' consultas') + ')' : '') + '. Se descuenta al firmar.';
     }
-    function confirmMatMsg() { return 'Confirma el material ' + (histOnly() ? 'sugerido' : 'del kit') + ' (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; }
+    function confirmMatMsg() { return 'Confirma el material ' + (matOrigin() === 'kit' ? 'del kit' : 'sugerido') + ' (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; }
     function svcLabel(x) { return x.name || 'Servicio de la cita'; }
     function r3(n) { return Math.round(n * 1000) / 1000; }
     function inSvc(sid) { return st.service.items.some(function (x) { return x.id === sid; }); }
-    // ¿Lo que puso este insumo vino solo del historial de la clínica (no de un kit guardado)? Para decir «sugerido» en vez de «del kit».
-    function fromHistoryOnly(itemId) { var any = false, all = true; Object.keys(st.service.kit).forEach(function (k) { var r = st.service.kit[k]; (r.c || []).forEach(function (x) { if (x.item_id === itemId && num(x.qty) > 0) { any = true; if (r.src !== 'history') all = false; } }); }); return any && all; }
+    // Origen de lo que puso este insumo: 'history' (historial de la clínica), 'ai' (sugerencia de IA), 'sug' (ambos) o 'kit' (un kit guardado, aunque haya más).
+    function itemOrigin(itemId) { var any = false, kit = false, h = false, a = false; Object.keys(st.service.kit).forEach(function (k) { var r = st.service.kit[k]; (r.c || []).forEach(function (x) { if (x.item_id === itemId && num(x.qty) > 0) { any = true; if (r.src === 'history') h = true; else if (r.src === 'ai') a = true; else kit = true; } }); }); return !any || kit ? 'kit' : h && a ? 'sug' : a ? 'ai' : 'history'; }
+    // Origen de todo lo propuesto: 'ai' | 'history' | 'sug' (ambos) | 'kit'.
+    function matOrigin() { var l = histRecs(); if (!l.length) return 'kit'; var h = l.some(function (x) { return x.rec.src === 'history'; }), a = l.some(function (x) { return x.rec.src === 'ai'; }), k = l.some(function (x) { return x.rec.src !== 'history' && x.rec.src !== 'ai'; }); return k ? 'kit' : h && a ? 'sug' : a ? 'ai' : 'history'; }
+    function matHintText() {
+      var o = matOrigin();
+      return o === 'history' ? histHint() : o === 'ai' ? 'Sugerido por IA a partir de tu inventario: revisa cantidades. Se descuenta al firmar.' : o === 'sug' ? 'Sugerido por el historial de la clínica y por IA: revisa cantidades. Se descuenta al firmar.' : 'Viene del kit del servicio. Se descuenta al firmar.';
+    }
     function kitQtyOf(itemId) { var t = 0; Object.keys(st.service.kit).forEach(function (k) { (st.service.kit[k].c || []).forEach(function (x) { if (x.item_id === itemId) t += num(x.qty); }); }); return r3(t); }
     // Lo que los kits pusieron nunca supera lo que hay elegido: si el doctor bajó la cantidad a mano, se descuenta de los últimos kits.
     function kitClamp(itemId) {
@@ -954,7 +966,7 @@
     function kitReset() { st.service.kit = {}; }
     // Al quitar un servicio se resta SOLO lo que su kit puso (sin bajar de 0).
     function kitDrop(sid) {
-      var rec = st.service.kit[sid]; delete st.service.kit[sid]; delete kitBusy[sid];
+      var rec = st.service.kit[sid]; delete st.service.kit[sid]; delete kitBusy[sid]; delete aiState[sid];
       ((rec && rec.c) || []).forEach(function (x) {
         var items = st.materials.items, at = -1; items.forEach(function (it, i) { if (it.item_id === x.item_id) at = i; });
         if (at < 0) return;
@@ -991,7 +1003,7 @@
         contrib.push({ item_id: it.item_id, qty: add }); added = true;
       });
       if (added) { m.na = false; m.location = stock.location; m.proposed = true; }
-      st.service.kit[sid] = { status: 'ok', c: contrib, notes: notes, src: meta && meta.src === 'history' ? 'history' : 'kit', n: meta && meta.n ? meta.n : 0 };
+      st.service.kit[sid] = { status: 'ok', c: contrib, notes: notes, src: meta && (meta.src === 'history' || meta.src === 'ai') ? meta.src : 'kit', n: meta && meta.n ? meta.n : 0 };
     }
     function applyKit(sid) {
       var rec = st.service.kit[sid];
@@ -1011,7 +1023,7 @@
               if (!id || q <= 0 || !stock.items.some(function (i) { return i.item_id === id; })) return;     // sin existencia aquí: se omite en silencio
               rs.push({ item_id: id, expected_quantity: q }); n = Math.max(n, Math.round(num(x.appointments)));
             });
-            return rs.length ? { status: 'ok', stock: stock, rows: rs, src: 'history', n: n, snap: [] } : { status: 'nokit', notes: [KIT_NONE], snap: [] };
+            return rs.length ? { status: 'ok', stock: stock, rows: rs, src: 'history', n: n, snap: [] } : { status: 'nokit', notes: [KIT_NONE], snap: [], loc: stock.location };
           });
         });
       }).then(null, function (e) {
@@ -1021,9 +1033,66 @@
         delete kitBusy[sid];
         if (disposed || !host.isConnected || !inSvc(sid)) { delete st.service.kit[sid]; return; }
         if (r.snap) kitSnap[sid] = r.snap;
-        if (r.status === 'ok') { kitAdd(sid, r.stock, r.rows, r); if (r.src === 'history') st.service.kit[sid].notes = []; } else st.service.kit[sid] = { status: r.status, c: [], notes: r.notes };
+        if (r.status === 'ok') { kitAdd(sid, r.stock, r.rows, r); if (r.src === 'history') st.service.kit[sid].notes = []; } else st.service.kit[sid] = r.loc ? { status: r.status, c: [], notes: r.notes, loc: r.loc } : { status: r.status, c: [], notes: r.notes };
         persist(); paint(); if (pk && pk.paintList) pk.paintList();
       });
+    }
+    /* ---------- «Sugerir material con IA» (solo a pedido) ---------- */
+    function canAi() { var s = sb(); return !!(canInv && s && s.functions && typeof s.functions.invoke === 'function'); }
+    function aiLoc(sid) { var rec = st.service.kit[sid]; return st.materials.location || (rec && rec.loc) || ''; }
+    // Solo cuando el servicio quedó «sin kit» (ni kit ni historial útil) y ya hay ubicación; nunca con «sin acceso».
+    function aiOffer(sid) { var rec = st.service.kit[sid]; return !!(rec && rec.status === 'nokit' && canAi() && aiLoc(sid) && !frozen() && !st.materials.na && inSvc(sid)); }
+    // supabase-js deja el cuerpo de una respuesta HTTP de error en error.context (un Response): se lee sin confiar en que exista.
+    function aiErrBody(e) {
+      var ctx = e && e.context;
+      if (ctx && typeof ctx.json === 'function') return Promise.resolve().then(function () { return ctx.json(); }).then(function (b) { return b && typeof b === 'object' ? b : {}; }, function () { return {}; });
+      return Promise.resolve(ctx && typeof ctx === 'object' ? ctx : {});
+    }
+    function aiFailText(b) {
+      var msg = b && typeof b.error === 'string' ? b.error.trim().slice(0, 240) : '', code = b && typeof b.code === 'string' ? b.code : '';
+      return msg || AI_ERRORS[code] || AI_FAIL;
+    }
+    function suggestAi(sid) {
+      var rec = st.service.kit[sid], loc = aiLoc(sid), cur = aiState[sid];
+      if (!aiOffer(sid) || (cur && cur.loading)) return Promise.resolve();
+      var mine = { loading: true, msg: '', tone: '' }; aiState[sid] = mine; paint();
+      var live = function () { return aiState[sid] === mine && st.service.kit[sid] === rec && inSvc(sid) && aiLoc(sid) === loc && !frozen() && !st.materials.na && !disposed && host.isConnected; };
+      return Promise.resolve().then(function () { return sb().functions.invoke('material-suggest', { body: { service_id: sid, location_id: loc } }); }).then(function (r) {
+        var d = r && r.data;
+        if (r && r.error) return aiErrBody(r.error).then(function (b) { return { fail: b }; });
+        if (d && d.ok === true && Array.isArray(d.items)) return { items: d.items };
+        return { fail: d && typeof d === 'object' ? d : {} };
+      }, function (e) { return aiErrBody(e).then(function (b) { return { fail: b }; }); }).then(function (r) {
+        if (r.fail || !live()) return r;
+        return loadStock(loc).then(function (stock) { r.stock = stock; return r; });
+      }).then(null, function () { return { fail: {} }; }).then(function (r) {
+        if (aiState[sid] !== mine) return;
+        if (!live()) { delete aiState[sid]; if (!disposed && host.isConnected) paint(); return; }
+        if (r.fail) { aiState[sid] = { loading: false, msg: aiFailText(r.fail), tone: 'err' }; paint(); return; }
+        var rows = [], seen = {};
+        r.items.forEach(function (x) {
+          var id = str(x && x.item_id), q = r3(num(x && x.quantity));
+          if (!id || q <= 0 || !r.stock || r.stock.location !== loc || !r.stock.items.some(function (i) { return i.item_id === id; })) return;     // sin existencia aquí: se omite en silencio
+          if (seen[id] !== undefined) rows[seen[id]].expected_quantity = r3(rows[seen[id]].expected_quantity + q); else { seen[id] = rows.length; rows.push({ item_id: id, expected_quantity: q }); }
+        });
+        if (rows.length) { kitAdd(sid, r.stock, rows, { src: 'ai' }); st.service.kit[sid].notes = []; }
+        if (!rows.length || !st.service.kit[sid].c.length) { st.service.kit[sid] = rec; aiState[sid] = { loading: false, msg: AI_NONE, tone: '' }; paint(); return; }
+        delete aiState[sid]; persist(); paint(); if (pk && pk.paintList) pk.paintList();
+      });
+    }
+    // Botón (o aviso) por servicio en «sin kit»; se usa en la nota de servicios y en la hoja de material.
+    function paintAiBox(box, append) {
+      if (!append) box.replaceChildren();
+      var many = st.service.items.length > 1;
+      st.service.items.forEach(function (x) {
+        var a = aiState[x.id], offer = aiOffer(x.id); if (!offer && !(a && !a.loading && a.msg && st.service.kit[x.id] && st.service.kit[x.id].status === 'nokit')) return;
+        if (offer) {
+          var b = btn(a && a.loading ? 'Buscando sugerencia…' : 'Sugerir material con IA' + (many ? ' (' + svcLabel(x) + ')' : ''), 'pc-btn pc-step-btn pc-ai-btn', function () { suggestAi(x.id); });
+          b.disabled = !!(a && a.loading); b.dataset.aiSvc = x.id; if (many) b.setAttribute('aria-label', 'Sugerir material con IA para ' + svcLabel(x)); box.append(b);
+        }
+        if (a && !a.loading && a.msg) box.append(el('p', a.tone === 'err' ? 'pc-err' : 'pc-hint', (many ? svcLabel(x) + ': ' : '') + a.msg, { 'data-ai-note': a.tone || 'info' }));
+      });
+      if (!append) box.hidden = !box.firstChild;
     }
     function applyKits() { return Promise.all(st.service.items.map(function (x) { return applyKit(x.id); })); }
     function addService(row) {
@@ -1137,10 +1206,11 @@
       items.forEach(function (x) {
         var rec = st.service.kit[x.id]; if (!rec) return;
         var lines = rec.status === 'loading' ? ['Buscando el kit…'] : rec.notes.slice();
-        if (rec.status === 'ok' && (rec.c || []).length) lines.unshift(rec.src === 'history' ? 'Material sugerido por lo que usa la clínica' + (num(rec.n) > 0 ? ' (' + Math.round(num(rec.n)) + (Math.round(num(rec.n)) === 1 ? ' consulta' : ' consultas') + ')' : '') + ': confírmalo en «Material»' : 'Material del kit agregado: confírmalo en «Material»');
+        if (rec.status === 'ok' && (rec.c || []).length) lines.unshift(rec.src === 'ai' ? 'Material sugerido por IA: confírmalo en «Material»' : rec.src === 'history' ? 'Material sugerido por lo que usa la clínica' + (num(rec.n) > 0 ? ' (' + Math.round(num(rec.n)) + (Math.round(num(rec.n)) === 1 ? ' consulta' : ' consultas') + ')' : '') + ': confírmalo en «Material»' : 'Material del kit agregado: confírmalo en «Material»');
         lines.forEach(function (t) { var p = el('p', 'pc-hint pc-kit-note', svcLabel(x) + ': ' + t, { 'data-kit-note': rec.status }); els.svcNotes.append(p); });
         if (rec.status === 'error') els.svcNotes.append(btn('Reintentar kit', 'pc-btn pc-step-btn', function () { applyKit(x.id); }));
       });
+      paintAiBox(els.svcNotes, true);
     }
     function buildPicker(box) {
       pk = { stock: null, status: 'idle', query: '', refresh: null };
@@ -1655,7 +1725,8 @@
       acts.append(acceptBtn('materials'), change);
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
       els.matHint = el('p', 'pc-hint nt-sheet-hint', 'Se descuenta al firmar.');
-      more.append(sh, els.matHint);
+      els.matAi = el('div', 'pc-ai-box', null, { 'aria-live': 'polite' }); els.matAi.hidden = true;
+      more.append(sh, els.matHint, els.matAi);
       if (canInv && canManage) { els.matKit = el('div', 'pc-savekit'); els.matKit.hidden = true; els.matKitBtn = btn('Guardar como kit', 'pc-btn pc-step-btn', saveKit); els.matKitMsg = el('p', 'pc-hint', '', { 'aria-live': 'polite' }); els.matKitMsg.hidden = true; els.matKit.append(els.matKitBtn, els.matKitMsg); }
       if (canInv) more.append.apply(more, [els.matChips, picker].concat(els.matKit ? [els.matKit] : [], [naBtn('materials', 'Sin material'), other]));
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));

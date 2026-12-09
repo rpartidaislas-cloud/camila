@@ -37,6 +37,7 @@ const MUTATIONS = {
   importes_en_cero: () => { mutate("v == null || v === '' || !isFinite(n) || n <= 0 ? ''", 'false ? \'\''); mutate("if (x && x.total_amount != null && isFinite(Number(x.total_amount))) o.total_amount = Number(x.total_amount);", 'o.total_amount = Number(x && x.total_amount) || 0;'); },
   sin_aviso_manual: () => mutate('if (ch.manual) lines.push(MANUAL_TEXT);', ''),
   funcion_inexistente_con_reintento: () => { source = source.replace(/if \(code === 'PGRST202' \|\| code === '42883'[^\n]*\n/, 'if (false) return {};\n'); },
+  ia_tardia_tras_sin_material: () => { mutate('aiLoc(sid) === loc && !frozen() && !st.materials.na && !disposed', 'aiLoc(sid) === loc && !disposed'); mutate("o.items = []; aiState = {}; kitPurge();", 'o.items = []; kitPurge();'); },
   prefill_sin_servicios: () => mutate("if (svcs) did += '\\nServicios: ' + svcs;", ''),
   servicios_repetidos: () => mutate('|| inSvc(row.id)) return;', ') return;')
 };
@@ -118,7 +119,13 @@ window.__mk = function (cfg) {
       log.movements.push({ id: a.p_id, key: a.p_idempotency_key }); return { data: a.p_id };
     }
   };
-  const sb = { from: table, rpc: async (name, args) => {
+  const sb = { from: table, functions: cfg.noFunctions ? undefined : { invoke: async (name, opts) => {
+    log.invokes = log.invokes || []; log.invokes.push([name, JSON.parse(JSON.stringify(opts))]);
+    if (cfg.aiDelay) await sleep(cfg.aiDelay);
+    const a = typeof cfg.ai === 'function' ? cfg.ai(opts) : cfg.ai;
+    if (a && a.throw) throw a.throw; if (a && a.httpError) return { data: null, error: a.httpError };
+    return { data: a === undefined ? null : a, error: null };
+  } }, rpc: async (name, args) => {
     log.rpc.push([name, JSON.parse(JSON.stringify(args))]);
     if (name === 'smyl_post_consulta_charges') {
       log.charges.push(JSON.parse(JSON.stringify(args))); log.inflight++; log.maxInflight = Math.max(log.maxInflight, log.inflight);
@@ -656,4 +663,137 @@ test('pestañas con categorías propias: nombre, orden, ocultas fuera de pestañ
   assert.deepEqual(out.oculta, ['Blanqueamiento'], 'una categoría oculta sigue encontrándose al buscar');
   assert.ok(out.sinTabla.includes('Prevención y limpieza') && !out.sinTabla.includes('Higiene'));
   assert.equal(out.n, 30); assert.match(out.msg, /Mostrando 30 de 45: escribe para buscar/);
+});
+
+/* ---------- «Sugerir material con IA» (Fase 3b): solo a pedido, entra por la vía del kit ---------- */
+const AIOK = { ok: true, items: [{ item_id: 'guantes', quantity: 2 }, { item_id: 'ionomero', quantity: 1 }, { item_id: 'fantasma', quantity: 1 }, { item_id: 'resina', quantity: 0.5 }] };
+
+test('IA: el botón solo aparece sin kit y sin historial, con inventario y ubicación, y con sb.functions; jamás se llama solo', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([USUAL, LIMP, AIOK]) => {
+    const r = {}, run = async (name, o) => { const c = window.__boot(Object.assign({ patient: name, state: window.__ready() }, LIMP, o)); await window.__wait(100); return c; };
+    const info = (c) => [c.host.querySelectorAll('.pc-ai-btn').length, (c.fake.log.invokes || []).length];
+    let c = await run('a', { cfg: { ai: AIOK } }); r.nokit = info(c); r.nokitTextos = [...c.host.querySelectorAll('.pc-ai-btn')].map((b) => b.textContent); r.enHoja = c.host.querySelectorAll('.nt-more .pc-ai-btn').length; r.enNotas = c.host.querySelectorAll('.nt-kitnote .pc-ai-btn').length;
+    c = await run('b', { cfg: { ai: AIOK, usualError: Object.assign(new Error('x'), { code: '42501' }) } }); r.noaccess = info(c);
+    c = await run('c', { cfg: { ai: AIOK }, canInventory: false }); r.sinInv = info(c);
+    c = await run('d', { cfg: { ai: AIOK }, appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' } }); r.conKit = info(c);
+    c = await run('e', { cfg: { ai: AIOK, usual: USUAL } }); r.conHistorial = info(c);
+    c = await run('f', { cfg: { ai: AIOK, noFunctions: true } }); r.sinFunctions = info(c);
+    c = await run('g', { cfg: { ai: AIOK, locations: [{ id: 'L1', name: 'A', branch_id: 'b1', active: true }, { id: 'L2', name: 'B', branch_id: 'b1', active: true }] } }); r.sinUbicacion = [info(c), c.api.state().service.kit['s-limp'].status];
+    c = await run('h', { cfg: { ai: AIOK } }); await c.addService('Resina'); await window.__wait(60); r.varios = [[...c.host.querySelectorAll('.pc-ai-btn')].map((b) => b.dataset.aiSvc + '|' + b.textContent), c.chips()];
+    await window.__wait(150); r.sinLlamar = (c.fake.log.invokes || []).length;
+    return r;
+  }, [USUAL, LIMP, AIOK]));
+  assert.deepEqual(out.nokit, [2, 0], 'un botón en la nota de servicios y otro en la hoja; ninguna llamada solo por montar');
+  assert.deepEqual(out.nokitTextos, ['Sugerir material con IA', 'Sugerir material con IA']); assert.deepEqual([out.enHoja, out.enNotas], [1, 1]);
+  assert.deepEqual(out.noaccess, [0, 0]); assert.deepEqual(out.sinInv, [0, 0]); assert.deepEqual(out.conKit, [0, 0]); assert.deepEqual(out.conHistorial, [0, 0]); assert.deepEqual(out.sinFunctions, [0, 0]);
+  assert.deepEqual(out.sinUbicacion, [[0, 0], 'needloc']);
+  assert.equal(out.varios[0].length, 2); assert.ok(out.varios[0].every((t) => t.startsWith('s-limp|Sugerir material con IA (Limpieza)')), 'un botón por servicio sin kit (solo Limpieza; Resina tiene kit)');
+  assert.equal(out.sinLlamar, 0);
+});
+
+test('IA: éxito → propuesto por la vía del kit (body exacto, sin existencia omitido, textos y chips «IA», firma bloqueada hasta confirmar, quitar el servicio resta, guardar como kit tras confirmar)', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([LIMP, AIOK]) => {
+    const r = {};
+    let c = window.__boot(Object.assign({ state: window.__ready(), canManageInventory: true, cfg: { ai: AIOK, aiDelay: 60 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(5);
+    const b = c.q('.nt-kitnote .pc-ai-btn'); r.loading = [b.textContent, b.disabled, c.q('.nt-more .pc-ai-btn').disabled, c.chips()];
+    b.click(); r.dobleClic = (c.fake.log.invokes || []).length;
+    await window.__wait(150);
+    r.invokes = c.fake.log.invokes; r.chips = c.chips(); r.notes = c.notes(); r.rec = JSON.parse(JSON.stringify(c.api.state().service.kit['s-limp'])); r.botones = c.host.querySelectorAll('.pc-ai-btn').length;
+    r.state = c.q('[data-step=materials]').dataset.state; r.datum = c.q('[data-step=materials] .pc-dat').textContent; r.acc = c.q('[data-step=materials] .pc-accept').textContent; r.hint = c.q('.nt-sheet-hint').textContent;
+    r.guardarAntes = c.q('.pc-savekit').hidden || c.q('.pc-savekit-btn') === null ? 'oculto' : [...c.host.querySelectorAll('.pc-savekit button')].map((x) => x.hidden);
+    await c.save(); r.saves = c.saves.length; r.msg = c.msg(); r.missing = c.q('.pc-missing').textContent; r.movs0 = c.fake.log.movements.length;
+    c.q('[data-step=materials] .pc-accept').click(); r.after = c.q('[data-step=materials]').dataset.state; r.chipsDespues = c.chips();
+    r.guardar = [...c.host.querySelectorAll('.pc-savekit button')].map((x) => [x.hidden, x.textContent]);
+    await c.saved(); r.saves2 = c.saves.length; r.movs = c.fake.log.movements.length;
+    c = window.__boot(Object.assign({ patient: 'q', state: window.__ready(), cfg: { ai: AIOK } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(60); r.antes = c.chips();
+    c.q('[aria-label="Quitar Limpieza"]').click(); r.quitado = c.chips(); r.recQuitado = Object.keys(c.api.state().service.kit);
+    return r;
+  }, [LIMP, AIOK]));
+  assert.deepEqual(out.loading, ['Buscando sugerencia…', true, true, []]); assert.equal(out.dobleClic, 1, 'no se pide dos veces');
+  assert.deepEqual(out.invokes, [['material-suggest', { body: { service_id: 's-limp', location_id: 'L1' } }]], 'solo servicio y ubicación: sin paciente ni cita');
+  assert.deepEqual(out.chips, ['Guantes ×2 · IA ✕', 'Resina A2 ×0.5 · IA ✕'], 'ionómero (sin existencia) e insumo desconocido se omiten');
+  assert.deepEqual(out.notes, ['Limpieza: Material sugerido por IA: confírmalo en «Material»']);
+  assert.deepEqual([out.rec.status, out.rec.src, out.rec.c, out.rec.notes], ['ok', 'ai', [{ item_id: 'guantes', qty: 2 }, { item_id: 'resina', qty: 0.5 }], []]); assert.equal(out.botones, 0);
+  assert.equal(out.state, 'proposed'); assert.equal(out.datum.indexOf('Sugerido por IA, por confirmar: '), 0); assert.equal(out.acc, 'Confirmar el material sugerido');
+  assert.equal(out.hint, 'Sugerido por IA a partir de tu inventario: revisa cantidades. Se descuenta al firmar.');
+  assert.equal(out.saves, 0); assert.match(out.msg, /Confirma el material sugerido/); assert.match(out.missing, /confirmar el material sugerido/); assert.equal(out.movs0, 0, 'nada se descuenta sin confirmar y firmar');
+  assert.equal(out.after, 'done'); assert.equal(out.guardar[0][0], false); assert.equal(out.guardar[0][1], 'Guardar como kit de Limpieza');
+  assert.equal(out.saves2, 1); assert.equal(out.movs, 1);
+  assert.equal(out.antes.length, 2); assert.deepEqual(out.quitado, []); assert.deepEqual(out.recQuitado, []);
+});
+
+test('IA: sin renglones útiles → aviso y sigue «sin kit» (se puede reintentar)', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([LIMP]) => {
+    const r = {}, run = async (name, ai) => { const c = window.__boot(Object.assign({ patient: name, state: window.__ready(), cfg: { ai } }, LIMP)); await window.__wait(100); c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(60); return c; };
+    let c = await run('a', { ok: true, items: [] }); r.vacio = [c.q('[data-ai-note]').textContent, c.chips(), c.api.state().service.kit['s-limp'].status, c.host.querySelectorAll('.pc-ai-btn').length, c.q('[data-step=materials]').dataset.state];
+    c = await run('b', { ok: true, items: [{ item_id: 'ionomero', quantity: 1 }, { item_id: 'guantes', quantity: 0 }] }); r.sinExistencia = [c.q('[data-ai-note]').textContent, c.chips(), c.api.state().service.kit['s-limp'].status];
+    c = await run('c', { ok: true, items: [{ item_id: 'guantes', quantity: 2 }] }); r.ia = c.chips();
+    return r;
+  }, [LIMP]));
+  assert.deepEqual(out.vacio, ['La IA no encontró material de tu inventario para este servicio.', [], 'nokit', 2, 'todo']);
+  assert.deepEqual(out.sinExistencia, ['La IA no encontró material de tu inventario para este servicio.', [], 'nokit']);
+  assert.deepEqual(out.ia, ['Guantes ×2 · IA ✕']);
+});
+
+test('IA: cada código de error y los fallos de red muestran su aviso, sin dejar estado a medias', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([LIMP]) => {
+    const r = {}, ctx = (body) => Object.assign(new Error('Edge Function returned a non-2xx status code'), { name: 'FunctionsHttpError', context: { json: async () => body } });
+    const run = async (name, ai) => { const c = window.__boot(Object.assign({ patient: name, state: window.__ready(), cfg: { ai } }, LIMP)); await window.__wait(100); c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(60);
+      return [c.q('[data-ai-note]') && c.q('[data-ai-note]').textContent, c.q('[data-ai-note]') && c.q('[data-ai-note]').className, c.api.state().service.kit['s-limp'].status, c.chips(), c.host.querySelectorAll('.pc-ai-btn:not([disabled])').length, c.q('[data-step=materials]').dataset.state]; };
+    r.quotaMsg = await run('a', { ok: false, code: 'quota', error: 'Hoy ya usaste 20 sugerencias.' });
+    r.quotaSin = await run('b', { ok: false, code: 'quota' });
+    r.credits = await run('c', { ok: false, code: 'credits' }); r.forbidden = await run('d', { ok: false, code: 'forbidden' }); r.noInv = await run('e', { ok: false, code: 'no_inventory' });
+    r.otro = await run('f', { ok: false, code: 'raro' }); r.sinCodigo = await run('g', { ok: false });
+    r.http402 = await run('h', { httpError: ctx({ ok: false, code: 'credits', error: '' }) }); r.http403 = await run('i', { httpError: ctx({ ok: false, code: 'forbidden', error: 'Solo administradores.' }) });
+    r.httpSinCuerpo = await run('j', { httpError: new Error('boom') }); r.httpCuerpoRoto = await run('k', { httpError: Object.assign(new Error('boom'), { context: { json: async () => { throw new Error('no json'); } } }) });
+    r.red = await run('l', { throw: new TypeError('Failed to fetch') }); r.nulo = await run('m', null); r.raro = await run('n', { ok: true, items: 'x' });
+    return r;
+  }, [LIMP]));
+  const base = ['pc-err', 'nokit', [], 2, 'todo'], row = (t) => [t, ...base];
+  assert.deepEqual(out.quotaMsg, row('Hoy ya usaste 20 sugerencias.')); assert.equal(out.quotaSin[0].length > 10, true); assert.deepEqual(out.quotaSin.slice(1), base);
+  assert.deepEqual(out.credits, row('Sin créditos de IA: recarga en Mi cuenta.')); assert.deepEqual(out.forbidden, row('Tu rol no puede pedir sugerencias de material.')); assert.deepEqual(out.noInv, row('No hay insumos con existencia en esta ubicación.'));
+  assert.deepEqual(out.otro, row('No se pudo obtener la sugerencia. Intenta de nuevo.')); assert.deepEqual(out.sinCodigo, row('No se pudo obtener la sugerencia. Intenta de nuevo.'));
+  assert.deepEqual(out.http402, row('Sin créditos de IA: recarga en Mi cuenta.')); assert.deepEqual(out.http403, row('Solo administradores.'));
+  for (const k of ['httpSinCuerpo', 'httpCuerpoRoto', 'red', 'nulo', 'raro']) assert.deepEqual(out[k], row('No se pudo obtener la sugerencia. Intenta de nuevo.'), k);
+});
+
+test('IA: carrera — si cambian el servicio o la ubicación durante la llamada, la respuesta tardía no mete material', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([LIMP, AIOK]) => {
+    const r = {};
+    let c = window.__boot(Object.assign({ patient: 'a', state: window.__ready(), cfg: { ai: AIOK, aiDelay: 80 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(10);
+    c.q('[aria-label="Quitar Limpieza"]').click(); await window.__wait(20); await c.addService('Limpieza'); await window.__wait(200);
+    r.quitarYVolver = [c.chips(), c.api.state().service.kit['s-limp'].status, c.api.state().service.kit['s-limp'].src || '', c.q('[data-step=materials]').dataset.state, c.host.querySelectorAll('.pc-ai-btn:not([disabled])').length];
+    c = window.__boot(Object.assign({ patient: 'b', state: window.__ready(), cfg: { ai: AIOK, aiDelay: 80 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(10);
+    c.q('[aria-label="Quitar Limpieza"]').click(); await window.__wait(200);
+    r.quitar = [c.chips(), Object.keys(c.api.state().service.kit), c.api.state().materials.items.length];
+    c = window.__boot(Object.assign({ patient: 'c', state: window.__ready(), cfg: { ai: AIOK, aiDelay: 80 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(10);
+    c.api.state().materials.location = 'L9'; await window.__wait(200);
+    r.ubicacion = [c.chips(), c.api.state().service.kit['s-limp'].status, c.api.state().materials.items.length];
+    return r;
+  }, [LIMP, AIOK]));
+  assert.deepEqual(out.quitarYVolver, [[], 'nokit', '', 'todo', 2], 'la respuesta vieja no toca el servicio nuevo');
+  assert.deepEqual(out.quitar, [[], [], 0]); assert.deepEqual(out.ubicacion, [[], 'nokit', 0]);
+});
+
+test('IA: una respuesta tardía tras «Sin material» o durante la firma no entra ni se descuenta', { skip }, async () => {
+  const out = await withPage(390, (page) => page.evaluate(async ([LIMP, AIOK]) => {
+    const r = {}, naBtn = (c) => [...c.host.querySelectorAll('.pc-na')].find((b) => b.textContent === 'Sin material');
+    let c = window.__boot(Object.assign({ patient: 'a', state: window.__ready(), cfg: { ai: AIOK, aiDelay: 80 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(10);
+    naBtn(c).click(); await window.__wait(200);
+    r.sinMaterial = [c.chips(), c.api.state().materials.items.length, c.api.state().materials.na, c.q('[data-step=materials]').dataset.state];
+    c = window.__boot(Object.assign({ patient: 'b', state: window.__ready(), cfg: { ai: AIOK, aiDelay: 80 } }, LIMP)); await window.__wait(100);
+    c.q('.nt-kitnote .pc-ai-btn').click(); await window.__wait(10);
+    naBtn(c).click(); await c.save(); await window.__wait(200);
+    if (c.saves.length) { c.saves[c.saves.length - 1].done(); await window.__wait(80); }
+    r.firmando = [c.saves.length, c.api.state().materials.items.length, c.fake.log.movements.length];
+    return r;
+  }, [LIMP, AIOK]));
+  assert.deepEqual(out.sinMaterial, [[], 0, true, 'na']);
+  assert.equal(out.firmando[1], 0); assert.equal(out.firmando[2], 0, 'nada de IA se descuenta');
 });

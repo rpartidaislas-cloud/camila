@@ -3,6 +3,28 @@
 - A petición de Ricardo («no le entiendo a los parámetros»): el panel «Motor» queda con «¿Cómo quieres segmentar?» (IA / práctica) y un botón de cargar modelo; tamaño del modelo, contraste, «Mayor precisión» y «Verificar dos veces» pasan a «Opciones avanzadas»; el motor remoto muestra «Qué buscar» y «Sensibilidad» dentro de «Ajustes». Mismos ids; las pruebas abren esos `<details>`.
 - Las llamadas al motor remoto tienen tiempo límite (90 s `start`, 45 s `status`) y errores claros: antes podían quedarse en «Enviando…» para siempre.
 - La prueba «ruta de SAM (worker de reemplazo)» falló alguna vez al correr junto a otros archivos (lentitud) y pasa sola; causa no confirmada.
+## 2026-12-09 — Claude — Fase 3b · Sugerir material con IA en la consulta (SQL chico + función nueva)
+
+- **Migración** `20270129110000_smyl_ai_usage_material_suggest.sql` (**aplicar a mano en SMYL**): agrega `material_suggest` al check `smyl_ai_usage_log_feature_check` y conserva los 10 valores de `20261222100000`. Tiene sentinel y los bundles están regenerados.
+- **Función edge nueva** `material-suggest` (`supabase/functions/material-suggest/index.ts` y `_shared/material-suggest-core.mjs`; bundle `docs/bundles/material-suggest.single-file.ts`; `verify_jwt = false` en `config.toml`). **Hay que desplegarla.**
+  - **Permiso:** `inventory.read` o `inventory.manage` (el dueño pasa), validado en el servidor con la sesión de quien llama.
+  - **Validaciones:** servicio activo de la clínica, ubicación visible (`smyl_inventory_location_visible`) e inventario leído con `smyl_inventory_snapshot`, también con la sesión de quien llama.
+  - **A la IA solo van** el nombre, la categoría y el tipo de consulta del servicio, más los insumos con existencia (nombre y unidad). Los fármacos y anestésicos se filtran por nombre o categoría. No viaja nada del paciente ni costos.
+  - **Topes por clínica:** `MATERIAL_SUGGEST_DAILY_LIMIT` (40) y `MATERIAL_SUGGEST_MONTHLY_LIMIT` (400). Cobra 1 `ai_credits` solo si la IA respondió algo legible. Sin existencias responde `no_inventory`, sin llamar a la IA ni cobrar.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=20`): botón «Sugerir material con IA», que solo se usa a pedido.
+  - Aparece solo si el servicio está «sin kit» y sin historial, hay acceso al inventario y hay ubicación.
+  - Lo sugerido entra por el mismo camino que el kit: «Sugerido por IA, por confirmar», chips «IA», bloquea la firma hasta confirmar y se descuenta al firmar.
+  - Una respuesta que llega tarde se descarta en estos casos: cambió el servicio o la ubicación, se marcó «Sin material» o se está firmando.
+- **Consumo:** etiqueta «Consulta · Sugerir material» (`smyl-consumption.js` `?v=15`). `CACHE_VERSION` `-consulta-fase3b-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/material-suggest-core.test.mjs`, `tests/material-suggest.test.mjs`, `tests/smyl-ai-usage-material-suggest-pglite.test.mjs` y 6 pruebas nuevas en `smyl-protocolo-servicio-cargo`, con la mutación `ia_tardia_tras_sin_material`.
+- **Límites / no probado:**
+  - La llamada real a Anthropic y la calidad de las sugerencias.
+  - La función corriendo en Deno/Supabase (las pruebas son estáticas, sin `deno check`).
+  - El `error.context` real de supabase-js.
+  - Los topes no son atómicos (mismo patrón que las otras funciones de IA).
+  - El filtro de fármacos es heurístico.
+  - El guard de «firmando» (`frozen()`) se validó leyendo el código; su prueba cubre el caso con «Sin material».
+- **Siguiente:** Fase 4, según el orden acordado.
 
 ## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
 
