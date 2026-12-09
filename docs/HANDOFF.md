@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Laboratorio: panel simplificado y tiempo límite del motor remoto
+
+- A petición de Ricardo («no le entiendo a los parámetros»): el panel «Motor» queda con «¿Cómo quieres segmentar?» (IA / práctica) y un botón de cargar modelo; tamaño del modelo, contraste, «Mayor precisión» y «Verificar dos veces» pasan a «Opciones avanzadas»; el motor remoto muestra «Qué buscar» y «Sensibilidad» dentro de «Ajustes». Mismos ids; las pruebas abren esos `<details>`.
+- Las llamadas al motor remoto tienen tiempo límite (90 s `start`, 45 s `status`) y errores claros: antes podían quedarse en «Enviando…» para siempre.
+- La prueba «ruta de SAM (worker de reemplazo)» falló alguna vez al correr junto a otros archivos (lentitud) y pasa sola; causa no confirmada.
 ## 2026-12-09 — Claude — Fase 3b · Sugerir material con IA en la consulta (SQL chico + función nueva)
 
 - **Migración** `20270129110000_smyl_ai_usage_material_suggest.sql` (**aplicar a mano en SMYL**): agrega `material_suggest` al check `smyl_ai_usage_log_feature_check` y conserva los 10 valores de `20261222100000`. Tiene sentinel y los bundles están regenerados.
