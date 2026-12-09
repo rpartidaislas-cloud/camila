@@ -16,3 +16,5 @@ Los textos oficiales (Ley General de Salud, reglamentos, NOM, lineamientos de so
 3. Leyenda en pantalla exigible para funciones de apoyo.
 4. Qué se puede decir (y qué no) en ventas y publicidad sobre estas funciones.
 5. Uso de literatura científica en el diseño: ¿se puede citar en pantalla o solo internamente?
+6. ¿Señalar zonas incidentales (p. ej. región cervical lateral) con un aviso para que el profesional valore una derivación cambia la clasificación?
+7. ¿Señalar signos de relación tercer molar–conducto, que la literatura usa para estratificar riesgo quirúrgico, constituye una función pronóstica?
