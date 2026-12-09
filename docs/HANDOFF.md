@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Piloto radiográfico: modo diagnóstico del filtro (`RADIOGRAPH_SPECIALIST_PILOT_DEBUG`)
+
+- **Por qué:** primera prueba real rechazada por la regla `normalidad`; sin la palabra exacta no se puede afinar el prompt. Con el secreto en `1`, `output_rejected` añade `token` (solo la coincidencia, ≤30 caracteres). Apagado por defecto. Cliente `?v=8` lo muestra.
+- **Falta:** con la palabra, afinar el prompt (los md son la fuente; `scripts/sync-specialist-prompts.mjs`) o el filtro, y apagar el secreto.
+
 ## 2026-12-09 — Claude — Piloto radiográfico: la respuesta `output_rejected` incluye la categoría del filtro
 
 - **Por qué:** en la primera prueba real (panorámica de prueba) la cadena funcionó hasta Anthropic y el filtro rechazó la salida; no había forma de saber qué regla. Ahora la función devuelve `category` (nombre de una lista cerrada, nunca texto) y la pantalla la muestra («regla: …»). `segmentacion-rx-lab.js?v=7`.

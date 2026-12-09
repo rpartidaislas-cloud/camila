@@ -259,3 +259,14 @@ test('no escribe en ninguna tabla ni registro de uso; los registros no llevan im
   assert.doesNotMatch(core, /Deno\.env/, 'el núcleo no lee secretos');
   assert.match(handler, /ANTHROPIC_API_KEY/);
 });
+
+test('diagnóstico: con debug el rechazo incluye sólo la palabra que coincidió; sin debug no', async () => {
+  await withPrompt('P', async () => {
+    const out = goodOutput({ limitations: ['Estructuras normales en la zona posterior secreto-xyz.'] });
+    const on = await Pilot.analyze(deps(fake(() => anthropicReply(out)), { debug: true }), req());
+    assert.equal(on.ok, false); assert.equal(on.category, 'normalidad'); assert.equal(on.token, 'normales');
+    assert.doesNotMatch(JSON.stringify(on), /secreto-xyz/, 'nunca la frase');
+    const off = await Pilot.analyze(deps(fake(() => anthropicReply(out))), req());
+    assert.equal(off.token, undefined);
+  });
+});

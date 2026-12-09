@@ -627,7 +627,7 @@
       ssay('Enviando la imagen de prueba al servicio de IA… puede tardar hasta 90 s.');
       var data = await specCall({ modality: sp.modality.value, imageBase64: prepared.b64, mime: 'image/jpeg', testImageConfirmed: true });
       markSent('anthropic'); if (mine !== specState.token) return;
-      if (data.ok === false && data.code === 'output_rejected') { var cat = typeof data.category === 'string' && /^[a-zA-Z_ \/()áéíóúñ]{1,40}$/.test(data.category) ? ' (regla: ' + data.category + ')' : ''; ssay('La salida no cumplió las reglas de lenguaje y no se muestra' + cat + '. Si lo intentas de nuevo, la imagen se envía otra vez.', 'warn'); return; }
+      if (data.ok === false && data.code === 'output_rejected') { var cat = typeof data.category === 'string' && /^[a-zA-Z_ \/()áéíóúñ]{1,40}$/.test(data.category) ? ' (regla: ' + data.category + (typeof data.token === 'string' && /^[\w \-áéíóúñ]{1,30}$/.test(data.token) ? '; palabra: «' + data.token + '»' : '') + ')' : ''; ssay('La salida no cumplió las reglas de lenguaje y no se muestra' + cat + '. Si lo intentas de nuevo, la imagen se envía otra vez.', 'warn'); return; }
       specRender(data); ssay('Análisis listo: ' + data.observations.length + ' señal(es) por confirmar. No es un diagnóstico.', 'ok');
     } catch (error) {
       // La franja ámbar sólo si la imagen pudo salir: un rechazo previo (permisos, configuración, tamaño, modalidad aún no disponible) no cuenta.
