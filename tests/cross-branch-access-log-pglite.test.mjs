@@ -218,4 +218,28 @@ test('PostgreSQL: registro de accesos entre sucursales (Fase 5B-1)', { skip: pgl
     await as(global);
     assert.equal((await q('select * from smyl_cross_branch_access_report(365, 1000)')).rows.length, 2);
   });
+  await t.test('un rol con «Todas las sucursales» pero sin permiso de pacientes no lee el reporte', async () => {
+    await admin();
+    const acct = uuid(), roleAcct = uuid();
+    await q("insert into auth.users(id) values($1)", [acct]);
+    await q("insert into camila_usuarios(id,tenant_id,rol) values($1,$2,'staff')", [acct, T]);
+    await q("insert into smyl_roles(id,tenant_id,code,name) values($1,$2,'contador','Contador')", [roleAcct, T]);
+    await q("insert into smyl_role_permissions(tenant_id,role_id,permission_key) values($1,$2,'branches.all')", [T, roleAcct]);
+    await q("insert into smyl_member_roles(tenant_id,user_id,role_id) values($1,$2,$3)", [T, acct, roleAcct]);
+    await as(acct);
+    await assert.rejects(q('select * from smyl_cross_branch_access_report()'), { code: '42501' });
+    await as(global);
+    assert.equal((await q('select * from smyl_cross_branch_access_report(365, 1000)')).rows.length >= 2, true, 'el global con permiso de pacientes sí');
+  });
+
+  await t.test('un doctor cuya sucursal llega por su perfil profesional no genera registro en esa sucursal', async () => {
+    await admin();
+    const X5 = uuid();
+    await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$2,'X5 Plaza',$3)", [X5, T, b2]);
+    await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$4,'completed',now()-interval '1 day')", [T, X5, b2, prof]);
+    await q('insert into smyl_professional_branches(tenant_id,professional_id,branch_id) values($1,$2,$3) on conflict do nothing', [T, prof, b2]);
+    const before = (await rows()).length;
+    assert.equal(await log(doctor, X5), false, 'Plaza Sol es sucursal de su perfil profesional');
+    assert.equal((await rows()).length, before);
+  });
 });

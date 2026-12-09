@@ -6,7 +6,8 @@
 --
 -- LÍMITE HONESTO: es un registro de uso de la aplicación, no un control de acceso. Lo escribe la pantalla al abrir la ficha;
 -- una lectura directa por la API no pasa por aquí. Lo que impide el acceso son los candados de sucursal (Fases 1 a 4).
--- No cambia permisos ni lo que cada quien puede ver. Aditiva e idempotente.
+-- No cambia permisos ni lo que cada quien puede ver. Aditiva e idempotente. El acceso se evalúa con el dominio «patients»
+-- aunque se abra desde el chat, y la anti-repetición de una hora no distingue ficha de chat (queda el primero).
 
 begin;
 
@@ -45,6 +46,7 @@ begin
   if public.smyl_is_global_actor(v_tenant) then return false; end if;
   if not public.smyl_can_access_patient(v_tenant, p_patient_id, 'patients') then return false; end if;
   if exists (select 1 from public.smyl_my_branch_ids(v_tenant) b(id) where b.id = v_home) then return false; end if;
+  perform pg_advisory_xact_lock(hashtext(auth.uid()::text || p_patient_id::text));
   if exists (select 1 from public.smyl_patient_access_log l
               where l.tenant_id = v_tenant and l.patient_id = p_patient_id and l.actor_id = auth.uid()
                 and l.accessed_at > now() - interval '1 hour') then return false; end if;
@@ -53,15 +55,15 @@ begin
   return true;
 end $$;
 
--- Reporte para el perfil global (más recientes primero).
+-- Reporte para el perfil global con permiso de pacientes (devuelve nombres de pacientes y de personas; más recientes primero).
 create or replace function public.smyl_cross_branch_access_report(p_days integer default 30, p_limit integer default 200)
 returns table (accessed_at timestamptz, actor_id uuid, actor_name text, patient_id uuid, patient_name text,
                home_branch_id uuid, home_branch_name text, via text)
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
 declare v_tenant uuid := public.smyl_current_tenant();
 begin
-  if v_tenant is null or not public.smyl_is_global_actor(v_tenant) then
-    raise exception using errcode='42501', message='Solo el perfil «Todas las sucursales» puede ver los accesos entre sucursales.';
+  if v_tenant is null or not public.smyl_is_global_actor(v_tenant) or not public.smyl_has_permission(v_tenant, 'patients.read') then
+    raise exception using errcode='42501', message='Solo el perfil «Todas las sucursales» con permiso de pacientes puede ver los accesos entre sucursales.';
   end if;
   return query
   select l.accessed_at, l.actor_id, coalesce(nullif(btrim(u.nombre), ''), u.email, 'Persona'),
