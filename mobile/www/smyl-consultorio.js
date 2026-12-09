@@ -456,6 +456,11 @@
         if (saved !== dr.saved) { dr.saved = saved; scheduleRefresh(dr.id); }
       }
     });
+    // Parte del plan ligada a la cita (Fase 6): si la hay, la tarjeta la muestra y siembra pieza, caras y servicio. Sin permiso o sin la función no se muestra nada; no bloquea la consulta.
+    if (dr.ctl && typeof dr.ctl.setPlanItem === 'function' && typeof C.loadPlanItem === 'function') {
+      var planCtl = dr.ctl, planAppt = apptRow(dr.id);
+      C.loadPlanItem(planAppt ? { id: planAppt.id } : null, state.protocol[dr.id]).then(function (res) { if (dr.ctl === planCtl) planCtl.setPlanItem(res); }, function () { /* opcional */ });
+    }
   }
 
   /* ── Búsqueda ── */

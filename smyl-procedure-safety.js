@@ -640,11 +640,48 @@
     return open(opts);
   }
 
+  /* Cita ligada a la parte (Fase 6). Solo con permiso de agenda y con la lectura disponible: si la función aún no existe en el servidor
+     o falla, la lista queda como siempre (sin «Agendar»). `opts.canSchedule` (booleano) permite al anfitrión decidirlo sin consultar roles. */
+  var scheduleAccess = { tenant: '', at: 0, value: false };
+  function canSchedule(opts) {
+    if (opts && typeof opts.canSchedule === 'boolean') return Promise.resolve(opts.canSchedule);
+    if (!opts || !opts.tenant || !window.sb || typeof window.sb.rpc !== 'function') return Promise.resolve(false);
+    if (scheduleAccess.tenant === opts.tenant && Date.now() - scheduleAccess.at < 60000) return Promise.resolve(scheduleAccess.value);
+    // Misma consulta de permiso que usan otras pantallas (el servidor resuelve dueño y roles); cualquier fallo = sin botón.
+    return Promise.resolve(window.sb.rpc('smyl_has_permission', { p_tenant_id: opts.tenant, p_permission: 'schedule.manage' })).then(function (res) {
+      if (res && res.error) throw res.error; return (res && res.data) === true;
+    }).then(function (value) { scheduleAccess = { tenant: opts.tenant, at: Date.now(), value: value }; return value; }, function () { return false; });
+  }
+  // {execution_id: {appointmentId, startsAt, status}} de las citas vivas; null = no se muestra nada nuevo (sin permiso, sin agenda o la función aún no existe).
+  function scheduleInfo(opts) {
+    var S = window.SmylSchedule;
+    if (!S || typeof S.forPatient !== 'function' || !opts || !opts.patient) return Promise.resolve(null);
+    return canSchedule(opts).then(function (ok) {
+      if (!ok) return null;
+      return rpc('smyl_patient_procedure_appointments', { p_patient_id: opts.patient }).then(function (list) {
+        var map = {}; (Array.isArray(list) ? list : []).forEach(function (x) { if (x && x.execution_id && x.appointment_id) map[x.execution_id] = { appointmentId: x.appointment_id, startsAt: x.starts_at, status: x.appointment_status }; });
+        return map;
+      });
+    }).then(null, function () { return null; });
+  }
+  function bookedText(startsAt) {
+    var d = new Date(startsAt); if (isNaN(d.getTime())) return 'Agendada';
+    return 'Agendada: ' + new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+  }
+  function scheduleProcedure(row, opts) {
+    var item = row && row.item_snapshot || {};
+    window.SmylSchedule.forPatient(opts.patient, null, { procedure: { executionId: row.id, label: acceptedLabel(row), serviceId: String(item.service_id || item.serviceId || '') } });
+  }
+
   function renderAccepted(host, opts) {
     if (!host || !opts || !opts.treatmentId) { if (host) host.hidden = true; return Promise.resolve([]); }
     host.hidden = false; host.replaceChildren(); host.setAttribute('aria-busy', 'true');
     var loading = document.createElement('p'); loading.className = 'cw-procedure-loading'; loading.textContent = 'Consultando procedimientos aceptados…'; host.append(loading);
     return executions(opts, opts.canWrite !== false).then(function (rows) {
+      var wantsSchedule = rows.some(function (x) { return x.status === 'accepted'; });
+      return (wantsSchedule ? scheduleInfo(opts) : Promise.resolve(null)).then(function (booked) { return { rows: rows, booked: booked }; });
+    }).then(function (pack) {
+      var rows = pack.rows, booked = pack.booked;
       if (!host.isConnected) return rows;
       host.replaceChildren(); host.removeAttribute('aria-busy');
       var head = document.createElement('header'), copy = document.createElement('div');
@@ -665,6 +702,23 @@
           };
         } else if (row.status === 'in_progress') { action.textContent = 'Revisar y firmar'; action.onclick = goNotes; }
         else { action.textContent = row.status === 'completed' ? 'Ver nota' : 'Sin acción'; action.disabled = row.status === 'cancelled'; action.onclick = goNotes; }
+        if (booked && row.status === 'accepted') {
+          var cita = booked[row.id];
+          if (cita) {
+            var when = document.createElement('small'); when.className = 'cw-procedure-booked'; when.textContent = bookedText(cita.startsAt); info.append(when);
+            var unlink = document.createElement('button'); unlink.type = 'button'; unlink.className = 'cw-procedure-unlink'; unlink.textContent = 'Quitar de la cita'; info.append(unlink);
+            unlink.onclick = function () {
+              if (typeof window.confirm === 'function' && !window.confirm('¿Quitar «' + acceptedLabel(row) + '» de esa cita? La cita se queda, sin este procedimiento.')) return;
+              unlink.disabled = true;
+              rpc('smyl_unlink_appointment_procedure', { p_appointment_id: cita.appointmentId }).then(function () { renderAccepted(host, opts); }, function (error) {
+                unlink.disabled = false; var bad = info.querySelector('.cw-procedure-unlink-error') || document.createElement('small'); bad.className = 'cw-procedure-unlink-error'; bad.textContent = (error && error.message) || 'No se pudo quitar de la cita.'; info.append(bad);
+              });
+            };
+          } else {
+            var book = document.createElement('button'); book.type = 'button'; book.className = 'btn btn-secondary cw-procedure-book'; book.textContent = 'Agendar'; book.onclick = function () { scheduleProcedure(row, opts); };
+            card.append(marker, info, book, action); list.append(card); return;
+          }
+        }
         card.append(marker, info, action); list.append(card);
       });
       host.append(list); return rows;

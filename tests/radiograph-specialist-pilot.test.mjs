@@ -197,7 +197,7 @@ const MUST_REJECT = {
   FORBIDDEN_CLAIM: ['Diagnóstico de caries', 'hallazgo confirmado', 'con certeza', 'resultado definitivo', 'sin duda', 'es una caries', 'DIAG​NÓSTICO', 'ＤＩＡＧＮＯＳＴＩＣ'],
   entidades: ['periodontitis apical', 'Gingivitis', 'absceso periapical', 'imagen de granuloma', 'quiste radicular', 'tumor', 'reabsorción interna', 'línea de fractura', 'fracturada', 'pulpitis', 'osteítis', 'neoplasia', 'tiene caries', 'lesión cariosa', 'patología', 'necrosis'],
   normalidad: ['normal', 'Anatomía NORMAL', 'estructuras normales', 'sano', 'hueso sana', 'sin hallazgos', 'sin patología', 'sin  patologías', 'dentro de norma', 'dentro de la norma', 'fuera de norma', 'anormal', 'anormalidad', 'sin alteraciones'],
-  atenuantes: ['compatible con', 'sugiere', 'sugiriendo', 'sugestivo', 'sugestiva de', 'probable', 'probablemente', 'no se descarta', 'posible caries', 'posible lesión', 'consistente con', 'indicativo de'],
+  atenuantes: ['compatible con', 'líneas radiopacas compatibles con el conducto', 'imágenes consistentes con algo', 'sugiere', 'sugiriendo', 'sugestivo', 'sugestiva de', 'probable', 'probablemente', 'no se descarta', 'posible caries', 'posible lesión', 'consistente con', 'indicativo de'],
   'pronostico/riesgo': ['mal pronóstico', 'pronostico reservado', 'riesgo', 'sin riesgo', 'riesgos'],
   'tratamiento/indicacion': ['tratamiento de conducto', 'se recomienda', 'recomendable', 'indicado', 'indicada', 'requiere', 'requieren', 'derivar', 'derivación', 'solicitar', 'repetir la toma', 'repetir toma', 'CBCT', 'tomografía', 'extracción', 'endodoncia'],
   urgencia: ['urgente', 'urgencia', 'prioridad alta', 'emergencia', 'atención inmediata'],
