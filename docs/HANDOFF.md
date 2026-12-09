@@ -1,3 +1,8 @@
+## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
+
+- **Causa (consola de Ricardo):** «Creating a worker from `https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0` violates … worker-src 'self' blob:». Corregido: `worker-src 'self' blob: https://cdn.jsdelivr.net` en `segmentacion-rx-lab.html` (+ aserción en la prueba estática).
+- **No verificado:** que el modelo cargue después (sin acceso a jsDelivr/Hugging Face desde aquí). Si aún falla, mirar la consola otra vez. El aviso de `cloudflareinsights` en la consola es del contador de Cloudflare y es ajeno.
+
 ## 2026-12-09 — Claude — Motor remoto SAM 3: abierto a cualquier titular (`*`)
 
 - Decisión de Ricardo: que cualquier clínica pueda usar el **laboratorio** (sin pacientes). `RADIOGRAPH_SAM_LAB_TENANTS=*` abre el motor a cualquier **persona titular** (el staff sigue sin entrar); sin `*`, sólo los ids listados; vacío, nadie.
