@@ -570,7 +570,25 @@
   /* ── Análisis por IA (piloto cerrado): Claude describe una imagen de PRUEBA; sólo señales por confirmar ─────────────────────── */
   var SPEC = { side: 1600, quality: 0.85, timeoutMs: 120000, notice: 'Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.',
     byStudy: { panoramic: 'panoramica', periapical: 'periapical', bitewing: 'aleta_mordida' }, qualityText: { usable: 'utilizable', limited: 'limitada', unusable: 'no utilizable' } };
-  var sp = { modality: $('spec-modality'), test: $('spec-test'), external: $('spec-external'), start: $('spec-start'), why: $('spec-why'), status: $('spec-status'), out: $('spec-out'), notice: $('spec-notice'), quality: $('spec-quality'), list: $('spec-list'), limits: $('spec-limits') };
+  // Glosario fijo, escrito por nosotros: describe cómo se ve o dónde está; no dice qué significa clínicamente. Las raíces se buscan sin acentos ni mayúsculas, al inicio de palabra.
+  var SPEC_GLOSSARY = [
+    { term: 'Radiolúcida / radiolucidez', keys: ['radiolucid'], def: 'zona más oscura en la radiografía: deja pasar más rayos X' },
+    { term: 'Radiopaca / radiopacidad', keys: ['radiopac'], def: 'zona más clara en la radiografía: deja pasar menos rayos X' },
+    { term: 'Solapamiento / superposición', keys: ['solapamiento', 'superposicion'], def: 'dos estructuras se encimaron en la imagen y se ven como una sola' },
+    { term: 'Interproximal', keys: ['interproximal'], def: 'entre dos piezas vecinas' },
+    { term: 'Ápice / apical', keys: ['apice', 'apical'], def: 'punta de la raíz' },
+    { term: 'Periapical', keys: ['periapical'], def: 'alrededor de la punta de la raíz' },
+    { term: 'Cresta ósea', keys: ['cresta osea'], def: 'borde del hueso que rodea a las piezas' },
+    { term: 'Lámina dura', keys: ['lamina dura'], def: 'línea clara delgada que rodea la raíz' },
+    { term: 'Sínfisis', keys: ['sinfisis'], def: 'parte central del mentón, donde se unen las dos mitades de la mandíbula' },
+    { term: 'Cóndilo', keys: ['condilo'], def: 'extremo superior de la mandíbula que forma la articulación' },
+    { term: 'Plano oclusal', keys: ['plano oclusal'], def: 'línea imaginaria por donde se tocan las piezas de arriba y de abajo' },
+    { term: 'Proyección', keys: ['proyeccion'], def: 'el ángulo y la forma en que se tomó la imagen' },
+    { term: 'Valorable', keys: ['valorable'], def: 'que se puede leer con claridad en esta imagen' },
+    { term: 'Conducto mandibular', keys: ['conducto mandibular'], def: 'canal dentro de la mandíbula por donde pasa un nervio' }
+  ];
+  var SPEC_MAX = 5, SPEC_STATES = { pending: 'Pendiente', reviewed: 'Marcada como revisada', discarded: 'Marcada como descartada' };
+  var sp = { modality: $('spec-modality'), test: $('spec-test'), external: $('spec-external'), start: $('spec-start'), why: $('spec-why'), status: $('spec-status'), out: $('spec-out'), notice: $('spec-notice'), quality: $('spec-quality'), list: $('spec-list'), extra: $('spec-extra'), limits: $('spec-limits') };
   var specState = { running: false, token: 0 };
   function ssay(t, tone) { sp.status.textContent = t; if (t) say(t, tone || ''); }
   function specMissing() {
@@ -583,7 +601,7 @@
     sp.start.disabled = specState.running; sp.start.textContent = specState.running ? 'Analizando… (hasta 2 min)' : 'Analizar con IA';
     sp.why.textContent = specState.running ? 'La imagen ya se envió; espera la respuesta.' : missing.length ? 'Para analizar falta: ' + missing.join('; ') + '.' : 'Listo: la imagen se reducirá a ' + SPEC.side + ' px y se enviará a un servicio externo.';
   }
-  function specClear() { sp.out.hidden = true; sp.notice.textContent = ''; sp.quality.replaceChildren(); sp.list.replaceChildren(); sp.limits.replaceChildren(); }
+  function specClear() { sp.out.hidden = true; sp.notice.textContent = ''; sp.quality.replaceChildren(); sp.list.replaceChildren(); sp.extra.replaceChildren(); sp.limits.replaceChildren(); }
   function specReset() { if (!sp.start) return; specState.token++; specState.running = false; sp.test.checked = false; sp.external.checked = false; specClear(); sp.status.textContent = ''; specSync(); }
   // Reduce a ≤ 1600 px de lado largo y codifica JPEG calidad 0.85 en un canvas: no viaja el archivo original ni su nombre ni sus metadatos.
   async function specImage() {
@@ -604,18 +622,42 @@
     return data || {};
   }
   function specLine(parent, label, text) { var d = document.createElement('div'); d.className = 'meta'; var b = document.createElement('b'); b.textContent = label + ' '; d.append(b, document.createTextNode(String(text))); parent.append(d); }
+  function specFold(t) { return String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function specGlossaryFor(texts) {
+    var hay = ' ' + specFold(texts.join(' \n ')); // raíz al inicio de palabra: «apical» no coincide dentro de «periapical»
+    return SPEC_GLOSSARY.filter(function (g) { return g.keys.some(function (k) { return new RegExp('[^a-z]' + k).test(hay); }); });
+  }
+  // Marca solo en pantalla: estado en la memoria del cliente, sin guardar nada.
+  function specSignal(o) {
+    var li = document.createElement('li'), box = document.createElement('div'), st = 'pending'; li.style.gridTemplateColumns = 'minmax(0,1fr)';
+    var t = document.createElement('div'); t.style.fontWeight = '600'; t.style.overflowWrap = 'anywhere'; t.textContent = String(o.id || '') + ' · ' + String(o.location || ''); box.append(t);
+    specLine(box, 'Qué se ve:', o.seen || ''); specLine(box, 'Qué debe confirmar el profesional:', o.toConfirm || '');
+    var row = document.createElement('div'), label = document.createElement('span'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px'; label.className = 'state'; label.setAttribute('data-spec-state', '');
+    var rev = document.createElement('button'), dis = document.createElement('button'); [rev, dis].forEach(function (b) { b.type = 'button'; b.className = 'tool'; }); rev.textContent = 'Ya la revisé'; dis.textContent = 'Descartar';
+    function paint() { label.textContent = SPEC_STATES[st]; rev.setAttribute('aria-pressed', String(st === 'reviewed')); dis.setAttribute('aria-pressed', String(st === 'discarded')); li.style.opacity = st === 'discarded' ? '0.55' : ''; }
+    rev.addEventListener('click', function () { st = st === 'reviewed' ? 'pending' : 'reviewed'; paint(); });
+    dis.addEventListener('click', function () { st = st === 'discarded' ? 'pending' : 'discarded'; paint(); });
+    paint(); row.append(label, rev, dis); box.append(row); li.append(box); return li;
+  }
   // Todo texto del servidor entra con textContent. Si la forma no es la esperada, no se muestra nada.
   function specRender(data) {
-    var obs = Array.isArray(data.observations) ? data.observations.slice(0, 10) : null, lims = Array.isArray(data.limitations) ? data.limitations.slice(0, 6) : null;
-    if (data.ok !== true || !obs || !lims || !SPEC.qualityText[data.imageQuality]) throw new Error('La respuesta del servicio no tuvo el formato esperado.');
+    var all = Array.isArray(data.observations) ? data.observations.slice(0, 10) : null, lims = Array.isArray(data.limitations) ? data.limitations.slice(0, 6) : null;
+    if (data.ok !== true || !all || !lims || !SPEC.qualityText[data.imageQuality]) throw new Error('La respuesta del servicio no tuvo el formato esperado.');
+    var obs = all.slice(0, SPEC_MAX);
     specClear(); sp.out.hidden = false; sp.notice.textContent = SPEC.notice;
     specLine(sp.quality, 'Calidad de la imagen:', SPEC.qualityText[data.imageQuality] + (data.qualityNote ? '. ' + data.qualityNote : ''));
-    obs.forEach(function (o) {
-      var li = document.createElement('li'), box = document.createElement('div'); li.style.gridTemplateColumns = 'minmax(0,1fr)';
-      var t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = String(o.id || '') + ' · ' + String(o.location || ''); box.append(t);
-      specLine(box, 'Qué se ve:', o.seen || ''); specLine(box, 'Qué debe confirmar el profesional:', o.toConfirm || ''); li.append(box); sp.list.append(li);
-    });
+    obs.forEach(function (o) { sp.list.append(specSignal(o)); });
     if (!obs.length) { var le = document.createElement('li'); specLine(le, '', 'Sin señales para mostrar. Esto no significa que no haya nada: revisa la imagen y los límites.'); sp.list.append(le); }
+    if (all.length > SPEC_MAX) specLine(sp.extra, '', 'Se muestran ' + SPEC_MAX + ' de ' + all.length + ' señales; las otras ' + (all.length - SPEC_MAX) + ' no aparecen aquí y no se revisaron.');
+    if (obs.length) specLine(sp.extra, '', 'Estas marcas son solo para tu revisión en pantalla: no se guardan');
+    var texts = []; if (data.qualityNote) texts.push(String(data.qualityNote));
+    obs.forEach(function (o) { texts.push(String(o.location || ''), String(o.seen || ''), String(o.toConfirm || '')); }); lims.forEach(function (l) { texts.push(String(l)); });
+    var terms = specGlossaryFor(texts);
+    if (terms.length) {
+      var det = document.createElement('details'), sum = document.createElement('summary'); sum.textContent = 'Glosario de esta lectura'; det.append(sum);
+      terms.forEach(function (g) { specLine(det, g.term + ':', g.def); });
+      sp.extra.append(det);
+    }
     if (lims.length) { specLine(sp.limits, 'Límites del análisis:', ''); lims.forEach(function (l) { var d = document.createElement('div'); d.className = 'meta'; d.textContent = '• ' + String(l); sp.limits.append(d); }); }
   }
   async function specRun() {
@@ -628,7 +670,7 @@
       var data = await specCall({ modality: sp.modality.value, imageBase64: prepared.b64, mime: 'image/jpeg', testImageConfirmed: true });
       markSent('anthropic'); if (mine !== specState.token) return;
       if (data.ok === false && data.code === 'output_rejected') { var cat = typeof data.category === 'string' && /^[a-zA-Z_ \/()áéíóúñ]{1,40}$/.test(data.category) ? ' (regla: ' + data.category + (typeof data.token === 'string' && /^[\w \-áéíóúñ]{1,30}$/.test(data.token) ? '; palabra: «' + data.token + '»' : '') + ')' : ''; ssay('La salida no cumplió las reglas de lenguaje y no se muestra' + cat + '. Si lo intentas de nuevo, la imagen se envía otra vez.', 'warn'); return; }
-      specRender(data); ssay('Análisis listo: ' + data.observations.length + ' señal(es) por confirmar. No es un diagnóstico.', 'ok');
+      specRender(data); ssay('Análisis listo: ' + Math.min(data.observations.length, SPEC_MAX) + ' señal(es) por confirmar. No es un diagnóstico.', 'ok');
     } catch (error) {
       // La franja ámbar sólo si la imagen pudo salir: un rechazo previo (permisos, configuración, tamaño, modalidad aún no disponible) no cuenta.
       var before = error.status === 400 || error.status === 401 || error.status === 403 || error.status === 413 || error.status === 503 || /Inicia sesión|preparar la imagen|cliente de sesión/.test(error.message);

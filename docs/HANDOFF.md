@@ -1,3 +1,10 @@
+## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
+
+- **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
+- **Archivos:** `segmentacion-rx-lab.{html,js}`, `tests/smyl-rx-lab-browser.test.mjs` (+1 prueba: estados, texto literal, glosario, 5 de N, sin desbordes 320–1440).
+- **Límites:** no hay botón «¿Te fue útil?» a propósito (sin almacenamiento no mide nada; se pregunta a 2–3 dentistas). No se probó el aspecto visual con una salida real nueva. Lab sin copia en `mobile/www` ni `sw.js`.
+- **Falta:** pegar el bundle de la rama en Supabase, fusionar el PR, recargar con Ctrl+Shift+R y repetir la prueba. Fase 2: probar con 2–3 dentistas. Fase 3: integrar al banco de trabajo del paciente (mapear primero cómo funciona; requiere respuesta del asesor al punto 4.1). Asesor: si la marca en pantalla basta para «confirma o descarta».
+
 ## 2026-12-09 — Claude — Piloto radiográfico: primera salida real que pasa el filtro; el filtro no cubría el plural «compatibles con»
 
 - **Resultado:** panorámica de prueba, 10 señales, solo lenguaje descriptivo, sin entidades ni tratamiento. Pasó el filtro, pero contenía «líneas radiopacas compatibles con el trayecto del conducto mandibular»: el filtro solo cubría «compatible con» (singular). Ahora `compatibles? con` y `consistentes? con`.
