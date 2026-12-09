@@ -1,3 +1,10 @@
+## 2026-12-09 — Claude — Paquetes de revisión y medición del filtro de lenguaje
+
+- **Paquetes para decidir** (Ricardo me delegó el orden): `docs/evidencia/PAQUETE_REVISION_CLINICA.md` (decisiones A transversales y B por modalidad, cada una con propuesta conservadora por defecto) y `docs/regulatorio/PAQUETE_REVISION_ASESOR.md` (clasificación del uso previsto, contrato del informe, alcance del filtro, contrato propio de cefalometría, preguntas 5a–5g, etiquetado y publicidad). No son opinión legal ni afirman cumplimiento.
+- **Medición del filtro:** `tests/radiograph-forbidden-claim-coverage.test.mjs` (20 pruebas, 20 pasan; las corrí) y `docs/regulatorio/BRECHA_FORBIDDEN_CLAIM.md`. De 99 frases de ejemplo, el filtro rechaza 39 (diagnóstico, confirmado, certeza, definitivo, sin duda…) y **no rechaza 60**: entidades, normalidad, atenuantes («compatible con»), pronóstico/riesgo, tratamiento/indicación, urgencia, etiquetas ortodónticas, vía aérea y calidad de tratamiento. La prueba extrae el regex del `.ts` (no se exporta) y falla si cambia la forma de las líneas 44–45; ampliar el filtro no la rompe por sí solo pero hay que mover los casos a «cubiertos».
+- **Límites:** frases sintéticas, no leídas una a una contra las fichas; solo se midió el regex de TypeScript, no el equivalente SQL; no se corrió la suite completa contra `origin/main`. No se cambió el filtro ni el servidor (cambiarlo modifica producción y lo decide el asesor).
+- **Siguiente:** que el responsable clínico y el asesor respondan; después, módulos de prompt en `docs/evidencia/prompts/` solo con fichas `aprobada-clinica`.
+
 ## 2026-12-09 — Claude — Evidencia radiográfica: fichas de periapical, aleta de mordida y cefalometría
 
 - **Fichas nuevas** (`docs/evidencia/fichas/`): periapical (20 fuentes cotejadas, lente de endodoncia), aleta de mordida (22; lentes de coronas/restauraciones y soporte óseo interproximal) y cefalometría lateral (20; lente de ortodoncia). Formato de la de panorámica: aviso de uso interno, tabla con DOI/PMID cotejados en PubMed y Crossref (resúmenes leídos, no textos completos), síntesis, «Qué puede observarse», «Qué NO debe afirmarse», preguntas y huecos.

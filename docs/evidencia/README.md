@@ -30,3 +30,7 @@ Lentes de especialidad (orden de atención, no conclusión): endodoncia, periodo
 | Periapical | `fichas/periapical-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor y aprobación clínica |
 | Aleta de mordida | `fichas/aleta-mordida-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor y aprobación clínica |
 | Cefalometría lateral | `fichas/cefalometria-lectura-sistematica.md` | `revisada-compuerta` (lenguaje) — falta decisión del asesor, contrato propio (ver registro) y aprobación clínica |
+
+## Para decidir
+- Responsable clínico: `PAQUETE_REVISION_CLINICA.md`.
+- Asesor regulatorio: `../regulatorio/PAQUETE_REVISION_ASESOR.md`.
