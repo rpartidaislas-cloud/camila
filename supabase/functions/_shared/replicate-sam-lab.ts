@@ -200,12 +200,19 @@ export function checkAccess(i: AccessInput): LabError | null {
   if (!i.token) return new LabError(503, 'El motor remoto no está configurado.');
   const allowed = String(i.allowList ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
   if (!allowed.length) return new LabError(503, 'El motor remoto no tiene clínicas autorizadas.');
-  if (!i.userId || !i.tenantId || i.userId !== i.tenantId || !allowed.includes(i.tenantId.toLowerCase())) return new LabError(403, 'Esta cuenta no está autorizada para usar este motor.');
+  // Siempre la persona titular (su id es el de la clínica). «*» abre el motor a cualquier titular; sin «*», sólo a los ids listados.
+  if (!i.userId || !i.tenantId || i.userId !== i.tenantId) return new LabError(403, 'Sólo la persona titular de la clínica puede usar este motor.');
+  if (!allowed.includes('*') && !allowed.includes(i.tenantId.toLowerCase())) return new LabError(403, 'Esta cuenta no está autorizada para usar este motor.');
   return null;
 }
 export function parseHourlyLimit(raw: string | undefined | null): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 20;
+}
+// Tope global por hora (todas las clínicas juntas): protege el saldo de Replicate cuando el motor está abierto a cualquier titular.
+export function parseGlobalHourlyLimit(raw: string | undefined | null): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 100;
 }
 async function hmacHex(secret: string, text: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);

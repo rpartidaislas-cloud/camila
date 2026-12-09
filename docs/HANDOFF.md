@@ -1,3 +1,11 @@
+## 2026-12-09 — Claude — Motor remoto SAM 3: abierto a cualquier titular (`*`)
+
+- Decisión de Ricardo: que cualquier clínica pueda usar el **laboratorio** (sin pacientes). `RADIOGRAPH_SAM_LAB_TENANTS=*` abre el motor a cualquier **persona titular** (el staff sigue sin entrar); sin `*`, sólo los ids listados; vacío, nadie.
+- Se añadió: la clínica debe existir, estar activa y con plan no vencido (`checkLimitSinConsumir`), tope por clínica y **tope global por hora** (`RADIOGRAPH_SAM_LAB_GLOBAL_HOURLY_LIMIT`, por omisión 100).
+- **Límites honestos (reviewer):** una cuenta recién registrada **sí entra** con `*` (el alta le da un mes de prueba); el único freno real al gasto es el tope global (máx. 100/h ≈ 2 400 predicciones/día × precio de Replicate, que no conozco). Unas 5 cuentas desechables pueden agotar el tope global una hora para todas. Si se quiere exigir plan pagado hace falta un criterio en el servidor (p. ej. suscripción Stripe): **decisión de Ricardo**. Conviene fijar además un límite de gasto en el panel de Replicate. Una clínica que agotó sus simulaciones del plan también pierde el laboratorio (`checkLimitSinConsumir`). No sé si producción exige confirmar el correo al registrarse.
+- Sigue siendo laboratorio: sin pacientes, sin escritura en tablas. Integrarlo a radiografías de pacientes es otra fase (consentimiento, aviso de privacidad, COFEPRIS, retención de Replicate).
+- Requiere volver a desplegar `radiograph-sam-lab` (bundle regenerado).
+
 ## 2026-12-08 — Claude — Laboratorio de segmentación: motor remoto SAM 3 (Replicate) para comparar
 
 - **Nuevo:** Edge Function `radiograph-sam-lab` (acciones `start`/`status`/`cancel`), núcleo `_shared/replicate-sam-lab.ts`, lector de ZIP `_shared/zip-lite.ts`, bundle `docs/bundles/radiograph-sam-lab.single-file.ts`, `verify_jwt = true` en `supabase/config.toml`. **No está desplegada ni encendida**: requiere `REPLICATE_API_TOKEN`, `RADIOGRAPH_SAM_LAB=1` y `RADIOGRAPH_SAM_LAB_TENANTS` (Anexo 3 de `docs/REVISION_SAM_RADIOGRAFIAS.md`).
