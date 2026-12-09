@@ -76,6 +76,7 @@
 
   function errorText(error) {
     var text = String(error && (error.message || error.error_description || error.error) || '').replace(/^Error:\s*/i, '').trim();
+    if (/PGRST202|Could not find the function|schema cache/i.test(text) || (error && error.status === 404)) return 'Esta función aún no está disponible en tu clínica. Avisa al administrador.';
     return text || 'No se pudo guardar la sucursal. Intenta de nuevo.';
   }
 

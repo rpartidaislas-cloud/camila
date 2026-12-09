@@ -216,7 +216,7 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     assert.equal(await home(N1), b2);
   });
 
-  await t.test('no se puede asignar sucursal a un paciente que ya la tiene desde la ruta de «sin sucursal» (carrera)', async () => {
+  await t.test('un paciente que ya tiene sucursal se trata como traslado, no como asignación', async () => {
     await admin();
     await q("update camila_pacientes set branch_id = $2 where id = $1", [N2, b1]);
     const r = await setBranch(global, N2, b2);
@@ -229,6 +229,7 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     await assert.rejects(q('update camila_pacientes set branch_id = $2, telefono = $3 where id = $1', [N1, b1, '5555']), { code: '42501' });
     await q("update camila_pacientes set telefono = $2 where id = $1", [N1, '5555']);
     await admin();
+    assert.equal((await q('select telefono from camila_pacientes where id = $1', [N1])).rows[0].telefono, '5555', 'la edición sí se guardó');
     assert.equal(await home(N1), null, 'corregir el teléfono no reclama al paciente');
   });
 
@@ -242,7 +243,7 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     assert.equal(await home(N4), b2);
   });
 
-  await t.test('un rechazo no cambia nada y un traslado no escribe en el registro de asignaciones', async () => {
+  await t.test('un traslado no escribe en el registro de asignaciones', async () => {
     await admin();
     const before = (await q("select count(*)::int n from smyl_patient_branch_backfill_log")).rows[0].n;
     await q("update camila_pacientes set branch_id = $2 where id = $1", [N2, b1]);
@@ -250,5 +251,15 @@ test('PostgreSQL: asignar o trasladar la sucursal de un paciente desde su ficha 
     await admin();
     assert.equal((await q("select count(*)::int n from smyl_patient_branch_backfill_log")).rows[0].n, before, 'el traslado no es una asignación');
     assert.equal(await home(N2), b2);
+  });
+  await t.test('un no global no asigna a una sucursal distinta de la única donde se atendió el paciente', async () => {
+    const N5 = uuid();
+    await admin();
+    await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$2,'N5 atendido en Plaza',null)", [N5, T]);
+    await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$5,'completed',now()-interval '5 days'),($1,$2,$4,$5,'confirmed',now()+interval '5 days')", [T, N5, b2, b1, prof]);
+    await as(recep1);
+    await assert.rejects(q('select smyl_set_patient_branch($1,$2,$3)', [N5, b1, '']), { code: '42501', message: /citas en otra sucursal/ });
+    await admin();
+    assert.equal(await home(N5), null);
   });
 });

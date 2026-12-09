@@ -154,6 +154,9 @@
     branch.value = (patient && patient.branch_id) || activeInList || (list.length === 1 && preferred ? preferred.id : (isGlobal ? '' : (preferred ? preferred.id : '')));
     if (patient && patient.branch_id && branch.value !== patient.branch_id) branch.value = '';
     document.getElementById('mp-sucursal-fg').hidden = list.length < 2 && !(patient && patient.branch_id && !list.some(function (item) { return item.id === patient.branch_id; }));
+    // Paciente existente sin sucursal: aquí no se asigna (se hace desde su ficha o su chat, con registro); no se muestra una sucursal que no se guardaría.
+    branch.disabled = !!(patient && patient.id && !patient.branch_id);
+    if (branch.disabled) { branch.replaceChildren(new Option('Sin sucursal · se asigna desde la ficha del paciente', '')); branch.value = ''; document.getElementById('mp-sucursal-fg').hidden = false; }
     professional.value = (patient && patient.professional_id) || '';
     if (patient && patient.professional_id && professional.value !== patient.professional_id) professional.value = '';
     updatePatientClinicLine();
