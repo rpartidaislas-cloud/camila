@@ -10,7 +10,7 @@ const app = read('app.html');
 const sw = read('sw.js');
 
 test('Módulo: existe, llama a la RPC con los tres parámetros y nunca inserta HTML', () => {
-  assert.match(mod, /window\.SmylPatientBranch = \{ open: open, branchName: branchName, load: load \}/);
+  assert.match(mod, /window\.SmylPatientBranch = \{ open: open, branchName: branchName, load: load, logAccess: logAccess \}/);
   assert.match(mod, /window\.sb\.rpc\('smyl_set_patient_branch', \{ p_patient_id: patientId, p_branch_id: target, p_reason: /);
   assert.doesNotMatch(mod, /innerHTML|insertAdjacentHTML|outerHTML|document\.write/, 'sin HTML crudo');
   assert.match(mod, /textContent = /);
@@ -82,10 +82,10 @@ test('Ficha del perfil y chat: ningún dato del servidor entra por innerHTML en 
 });
 
 test('Cliente: carga en app.html junto a smyl-branch-scope.js y precache en sw.js', () => {
-  assert.ok(app.indexOf('smyl-branch-scope.js') < app.indexOf('smyl-patient-branch.js?v=1'), 'después de branch-scope');
+  assert.ok(app.indexOf('smyl-branch-scope.js') < app.indexOf('smyl-patient-branch.js?v=2'), 'después de branch-scope');
   assert.match(app, /<link rel="stylesheet" href="smyl-patient-branch\.css\?v=1">/);
-  assert.match(app, /<script defer src="smyl-patient-branch\.js\?v=1"><\/script>/);
-  assert.ok(sw.includes("'/camila/smyl-patient-branch.js?v=1'") && sw.includes("'/camila/smyl-patient-branch.css?v=1'"));
+  assert.match(app, /<script defer src="smyl-patient-branch\.js\?v=2"><\/script>/);
+  assert.ok(sw.includes("'/camila/smyl-patient-branch.js?v=2'") && sw.includes("'/camila/smyl-patient-branch.css?v=1'"));
 });
 
 test('Cliente: copias de mobile/www idénticas, ?v= iguales en app.html y sw.js, sufijo en CACHE_VERSION', () => {
@@ -96,9 +96,9 @@ test('Cliente: copias de mobile/www idénticas, ?v= iguales en app.html y sw.js,
     const a = app.match(re)[1], s = sw.match(re)[1];
     assert.equal(a, s, file + ': mismo ?v= en app.html y sw.js');
   }
-  assert.ok(Number(app.match(/smyl-patient-360\.js\?v=(\d+)/)[1]) >= 74, '360 subió de versión');
-  assert.ok(Number(app.match(/smyl-inbox\.js\?v=(\d+)/)[1]) >= 115, 'bandeja subió de versión');
-  assert.ok(Number(app.match(/smyl-clinic-admin\.js\?v=(\d+)/)[1]) >= 42, 'ajustes subió de versión');
+  assert.ok(Number(app.match(/smyl-patient-360\.js\?v=(\d+)/)[1]) >= 75, '360 subió de versión');
+  assert.ok(Number(app.match(/smyl-inbox\.js\?v=(\d+)/)[1]) >= 116, 'bandeja subió de versión');
+  assert.ok(Number(app.match(/smyl-clinic-admin\.js\?v=(\d+)/)[1]) >= 43, 'ajustes subió de versión');
   const cache = sw.match(/const CACHE_VERSION = '([^']+)'/)[1];
   assert.match(cache, /-sucursal-paciente-v\d+(-|$)/, 'CACHE_VERSION lleva -sucursal-paciente-vN (otras fases pueden agregar su sufijo después)');
 });

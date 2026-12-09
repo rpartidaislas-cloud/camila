@@ -205,5 +205,27 @@
     return dialog;
   }
 
-  window.SmylPatientBranch = { open: open, branchName: branchName, load: load };
+  // Registro de uso (no es un control de acceso): avisa al servidor que se abrió la ficha de un paciente. El servidor decide
+  // si queda anotado (solo cuando es de OTRA sucursal que la persona sí puede ver). Es secundario: nunca lanza, nunca muestra
+  // un aviso y nunca detiene la pantalla; si falla se ignora. Un mismo paciente se avisa una vez cada 30 min por sesión.
+  var LOG_WINDOW_MS = 30 * 60 * 1000;
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var loggedAt = {};
+  function logAccess(patientId, via) {
+    try {
+      if (via !== 'ficha' && via !== 'chat') return false;
+      if (typeof patientId !== 'string' || !UUID_RE.test(patientId)) return false;
+      if (!window.sb || typeof window.sb.rpc !== 'function') return false;
+      var key = patientId.toLowerCase(), now = Date.now();
+      if (loggedAt[key] && now - loggedAt[key] < LOG_WINDOW_MS) return false;
+      loggedAt[key] = now;
+      var request = window.sb.rpc('smyl_log_patient_access', { p_patient_id: patientId, p_via: via });
+      if (request && typeof request.then === 'function') request.then(null, function () {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.SmylPatientBranch = { open: open, branchName: branchName, load: load, logAccess: logAccess };
 })();

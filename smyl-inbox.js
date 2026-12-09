@@ -4070,6 +4070,8 @@
     if (open.summary && hasPermission('messages.read') && !state.f360Summary[id]) loadStoredSummary(id);
     var patientId = ficha && ficha.linked && ficha.patient && ficha.patient.id;
     if (!patientId) return;
+    // Registro de uso: el servidor anota solo si el paciente es de otra sucursal; aquí se avisa una vez por paciente.
+    if (window.SmylPatientBranch && window.SmylPatientBranch.logAccess) window.SmylPatientBranch.logAccess(patientId, 'chat');
     if (hasPermission('patients.manage')) loadPatientBranch(patientId, false);
     if (!ficha.clinical_restricted && hasPermission('schedule.read')) loadCareHistory(id, patientId, false);
     var visits = state.f360Visits[id];
