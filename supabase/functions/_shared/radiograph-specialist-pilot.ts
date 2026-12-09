@@ -176,13 +176,19 @@ export async function callAnthropic(deps: PilotDeps, req: SpecialistRequest, sys
   try { data = await res.json(); } catch { throw new PilotError(502, "El servicio de análisis respondió algo inesperado."); }
   if (data?.stop_reason === "max_tokens" || data?.stop_reason === "refusal") { deps.log?.({ event: "provider_stop", stopReason: String(data.stop_reason) }); throw new PilotError(502, "El servicio de análisis no pudo completar la respuesta."); }
   const text = Array.isArray(data?.content) ? data.content.filter((blk: any) => blk?.type === "text" && typeof blk.text === "string").map((blk: any) => blk.text).join("") : "";
-  try { return JSON.parse(text); } catch { throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado."); }
+  try { return JSON.parse(text); } catch { throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado." + (deps.debug ? " [motivo: json_no_valido, " + text.length + " caracteres]" : "")); }
 }
 
 /* ── Validación estricta de la salida ──────────────────────────────────────────────────────────── */
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const exactKeys = (o: Record<string, unknown>, keys: string[]): boolean => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const str = (v: unknown, min: number, max: number): v is string => typeof v === "string" && v.trim().length >= min && v.length <= max;
+// Un texto más largo que el límite NO es un riesgo: se recorta en el último espacio (con «…») en lugar de descartar toda la salida. El filtro corre después, sobre el texto ya recortado.
+const clip = (v: unknown, max: number): unknown => {
+  if (typeof v !== "string" || v.length <= max) return v;
+  const cut = v.slice(0, max - 1); const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).trimEnd() + "…";
+};
 const OBS_ID = /^r([1-9]|10)$/;
 
 export interface SpecialistOutput {
@@ -190,32 +196,41 @@ export interface SpecialistOutput {
   observations: { id: string; location: string; seen: string; toConfirm: string }[]; limitations: string[];
 }
 // Devuelve la salida limpia (sólo los campos del esquema) o null si no cumple el esquema exacto, límites incluidos.
-export function validateOutput(value: unknown, modality: Modality): SpecialistOutput | null {
-  if (!isObj(value) || !exactKeys(value, ["schema", "modality", "imageQuality", "qualityNote", "observations", "limitations"])) return null;
-  if (value.schema !== 1 || value.modality !== modality) return null;
-  if (value.imageQuality !== "usable" && value.imageQuality !== "limited" && value.imageQuality !== "unusable") return null;
-  if (!str(value.qualityNote, 0, 400)) return null;
-  if (!Array.isArray(value.observations) || value.observations.length > 10) return null;
+export function validateOutput(value: unknown, modality: Modality, why?: { code?: string }): SpecialistOutput | null {
+  const fail = (code: string): null => { if (why) why.code = code; return null; };
+  if (!isObj(value)) return fail("no_objeto");
+  if (!exactKeys(value, ["schema", "modality", "imageQuality", "qualityNote", "observations", "limitations"])) return fail("claves");
+  if (value.schema !== 1) return fail("schema");
+  if (value.modality !== modality) return fail("modalidad");
+  if (value.imageQuality !== "usable" && value.imageQuality !== "limited" && value.imageQuality !== "unusable") return fail("calidad");
+  const qualityNote = clip(value.qualityNote, 400);
+  if (!str(qualityNote, 0, 400)) return fail("nota_calidad");
+  if (!Array.isArray(value.observations)) return fail("observaciones_tipo");
+  if (value.observations.length > 10) return fail("observaciones_mas_de_10");
   const seenIds = new Set<string>();
   const observations: SpecialistOutput["observations"] = [];
   for (const o of value.observations) {
-    if (!isObj(o) || !exactKeys(o, ["id", "location", "seen", "toConfirm"])) return null;
-    if (typeof o.id !== "string" || !OBS_ID.test(o.id) || seenIds.has(o.id)) return null;
-    if (!str(o.location, 1, 80) || !str(o.seen, 1, 400) || !str(o.toConfirm, 1, 300)) return null;
-    seenIds.add(o.id); observations.push({ id: o.id, location: o.location, seen: o.seen, toConfirm: o.toConfirm });
+    if (!isObj(o) || !exactKeys(o, ["id", "location", "seen", "toConfirm"])) return fail("observacion_claves");
+    if (typeof o.id !== "string" || !OBS_ID.test(o.id)) return fail("observacion_id");
+    if (seenIds.has(o.id)) return fail("observacion_id_repetido");
+    const location = clip(o.location, 80), seen = clip(o.seen, 400), toConfirm = clip(o.toConfirm, 300);
+    if (!str(location, 1, 80)) return fail("observacion_ubicacion"); if (!str(seen, 1, 400)) return fail("observacion_visto"); if (!str(toConfirm, 1, 300)) return fail("observacion_confirmar");
+    seenIds.add(o.id); observations.push({ id: o.id, location, seen, toConfirm });
   }
-  if (!Array.isArray(value.limitations) || value.limitations.length > 6) return null;
+  if (!Array.isArray(value.limitations)) return fail("limites_tipo");
+  if (value.limitations.length > 6) return fail("limites_mas_de_6");
   const limitations: string[] = [];
-  for (const l of value.limitations) { if (!str(l, 1, 200)) return null; limitations.push(l); }
-  return { schema: 1, modality, imageQuality: value.imageQuality, qualityNote: value.qualityNote, observations, limitations };
+  for (const l0 of value.limitations) { const l = clip(l0, 200); if (!str(l, 1, 200)) return fail("limite_texto"); limitations.push(l); }
+  return { schema: 1, modality, imageQuality: value.imageQuality, qualityNote, observations, limitations };
 }
 
 export type AnalysisResult = { ok: true; payload: Record<string, unknown> } | { ok: false; code: "output_rejected"; message: string; category: string; token?: string };
 
 // Valida el esquema y aplica el filtro estricto. Nunca devuelve ni registra el texto rechazado: sólo la categoría.
 export function finalize(raw: unknown, modality: Modality, debug = false): AnalysisResult {
-  const output = validateOutput(raw, modality);
-  if (!output) throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado.");
+  const why: { code?: string } = {};
+  const output = validateOutput(raw, modality, why);
+  if (!output) throw new PilotError(502, "La respuesta del servicio de análisis no tuvo el formato esperado." + (debug ? " [motivo: " + (why.code ?? "?") + "]" : ""));
   const category = findForbiddenDeep(output);
   if (category) return { ok: false, code: "output_rejected", message: REJECTED_MESSAGE, category, ...(debug ? { token: findForbiddenToken(output)?.token ?? "" } : {}) };
   return { ok: true, payload: { ok: true, ...output, notice: NOTICE, pilot: true } };

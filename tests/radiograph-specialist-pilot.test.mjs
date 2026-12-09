@@ -145,12 +145,11 @@ test('marcador → 503 «aún no está disponible» SIN llamar a Anthropic (se s
 test('salida inválida (esquema) → 502 genérico; campos extra, ids repetidos, límites de longitud y modalidad distinta se rechazan', async () => {
   const obs = (o = {}) => ({ id: 'r1', location: 'a', seen: 'b', toConfirm: 'c', ...o });
   const bad = [
-    goodOutput({ extra: 1 }), goodOutput({ modality: 'panoramica' }), goodOutput({ schema: 2 }), goodOutput({ imageQuality: 'good' }), goodOutput({ qualityNote: 'x'.repeat(401) }),
+    goodOutput({ extra: 1 }), goodOutput({ modality: 'panoramica' }), goodOutput({ schema: 2 }), goodOutput({ imageQuality: 'good' }),
     goodOutput({ observations: Array.from({ length: 11 }, (_, i) => obs({ id: 'r' + (i + 1) })) }),
     goodOutput({ observations: [obs(), obs()] }), goodOutput({ observations: [obs({ id: 'r11' })] }),
-    goodOutput({ observations: [obs({ location: 'a'.repeat(81) })] }), goodOutput({ observations: [obs({ seen: 'b'.repeat(401) })] }), goodOutput({ observations: [obs({ toConfirm: 'c'.repeat(301) })] }),
     goodOutput({ observations: [obs({ x: 0.5 })] }),
-    goodOutput({ limitations: Array.from({ length: 7 }, () => 'a') }), goodOutput({ limitations: ['a'.repeat(201)] }), goodOutput({ limitations: [3] }),
+    goodOutput({ limitations: Array.from({ length: 7 }, () => 'a') }), goodOutput({ limitations: [3] }),
     'esto no es JSON', '[]', 'null',
   ];
   await withPrompt('P', async () => {
@@ -268,5 +267,20 @@ test('diagnóstico: con debug el rechazo incluye sólo la palabra que coincidió
     assert.doesNotMatch(JSON.stringify(on), /secreto-xyz/, 'nunca la frase');
     const off = await Pilot.analyze(deps(fake(() => anthropicReply(out))), req());
     assert.equal(off.token, undefined);
+  });
+});
+
+test('textos más largos que el límite se recortan (no se descarta la salida); con debug el 502 trae el código de motivo', async () => {
+  const long = (n) => ('palabra '.repeat(Math.ceil(n / 8) + 5)).trim();
+  const out = goodOutput({ qualityNote: long(900), observations: [{ id: 'r1', location: long(300), seen: long(900), toConfirm: long(700) }], limitations: [long(500)] });
+  const v = Pilot.validateOutput(out, 'periapical');
+  assert.ok(v, 'se acepta recortada');
+  assert.ok(v.qualityNote.length <= 400 && v.observations[0].location.length <= 80 && v.observations[0].seen.length <= 400 && v.observations[0].toConfirm.length <= 300 && v.limitations[0].length <= 200);
+  assert.match(v.observations[0].seen, /…$/);
+  await withPrompt('P', async () => {
+    const why = {}; assert.equal(Pilot.validateOutput(goodOutput({ extra: 1 }), 'periapical', why), null); assert.equal(why.code, 'claves');
+    const f = fake(() => anthropicReply(goodOutput({ observations: Array.from({ length: 11 }, (_, i) => ({ id: 'r' + (i + 1), location: 'a', seen: 'b', toConfirm: 'c' })) })));
+    await assert.rejects(Pilot.analyze(deps(f, { debug: true }), req()), (e) => e.status === 502 && /\[motivo: observaciones_mas_de_10\]/.test(e.message));
+    await assert.rejects(Pilot.analyze(deps(fake(() => anthropicReply(goodOutput({ extra: 1 }))), {}), req()), (e) => e.status === 502 && !/motivo/.test(e.message), 'sin debug no hay motivo');
   });
 });

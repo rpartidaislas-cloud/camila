@@ -1,3 +1,9 @@
+## 2026-12-09 — Claude — Piloto radiográfico: textos largos se recortan y el 502 de formato trae motivo (debug)
+
+- **Por qué:** segunda prueba real: «La respuesta del servicio de análisis no tuvo el formato esperado». El esquema enviado a la API no puede declarar longitudes máximas, y la validación del servidor descartaba toda la salida si un texto pasaba de 400/300/200/80 caracteres. Ahora esos textos se recortan en el último espacio con «…» (el filtro de lenguaje corre después). Siguen rechazándose: claves extra, modalidad distinta, más de 10 observaciones o 6 límites, ids repetidos o inválidos.
+- **Diagnóstico:** con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: <código>]` (códigos fijos, sin texto del modelo).
+- **Falta:** repetir la prueba; si sigue fallando, el motivo dirá por qué.
+
 ## 2026-12-09 — Claude — Piloto radiográfico: modo diagnóstico del filtro (`RADIOGRAPH_SPECIALIST_PILOT_DEBUG`)
 
 - **Por qué:** primera prueba real rechazada por la regla `normalidad`; sin la palabra exacta no se puede afinar el prompt. Con el secreto en `1`, `output_rejected` añade `token` (solo la coincidencia, ≤30 caracteres). Apagado por defecto. Cliente `?v=8` lo muestra.
