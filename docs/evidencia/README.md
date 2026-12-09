@@ -11,7 +11,7 @@ Objetivo: que SMYL describa mejor las radiografías **como guía observadora** p
 6. **Activación** — solo después, en el código, con validación según `../RADIOGRAPH_VALIDATION_PROTOCOL.md`. **Nada de esta carpeta está activo en producción por el solo hecho de existir.**
 
 ## Estados de una ficha
-`borrador` → `revisada` (evidence-reviewer) → `aprobada-regulatorio` (cofepris-guard) → `aprobada-clinica` (responsable clínico). Un módulo de prompt solo puede apoyarse en fichas `aprobada-clinica`.
+`borrador` → `revisada` (evidence-reviewer) → `revisada-compuerta` (cofepris-guard: sin objeciones de lenguaje; **no** es aprobación regulatoria) → `aprobada-regulatorio` (solo cuando el asesor regulatorio decide el uso previsto y queda anotado en `../regulatorio/REGISTRO.md` a su nombre) → `aprobada-clinica` (responsable clínico). Un módulo de prompt solo puede apoyarse en fichas `aprobada-clinica`.
 
 ## Modalidades y especialidades
 Modalidades: panorámica, periapical, bitewing (aleta de mordida), oclusal, cefalometría lateral, CBCT (hoy solo contrato; sin interpretación).
@@ -26,4 +26,4 @@ Lentes de especialidad (orden de atención, no conclusión): endodoncia, periodo
 ## Índice
 | Modalidad | Ficha | Estado |
 |---|---|---|
-| Panorámica | `fichas/panoramica-lectura-sistematica.md` | borrador — revisión científica y regulatoria con cambios aplicados; falta aprobación regulatoria y clínica |
+| Panorámica | `fichas/panoramica-lectura-sistematica.md` | revisada-compuerta (lenguaje) — falta decisión del asesor y aprobación clínica |
