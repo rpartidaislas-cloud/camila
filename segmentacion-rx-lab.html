@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#080916">
-  <!-- Por omisión la imagen no sale del dispositivo: sólo se descarga el modelo (jsDelivr y Hugging Face). La única salida de la imagen es el motor remoto opcional (casilla de confirmación; Supabase → Replicate), y la franja superior avisa cuando ocurre. -->
+  <!-- Por omisión la imagen no sale del dispositivo: sólo se descarga el modelo (jsDelivr y Hugging Face). Las únicas salidas de la imagen son el motor remoto opcional (Supabase → Replicate) y el análisis por IA del piloto cerrado (Supabase → Anthropic), ambos con casilla de confirmación, y la franja superior avisa cuando ocurre. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://rpxshsiwoxdbuevjjpfw.supabase.co https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>SMYL · Laboratorio de segmentación en radiografías</title>
   <style>
@@ -142,10 +142,27 @@
         <p class="hint" style="margin-top:8px">El JSON trae cada contorno como polígono normalizado (≤64 vértices), listo para el contrato de geometría de SMYL, con la procedencia (motor, modelo, indicaciones). No incluye el nombre del archivo.</p>
         <div class="row"><button class="btn warn" id="clear-session">Borrar sesión</button></div>
       </section>
+
+      <section class="section" id="step-specialist">
+        <h2><span>6</span>Descripción por IA (piloto cerrado)</h2>
+        <p class="hint"><strong>Sólo imágenes de prueba.</strong> Claude describe lo que ve en la imagen cargada y propone señales por confirmar; no diagnostica ni genera un informe. Sólo la persona titular de una clínica autorizada en el piloto. Nada se guarda en SMYL. <strong>Piloto sin aprobación clínica ni regulatoria: no lo uses con imágenes de pacientes ni para decisiones clínicas.</strong></p>
+        <label class="field">Modalidad de la imagen<select id="spec-modality"><option value="panoramica">Panorámica</option><option value="periapical">Periapical</option><option value="aleta_mordida">Aleta de mordida</option><option value="cefalometria">Cefalometría</option></select></label>
+        <label class="check"><input type="checkbox" id="spec-test"><span>Es una imagen de prueba, sin datos identificables de pacientes</span></label>
+        <label class="check"><input type="checkbox" id="spec-external"><span>Entiendo que la imagen se envía a un servicio externo de IA (Anthropic)</span></label>
+        <div class="row"><button class="btn primary" id="spec-start" type="button">Analizar con IA</button></div>
+        <p class="hint" id="spec-why" aria-live="polite"></p>
+        <p class="hint" id="spec-status" role="status" aria-live="polite"></p>
+        <div id="spec-out" hidden>
+          <div class="flag" id="spec-notice"></div>
+          <div class="metrics" id="spec-quality"></div>
+          <ul class="results" id="spec-list" aria-label="Señales candidatas por confirmar" style="max-height:none"></ul>
+          <div class="metrics" id="spec-limits"></div>
+        </div>
+      </section>
     </aside>
   </div>
 </main>
 <script src="segmentacion-rx-core.js?v=3"></script>
-<script src="segmentacion-rx-lab.js?v=5"></script>
+<script src="segmentacion-rx-lab.js?v=6"></script>
 </body>
 </html>

@@ -301,13 +301,83 @@ test('motor remoto: un error del servicio se muestra sin romper el laboratorio',
   } finally { await context.close(); }
 });
 
-test('el laboratorio no usa almacenamiento propio y sólo llama a la función remota opcional', async () => {
+/* ── Análisis por IA (piloto cerrado): función falsa enrutada; imagen sintética; sin red real ────────────────────────────────── */
+const SESSION = { access_token: 'token-de-prueba', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user: { id: 'u1', aud: 'authenticated' } };
+async function withSession(page) { await page.evaluate((s) => localStorage.setItem('sb-rpxshsiwoxdbuevjjpfw-auth-token', JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) + 3600 })), SESSION); }
+const PILOT_OUT = { ok: true, schema: 1, modality: 'panoramica', imageQuality: 'limited', qualityNote: 'Contraste bajo.', observations: [{ id: 'r1', location: '36', seen: 'Radiolucidez aparente <b>x</b> entre 36 y 37.', toConfirm: 'Revisar en la imagen original.' }, { id: 'r2', location: 'región posterior', seen: 'Zona no valorable por superposición.', toConfirm: 'Revisar la imagen original.' }], limitations: ['Imagen de prueba reducida.'], notice: 'Señales candidatas por confirmar por el profesional. No es un diagnóstico ni un informe clínico. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba.', pilot: true };
+async function routePilot(page, calls, reply) {
+  await page.route('**/functions/v1/radiograph-specialist-pilot', async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_OK });
+    calls.push({ auth: route.request().headers().authorization, body: JSON.parse(route.request().postData()) });
+    const r = reply(calls.length);
+    return route.fulfill({ status: r.status || 200, contentType: 'application/json', headers: CORS_OK, body: JSON.stringify(r.body) });
+  });
+}
+
+test('análisis por IA (piloto): explica qué falta, exige las dos casillas, envía una imagen JPEG reducida y muestra el resultado con textContent', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await openLab(t);
+  const calls = []; await withSession(page); await routePilot(page, calls, () => ({ body: PILOT_OUT }));
+  try {
+    assert.equal(await page.locator('#spec-start').isDisabled(), false, 'el botón nunca queda deshabilitado sin explicación');
+    assert.match(await page.locator('#spec-why').textContent(), /falta: cargar una radiografía/);
+    await page.click('#spec-start'); assert.match(await page.locator('#status').textContent(), /Antes de analizar: cargar una radiografía/, 'el aviso sale en la barra de estado visible'); assert.equal(calls.length, 0);
+    await load(page);
+    await page.click('#spec-start'); assert.match(await page.locator('#spec-status').textContent(), /marcar que es una imagen de prueba.*marcar que entiendes/); assert.equal(calls.length, 0);
+    await page.check('#spec-test'); await page.click('#spec-start'); assert.match(await page.locator('#spec-status').textContent(), /servicio externo de IA \(Anthropic\)/); assert.equal(calls.length, 0);
+    assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill', 'sin envío no hay franja ámbar');
+    await page.check('#spec-external'); await page.selectOption('#spec-modality', 'periapical');
+    assert.match(await page.locator('#spec-why').textContent(), /Listo: la imagen se reducirá a 1600 px/);
+    await page.click('#spec-start');
+    await page.waitForFunction(() => document.querySelectorAll('#spec-list li').length === 2);
+    assert.equal(calls[0].auth, 'Bearer token-de-prueba');
+    assert.deepEqual(Object.keys(calls[0].body).sort(), ['imageBase64', 'mime', 'modality', 'testImageConfirmed']);
+    assert.deepEqual([calls[0].body.modality, calls[0].body.mime, calls[0].body.testImageConfirmed], ['periapical', 'image/jpeg', true]);
+    const bytes = Buffer.from(calls[0].body.imageBase64, 'base64'); assert.deepEqual([...bytes.subarray(0, 3)], [0xff, 0xd8, 0xff], 'JPEG real');
+    assert.ok(!JSON.stringify(calls[0].body).includes('caso-real-nombre-paciente'), 'el nombre del archivo no viaja');
+    const dims = await page.evaluate((b64) => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve([im.naturalWidth, im.naturalHeight]); im.onerror = reject; im.src = 'data:image/jpeg;base64,' + b64; }), calls[0].body.imageBase64);
+    assert.ok(Math.max(...dims) <= 1600 && dims[0] === 1200, 'una imagen de 1200 px no se agranda ni se recorta: ' + dims);
+    assert.match(await page.locator('#spec-notice').textContent(), /^Señales candidatas por confirmar por el profesional\. No es un diagnóstico ni un informe clínico\. Piloto cerrado sin aprobación clínica ni regulatoria; solo imágenes de prueba\.$/);
+    assert.match(await page.locator('#spec-quality').textContent(), /limitada\. Contraste bajo/);
+    const first = await page.locator('#spec-list li').first().textContent(); assert.match(first, /r1 · 36/); assert.match(first, /Qué se ve:.*<b>x<\/b>.*Qué debe confirmar el profesional:.*imagen original/, 'el texto del servidor se muestra literal (textContent)');
+    assert.equal(await page.locator('#spec-list b:text-is("x")').count(), 0, 'ninguna etiqueta del servidor se interpretó como HTML');
+    assert.match(await page.locator('#spec-limits').textContent(), /Imagen de prueba reducida/);
+    assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/); assert.match(await page.locator('#privacy-text').textContent(), /Claude · Anthropic/);
+    assert.equal(await page.locator('#spec-start').isDisabled(), false);
+    await page.click('#clear-session');
+    assert.equal(await page.locator('#spec-out').isVisible(), false); assert.equal(await page.locator('#spec-test').isChecked(), false, 'las confirmaciones son por imagen');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('análisis por IA (piloto): 403, 429, 503 y salida rechazada se explican; sólo cuenta como «enviada» lo que pudo salir', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await openLab(t);
+  const calls = []; let mode = 'x'; await withSession(page);
+  await routePilot(page, calls, () => ({ 403: { status: 403, body: { error: 'Esta cuenta no está autorizada para usar este piloto.' } }, 429: { status: 429, body: { error: 'Tu clínica alcanzó el límite de análisis por hora. Intenta de nuevo en un rato.' } }, 503: { status: 503, body: { error: 'Esta modalidad aún no está disponible en el piloto.' } },
+    rejected: { body: { ok: false, code: 'output_rejected', message: 'La salida no cumplió las reglas de lenguaje y no se muestra.' } }, bad: { body: { ok: true, observations: 'x' } } }[mode]));
+  try {
+    await load(page); await page.check('#spec-test'); await page.check('#spec-external');
+    const run = async (m) => { mode = m; await page.click('#spec-start'); await page.waitForFunction(() => !document.getElementById('spec-start').disabled); };
+    await run('403'); assert.match(await page.locator('#spec-status').textContent(), /no está autorizada/); assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill', '403: la imagen no salió');
+    await run('503'); assert.match(await page.locator('#spec-status').textContent(), /aún no está disponible/); assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill', '503: no salió');
+    assert.equal(await page.locator('#spec-out').isVisible(), false);
+    await run('429'); assert.match(await page.locator('#spec-status').textContent(), /límite de análisis por hora/); assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/, '429 es ambiguo (nuestro tope o el del proveedor): se marca por prudencia');
+    await page.evaluate(() => document.getElementById('privacy-pill').classList.remove('sent'));
+    await run('rejected'); assert.match(await page.locator('#spec-status').textContent(), /no cumplió las reglas de lenguaje y no se muestra/); assert.equal(await page.locator('#spec-out').isVisible(), false, 'no se muestra nada');
+    assert.match(await page.locator('#privacy-pill').getAttribute('class'), /sent/, 'con salida rechazada la imagen sí salió');
+    await run('bad'); assert.match(await page.locator('#spec-status').textContent(), /formato esperado/); assert.equal(await page.locator('#spec-out').isVisible(), false);
+    assert.equal(calls.length, 5); assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('el laboratorio no usa almacenamiento propio y sólo llama a las funciones remotas opcionales', async () => {
   const html = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'segmentacion-rx-lab.js'), 'utf8'), worker = fs.readFileSync(path.join(root, 'segmentacion-rx-worker.js'), 'utf8');
   assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co https:\/\/cdn\.jsdelivr\.net https:\/\/huggingface\.co https:\/\/\*\.huggingface\.co https:\/\/\*\.hf\.co/);
   assert.match(html, /worker-src 'self' blob: https:\/\/cdn\.jsdelivr\.net;/, 'transformers.js crea un worker desde jsDelivr');
   assert.match(html, /noindex/); assert.match(html, /object-src 'none'/);
   for (const src of [js, worker]) { assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|navigator\.sendBeacon/); }
-  assert.equal((js.match(/fetch\(/g) || []).length, 1, 'la única petición propia es la del motor remoto opcional');
-  assert.match(js, /radiograph-sam-lab/);
+  assert.equal((js.match(/fetch\(/g) || []).length, 2, 'las únicas peticiones propias son las del motor remoto opcional y las del piloto de análisis');
+  assert.match(js, /radiograph-sam-lab/); assert.match(js, /radiograph-specialist-pilot/);
   assert.doesNotMatch(js, /innerHTML/, 'texto sólo con textContent');
 });

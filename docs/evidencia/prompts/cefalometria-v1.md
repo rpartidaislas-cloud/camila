@@ -6,7 +6,7 @@
 - **Ficha de respaldo:** `../fichas/cefalometria-lectura-sistematica.md`, estado `revisada-compuerta` (compuerta interna de lenguaje; **no** `aprobada-regulatorio` ni `aprobada-clinica`).
 - **Excepción documentada:** la regla de `../README.md` exige fichas `aprobada-clinica` para un módulo de prompt. Este borrador se redacta solo para un **piloto cerrado** en la clínica de la persona dueña del producto, con imágenes de prueba sin datos de pacientes. Si ese piloto cabe en el uso previsto de SMYL requiere verificación del asesor regulatorio.
 - **Contrato propio pendiente:** la ficha y `../../regulatorio/REGISTRO.md` señalan que la cefalometría necesitaría un contrato de salida propio (sin prioridad, sin estudios complementarios, sin normas ni rangos). El esquema actual del servidor está pensado para piezas dentales; este módulo **no** debe conectarse a él sin ese contrato.
-- **Estado de activación:** no activo. No modifica `supabase/` ni el cliente. El motor real sigue sujeto al punto 4.1 de `../../COFEPRIS_CLASIFICACION_IA.md`.
+- **Estado:** NO cargado en el piloto (en `radiograph-specialist-prompts.ts` queda como marcador hasta que el asesor decida el contrato de salida propio y el uso de valores angulares).
 - **Salida:** el esquema JSON lo impondrá el servidor; este módulo no lo define y solo pide textos breves y descriptivos.
 
 ## Prompt de sistema

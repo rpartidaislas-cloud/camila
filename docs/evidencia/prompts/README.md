@@ -22,7 +22,7 @@ Cada módulo tiene: encabezado de piloto, «Prompt de sistema» (un único bloqu
 
 ## Cómo se usarán
 - **Piloto cerrado** en la clínica de la persona dueña del producto, **solo con imágenes de prueba sin datos de pacientes**. No con pacientes reales.
-- Nada de esta carpeta está activo. Conectarlos al servidor es un cambio posterior en `supabase/`, con responsable clínico y asesor regulatorio; estos archivos no tocan código.
+- Panorámica, periapical y aleta de mordida están cargados en el piloto cerrado (`radiograph-specialist-prompts.ts`, generado con `scripts/sync-specialist-prompts.mjs`), apagado por defecto, por decisión de la persona dueña, sin responsable clínico ni asesor. Cefalometría NO está cargada (marcador) hasta que el asesor decida su contrato propio.
 - El esquema JSON de salida lo impone el servidor (`supabase/functions/_shared/radiograph-claude.ts`); los módulos no lo definen. El módulo de cefalometría **no** debe conectarse al esquema actual (pensado para piezas dentales) sin un contrato propio.
 - El filtro del servidor (`FORBIDDEN_CLAIM`, `supabase/functions/_shared/radiograph-contracts.ts:44`) solo rechaza una parte del lenguaje prohibido (`../../regulatorio/BRECHA_FORBIDDEN_CLAIM.md`). En el piloto, cada salida la revisa un profesional contra «Qué NO debe afirmarse» de la ficha correspondiente; esas listas son comprobación de salida y no se copian a los prompts.
 - Los textos de los prompts se escribieron sin las raíces que rechaza ese filtro y se comprobaron con su expresión regular sobre los archivos completos.

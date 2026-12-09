@@ -5,7 +5,7 @@
 - **Versión:** v1 · **Fecha:** 2026-12-09 · **Autor:** dental-radiology-analyst (Claude), por encargo de la orquestación.
 - **Ficha de respaldo:** `../fichas/aleta-mordida-lectura-sistematica.md`, estado `revisada-compuerta` (compuerta interna de lenguaje; **no** `aprobada-regulatorio` ni `aprobada-clinica`).
 - **Excepción documentada:** la regla de `../README.md` exige fichas `aprobada-clinica` para un módulo de prompt. Este borrador se redacta solo para un **piloto cerrado** en la clínica de la persona dueña del producto, con imágenes de prueba sin datos de pacientes. Si ese piloto cabe en el uso previsto de SMYL requiere verificación del asesor regulatorio.
-- **Estado de activación:** no activo. No modifica `supabase/` ni el cliente. El motor real sigue sujeto al punto 4.1 de `../../COFEPRIS_CLASIFICACION_IA.md`.
+- **Estado:** cargado en `supabase/functions/_shared/radiograph-specialist-prompts.ts` (vía `scripts/sync-specialist-prompts.mjs`) para el piloto cerrado, apagado por defecto, por decisión de la persona dueña del producto; sin responsable clínico ni asesor regulatorio. Sujeto al punto 4.1 de `../../COFEPRIS_CLASIFICACION_IA.md`.
 - **Salida:** el servidor impone el esquema JSON (`supabase/functions/_shared/radiograph-claude.ts`); este módulo no lo define y solo pide textos breves y descriptivos.
 
 ## Prompt de sistema
