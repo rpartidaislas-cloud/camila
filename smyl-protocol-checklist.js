@@ -435,7 +435,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null, reqSeen = { proc: '', list: [] }, hitOn = false, hitTimer = null;
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null, reqSeen = { proc: '', list: [] }, hitOn = false, hitTimer = null, view = 0, viewTouched = false;
     var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {}, aiState = {}, kitSnap = {}, kitSaving = false, kitSaveMsg = '', kitSaveTone = '';
     var canInv = !!c.canInventory, canManage = !!c.canManageInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -460,7 +460,7 @@
     function frozen() { return locked() || signBusy; }
     function runOf() { var op = st.materials.op; return op ? runs[op.key] || null : null; }
     function busy() { var r = runOf(); return !!(r && r.status === 'running'); }
-    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; aiState = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
+    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; aiState = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; view = 0; viewTouched = false; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
     // Las dos pistas de después de guardar (descuento y cuenta) son independientes; el resumen sale cuando ambas terminaron.
     function matPart() {
       var r = st.materials.result;
@@ -801,15 +801,44 @@
       if (els.status) els.status.hidden = !els.status.textContent.trim() && !els.status.querySelector('button');
     }
     function matResolved() { var m = st.materials; return !!(m.na || (m.items.length && !m.proposed) || str(m.text).trim()); }
-    // Los tres pasos del día: hecho (✓), actual (el primero sin hacer) o pendiente.
+    // Las etapas del día: hecho (✓), actual (la primera sin hacer) o pendiente. Solo una está abierta (view); la barra de arriba y los encabezados plegados se repintan aquí.
+    var STAGE_TITLES = ['Servicio', 'Nota', 'Cierre'];
     function paintSteps() {
       var T = plantillas(), pd = procDef(st); if (!T || !pd || !els.nstep1) return;
-      var done = [!!(st.service.items.length && !st.service.proposed), !T.blanksMissing(pd.id, noteModel(st)).length, matResolved()], cur = done.indexOf(false);
+      var done = [!!(st.service.items.length && !st.service.proposed), !T.blanksMissing(pd.id, noteModel(st)).length, matResolved()], cur = done.indexOf(false), lk = locked();
+      // «Lo de siempre» sin revisar: se abre en la nota aunque esté completa, para que el doctor la vea antes de pasar al cierre.
+      if (!view && defaultsPending() && done[0] && (cur < 0 || cur > 1)) view = 2;
+      if (!view) view = cur < 0 ? 3 : cur + 1;
+      if (els.wrap) els.wrap.dataset.view = String(view);
+      var m = st.materials, sums = [
+        st.service.items.length ? st.service.items.map(svcLabel).join(', ') : 'Sin elegir',
+        pd.id === 'otro' ? 'Nota libre' : pd.label || '',
+        m.na ? 'Sin material' : (m.items.length || str(m.text).trim()) ? (m.proposed && m.items.length ? 'Por confirmar: ' : '') + materialSummary(st) : 'Sin elegir'
+      ];
       for (var i = 1; i <= 3; i++) {
-        els['nstep' + i].dataset.state = done[i - 1] ? 'done' : i - 1 === cur ? 'current' : 'pending';
+        var open = view === i, h = els['h' + i], stt = done[i - 1] ? 'done' : i - 1 === cur ? 'current' : 'pending';
+        els['nstep' + i].dataset.state = stt; els['nstep' + i].dataset.open = String(open);
         els['n' + i].textContent = done[i - 1] ? '✓' : String(i);
+        // Plegada: el encabezado es un botón que la abre y muestra el resumen; abierta, el resumen de servicio y cierre sobra.
+        els['v' + i].textContent = i === 2 || !open ? sums[i - 1] : '';
+        if (open) { h.removeAttribute('role'); h.removeAttribute('aria-expanded'); h.setAttribute('tabindex', '-1'); }
+        else { h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', 'false'); h.setAttribute('tabindex', '0'); }
+        var sb = els['stage' + i]; if (sb) {
+          sb.dataset.state = stt; sb.disabled = lk; els['stn' + i].textContent = done[i - 1] ? '✓' : String(i);
+          if (open && !signOpen) sb.setAttribute('aria-current', 'step'); else sb.removeAttribute('aria-current');
+        }
       }
-      els.v2.textContent = pd.id === 'otro' ? 'Nota libre' : pd.label || '';
+      if (els.stage4) { els.stage4.dataset.state = signOpen ? 'current' : 'pending'; els.stage4.disabled = lk; if (signOpen) els.stage4.setAttribute('aria-current', 'step'); else els.stage4.removeAttribute('aria-current'); }
+      if (els.next3) els.next3.disabled = lk;
+      if (els.next1) els.next1.disabled = lk; if (els.next2) els.next2.disabled = lk;
+    }
+    // Cambia la etapa abierta. Solo la persona (barra, «Siguiente», encabezado plegado) o goTo la mueven; draw() y paint() no.
+    function setView(n, focusHead) {
+      view = n; viewTouched = true; paintSteps();
+      if (!focusHead) return;
+      var box = els['nstep' + n], h = els['h' + n];
+      try { if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* sin scroll */ }
+      try { if (h) h.focus({ preventScroll: true }); } catch (e) { /* sin foco */ }
     }
     // «Antes de firmar»: ASA y lista de lo que se necesita (servicio, espacios obligatorios de la nota, material).
     // Lectura solo para mostrar el ASA: no toca safetyCtx, safetyPromise ni el estado de la nota (lo que se guarda).
@@ -1134,7 +1163,7 @@
         return Promise.resolve(sb().from('smyl_service_categories').select('key,name,sort_order,hidden').eq('tenant_id', c.tenant)).then(function (rc) { catalog.cats = rc && !rc.error && Array.isArray(rc.data) ? rc.data : []; }, function () { catalog.cats = []; });
       }).then(function () {
         st.service.items.forEach(function (x) { if (!x.name) { var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (f) x.name = str(f.name); } });
-      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
+      }).then(null, function (e) { catalog.status = isNoAccess(e) ? 'noaccess' : 'error'; }).then(function () { if (disposed || !host.isConnected) return; if (!viewTouched) view = 0; if (frozen()) { paint(); return; } if (st.service.items.length && followService()) { persist(); draw(); } else if (reguess()) { persist(); draw(); } else paint(); });
     }
     // Formato de nota que daría un servicio (lo decide procedureFor: «Tipo de consulta» del servicio y, si no, su nombre).
     function formatLabel(svc) { var T = plantillas(); if (!T) return ''; var id = T.procedureFor(svc); return id === 'otro' ? 'Nota libre' : T.PROCEDURES[id].label; }
@@ -1608,7 +1637,7 @@
       return w;
     }
     // Lleva al doctor al botón que falta confirmar.
-    function goTo(key) { var b = els['acc_' + key]; if (!b || b.hidden) return; try { b.scrollIntoView({ block: 'center' }); } catch (e) { /* sin scroll */ } b.focus(); }
+    function goTo(key) { var b = els['acc_' + key]; if (!b || b.hidden) return; setView(key === 'services' ? 1 : key === 'materials' ? 3 : 2, false); try { b.scrollIntoView({ block: 'center' }); } catch (e) { /* sin scroll */ } b.focus(); }
     // Un nodo que la Ficha presta a la tarjeta (menú «Otras notas», estado de la consulta): se mueve aquí en cada dibujo.
     function slot(fn) { try { var n = typeof fn === 'function' ? fn() : null; return n && n.nodeType === 1 ? n : null; } catch (e) { return null; } }
     // Un solo encabezado, una línea: paciente («Cita 10:30»), «Dictar» y «Otras notas»; debajo, el estado de la consulta. Las alergias van en «Antes de firmar» (en pantalla angosta, aquí).
@@ -1635,11 +1664,20 @@
     // Encabezado de cada paso: círculo con el número (✓ cuando está hecho), título y un dato corto.
     function stepHead(n, title) {
       var h = el('div', 'nt-step-h'); els['n' + n] = el('span', 'nt-n', String(n), { 'aria-hidden': 'true' }); els['v' + n] = el('span', 'nt-step-v', '');
-      h.append(els['n' + n], el('h3', 'nt-step-t', title), els['v' + n]); return h;
+      h.append(els['n' + n], el('h3', 'nt-step-t', title), els['v' + n]); els['h' + n] = h;
+      // Plegada, el encabezado abre la etapa (paintSteps le pone role=button y tabindex solo entonces).
+      h.addEventListener('click', function () { if (view !== n && !locked()) setView(n, true); });
+      h.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === h && view !== n && !locked()) { e.preventDefault(); setView(n, true); } });
+      return h;
     }
     // El formato de la nota sale del servicio elegido (el «Tipo de consulta» del servicio y, si no declara ninguno, su nombre); no hay menú de procedimiento.
+    // «Siguiente» al pie de cada etapa abierta; la última pasa por openSign (con sus reglas de siempre).
+    function nextBtn(n) {
+      var w = el('div', 'nt-next-w'), b = btn(n === 1 ? 'Siguiente: Nota' : n === 2 ? 'Siguiente: Cierre' : 'Revisar y firmar', 'pc-btn pc-primary nt-next', function () { if (n < 3) setView(n + 1, true); else openSign(); });
+      b.dataset.next = String(n); els['next' + n] = b; w.append(b); return w;
+    }
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Servicio'), servicesBlock());
+      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Servicio'), servicesBlock(), nextBtn(1));
       return w;
     }
     /* ---------- Guardar lo de hoy como kit del servicio ---------- */
@@ -1843,9 +1881,11 @@
         // Sin párrafo rojo: se marcan los pendientes (lista y barra) un momento y se lleva al primer espacio obligatorio.
         signErr = ''; clearHit(); hitOn = true; paint();
         hitTimer = setTimeout(function () { hitTimer = null; hitOn = false; if (!disposed && host.isConnected) paintAside(); }, 2500);
-        var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); if (first) first.focus();
+        var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); view = 2; viewTouched = true; paintSteps(); if (first) first.focus();
         return;
       }
+      // Firmar es la última etapa: se pasa a Cierre para que, en celular, el pie y su aviso de error queden a la vista si la firma falla.
+      view = 3; viewTouched = true;
       signErr = ''; signOpen = true; signKey = '';
       ensureSafety(); paint();
       try { els.sign.scrollIntoView({ block: 'nearest' }); } catch (e) { /* sin scroll */ }
@@ -1960,7 +2000,7 @@
       els = {};
       var T = plantillas(), pd = procDef(st);
       if (!T || !pd) { host.replaceChildren(el('p', 'pc-err', 'La consulta por procedimiento no está disponible: recarga la página.')); return; }
-      var wrap = el('section', 'pc-wrap nt nt-live', null, { 'aria-label': 'Consulta por procedimiento' });
+      var wrap = el('section', 'pc-wrap nt nt-live', null, { 'aria-label': 'Consulta por procedimiento' }); els.wrap = wrap;
       els.msg = el('p', 'pc-msg', '', { role: 'status' }); els.msg.hidden = true;
       els.details = el('ul', 'pc-details'); els.details.hidden = true;
       panel = el('div', 'pc-mila', null, { 'aria-live': 'polite' }); panel.hidden = true; els.panel = panel;
@@ -1976,8 +2016,8 @@
       // Lo opcional que falta no va en la oración: fichas «+ …» debajo de la nota.
       els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
       els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
-      card.append(stepHead(2, 'Nota'), els.defNote, els.queWrap, els.paper, els.optRow);
-      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(materialsRow(), cuentaRow(), nextRow()); closeBox.append(stepHead(3, 'Cierre'), rows);
+      card.append(stepHead(2, 'Nota'), els.defNote, els.queWrap, els.paper, els.optRow, nextBtn(2));
+      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(materialsRow(), cuentaRow(), nextRow()); closeBox.append(stepHead(3, 'Cierre'), rows, nextBtn(3));
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
       els.retryBtn = btn('Reintentar descuento', 'pc-btn pc-primary', function () { runConsume(); });
@@ -2013,7 +2053,15 @@
       els.asa = el('p', 'nt-asa'); els.asa.hidden = true; els.ck = el('ul', 'nt-ck');
       var signEl = signBlock();
       aside.append(el('h3', 'nt-aside-h', 'Antes de firmar'), al, els.asa, els.ck, els.foot, els.footErr, els.signScrim, signEl);
-      var main = el('div', 'nt-main'); main.append(step1, card, closeBox, els.retry);
+      var stages = el('nav', 'nt-stages', null, { 'aria-label': 'Etapas de la consulta' });
+      ['Servicio', 'Nota', 'Cierre', 'Firmar'].forEach(function (t, k) {
+        var n = k + 1, b = el('button', 'nt-stage', null, { type: 'button', 'data-stage': String(n) });
+        els['stn' + n] = el('span', 'nt-stage-n', String(n), { 'aria-hidden': 'true' }); b.append(els['stn' + n], el('span', 'nt-stage-t', t));
+        b.addEventListener('click', function () { if (n < 4) setView(n, true); else openSign(); });
+        els['stage' + n] = b; stages.append(b);
+      });
+      els.stn4.textContent = '4';
+      var main = el('div', 'nt-main'); main.append(stages, step1, card, closeBox, els.retry);
       var cols = el('div', 'nt-cols'); cols.append(main, aside);
       wrap.append(bar, els.msg, els.details, panel, cols);
       host.replaceChildren(wrap);

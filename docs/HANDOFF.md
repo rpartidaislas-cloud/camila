@@ -1,3 +1,29 @@
+## 2026-12-09 — Claude — Fase 4 · La consulta, una etapa a la vez (sin SQL)
+
+- **Consulta** (`smyl-protocol-checklist.js` `?v=21`, `.css` `?v=15`):
+  - **Barra de etapas:** ① Servicio ② Nota ③ Cierre ④ Firmar.
+  - **Una etapa abierta a la vez:** las demás se pliegan con un resumen («Limpieza dental», «Sin material») y se abren al tocarlas, con teclado incluido.
+  - **«Siguiente»** al pie de cada etapa; en Cierre dice «Revisar y firmar».
+  - **④ y «Revisar y firmar» llaman `openSign()`** con las mismas reglas de siempre y llevan a Cierre, para que en celular se vea el aviso si la firma falla.
+- **Etapa con la que abre:** la primera sin terminar.
+  - Si «lo de siempre» llenó la nota y no se ha revisado, abre en Nota.
+  - Tras cargar el catálogo se recalcula una sola vez, si la persona aún no navegó.
+  - La etapa abierta no se guarda.
+- **Celular:**
+  - Solo se ve la etapa abierta, con «Siguiente» fijo abajo.
+  - El pie «Firmar nota / Guardar borrador» aparece en Cierre; su aviso de error se ve en cualquier etapa.
+- **Escritorio:** «Antes de firmar» sigue igual.
+- **Sin cambios** en firma, guardado, descuento ni cuenta.
+- `CACHE_VERSION` `-consulta-fase4-v1`. Copias en `mobile/www/`.
+- **Pruebas:**
+  - 4 pruebas nuevas y 6 mutaciones en `smyl-protocolo-servicio-cargo`.
+  - Ajustes en `smyl-consulta-plantillas`, `smyl-consulta-prellenada`, `smyl-protocolo-consulta` y `tests/qa/ficha-contexto-smoke.cjs`: solo se abre la etapa antes de la misma acción.
+- **Límites / no probado:**
+  - Teléfono real e iPhone (`safe-area`).
+  - Lector de pantalla.
+  - En celular, «Guardar borrador» solo se alcanza desde Cierre.
+  - **Pruebas que ya fallaban:** `servicios_repetidos` ninguna prueba la mata; `catalogo_vacio_dice_no_hay` ya no encuentra su cadena. Ya pasaba en main.
+- **Siguiente:** Fase 5, la IA en Servicios sugiere el kit y registra los insumos que falten.
 ## 2026-12-09 — Claude — Fase 3b · Sugerir material con IA en la consulta (SQL chico + función nueva)
 
 - **Migración** `20270129110000_smyl_ai_usage_material_suggest.sql` (**aplicar a mano en SMYL**): agrega `material_suggest` al check `smyl_ai_usage_log_feature_check` y conserva los 10 valores de `20261222100000`. Tiene sentinel y los bundles están regenerados.

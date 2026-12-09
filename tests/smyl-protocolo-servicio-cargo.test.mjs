@@ -39,7 +39,13 @@ const MUTATIONS = {
   funcion_inexistente_con_reintento: () => { source = source.replace(/if \(code === 'PGRST202' \|\| code === '42883'[^\n]*\n/, 'if (false) return {};\n'); },
   ia_tardia_tras_sin_material: () => { mutate('aiLoc(sid) === loc && !frozen() && !st.materials.na && !disposed', 'aiLoc(sid) === loc && !disposed'); mutate("o.items = []; aiState = {}; kitPurge();", 'o.items = []; kitPurge();'); },
   prefill_sin_servicios: () => mutate("if (svcs) did += '\\nServicios: ' + svcs;", ''),
-  servicios_repetidos: () => mutate('|| inSvc(row.id)) return;', ') return;')
+  servicios_repetidos: () => mutate('|| inSvc(row.id)) return;', ') return;'),
+  firma_no_pasa_al_cierre: () => mutate('view = 3; viewTouched = true;\n      signErr = \'\'; signOpen = true;', 'signErr = \'\'; signOpen = true;'),
+  etapa_inicial_fija: () => mutate('if (!view) view = cur < 0 ? 3 : cur + 1;', 'if (!view) view = 1;'),
+  siguiente_no_avanza: () => mutate('if (n < 3) setView(n + 1, true); else openSign();', 'if (n < 3) setView(n, true); else openSign();'),
+  ir_a_no_abre_etapa: () => mutate("setView(key === 'services' ? 1 : key === 'materials' ? 3 : 2, false);", ''),
+  firmar_no_abre_firma: () => mutate("if (n < 4) setView(n, true); else openSign();", 'if (n < 4) setView(n, true);'),
+  plegada_no_abre: () => mutate("if (view !== n && !locked()) setView(n, true); });", "});")
 };
 if (MUTATE) { assert.ok(MUTATIONS[MUTATE], 'mutación desconocida: ' + MUTATE); MUTATIONS[MUTATE](); }
 
@@ -423,7 +429,7 @@ test('errores de la cuenta: función no instalada (sin reintento), sin acceso, r
     }
     // La función no instalada no deja botón de reintento: la tarjeta termina y la nota queda guardada.
     const o = await page.evaluate(async () => { const c = window.__boot({ patient: 'f', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }), cfg: { chargeFail: { left: 9, error: Object.assign(new Error('x'), { code: 'PGRST202' }) } } });
-      await c.saved(); return { retryVisible: [...c.host.querySelectorAll('[data-pc-retry-charge]')].some((b) => b.offsetParent), retryBox: c.q('.pc-retry').hidden, saveHidden: c.q('.pc-save').offsetParent === null }; });
+      await c.saved(); return { retryVisible: [...c.host.querySelectorAll('[data-pc-retry-charge]')].some((b) => b.offsetParent), retryBox: c.q('.pc-retry').hidden, saveHidden: c.q('.nt-foot').hidden }; });
     assert.deepEqual(o, { retryVisible: false, retryBox: true, saveHidden: false });
   });
 });
@@ -626,6 +632,91 @@ test('«Guardar como kit»: solo con permiso de administrar inventario, un servi
   assert.equal(out.dos, true, 'con dos servicios no se ofrece guardar');
   assert.deepEqual(out.conflicto, ['El kit cambió mientras tanto; vuelve a intentarlo.', 'pc-err', 'history']);
   assert.deepEqual(out.permiso, ['Tu rol no puede editar kits.', 'pc-err', 'history']); assert.deepEqual(out.otro, ['No se pudo guardar el kit.', 'pc-err', 'history']);
+});
+
+test('una etapa a la vez: barra de cuatro etapas, solo la actual abierta, «Siguiente» avanza, una plegada se abre al tocarla (ratón y teclado)', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); await window.__wait(60); const r = {};
+    const bar = () => [...c.host.querySelectorAll('.nt-stages button')].map((b) => b.dataset.stage + ':' + b.querySelector('.nt-stage-t').textContent + ':' + b.dataset.state + (b.getAttribute('aria-current') ? ':actual' : ''));
+    const open = () => [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
+    r.nav = c.host.querySelector('nav.nt-stages').tagName; r.first = c.host.querySelector('.nt-main').firstElementChild.className;
+    r.bar0 = bar(); r.open0 = open();
+    r.next2 = c.q('.nt-step[data-open=true] .nt-next').textContent;
+    c.q('.nt-step[data-open=true] .nt-next').click(); r.open1 = open(); r.bar1 = bar();
+    r.next3 = c.q('.nt-step[data-open=true] .nt-next').textContent; r.v2 = c.q('.nt-step-v').textContent;
+    c.q('.nt-note .nt-step-h').click(); r.open2 = open();
+    const h1 = c.q('.nt-proc .nt-step-h'); r.h1 = [h1.getAttribute('role'), h1.getAttribute('tabindex'), h1.getAttribute('aria-expanded'), c.q('.nt-proc .nt-step-v').textContent];
+    h1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); r.open3 = open(); r.h1b = h1.getAttribute('role');
+    c.q('.nt-close .nt-step-h').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); r.open4 = open();
+    r.ocultas = [...c.host.querySelectorAll('.nt-step[data-open=false]')].every((e) => [...e.children].filter((x) => !x.classList.contains('nt-step-h')).every((x) => getComputedStyle(x).display === 'none'));
+    // un draw() completo (MILA) no reinicia la etapa
+    window.__cur.api.receive(''); r.open5 = open();
+    c.q('.nt-stages [data-stage="1"]').click(); r.open6 = open();
+    return r;
+  }));
+  assert.equal(out.nav, 'NAV'); assert.equal(out.first, 'nt-stages');
+  assert.deepEqual(out.bar0, ['1:Servicio:done', '2:Nota:current:actual', '3:Cierre:pending', '4:Firmar:pending'], 'la etapa en curso es la primera sin hacer');
+  assert.equal(out.open0, 'false,true,false'); assert.equal(out.next2, 'Siguiente: Cierre');
+  assert.equal(out.open1, 'false,false,true');
+  assert.ok(/:actual$/.test(out.bar1[2]) && !/:actual$/.test(out.bar1[1]), 'aria-current pasa a la etapa 3'); assert.equal(out.next3, 'Revisar y firmar'); assert.match(out.v2, /Resina|Nota/);
+  assert.equal(out.open2, 'false,true,false', 'tocar el encabezado de la etapa 2 plegada la abre');
+  assert.deepEqual(out.h1, ['button', '0', 'false', 'Resina']); assert.equal(out.open3, 'true,false,false', 'Enter abre la etapa 1'); assert.equal(out.h1b, null, 'abierta deja de ser botón');
+  assert.equal(out.open4, 'false,false,true', 'Espacio abre la etapa 3'); assert.equal(out.ocultas, true, 'en escritorio lo plegado se oculta con CSS (sigue en el DOM)');
+  assert.equal(out.open5, out.open4, 'un dibujo completo no mueve la etapa'); assert.equal(out.open6, 'true,false,false', 'la barra cambia de etapa');
+});
+
+test('etapa 4 de la barra llama la firma; si falta algo marca lo pendiente y abre la etapa de la nota', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const lista = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }), proc: Object.assign(window.SmylProtocolChecklist.blank().proc, { surfaces: ['O'] }) });
+    let c = window.__boot({ canInventory: false, state: lista() }); await window.__wait(60); const r = {};
+    r.view0 = [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(','); r.cerrada = c.q('.nt-sign').hidden;
+    c.q('[data-stage="1"]').click(); c.q('[data-stage="4"]').click(); r.viewFirma = c.q('.nt-live').dataset.view; r.abierta = !c.q('.nt-sign').hidden; r.cur4 = c.q('[data-stage="4"]').getAttribute('aria-current'); r.cur3 = c.q('[data-stage="3"]').getAttribute('aria-current');
+    c = window.__boot({ patient: 'otro', canInventory: false, state: lista() }); await window.__wait(60);
+    c.api.state().proc.surfaces = []; c.api.receive(''); c.q('.nt-stages [data-stage="3"]').click();
+    c.q('[data-stage="4"]').click(); r.faltaCerrada = c.q('.nt-sign').hidden; r.faltaView = [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
+    return r;
+  }));
+  assert.equal(out.view0, 'false,false,true', 'todo hecho: se abre la última etapa'); assert.equal(out.cerrada, true);
+  assert.equal(out.abierta, true, 'la etapa 4 abre el bloque de firma'); assert.equal(out.viewFirma, '3', 'firmar lleva al cierre (en celular ahí se ven el pie y su aviso de error)'); assert.equal(out.cur4, 'step'); assert.equal(out.cur3, null);
+  assert.equal(out.faltaCerrada, true, 'si falta un espacio obligatorio no se abre la firma'); assert.equal(out.faltaView, 'false,true,false', 'y se lleva a la nota');
+});
+
+test('ir a «Material» o «Servicio» desde el aviso de confirmar abre la etapa correspondiente', { skip }, async () => {
+  const out = await withPage(1100, (page) => page.evaluate(async () => {
+    const lista = (extra) => window.__ready(Object.assign({ service: window.__svcDone(['s-resina']) }, extra || {}));
+    const open = (c) => [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
+    const c = window.__boot({ state: lista() }); await window.__wait(60); const r = {}; r.ini = open(c);
+    const m = window.SmylProtocolChecklist.blank().materials; m.items = [{ item_id: 'guantes', name: 'Guantes', qty: 2, cap: 3 }]; m.proposed = true;
+    c.api.state().materials = m; c.api.receive(''); c.q('[data-stage="1"]').click(); r.antes = open(c);
+    c.q('.pc-save').click(); r.mat = open(c); r.msg = c.msg(); r.foco = document.activeElement.className;
+    const c2 = window.__boot({ patient: 'p2', state: lista({ service: Object.assign(window.__svcDone(['s-resina']), { proposed: true }) }) }); await window.__wait(60);
+    c2.q('[data-stage="3"]').click(); c2.q('.pc-save').click(); r.svc = open(c2); r.msg2 = c2.msg();
+    return r;
+  }));
+  assert.equal(out.antes, 'true,false,false'); assert.match(out.msg, /Confirma el material/); assert.equal(out.mat, 'false,false,true', 'goTo(materials) abre el cierre'); assert.match(out.foco, /pc-accept/, 'y enfoca «Confirmar»');
+  assert.match(out.msg2, /Confirma el servicio/); assert.equal(out.svc, 'true,false,false', 'goTo(services) abre la etapa 1');
+});
+
+test('celular (390 px): una etapa por pantalla, lo plegado no se ve, «Siguiente» queda fijo abajo sin tapar «Firmar nota» y sin scroll horizontal', { skip }, async () => {
+  await withPage(390, async (page) => {
+    await page.evaluate(() => { window.__boot({ state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); });
+    await page.waitForTimeout(80);
+    const vis = (s) => page.locator(s).evaluateAll((l) => l.map((e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)));
+    assert.deepEqual(await vis('.nt-step'), [false, true, false], 'solo la etapa abierta ocupa pantalla');
+    assert.equal(await page.isVisible('.nt-stages'), true);
+    assert.equal(await page.isVisible('.nt-step[data-open=true] .nt-next'), true);
+    const box = await page.locator('.nt-step[data-open=true] .nt-next').boundingBox(), b2 = await page.locator('.nt-stages button').first().boundingBox();
+    assert.ok(box.height >= 44 && b2.height >= 44, 'botones de 44 px o más: ' + box.height + ' y ' + b2.height);
+    assert.ok(box.y + box.height <= 844 && box.y + box.height >= 844 - 24, 'fijo al pie de la pantalla: ' + (box.y + box.height));
+    assert.equal(await page.isVisible('.pc-save'), false, 'en las etapas 1 y 2 «Firmar nota» no se encima con «Siguiente»');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sin scroll horizontal');
+    await page.evaluate(() => window.scrollTo(0, 5000)); const tras = await page.locator('.nt-step[data-open=true] .nt-next').boundingBox(); assert.ok(tras.y + tras.height <= 844 && tras.y >= 0, 'sigue visible tras desplazar');
+    await page.click('.nt-step[data-open=true] .nt-next');
+    assert.deepEqual(await vis('.nt-step'), [false, false, true]);
+    assert.equal(await page.isVisible('.pc-save'), true, 'en la etapa 3 aparece la barra «Firmar nota»'); assert.equal(await page.locator('.nt-close .nt-next-w').isVisible(), false, 'sin botón doble');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.click('[data-stage="1"]'); assert.deepEqual(await vis('.nt-step'), [true, false, false], 'la barra cambia de etapa');
+  });
 });
 
 test('revisión estática: textContent, sin SQL nuevo, copias idénticas y versiones al día', () => {

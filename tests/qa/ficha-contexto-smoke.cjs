@@ -71,6 +71,7 @@ function fakeSource(who) {
 
 // Cambio de servicio por el selector (servicios de prueba inventados en EXTRA): el formato de la nota sale del servicio.
 async function cambiarServicio(page, nombre) {
+  await page.click('[data-p360-protocol] [data-stage="1"]');   // «Una etapa a la vez»: el servicio está en la etapa 1
   const quitar = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await quitar.count()) { await quitar.first().click(); await page.waitForTimeout(80); }
   const op = page.locator(`[data-p360-protocol] .nt-svc-opt:has(.nt-opt-n:text-is("${nombre}"))`);
   if (!(await op.count())) { await page.click('[data-p360-protocol] .nt-svc-tab-s'); await page.fill('[data-p360-protocol] .nt-svc-q', nombre); }   // la búsqueda llega a todas las categorías
@@ -207,7 +208,7 @@ server.listen(0, '127.0.0.1', async () => {
     check(await page.evaluate(() => !document.querySelector('.pc-map')), 'una limpieza no muestra el odontograma');
     await cambiarServicio(page, 'Resina clase II');
     check(await page.evaluate(() => !document.querySelector('.pc-map')), 'el odontograma solo aparece al tocar la pieza');
-    await page.click('[data-p360-protocol] [data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="36"]'); await page.click('.nt-pop .pc-map [data-tooth="37"]');
+    await page.click('[data-p360-protocol] [data-stage="2"]'); await page.click('[data-p360-protocol] [data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="36"]'); await page.click('.nt-pop .pc-map [data-tooth="37"]');
     const pieza = await page.evaluate(() => ({ encabezado: document.querySelector('[data-p360-protocol] .nt-h').textContent, marcadas: [...document.querySelectorAll('.nt-pop .pc-map [aria-pressed=true]')].map((e) => e.dataset.tooth) }));
     console.log('9a) odontograma:', JSON.stringify(pieza));
     check(/piezas 36 y 37/.test(pieza.encabezado) && pieza.marcadas.join() === '36,37', 'elegir 36 y 37 en el odontograma llena la pieza de la nota');
@@ -215,7 +216,7 @@ server.listen(0, '127.0.0.1', async () => {
     const conMapa = await medir(); console.log('9b) alto de la tarjeta (1366x768):', JSON.stringify(conMapa));
     check(conMapa.alto <= conMapa.pantalla * 3.2, 'la tarjeta cabe en 3.2 pantallas: ' + conMapa.alto);
     // Material del inventario.
-    await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);
+    await page.click('[data-p360-protocol] [data-stage="3"]'); await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);
     const material = await page.evaluate(() => ({ filas: [...document.querySelectorAll('[data-p360-protocol] .pc-mname')].map((e) => e.textContent), aviso: document.querySelector('[data-p360-protocol] .pc-picker').textContent.slice(0, 120) }));
     console.log('9c) selector de material:', JSON.stringify(material));
     check(material.filas.join('|') === 'Articaína cartucho · 9 disponibles|Resina A2 · 14 disponibles', 'el selector muestra solo lo que tiene existencia, con su cantidad');
@@ -232,7 +233,7 @@ server.listen(0, '127.0.0.1', async () => {
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
     const cerradaCel = await medir(); console.log('9f) alto cerrada (390 px):', JSON.stringify(cerradaCel));
     check(cerradaCel.alto < cerradaCel.pantalla * 4.5 && cerradaCel.sinScrollLateral, 'la tarjeta cabe en 4.5 pantallas de celular sin scroll lateral: ' + cerradaCel.alto);
-    await page.click('[data-p360-protocol] [data-blank="teeth"]');
+    await page.click('[data-p360-protocol] [data-stage="2"]'); await page.click('[data-p360-protocol] [data-blank="teeth"]');
     const mapaCel = await medir(); console.log('9g) alto con la ventana del odontograma (390 px):', JSON.stringify(mapaCel));
     check(mapaCel.alto <= mapaCel.pantalla * 4.5 && mapaCel.sinScrollLateral, 'con el odontograma abierto cabe en 4.5 pantallas de celular: ' + mapaCel.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo-celular.png'), fullPage: true });
@@ -264,6 +265,7 @@ server.listen(0, '127.0.0.1', async () => {
     const l = await tarjeta(); console.log(`9i) limpieza ${etiqueta}:`, JSON.stringify(l));
     if (ancho < 700) {
       // Celular: en Consulta se oculta la barra de la app y la barra «Firmar nota» queda a la vista; en otra pestaña la barra de la app vuelve.
+      await page.click('[data-p360-protocol] [data-stage="3"]'); await page.waitForTimeout(150);   // la barra «Firmar nota» solo está en la etapa 3 (en las demás, «Siguiente»)
       const nav = () => page.evaluate(() => { const n = document.querySelector('.pro-mobile-nav'); return n ? getComputedStyle(n).display : 'sin barra'; });
       const barra = await page.evaluate(() => { const b = document.querySelector('[data-p360-protocol] .pc-save'), r = b.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const as = b.closest('.nt-aside'), anc = []; for (let e = as.parentElement; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') anc.push((e.id || e.className || e.tagName) + ':' + cs.overflowX + '/' + cs.overflowY); } return { dentro: r.top >= 0 && r.bottom <= window.innerHeight, encima: !!(x && (x === b || b.contains(x))), pos: getComputedStyle(as).position, top: Math.round(r.top), vh: window.innerHeight, encimaDe: x ? (x.className || x.tagName) : '', anc }; });
       console.log('9i) celular barra:', JSON.stringify({ nav: await nav(), barra }));
@@ -288,13 +290,13 @@ server.listen(0, '127.0.0.1', async () => {
     await cambiarServicio(page, 'Resina clase II');
     console.log(`9i) resina ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('resina');
     // Sin servicio: formato libre «¿Qué se hizo?»; sin anestesia hasta que se agregue.
-    { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
+    await page.click('[data-p360-protocol] [data-stage="1"]'); { const q = page.locator('[data-p360-protocol] .pc-svc-chip'); while (await q.count()) { await q.first().click(); await page.waitForTimeout(80); } await page.waitForTimeout(200); }
     check(await page.evaluate(() => !document.querySelector('.nt-svc-browser').hidden && /Elige el servicio/.test(document.querySelector('[data-p360-protocol] .nt-hint').textContent) && document.querySelectorAll('.nt-svc-opt').length >= 2), 'sin servicio la lista por categorías queda abierta con la pista'); await shot('sin-servicio'); await shot('servicios-abierto', 'v4'); await page.click('[data-p360-protocol] .nt-svc-tab-s'); await page.fill('[data-p360-protocol] .nt-svc-q', 'resi'); await page.waitForTimeout(200); await shot('buscar', 'v4'); await page.fill('[data-p360-protocol] .nt-svc-q', ''); await page.click('[data-p360-protocol] .nt-svc-tab:not(.nt-svc-tab-s)');
     await shot('sin-servicio', 'v4');
     const o = await page.evaluate(() => ({ cuadro: !!document.querySelector('[data-p360-protocol] .nt-que-ta') && !document.querySelector('[data-p360-protocol] .nt-que').hidden, anestesia: !!document.querySelector('[data-p360-protocol] [data-blank="agent"]'), agregar: (document.querySelector('[data-p360-protocol] .nt-add:not([hidden])') || {}).textContent, linea: document.querySelector('[data-p360-protocol] .nt-paper').textContent, chips: [...document.querySelectorAll('[data-p360-protocol] .nt-opt-chip')].map((e) => e.textContent) }));
     console.log(`9i) otro ${etiqueta}:`, JSON.stringify(o));
     check(o.cuadro && o.anestesia && !o.agregar && /^\s*Anestesia elegir\.\s*$/.test(o.linea) && o.chips.some((t) => /^\+ Pieza o zona$/.test(t)) && !/opcional/.test(o.linea), '«Otro»: cuadro «¿Qué se hizo?», zona como «+ Pieza o zona» y anestesia como espacio obligatorio (nunca «none» en silencio)');
-    await page.fill('[data-p360-protocol] .nt-que-ta', 'Se aplicó barniz de flúor en ambas arcadas. Sin molestias.'); await page.waitForTimeout(150);
+    await page.click('[data-p360-protocol] [data-stage="2"]'); await page.fill('[data-p360-protocol] .nt-que-ta', 'Se aplicó barniz de flúor en ambas arcadas. Sin molestias.'); await page.waitForTimeout(150);
     console.log(`9i) otro con texto ${etiqueta}:`, JSON.stringify(await tarjeta())); await shot('otro');
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
