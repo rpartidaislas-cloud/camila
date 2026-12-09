@@ -23,7 +23,7 @@ test('los pacientes de las citas y solicitudes se completan por id en lotes', ()
   assert.match(schedule, /for\(var i=0;i<missing\.length;i\+=100\)/);
   assert.match(schedule, /\.in\('id',missing\.slice\(i,i\+100\)\)/);
   assert.match(schedule, /await ensurePatients\(state\.appointments\.map\(function\(a\)\{return a\.patient_id;\}\)\.concat\(state\.requests\.map/);
-  assert.match(schedule, /ensurePatients\(\[patientId\]\)\.then\(function\(\)\{openNew\(null,patientId\);\}\)/, 'agendar desde un paciente que no está en los recientes');
+  assert.match(schedule, /ensurePatients\(\[patientId\]\)\.then\(function\(\)\{openNew\(null,patientId(,preferredStart,null,opts)?\);\}\)/, 'agendar desde un paciente que no está en los recientes');
 });
 
 test('reprogramar o revisar una solicitud sólo ofrece al paciente de la cita', () => {

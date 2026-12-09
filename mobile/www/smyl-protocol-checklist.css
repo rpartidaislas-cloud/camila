@@ -59,7 +59,10 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-al-m[data-tone=alert]{border-color:#f6d3cf;background:#fef4f3;color:#8f1c13}
 .nt-al-m[data-tone=unknown],.nt-al-m[data-tone=error]{border-color:#f3e1b4;background:#fffaeb;color:#7a4b00}
 .nt-al-m[data-tone=clear]{border-color:#c6e8d6;background:#f0fbf5;color:#06603f}
+.nt-al-m{flex-direction:column;align-items:flex-start;gap:4px}
 .nt-al-m-t{margin:0}
+.nt-al-a{display:grid;gap:2px;font-size:13px;font-weight:600}.nt-al-line{margin:0;overflow-wrap:anywhere}
+.pc-wrap .nt-al-link{min-height:28px;padding:0;font-size:13px;text-decoration:underline}
 .pc-allergy{display:inline-flex;align-items:center;min-height:36px;box-sizing:border-box;padding:0 12px;border:1px solid #e3e8f0;border-radius:999px;background:#f5f7fb;min-width:0;max-width:100%}
 .pc-allergy[data-tone=alert]{border-color:#f6d3cf;background:#fef4f3;color:#8f1c13}
 .pc-allergy[data-tone=unknown],.pc-allergy[data-tone=error]{border-color:#f3e1b4;background:#fffaeb;color:#7a4b00}
@@ -183,18 +186,21 @@ textarea.pc-input{resize:vertical;min-height:64px}
 /* «Antes de firmar»: columna fija a la derecha con alergias, ASA, lista de lo que falta y «Firmar nota». */
 .nt-aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px;align-content:start;min-width:0;padding:16px;border:1px solid #e3e8f0;border-radius:12px;background:#fafbfd}
 .nt-aside-h{margin:0;font-size:16px;font-weight:700;color:#102239}
-.nt-aside .pc-allergy{display:flex;border-radius:10px;padding:8px 12px;min-height:0}
+.nt-aside .pc-allergy{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border-radius:10px;padding:8px 12px;min-height:0}
 .nt-asa{margin:0;font-size:14px;font-weight:650;color:#102239}
 .nt-ck{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px;color:#102239}
 .nt-ck-i{display:flex;align-items:baseline;gap:8px}
 .nt-ck-m{flex:none;width:16px;text-align:center;font-weight:700;color:#8a96a8}
 .nt-ck-i[data-ok=true] .nt-ck-m{color:#1f8a5b}
 .nt-ck-i[data-ok=false]{color:#7a4b00}
+.nt-ck-i.is-hit,.pc-missing.is-hit{background:#fff1c7;border-radius:6px;box-shadow:0 0 0 3px #fff1c7;animation:nt-hit 2.5s ease-out}
+@keyframes nt-hit{0%{background:#ffd966;box-shadow:0 0 0 3px #ffd966}100%{background:#fff1c7;box-shadow:0 0 0 3px #fff1c7}}
+@media (prefers-reduced-motion:reduce){.nt-ck-i.is-hit,.pc-missing.is-hit{animation:none}}
 .nt-foot{display:flex;flex-direction:column;gap:8px}
 .nt-foot .pc-missing{order:3;text-align:left}
-.pc-missing{margin:0;font-size:13px;font-weight:600;line-height:1.4;color:#8a5200}
-.pc-missing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#d4a017;vertical-align:baseline}
-.pc-missing[data-ok=true]{color:#1f5a3a}.pc-missing[data-ok=true]::before{background:#1f8a5b}
+/* «Falta N: …» solo lo lee el lector de pantalla; la lista del panel ya dice lo mismo. En celular (sin lista) se ve en la barra de abajo. */
+.pc-missing{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;font-size:13px;font-weight:600;line-height:1.4;color:#8a5200}
+.pc-missing[data-ok=true]{color:#1f5a3a}
 .nt-sp{flex:1}
 .pc-wrap .pc-btn{font-size:14px}
 .pc-wrap .pc-draft{align-self:center;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:#194391;font-weight:600;text-decoration:underline}
@@ -203,18 +209,20 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-wrap .nt-foot .pc-save{width:100%}
 .pc-wrap .pc-save[data-ready=false]{border-color:#9aa9cf;background:#9aa9cf}
 .pc-wrap .pc-save:disabled,.pc-wrap .pc-draft:disabled{opacity:.5;cursor:default}
+.pc-draft-saved{align-self:center;font-size:13px;color:#526173}
 .nt-foot-err{margin:0}
 
 /* Confirmación al firmar: en la misma tarjeta, sin ventana. */
-.nt-sign{display:grid;gap:12px;min-width:0}
+.nt-sign{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;box-sizing:border-box}
+.nt-sign-t,.nt-sign-scrim{display:none}
 .nt-check{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:12px;padding:14px 16px;border:1px solid #d4a017;border-radius:10px;background:#fffbeb;cursor:pointer}
 .nt-check:has(input:checked){border-color:#2d3a9e;background:#edf3fc}
 .nt-check input{width:22px;height:22px;margin:2px 0 0;accent-color:#2d3a9e}
 .nt-check b{display:block;font-size:15px}.nt-check small{display:block;color:#526173;font-size:13px;overflow-wrap:anywhere}
 .nt-extra{display:grid;gap:10px}
 .nt-extra .pc-field>input.pc-num{width:120px;max-width:100%}
-.nt-sum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px;color:#526173}
-.nt-sum dt{font-weight:650;color:#0b1b2e}.nt-sum dd{margin:0}
+.nt-sum{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px;color:#526173}
+.nt-sum dt{font-weight:650;color:#0b1b2e}.nt-sum dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .nt-sign .nt-sign-foot{flex-direction:row;align-items:center;flex-wrap:wrap;padding:0;border:0;background:none}
 
 /* Ventana de cada espacio. */
@@ -275,14 +283,22 @@ textarea.pc-input{resize:vertical;min-height:64px}
   .nt-al-m{display:flex}
   .nt-aside{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:900;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0;box-shadow:0 -6px 18px rgba(11,27,46,.12);background:#fff}
   .nt-aside-h,.nt-aside .pc-allergy,.nt-asa,.nt-ck{display:none}
-  .nt-foot .pc-missing{order:-1;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .nt-foot .pc-missing{order:-1;position:static;width:auto;height:auto;margin:0;clip:auto;white-space:normal;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pc-missing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#d4a017;vertical-align:baseline}
+  .pc-missing[data-ok=true]::before{display:none}
+  .pc-draft-saved{flex:1 1 100%;order:5;text-align:center}
   .nt-foot{flex-direction:row;flex-wrap:wrap;align-items:center}
   .nt-foot .pc-missing{flex:1 1 100%}
   .pc-wrap .nt-foot .pc-save{flex:1 1 0;min-width:150px;width:auto;padding:0 8px;white-space:nowrap}
   .pc-wrap .nt-foot .pc-draft{flex:none}
   .nt-cols{padding-bottom:132px}
+  .nt-sign-scrim{display:block;position:fixed;inset:0;z-index:905;background:rgba(11,27,46,.45)}
+  .nt-sign-t{display:block;margin:0;font-size:18px;font-weight:700;color:#102239}
   .nt-sign{position:fixed;left:0;right:0;bottom:0;z-index:910;box-sizing:border-box;max-height:85vh;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;background:#fff;box-shadow:0 -10px 30px rgba(11,27,46,.25)}
   .nt-more{width:100vw}
 }
 /* La burbuja de MILA sube por encima de la barra «Firmar nota» mientras se ve Consulta. */
 @media (max-width:640px){ body:has(#p-paciente-detalle.activa .p360-root > [data-p360-panel="notes"]:not([hidden]) .nt-live) .mila-dock{bottom:calc(132px + env(safe-area-inset-bottom,0px))} }
+
+/* Con la hoja «Firmar nota» abierta, la burbuja de MILA no tapa nada. */
+@media (max-width:640px){ body:has(.nt-live .nt-sign:not([hidden])) .mila-dock{display:none!important} }

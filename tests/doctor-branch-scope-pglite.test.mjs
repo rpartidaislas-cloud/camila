@@ -15,7 +15,7 @@ const sql1 = read('supabase/migrations/20261214100000_smyl_branch_scope_core.sql
 const sql = read('supabase/migrations/20261214200000_smyl_branch_locks.sql');
 const fixes = read('supabase/migrations/20270127110000_smyl_branch_guard_fixes.sql');
 const helpers = read('supabase/migrations/20270127100000_smyl_branch_actor_helpers.sql');
-const phase4 = read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql');
+const phase4 = read('supabase/migrations/20270128120000_smyl_doctor_branch_scope.sql');
 
 test('PostgreSQL: los doctores solo ven lo de sus sucursales actuales (Fase 4)', { skip: pglite ? false : 'Define SMYL_PGLITE_DIR para ejecutar el contrato.' }, async (t) => {
   const { PGlite } = await import(pathToFileURL(pglite).href);
@@ -145,7 +145,7 @@ test('PostgreSQL: los doctores solo ven lo de sus sucursales actuales (Fase 4)',
   const as = async (user) => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub',$1,false)", [user || '']); await exec('set role authenticated'); };
 
   const { SENTINELAS: SENT } = await import('../scripts/migration-sentinels.mjs');
-  assert.equal((await q(SENT['20270128100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
+  assert.equal((await q(SENT['20270128120000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada');
   await exec('reset role');
   await q("insert into smyl_role_permissions(tenant_id,role_id,permission_key) values($1,$2,'schedule.read')", [T, roleDoc]);
   await q("update smyl_appointments set status = 'confirmed', starts_at = now() + interval '2 days' where tenant_id = $1", [T]);

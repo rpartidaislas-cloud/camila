@@ -761,7 +761,7 @@
         '<dialog class="smyl-inbox-copilot-dialog" data-copilot-feedback><form><span class="smyl-inbox-eyebrow">CALIDAD DE IA</span><h2>Evalúa esta respuesta</h2><p>Tu comentario queda para revisión; no modifica ni publica la capacitación automáticamente.</p><label>Resultado<select data-feedback-rating required><option value="helpful">Útil</option><option value="needs_improvement">Necesita mejora</option><option value="unsafe">Insegura o fuera de límites</option></select></label><label>¿Qué mejorarías?<textarea data-feedback-comment maxlength="1000" rows="3"></textarea></label><label>Respuesta ideal · opcional<textarea data-feedback-ideal maxlength="4000" rows="4"></textarea></label><footer><button type="button" class="btn btn-secondary" data-feedback-cancel>Cancelar</button><button type="submit" class="btn btn-primary">Guardar evaluación</button></footer></form></dialog>' +
         '<dialog class="smyl-inbox-copilot-dialog smyl-inbox-template-dialog" data-template-dialog><form><span class="smyl-inbox-eyebrow">WHATSAPP · PLANTILLA APROBADA</span><h2>Volver a contactar</h2><p>Meta permite estas plantillas incluso cuando la ventana de 24 horas ya venció.</p><label>Plantilla<select data-template-select required></select></label><div class="smyl-inbox-template-preview" data-template-preview></div><div data-template-variables></div><footer><button type="button" class="btn btn-secondary" data-template-cancel>Cancelar</button><button type="submit" class="btn btn-primary">Enviar plantilla</button></footer></form></dialog>' +
         '<dialog class="smyl-inbox-copilot-dialog smyl-inbox-schedule-dialog" data-schedule-dialog><form><span class="smyl-inbox-eyebrow">WHATSAPP · ENVÍO PROGRAMADO</span><h2>Programar seguimiento</h2><p>El envío se procesa una sola vez. Si el texto libre quedaría fuera de la ventana, usa una plantilla aprobada.</p><label>Fecha y hora<input type="datetime-local" data-schedule-at required></label><label>Tipo<select data-schedule-type><option value="text">Texto libre</option><option value="template">Plantilla aprobada</option></select></label><label data-schedule-text-wrap>Mensaje<textarea data-schedule-text maxlength="4000" rows="4"></textarea></label><div data-schedule-template-wrap hidden><label>Plantilla<select data-schedule-template></select></label><div class="smyl-inbox-template-preview" data-schedule-preview></div><div data-schedule-variables></div></div><footer><button type="button" class="btn btn-secondary" data-schedule-cancel>Cancelar</button><button type="submit" class="btn btn-primary">Programar</button></footer></form></dialog>' +
-        '<dialog class="smyl-v2-dialog smyl-inbox-productivity-dialog smyl-inbox-availability-dialog" data-availability-dialog><header><div class="smyl-inbox-availability-heading"><h2 tabindex="-1">Agendar cita</h2><p class="smyl-inbox-availability-context"><span data-availability-patient>Paciente por vincular</span><span aria-hidden="true">·</span><span data-availability-location>Tu clínica</span></p></div><button type="button" class="smyl-inbox-dialog-close" data-availability-close aria-label="Cerrar agenda"><span aria-hidden="true">×</span></button></header><aside class="smyl-inbox-availability-patient-alert" data-availability-patient-alert hidden><div><strong>Confirma la identidad del paciente</strong><span>Vincula esta conversación para registrar la cita en el expediente correcto.</span></div><button type="button" class="btn btn-secondary btn-sm" data-availability-link-patient>Vincular paciente</button></aside><form data-availability-form><div class="smyl-inbox-availability-primary-fields"><label>Servicio<select data-availability-service required></select></label><label>Sucursal<select data-availability-branch title="Todas las sucursales"><option value="">Todas las sucursales</option></select></label><label>Profesional<select data-availability-professional><option value="">Todo el equipo</option></select></label></div><div class="smyl-inbox-availability-period"><div class="smyl-inbox-availability-presets" aria-label="Periodo de búsqueda"><span>Periodo</span><button type="button" data-availability-preset="7">7 días</button><button type="button" data-availability-preset="14">15 días</button><button type="button" data-availability-preset="next">Próxima semana</button><button type="button" data-availability-custom>Fechas personalizadas</button></div><div class="smyl-inbox-availability-dates" data-availability-date-fields hidden><label>Desde<input type="date" data-availability-from required></label><label>Hasta<input type="date" data-availability-to required></label></div><button class="btn btn-primary" type="submit">Buscar horarios</button></div></form><section class="smyl-inbox-availability-suggest" data-availability-suggest aria-label="Sugerencia de horarios"><div class="smyl-suggest-head"><div><strong>Sugerir horarios al paciente</strong><span>Tres opciones variadas, de una sola sucursal, ya ordenadas.</span></div><div class="smyl-suggest-buttons"><button type="button" class="btn btn-secondary" data-availability-suggest-run>Sugerir 3 horarios</button><button type="button" class="btn btn-secondary" data-availability-waitlist title="Si no encuentra horario o quiere uno más pronto">Poner en lista de espera</button></div></div><div class="smyl-suggest-body" data-availability-suggest-results aria-live="polite"></div></section><section class="smyl-inbox-availability-board"><header><div><strong data-availability-scope>Disponibilidad del equipo</strong><span data-availability-period-label></span></div><div class="smyl-inbox-availability-modes" role="group" aria-label="Vista de disponibilidad"><button type="button" data-availability-mode="calendar" aria-pressed="true">Calendario</button><button type="button" data-availability-mode="list" aria-pressed="false">Lista</button></div></header><div data-availability-results></div></section><footer class="smyl-inbox-availability-offer" hidden><span data-availability-selection>0 horarios seleccionados</span><label class="smyl-inbox-availability-notify" data-availability-notify-wrap hidden><input type="checkbox" data-availability-notify checked> Preparar el mensaje de confirmación en el chat</label><button type="button" class="btn btn-primary" data-availability-book hidden>Confirmar cita</button><button type="button" class="btn btn-primary" data-availability-prepare disabled>Agregar opciones al mensaje</button></footer></dialog>' +
+        '<dialog class="smyl-v2-dialog smyl-inbox-productivity-dialog smyl-inbox-availability-dialog" data-availability-dialog><header><div class="smyl-inbox-availability-heading"><h2 tabindex="-1">Agendar cita</h2><p class="smyl-inbox-availability-context"><span data-availability-patient>Paciente por vincular</span><span aria-hidden="true">·</span><span data-availability-location>Tu clínica</span></p></div><button type="button" class="smyl-inbox-dialog-close" data-availability-close aria-label="Cerrar agenda"><span aria-hidden="true">×</span></button></header><aside class="smyl-inbox-availability-patient-alert" data-availability-patient-alert hidden><div><strong>Confirma la identidad del paciente</strong><span>Vincula esta conversación para registrar la cita en el expediente correcto.</span></div><button type="button" class="btn btn-secondary btn-sm" data-availability-link-patient>Vincular paciente</button></aside><form data-availability-form><div class="smyl-inbox-availability-primary-fields"><label>Servicio<select data-availability-service required></select></label><label>Sucursal<select data-availability-branch title="Todas las sucursales"><option value="">Todas las sucursales</option></select></label><label>Profesional<select data-availability-professional><option value="">Todo el equipo</option></select></label></div><div class="smyl-availability-hint" data-availability-hint hidden></div><div class="smyl-inbox-availability-period"><div class="smyl-inbox-availability-presets" aria-label="Periodo de búsqueda"><span>Periodo</span><button type="button" data-availability-preset="7">7 días</button><button type="button" data-availability-preset="14">15 días</button><button type="button" data-availability-preset="next">Próxima semana</button><button type="button" data-availability-custom>Fechas personalizadas</button></div><div class="smyl-inbox-availability-dates" data-availability-date-fields hidden><label>Desde<input type="date" data-availability-from required></label><label>Hasta<input type="date" data-availability-to required></label></div><button class="btn btn-primary" type="submit">Buscar horarios</button></div></form><section class="smyl-inbox-availability-suggest" data-availability-suggest aria-label="Sugerencia de horarios"><div class="smyl-suggest-head"><div class="smyl-suggest-buttons"><button type="button" class="btn btn-secondary" data-availability-suggest-run disabled title="Opciones de una sucursal con al menos una hora de anticipación">Sugerir 3 horarios</button><button type="button" class="btn btn-secondary" data-availability-waitlist title="Si no encuentra horario o quiere uno más pronto">Lista de espera</button></div></div><div class="smyl-suggest-body" data-availability-suggest-results aria-live="polite"></div></section><section class="smyl-inbox-availability-board"><header><div><strong data-availability-scope>Disponibilidad del equipo</strong><span data-availability-period-label></span></div><div class="smyl-inbox-availability-modes" role="group" aria-label="Vista de disponibilidad"><button type="button" data-availability-mode="calendar" aria-pressed="true">Calendario</button><button type="button" data-availability-mode="list" aria-pressed="false">Lista</button></div></header><div data-availability-results></div></section><footer class="smyl-inbox-availability-offer" hidden><span data-availability-selection>0 horarios seleccionados</span><label class="smyl-inbox-availability-notify" data-availability-notify-wrap hidden><input type="checkbox" data-availability-notify checked> Preparar el mensaje de confirmación en el chat</label><button type="button" class="btn btn-primary" data-availability-book hidden>Confirmar cita</button><button type="button" class="btn btn-primary" data-availability-prepare disabled>Agregar opciones al mensaje</button></footer></dialog>' +
         '<dialog class="smyl-inbox-productivity-dialog inbox-tool-dialog" id="smyl-chat-owner" data-owner-dialog aria-labelledby="smyl-owner-heading"><header><h2 id="smyl-owner-heading">Atiende el chat</h2><button type="button" data-owner-close aria-label="Cerrar responsable del chat">×</button></header>' +
           '<div class="smyl-chat-owner-body"><label>Responsable<select data-thread-assign aria-label="Asignar responsable del chat"></select></label><p class="smyl-chat-owner-status" data-owner-status role="status" hidden></p><button type="button" class="btn btn-secondary" data-thread-owner-retry hidden>Reintentar</button>' +
           '<section class="smyl-chat-note-content" data-handoff aria-labelledby="smyl-owner-note-title" hidden><h3 id="smyl-owner-note-title">Nota privada de relevo</h3><p></p></section></div></dialog>' +
@@ -3568,6 +3568,12 @@
         appointmentCard.append(node('strong', 'smyl-inbox-appointment-status is-' + effectiveStatus, statusText));
         appointmentCard.append(node('p', '', serviceName + ' · ' + availabilityDate(actualAppointment.starts_at || currentAppointment.requested_start, actualAppointment.timezone || currentAppointment.branch?.timezone)));
         appointmentCard.append(node('small', '', professionalName + ' · ' + branchName));
+        if (effectiveStatus === 'pending' && currentAppointment.reviewInAgenda) {
+          var reviewRequest = node('button', 'btn btn-primary btn-sm', 'Revisar en Agenda');
+          reviewRequest.type = 'button';
+          reviewRequest.onclick = function () { openRequestReview(currentAppointment.id); };
+          appointmentCard.append(reviewRequest);
+        }
         var draftAppointment = node('button', 'btn btn-secondary btn-sm', effectiveStatus === 'confirmed' || effectiveStatus === 'accepted' ? 'Preparar confirmación' : 'Preparar seguimiento');
         draftAppointment.type = 'button'; draftAppointment.disabled = !canOperate(conversation, 'messages.respond');
         draftAppointment.onclick = function () {
@@ -4667,10 +4673,55 @@
     await loadAccountContext(conversationId);
   }
 
+  // La decisión para una solicitud de WhatsApp se toma en Agenda tras revisar la ficha.
+  async function markAgendaReviews(rows) {
+    var ids = rows.filter(function (row) { return row.status === 'pending' && row.id; }).map(function (row) { return row.id; });
+    if (!ids.length || !window.sb || !window.sb.rpc || !hasPermission('schedule.read')) return;
+    try {
+      var query = window.sb.rpc('smyl_chat_request_reviews', {}).select('request_id').in('request_id', ids);
+      var result = await (typeof window.sbTimeout === 'function' ? window.sbTimeout(query) : query);
+      if (result.error || !Array.isArray(result.data)) return;
+      var reviews = new Set(result.data.map(function (row) { return row.request_id; }));
+      rows.forEach(function (row) { if (reviews.has(row.id)) row.reviewInAgenda = true; });
+    } catch (_) { /* La guarda en servidor también impide saltarse la revisión con un cliente anterior. */ }
+  }
+
+  function openRequestReview(id) {
+    if (!window.SmylSchedule || !window.SmylSchedule.openRequests || !hasPermission('schedule.read')) {
+      window.alert('Pide al equipo que revise esta solicitud en Agenda → Por aprobar.');
+      return;
+    }
+    if (currentAvailability(availabilitySession)) availabilitySession.dialog.close();
+    if (state.contextOpen && !contextDocked()) closeContext(false);
+    window.SmylSchedule.openRequests(id);
+  }
+
+  async function linkForAgenda(id, requestId) {
+    var tenant = window.tenantId;
+    state.agendaResume = null;
+    if (window.ir('inbox') === false || !await openConversation(id)) return;
+    if (tenant !== window.tenantId || state.selectedId !== id || !hasPermission('schedule.read')) return;
+    var ficha = state.clinical[id];
+    // El chat puede haber encontrado un vínculo al abrirse. Agenda siempre lo comprueba otra vez.
+    if (ficha && ficha.linked && ficha.patient && ficha.patient.id) return openRequestReview(requestId);
+    if (!canOperate(selectedConversation(), 'patients.manage') || !hasPermission('clinical.read') || !window.SmylLanaHandoff || (ficha && ficha.clinical_restricted)) {
+      window.alert('Pide al equipo con acceso a la ficha que revise el vínculo antes de aprobar.');
+      return;
+    }
+    state.agendaResume = {id:id, requestId:requestId, tenant:tenant, epoch:accessEpoch, sequence:openSequence, at:Date.now()};
+    state.availabilityResume = null;
+    window.SmylLanaHandoff.open(id, {stay:true});
+  }
+
   async function loadAppointmentContext(conversationId) {
     if (!conversationId || !hasPermission('schedule.read')) return;
+    var epoch = accessEpoch, revision = threadEpoch.get(conversationId);
     state.appointmentContextLoading[conversationId] = true; renderContext();
-    try { state.appointmentContext[conversationId] = await request('GET', { action: 'appointment_context', conversation_id: conversationId }); }
+    try {
+      var data = await request('GET', { action: 'appointment_context', conversation_id: conversationId });
+      await markAgendaReviews(data.items || []);
+      if (accessEpoch === epoch && threadEpoch.get(conversationId) === revision) state.appointmentContext[conversationId] = data;
+    }
     catch (_) { state.appointmentContext[conversationId] = { linked: false, unavailable: true, items: [] }; }
     finally { state.appointmentContextLoading[conversationId] = false; if (state.selectedId === conversationId) { renderContext(); } }
   }
@@ -4702,8 +4753,9 @@
     };
   }
 
-  function availabilityTime(value) {
+  function availabilityTime(value, zone) {
     var date = new Date(value); if (!Number.isFinite(date.getTime())) return '';
+    if (zone && window.SmylScheduleClock) return window.SmylScheduleClock.format(date, zone, { hour: '2-digit', minute: '2-digit' });
     return date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
   }
 
@@ -4782,6 +4834,12 @@
     state.patientLinkChecked[id] = true;
     if (state.selectedId === id) { renderCareBar(); renderThreadHeader(); renderContext(); refreshAvailabilityPatientIdentity(); }
     loadClinicalContext(id);
+    var agenda = state.agendaResume; state.agendaResume = null;
+    if (agenda && agenda.id === id && agenda.tenant === window.tenantId && agenda.epoch === accessEpoch &&
+        agenda.sequence === openSequence && Date.now() - agenda.at < 15 * 60 * 1000 && state.selectedId === id &&
+        document.getElementById('p-inbox')?.classList.contains('activa')) {
+      return openRequestReview(agenda.requestId);
+    }
     var resume = state.availabilityResume; state.availabilityResume = null;
     if (resume && resume.id === id && Date.now() - resume.at < 15 * 60 * 1000 && state.selectedId === id) openAvailabilityDialog();
   });
@@ -4790,31 +4848,37 @@
     var dialog = document.querySelector('[data-availability-dialog]'); if (!dialog) return;
     dialog.querySelector('[data-availability-branch]').value = '';
     dialog.querySelector('[data-availability-professional]').value = '';
+    filterAvailabilityProfessionals();
     refreshAvailabilityHeading(); dialog.querySelector('[data-availability-form]').requestSubmit();
   }
 
   function renderAvailabilityResults() {
-    var host = document.querySelector('[data-availability-results]'); if (!host) return;
+    var host = document.querySelector('[data-availability-results]'); if (!host || !currentAvailability(availabilitySession)) return;
     host.innerHTML = '';
     renderAvailabilityOffer();
     var dialog = document.querySelector('[data-availability-dialog]');
     if (dialog) {
       dialog.classList.toggle('is-calendar', state.availabilityMode === 'calendar');
-      dialog.classList.toggle('is-empty', !state.availabilityLoading && !state.availabilitySlots.length && !(state.availabilityMode === 'calendar' && ['no_services', 'no_branches', 'no_professionals', 'query_error'].indexOf(state.availabilityEmptyReason) < 0));
+      dialog.classList.toggle('is-empty', !state.availabilityLoading && !state.availabilitySlots.length && !(state.availabilityMode === 'calendar' && ['no_services', 'no_branches', 'no_professionals', 'no_service', 'query_error'].indexOf(state.availabilityEmptyReason) < 0));
       dialog.classList.toggle('is-loading', state.availabilityLoading);
       dialog.classList.toggle('has-results', !state.availabilityLoading && Boolean(state.availabilitySlots.length));
       dialog.classList.toggle('has-selection', Boolean(state.availabilitySelected.length));
-      dialog.classList.toggle('has-config-issue', ['no_services', 'no_branches', 'no_professionals'].indexOf(state.availabilityEmptyReason) >= 0);
+      dialog.classList.toggle('has-config-issue', ['no_services', 'no_branches', 'no_professionals', 'no_service', 'query_error'].indexOf(state.availabilityEmptyReason) >= 0);
     }
     var professional = dialog && dialog.querySelector('[data-availability-professional]');
     var scope = dialog && dialog.querySelector('[data-availability-scope]');
-    if (scope) scope.textContent = professional && professional.value ? professional.options[professional.selectedIndex].text : 'Disponibilidad por profesional y especialidad';
+    if (scope) scope.textContent = professional?.value ? professional.options[professional.selectedIndex].text :
+      professional?.options.length === 2 ? professional.options[1].text : 'Disponibilidad por profesional y especialidad';
     if (state.availabilityLoading) {
       host.style.setProperty('--availability-days', 1);
       var loading = node('div', 'smyl-inbox-availability-loading'); loading.innerHTML = sk('cards', { count: 3, media: true, label: 'Consultando horarios disponibles' });
       host.append(loading); return;
     }
-    if (state.availabilityMode === 'calendar' && window.SmylInboxCalendar && ['no_services', 'no_branches', 'no_professionals', 'query_error'].indexOf(state.availabilityEmptyReason) < 0) {
+    if (state.availabilityEmptyReason === 'no_service') {
+      if (scope) scope.textContent = 'Elige un servicio para ver los horarios';
+      return;
+    }
+    if (state.availabilityMode === 'calendar' && window.SmylInboxCalendar && ['no_services', 'no_branches', 'no_professionals', 'no_service', 'query_error'].indexOf(state.availabilityEmptyReason) < 0) {
       host.style.setProperty('--availability-days', 1);
       window.SmylInboxCalendar.render(host, availabilityCalendarContext());
       return;
@@ -4824,14 +4888,11 @@
       var empty = node('div', 'smyl-inbox-availability-empty');
       var emptyMark = node('div', 'smyl-inbox-availability-empty-mark'); emptyMark.append(node('i'), node('i'), node('i'));
       var emptyActions = node('div', 'smyl-inbox-availability-empty-actions');
-      var noProfessionalsService = null; var alternativeService = null;
-      if (state.availabilityEmptyReason === 'no_professionals' && state.availabilityCatalog) {
-        var currentServiceId = dialog.querySelector('[data-availability-service]').value;
-        noProfessionalsService = (state.availabilityCatalog.services || []).find(function (row) { return row.id === currentServiceId; }) || null;
-        alternativeService = (state.availabilityCatalog.services || []).find(function (row) { return row.id !== currentServiceId && serviceHasProfessionals(state.availabilityCatalog, row.id); }) || null;
-      }
+      var noProfessionalsService = (state.availabilityCatalog?.services || []).find(function (row) { return row.id === dialog.querySelector('[data-availability-service]').value; });
+      var otherBranch = state.availabilityEmptyReason === 'no_professionals' && noProfessionalsService && serviceHasProfessionals(state.availabilityCatalog, noProfessionalsService.id);
       var emptyTitle = state.availabilityEmptyReason === 'no_services' ? 'Falta configurar los servicios de Agenda'
         : state.availabilityEmptyReason === 'no_branches' ? 'Falta configurar una sucursal'
+        : otherBranch ? 'Sin profesionales con turno para este servicio en la sucursal'
         : state.availabilityEmptyReason === 'no_professionals' ? (noProfessionalsService ? '«' + noProfessionalsService.name + '» no tiene profesionales asignados' : 'Este servicio no tiene profesionales asignados')
         : state.availabilityEmptyReason === 'query_error' ? 'No pudimos consultar la Agenda'
         : state.availabilityEmptyReason === 'no_slots' ? 'No hay espacios en este periodo'
@@ -4840,23 +4901,17 @@
       if (state.availabilityEmptyReason === 'no_slots') emptyCopy = 'La agenda puede estar completa, cerrada o bloqueada. Busca el siguiente espacio o amplía el equipo.';
       if (state.availabilityEmptyReason === 'no_services') emptyCopy = 'Agrega al menos un servicio con duración antes de ofrecer una cita.';
       if (state.availabilityEmptyReason === 'no_branches') emptyCopy = 'La clínica necesita una sucursal activa para calcular disponibilidad.';
-      if (state.availabilityEmptyReason === 'no_professionals') emptyCopy = alternativeService
-        ? 'Elige otro servicio para ver horarios, o asígnale un odontólogo en la configuración de Agenda.'
-        : 'Asigna este servicio a un odontólogo o integrante del equipo para mostrar horarios.';
-      if (['no_services', 'no_branches', 'no_professionals'].indexOf(state.availabilityEmptyReason) >= 0) {
-        var configureAgenda = node('button', alternativeService ? 'smyl-inbox-text-action' : 'btn btn-primary btn-sm', 'Abrir configuración de Agenda'); configureAgenda.type = 'button';
+      if (otherBranch) {
+        emptyCopy = 'Puedes consultar otras sucursales sin cambiar el servicio.';
+        var allBranches = node('button', 'btn btn-primary btn-sm', 'Ver otras sucursales'); allBranches.type = 'button';
+        allBranches.onclick = resetAvailabilityScope; emptyActions.append(allBranches);
+      } else if (['no_services', 'no_branches', 'no_professionals'].indexOf(state.availabilityEmptyReason) >= 0) {
+        if (state.availabilityEmptyReason === 'no_professionals') emptyCopy = 'Revisa la asignación del servicio y los turnos de los profesionales en Agenda.';
+        var configureAgenda = node('button', 'btn btn-primary btn-sm', 'Abrir configuración de Agenda'); configureAgenda.type = 'button';
         configureAgenda.onclick = function () { dialog.close(); window.ir('agenda'); };
-        if (alternativeService) {
-          var useOther = node('button', 'btn btn-primary btn-sm', 'Ver horarios de ' + alternativeService.name); useOther.type = 'button';
-          useOther.onclick = function () {
-            var serviceSelect = dialog.querySelector('[data-availability-service]'); serviceSelect.value = alternativeService.id;
-            filterAvailabilityProfessionals(); dialog.querySelector('[data-availability-form]').requestSubmit();
-          };
-          emptyActions.append(useOther);
-        }
         emptyActions.append(configureAgenda);
       } else if (state.availabilityEmptyReason === 'query_error') {
-        var retry = node('button', 'btn btn-primary btn-sm', 'Volver a intentar'); retry.type = 'button'; retry.onclick = function () { dialog.querySelector('[data-availability-form]').requestSubmit(); };
+        var retry = node('button', 'btn btn-primary btn-sm', 'Volver a intentar'); retry.type = 'button'; retry.onclick = function () { if (!state.availabilityCatalog) openAvailabilityDialog(); else dialog.querySelector('[data-availability-form]').requestSubmit(); };
         emptyActions.append(retry);
       } else {
         var nextWeek = node('button', 'btn btn-primary btn-sm', 'Ver siguientes 7 días'); nextWeek.type = 'button'; nextWeek.onclick = findNextAvailability;
@@ -4868,12 +4923,12 @@
     }
     var groups = {};
     state.availabilitySlots.slice().sort(function (left, right) { return new Date(left.starts_at) - new Date(right.starts_at); }).forEach(function (slot) {
-      var key = availabilityDayKey(slot.starts_at); if (!groups[key]) groups[key] = []; groups[key].push(slot);
+      var key = slot.timezone && window.SmylScheduleClock ? window.SmylScheduleClock.dayKey(slot.starts_at, slot.timezone) : availabilityDayKey(slot.starts_at); if (!groups[key]) groups[key] = []; groups[key].push(slot);
     });
     host.style.setProperty('--availability-days', Math.min(Object.keys(groups).length, 4));
     Object.keys(groups).forEach(function (key) {
       var day = node('section', 'smyl-inbox-availability-day');
-      var parts = availabilityDayParts(groups[key][0].starts_at);
+      var parts = availabilityDayParts(key + 'T12:00:00');
       var dayHead = node('header'); var dayLabel = node('div');
       dayLabel.append(node('span', '', parts.weekday), node('strong', '', parts.day), node('small', '', parts.month));
       dayHead.append(dayLabel, node('em', '', groups[key].length + (groups[key].length === 1 ? ' espacio' : ' espacios'))); day.append(dayHead);
@@ -4882,11 +4937,11 @@
       var selected = state.availabilitySelected.some(function (item) { return availabilitySlotKey(item) === availabilitySlotKey(slot); });
       var row = node('article', 'smyl-inbox-availability-slot' + (selected ? ' is-selected' : ''));
       row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(selected));
-      row.setAttribute('aria-label', (selected ? 'Quitar' : 'Seleccionar') + ' horario de las ' + availabilityTime(slot.starts_at) + ' con ' + slot.professional_name);
+      row.setAttribute('aria-label', (selected ? 'Quitar' : 'Seleccionar') + ' horario de las ' + availabilityTime(slot.starts_at, slot.timezone) + ' con ' + slot.professional_name);
       row.onclick = function () { toggleAvailabilityOption(slot); };
       row.onkeydown = function (event) { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAvailabilityOption(slot); } };
       var time = node('div', 'smyl-inbox-availability-time');
-      time.append(node('strong', '', availabilityTime(slot.starts_at)), node('small', '', slot.duration_minutes + ' min'));
+      time.append(node('strong', '', availabilityTime(slot.starts_at, slot.timezone)), node('small', '', slot.duration_minutes + ' min'));
       var copy = node('div', 'smyl-inbox-availability-person');
       copy.append(node('strong', '', slot.professional_name), node('span', '', slot.specialty || 'Profesional dental'), node('small', '', slot.branch_name));
       var selection = node('span', 'smyl-inbox-availability-selection-mark', selected ? 'Seleccionado' : 'Seleccionar');
@@ -4896,7 +4951,7 @@
           return requestRow.service_id === slot.service_id && requestRow.preferred_branch_id === slot.branch_id && requestRow.preferred_professional_id === slot.professional_id && new Date(requestRow.requested_start).getTime() === new Date(slot.starts_at).getTime();
         });
         if (requestRow) {
-          var manage = node('button', 'btn btn-primary btn-sm', requestRow && requestRow.status === 'pending' ? 'Confirmar cita' : requestRow && requestRow.status === 'accepted' ? 'Cita confirmada' : 'Registrar elección');
+          var manage = node('button', 'btn btn-primary btn-sm', requestRow && requestRow.status === 'pending' ? (requestRow.reviewInAgenda ? 'Revisar en Agenda' : 'Confirmar cita') : requestRow && requestRow.status === 'accepted' ? 'Cita confirmada' : 'Registrar elección');
           manage.type = 'button'; manage.disabled = Boolean(state.availabilityAction) || Boolean(requestRow && requestRow.status === 'accepted');
           manage.onclick = function (event) { event.stopPropagation(); if (requestRow && requestRow.status === 'pending') confirmAvailabilityRequest(requestRow); else recordAvailabilityChoice(slot); };
           actions.append(manage);
@@ -4915,8 +4970,10 @@
   function renderAvailabilityOffer() {
     var count = document.querySelector('[data-availability-selection]'); var prepare = document.querySelector('[data-availability-prepare]'); var footer = prepare && prepare.closest('.smyl-inbox-availability-offer');
     if (footer) footer.hidden = !state.availabilitySelected.length;
-    if (count) count.textContent = state.availabilitySelected.length + (state.availabilitySelected.length === 1 ? ' horario seleccionado' : ' horarios seleccionados');
-    if (prepare) prepare.disabled = !state.availabilitySelected.length || !canOperate(selectedConversation(), 'messages.respond');
+    var chosen = state.availabilitySelected[0];
+    if (count) count.textContent = state.availabilitySelected.length === 1 ? availabilityDate(chosen.starts_at, chosen.timezone) + ' · ' + chosen.professional_name : state.availabilitySelected.length + ' horarios seleccionados';
+    if (prepare && !state.availabilityAction) prepare.textContent = state.availabilitySelected.length === 1 ? 'Preparar mensaje' : 'Agregar opciones al mensaje';
+    if (prepare) prepare.disabled = !!state.availabilityAction || !state.availabilitySelected.length || !canOperate(selectedConversation(), 'messages.respond');
     var conversationNow = selectedConversation(); var book = document.querySelector('[data-availability-book]'); var notifyWrap = document.querySelector('[data-availability-notify-wrap]');
     var canBook = state.availabilitySelected.length === 1 && hasPermission('schedule.manage') && canOperate(conversationNow, 'schedule.manage');
     var liveWindow = conversationNow ? liveWhatsappWindow(conversationNow) : null;
@@ -4926,6 +4983,8 @@
   }
 
   function toggleAvailabilityOption(slot) {
+    if (state.availabilityAction || !currentAvailability(availabilitySession)) return;
+    if (state.suggestResult || state.suggestBusy) resetSuggestion();
     var key = availabilitySlotKey(slot); var index = state.availabilitySelected.findIndex(function (item) { return availabilitySlotKey(item) === key; });
     if (index >= 0) state.availabilitySelected.splice(index, 1);
     else if (state.availabilitySelected.length >= 3) { window.alert('Puedes compartir hasta tres alternativas por mensaje.'); return; }
@@ -4942,76 +5001,144 @@
     var p = document.createElement('p'); p.className = 'smyl-suggest-note'; p.textContent = text; host.append(p);
   }
   function resetSuggestion() {
-    state.suggestShown = []; state.suggestResult = null;
-    var host = suggestHost(); if (host) { host.innerHTML = ''; delete host.dataset.state; }
-    var run = document.querySelector('[data-availability-suggest-run]'); if (run) run.textContent = 'Sugerir 3 horarios';
+    suggestionRevision += 1;
+    state.suggestBusy = false; state.suggestShown = []; state.suggestResult = null;
+    var host = suggestHost(); if (host) { host.replaceChildren(); delete host.dataset.state; }
+    var run = document.querySelector('[data-availability-suggest-run]');
+    if (run) {
+      run.textContent = 'Sugerir 3 horarios';
+      run.disabled = !currentAvailability(availabilitySession) || !state.availabilityCatalog || availabilitySession.dialog.querySelector('[data-availability-professional]').disabled;
+    }
   }
   function renderSuggestion(result) {
     var host = suggestHost(); if (!host) return;
-    host.innerHTML = ''; host.dataset.state = result.options.length ? 'ready' : 'empty';
-    var period = 'en los próximos ' + SUGGEST_DAYS + ' días';
-    if (!result.options.length) { suggestMessage(window.SmylScheduleSuggest.describe(result, period), 'empty'); return; }
-    var list = document.createElement('ol'); list.className = 'smyl-suggest-list';
+    host.replaceChildren(); host.dataset.state = result.options.length ? 'ready' : 'empty';
+    if (!result.options.length) {
+      suggestMessage(availabilitySession.preference ? 'No hay opciones con esa preferencia. Prueba con cualquier horario.' : 'Sin opciones con una hora de anticipación. Prueba otra fecha o sucursal.', 'empty'); return;
+    }
+    var first = result.options[0].slot;
+    var shared = result.options.every(function (option) { return option.slot.professional_id === first.professional_id && option.slot.branch_id === first.branch_id; });
+    if (shared) {
+      var summary = node('small', 'smyl-suggest-shared', first.professional_name + ' · ' + first.branch_name);
+      summary.title = summary.textContent; host.append(summary);
+    }
+    var list = node('ol', 'smyl-suggest-list');
     result.options.forEach(function (option, index) {
-      var slot = option.slot, item = document.createElement('li');
-      var n = document.createElement('span'); n.className = 'smyl-suggest-n'; n.textContent = String(index + 1); n.setAttribute('aria-hidden', 'true');
-      var body = document.createElement('div'); var when = document.createElement('strong'); when.textContent = availabilityDate(slot.starts_at, slot.timezone);
-      var who = document.createElement('small'); who.textContent = [slot.professional_name, slot.branch_name].filter(Boolean).join(' · ');
-      body.append(when, who);
-      var tag = document.createElement('em'); tag.textContent = option.tag;
-      item.append(n, body, tag); list.append(item);
+      var slot = option.slot, item = node('li'), body = node('div');
+      var n = node('span', 'smyl-suggest-n', String(index + 1)); n.setAttribute('aria-hidden', 'true');
+      var full = availabilityDate(slot.starts_at, slot.timezone);
+      var short = new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: slot.timezone || undefined }).format(new Date(slot.starts_at));
+      var who = slot.professional_name + ' · ' + slot.branch_name;
+      item.title = option.tag + ' · ' + full + ' · ' + who;
+      body.append(node('strong', '', short));
+      if (!shared) { var person = node('small', '', who); person.title = who; body.append(person); }
+      var remove = node('button', 'smyl-suggest-remove', '×'); remove.type = 'button';
+      remove.setAttribute('aria-label', 'Quitar ' + full + ' con ' + who);
+      remove.onclick = function () {
+        if (state.availabilityAction) return;
+        result.options.splice(index, 1);
+        if (result.options.length) renderSuggestion(result); else resetSuggestion();
+      };
+      item.append(n, body, remove); list.append(item);
     });
     host.append(list);
-    var note = window.SmylScheduleSuggest.describe(result, period);
-    if (note) { var few = document.createElement('p'); few.className = 'smyl-suggest-note'; few.textContent = note; host.append(few); host.dataset.state = 'few'; }
-    if (result.other_branches) { var branches = document.createElement('p'); branches.className = 'smyl-suggest-note'; branches.textContent = 'Hay espacios en otras sucursales. Elige una sucursal arriba si el paciente prefiere otra.'; host.append(branches); }
-    var actions = document.createElement('div'); actions.className = 'smyl-suggest-actions';
-    var use = document.createElement('button'); use.type = 'button'; use.className = 'btn btn-primary'; use.dataset.availabilitySuggestUse = ''; use.textContent = 'Pasar al mensaje';
+    var actions = node('div', 'smyl-suggest-actions');
+    var use = node('button', 'btn btn-primary', 'Preparar mensaje'); use.type = 'button'; use.dataset.availabilitySuggestUse = '';
     use.disabled = !canOperate(selectedConversation(), 'messages.respond');
     if (use.disabled) use.title = 'Tu rol no permite escribir mensajes en este chat.';
-    var more = document.createElement('button'); more.type = 'button'; more.className = 'btn btn-secondary'; more.dataset.availabilitySuggestMore = ''; more.textContent = 'Otras opciones';
-    more.disabled = result.reason === 'few';
-    actions.append(use, more); host.append(actions);
+    actions.append(use); host.append(actions);
+  }
+  function preferredProfessional(params) {
+    if (params.professionalId) return '';
+    var eligible = new Set(serviceProfessionalIds(state.availabilityCatalog, params.serviceId, params.branchId));
+    var completed = (state.f360Visits[state.selectedId]?.items || []).find(function (visit) {
+      return visit.status === 'completed' && visit.service_id === params.serviceId && eligible.has(visit.professional_id) && Date.parse(visit.starts_at) <= Date.now();
+    });
+    return completed?.professional_id || '';
   }
   async function runSuggestion(more) {
-    if (state.suggestBusy) return;
-    var dialog = document.querySelector('[data-availability-dialog]'); if (!dialog || !window.SmylScheduleSuggest) return;
-    var serviceId = dialog.querySelector('[data-availability-service]').value;
-    if (!serviceId) { suggestMessage('Elige primero el servicio para el que quieres sugerir horarios.', 'info'); return; }
+    var session = availabilitySession, catalog = state.availabilityCatalog;
+    if (!currentAvailability(session) || !catalog || state.suggestBusy || !window.SmylScheduleSuggest) return;
+    var dialog = session.dialog, params = availabilityParams(), serviceId = params.serviceId;
+    if (state.availabilityAction) return;
+    if (!serviceId || !serviceProfessionalIds(catalog, serviceId, params.branchId).length) return;
     var run = dialog.querySelector('[data-availability-suggest-run]');
-    state.suggestBusy = true; if (run) { run.disabled = true; run.textContent = 'Buscando…'; }
-    suggestMessage('Buscando los mejores espacios de los próximos ' + SUGGEST_DAYS + ' días…', 'loading');
+    var context = availabilityCalendarContext(), rev = ++suggestionRevision;
+    var hint = session.preference ? session.hint : null;
+    var calendar = state.availabilityMode === 'calendar';
+    var startKey = calendar ? (window.SmylInboxCalendar?.selectedDay?.() || context.today) : dialog.querySelector('[data-availability-from]').value;
+    var from = new Date(startKey + 'T00:00:00'), to = new Date(from);
+    if (calendar) to.setDate(to.getDate() + SUGGEST_DAYS - 1);
+    else to = new Date(dialog.querySelector('[data-availability-to]').value + 'T23:59:59');
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) || from > to) { suggestMessage('Revisa el periodo seleccionado.', 'error'); return; }
+    if (state.availabilitySelected.length) { state.availabilitySelected = []; renderAvailabilityResults(); }
+    state.suggestBusy = true; run.disabled = true; run.textContent = 'Buscando…';
+    suggestMessage('Consultando turnos y espacios libres…', 'loading');
     try {
-      var from = new Date(Date.now() + 60 * 1000); var to = new Date(); to.setDate(to.getDate() + SUGGEST_DAYS - 1); to.setHours(23, 59, 59, 0);
-      var slots = await availabilityCalendarContext().fetchDay(from, to);
-      var branchId = dialog.querySelector('[data-availability-branch]').value, professionalId = dialog.querySelector('[data-availability-professional]').value;
-      var result = window.SmylScheduleSuggest.suggest(slots, { now: new Date(), branchId: branchId || '', professionalId: professionalId || '', exclude: more ? state.suggestShown : [] });
-      if (more && !result.options.length) { state.suggestShown = []; suggestMessage('Ya te mostré todos los espacios de este periodo. Vuelve a empezar o amplía las fechas.', 'info'); return; }
+      var slots = await context.fetchDay(from, to);
+      if (!currentAvailability(session) || rev !== suggestionRevision) return;
+      var result = window.SmylScheduleSuggest.suggest(slots, {
+        now: new Date(), serviceId: serviceId, branchId: params.branchId, professionalId: params.professionalId,
+        preferredProfessionalId: preferredProfessional(params), fromMinute: hint?.fromMinute, untilMinute: hint?.untilMinute,
+        exclude: more ? state.suggestShown : []
+      });
+      if (more && !result.options.length) {
+        state.suggestShown = []; state.suggestResult = null; suggestMessage('Ya viste estas opciones. Vuelve a sugerir o cambia la fecha.', 'info'); return;
+      }
       state.suggestResult = result;
       if (!more) state.suggestShown = [];
       result.options.forEach(function (option) { state.suggestShown.push(option.key); });
       renderSuggestion(result);
     } catch (error) {
-      suggestMessage('No pudimos consultar la Agenda para sugerir horarios. Intenta de nuevo.', 'error');
+      if (currentAvailability(session) && rev === suggestionRevision) { state.suggestResult = null; suggestMessage('No pudimos consultar la agenda. Intenta de nuevo.', 'error'); }
     } finally {
-      state.suggestBusy = false; if (run) { run.disabled = false; run.textContent = state.suggestResult && state.suggestResult.options.length ? 'Sugerir de nuevo' : 'Sugerir 3 horarios'; }
+      if (currentAvailability(session) && rev === suggestionRevision) {
+        state.suggestBusy = false; run.disabled = false; run.textContent = state.suggestResult?.options.length ? 'Otras opciones' : 'Sugerir 3 horarios';
+      }
     }
   }
   function useSuggestion() {
     var result = state.suggestResult; if (!result || !result.options.length) return;
-    state.availabilitySelected = result.options.map(function (option) { return option.slot; });
-    renderAvailabilityResults();
-    prepareAvailabilityOptions();
+    prepareAvailabilityOptions(result.options.map(function (option) { return option.slot; }));
   }
 
-  function prepareAvailabilityOptions() {
-    if (!state.availabilitySelected.length) return;
-    var ordered = state.availabilitySelected.slice().sort(function (left, right) { return new Date(left.starts_at) - new Date(right.starts_at); });
-    var service = state.availabilityCatalog && (state.availabilityCatalog.services || []).find(function (row) { return row.id === ordered[0].service_id; });
-    var lines = ['Te comparto estas opciones disponibles para ' + (service && service.name || 'tu cita dental') + ':'];
-    ordered.forEach(function (slot, index) { lines.push((index + 1) + '. ' + availabilityDate(slot.starts_at) + ' con ' + slot.professional_name + ' en ' + slot.branch_name); });
-    lines.push('Responde con el número que prefieres. La clínica confirmará el horario después de tu elección.');
-    setComposerText(lines.join('\n')); document.querySelector('[data-availability-dialog]').close();
+  async function prepareAvailabilityOptions(proposed) {
+    var session = availabilitySession;
+    if (!currentAvailability(session) || !canOperate(selectedConversation(), 'messages.respond') || state.availabilityAction) return;
+    var ordered = (Array.isArray(proposed) ? proposed : state.availabilitySelected).slice().sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
+    if (!ordered.length || ordered.length > 3) return;
+    var params = availabilityParams(), catalog = state.availabilityCatalog, revision = availabilityRevision, rev = suggestionRevision;
+    var service = catalog.services.find(function (row) { return row.id === params.serviceId; });
+    var stillCurrent = function () { return currentAvailability(session) && revision === availabilityRevision && rev === suggestionRevision; };
+    state.availabilityAction = 'checking';
+    var button = session.dialog.querySelector(Array.isArray(proposed) ? '[data-availability-suggest-use]' : '[data-availability-prepare]');
+    if (button) { button.disabled = true; button.textContent = 'Verificando…'; }
+    renderAvailabilityOffer();
+    try {
+      var checked = await Promise.all(eligibleSlots(ordered, params, catalog).map(async function (slot) {
+        var data = await request('GET', { action: 'availability', service_id: params.serviceId, branch_id: slot.branch_id, professional_id: slot.professional_id,
+          from: slot.starts_at, to: new Date(Date.parse(slot.ends_at) + 1000).toISOString(), limit: '1' });
+        return eligibleSlots(data.slots || [], params, catalog).find(function (candidate) { return availabilitySlotKey(candidate) === availabilitySlotKey(slot); });
+      }));
+      if (!stillCurrent()) return;
+      if (checked.length !== ordered.length || checked.some(function (slot) { return !slot; })) {
+        await searchAvailability({ preventDefault: function () {}, currentTarget: session.dialog.querySelector('[data-availability-form]') });
+        if (currentAvailability(session)) suggestMessage('Cambió la disponibilidad. Vuelve a elegir horarios.', 'info');
+        return;
+      }
+      var lines = ['Te comparto estas opciones disponibles para ' + service.name + ':'];
+      checked.forEach(function (slot, index) { lines.push((index + 1) + '. ' + availabilityDate(slot.starts_at, slot.timezone) + ' con ' + slot.professional_name + ' en ' + slot.branch_name); });
+      lines.push('Responde con el número que prefieres. La clínica confirmará el horario después de tu elección.');
+      setComposerText(lines.join('\n')); session.dialog.close();
+    } catch (error) {
+      if (stillCurrent()) window.alert('No se pudieron verificar los horarios. Intenta de nuevo antes de compartirlos.');
+    } finally {
+      state.availabilityAction = '';
+      if (currentAvailability(session)) {
+        if (button) { button.disabled = false; button.textContent = Array.isArray(proposed) ? 'Preparar mensaje' : 'Agregar opciones al mensaje'; }
+        renderAvailabilityOffer();
+      }
+    }
   }
 
   // Datos de la sucursal y del servicio para el mensaje de confirmación: los lee el módulo de Agenda (con su tenant y permisos); si algo falla se usa el mensaje corto.
@@ -5023,10 +5150,10 @@
     return window.SmylVisitMessage.build({ firstName: firstName, slot: slot, branch: branch || { name: slot.branch_name }, service: service || {} }).text;
   }
 
-  async function loadAvailabilityRequests() {
-    if (!hasPermission('schedule.manage') || !state.selectedId) { state.availabilityRequests = []; return; }
-    var data = await request('GET', { action: 'appointment_requests', conversation_id: state.selectedId });
-    state.availabilityRequests = data.requests || [];
+  async function loadAvailabilityRequests(conversationId) {
+    var data = await request('GET', { action: 'appointment_requests', conversation_id: conversationId });
+    await markAgendaReviews(data.requests || []);
+    return data.requests || [];
   }
 
   async function recordAvailabilityChoice(slot) {
@@ -5040,24 +5167,52 @@
     finally { state.availabilityAction = ''; renderAvailabilityResults(); }
   }
 
-  // Contexto que el calendario mensual (smyl-inbox-calendar.js) necesita del Inbox; el servidor sigue calculando la disponibilidad.
+  // Cada día se busca según la hora de las sedes. Separamos los rangos si las zonas son distintas.
+  async function fetchAvailabilityRange(start, end, params, session, limit) {
+    var catalog = state.availabilityCatalog, revision = availabilityRevision, clock = window.SmylScheduleClock;
+    var branches = catalog.branches.filter(function (row) { return !params.branchId || row.id === params.branchId; });
+    var split = new Set(branches.map(function (b) { return b.timezone; })).size > 1;
+    var targets = split ? branches : branches.slice(0, 1);
+    var batches = await Promise.all(targets.map(async function (branch) {
+      var zone = branch.timezone;
+      var from = zone && clock ? clock.startOfDay(start, zone) : new Date(start + 'T00:00:00');
+      var to = zone && clock ? clock.startOfDay(clock.addDays(end, 1), zone) : new Date(end + 'T00:00:00');
+      if (!zone || !clock) to.setDate(to.getDate() + 1);
+      var all = [], seen = new Set(), cursor = from, truncated = false;
+      for (var page = 0; page < 6; page += 1) {
+        if (!currentAvailability(session) || revision !== availabilityRevision) return [];
+        var data = await request('GET', { action: 'availability', service_id: params.serviceId, branch_id: split ? branch.id : params.branchId, professional_id: params.professionalId, from: cursor.toISOString(), to: to.toISOString(), limit: String(limit || 30) });
+        var rows = data.slots || [], fresh = 0;
+        eligibleSlots(rows, params, catalog).forEach(function (slot) {
+          var key = availabilitySlotKey(slot);
+          if (!seen.has(key) && Date.parse(slot.starts_at) >= +from && Date.parse(slot.starts_at) < +to && (!split || slot.branch_id === branch.id)) {
+            seen.add(key); all.push(slot); fresh += 1;
+          }
+        });
+        if (limit) break;
+        if (rows.length < 30) break;
+        if (!fresh || page === 5) { truncated = true; break; }
+        cursor = new Date(rows[rows.length - 1].starts_at);
+      }
+      all.truncated = truncated;
+      return all;
+    }));
+    var slots = batches.flat().sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
+    if (limit) slots = slots.slice(0, limit);
+    slots.truncated = batches.some(function (batch) { return batch.truncated; });
+    return slots;
+  }
+
   function availabilityCalendarContext() {
-    var dialog = document.querySelector('[data-availability-dialog]');
+    var session = availabilitySession, dialog = session.dialog, params = availabilityParams(), revision = availabilityRevision;
+    var branch = state.availabilityCatalog.branches.find(function (b) { return b.id === params.branchId; }) || state.availabilityCatalog.branches[0];
     return {
-      params: function () { return { serviceId: dialog.querySelector('[data-availability-service]').value, branchId: dialog.querySelector('[data-availability-branch]').value, professionalId: dialog.querySelector('[data-availability-professional]').value }; },
-      fetchDay: async function (from, to) {
-        var params = this.params(); var all = []; var seen = {}; var cursor = from; var truncated = false;
-        // El servidor devuelve como máximo 30 horarios por consulta, ordenados por hora: si llegan 30, pedimos el resto desde el último.
-        for (var page = 0; page < 6; page += 1) {
-          var data = await request('GET', { action: 'availability', service_id: params.serviceId, branch_id: params.branchId, professional_id: params.professionalId, from: cursor.toISOString(), to: to.toISOString(), limit: '30' });
-          var rows = data.slots || []; var fresh = 0;
-          rows.forEach(function (slot) { var id = availabilitySlotKey(slot); if (!seen[id]) { seen[id] = true; all.push(slot); fresh += 1; } });
-          if (rows.length < 30) break;
-          if (!fresh || page === 5) { truncated = true; break; }
-          cursor = new Date(rows[rows.length - 1].starts_at);
-        }
-        all.truncated = truncated;
-        return all;
+      params: function () { return params; },
+      today: branch?.timezone && window.SmylScheduleClock ? window.SmylScheduleClock.todayKey(branch.timezone) : availabilityInputDate(new Date()),
+      onDayChange: resetSuggestion,
+      fetchDay: function (from, to) {
+        if (!currentAvailability(session) || revision !== availabilityRevision) return Promise.resolve([]);
+        return fetchAvailabilityRange(availabilityInputDate(from), availabilityInputDate(to), params, session);
       },
       isSelected: function (slot) { var key = availabilitySlotKey(slot); return state.availabilitySelected.some(function (item) { return availabilitySlotKey(item) === key; }); },
       toggle: toggleAvailabilityOption,
@@ -5071,32 +5226,37 @@
   // Agenda del día en solo lectura: la lee el módulo de Agenda (con su tenant y permisos); si el rol no puede leerla, el calendario avisa sin romperse.
   async function loadAvailabilityAgendaDay(key) {
     if (!window.SmylSchedule || typeof window.SmylSchedule.dayAppointments !== 'function') throw new Error('sin agenda');
-    var rows = await window.SmylSchedule.dayAppointments(key); var catalog = state.availabilityCatalog || {};
-    return rows.map(function (row) {
+    var params = availabilityParams(), catalog = state.availabilityCatalog;
+    var rows = await window.SmylSchedule.dayAppointments(key);
+    return rows.filter(function (row) {
+      return (!params.branchId || row.branch_id === params.branchId) && (!params.professionalId || row.professional_id === params.professionalId) && catalog.branches.some(function (b) { return b.id === row.branch_id; });
+    }).map(function (row) {
       var service = (catalog.services || []).find(function (item) { return item.id === row.service_id; });
       var professional = (catalog.professionals || []).find(function (item) { return item.id === row.professional_id; });
-      return { starts_at: row.starts_at, ends_at: row.ends_at, status: row.status, patient: row.patient, service: service && service.name, professional: professional && professional.display_name };
+      return { timezone: catalog.branches.find(function (b) { return b.id === row.branch_id; })?.timezone, starts_at: row.starts_at, ends_at: row.ends_at, status: row.status, patient: row.patient, service: service && service.name, professional: professional && professional.display_name };
     });
   }
 
   // Cita directa desde el chat: la misma solicitud + confirmación que ya existían (el servidor vuelve a comprobar la disponibilidad).
   async function bookAvailabilitySlot(slot) {
     var conversation = selectedConversation();
-    if (!slot || !conversation || !hasPermission('schedule.manage') || !canOperate(conversation, 'schedule.manage')) return;
+    var session = availabilitySession;
+    if (!slot || !conversation || !currentAvailability(session) || state.availabilityAction || !eligibleSlots([slot], availabilityParams(), state.availabilityCatalog).length) return;
     var dialog = document.querySelector('[data-availability-dialog]');
-    if (!window.confirm('¿Confirmar la cita de ' + conversation.contact_name + ' el ' + availabilityDate(slot.starts_at) + ' con ' + slot.professional_name + '? SMYL volverá a comprobar la disponibilidad antes de guardarla.')) return;
+    if (!window.confirm('¿Confirmar ' + (slot.service_name || 'la cita') + ' de ' + conversation.contact_name + ' el ' + availabilityDate(slot.starts_at, slot.timezone) + ' con ' + slot.professional_name + ' en ' + slot.branch_name + '? SMYL volverá a comprobar la disponibilidad antes de guardarla.')) return;
     state.availabilityAction = 'confirm'; renderAvailabilityOffer();
     try {
       var created = await request('POST', {}, { action: 'appointment_request', conversation_id: state.selectedId, service_id: slot.service_id, branch_id: slot.branch_id, professional_id: slot.professional_id, starts_at: slot.starts_at }, uuid());
-      var confirmedBooking = await request('POST', {}, { action: 'appointment_confirm', conversation_id: state.selectedId, request_id: created.request_id }, uuid());
+      var confirmedBooking = await request('POST', {}, { action: 'appointment_confirm', conversation_id: session.id, request_id: created.request_id }, uuid());
       announceAppointmentsChanged();
-      loadAppointmentContext(state.selectedId);
+      loadAppointmentContext(session.id);
       if (window.SmylReminders) window.SmylReminders.dispatch(true);
+      if (!currentAvailability(session)) return;
       var notify = dialog && dialog.querySelector('[data-availability-notify]');
       var windowNow = liveWhatsappWindow(conversation);
       if (notify && notify.checked && (!windowNow || windowNow.freeform_allowed)) {
         var firstName = String(conversation.contact_name || '').split(' ')[0];
-        var basic = 'Listo' + (firstName ? ', ' + firstName : '') + ': tu cita quedó confirmada el ' + availabilityDate(slot.starts_at) + ' con ' + slot.professional_name + ' en ' + slot.branch_name + '. ¡Te esperamos!';
+        var basic = 'Listo' + (firstName ? ', ' + firstName : '') + ': tu cita quedó confirmada el ' + availabilityDate(slot.starts_at, slot.timezone) + ' con ' + slot.professional_name + ' en ' + slot.branch_name + '. ¡Te esperamos!';
         setComposerText(basic);
         // Mensaje completo (dónde, cómo llegar, qué hacer antes, calendario): reemplaza al básico solo si el redactor y los datos están listos.
         visitConfirmationText(firstName, slot).then(function (full) { if (full && selectedConversation() && selectedConversation().id === conversation.id) setComposerText(full); }).catch(function () {});
@@ -5107,7 +5267,7 @@
       announceBookedAppointment(slot.starts_at, slot.branch_id, slot.professional_id, slot.branch_name, notify && notify.checked ? 'El mensaje de confirmación quedó escrito en el chat para que lo revises y lo envíes.' : 'El chat no envió ningún mensaje automáticamente.');
       offerAppointmentNotice('confirmed', confirmedBooking && confirmedBooking.appointment_id);
     } catch (error) { window.alert(error.message || 'No se pudo confirmar la cita. Consulta nuevamente la disponibilidad.'); }
-    finally { state.availabilityAction = ''; renderAvailabilityResults(); }
+    finally { state.availabilityAction = ''; if (currentAvailability(session)) renderAvailabilityResults(); }
   }
 
   function syncAvailabilityMode() {
@@ -5146,6 +5306,8 @@
   }
 
   async function confirmAvailabilityRequest(requestRow) {
+    if (requestRow.reviewInAgenda) return openRequestReview(requestRow.id);
+    var session = availabilitySession;
     if (!window.confirm('¿Confirmar esta cita? SMYL volverá a comprobar la disponibilidad antes de guardarla.')) return;
     state.availabilityAction = 'confirm'; renderAvailabilityResults();
     try {
@@ -5156,28 +5318,105 @@
       if (window.SmylReminders) window.SmylReminders.dispatch(true);
       announceBookedAppointment(requestRow.requested_start, requestRow.preferred_branch_id, requestRow.preferred_professional_id, '', 'El chat no envió ningún mensaje automáticamente; si los recordatorios están activos, el paciente recibirá uno 24 horas antes.');
       offerAppointmentNotice('confirmed', data && data.appointment_id);
-    } catch (error) { window.alert(error.message || 'No se pudo confirmar la cita. Consulta nuevamente la disponibilidad.'); }
+    } catch (error) {
+      if (!currentAvailability(session)) return;
+      if (/visto bueno del profesional en Agenda/i.test(error.message || '')) return openRequestReview(requestRow.id);
+      window.alert(error.message || 'No se pudo confirmar la cita. Consulta nuevamente la disponibilidad.');
+    }
     finally { state.availabilityAction = ''; renderAvailabilityResults(); }
   }
 
-  // Un servicio solo ofrece horarios si tiene al menos un profesional activo asignado.
-  function serviceProfessionalIds(catalog, serviceId) {
-    var active = new Set(((catalog && catalog.professionals) || []).map(function (row) { return row.id; }));
-    return ((catalog && catalog.professional_services) || []).filter(function (row) { return row.service_id === serviceId && active.has(row.professional_id); }).map(function (row) { return row.professional_id; });
+  // El catálogo da los servicios asignados. Los turnos de Agenda se leen con la sesión y el alcance del usuario.
+  var availabilitySession = null, availabilityRevision = 0, suggestionRevision = 0;
+  function currentAvailability(session) {
+    return Boolean(session && session === availabilitySession && session.dialog.open && session.id === state.selectedId &&
+      session.epoch === accessEpoch && canOperate(selectedConversation(), 'schedule.manage'));
+  }
+  async function eligibleCatalog(catalog) {
+    var scope = window.SmylBranchScope;
+    if (scope?.whenReady) await scope.whenReady();
+    var branches = (catalog.branches || []).filter(function (b) { return b.active !== false; });
+    if (scope?.branches && !scope.isGlobal()) {
+      var visible = new Set(scope.branches().map(function (b) { return b.branch_id; }));
+      branches = branches.filter(function (b) { return visible.has(b.id); });
+    }
+    var pairs = catalog.professional_branches;
+    if (!Array.isArray(pairs)) {
+      if (!window.SmylSchedule?.chatProfessionalHours) throw new Error('No pudimos verificar los turnos de los profesionales. Actualiza la página.');
+      pairs = await window.SmylSchedule.chatProfessionalHours();
+    }
+    var allowedBranches = new Set(branches.map(function (b) { return b.id; }));
+    var byProfessional = new Map();
+    pairs.forEach(function (pair) {
+      if (!allowedBranches.has(pair.branch_id) || pair.active === false) return;
+      if (!byProfessional.has(pair.professional_id)) byProfessional.set(pair.professional_id, new Set());
+      byProfessional.get(pair.professional_id).add(pair.branch_id);
+    });
+    return Object.assign({}, catalog, {
+      branches: branches, shifts: byProfessional,
+      services: (catalog.services || []).filter(function (s) { return s.active !== false; }),
+      professionals: (catalog.professionals || []).filter(function (p) { return p.active !== false && byProfessional.has(p.id); })
+    });
   }
 
+  function serviceProfessionalIds(catalog, serviceId, branchId) {
+    var active = new Set(((catalog && catalog.professionals) || []).map(function (row) { return row.id; }));
+    return ((catalog && catalog.professional_services) || []).filter(function (row) {
+      return row.service_id === serviceId && active.has(row.professional_id) && (!branchId || catalog.shifts.get(row.professional_id)?.has(branchId));
+    }).map(function (row) { return row.professional_id; });
+  }
   function serviceHasProfessionals(catalog, serviceId) {
     return serviceProfessionalIds(catalog, serviceId).length > 0;
   }
-
+  function availabilityParams() {
+    var dialog = availabilitySession.dialog;
+    return { serviceId: dialog.querySelector('[data-availability-service]').value, branchId: dialog.querySelector('[data-availability-branch]').value, professionalId: dialog.querySelector('[data-availability-professional]').value };
+  }
+  function eligibleSlots(rows, params, catalog) {
+    var service = catalog?.services.find(function (s) { return s.id === params.serviceId; });
+    if (!service) return [];
+    var allowed = new Set(serviceProfessionalIds(catalog, service.id, params.branchId));
+    return rows.filter(function (slot) {
+      return slot.service_id === service.id && allowed.has(slot.professional_id) && catalog.shifts.get(slot.professional_id)?.has(slot.branch_id) &&
+        (!params.professionalId || slot.professional_id === params.professionalId) && (!params.branchId || slot.branch_id === params.branchId) &&
+        Date.parse(slot.starts_at) > Date.now() && Date.parse(slot.ends_at) - Date.parse(slot.starts_at) === service.duration_minutes * 60000;
+    });
+  }
   function filterAvailabilityProfessionals() {
-    var dialog = document.querySelector('[data-availability-dialog]'); var catalog = state.availabilityCatalog; if (!dialog || !catalog) return;
-    var serviceId = dialog.querySelector('[data-availability-service]').value;
-    var allowed = new Set((catalog.professional_services || []).filter(function (row) { return row.service_id === serviceId; }).map(function (row) { return row.professional_id; }));
-    var select = dialog.querySelector('[data-availability-professional]'); var current = select.value;
-    select.innerHTML = '<option value="">Todo el equipo</option>';
-    (catalog.professionals || []).filter(function (row) { return allowed.has(row.id); }).forEach(function (row) { select.append(new Option(row.display_name + (row.specialty ? ' · ' + row.specialty : ''), row.id)); });
-    if (allowed.has(current)) select.value = current;
+    var dialog = availabilitySession.dialog, catalog = state.availabilityCatalog; if (!catalog) return;
+    var params = availabilityParams(), allowed = new Set(serviceProfessionalIds(catalog, params.serviceId, params.branchId));
+    var select = dialog.querySelector('[data-availability-professional]');
+    select.replaceChildren(new Option(!params.serviceId ? 'Sin elegir' : allowed.size ? 'Cualquiera' : 'Sin profesionales', ''));
+    catalog.professionals.filter(function (row) { return allowed.has(row.id); }).forEach(function (row) { select.append(new Option(row.display_name + (row.specialty ? ' · ' + row.specialty : ''), row.id)); });
+    if (allowed.has(params.professionalId)) select.value = params.professionalId;
+    select.disabled = !allowed.size;
+    dialog.querySelector('[data-availability-suggest]').hidden = !params.serviceId || !catalog.branches.length;
+    dialog.querySelector('[data-availability-suggest-run]').disabled = !allowed.size;
+    dialog.querySelectorAll('[data-availability-mode]').forEach(function (button) { button.disabled = !allowed.size; });
+    renderAvailabilityHint();
+    return allowed.size;
+  }
+
+  function renderAvailabilityHint() {
+    var session = availabilitySession, hint = session.hint, params = availabilityParams();
+    var box = session.dialog.querySelector('[data-availability-hint]');
+    box.replaceChildren(); box.hidden = true;
+    if (!hint) return;
+    var candidate = state.availabilityCatalog.services.find(function (row) { return row.id === hint.serviceId; });
+    if (!params.serviceId && candidate) {
+      box.append(node('span', '', 'El paciente mencionó «' + candidate.name + '».'));
+      var confirm = node('button', 'btn btn-secondary btn-sm', 'Usar este servicio'); confirm.type = 'button';
+      confirm.onclick = function () {
+        var select = session.dialog.querySelector('[data-availability-service]');
+        select.value = candidate.id; select.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      box.append(confirm);
+    } else if (params.serviceId && hint.label && (!hint.serviceId || params.serviceId === hint.serviceId)) {
+      var apply = node('button', 'btn btn-secondary btn-sm', session.preference ? 'Ver cualquier horario' : 'Aplicar a sugerencias'); apply.type = 'button';
+      apply.onclick = function () { session.preference = !session.preference; resetSuggestion(); renderAvailabilityHint(); if (session.preference) runSuggestion(false); };
+      box.append(node('span', '', (session.preference ? 'Sugerencias filtradas · ' : 'Preferencia del chat · ') + hint.label), apply);
+    }
+    box.hidden = !box.childElementCount;
   }
 
   function refreshAvailabilityPatientIdentity() {
@@ -5217,66 +5456,77 @@
 
   async function openAvailabilityDialog() {
     var dialog = document.querySelector('[data-availability-dialog]'); if (!dialog) return;
-    var conversation = selectedConversation(); if (!conversation) return;
-    if (!hasPermission('schedule.manage') || !canOperate(conversation, 'schedule.manage')) return;
+    var conversation = selectedConversation(); if (!conversation || !canOperate(conversation, 'schedule.manage')) return;
+    var session = availabilitySession = { dialog: dialog, id: state.selectedId, epoch: accessEpoch };
     var controls = Array.from(dialog.querySelectorAll('[data-availability-form] select,[data-availability-form] input,[data-availability-form] button'));
-    refreshAvailabilityPatientIdentity();
-    refreshAvailabilityHeading();
-    syncAvailabilityMode();
-    resetSuggestion();
-    if (window.SmylInboxCalendar) window.SmylInboxCalendar.invalidate();
+    var services = dialog.querySelector('[data-availability-service]'), branches = dialog.querySelector('[data-availability-branch]');
+    services.replaceChildren(new Option('Selecciona un servicio', ''));
+    branches.replaceChildren(new Option('Todas', ''));
+    dialog.querySelector('[data-availability-professional]').replaceChildren(new Option('Elige un servicio', ''));
+    dialog.querySelector('[data-availability-hint]').hidden = true;
+    dialog.querySelector('[data-availability-suggest]').hidden = true;
+    dialog.querySelectorAll('[data-availability-mode]').forEach(function (button) { button.disabled = true; });
+    state.availabilityCatalog = null; state.availabilityRequests = []; state.availabilityMode = 'calendar';
+    refreshAvailabilityPatientIdentity(); refreshAvailabilityHeading(); syncAvailabilityMode(); resetSuggestion();
+    if (window.SmylInboxCalendar) window.SmylInboxCalendar.invalidate(true);
     if (!dialog.open) dialog.showModal();
     var dialogTitle = dialog.querySelector('h2'); if (dialogTitle) dialogTitle.focus({ preventScroll: true });
     controls.forEach(function (control) { control.disabled = true; });
     state.availabilityLoading = true; state.availabilityError = ''; state.availabilityEmptyReason = ''; state.availabilitySlots = []; state.availabilitySelected = []; renderAvailabilityResults();
     try {
-      if (!state.availabilityCatalog) state.availabilityCatalog = await request('GET', { action: 'availability_catalog' });
-      await loadAvailabilityRequests();
-      var catalog = state.availabilityCatalog; var services = dialog.querySelector('[data-availability-service]'); var branches = dialog.querySelector('[data-availability-branch]');
-      var orderedServices = (catalog.services || []).slice().sort(function (left, right) { return Number(serviceHasProfessionals(catalog, right.id)) - Number(serviceHasProfessionals(catalog, left.id)); });
-      services.innerHTML = '<option value="">Selecciona un servicio</option>'; orderedServices.forEach(function (row) { services.append(new Option(row.name + ' · ' + row.duration_minutes + ' min' + (serviceHasProfessionals(catalog, row.id) ? '' : ' · sin profesional'), row.id)); });
-      branches.innerHTML = '<option value="">Todas las sucursales</option>'; (catalog.branches || []).forEach(function (row) { branches.append(new Option(row.name, row.id)); });
-      if ((catalog.branches || []).length === 1) branches.value = catalog.branches[0].id;
-      var start = new Date(); var end = new Date(Date.now() + 6 * 86400000);
+      var results = await Promise.all([
+        request('GET', { action: 'availability_catalog' }).then(eligibleCatalog),
+        loadAvailabilityRequests(session.id)
+      ]);
+      if (!currentAvailability(session)) return;
+      var catalog = state.availabilityCatalog = results[0];
+      state.availabilityRequests = results[1];
+      var orderedServices = catalog.services.slice().sort(function (left, right) { return Number(serviceHasProfessionals(catalog, right.id)) - Number(serviceHasProfessionals(catalog, left.id)); });
+      orderedServices.forEach(function (row) { services.append(new Option(row.name + ' · ' + row.duration_minutes + ' min' + (serviceHasProfessionals(catalog, row.id) ? '' : ' · sin profesional'), row.id)); });
+      services.value = '';
+      catalog.branches.forEach(function (row) { branches.append(new Option(row.name.replace(/^Sucursal\s+/i, ''), row.id)); });
+      var preferred = conversation.branch?.id || conversation.branch_id || window.SmylBranchScope?.effectiveId?.();
+      if (catalog.branches.length === 1) branches.value = catalog.branches[0].id;
+      else if (catalog.branches.some(function (b) { return b.id === preferred; })) branches.value = preferred;
+      var start = new Date(), end = new Date(); end.setDate(start.getDate() + 6);
       dialog.querySelector('[data-availability-from]').value = availabilityInputDate(start); dialog.querySelector('[data-availability-to]').value = availabilityInputDate(end);
       setAvailabilityCustomDates(false);
       dialog.querySelectorAll('[data-availability-preset]').forEach(function (button) { button.classList.toggle('is-active', button.dataset.availabilityPreset === '7'); });
-      if (orderedServices.length) services.value = orderedServices[0].id;
-      filterAvailabilityProfessionals();
-      refreshAvailabilityHeading();
-      state.availabilityLoading = false;
-      if (!(catalog.services || []).length) { state.availabilityEmptyReason = 'no_services'; renderAvailabilityResults(); }
-      else if (!(catalog.branches || []).length) { state.availabilityEmptyReason = 'no_branches'; renderAvailabilityResults(); }
-      else if (!dialog.querySelector('[data-availability-professional]').options.length || dialog.querySelector('[data-availability-professional]').options.length === 1) { state.availabilityEmptyReason = 'no_professionals'; renderAvailabilityResults(); }
-      else await searchAvailability({ preventDefault: function () {}, currentTarget: dialog.querySelector('[data-availability-form]') });
+      session.hint = window.SmylScheduleSuggest?.patientHint?.(state.messages[session.id] || [], conversation, catalog.services);
+      controls.forEach(function (control) { control.disabled = false; });
+      await searchAvailability({ preventDefault: function () {}, currentTarget: dialog.querySelector('[data-availability-form]') });
     } catch (error) {
-      state.availabilityLoading = false;
+      if (!currentAvailability(session)) return;
+      state.availabilityCatalog = null; state.availabilityLoading = false;
       state.availabilityEmptyReason = 'query_error'; state.availabilityError = error.message || 'No se pudo consultar la configuración de Agenda.'; renderAvailabilityResults();
-    } finally { controls.forEach(function (control) { control.disabled = false; }); }
+    }
   }
 
   async function searchAvailability(event) {
-    event.preventDefault(); var form = event.currentTarget; var serviceId = form.querySelector('[data-availability-service]').value;
-    if (!serviceId) { window.alert('Selecciona el servicio que necesita el paciente.'); return; }
+    event.preventDefault();
+    var session = availabilitySession, catalog = state.availabilityCatalog;
+    if (!currentAvailability(session) || !catalog) return;
+    var revision = ++availabilityRevision, form = event.currentTarget;
+    resetSuggestion();
+    if (window.SmylInboxCalendar) window.SmylInboxCalendar.invalidate();
+    var count = filterAvailabilityProfessionals(), params = availabilityParams();
     refreshAvailabilityHeading();
-    if (state.availabilityMode === 'calendar') {
-      if (window.SmylInboxCalendar) window.SmylInboxCalendar.invalidate();
-      state.availabilityLoading = false; state.availabilityError = ''; state.availabilityEmptyReason = serviceHasProfessionals(state.availabilityCatalog, serviceId) ? '' : 'no_professionals'; state.availabilitySlots = []; state.availabilitySelected = []; renderAvailabilityResults();
-      return;
-    }
-    var from = new Date(form.querySelector('[data-availability-from]').value + 'T00:00:00'); var to = new Date(form.querySelector('[data-availability-to]').value + 'T23:59:59');
-    state.availabilityLoading = true; state.availabilityError = ''; state.availabilityEmptyReason = ''; state.availabilitySlots = []; state.availabilitySelected = []; renderAvailabilityResults();
+    state.availabilityLoading = false; state.availabilityError = ''; state.availabilitySlots = []; state.availabilitySelected = [];
+    state.availabilityEmptyReason = !catalog.services.length ? 'no_services' : !catalog.branches.length ? 'no_branches' : !params.serviceId ? 'no_service' : !count ? 'no_professionals' : '';
+    if (state.availabilityEmptyReason || state.availabilityMode === 'calendar') { renderAvailabilityResults(); return; }
+    var from = form.querySelector('[data-availability-from]').value, to = form.querySelector('[data-availability-to]').value;
+    if (!from || !to || from > to) { state.availabilityEmptyReason = 'query_error'; state.availabilityError = 'Revisa las fechas de búsqueda.'; renderAvailabilityResults(); return; }
+    state.availabilityLoading = true; renderAvailabilityResults();
     try {
-      var data = await request('GET', {
-        action: 'availability', service_id: serviceId,
-        branch_id: form.querySelector('[data-availability-branch]').value,
-        professional_id: form.querySelector('[data-availability-professional]').value,
-        from: from.toISOString(), to: to.toISOString(), limit: '12'
-      });
-      state.availabilitySlots = data.slots || [];
+      var rows = await fetchAvailabilityRange(from, to, params, session, 12);
+      if (!currentAvailability(session) || revision !== availabilityRevision) return;
+      state.availabilitySlots = rows;
       if (!state.availabilitySlots.length) state.availabilityEmptyReason = 'no_slots';
-    } catch (error) { state.availabilityEmptyReason = 'query_error'; state.availabilityError = error.message || 'No se pudo consultar disponibilidad.'; }
-    finally { state.availabilityLoading = false; renderAvailabilityResults(); }
+    } catch (error) {
+      if (currentAvailability(session) && revision === availabilityRevision) { state.availabilityEmptyReason = 'query_error'; state.availabilityError = error.message || 'No se pudo consultar disponibilidad.'; }
+    } finally {
+      if (currentAvailability(session) && revision === availabilityRevision) { state.availabilityLoading = false; renderAvailabilityResults(); }
+    }
   }
 
   // Abre la primera conversación solo cuando el Inbox está a la vista: abrirla marca como leída y no debe pasar
@@ -5423,6 +5673,7 @@
         conversation.unread_count = 0; renderList(); refreshUnreadBadge();
       } catch (_) {}
     }
+    return sequence === openSequence && epoch === accessEpoch && state.selectedId === id && page.classList.contains('activa');
   }
 
   function applyConversationResult(conversation, data) {
@@ -6568,20 +6819,32 @@
     page.querySelector('[data-schedule-template]').addEventListener('change', renderScheduleMode);
     page.querySelector('[data-schedule-cancel]').addEventListener('click', function () { page.querySelector('[data-schedule-dialog]').close(); });
     page.querySelector('[data-availability-form]').addEventListener('submit', searchAvailability);
-    page.querySelector('[data-availability-service]').addEventListener('change', function () { filterAvailabilityProfessionals(); page.querySelector('[data-availability-form]').requestSubmit(); });
-    page.querySelector('[data-availability-branch]').addEventListener('change', function () { refreshAvailabilityHeading(); page.querySelector('[data-availability-form]').requestSubmit(); });
-    page.querySelector('[data-availability-professional]').addEventListener('change', function () { page.querySelector('[data-availability-form]').requestSubmit(); });
+    page.querySelector('[data-availability-dialog]').addEventListener('close', function () {
+      if (this.open) return;
+      availabilitySession = null; availabilityRevision += 1; resetSuggestion();
+      if (window.SmylInboxCalendar) window.SmylInboxCalendar.invalidate(true);
+    });
+    ['service', 'branch', 'professional'].forEach(function (field) {
+      page.querySelector('[data-availability-' + field + ']').addEventListener('change', function () {
+        var form = page.querySelector('[data-availability-form]');
+        if (field === 'service') {
+          form.querySelector('[data-availability-professional]').value = '';
+          if (availabilitySession) availabilitySession.preference = false;
+        }
+        searchAvailability({ preventDefault: function () {}, currentTarget: form });
+      });
+    });
     page.querySelectorAll('[data-availability-preset]').forEach(function (button) { button.addEventListener('click', function () { setAvailabilityPeriod(button.dataset.availabilityPreset); }); });
     page.querySelector('[data-availability-custom]').addEventListener('click', function () {
       page.querySelectorAll('[data-availability-preset]').forEach(function (button) { button.classList.remove('is-active'); });
       setAvailabilityCustomDates(true);
       page.querySelector('[data-availability-from]').focus();
     });
-    page.querySelectorAll('[data-availability-from],[data-availability-to]').forEach(function (input) { input.addEventListener('change', function () { page.querySelectorAll('[data-availability-preset]').forEach(function (button) { button.classList.remove('is-active'); }); setAvailabilityCustomDates(true); refreshAvailabilityHeading(); }); });
+    page.querySelectorAll('[data-availability-from],[data-availability-to]').forEach(function (input) { input.addEventListener('change', function () { page.querySelectorAll('[data-availability-preset]').forEach(function (button) { button.classList.remove('is-active'); }); setAvailabilityCustomDates(true); refreshAvailabilityHeading(); resetSuggestion(); state.availabilitySelected = []; state.availabilitySlots = []; renderAvailabilityOffer(); if (this.form.checkValidity()) this.form.requestSubmit(); else { availabilityRevision++; page.querySelector('[data-availability-results]').replaceChildren(); } }); });
     page.querySelector('[data-availability-link-patient]').addEventListener('click', openAvailabilityPatientLink);
     page.querySelector('[data-availability-close]').addEventListener('click', function () { page.querySelector('[data-availability-dialog]').close(); });
     page.querySelector('[data-availability-prepare]').addEventListener('click', prepareAvailabilityOptions);
-    page.querySelector('[data-availability-suggest-run]').addEventListener('click', function () { runSuggestion(false); });
+    page.querySelector('[data-availability-suggest-run]').addEventListener('click', function () { runSuggestion(Boolean(state.suggestResult?.options.length)); });
     page.querySelector('[data-availability-waitlist]').addEventListener('click', function () {
       var dlg = page.querySelector('[data-availability-dialog]');
       if (!window.SmylWaitlist) return;
@@ -6589,9 +6852,7 @@
     });
     page.querySelector('[data-availability-suggest-results]').addEventListener('click', function (event) {
       if (event.target.closest('[data-availability-suggest-use]')) useSuggestion();
-      else if (event.target.closest('[data-availability-suggest-more]')) runSuggestion(true);
     });
-    ['[data-availability-service]', '[data-availability-branch]', '[data-availability-professional]'].forEach(function (selector) { page.querySelector(selector).addEventListener('change', resetSuggestion); });
     page.querySelector('[data-availability-book]').addEventListener('click', function () { bookAvailabilitySlot(state.availabilitySelected[0]); });
     page.querySelectorAll('[data-availability-mode]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -6728,6 +6989,7 @@
 
   window.SmylInbox = {
     canAccess: chatEnabled,
+    linkForAgenda: linkForAgenda,
     open: function (conversationId) { window.ir('inbox'); return openConversation(conversationId); },
     // Abre la conversación y, ya dentro, «Agendar cita» (con «Sugerir horarios»). Solo prepara: la persona revisa y envía.
     offerSlots: async function (conversationId) { window.ir('inbox'); await openConversation(conversationId); if (state.selectedId !== conversationId) return false; await openAvailabilityDialog(); return true; },

@@ -15,6 +15,9 @@ verify_jwt = false
 [functions.claude]
 verify_jwt = true
 
+[functions.radiograph-sam-lab]
+verify_jwt = true
+
 [functions.segment-teeth]
 verify_jwt = true
 
@@ -167,6 +170,9 @@ verify_jwt = false
 
 # Horarios libres para el asistente de IA de LANA (solo lectura). verify_jwt=false: la autentica la firma HMAC (SMYL_LANA_SCHEDULING_SECRET).
 [functions.lana-scheduling]
+verify_jwt = false
+
+[functions.chat-appointment-notices]
 verify_jwt = false
 
 # Solo LANA. Firma del cuerpo con dominio propio y verificación de vínculo en cada operación.

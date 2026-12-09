@@ -8,7 +8,7 @@ const schedule = read('smyl-schedule.js');
 const finance = read('smyl-finance.js');
 
 test('«Llegó sin cita» crea una cita para ahora y la marca como «Ya llegó» con las RPC y reglas existentes', () => {
-  assert.match(schedule, /function openNew\(request,patientId,preferredStart,preferredProfessional,opts\)\{\s*var walkIn=Boolean\(opts&&opts\.walkIn\);/);
+  assert.match(schedule, /function openNew\(request,patientId,preferredStart,preferredProfessional,opts\)\{\s*var walkIn=Boolean\(opts&&opts\.walkIn\),followUp=Boolean\(opts&&opts\.followUp&&patientId\);/);
   assert.match(schedule, /var start=walkIn\?new Date\(\)/, 'la hora es «ahora», sin redondear a 15 minutos');
   assert.match(schedule, /if\(!walkIn\)q\.setMinutes\(Math\.round/);
   assert.match(schedule, /p_notes:walkIn\?\('Llegó sin cita'/);

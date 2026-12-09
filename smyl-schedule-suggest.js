@@ -24,14 +24,85 @@
     return [slot.service_id || '', slot.branch_id || '', slot.professional_id || '', new Date(slot.starts_at).toISOString()].join('|');
   }
 
+  // El chat solo ofrece una pista para que recepción confirme. No deducir un tratamiento de síntomas.
+  function normalize(text) {
+    return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/\b([ap])\s*\.?\s*m\b\.?/g, '$1m').replace(/[^a-z0-9:]+/g, ' ').trim();
+  }
+
+  function timeHint(text, hint) {
+    var morning = /\b(?:por|en) las? mananas?\b/.test(text);
+    var afternoon = /\b(?:por|en) las? tardes?\b/.test(text);
+    // «Mañana» sin «por la» también puede ser el día siguiente. «A las 5» no distingue am de pm.
+    var bounds = text.match(/\b(?:a partir de|desde|despues de|antes de|hasta|entre|a las?)\b/g) || [];
+    if (morning || afternoon) {
+      if (bounds.length || morning === afternoon) return;
+      if (morning) hint.untilMinute = AFTERNOON_FROM * 60;
+      else hint.fromMinute = AFTERNOON_FROM * 60;
+      hint.label = morning ? 'Por la mañana' : 'Por la tarde';
+      return;
+    }
+    if (bounds.length !== 1) return;
+    var match = text.match(/\b(desde|a partir de|despues de|antes de) (?:las? )?(\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)(?::(\d{2}))? *(am|pm|de la manana|de la tarde|de la noche)?(?=$| )(?! *(?:\d|y media|y cuarto|:))/);
+    if (!match) return;
+    var hour = Number(match[2]);
+    if (!Number.isFinite(hour)) hour = 'cero una dos tres cuatro cinco seis siete ocho nueve diez once doce'.split(' ').indexOf(match[2]);
+    var minute = Number(match[3] || 0), period = match[4];
+    if (minute > 59 || hour > 23) return;
+    if (period) {
+      if (hour < 1 || hour > 12) return;
+      if (hour === 12 && period === 'de la manana') return;
+      hour = hour % 12 + (period === 'am' || period === 'de la manana' || (hour === 12 && period === 'de la noche') ? 0 : 12);
+    } else if (hour < 12 && !/^0\d$/.test(match[2])) return;
+    var clock = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    var value = hour * 60 + minute, after = match[1] === 'despues de';
+    if (match[1] === 'antes de') { hint.untilMinute = value; hint.label = 'Antes de las ' + clock; }
+    else { hint.fromMinute = value + (after ? 1 : 0); hint.label = (after ? 'Después de las ' : 'Desde las ') + clock; }
+  }
+
+  function patientHint(messages, conversation, services, now) {
+    var hint = { serviceId: '', fromMinute: null, untilMinute: null, label: '' };
+    if (!conversation || !conversation.id || !Array.isArray(messages)) return hint;
+    // Los mensajes de la bandeja llegan en orden cronológico. Una corrección o un archivo nuevo
+    // invalidan la petición anterior, aunque el equipo o el asistente hayan intervenido entretanto.
+    var last = messages.slice().reverse().find(function (m) {
+      return m && (!m.conversation_id || m.conversation_id === conversation.id) &&
+        (!m.channel || m.channel === conversation.channel) && (!m.tenant_id || m.tenant_id === conversation.tenant_id) &&
+        (!m.role || m.role === 'user') && (m.author_type ? m.author_type === 'patient' : m.role === 'user');
+    });
+    if (!last || last.deleted || last.deleted_at || last.is_deleted || last.is_system || last.placeholder || last.is_placeholder ||
+        last.media_url || last.file || last.attachment || (last.attachments && last.attachments.length) ||
+        (last.media_type && last.media_type !== 'text') || typeof last.content !== 'string') return hint;
+    var age = (now == null ? Date.now() : Number(now)) - Date.parse(last.created_at);
+    if (!last.created_at && (conversation.mock === true || last.mock === true)) age = 0;
+    if (!Number.isFinite(age) || age < 0 || age > 24 * HOUR) return hint;
+    var text = normalize(last.content);
+    if (!text || /\b(?:no|ni|sin|nunca|tampoco|cancel[a-z]*|descart[a-z]*|o|u|tal vez|quizas?|en vez de)\b/.test(text)) return hint;
+    timeHint(text, hint);
+    var words = text.replace(/[: ]+/g, ' ').trim();
+    if (/\b(?:duele|duelen|dolor|molestia[s]?|sangr[a-z]*|inflama[a-z]*|hicieron|hice|hizo|precio[s]?|cuesta|costos?|cotiza[a-z]*)\b/.test(words)) return hint;
+    var matched = (Array.isArray(services) ? services : []).filter(function (service) {
+      if (!service || !service.id || service.active === false) return false;
+      var name = normalize(service.name).replace(/[: ]+/g, ' ').trim();
+      if (name.length < 4 || !(' ' + words + ' ').includes(' ' + name + ' ')) return false;
+      return true;
+    });
+    if (matched.length === 1) {
+      var name = normalize(matched[0].name).replace(/[: ]+/g, ' ').trim();
+      var prefix = words.slice(0, (' ' + words + ' ').indexOf(' ' + name + ' ')).trim();
+      if (words === name || /\b(?:agendar|agendarme|reservar|programar|cita|quiero|quisiera|necesito|me gustaria|solicito|horarios?|disponibilidad)(?: (?:de|para|una?|la|el|hacerme|realizarme))*$/.test(prefix)) hint.serviceId = matched[0].id;
+    }
+    return hint;
+  }
+
   // Día (YYYY-MM-DD) y hora en la zona de la sucursal; sin zona o con una inválida usa la del navegador.
   function localParts(iso, timeZone) {
     var date = new Date(iso);
     function from(zone) {
-      var options = { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' };
+      var options = { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' };
       if (zone) options.timeZone = zone;
       var out = {}; new Intl.DateTimeFormat('en-CA', options).formatToParts(date).forEach(function (part) { out[part.type] = part.value; });
-      return { day: out.year + '-' + out.month + '-' + out.day, hour: Number(out.hour) % 24 };
+      return { day: out.year + '-' + out.month + '-' + out.day, hour: Number(out.hour) % 24, minute: Number(out.minute) };
     }
     try { return from(timeZone); } catch (error) { return from(undefined); }
   }
@@ -47,8 +118,11 @@
       if (!slot || !slot.starts_at) return;
       var start = new Date(slot.starts_at).getTime();
       if (!Number.isFinite(start) || start < earliest || excluded[keyOf(slot)]) return;
+      if (config.serviceId && slot.service_id !== config.serviceId) return;
       if (config.professionalId && slot.professional_id !== config.professionalId) return;
       var parts = localParts(slot.starts_at, slot.timezone);
+      var minute = parts.hour * 60 + parts.minute;
+      if ((config.fromMinute != null && minute < config.fromMinute) || (config.untilMinute != null && minute >= config.untilMinute)) return;
       rows.push({ slot: slot, start: start, day: parts.day, part: daypart(parts) });
     });
     rows.sort(function (a, b) { return a.start - b.start || String(a.slot.professional_name || '').localeCompare(String(b.slot.professional_name || '')); });
@@ -63,7 +137,7 @@
     return null;
   }
 
-  // slots: lista del servidor. config: { now, limit (≤3), branchId, professionalId, preferredProfessionalId, exclude: [clave], minLeadMinutes }
+  // slots: lista del servidor. fromMinute inclusive y untilMinute exclusivo, en hora local de la sucursal.
   function suggest(slots, config) {
     config = config || {};
     var limit = Math.min(Math.max(Number(config.limit) || 3, 1), 3);
@@ -111,5 +185,5 @@
     return '';
   }
 
-  return { suggest: suggest, describe: describe, keyOf: keyOf, localParts: localParts, AFTERNOON_FROM: AFTERNOON_FROM };
+  return { suggest: suggest, describe: describe, patientHint: patientHint, keyOf: keyOf, localParts: localParts, AFTERNOON_FROM: AFTERNOON_FROM };
 });

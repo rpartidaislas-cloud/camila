@@ -15,7 +15,7 @@ function fn(src, header) {
 
 test('Fase 4: la validación de horario solo cambia el bloqueo (el de un profesional vale en todas las sucursales)', () => {
   const original = fn(read('supabase/migrations/20261022120000_smyl_appointment_extra_time.sql'), 'create or replace function public.smyl_validate_service_appointment_slot(');
-  const migrated = fn(read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql'), 'create or replace function public.smyl_validate_service_appointment_slot(');
+  const migrated = fn(read('supabase/migrations/20270128120000_smyl_doctor_branch_scope.sql'), 'create or replace function public.smyl_validate_service_appointment_slot(');
   const expected = original.replace(
     "where b.tenant_id=p_tenant_id and b.active and b.branch_id=p_branch_id\n      and (b.professional_id=p_professional_id or (p_room_id is not null and b.room_id=p_room_id))",
     "where b.tenant_id=p_tenant_id and b.active\n      and (b.professional_id=p_professional_id or (b.branch_id=p_branch_id and p_room_id is not null and b.room_id=p_room_id))");
@@ -24,7 +24,7 @@ test('Fase 4: la validación de horario solo cambia el bloqueo (el de un profesi
 });
 
 test('Fase 4: las horas libres (Horas libres y Lana) usan la misma regla de bloqueos que la validación', () => {
-  const m = read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql');
+  const m = read('supabase/migrations/20270128120000_smyl_doctor_branch_scope.sql');
   const a = fn(read('supabase/migrations/20261027120000_smyl_schedule_free_slots.sql'), 'create or replace function public.smyl_schedule_free_slots(');
   const aNew = fn(m, 'create or replace function public.smyl_schedule_free_slots(');
   const aExp = a.replace("where bl.tenant_id = v_tenant and bl.active and bl.branch_id = p_branch_id\n          and bl.professional_id = p_professional_id", "where bl.tenant_id = v_tenant and bl.active\n          and bl.professional_id = p_professional_id");
@@ -39,7 +39,7 @@ test('Fase 4: las horas libres (Horas libres y Lana) usan la misma regla de bloq
 });
 
 test('Fase 4: la migración reemplaza la última definición de cada función de alcance y de la política de citas', () => {
-  const sql = read('supabase/migrations/20270128100000_smyl_doctor_branch_scope.sql');
+  const sql = read('supabase/migrations/20270128120000_smyl_doctor_branch_scope.sql');
   for (const name of ['smyl_can_access_schedule_row', 'smyl_can_access_patient', 'smyl_patient_ids_in_scope', 'smyl_actor_can_access_patient_explicit', 'smyl_validate_service_appointment_slot']) {
     assert.match(sql, new RegExp(`create or replace function public\\.${name}\\(`), name);
   }

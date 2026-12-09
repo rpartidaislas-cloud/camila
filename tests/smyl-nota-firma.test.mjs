@@ -31,13 +31,13 @@ test('firmar: «Firmar nota» abre el bloque con UNA casilla; sin marcarla no se
   try {
     const { page, errs } = await limpiezaLista(browser, '&auto=1');
     await page.evaluate(() => { window.__reauth = []; window.SmylAuthGuard = { reauthenticate: (sb, why) => { window.__reauth.push(why); return Promise.resolve(true); } }; });
-    assert.match(await page.textContent('.pc-missing'), /^Todo listo para firmar/);
+    assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/);
     assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'el bloque de confirmación no se ve antes de pedir la firma');
     await page.click('.pc-save');
     await page.waitForSelector('.nt-sign:visible');
     assert.equal(await page.locator('.nt-sign input[type=checkbox]').count(), 1, 'una sola casilla');
     assert.equal(await page.textContent('.nt-sign .nt-check b'), 'Confirmé paciente, sitio y alergias');
-    assert.match(await page.textContent('.nt-sign .nt-check small'), /Paciente de prueba · .*boca completa.* · alergias: /i);
+    assert.match(await page.textContent('.nt-sign .nt-check small'), /Paciente de prueba · .*boca completa.* · alergias: penicilina \(grave\)$/i);
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.nt-sign input[type=checkbox]')), true, 'el foco queda en la casilla');
     assert.equal(await page.locator('.nt-sign .pc-input').count(), 0, 'una limpieza sin anestesia no pide presión, peso ni consentimiento');
     await shot(page, 'nota-firmar');
@@ -64,23 +64,38 @@ test('firmar: «Firmar nota» abre el bloque con UNA casilla; sin marcarla no se
   } finally { await browser.close(); }
 });
 
-test('firmar: verificación de identidad cancelada o error al firmar → la nota queda guardada como borrador, el motor corre y el mensaje lo dice', { skip }, async () => {
+test('firmar: verificación de identidad cancelada o error al firmar → la nota queda guardada como borrador, la tarjeta sigue abierta con el motivo y NO se registra cuenta ni material; reintentar firma la MISMA nota y cobra una sola vez', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     for (const caso of ['cancela', 'falla']) {
       const { page, errs } = await limpiezaLista(browser, '&auto=1');
       await page.evaluate((c) => {
+        window.__sbOk = window.sb.rpc;
         if (c === 'cancela') window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(false) };
         else { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; const rpc = window.sb.rpc; window.sb.rpc = (n, a) => n === 'smyl_sign_clinical_note' ? (window.__signs.push([n, a]), Promise.resolve({ data: null, error: { message: 'Registra tu cédula profesional en Equipo antes de firmar notas clínicas.' } })) : rpc(n, a); }
       }, caso);
       await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
-      await page.waitForFunction(() => /La nota se guardó como borrador; fírmala desde Notas clínicas/.test(document.querySelector('.pc-wrap').textContent));
-      const texto = await page.textContent('.pc-wrap');
-      if (caso === 'cancela') { assert.match(texto, /Se canceló la verificación de identidad/); assert.equal((await signCalls(page)).length, 0, 'cancelar no llama a firmar'); }
-      else assert.match(texto, /No se pudo firmar: Registra tu cédula profesional/);
+      await page.waitForFunction(() => window.__events.length === 1);
+      await page.waitForSelector('.pc-wrap .pc-err:visible');
+      const err = await page.textContent('.pc-wrap .pc-err:visible');
+      if (caso === 'cancela') { assert.match(err, /Se canceló la verificación de identidad/); assert.equal((await signCalls(page)).length, 0, 'cancelar no llama a firmar'); }
+      else assert.match(err, /No se pudo firmar: Registra tu cédula profesional/);
       assert.equal(await page.evaluate(() => window.__saves.length), 1, 'la nota se guardó una sola vez');
       assert.deepEqual(await page.evaluate(() => window.__events), [{ signed: false }]);
-      assert.match(texto, /Nota guardada · Cuenta lista \(1 servicio\)\./, 'el motor (cuenta) corrió aunque la firma no se hizo');
+      const calls = () => page.evaluate(() => window.__signs.filter((x) => x[0] === 'smyl_post_consulta_charges' || x[0] === 'smyl_post_inventory_movement').length);
+      assert.equal(await calls(), 0, 'sin firma no se registra la cuenta ni el material');
+      assert.doesNotMatch(await page.textContent('.pc-wrap'), /Cuenta lista/);
+      assert.equal(await page.isVisible('.pc-save'), true, 'la tarjeta sigue abierta para reintentar');
+      // Reintento con la firma funcionando: misma nota, se firma y la cuenta sale una vez.
+      await page.evaluate(() => { window.sb.rpc = window.__sbOk; window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
+      await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
+      if (!(await page.isChecked('.nt-sign input[type=checkbox]'))) await page.check('.nt-sign input[type=checkbox]');
+      await page.click('.pc-sign-go');
+      await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent));
+      const saves = await page.evaluate(() => window.__saves.map((x) => x.flags.noteId));
+      assert.equal(new Set(saves).size, 1, 'reintentar reutiliza la misma nota');
+      assert.match(await page.textContent('.pc-wrap'), /Nota firmada · Cuenta lista \(1 servicio\)\./);
+      assert.equal(await page.evaluate(() => window.__signs.filter((x) => x[0] === 'smyl_post_consulta_charges').length), 1, 'la cuenta sale una sola vez');
       assert.deepEqual(errs, []); await page.close();
     }
   } finally { await browser.close(); }
@@ -117,7 +132,7 @@ test('firmar: cirugía pide consentimiento y presión; con dosis pide el peso; s
     await pick(page, 'tipo', 'Quirúrgica');
     await page.click('[data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="38"]'); await page.keyboard.press('Escape');
     await page.click('[data-blank="agent"]'); await page.click('.nt-opt:text-is("Lidocaína 2%")'); await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.pc-missing').textContent().then((x) => /^Todo listo/.test(x)), true);
+    assert.equal(await page.locator('.pc-missing').textContent().then((x) => /^✓ Listo para firmar/.test(x)), true);
     await page.click('.pc-save');
     await page.waitForSelector('.nt-sign:visible');
     assert.equal(await page.locator('.nt-sign select[aria-label="Consentimiento informado"]').count(), 1, 'cirugía: consentimiento');
@@ -137,18 +152,37 @@ test('firmar: cirugía pide consentimiento y presión; con dosis pide el peso; s
   } finally { await browser.close(); }
 });
 
-test('borrador: «Guardar borrador» no pide casilla, no firma y deja la nota guardada con lo que se lee', { skip }, async () => {
+test('borrador: «Guardar borrador» solo guarda la nota (sin cuenta, sin descuento, sin bloquear); al firmar actualiza la MISMA nota y entonces corre el motor', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page } = await limpiezaLista(browser);
+    await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
     await page.click('.pc-draft');
     await page.waitForFunction(() => window.__saves.length === 1);
     assert.equal(await page.textContent('.pc-draft'), 'Guardando…'); assert.equal(await page.isDisabled('.pc-draft'), true);
     await page.evaluate(() => window.__saves[0].done());
-    await page.waitForFunction(() => /Nota guardada/.test(document.querySelector('.pc-wrap').textContent));
+    await page.waitForSelector('.pc-draft-saved:visible');
+    assert.match(await page.textContent('.pc-draft-saved'), /^Borrador guardado · \d\d:\d\d$/);
     const g = await page.evaluate(() => window.__saves[0]);
     assert.equal(g.flags.complete, false); assert.equal(g.values.siteConfirmed, false, 'un borrador no marca el sitio como confirmado'); assert.equal(g.values.allergiesReviewed, false);
-    assert.equal((await signCalls(page)).length, 0); assert.match(await page.textContent('.pc-wrap'), /Revisa y firma la nota en «Por terminar»/);
+    assert.equal((await signCalls(page)).length, 0);
+    assert.deepEqual(await page.evaluate(() => window.__events), [{ signed: false }], 'la ficha se entera del borrador');
+    const rpcs = () => page.evaluate(() => window.__signs.map((x) => x[0]));
+    assert.ok(!(await rpcs()).includes('smyl_post_consulta_charges'), 'un borrador no deja cuenta');
+    assert.equal(await page.evaluate(() => window.__api.state().materials.noteSaved), false, 'ni bloquea la tarjeta');
+    assert.equal(await page.textContent('.pc-draft'), 'Guardar borrador'); assert.equal(await page.isDisabled('.pc-draft'), false);
+    // Sigue editable.
+    await pick(page, 'sarro', 'Supragingival');
+    // Firmar: la misma nota, con la revisión del borrador; recién entonces la cuenta.
+    await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+    await page.waitForFunction(() => window.__saves.length === 2);
+    const f = await page.evaluate(() => window.__saves[1]);
+    assert.equal(f.flags.noteId, g.flags.noteId, 'se actualiza la misma nota: no se duplica'); assert.equal(f.flags.revision, 1); assert.equal(f.flags.complete, true);
+    assert.ok(!(await rpcs()).includes('smyl_post_consulta_charges'), 'la cuenta espera a que la nota esté guardada y firmada');
+    await page.evaluate(() => window.__saves[1].done());
+    await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent));
+    assert.equal((await signCalls(page)).length, 1);
+    assert.equal((await rpcs()).filter((n) => n === 'smyl_post_consulta_charges').length, 1, 'la cuenta se deja una sola vez, al firmar');
   } finally { await browser.close(); }
 });
 
@@ -156,9 +190,12 @@ test('lo que falta se dice y firmar sin completar lleva al primer espacio obliga
   const browser = await chromium.launch();
   try {
     const { page } = await abrir(browser, 'confirmado=1&servicio=' + encodeURIComponent('Limpieza dental'));
-    assert.match(await page.textContent('.pc-missing'), /^Falta: algún dato de la nota/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta 1: algún dato de la nota/);
+    assert.match(await page.textContent('.nt-ck'), /Algún dato de la nota/);
     await page.click('.pc-save');
-    assert.match(await page.textContent('.nt-foot-err'), /Antes de firmar completa: algún dato de la nota/);
+    assert.equal(await page.locator('.nt-foot-err:visible').count(), 0, 'sin párrafo rojo: se marcan los pendientes de la lista');
+    assert.ok(!/Antes de firmar completa/.test(await page.textContent('.pc-wrap')));
+    assert.equal(await page.locator('.nt-ck-i.is-hit').count(), 1, 'el pendiente se resalta');
     assert.equal(await page.locator('.nt-sign:visible').count(), 0);
     assert.equal(await page.evaluate(() => window.__saves.length), 0);
   } finally { await browser.close(); }
@@ -215,7 +252,7 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
     await page.click('.nt-sign .pc-btn:text-is("Volver")');
     await page.click('.pc-add-mat'); await page.fill('[data-step=materials] input.pc-input', 'Resina A2'); await page.click('.nt-sheet-done');
     await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
-    assert.match(await sum(), /Material Se anota pero no se descuenta \(tu rol no descuenta inventario\)/);
+    assert.match(await sum(), /Material Se anota, no se descuenta \(tu rol no descuenta inventario\)/);
     await page.close();
     // Mientras se guarda: ni la casilla, ni «Cambiar», ni los espacios cambian la nota.
     ({ page } = await limpiezaLista(browser));

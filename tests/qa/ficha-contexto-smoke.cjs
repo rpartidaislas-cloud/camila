@@ -237,7 +237,6 @@ server.listen(0, '127.0.0.1', async () => {
     check(mapaCel.alto <= mapaCel.pantalla * 4.5 && mapaCel.sinScrollLateral, 'con el odontograma abierto cabe en 4.5 pantallas de celular: ' + mapaCel.alto);
     if (process.env.SMYL_SHOTS) await page.screenshot({ path: path.join(process.env.SMYL_SHOTS, 'consulta-protocolo-celular.png'), fullPage: true });
     await page.keyboard.press('Escape');
-    await page.evaluate(() => { const a = document.querySelector('[data-p360-protocol] [data-step=services] .pc-accept'); if (a && !a.closest('[data-step]').matches('[data-state=done]')) a.click(); });   // el servicio de la cita se confirma antes de guardar
     // «Guardar borrador» guarda sin abrir ninguna ventana (el registro de procedimiento ya no se abre desde la tarjeta).
     await page.evaluate(() => [...document.querySelectorAll('[data-p360-protocol] button')].find((x) => x.textContent === 'Guardar borrador').click());
     await page.waitForTimeout(800);

@@ -26,8 +26,10 @@
   var BOCA = 'Boca completa';
   var CHARGE_STATES = ['arrived', 'in_progress', 'completed'];
   var SERVICE_STATUS_TEXT = { created: 'Cuenta lista', exists: 'Ya tenía cargo', covered: 'Cubierto por el presupuesto', no_charge: 'Cita sin costo', no_price: 'Falta precio en el catálogo: regístralo en Cobros' };
-  var NO_APPT_TEXT = 'Sin cita atendida: la cuenta se registra en Cobros';
-  var NO_SERVICE_TEXT = 'Sin servicio elegido: la cuenta se registra en Cobros';
+  var NO_APPT_TEXT = 'Sin cita de hoy: se cobra desde Cobros';
+  var NO_SERVICE_TEXT = 'Sin servicio: se cobra desde Cobros';
+  var CONFIRM_SERVICE_ACCOUNT_TEXT = 'Confirma el servicio para dejar la cuenta';
+  var NO_STOCK_LOCATION_TEXT = 'Sin inventario en esta sucursal: anótalo a mano';
   var NOT_ACTIVE_TEXT = 'La cuenta automática aún no está activa; regístrala en Cobros';
   var NO_ACCESS_CHARGE_TEXT = 'Sin acceso para dejar la cuenta';
   var UNSURE_CHARGE_TEXT = 'No se pudo confirmar la cuenta: reintentar';
@@ -93,9 +95,10 @@
       // Procedimiento: id (limpieza|resina|extraccion|endodoncia|otro), auto = elegido por el nombre del servicio, values = lo tocado
       // en la plantilla (incluye `observaciones` = el comentario), surfaces = caras de resina, scope = zona de una limpieza,
       // anes/comment = el doctor agregó el renglón de anestesia o el comentario (limpieza). note/noteEdited: de versiones anteriores (ya no se usan).
-      proc: { id: '', auto: true, values: {}, surfaces: [], scope: BOCA, note: '', noteEdited: false, anes: false, comment: false },
+      proc: { id: '', auto: true, values: {}, surfaces: [], scope: BOCA, note: '', noteEdited: false, anes: false, comment: false, defaultsFrom: '', defaults: {}, defaultsOk: false },
+      // defaultsOk: el doctor confirmó al firmar lo prellenado (deja de marcarse «por revisar»). defaultsFrom: servicio cuyos valores «de siempre» ya se aplicaron (una vez por servicio); defaults: { clave: valor } lo que se aplicó (para quitarlo si el doctor no lo tocó y cambia el formato).
       // La nota guardada por esta tarjeta (id fijo desde el primer intento: un reintento actualiza, nunca duplica) y lo que pide la firma.
-      note: { id: '', revision: null, signed: false, signError: '' },
+      note: { id: '', revision: null, signed: false, signError: '', draftAt: '' },
       sign: { consentId: '', weight: '' },
       // items: lo elegido del inventario; text: «otros materiales» (nota); na: «Sin material»; noteSaved/op: descuento pendiente tras guardar la nota.
       // proposed: el kit puso material y falta que el doctor lo confirme; result: cómo terminó el descuento ('' = pendiente).
@@ -118,6 +121,7 @@
     if (!b.service.kit || typeof b.service.kit !== 'object') b.service.kit = {};
     if (!b.proc.values || typeof b.proc.values !== 'object' || Array.isArray(b.proc.values)) b.proc.values = {};
     if (!Array.isArray(b.proc.surfaces)) b.proc.surfaces = [];
+    b.proc.defaultsFrom = str(b.proc.defaultsFrom); b.proc.defaultsOk = b.proc.defaultsOk === true; if (!b.proc.defaults || typeof b.proc.defaults !== 'object' || Array.isArray(b.proc.defaults)) b.proc.defaults = {};
     b.proc.scope = str(b.proc.scope) || BOCA; b.proc.note = str(b.proc.note); b.proc.id = str(b.proc.id);
     // Estado guardado antes de las plantillas (o escrito a mano): el texto de «Qué se hizo» pasa a «Otro» sin perder nada.
     var T0 = plantillas();
@@ -426,7 +430,7 @@
   function mount(host, ctx) {
     if (!host || typeof document === 'undefined') return null;
     var c = ctx || {}, PS = safety(), st = normalize(c.state), mila = null, disposed = false;
-    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null;
+    var els = {}, panel = null, pk = null, consumeError = '', pop = null, signOpen = false, signBusy = false, signErr = '', safetyCtx = null, safetyPromise = null, signKey = '', asaView = { state: 'idle', value: null }, svcForce = false, svcTab = '', sheet = null, reqSeen = { proc: '', list: [] }, hitOn = false, hitTimer = null;
     var catalog = { status: 'idle', rows: [], cats: [], query: '' }, kitBusy = {};
     var canInv = !!c.canInventory;
     var self = { patient: c.patient, host: host, adopt: null, settle: null, settleCharge: null };
@@ -440,7 +444,8 @@
     }
     function btn(text, cls, fn) { var b = el('button', cls || 'pc-btn', text, { type: 'button' }); if (fn) b.addEventListener('click', fn); return b; }
     function persist() { if (typeof c.onChange === 'function') c.onChange(st); }
-    function changed() { st.message = ''; persist(); paint(); }
+    function changed() { st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
+    function clearHit() { hitOn = false; if (hitTimer) { clearTimeout(hitTimer); hitTimer = null; } }
     // El doctor ya escribió datos del procedimiento: la plantilla deja de seguir al servicio.
     function touch() { st.proc.auto = false; }
     function nextText() { try { return typeof c.nextAppointment === 'function' ? c.nextAppointment() : null; } catch (e) { return null; } }
@@ -450,7 +455,7 @@
     function frozen() { return locked() || signBusy; }
     function runOf() { var op = st.materials.op; return op ? runs[op.key] || null : null; }
     function busy() { var r = runOf(); return !!(r && r.status === 'running'); }
-    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; initProc(); persist(); if (host.isConnected) draw(); }
+    function finish(msg, details) { st = blank(); st.message = msg; st.details = details || []; pk = null; consumeError = ''; kitBusy = {}; signOpen = false; signBusy = false; signErr = ''; signKey = ''; reqSeen = { proc: '', list: [] }; clearHit(); initProc(); persist(); if (host.isConnected) draw(); }
     // Las dos pistas de después de guardar (descuento y cuenta) son independientes; el resumen sale cuando ambas terminaron.
     function matPart() {
       var r = st.materials.result;
@@ -493,7 +498,30 @@
       var T = plantillas(); if (!T || !st.proc.auto) return false;
       var g = T.procedureFor(firstService());
       if (g === st.proc.id) return false;
-      setProc(g, true); return true;
+      setProc(g, true); applyDefaults(); return true;
+    }
+    function jsonEq(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } }
+    // «Lo de siempre»: quita lo que se aplicó por defecto y el doctor no tocó (para que no pase a «Observaciones» al cambiar de formato).
+    function dropDefaults() {
+      var d = st.proc.defaults || {}, v = st.proc.values;
+      Object.keys(d).forEach(function (k) { if (jsonEq(v[k], d[k])) delete v[k]; });
+      st.proc.defaults = {}; st.proc.defaultsFrom = '';
+    }
+    // «Lo de siempre» del primer servicio: solo a claves vacías de la plantilla elegida por el servicio, una vez por servicio. Nunca toca anestesia, pieza, caras ni observaciones. true = se llenó algo.
+    function applyDefaults() {
+      var T = plantillas(), x = st.service.items[0];
+      if (!T || !x || frozen() || catalog.status !== 'ok' || !st.proc.auto || !st.proc.id || st.proc.defaultsFrom === x.id) return false;
+      var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0]; if (!f) return false;
+      if (T.procedureFor(firstService()) !== st.proc.id) return false;
+      if (st.proc.defaultsFrom) dropDefaults();
+      st.proc.defaultsFrom = x.id; st.proc.defaults = {}; st.proc.defaultsOk = false;
+      var raw = f.consulta_defaults; if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { persist(); return false; }
+      var clean = T.clean(st.proc.id, raw), have = T.clean(st.proc.id, st.proc.values), n = 0;
+      Object.keys(clean).forEach(function (k) {
+        if (k === 'que' || have[k] !== undefined) return;
+        var val = JSON.parse(JSON.stringify(clean[k])); st.proc.values[k] = val; st.proc.defaults[k] = JSON.parse(JSON.stringify(val)); n++;
+      });
+      persist(); return n > 0;
     }
     // Lo capturado en la plantilla anterior no se pierde: pasa a «Observaciones» (o a «¿Qué se hizo?» si la nueva es «Otro»). Incluye caras (resina) y zona (limpieza); anestesia y pieza se conservan.
     // Nunca se recorta texto clínico: si no cabe (MAX_DID) devuelve { fits: false } y no se cambia nada.
@@ -523,26 +551,31 @@
     function followService() {
       var T = plantillas(); if (!T || frozen()) return false;
       var x = st.service.items[0]; if (x && !str(x.name) && !firstService().name) return false;   // el nombre aún no se conoce
-      var g = T.procedureFor(firstService()); if (g === st.proc.id) return false;
+      var g = T.procedureFor(firstService()); if (g === st.proc.id) return applyDefaults();
+      var snap = JSON.stringify([st.proc.values, st.proc.defaults, st.proc.defaultsFrom]);
+      dropDefaults();
       var plan = carryPlan(st.proc.id, g);
-      if (!plan.fits) { st.message = 'El formato de la nota no cambió con el servicio: lo capturado no cabe en «' + (g === 'otro' ? '¿Qué se hizo?' : 'Observaciones') + '» (máximo ' + MAX_DID + ' caracteres). Acórtalo y cambia el servicio otra vez.'; return false; }
-      carryApply(plan, g); setProc(g, true); st.did.proposed = false;
+      if (!plan.fits) { var sv = JSON.parse(snap); st.proc.values = sv[0]; st.proc.defaults = sv[1]; st.proc.defaultsFrom = sv[2]; st.message = 'El formato de la nota no cambió con el servicio: lo capturado no cabe en «' + (g === 'otro' ? '¿Qué se hizo?' : 'Observaciones') + '» (máximo ' + MAX_DID + ' caracteres). Acórtalo y cambia el servicio otra vez.'; return false; }
+      carryApply(plan, g); setProc(g, true); st.did.proposed = false; applyDefaults();
       if (plan.moved) st.message = 'El formato de la nota cambió con el servicio. Lo capturado pasó a «' + (g === 'otro' ? '¿Qué se hizo?' : 'Observaciones') + '».';
       return true;
     }
     function initProc() {
       var T = plantillas(); if (!T) return;
-      if (!st.proc.id) setProc(T.procedureFor(firstService()), true); else reguess();
+      if (!st.proc.id) { setProc(T.procedureFor(firstService()), true); applyDefaults(); } else reguess();
       if (st.proc.id && procDef(st) && procDef(st).site === 'scope' && st.site.tooth !== st.proc.scope && !st.site.tooth.trim()) { st.site.tooth = st.proc.scope; }
       persist();
     }
     function allergyInfo() {
-      if (typeof c.safety !== 'function') return { text: 'Alergias: Sin acceso', tone: 'error' };
+      if (typeof c.safety !== 'function') return { text: 'Alergias: Sin acceso', tone: 'error', alerts: [], confirmed: true };
       try {
         var b = c.safety();
-        if (!b || !str(b.allergyText).trim()) return { text: 'Alergias: No se pudo cargar', tone: 'error' };
-        return { text: str(b.allergyText), tone: b.tone === 'alert' ? 'alert' : b.tone === 'clear' ? 'clear' : 'unknown' };
-      } catch (e) { return { text: 'Alergias: No se pudo cargar', tone: 'error' }; }
+        if (!b || !str(b.allergyText).trim()) return { text: 'Alergias: No se pudo cargar', tone: 'error', alerts: [], confirmed: true };
+        var alerts = (Array.isArray(b.alerts) ? b.alerts : []).map(function (x) { return str(x).trim(); }).filter(Boolean);
+        var tone = b.tone === 'alert' ? 'alert' : b.tone === 'clear' ? 'clear' : 'unknown';
+        if (alerts.length) tone = 'alert';
+        return { text: str(b.allergyText), tone: tone, alerts: alerts, confirmed: b.confirmed !== false };
+      } catch (e) { return { text: 'Alergias: No se pudo cargar', tone: 'error', alerts: [], confirmed: true }; }
     }
     function datum(key) {
       var s = normalize(st), prop = stepStatus(s, key) === 'proposed' ? 'MILA propone: ' : '', pd = procDef(s);
@@ -561,9 +594,22 @@
         case 'did': return prop ? 'MILA propone texto: revísalo' : '';
         case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? 'Del kit, por confirmar: ' : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
         case 'instructions': return s.instructions.na ? 'No aplica' : s.instructions.text.trim() || 'Opcional';
-        case 'next': { if (s.next.na) return 'No aplica'; return nextText() || 'Sin cita próxima'; }
+        case 'next': { if (s.next.na) return 'No aplica'; var nx = nextText(); if (nx) return nx; var sg = nextSuggestion(); return sg ? sg.text : 'Sin cita próxima'; }
         default: return '';
       }
+    }
+    // Próxima cita sugerida: el primer servicio dice cada cuántos días (next_visit_days) y aún no hay otra cita. Fecha = hoy + N días a la hora de la cita de hoy (10:00 si no se sabe).
+    function everyLabel(d) {
+      var t = { 7: '1 semana', 14: '2 semanas', 30: '1 mes', 90: '3 meses', 180: '6 meses', 365: '1 año' };
+      return t[d] || d + ' días';
+    }
+    function nextSuggestion() {
+      var x = st.service.items[0]; if (!x || st.next.na || nextText()) return null;
+      var f = catalog.rows.filter(function (y) { return y.id === x.id; })[0], d = f ? Number(f.next_visit_days) : 0;
+      if (!f || f.next_visit_days == null || !isFinite(d) || Math.floor(d) !== d || d < 1 || d > 730) return null;
+      var a = appt(), t0 = a && a.startsAt ? new Date(a.startsAt) : null, now = new Date(), ok = !!t0 && !isNaN(t0.getTime());
+      var when = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, ok ? t0.getHours() : 10, ok ? t0.getMinutes() : 0, 0, 0);
+      return { start: when.toISOString(), serviceId: x.id, days: d, text: 'Sugerida: ' + when.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · en ' + everyLabel(d) };
     }
     // Estado de la cuenta, sin importes (los importes se ven en Cobros).
     function cuentaText() {
@@ -574,9 +620,9 @@
       if (ch.status === 'skip') return ch.msg;
       if (ch.status === 'error') return ch.error || UNSURE_CHARGE_TEXT;
       if (!st.service.items.length) return NO_SERVICE_TEXT;
-      if (st.service.proposed) return 'Confirma el servicio para dejar la cuenta al guardar';
+      if (st.service.proposed) return CONFIRM_SERVICE_ACCOUNT_TEXT;
       if (!a || CHARGE_STATES.indexOf(a.status) < 0) return NO_APPT_TEXT;
-      return 'Al guardar queda por cobrar: ' + st.service.items.map(svcLabel).join(', ') + '. El importe se ve en Cobros.';
+      return 'Al firmar queda por cobrar: ' + st.service.items.map(svcLabel).join(', ');
     }
     function paint() {
       st.next.has = !!nextText();
@@ -593,6 +639,7 @@
       paintPatient(); paintNote(); paintSteps(); paintAside();
       if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
+      if (els.matHint) els.matHint.textContent = kitApplied() ? 'Viene del kit del servicio. Se descuenta al firmar.' : 'Se descuenta al firmar.';
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
       if (els.details) {
@@ -600,6 +647,7 @@
         st.details.forEach(function (t) { els.details.append(el('li', t === MANUAL_TEXT ? 'pc-warn' : null, t)); });
       }
       if (els.cuenta) els.cuenta.textContent = cuentaText();
+      if (els.nextBtn) els.nextBtn.textContent = nextText() ? 'Cambiar' : 'Agendar';
       if (els.retry) {
         els.retry.hidden = !locked();
         if (locked()) {
@@ -630,12 +678,15 @@
       if (st.service.proposed && st.service.items.length) miss.unshift('confirmar el servicio');
       return miss;
     }
+    // ¿Este dato sigue tal cual lo prellenó «lo de siempre» y el doctor aún no lo revisa? (mismo punteado que lo de MILA)
+    function defaultBlank(key) { var d = st.proc.defaults || {}; return !st.proc.defaultsOk && Object.prototype.hasOwnProperty.call(d, key) && jsonEq(st.proc.values[key], d[key]); }
+    function defaultsPending() { return Object.keys(st.proc.defaults || {}).some(defaultBlank); }
     // ¿Este espacio lo llenó MILA y falta revisarlo? (punteado azul hasta que el doctor lo toca o confirma al firmar)
     function proposedBlank(b) {
       if (b.id === 'teeth' || b.id === 'surfaces' || b.id === 'site') return !!st.site.proposed;
       if (b.id === 'agent' || b.id === 'carts' || b.id === 'technique') return !!st.anesthesia.proposed;
       if (b.id === 'comment' || b.id === 'que') return !!st.did.proposed;
-      return false;
+      return defaultBlank(b.id);
     }
     function blankButton(b) {
       var text = b.filled ? b.text : (b.kind === 'text' || b.kind === 'comment') ? 'escribir' : 'elegir';
@@ -682,6 +733,7 @@
       var inNote = !!(act && (els.paper.contains(act) || (els.optRow && els.optRow.contains(act))));
       var had = inNote ? (act.getAttribute('data-blank') || (act.getAttribute('data-add') ? 'add:' + act.getAttribute('data-add') : '')) : '';
       syncQue(other);
+      if (els.defNote) { var dx = st.service.items[0], dd = st.proc.defaults || {}, on = !!(dx && st.proc.defaultsFrom === dx.id && Object.keys(dd).some(function (k) { return jsonEq(st.proc.values[k], dd[k]); })); els.defNote.hidden = !on; els.defNote.textContent = on ? 'Con lo de siempre de ' + (svcRow(dx).name || 'este servicio') + (defaultsPending() ? ': revisa lo marcado' : '') : ''; }
       els.paper.replaceChildren(); els.optChips.replaceChildren();
       var chips = [], seen = {};
       T.sentenceParts(pd.id, noteModel(st)).forEach(function (pg) {
@@ -722,12 +774,22 @@
       if (had && !pop) { var kept2 = had.indexOf('add:') === 0 ? els.optRow.querySelector('[data-add="' + had.slice(4) + '"]') : findBlank(had); if (kept2) kept2.focus(); }
       if (pop && pop.id) { var again = findBlank(pop.id); if (again) { pop.anchor = again; again.setAttribute('aria-expanded', 'true'); again.classList.add('is-open'); placePop(); } }
     }
+    // Alertas médicas (una línea cada una) y, si las alergias no están confirmadas, el enlace a Historia clínica: una sola caja para todo.
+    function fillAlerts(box, linkBtn, ai) {
+      if (box) {
+        box.replaceChildren(); box.hidden = !ai.alerts.length;
+        ai.alerts.forEach(function (a) { box.append(el('p', 'nt-al-line', 'Alerta médica: ' + a)); });
+      }
+      if (linkBtn) linkBtn.hidden = !(ai.confirmed === false && typeof c.onConfirmAllergies === 'function');
+    }
+    function confirmLink() { return btn('Confirmar en Historia clínica', 'pc-btn nt-link nt-al-link', function () { if (typeof c.onConfirmAllergies === 'function') c.onConfirmAllergies(); }); }
     function paintPatient() {
       var ai = allergyInfo(), txt = (ai.tone === 'alert' ? '⚠ ' : '') + ai.text;
       if (els.row_allergies) els.row_allergies.dataset.tone = ai.tone;
       if (els.dat_allergies) els.dat_allergies.textContent = txt;
+      fillAlerts(els.alA, els.alAb, ai);
       // Copia de lectura para la línea del encabezado en pantallas angostas (solo una se ve a la vez).
-      if (els.alM) { els.alM.dataset.tone = ai.tone; els.alMt.textContent = txt; }
+      if (els.alM) { els.alM.dataset.tone = ai.tone; els.alMt.textContent = txt; fillAlerts(els.alMa, els.alMb, ai); }
       if (els.status) els.status.hidden = !els.status.textContent.trim() && !els.status.querySelector('button');
     }
     function matResolved() { var m = st.materials; return !!(m.na || (m.items.length && !m.proposed) || str(m.text).trim()); }
@@ -739,7 +801,7 @@
         els['nstep' + i].dataset.state = done[i - 1] ? 'done' : i - 1 === cur ? 'current' : 'pending';
         els['n' + i].textContent = done[i - 1] ? '✓' : String(i);
       }
-      els.v2.textContent = pd.label || '';
+      els.v2.textContent = pd.id === 'otro' ? 'Nota libre' : pd.label || '';
     }
     // «Antes de firmar»: ASA y lista de lo que se necesita (servicio, espacios obligatorios de la nota, material).
     // Lectura solo para mostrar el ASA: no toca safetyCtx, safetyPromise ni el estado de la nota (lo que se guarda).
@@ -750,37 +812,43 @@
         if (disposed) return; asaView.state = a != null && str(a) !== '' ? 'ok' : 'none'; asaView.value = a; if (host.isConnected) paintAside();
       }, function (e) { if (disposed) return; asaView.state = isNoAccess(e) ? 'denied' : 'error'; if (host.isConnected) paintAside(); });
     }
+    // Primera letra en mayúscula para la lista del panel.
+    function cap(t) { t = str(t); return t.charAt(0).toUpperCase() + t.slice(1); }
+    // Lo que se pide antes de firmar, con la misma fuente del botón (missingList). Lo que ya se cumplió se queda con ✓ mientras se trabaja con la misma plantilla.
+    function requiredRows() {
+      var pd = procDef(st), miss = missingList();
+      if (reqSeen.proc !== pd.id) reqSeen = { proc: pd.id, list: [] };
+      miss.forEach(function (m) { if (reqSeen.list.indexOf(m) < 0) reqSeen.list.push(m); });
+      return reqSeen.list.map(function (m) { return { t: cap(m), ok: miss.indexOf(m) < 0 }; });
+    }
     function paintAside() {
       var T = plantillas(), pd = procDef(st); if (!els.ck || !T || !pd) return;
-      var asaTxt = asaView.state === 'ok' ? 'ASA ' + asaView.value : asaView.state === 'none' ? 'ASA: sin registrar' : asaView.state === 'denied' ? 'ASA: Sin acceso' : asaView.state === 'error' ? 'ASA: no se pudo cargar' : '';
-      els.asa.textContent = asaTxt; els.asa.hidden = !asaTxt;
-      var model = noteModel(st), miss = T.blanksMissing(pd.id, model), items = [], seen = {};
-      items.push({ t: 'Servicio', ok: !!(st.service.items.length && !st.service.proposed) });
-      T.sentenceParts(pd.id, model).forEach(function (pg) { pg.sentences.forEach(function (sn) { sn.clauses.forEach(function (cl) { cl.parts.forEach(function (x) {
-        if (isBlankObj(x) && x.required && !seen[x.id]) { seen[x.id] = true; items.push({ t: x.label, ok: !!x.filled }); }
-      }); }); }); });
-      if (pd.id !== 'otro') items.push({ t: 'Algún dato de la nota', ok: !miss.some(function (m) { return /^algún dato/.test(m); }) });
-      miss.forEach(function (m) { if (/^describir/.test(m)) items.push({ t: m.charAt(0).toUpperCase() + m.slice(1), ok: false }); });
-      if (st.service.proposed && st.service.items.length) items.push({ t: 'Confirmar el servicio', ok: false });
-      if (st.materials.proposed && st.materials.items.length) items.push({ t: 'Confirmar el material del kit', ok: false });
-      items.push({ t: 'Material', ok: matResolved() });
+      // ASA: solo si hay algo que decir (registrado, sin acceso o error); sin registrar o cargando no se muestra.
+      var asaTxt = asaView.state === 'ok' ? 'ASA ' + asaView.value : asaView.state === 'denied' ? 'ASA: Sin acceso' : asaView.state === 'error' ? 'ASA: no se pudo cargar' : '';
+      els.asa.textContent = asaTxt; els.asa.hidden = !asaTxt || signOpen;
+      var items = requiredRows(), miss = missingList();
+      if (!items.length) items.push({ t: 'Todo listo', ok: true });
+      els.ck.hidden = signOpen;
       els.ck.replaceChildren();
       items.forEach(function (it) {
-        var li = el('li', 'nt-ck-i'); li.dataset.ok = String(it.ok);
+        var li = el('li', 'nt-ck-i' + (hitOn && !it.ok ? ' is-hit' : '')); li.dataset.ok = String(it.ok);
         li.append(el('span', 'nt-ck-m', it.ok ? '✓' : '○', { 'aria-hidden': 'true' }), el('span', 'nt-sr', it.ok ? 'Listo: ' : 'Falta: '), it.t);
         els.ck.append(li);
       });
+      if (els.missing) els.missing.classList.toggle('is-hit', hitOn && miss.length > 0);
     }
     function paintFooter() {
       if (!els.foot) return;
       var miss = missingList(), lock = locked();
       els.foot.hidden = lock || signOpen;
-      els.missing.textContent = miss.length ? 'Falta: ' + miss.join(', ') : 'Todo listo para firmar';
+      els.missing.textContent = miss.length ? 'Falta ' + miss.length + ': ' + miss.join(', ') : '✓ Listo para firmar';
       els.missing.dataset.ok = String(!miss.length); els.saveBtn.dataset.ready = String(!miss.length);
       els.footErr.hidden = !(signErr && !signOpen); els.footErr.textContent = signErr && !signOpen ? signErr : '';
       els.saveBtn.textContent = miss.length ? 'Firmar nota · falta ' + miss.length : 'Firmar nota';
       els.saveBtn.disabled = signBusy; els.draftBtn.disabled = signBusy;
       els.draftBtn.textContent = signBusy && !signOpen ? 'Guardando…' : 'Guardar borrador';
+      var at = st.note.draftAt ? new Date(st.note.draftAt) : null, hhmm = at && !isNaN(at.getTime()) ? ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2) : '';
+      els.draftSaved.textContent = hhmm ? 'Borrador guardado · ' + hhmm : ''; els.draftSaved.hidden = !hhmm;
     }
     // El doctor confirma algo propuesto por MILA: lo da por revisado.
     function accept(key) {
@@ -856,6 +924,8 @@
     }
     function qtyOf(itemId) { var it = st.materials.items.filter(function (x) { return x.item_id === itemId; })[0]; return it ? it.qty : 0; }
     /* ---------- Servicio y kit sugerido ---------- */
+    // ¿Algún kit puso material? (si no, el material es solo lo que el doctor eligió)
+    function kitApplied() { return Object.keys(st.service.kit).some(function (k) { var r = st.service.kit[k]; return !!(r && r.status === 'ok' && (r.c || []).length); }); }
     function svcLabel(x) { return x.name || 'Servicio de la cita'; }
     function r3(n) { return Math.round(n * 1000) / 1000; }
     function inSvc(sid) { return st.service.items.some(function (x) { return x.id === sid; }); }
@@ -907,7 +977,7 @@
       if (!canInv) { st.service.kit[sid] = { status: 'noaccess', c: [], notes: [KIT_NO_ACCESS] }; persist(); paint(); return Promise.resolve(); }
       var mine = { status: 'loading', c: [], notes: [] }; kitBusy[sid] = true; st.service.kit[sid] = mine; paint();
       return loadStock().then(function (stock) {
-        if (!stock.locations.length) return { status: 'noloc', notes: ['No hay ubicaciones de inventario para esta sucursal; elige el material a mano'] };
+        if (!stock.locations.length) return { status: 'noloc', notes: [NO_STOCK_LOCATION_TEXT] };
         if (!stock.location) return { status: 'needloc', notes: ['Elige la ubicación en «Material» y se aplicará el kit'] };
         // Si la lectura de existencias salió bien, la persona tiene inventory.read: un kit vacío es «sin kit», no «sin acceso» (RLS no distingue).
         return kitRows(sid).then(function (rows) { return rows.length ? { status: 'ok', stock: stock, rows: rows } : { status: 'nokit', notes: [KIT_NONE] }; });
@@ -932,11 +1002,11 @@
       st.service.items = st.service.items.filter(function (x) { return x.id !== id; }); st.service.proposed = false;
       kitDrop(id); st.message = ''; var g = followService(), m = st.message; changed(); st.message = m; if (g) draw(); else paint(); if (pk && pk.refresh) pk.refresh();
     }
-    // Servicio de la cita de hoy: se toma una sola vez y queda «por confirmar».
+    // Servicio de la cita de hoy: se toma una sola vez y llega ya elegido (el doctor lo revisa en la hoja de firma: «Al firmar queda por cobrar: …»).
     function seedService() {
       var s0 = st.service, a = appt(); if (s0.seeded || !a) return;
       s0.seeded = true;
-      if (a.serviceId && !s0.items.length) { s0.items.push({ id: a.serviceId, name: '' }); s0.proposed = true; }
+      if (a.serviceId && !s0.items.length) { s0.items.push({ id: a.serviceId, name: '' }); }
       persist();
     }
     function ensureCatalog() {
@@ -945,9 +1015,13 @@
       catalog.status = 'loading';
       // consulta_tipo (20270122100000) y en_consulta (20270123120000): sin las columnas se lee el catálogo como antes.
       function read(cols) { return Promise.resolve(sb().from('smyl_services').select(cols).eq('tenant_id', c.tenant).eq('active', true)); }
-      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo|en_consulta/i.test(str(e.message) + ' ' + str(e.details))); }
-      read('id,name,active,category,consulta_tipo,en_consulta').then(function (r) {
-        if (r && r.error && noColumn(r.error)) return read('id,name,active,category,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active,category') : r2; });
+      // consulta_defaults y next_visit_days («lo de siempre» y próxima cita sugerida): si aún no existen se lee como antes.
+      function noColumn(e) { return !!e && (e.code === '42703' || e.code === 'PGRST204' || /consulta_tipo|en_consulta|consulta_defaults|next_visit_days/i.test(str(e.message) + ' ' + str(e.details))); }
+      read('id,name,active,category,consulta_tipo,en_consulta,consulta_defaults,next_visit_days').then(function (r) {
+        if (r && r.error && noColumn(r.error)) return read('id,name,active,category,consulta_tipo,en_consulta').then(function (r1) {
+          if (r1 && r1.error && noColumn(r1.error)) return read('id,name,active,category,consulta_tipo').then(function (r2) { return r2 && r2.error && noColumn(r2.error) ? read('id,name,active,category') : r2; });
+          return r1;
+        });
         return r;
       }).then(function (r) {
         if (r && r.error) throw r.error;
@@ -1018,7 +1092,7 @@
       els.svcChips.replaceChildren();
       items.forEach(function (x) {
         var r = svcRow(x), chip = btn(r.name || 'Servicio de la cita', 'pc-btn nt-svc-chip pc-svc-chip', function () { removeService(x.id); });
-        chip.append(el('span', 'nt-chip-f', ' · ' + formatLabel(r)), el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
+        chip.append(el('span', 'nt-chip-x', ' ✕')); chip.dataset.svcName = r.name || 'Servicio de la cita';
         chip.setAttribute('aria-label', 'Quitar ' + (r.name || 'servicio de la cita')); chip.disabled = frozen();
         if (a && a.serviceId && x.id === a.serviceId) els.svcChips.append(el('span', 'nt-svc-cita', 'De la cita:'));
         els.svcChips.append(chip);
@@ -1039,8 +1113,8 @@
       var status = el('p', 'pc-hint', '', { role: 'status' }), locWrap = el('label', 'pc-field'), locSel = el('select', 'pc-input');
       locWrap.append(el('span', null, 'Ubicación del material'), locSel); locWrap.hidden = true;
       var search = el('input', 'pc-input', null, { type: 'search', placeholder: 'Buscar material por nombre', 'aria-label': 'Buscar material', autocomplete: 'off' });
-      var listBox = el('div', 'pc-mlist', null, { role: 'list' }), done = btn('Listo', 'pc-btn pc-step-btn', function () { box.hidden = true; if (st.materials.proposed) { st.materials.proposed = false; changed(); } if (sheet) sheet.close(true); });
-      box.append(status, locWrap, search, listBox, done);
+      var listBox = el('div', 'pc-mlist', null, { role: 'list' });
+      box.append(status, locWrap, search, listBox);   // el único «Listo» es el del encabezado de «Material de hoy»
       function say(text, tone) { status.textContent = text || ''; status.hidden = !text; status.className = tone === 'err' ? 'pc-err' : 'pc-hint'; }
       function paintList() {
         listBox.replaceChildren();
@@ -1438,9 +1512,9 @@
       var info = typeof c.patientLine === 'function' ? (function () { try { return c.patientLine() || {}; } catch (e) { return {}; } })() : {};
       var top = el('div', 'nt-top'), w = el('div', 'nt-head'), who = el('div', 'nt-who'), line = el('div', 'nt-who-l');
       var meta = [ageText(info.birth), info.when ? 'Cita ' + info.when : ''].filter(Boolean).join(' · ');
-      if (info.name) line.append(el('b', null, info.name)); if (meta) line.append(el('small', null, meta));
+      if (info.name && c.showName !== false) line.append(el('b', null, info.name)); if (meta) line.append(el('small', null, meta));
       if (line.childNodes.length) who.append(line);
-      els.alM = el('div', 'nt-al-m'); els.alMt = el('span', 'nt-al-m-t', '', { role: 'status' }); els.alM.append(els.alMt); who.append(els.alM);
+      els.alM = el('div', 'nt-al-m'); els.alMt = el('span', 'nt-al-m-t', '', { role: 'status' }); els.alMa = el('div', 'nt-al-a'); els.alMb = confirmLink(); els.alMb.hidden = true; els.alM.append(els.alMt, els.alMa, els.alMb); who.append(els.alM);
       var acts = el('div', 'nt-head-a');
       els.milaBtn = btn('Dictar', 'pc-btn pc-mila-btn', function () { startRec(); });
       try {
@@ -1508,11 +1582,12 @@
         var f1 = focusables()[0] || more; try { f1.focus({ preventScroll: true }); } catch (e) { f1.focus(); }
       }
       scrim.addEventListener('click', function () { close(true); });
-      var sh = el('div', 'nt-sheet-h'), done = btn('Listo', 'pc-btn pc-primary nt-sheet-done', function () { close(true); });
+      var sh = el('div', 'nt-sheet-h'), done = btn('Listo', 'pc-btn pc-primary nt-sheet-done', function () { if (st.materials.proposed && st.materials.items.length) { st.materials.proposed = false; changed(); } close(true); });
       sh.append(el('h3', 'nt-sheet-t', 'Material de hoy'), done);
       acts.append(acceptBtn('materials'), change);
       var picker = el('div', 'pc-picker'); if (!canInv) picker.hidden = true;
-      more.append(sh, el('p', 'pc-hint nt-sheet-hint', 'Viene del kit del servicio. Se descuenta al firmar.'));
+      els.matHint = el('p', 'pc-hint nt-sheet-hint', 'Se descuenta al firmar.');
+      more.append(sh, els.matHint);
       if (canInv) more.append(els.matChips, picker, naBtn('materials', 'Sin material'), other);
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
       w.append(acts, els.svcNotes, scrim, more);
@@ -1520,8 +1595,8 @@
     }
     function nextRow() {
       var w = sec('next', 'Próxima cita', 'pc-cl nt-row'), acts = el('div', 'nt-row-a');
-      acts.append(btn('Agendar', 'pc-btn nt-link pc-step-btn', function () { if (typeof c.onSchedule === 'function') c.onSchedule(); paint(); setTimeout(function () { if (host.isConnected) paint(); }, 1500); }));
-      w.append(acts); return w;
+      els.nextBtn = btn('Agendar', 'pc-btn nt-link pc-step-btn', function () { var sg = nextSuggestion(); if (typeof c.onSchedule === 'function') { if (sg) c.onSchedule({ preferredStart: sg.start, serviceId: sg.serviceId }); else c.onSchedule(); } paint(); setTimeout(function () { if (host.isConnected) paint(); }, 1500); });
+      acts.append(els.nextBtn); w.append(acts); return w;
     }
     function cuentaRow() {
       var w = el('section', 'pc-sec pc-cl nt-row'); w.dataset.step = 'cuenta';
@@ -1576,13 +1651,14 @@
         st.note.signed = false; st.note.signError = e && e.cancelled ? e.message : 'No se pudo firmar: ' + signMessage(e);
       });
     }
-    // Lo mismo para borrador y firma: se fija la cita, se guarda con SmylProcedureSafety (sin ventana) y, pase lo que pase con la firma, corre el motor.
+    // Borrador y firma guardan igual con SmylProcedureSafety (sin ventana); el motor (cuenta y material) corre solo si la firma se completó.
     function runSave(complete) {
       if (locked() || signBusy) return Promise.resolve();
       var pd = procDef(st); if (!pd) return Promise.resolve();
       signErr = '';
-      if (st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de guardar: con él se deja la cuenta.'; closeSign(); paint(); goTo('services'); return Promise.resolve(); }
-      if (st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de guardar: se descuenta del inventario.'; closeSign(); paint(); goTo('materials'); return Promise.resolve(); }
+      // El borrador solo guarda la nota: no deja cuenta ni descuenta material, así que no exige confirmarlos. Firmar sí.
+      if (complete && st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de firmar: con él se deja la cuenta.'; closeSign(); paint(); goTo('services'); return Promise.resolve(); }
+      if (complete && st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; closeSign(); paint(); goTo('materials'); return Promise.resolve(); }
       // La cita es la de este momento (la misma que usará la cuenta, aunque la agenda cambie mientras se guarda); se fija solo si la validación pasa.
       var fixed = appt();
       if (!st.note.id) st.note.id = uuid();
@@ -1593,7 +1669,8 @@
           var chk = PS.prepareProcedure(values, { asa: opts.asa, asaError: opts.asaError }, complete);
           if (chk.error) { signBusy = false; signErr = chk.error; paint(); return null; }
         }
-        st.charge.apptFixed = true; st.charge.appt = fixed ? fixed.id : ''; st.charge.apptStatus = fixed ? fixed.status || '' : ''; persist();
+        // La cuenta se fija al firmar (no al guardar un borrador): lo que se cobra es la cita y los servicios de ese momento.
+        if (complete) { st.charge.apptFixed = true; st.charge.appt = fixed ? fixed.id : ''; st.charge.apptStatus = fixed ? fixed.status || '' : ''; persist(); }
         var flags = { complete: complete, silent: true, noteId: st.note.id, revision: st.note.revision }, saved = null;
         return saveNote(values, flags, opts).then(function (res) {
           saved = res || {};
@@ -1602,8 +1679,12 @@
           persist();
           return complete ? signSaved() : null;
         }).then(function () {
-          signBusy = false; signOpen = false; persist();
-          afterSaved();
+          signBusy = false; signOpen = false;
+          // Borrador: solo queda guardada la nota (misma nota en el siguiente guardado). Sin cuenta, sin descuento y sin bloquear la tarjeta.
+          if (!complete) { st.note.draftAt = nowIso(); persist(); paint(); }
+          // Firma fallida o cancelada: la nota queda como borrador y la tarjeta abierta para reintentar; la cuenta y el material se registran solo con la firma.
+          else if (!st.note.signed) { signErr = st.note.signError || 'No se pudo firmar la nota.'; persist(); paint(); }
+          else { persist(); afterSaved(); }
           if (saved && typeof saved.announce === 'function') { try { saved.announce({ signed: !!st.note.signed }); } catch (e) { /* el aviso a la ficha es opcional */ } }
           if (typeof c.onNoteSaved === 'function') { try { c.onNoteSaved({ signed: !!st.note.signed, noteId: st.note.id }); } catch (e) { /* opcional */ } }
         }, function (e) {
@@ -1616,10 +1697,12 @@
     function openSign() {
       if (locked() || signBusy) return;
       var miss = missingList();
-      if (st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de guardar: con él se deja la cuenta.'; paint(); goTo('services'); return; }
-      if (st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de guardar: se descuenta del inventario.'; paint(); goTo('materials'); return; }
+      if (st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de firmar: con él se deja la cuenta.'; paint(); goTo('services'); return; }
+      if (st.materials.proposed && st.materials.items.length) { st.message = 'Confirma el material del kit (toca «Confirmar» o edítalo) antes de firmar: se descuenta del inventario.'; paint(); goTo('materials'); return; }
       if (miss.length) {
-        signErr = 'Antes de firmar completa: ' + miss.join(', ') + '.'; paint();
+        // Sin párrafo rojo: se marcan los pendientes (lista y barra) un momento y se lleva al primer espacio obligatorio.
+        signErr = ''; clearHit(); hitOn = true; paint();
+        hitTimer = setTimeout(function () { hitTimer = null; hitOn = false; if (!disposed && host.isConnected) paintAside(); }, 2500);
         var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); if (first) first.focus();
         return;
       }
@@ -1635,7 +1718,13 @@
       var surf = pd.site === 'teeth_surfaces' && st.proc.surfaces.length ? ', caras ' + plantillas().SURFACES.filter(function (x) { return st.proc.surfaces.indexOf(x) >= 0; }).join('-') : '';
       return (teeth.length > 1 ? 'piezas ' : 'pieza ') + teeth.join(', ') + surf;
     }
-    function allergyShort() { var t = allergyInfo().text.replace(/^Alergias:\s*/i, ''); return t.charAt(0).toLowerCase() + t.slice(1); }
+    // Frase de alergias para la confirmación, sin repetir la palabra: «alergias: penicilina», «Alergias sin confirmar», «sin alergias referidas».
+    function allergyShort() {
+      var t = allergyInfo().text.trim(), m = /^alergias:\s*(.+)$/i.exec(t);
+      if (m) return 'alergias: ' + m[1].charAt(0).toLowerCase() + m[1].slice(1);
+      if (/^alergias sin confirmar/i.test(t)) return 'Alergias sin confirmar';
+      return t.charAt(0).toLowerCase() + t.slice(1);
+    }
     function buildSignExtras(nd) {
       els.signExtra.replaceChildren();
       if (nd.consent) {
@@ -1673,25 +1762,25 @@
     function signMaterialText() {
       var m = st.materials, has = m.items.length > 0;
       if (m.na || (!has && !str(m.text).trim())) return 'Sin material';
-      if (!canInv) return 'Se anota pero no se descuenta (tu rol no descuenta inventario)';
-      if (!has) return 'Se anota pero no se descuenta (es solo una nota)';
-      return 'Se descuenta del inventario de esta sucursal: ' + materialSummary(st);
+      if (!canInv) return 'Se anota, no se descuenta (tu rol no descuenta inventario)';
+      if (!has) return 'Se anota, no se descuenta (es solo una nota)';
+      return 'Se descuenta: ' + materialSummary(st);
     }
     function signCuentaText() {
-      if (!st.service.items.length) return 'Sin servicio: no se crea cuenta (se registra en Cobros)';
-      if (st.service.proposed) return NO_CONFIRMED_SERVICE_TEXT;
+      if (!st.service.items.length) return NO_SERVICE_TEXT;
+      if (st.service.proposed) return CONFIRM_SERVICE_ACCOUNT_TEXT;
       var a = appt(); if (!a || CHARGE_STATES.indexOf(a.status) < 0) return NO_APPT_TEXT;
       return 'Queda por cobrar: ' + st.service.items.map(svcLabel).join(', ');
     }
     function paintSign() {
       if (!els.sign) return;
-      var show = signOpen && !locked(); els.sign.hidden = !show;
+      var show = signOpen && !locked(); els.sign.hidden = !show; els.signScrim.hidden = !show;
       if (!show) return;
       var nd = needs(), key = [nd.consent, nd.bp, nd.weight, nd.asaError, safetyCtx && safetyCtx.loading, safetyCtx && safetyCtx.consents && safetyCtx.consents.length].join('|');
       if (key !== signKey) { signKey = key; buildSignExtras(nd); }
       els.signCb.checked = !!(st.site.confirmed && st.allergies.done);
-      var pend = [st.bp.proposed && 'presión', st.site.proposed && 'pieza', st.anesthesia.proposed && 'anestesia', st.did.proposed && 'observaciones'].filter(Boolean);
-      els.signDetail.textContent = [(typeof c.patientLine === 'function' && (c.patientLine() || {}).name) || 'Paciente', siteText(), 'alergias: ' + allergyShort()].join(' · ') + (pend.length ? ' y lo que propuso MILA (' + pend.join(', ') + ')' : '');
+      var pend = [st.bp.proposed && 'presión', st.site.proposed && 'pieza', st.anesthesia.proposed && 'anestesia', st.did.proposed && 'observaciones'].filter(Boolean), dflt = defaultsPending();
+      els.signDetail.textContent = [(typeof c.patientLine === 'function' && (c.patientLine() || {}).name) || 'Paciente', siteText(), allergyShort()].join(' · ') + (pend.length ? ' y lo que propuso MILA (' + pend.join(', ') + ')' : '') + (dflt ? ' y lo de siempre prellenado (marcado en la nota)' : '');
       els.sumMat.textContent = signMaterialText(); els.sumCta.textContent = signCuentaText();
       paintSignNotes();
       els.signErr.hidden = !signErr; els.signErr.textContent = signErr || '';
@@ -1703,11 +1792,13 @@
     function confirmAll(on) {
       if (signBusy) { paint(); return; }
       st.site.confirmed = on; st.site.at = on ? nowIso() : null; st.allergies.done = on;
-      if (on) { st.site.proposed = false; st.bp.proposed = false; st.did.proposed = false; if (st.anesthesia.proposed) { st.anesthesia.proposed = false; if (!st.anesthesia.at) st.anesthesia.at = nowIso(); } }
+      if (on) { st.site.proposed = false; st.bp.proposed = false; st.did.proposed = false; st.proc.defaultsOk = true; if (st.anesthesia.proposed) { st.anesthesia.proposed = false; if (!st.anesthesia.at) st.anesthesia.at = nowIso(); } }
       signErr = ''; persist(); paint();
     }
     function signBlock() {
-      var w = el('section', 'nt-sign', null, { 'aria-label': 'Antes de firmar' }); w.hidden = true; els.sign = w;
+      var w = el('section', 'nt-sign', null, { 'aria-label': 'Firmar nota' }); w.hidden = true; els.sign = w;
+      // Fondo atenuado (solo celular, por CSS): tocarlo es «Volver».
+      els.signScrim = el('div', 'nt-sign-scrim'); els.signScrim.hidden = true; els.signScrim.addEventListener('click', function () { if (!signBusy) closeSign(); });
       var lab = el('label', 'nt-check'); els.signCb = el('input', null, null, { type: 'checkbox' });
       var tx = el('span'), strong = el('b', null, 'Confirmé paciente, sitio y alergias'); els.signDetail = el('small', null, '');
       tx.append(strong, els.signDetail); lab.append(els.signCb, tx);
@@ -1715,12 +1806,12 @@
       els.signExtra = el('div', 'nt-extra');
       var sum = el('dl', 'nt-sum');
       els.sumMat = el('dd', null, ''); els.sumCta = el('dd', null, '');
-      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'La nota queda inmutable (se corrige con adenda).'), el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta);
+      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'Ya no se edita; se corrige con adenda.'), el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta);
       els.signErr = el('p', 'pc-err', '', { role: 'alert' }); els.signErr.hidden = true;
       var foot = el('div', 'nt-foot nt-sign-foot'); els.signBack = btn('Volver', 'pc-btn nt-link', function () { closeSign(); els.saveBtn.focus(); });
       els.signGo = btn('Firmar', 'pc-btn pc-primary pc-sign-go', function () { runSave(true); });
       foot.append(els.signBack, el('span', 'nt-sp'), els.signGo);
-      w.append(lab, els.signExtra, sum, els.signErr, foot);
+      w.append(el('h3', 'nt-sign-t', 'Firmar nota'), lab, els.signExtra, sum, els.signErr, foot);
       return w;
     }
 
@@ -1741,10 +1832,11 @@
       els.que = el('textarea', 'nt-que-ta', null, { rows: '2', maxlength: String(MAX_DID), placeholder: '¿Qué se hizo?', 'aria-label': '¿Qué se hizo?', 'data-que': '' }); els.que.value = str(st.proc.values.que);
       els.que.addEventListener('input', function () { if (frozen()) return; touch(); st.proc.values.que = els.que.value; st.did.proposed = false; changed(); growQue(); });
       els.queWrap.append(els.hintQue, els.que);
+      els.defNote = el('p', 'pc-hint nt-defaults', ''); els.defNote.hidden = true;
       // Lo opcional que falta no va en la oración: fichas «+ …» debajo de la nota.
       els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
       els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
-      card.append(stepHead(2, 'Nota'), els.queWrap, els.paper, els.optRow);
+      card.append(stepHead(2, 'Nota'), els.defNote, els.queWrap, els.paper, els.optRow);
       var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(materialsRow(), cuentaRow(), nextRow()); closeBox.append(stepHead(3, 'Cierre'), rows);
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
@@ -1771,14 +1863,16 @@
       els.draftBtn = btn('Guardar borrador', 'pc-btn nt-link pc-draft', function () { runSave(false); });
       els.missing = el('span', 'pc-missing', '', { role: 'status' });
       els.saveBtn = btn('Firmar nota', 'pc-btn pc-primary pc-save', function () { openSign(); });
-      els.foot.append(els.missing, els.saveBtn, els.draftBtn);
+      els.draftSaved = el('span', 'pc-draft-saved', '', { role: 'status' }); els.draftSaved.hidden = true;
+      els.foot.append(els.missing, els.saveBtn, els.draftBtn, els.draftSaved);
       els.footErr = el('p', 'pc-err nt-foot-err', '', { role: 'alert' }); els.footErr.hidden = true;
       // Columna derecha «Antes de firmar»: alergias, ASA, lista, pie y confirmación de firma.
       var aside = el('aside', 'nt-aside', null, { 'aria-label': 'Antes de firmar' });
       var al = el('div', 'pc-allergy nt-al'); al.dataset.step = 'allergies'; els.row_allergies = al;
-      els.dat_allergies = el('span', 'pc-dat pc-allergy-text', '', { role: 'status' }); al.append(els.dat_allergies);
+      els.dat_allergies = el('span', 'pc-dat pc-allergy-text', '', { role: 'status' }); els.alA = el('div', 'nt-al-a'); els.alAb = confirmLink(); els.alAb.hidden = true; al.append(els.dat_allergies, els.alA, els.alAb);
       els.asa = el('p', 'nt-asa'); els.asa.hidden = true; els.ck = el('ul', 'nt-ck');
-      aside.append(el('h3', 'nt-aside-h', 'Antes de firmar'), al, els.asa, els.ck, els.foot, els.footErr, signBlock());
+      var signEl = signBlock();
+      aside.append(el('h3', 'nt-aside-h', 'Antes de firmar'), al, els.asa, els.ck, els.foot, els.footErr, els.signScrim, signEl);
       var main = el('div', 'nt-main'); main.append(step1, card, closeBox, els.retry);
       var cols = el('div', 'nt-cols'); cols.append(main, aside);
       wrap.append(bar, els.msg, els.details, panel, cols);

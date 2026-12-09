@@ -50,7 +50,7 @@ test('direct writes are denied for operational and immutable schedule records', 
 
 test('assistant requests cannot silently become confirmed appointments', () => {
   assert.match(schema, /status text not null default 'pending'/);
-  assert.match(script, /Por confirmar/);
+  assert.match(script, /data-schedule-tab="requests"[^>]*>Por aprobar/);
   assert.match(script, /Solicitudes que todavía necesitan una decisión del equipo/);
   assert.match(actions, /smyl_accept_appointment_request/);
   assert.match(actions, /v_req\.status<>'pending'/);

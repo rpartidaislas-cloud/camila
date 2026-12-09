@@ -15,15 +15,15 @@
   function taskRequest(request){return Promise.resolve(typeof window.sbTimeout==='function'?window.sbTimeout(request):request);}
   function route(name){if(typeof window.ir==='function')window.ir(name);}
   function activeRoute(){var page=document.querySelector('.pantalla.activa');return page&&page.id?page.id.replace(/^p-/,''):'dashboard';}
-  function openAppointment(patient){
-    if(patient&&window.SmylSchedule&&window.SmylSchedule.forPatient)return window.SmylSchedule.forPatient(patient);
+  function openAppointment(patient,preferredStart,opts){
+    if(patient&&window.SmylSchedule&&window.SmylSchedule.forPatient)return window.SmylSchedule.forPatient(patient,preferredStart,opts);
     route('agenda');var tries=0;(function ready(){var button=document.getElementById('schedule-new');if(button)return button.click();if(tries++<80)setTimeout(ready,50);})();
   }
   function patientName(patient){return [patient.nombre,patient.apellido].filter(Boolean).join(' ')||'Paciente';}
   function closeTask(restoreFocus){taskSequence++;taskSearchRequest++;clearTimeout(taskSearchTimer);if(!taskDialog)return;var target=taskReturnFocus;if(typeof taskDialog.close==='function'&&taskDialog.open)taskDialog.close();else taskDialog.removeAttribute('open');taskReturnFocus=null;if(restoreFocus!==false&&target&&target.isConnected&&typeof target.focus==='function')setTimeout(function(){target.focus();},0);}
-  function runTask(type,patientId){
+  function runTask(type,patientId,preferredStart,opts){
     closeTask(false);
-    if(type==='appointment'){if(window.SmylSchedule&&window.SmylSchedule.forPatient)return window.SmylSchedule.forPatient(patientId);return openAppointment(patientId);}
+    if(type==='appointment'){if(window.SmylSchedule&&window.SmylSchedule.forPatient)return window.SmylSchedule.forPatient(patientId,preferredStart,opts);return openAppointment(patientId,preferredStart,opts);}
     if(type==='quote'){if(window.SmylProposals&&window.SmylProposals.forPatient)return window.SmylProposals.forPatient(patientId);return route('propuestas');}
     if(type==='payment'){if(window.SmylFinance&&window.SmylFinance.forPatient)return window.SmylFinance.forPatient(patientId);return route('caja');}
   }
@@ -97,7 +97,7 @@
     var input=taskDialog.querySelector('[data-task-search]');input.oninput=function(){schedulePatientSearch(input);};input.onkeydown=function(ev){if(ev.key!=='Enter')return;var first=taskDialog.querySelector('[data-task-patient]');if(first){ev.preventDefault();pickPatient(first);}};
     try{if(!window.sb||!window.tenantId)throw new Error('La sesión de la clínica no está disponible.');var request=window.sb.from('camila_pacientes').select('id,nombre,apellido,telefono,email').eq('tenant_id',window.tenantId).order('nombre').limit(200),result=await taskRequest(request);if(token!==taskSequence||taskType!==type)return;if(result&&result.error)throw result.error;taskPatients=mergeUniquePatients(result&&result.data||[]);taskHasMore=taskPatients.length===200;taskPlans=null;taskQuotes=null;if(type==='quote')await loadQuoteContext(taskPatients,token,false);if(token!==taskSequence||taskType!==type)return;if(taskPlans&&!taskPatients.some(function(p){return planState(p)==='ready';}))taskQuoteFilter='all';renderPatients('');setTimeout(function(){if(token===taskSequence)input.focus();},0);}catch(error){if(token!==taskSequence||taskType!==type)return;var status=taskDialog.querySelector('[data-task-search-status]');if(status){status.dataset.state='error';status.textContent='No pudimos consultar el directorio.';}taskDialog.querySelector('[data-task-patients]').innerHTML='<div class="pro-task-empty"><strong>No pudimos cargar los pacientes</strong><p>Tu trabajo está seguro. Revisa la conexión e inténtalo de nuevo.</p><button type="button" data-task-retry>Intentar de nuevo</button></div>';taskDialog.querySelector('[data-task-retry]').onclick=function(){patientPicker(type,direct);};}
   }
-  function openTask(type,patientId){if(type&&patientId)return runTask(type,patientId);if(!taskDialog)buildTaskDialog();taskReturnFocus=document.activeElement;taskPicker();if(typeof taskDialog.showModal==='function')taskDialog.showModal();else taskDialog.setAttribute('open','');if(type)patientPicker(type,true);}
+  function openTask(type,patientId,preferredStart,opts){if(type&&patientId)return runTask(type,patientId,preferredStart,opts);if(!taskDialog)buildTaskDialog();taskReturnFocus=document.activeElement;taskPicker();if(typeof taskDialog.showModal==='function')taskDialog.showModal();else taskDialog.setAttribute('open','');if(type)patientPicker(type,true);}
   function buildTaskDialog(){
     if(document.getElementById('pro-task-dialog')){taskDialog=document.getElementById('pro-task-dialog');return;}
     taskDialog=n('dialog','pro-task-dialog');taskDialog.id='pro-task-dialog';taskDialog.setAttribute('aria-labelledby','pro-task-title');taskDialog.setAttribute('aria-modal','true');taskDialog.innerHTML='<div class="pro-task-shell"><button type="button" class="pro-task-close" data-task-close aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div data-task-body></div></div>';document.body.append(taskDialog);taskDialog.querySelector('[data-task-close]').onclick=function(){closeTask(true);};taskDialog.onclick=function(event){if(event.target===taskDialog)closeTask(true);};taskDialog.addEventListener('cancel',function(event){event.preventDefault();closeTask(true);});taskDialog.addEventListener('keydown',function(event){if(event.key==='/'&&!/input|textarea/i.test(event.target.tagName)){var input=taskDialog.querySelector('[data-task-search]');if(input){event.preventDefault();input.focus();}}});

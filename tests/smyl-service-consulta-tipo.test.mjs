@@ -107,7 +107,7 @@ test('sin la columna (migración sin aplicar) el catálogo se lee como antes y l
     }
     return r;
   }, { APPT }));
-  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,category,consulta_tipo,en_consulta', 'id,name,active,category,consulta_tipo', 'id,name,active,category'], k + ': reintenta con el select de antes'); }
+  for (const k of ['pg', 'postgrest']) { assert.deepEqual(out[k][1], ['Extracción simple'], k + ': el nombre sí se resuelve'); assert.equal(out[k][0], 'extraccion', k); assert.deepEqual(out[k][2], ['id,name,active,category,consulta_tipo,en_consulta,consulta_defaults,next_visit_days', 'id,name,active,category,consulta_tipo,en_consulta', 'id,name,active,category,consulta_tipo', 'id,name,active,category'], k + ': reintenta con el select de antes'); }
 });
 
 test('el tipo del catálogo manda: el formato sigue al servicio aunque la nota ya se hubiera tocado (no hay menú de procedimiento)', { skip }, async () => {
@@ -137,12 +137,12 @@ async function withCatalog(fn) {
     return await fn(page);
   } finally { await browser.close(); server.close(); }
 }
-async function boot(page, withColumn) {
-  await page.evaluate((withColumn) => {
+async function boot(page, withColumn, opts = {}) {
+  await page.evaluate(([withColumn, opts]) => {
     window.__updates = []; window.__inserts = []; window.tenantId = 't1'; window.miRolEquipo = 'dueño'; window.TITULOS = {}; window.ir = () => {};
     const mk = (id, name, extra) => Object.assign({ id, tenant_id: 't1', template_key: null, name, patient_name: name, category: 'restorative', scope_type: 'session', pricing_mode: 'fixed', duration_minutes: 30, reference_price: 500, currency: 'MXN', active: true,
-      sat_product_service_code: '85121800', sat_unit_code: 'E48', tax_object_code: '02', tax_treatment: 'exempt', fiscal_status: 'pending', prep_instructions: '' }, withColumn ? { consulta_tipo: null, en_consulta: false } : {}, extra || {});
-    let rows = [mk('a', 'Resina de prueba', withColumn ? { consulta_tipo: 'resina', en_consulta: true } : {}), mk('b', 'Servicio B')];
+      sat_product_service_code: '85121800', sat_unit_code: 'E48', tax_object_code: '02', tax_treatment: 'exempt', fiscal_status: 'pending', prep_instructions: '' }, withColumn ? { consulta_tipo: null, en_consulta: false } : {}, opts.lds ? { consulta_defaults: null, next_visit_days: null } : {}, extra || {});
+    let rows = [mk('a', 'Resina de prueba', withColumn ? Object.assign({ consulta_tipo: 'resina', en_consulta: true }, opts.lds ? { consulta_defaults: { aislamiento: 'Absoluto', color: 'A2', inventada: 'x' }, next_visit_days: 45 } : {}) : {}), mk('b', 'Servicio B')];
     window.__rows = () => rows;
     const builder = (table) => {
       const q = { filters: {}, op: 'select', patch: null };
@@ -156,7 +156,8 @@ async function boot(page, withColumn) {
       return api;
     };
     window.sb = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, from: builder, rpc: async () => ({ data: [], error: null }), functions: { invoke: async () => ({ data: {}, error: null }) } };
-  }, withColumn);
+  }, [withColumn, opts]);
+  if (opts.plantillas !== false) await page.addScriptTag({ content: src.plantillas });
   for (const f of ['smyl-service-catalog-model.js', 'smyl-service-catalog.js']) await page.addScriptTag({ url: '/' + f });
   await page.evaluate(() => window.SmylServiceCatalog.reload()); await page.waitForSelector('.catalog-service', { state: 'attached' });
 }
@@ -264,4 +265,94 @@ test('otros lugares que escriben servicios no tocan la columna (insertan sin ell
   const setup = read('smyl-schedule-setup.js'), sch = read('smyl-schedule.js');
   assert.doesNotMatch(setup, /consulta_tipo/); assert.doesNotMatch(sch, /consulta_tipo/);
   assert.match(src.catalog, /bulkWrite\(ids,\{reference_price:price\}\)/); assert.doesNotMatch(read('smyl-service-catalog-model.js'), /consulta_tipo/);
+});
+
+
+/* ---------- «Lo de siempre» y «Próxima cita sugerida» (migración 20270128110000) ---------- */
+test('«Lo de siempre»: el bloque sale solo con la columna y un tipo elegido, con los campos de la plantilla del tipo', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, true, { lds: true }); await openEdit(page, 'Resina de prueba');
+    const r = {};
+    const campos = () => page.$$eval('#catalog-dialog [data-lds] [data-k]', (os) => [...new Set(os.map((o) => o.getAttribute('data-k')))]);
+    r.resina = await campos(); r.ayuda = await page.textContent('#catalog-dialog [data-lds]');
+    r.sel = await page.$eval('#catalog-dialog [data-lds] [data-k="aislamiento"]', (e) => [e.tagName, e.value, [...e.options].map((o) => o.textContent)]);
+    r.prohibidos = await page.$$eval('#catalog-dialog [data-lds] [data-k]', (os) => os.map((o) => o.getAttribute('data-k')).filter((k) => /anest|pieza|cara|observ/i.test(k)));
+    r.alturas = await page.$$eval('#catalog-dialog [data-lds] select', (os) => os.map((o) => Math.round(o.getBoundingClientRect().height)));
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Limpieza")');
+    r.limpieza = await campos(); r.hizo = await page.$$eval('#catalog-dialog [data-lds] [data-k="hizo"]', (os) => os.map((o) => o.type + ':' + o.value));
+    r.descarto = await page.$eval('#catalog-dialog [data-lds]', (e) => /Absoluto/.test(e.textContent) && !!e.querySelector('[data-k="aislamiento"]'));
+    r.hizoAlto = await page.$$eval('#catalog-dialog [data-lds] label', (os) => os.map((o) => Math.round(o.getBoundingClientRect().height)));
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Nota libre")');
+    r.otro = await page.$$eval('#catalog-dialog [data-lds] [data-k]', (os) => os.map((o) => o.tagName + ':' + o.getAttribute('data-k') + ':' + o.getAttribute('maxlength')));
+    await page.click('#catalog-dialog .svc-seg-b:has-text("Automático")');
+    r.auto = await page.$eval('#catalog-dialog [data-lds]', (e) => e.hidden && e.querySelectorAll('[data-k]').length === 0);
+    return r;
+  });
+  assert.deepEqual(out.resina, ['aislamiento', 'profundidad', 'proteccion', 'color', 'oclusion']);
+  assert.match(out.ayuda, /Lo de siempre/); assert.match(out.ayuda, /Se prellena en la consulta; el doctor lo revisa antes de firmar\./);
+  assert.deepEqual(out.sel, ['SELECT', 'Absoluto', ['—', 'Absoluto', 'Relativo']]);
+  assert.deepEqual(out.prohibidos, []); assert.ok(out.alturas.every((h) => h >= 44), 'selects de 44 px o más ' + out.alturas);
+  assert.deepEqual(out.limpieza, ['placa', 'sarro', 'sangrado', 'encias', 'hizo']); assert.equal(out.hizo.length, 5); assert.ok(out.hizo.every((x) => x.startsWith('checkbox:')));
+  assert.equal(out.descarto, false, 'al cambiar de tipo se descartan los valores que no aplican'); assert.ok(out.hizoAlto.every((h) => h >= 44), 'casillas de 44 px o más ' + out.hizoAlto);
+  assert.deepEqual(out.otro, [], '«Nota libre»: el texto libre no se prellena en la consulta, así que no se ofrece'); assert.equal(out.auto, true);
+});
+
+test('«Lo de siempre»: guardar envía el objeto limpio y los días; vacío es null; otro número se conserva', { skip }, async () => {
+  const out = await withCatalog(async (page) => {
+    await boot(page, true, { lds: true }); await openEdit(page, 'Resina de prueba');
+    const r = {};
+    r.dias = await page.$eval('#catalog-dialog [name="next_visit_days"]', (e) => [e.value, [...e.options].map((o) => o.textContent)]);
+    r.sinSug = await page.$eval('#catalog-dialog [name="next_visit_days"] option[value=""]', (o) => o.textContent);
+    await page.selectOption('#catalog-dialog [data-k="color"]', 'A3'); await page.selectOption('#catalog-dialog [name="next_visit_days"]', '180');
+    await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.patch1 = await page.evaluate(() => [window.__updates[0].patch.consulta_defaults, window.__updates[0].patch.next_visit_days, window.__updates[0].patch.consulta_tipo]);
+    await openEdit(page, 'Resina de prueba');
+    r.recargado = await page.evaluate(() => [document.querySelector('#catalog-dialog [data-k="color"]').value, document.querySelector('#catalog-dialog [name="next_visit_days"]').value]);
+    for (const k of ['aislamiento', 'color']) await page.selectOption('#catalog-dialog [data-k="' + k + '"]', '');
+    await page.selectOption('#catalog-dialog [name="next_visit_days"]', '');
+    await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 2);
+    r.patch2 = await page.evaluate(() => [window.__updates[1].patch.consulta_defaults, window.__updates[1].patch.next_visit_days]);
+    // cambiar de tipo y escribir; varias opciones; un solo envío con claves solo del tipo nuevo
+    await openEdit(page, 'Resina de prueba'); await page.click('#catalog-dialog .svc-seg-b:has-text("Limpieza")');
+    await page.check('#catalog-dialog [data-k="hizo"][value="Pulido"]'); await page.check('#catalog-dialog [data-k="hizo"][value="Flúor"]'); await page.selectOption('#catalog-dialog [data-k="placa"]', 'Escasa');
+    await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 3);
+    r.patch3 = await page.evaluate(() => [window.__updates[2].patch.consulta_tipo, window.__updates[2].patch.consulta_defaults]);
+    // «Nota libre»: texto
+    await openEdit(page, 'Resina de prueba'); await page.click('#catalog-dialog .svc-seg-b:has-text("Nota libre")'); r.ldsOculto = await page.locator('#catalog-dialog [data-lds]').isHidden();
+    await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 4);
+    r.patch4 = await page.evaluate(() => window.__updates[3].patch.consulta_defaults);
+    // Automático: sin tipo no hay defaults
+    await openEdit(page, 'Resina de prueba'); await page.click('#catalog-dialog .svc-seg-b:has-text("Automático")'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 5);
+    r.patch5 = await page.evaluate(() => [window.__updates[4].patch.consulta_defaults, 'consulta_defaults' in window.__updates[4].patch]);
+    return r;
+  });
+  assert.deepEqual(out.dias[0], '45'); assert.deepEqual(out.dias[1], ['Sin sugerencia', 'En 1 semana', 'En 2 semanas', 'En 1 mes', 'En 3 meses', 'En 6 meses', 'En 1 año', 'En 45 días']);
+  assert.deepEqual(out.patch1, [{ aislamiento: 'Absoluto', color: 'A3' }, 180, 'resina'], 'la clave inventada se descarta y los valores válidos se envían');
+  assert.deepEqual(out.recargado, ['A3', '180']); assert.deepEqual(out.patch2, [null, null]);
+  assert.deepEqual(out.patch3, ['limpieza', { placa: 'Escasa', hizo: ['Pulido', 'Flúor'] }]);
+  assert.equal(out.ldsOculto, true); assert.equal(out.patch4, null, '«Nota libre» no guarda «lo de siempre»');
+  assert.deepEqual(out.patch5, [null, true]);
+});
+
+test('«Lo de siempre» sin las columnas (o sin la plantilla cargada): no se pinta ni se envía y guardar sigue funcionando', { skip }, async () => {
+  const sin = await withCatalog(async (page) => {
+    await boot(page, true); await openEdit(page, 'Resina de prueba');
+    const r = { bloque: await page.locator('#catalog-dialog [data-lds]').count(), dias: await page.locator('#catalog-dialog [name="next_visit_days"]').count() };
+    await page.fill('#catalog-dialog [name="duration_minutes"]', '45'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.patch = await page.evaluate(() => Object.keys(window.__updates[0].patch)); return r;
+  });
+  assert.equal(sin.bloque, 0); assert.equal(sin.dias, 0); assert.ok(!sin.patch.includes('consulta_defaults') && !sin.patch.includes('next_visit_days'), sin.patch.join(','));
+  const sinP = await withCatalog(async (page) => {
+    await boot(page, true, { lds: true, plantillas: false }); await openEdit(page, 'Resina de prueba');
+    const r = { bloque: await page.locator('#catalog-dialog [data-lds]').count(), dias: await page.locator('#catalog-dialog [name="next_visit_days"]').count() };
+    await page.fill('#catalog-dialog [name="duration_minutes"]', '45'); await page.click('#catalog-dialog [type=submit]'); await page.waitForFunction(() => window.__updates.length === 1);
+    r.patch = await page.evaluate(() => Object.keys(window.__updates[0].patch)); return r;
+  });
+  assert.equal(sinP.bloque, 0, 'sin plantillas no hay bloque'); assert.equal(sinP.dias, 1, 'los días sí'); assert.ok(!sinP.patch.includes('consulta_defaults'), 'no se envía consulta_defaults sin poder leerlos: no borra lo guardado');
+});
+
+test('«Lo de siempre»: el bulkWrite y el modelo no tocan las columnas nuevas', () => {
+  assert.doesNotMatch(read('smyl-service-catalog-model.js'), /consulta_defaults|next_visit_days/);
+  assert.match(src.catalog, /bulkWrite\(ids,\{reference_price:price\}\)/);
+  assert.equal(read('mobile/www/smyl-service-catalog.js'), read('smyl-service-catalog.js'));
 });

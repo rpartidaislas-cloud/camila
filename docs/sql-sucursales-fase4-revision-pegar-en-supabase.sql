@@ -1,5 +1,5 @@
 -- SMYL · Sucursales · Fase 4 (doctores por sucursal) — REVISIÓN (solo lectura). Pégalo bloque por bloque en el SQL Editor
--- ANTES de aplicar 20270128100000_smyl_doctor_branch_scope.sql. No modifica nada.
+-- ANTES de aplicar 20270128120000_smyl_doctor_branch_scope.sql. No modifica nada.
 
 -- ── Bloque 1 · Doctores con citas en una sucursal que NO tienen asignada (la verían desaparecer) ───────────────────
 -- «Asignada» = su persona está en esa sucursal (Equipo > Personas) o su perfil profesional atiende ahí (Equipo > ficha del doctor).
