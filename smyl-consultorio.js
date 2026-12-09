@@ -439,6 +439,15 @@
       procedureOptions: procOpts,
       patientLine: function () { var cur = apptRow(dr.id) || r, pp = state.names[patient]; return { name: name, birth: pp && pp.fecha_nacimiento || '', when: cur && cur.starts_at ? fmtTime(cur.starts_at) : '' }; },
       onNoteSaved: function () { scheduleRefresh(dr.id); },
+      // Fase 7: tras firmar, ofrece las indicaciones de posconsulta con la fila de la nota firmada leída del servidor.
+      offerAftercare: function (noteId) {
+        var A = window.SmylAftercare; if (!noteId || !A || typeof A.openNote !== 'function' || !can('clinical.read')) return;
+        query(window.sb.from('smyl_clinical_notes').select('id,tenant_id,patient_id,appointment_id,status,revision,signed_at').eq('tenant_id', tenant).eq('patient_id', patient).eq('id', noteId).maybeSingle()).then(function (note) {
+          if (!note || note.status !== 'signed' || state.tenant !== tenant) return;
+          var cur = apptRow(dr.id) || r;
+          A.openNote({ db: window.sb, clinic: tenant, patient: patient, note: note, isOwner: isOwner(), name: name, serviceId: cur && cur.service_id || '', current: function () { return state.tenant === tenant && window.tenantId === tenant; } });
+        }, function () { /* opcional: la ficha conserva el acceso a las indicaciones */ });
+      },
       onSchedule: function (o) {
         var S = window.SmylSchedule;
         closeDrawer(true);

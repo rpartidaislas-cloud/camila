@@ -454,7 +454,9 @@
     // Parte del plan de la cita (la lee el anfitrión con loadPlanItem): {executionId,label,serviceId,teeth,surfaces,status} o null. Solo se guarda en `st.plan` lo mínimo.
     var plan = null, planNotice = '', planPending = false;
     function persist() { if (typeof c.onChange === 'function') c.onChange(st); }
-    function changed() { st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
+    // Id de la nota firmada para ofrecer «Preparar indicaciones y seguimiento»; sobrevive a finish() y se limpia al editar o empezar otra consulta.
+    var aftercareId = '';
+    function changed() { aftercareId = ''; st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
     function clearHit() { hitOn = false; if (hitTimer) { clearTimeout(hitTimer); hitTimer = null; } }
     // El doctor ya escribió datos del procedimiento: la plantilla deja de seguir al servicio.
     function touch() { st.proc.auto = false; }
@@ -655,6 +657,7 @@
       if (els.matKit) paintSaveKit();
       if (els.svcChips) paintServiceChips();
       if (els.msg) { els.msg.hidden = !st.message; els.msg.textContent = st.message || ''; els.msg.classList.toggle('pc-msg-warn', /^Confirma el (material|servicio)/.test(st.message)); }
+      if (els.acare) els.acare.hidden = !(aftercareId && (st.note.signed || st.message));
       if (els.details) {
         els.details.replaceChildren(); els.details.hidden = !st.details.length;
         st.details.forEach(function (t) { els.details.append(el('li', t === MANUAL_TEXT ? 'pc-warn' : null, t)); });
@@ -1644,6 +1647,7 @@
     // Cambiar de procedimiento: el texto de «Qué se hizo» no se pierde al cambiar de plantilla: pasa a Observaciones.
     function chooseProc(id) {
       if (frozen() || st.proc.id === id) return;
+      aftercareId = '';
       var carried = '';
       if (st.proc.id === 'otro' && id !== 'otro' && str(st.proc.values.que).trim()) {
         var v = st.proc.values, o = str(v.observaciones).trim();
@@ -1879,7 +1883,7 @@
     function runSave(complete) {
       if (locked() || signBusy) return Promise.resolve();
       var pd = procDef(st); if (!pd) return Promise.resolve();
-      signErr = '';
+      signErr = ''; aftercareId = '';
       // El borrador solo guarda la nota: no deja cuenta ni descuenta material, así que no exige confirmarlos. Firmar sí.
       if (complete && st.service.proposed && st.service.items.length) { st.message = 'Confirma el servicio de la cita (toca «Confirmar servicio» o cámbialo) antes de firmar: con él se deja la cuenta.'; closeSign(); paint(); goTo('services'); return Promise.resolve(); }
       if (complete && st.materials.proposed && st.materials.items.length) { st.message = confirmMatMsg(); closeSign(); paint(); goTo('materials'); return Promise.resolve(); }
@@ -1912,7 +1916,7 @@
           if (!complete) { st.note.draftAt = nowIso(); persist(); paint(); }
           // Firma fallida o cancelada: la nota queda como borrador y la tarjeta abierta para reintentar; la cuenta y el material se registran solo con la firma.
           else if (!st.note.signed) { signErr = st.note.signError || 'No se pudo firmar la nota.'; persist(); paint(); }
-          else { persist(); afterSaved(); }
+          else { if (typeof c.offerAftercare === 'function' && root.SmylAftercare && st.note.id) aftercareId = String(st.note.id); persist(); afterSaved(); }
           if (saved && typeof saved.announce === 'function') { try { saved.announce({ signed: !!st.note.signed }); } catch (e) { /* el aviso a la ficha es opcional */ } }
           if (typeof c.onNoteSaved === 'function') { try { c.onNoteSaved({ signed: !!st.note.signed, noteId: st.note.id }); } catch (e) { /* opcional */ } }
         }, function (e) {
@@ -2081,6 +2085,7 @@
       var wrap = el('section', 'pc-wrap nt nt-live', null, { 'aria-label': 'Consulta por procedimiento' }); els.wrap = wrap;
       els.msg = el('p', 'pc-msg', '', { role: 'status' }); els.msg.hidden = true;
       els.details = el('ul', 'pc-details'); els.details.hidden = true;
+      els.acare = btn('Preparar indicaciones y seguimiento', 'pc-btn pc-aftercare', function () { if (aftercareId && typeof c.offerAftercare === 'function') { try { c.offerAftercare(aftercareId); } catch (e) { /* opcional */ } } }); els.acare.hidden = true;
       panel = el('div', 'pc-mila', null, { 'aria-live': 'polite' }); panel.hidden = true; els.panel = panel;
       var bar = patientBar(), step1 = procBar();
       var card = el('div', 'nt-note nt-step'); els.nstep2 = card; els.paper = el('div', 'nt-paper', null, { 'aria-label': 'Nota de la consulta' });
@@ -2141,7 +2146,7 @@
       els.stn4.textContent = '4';
       var main = el('div', 'nt-main'); main.append(stages, step1, card, closeBox, els.retry);
       var cols = el('div', 'nt-cols'); cols.append(main, aside);
-      wrap.append(bar, planBlock(), els.msg, els.details, panel, cols);
+      wrap.append(bar, planBlock(), els.msg, els.details, els.acare, panel, cols);
       host.replaceChildren(wrap);
       loadAsaView();
       paint(); if (mila) showPanel(mila);
