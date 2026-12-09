@@ -350,6 +350,56 @@ test('análisis por IA (piloto): explica qué falta, exige las dos casillas, env
   } finally { await context.close(); }
 });
 
+test('análisis por IA (piloto): marcas por señal, estado textual, glosario solo con términos presentes y máximo 5 señales', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await openLab(t);
+  const calls = []; let mode = 'base'; await withSession(page);
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 's' + (i + 1), location: 'zona ' + (i + 1), seen: 'Imagen con trazo <b>x</b> en la región ' + (i + 1) + '.', toConfirm: 'Revisar en la imagen original.' }));
+  await routePilot(page, calls, () => ({ body: {
+    base: PILOT_OUT,
+    plain: { ...PILOT_OUT, qualityNote: 'Contraste bajo.', observations: mk(2), limitations: ['Imagen de prueba reducida.'] },
+    seven: { ...PILOT_OUT, qualityNote: '', observations: mk(7), limitations: [] },
+    gloss: { ...PILOT_OUT, qualityNote: 'Proyección con ángulo irregular.', observations: [{ id: 'g1', location: 'Región periapical del 46', seen: 'Zona RADIOLÚCIDA junto a la cresta ósea y el ápice.', toConfirm: 'Zona valorable junto a la lámina dura.' }], limitations: ['Sínfisis y cóndilo parcialmente fuera de cuadro.'] }
+  }[mode] }));
+  try {
+    await load(page); await page.check('#spec-test'); await page.check('#spec-external');
+    const run = async (m) => { mode = m; await page.click('#spec-start'); await page.waitForFunction(() => !document.getElementById('spec-start').disabled); await page.waitForSelector('#spec-out:not([hidden])'); };
+    await run('base');
+    const li = page.locator('#spec-list li'), st = (i) => li.nth(i).locator('[data-spec-state]'), rev = (i) => li.nth(i).getByRole('button', { name: 'Ya la revisé' }), dis = (i) => li.nth(i).getByRole('button', { name: 'Descartar' });
+    assert.equal(await st(0).textContent(), 'Pendiente', 'por omisión: pendiente');
+    assert.equal(await rev(0).getAttribute('aria-pressed'), 'false'); assert.equal(await dis(0).getAttribute('aria-pressed'), 'false');
+    assert.equal(await rev(0).getAttribute('type'), 'button');
+    await rev(0).click(); assert.equal(await st(0).textContent(), 'Marcada como revisada'); assert.equal(await rev(0).getAttribute('aria-pressed'), 'true'); assert.equal(await dis(0).getAttribute('aria-pressed'), 'false');
+    await dis(0).click(); assert.equal(await st(0).textContent(), 'Marcada como descartada'); assert.equal(await rev(0).getAttribute('aria-pressed'), 'false'); assert.equal(await dis(0).getAttribute('aria-pressed'), 'true', 'excluyentes');
+    assert.equal(await li.nth(0).isVisible(), true, 'descartada no se oculta'); assert.notEqual(await li.nth(0).evaluate((e) => getComputedStyle(e).opacity), '1', 'se atenúa');
+    await dis(0).click(); assert.equal(await st(0).textContent(), 'Pendiente', 'segundo clic vuelve a pendiente');
+    assert.equal(await st(1).textContent(), 'Pendiente', 'las demás señales no cambian');
+    assert.match(await page.locator('#spec-extra').textContent(), /Estas marcas son solo para tu revisión en pantalla: no se guardan/);
+    assert.match(await li.first().textContent(), /Qué se ve:.*<b>x<\/b>/, 'texto del servidor literal');
+    assert.equal(await page.locator('#spec-list b:text-is("x")').count(), 0);
+    // Glosario: PILOT_OUT menciona radiolucidez, superposición y valorable.
+    assert.equal(await page.locator('#spec-extra details').count(), 1);
+    assert.equal(await page.locator('#spec-extra details summary').textContent(), 'Glosario de esta lectura');
+    const g = await page.locator('#spec-extra details').textContent();
+    assert.match(g, /Radiolúcida \/ radiolucidez:.*zona más oscura en la radiografía: deja pasar más rayos X/); assert.match(g, /Solapamiento \/ superposición:.*se ven como una sola/); assert.match(g, /Valorable:.*se puede leer con claridad/);
+    assert.doesNotMatch(g, /Periapical|Cresta|Sínfisis|Cóndilo|Interproximal|Radiopaca/, 'solo términos presentes');
+    // Repetir el análisis reinicia las marcas.
+    await rev(0).click(); await run('base'); assert.equal(await st(0).textContent(), 'Pendiente', 'las marcas no persisten');
+    // Sin términos: no hay <details>.
+    await run('plain'); assert.equal(await page.locator('#spec-extra details').count(), 0); assert.equal(await li.count(), 2);
+    // Límite de 5 señales.
+    await run('seven'); assert.equal(await li.count(), 5);
+    assert.match(await page.locator('#spec-extra').textContent(), /Se muestran 5 de 7 señales; las otras 2 no aparecen aquí y no se revisaron/); assert.equal(await page.locator('#spec-list').getByText('región 6').count(), 0);
+    // Raíces con acentos/mayúsculas; «apical» no se confunde con «periapical».
+    await run('gloss');
+    const g2 = await page.locator('#spec-extra details').textContent();
+    for (const w of ['Radiolúcida', 'Cresta ósea', 'Ápice / apical', 'Periapical', 'Lámina dura', 'Sínfisis', 'Cóndilo', 'Proyección', 'Valorable']) assert.ok(g2.includes(w), w);
+    assert.doesNotMatch(g2, /Interproximal|Plano oclusal|Conducto/);
+    assert.deepEqual(errors, []);
+    for (const width of [320, 390, 820, 1440]) { await page.setViewportSize({ width, height: 900 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'desborde a ' + width); }
+  } finally { await context.close(); }
+});
+
 test('análisis por IA (piloto): 403, 429, 503 y salida rechazada se explican; sólo cuenta como «enviada» lo que pudo salir', async (t) => {
   if (!browser) return t.skip(reason);
   const { context, page, errors } = await openLab(t);

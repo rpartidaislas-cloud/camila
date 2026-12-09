@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import * as Pilot from '../supabase/functions/_shared/radiograph-specialist-pilot.ts';
 import * as Filter from '../supabase/functions/_shared/radiograph-specialist-filter.ts';
 import * as Prompts from '../supabase/functions/_shared/radiograph-specialist-prompts.ts';
-import { RADIOGRAPH_EFFORT, RADIOGRAPH_MODEL } from '../supabase/functions/_shared/radiograph-claude.ts';
+import { RADIOGRAPH_MODEL } from '../supabase/functions/_shared/radiograph-claude.ts';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const jpeg = (extra = 200) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(extra, 3)]);
@@ -107,7 +107,7 @@ test('cuerpo enviado a Anthropic: URL, cabeceras, modelo y esfuerzo de las const
     const c = f.calls[0], sent = JSON.parse(c.init.body);
     assert.equal(c.url, 'https://api.anthropic.com/v1/messages');
     assert.equal(c.init.headers['x-api-key'], 'sk-ant-SECRETO'); assert.equal(c.init.headers['anthropic-version'], '2023-06-01'); assert.equal(c.init.redirect, 'error');
-    assert.equal(sent.model, RADIOGRAPH_MODEL); assert.equal(sent.max_tokens, 4000); assert.equal(sent.output_config.effort, RADIOGRAPH_EFFORT);
+    assert.equal(sent.model, RADIOGRAPH_MODEL); assert.equal(sent.max_tokens, 8000); assert.equal(sent.output_config.effort, 'medium');
     assert.equal(sent.output_config.format.type, 'json_schema'); assert.deepEqual(sent.output_config.format.schema, Pilot.SPECIALIST_SCHEMA);
     assert.equal(sent.system, 'PROMPT DE PRUEBA del servidor');
     assert.equal(sent.messages.length, 1); const [img, txt] = sent.messages[0].content;
@@ -145,12 +145,11 @@ test('marcador → 503 «aún no está disponible» SIN llamar a Anthropic (se s
 test('salida inválida (esquema) → 502 genérico; campos extra, ids repetidos, límites de longitud y modalidad distinta se rechazan', async () => {
   const obs = (o = {}) => ({ id: 'r1', location: 'a', seen: 'b', toConfirm: 'c', ...o });
   const bad = [
-    goodOutput({ extra: 1 }), goodOutput({ modality: 'panoramica' }), goodOutput({ schema: 2 }), goodOutput({ imageQuality: 'good' }), goodOutput({ qualityNote: 'x'.repeat(401) }),
+    goodOutput({ extra: 1 }), goodOutput({ modality: 'panoramica' }), goodOutput({ schema: 2 }), goodOutput({ imageQuality: 'good' }),
     goodOutput({ observations: Array.from({ length: 11 }, (_, i) => obs({ id: 'r' + (i + 1) })) }),
     goodOutput({ observations: [obs(), obs()] }), goodOutput({ observations: [obs({ id: 'r11' })] }),
-    goodOutput({ observations: [obs({ location: 'a'.repeat(81) })] }), goodOutput({ observations: [obs({ seen: 'b'.repeat(401) })] }), goodOutput({ observations: [obs({ toConfirm: 'c'.repeat(301) })] }),
     goodOutput({ observations: [obs({ x: 0.5 })] }),
-    goodOutput({ limitations: Array.from({ length: 7 }, () => 'a') }), goodOutput({ limitations: ['a'.repeat(201)] }), goodOutput({ limitations: [3] }),
+    goodOutput({ limitations: Array.from({ length: 7 }, () => 'a') }), goodOutput({ limitations: [3] }),
     'esto no es JSON', '[]', 'null',
   ];
   await withPrompt('P', async () => {
@@ -198,7 +197,7 @@ const MUST_REJECT = {
   FORBIDDEN_CLAIM: ['Diagnóstico de caries', 'hallazgo confirmado', 'con certeza', 'resultado definitivo', 'sin duda', 'es una caries', 'DIAG​NÓSTICO', 'ＤＩＡＧＮＯＳＴＩＣ'],
   entidades: ['periodontitis apical', 'Gingivitis', 'absceso periapical', 'imagen de granuloma', 'quiste radicular', 'tumor', 'reabsorción interna', 'línea de fractura', 'fracturada', 'pulpitis', 'osteítis', 'neoplasia', 'tiene caries', 'lesión cariosa', 'patología', 'necrosis'],
   normalidad: ['normal', 'Anatomía NORMAL', 'estructuras normales', 'sano', 'hueso sana', 'sin hallazgos', 'sin patología', 'sin  patologías', 'dentro de norma', 'dentro de la norma', 'fuera de norma', 'anormal', 'anormalidad', 'sin alteraciones'],
-  atenuantes: ['compatible con', 'sugiere', 'sugiriendo', 'sugestivo', 'sugestiva de', 'probable', 'probablemente', 'no se descarta', 'posible caries', 'posible lesión', 'consistente con', 'indicativo de'],
+  atenuantes: ['compatible con', 'líneas radiopacas compatibles con el conducto', 'imágenes consistentes con algo', 'sugiere', 'sugiriendo', 'sugestivo', 'sugestiva de', 'probable', 'probablemente', 'no se descarta', 'posible caries', 'posible lesión', 'consistente con', 'indicativo de'],
   'pronostico/riesgo': ['mal pronóstico', 'pronostico reservado', 'riesgo', 'sin riesgo', 'riesgos'],
   'tratamiento/indicacion': ['tratamiento de conducto', 'se recomienda', 'recomendable', 'indicado', 'indicada', 'requiere', 'requieren', 'derivar', 'derivación', 'solicitar', 'repetir la toma', 'repetir toma', 'CBCT', 'tomografía', 'extracción', 'endodoncia'],
   urgencia: ['urgente', 'urgencia', 'prioridad alta', 'emergencia', 'atención inmediata'],
@@ -268,5 +267,20 @@ test('diagnóstico: con debug el rechazo incluye sólo la palabra que coincidió
     assert.doesNotMatch(JSON.stringify(on), /secreto-xyz/, 'nunca la frase');
     const off = await Pilot.analyze(deps(fake(() => anthropicReply(out))), req());
     assert.equal(off.token, undefined);
+  });
+});
+
+test('textos más largos que el límite se recortan (no se descarta la salida); con debug el 502 trae el código de motivo', async () => {
+  const long = (n) => ('palabra '.repeat(Math.ceil(n / 8) + 5)).trim();
+  const out = goodOutput({ qualityNote: long(900), observations: [{ id: 'r1', location: long(300), seen: long(900), toConfirm: long(700) }], limitations: [long(500)] });
+  const v = Pilot.validateOutput(out, 'periapical');
+  assert.ok(v, 'se acepta recortada');
+  assert.ok(v.qualityNote.length <= 400 && v.observations[0].location.length <= 80 && v.observations[0].seen.length <= 400 && v.observations[0].toConfirm.length <= 300 && v.limitations[0].length <= 200);
+  assert.match(v.observations[0].seen, /…$/);
+  await withPrompt('P', async () => {
+    const why = {}; assert.equal(Pilot.validateOutput(goodOutput({ extra: 1 }), 'periapical', why), null); assert.equal(why.code, 'claves');
+    const f = fake(() => anthropicReply(goodOutput({ observations: Array.from({ length: 11 }, (_, i) => ({ id: 'r' + (i + 1), location: 'a', seen: 'b', toConfirm: 'c' })) })));
+    await assert.rejects(Pilot.analyze(deps(f, { debug: true }), req()), (e) => e.status === 502 && /\[motivo: observaciones_mas_de_10\]/.test(e.message));
+    await assert.rejects(Pilot.analyze(deps(fake(() => anthropicReply(goodOutput({ extra: 1 }))), {}), req()), (e) => e.status === 502 && !/motivo/.test(e.message), 'sin debug no hay motivo');
   });
 });

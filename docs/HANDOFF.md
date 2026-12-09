@@ -1,3 +1,32 @@
+## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
+
+- **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
+- **Archivos:** `segmentacion-rx-lab.{html,js}`, `tests/smyl-rx-lab-browser.test.mjs` (+1 prueba: estados, texto literal, glosario, 5 de N, sin desbordes 320–1440).
+- **Límites:** no hay botón «¿Te fue útil?» a propósito (sin almacenamiento no mide nada; se pregunta a 2–3 dentistas). No se probó el aspecto visual con una salida real nueva. Lab sin copia en `mobile/www` ni `sw.js`.
+- **Falta:** pegar el bundle de la rama en Supabase, fusionar el PR, recargar con Ctrl+Shift+R y repetir la prueba. Fase 2: probar con 2–3 dentistas. Fase 3: integrar al banco de trabajo del paciente (mapear primero cómo funciona; requiere respuesta del asesor al punto 4.1). Asesor: si la marca en pantalla basta para «confirma o descarta».
+
+## 2026-12-09 — Claude — Piloto radiográfico: primera salida real que pasa el filtro; el filtro no cubría el plural «compatibles con»
+
+- **Resultado:** panorámica de prueba, 10 señales, solo lenguaje descriptivo, sin entidades ni tratamiento. Pasó el filtro, pero contenía «líneas radiopacas compatibles con el trayecto del conducto mandibular»: el filtro solo cubría «compatible con» (singular). Ahora `compatibles? con` y `consistentes? con`.
+- **Observaciones para el responsable clínico (no cambiadas aún):** la salida habla de cámaras pulpares «amplias» y de desarrollo radicular frente a la edad, aunque el prompt declara que la panorámica no muestra el estado pulpar; y usa «no se identifican…» sobre restauraciones y terceros molares.
+
+## 2026-12-09 — Claude — Piloto radiográfico: regla «Redacción» en los prompts (rechazo por «compatible con»)
+
+- **Por qué:** cuarta prueba real: la cadena completa funcionó y el filtro rechazó por `atenuantes`, palabra «compatible con». Los prompts v1 (panorámica, periapical, aleta de mordida) ahora llevan una regla que enumera las fórmulas a evitar (atenuantes, normalidad, «lesión/infección/inflamación/enfermedad») y pide describir el aspecto. Aprobada por `cofepris-guard` (REGISTRO). Cefalometría sigue sin cargar.
+- **Falta:** repetir la prueba; cada rechazo nuevo muestra la palabra exacta (modo debug). El filtro no se afloja.
+
+## 2026-12-09 — Claude — Piloto radiográfico: 502 «no pudo completar la respuesta» (max_tokens) → esfuerzo medium, 8000 tokens, 110/120 s
+
+- **Por qué:** tercera prueba real: 502 a los 42 s. Es `stop_reason: max_tokens` (o `refusal`): con esfuerzo `high` y 4000 tokens el razonamiento consume el tope y el JSON queda cortado. Ahora `PILOT_EFFORT=medium`, `MAX_TOKENS=8000`, servidor corta a 110 s y el navegador espera 120 s (`segmentacion-rx-lab.js?v=9`). Con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: max_tokens|refusal]`.
+- **Falta:** repetir la prueba; si es `refusal`, el modelo se negó (revisar prompt) y no es un tema de tokens.
+
+## 2026-12-09 — Claude — Piloto radiográfico: textos largos se recortan y el 502 de formato trae motivo (debug)
+
+- **Por qué:** segunda prueba real: «La respuesta del servicio de análisis no tuvo el formato esperado». El esquema enviado a la API no puede declarar longitudes máximas, y la validación del servidor descartaba toda la salida si un texto pasaba de 400/300/200/80 caracteres. Ahora esos textos se recortan en el último espacio con «…» (el filtro de lenguaje corre después). Siguen rechazándose: claves extra, modalidad distinta, más de 10 observaciones o 6 límites, ids repetidos o inválidos.
+- **Diagnóstico:** con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: <código>]` (códigos fijos, sin texto del modelo).
+- **Falta:** repetir la prueba; si sigue fallando, el motivo dirá por qué.
+
+
 ## 2026-12-09 — Claude — Pruebas: PGlite y jsdom por SMYL_PGLITE_DIR / SMYL_JSDOM_DIR en las que no los usaban
 
 - **Qué pasaba:** al correr la suite con `SMYL_PGLITE_DIR` y `SMYL_JSDOM_DIR` (sin `node_modules` en el repo), `tests/agenda-chat-aprobacion.test.mjs` (`import 'jsdom'`) y `tests/chat-request-approval.test.mjs` (`import '@electric-sql/pglite'`) fallaban al cargar, y `tests/gmail-multi-account-pglite.test.mjs` se omitía en silencio («sin PGlite») aunque hubiera `SMYL_REQUIRE_PGLITE=1`.
