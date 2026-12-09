@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { JSDOM } from 'jsdom';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { assertAssetVersionAtLeast } from './helpers/asset-version.mjs';
+
+// jsdom se busca en el proyecto o en SMYL_JSDOM_DIR (carpeta con node_modules/jsdom); sin él se omiten las pruebas de pantalla.
+const require=createRequire(import.meta.url);
+let JSDOM=null;
+try{({JSDOM}=require(require.resolve('jsdom',{paths:[...(process.env.SMYL_JSDOM_DIR?[resolve(process.env.SMYL_JSDOM_DIR)]:[]),resolve('.')]})));}catch{}
+const pantalla={skip:JSDOM?false:'Define SMYL_JSDOM_DIR (carpeta con node_modules/jsdom) para ejecutar la pantalla de Agenda.'};
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -47,7 +54,7 @@ async function clinic(t,{data=review,issues=[],manage=true,fail=false}={}){
   return {w,find,calls,chats,updateReview:next=>{data=next;}};
 }
 
-test('La solicitud del chat se destaca una vez, y se confirma solo tras verificar el vínculo de ese momento',async t=>{
+test('La solicitud del chat se destaca una vez, y se confirma solo tras verificar el vínculo de ese momento',pantalla,async t=>{
   const {w,find,calls}=await clinic(t);
   assert.equal(find('#schedule-request-count').textContent,'1');
   assert.match(find('[data-stage="chat-review"]').textContent,/Para tu aprobación.*Servicio de prueba.*Profesional de prueba.*Centro.*Verifica|Para tu aprobación.*Servicio de prueba.*Profesional de prueba.*Centro.*Comprueba/);
@@ -68,7 +75,7 @@ test('La solicitud del chat se destaca una vez, y se confirma solo tras verifica
   assert.equal(w.SmylTaskCenter.getTasks().filter(row=>row.open==='requests').length,0);
 });
 
-test('Si falta el vínculo solo se navega al chat, y un perfil sin permisos no tiene acciones',async t=>{
+test('Si falta el vínculo solo se navega al chat, y un perfil sin permisos no tiene acciones',pantalla,async t=>{
   const a=await clinic(t,{data:{...review,patient_linked:false,linked_patient_id:null,professional_has_account:false,professional_has_whatsapp:false,delivery_status:'skipped'}});
   assert.match(a.find('[data-stage="chat-review"]').textContent,/Sin cuenta ni WhatsApp/);
   assert.equal(a.find('[data-chat-approve]'),null);a.find('[data-request-chat]').click();
@@ -82,7 +89,7 @@ test('Si falta el vínculo solo se navega al chat, y un perfil sin permisos no t
   assert.equal(d.find('[data-chat-approve]'),null);
 });
 
-test('El equipo puede volver desde el chat con una ficha provisional y aprobar solo tras verificar el permiso del profesional sin usuario',async t=>{
+test('El equipo puede volver desde el chat con una ficha provisional y aprobar solo tras verificar el permiso del profesional sin usuario',pantalla,async t=>{
   const noAccount={...review,assigned_to_me:false,professional_has_account:false,professional_has_whatsapp:false,delivery_status:'skipped'};
   const {w,find,chats,calls,updateReview}=await clinic(t,{data:{...noAccount,patient_linked:false,can_approve:false,linked_patient_id:null,linked_patient_name:null}});
   assert.equal(find('[data-chat-approve]'),null);
@@ -102,12 +109,12 @@ test('El equipo puede volver desde el chat con una ficha provisional y aprobar s
   assert.equal(find('[data-chat-approve]'),null);
 });
 
-test('Sin el nuevo servicio se conserva el flujo anterior y no se cae Agenda',async t=>{
+test('Sin el nuevo servicio se conserva el flujo anterior y no se cae Agenda',pantalla,async t=>{
   const {find}=await clinic(t,{data:null});
   assert.ok(find('[data-request-chat]'));assert.equal(find('[data-chat-approve]'),null);
 });
 
-test('Si el horario se ocupó no se muestra éxito y se conserva la misma clave al reintentar',async t=>{
+test('Si el horario se ocupó no se muestra éxito y se conserva la misma clave al reintentar',pantalla,async t=>{
   const {find,calls}=await clinic(t,{data:{...review,assigned_to_me:false},fail:true});
   find('[data-chat-approve]').click();
   assert.match(find('.schedule-chat-approval label').textContent,/el profesional me confirmó/);
@@ -119,7 +126,7 @@ test('Si el horario se ocupó no se muestra éxito y se conserva la misma clave 
   assert.equal(calls.length,2);assert.equal(calls[0][1].p_appointment_id,calls[1][1].p_appointment_id);
 });
 
-test('Cuando falla WhatsApp se requiere constancia humana para quitar la alerta, sin otra reserva',async t=>{
+test('Cuando falla WhatsApp se requiere constancia humana para quitar la alerta, sin otra reserva',pantalla,async t=>{
   const {find,w,chats,calls}=await clinic(t,{issues:[issue]});
   assert.equal(find('#schedule-request-count').textContent,'2');
   find('[data-stage="chat-issue"] [data-request-chat]').click();assert.deepEqual(chats,['thread-failed']);

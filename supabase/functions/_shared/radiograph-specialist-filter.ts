@@ -23,7 +23,7 @@ const squash = (s: string): string => s.replace(/[\s\u00a0_-]+/g, " ");
 
 export const FORBIDDEN_CATEGORIES: ReadonlyArray<readonly [string, RegExp]> = [
   ["normalidad", /\b(normal(es|idad)?|anormal(es|idad|idades)?|san[oa]s?|sin hallazgos|sin (patolog|alteracion|anomalia|lesion)|dentro de (la )?norma|fuera de (la )?norma|dentro de limites normales)\b|\bsin (patolog|alteracion|anomalia|lesion)/],
-  ["atenuantes", /(compatible con|consistente con|\bsugier|\bsugir|\bsugerent|\bsugestiv|\bindicativ|\bprobable|\bprobablemente|no se descarta|posible (caries|lesion|patolog|fractur|absceso|quiste|reabsorcion|infeccion))/],
+  ["atenuantes", /(compatibles? con|consistentes? con|\bsugier|\bsugir|\bsugerent|\bsugestiv|\bindicativ|\bprobable|\bprobablemente|no se descarta|posible (caries|lesion|patolog|fractur|absceso|quiste|reabsorcion|infeccion))/],
   ["entidades", /\b(periodontitis|gingivitis|pericoronitis|periimplantitis|osteitis|osteomielitis|pulpitis|absceso|granuloma|quiste|quistic|tumor|neoplas|carcinoma|ameloblastoma|odontoma|reabsorcion|fractur|caries\b|carios[oa]|necrosis|displasia|patolog)/],
   ["pronostico/riesgo", /(\bpronostic|\briesgo)/],
   ["tratamiento/indicacion", /(\btratamiento|\brecomend|\brecomiend|\bindicad[oa]s?\b|\bindicacion|\brequier[ae]n?\b|\brequeri|\bderivar\b|\bderivacion|\bsolicit|repetir (la )?(toma|radiograf)|\bcbct|\btomograf|estudios? complementari|\bextraccion|\bexodoncia|\bendodoncia|\bretratamiento)/],

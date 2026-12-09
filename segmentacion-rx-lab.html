@@ -145,7 +145,7 @@
 
       <section class="section" id="step-specialist">
         <h2><span>6</span>Descripción por IA (piloto cerrado)</h2>
-        <p class="hint"><strong>Sólo imágenes de prueba.</strong> Claude describe lo que ve en la imagen cargada y propone señales por confirmar; no diagnostica ni genera un informe. Sólo la persona titular de una clínica autorizada en el piloto. Nada se guarda en SMYL. <strong>Piloto sin aprobación clínica ni regulatoria: no lo uses con imágenes de pacientes ni para decisiones clínicas.</strong></p>
+        <p class="hint"><strong>Solo imágenes de prueba.</strong> Claude describe lo que ve y propone señales por confirmar; no diagnostica ni genera informe. Solo la persona titular de una clínica autorizada puede usarlo. Nada se guarda en SMYL. <strong>Es un piloto sin aprobación clínica ni regulatoria: no lo uses con imágenes de pacientes ni para decisiones clínicas.</strong></p>
         <label class="field">Modalidad de la imagen<select id="spec-modality"><option value="panoramica">Panorámica</option><option value="periapical">Periapical</option><option value="aleta_mordida">Aleta de mordida</option><option value="cefalometria">Cefalometría</option></select></label>
         <label class="check"><input type="checkbox" id="spec-test"><span>Es una imagen de prueba, sin datos identificables de pacientes</span></label>
         <label class="check"><input type="checkbox" id="spec-external"><span>Entiendo que la imagen se envía a un servicio externo de IA (Anthropic)</span></label>
@@ -156,6 +156,7 @@
           <div class="flag" id="spec-notice"></div>
           <div class="metrics" id="spec-quality"></div>
           <ul class="results" id="spec-list" aria-label="Señales candidatas por confirmar" style="max-height:none"></ul>
+          <div class="metrics" id="spec-extra"></div>
           <div class="metrics" id="spec-limits"></div>
         </div>
       </section>
@@ -163,6 +164,6 @@
   </div>
 </main>
 <script src="segmentacion-rx-core.js?v=3"></script>
-<script src="segmentacion-rx-lab.js?v=8"></script>
+<script src="segmentacion-rx-lab.js?v=10"></script>
 </body>
 </html>

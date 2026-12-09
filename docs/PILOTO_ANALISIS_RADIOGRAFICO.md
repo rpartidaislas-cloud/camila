@@ -31,7 +31,7 @@ Una herramienta de **prueba** para clínicas autorizadas por lista. La persona t
 | `RADIOGRAPH_SPECIALIST_PILOT_HOURLY_LIMIT` | Análisis por clínica y hora (1–50) | 10 |
 | `RADIOGRAPH_SPECIALIST_PILOT_GLOBAL_HOURLY_LIMIT` | Análisis por hora de todas las clínicas juntas (1–200) | 30 |
 
-El modelo y el esfuerzo salen de `_shared/radiograph-claude.ts` (`RADIOGRAPH_MODEL`, `RADIOGRAPH_EFFORT`); el servidor corta a los 85 s (el navegador espera 90 s). Nunca pegues claves en código, pruebas ni chat.
+El modelo sale de `_shared/radiograph-claude.ts` (`RADIOGRAPH_MODEL`); el piloto usa esfuerzo `medium` y 8000 tokens (con `high` y 4000 la respuesta se cortaba); el servidor corta a los 110 s (el navegador espera 120 s). Nunca pegues claves en código, pruebas ni chat.
 
 ## Cómo desplegar
 
@@ -63,7 +63,7 @@ Orden de las comprobaciones (fail closed): bandera y clave → sesión → lista
 - La IA puede equivocarse o inventar; el filtro de lenguaje reduce, no elimina, el riesgo de frases indebidas, y no valida que lo descrito sea correcto.
 - Con la bandera encendida la función produce salida real a partir de borradores no aprobados; hay que medir antes de depender de ella. Si el filtro rechaza la salida, reintentar vuelve a enviar la imagen: anota los rechazos en la medición.
 - El costo es de Anthropic por llamada; los topes por hora son el freno (una cuenta recién registrada también pasa la comprobación de plan, por eso existe la lista).
-- Si el navegador cierra por tiempo (90 s) la imagen pudo haber llegado al proveedor.
+- Si el navegador cierra por tiempo (120 s) la imagen pudo haber llegado al proveedor.
 
 ## Qué falta para dejar de ser piloto
 
