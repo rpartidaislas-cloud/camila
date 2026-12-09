@@ -8,6 +8,21 @@
 - Pruebas: `tests/cross-branch-access-log-pglite.test.mjs` (PostgreSQL real, 8 subpruebas), `tests/cross-branch-access-ui.test.mjs`, humo `tests/qa/accesos-sucursales-smoke.cjs`.
 - **Pendiente de la Fase 5B:** rol por sucursal (cambio grande de permisos; decidir si hace falta), «ver como» (solo lectura), prueba de fugas final.
 
+## 2026-12-09 — Claude — Laboratorio: primera corrida real de SAM 3 y limpieza de candidatos
+
+- **Primera prueba real del motor remoto (Ricardo):** SAM 3 devolvió **91 candidatos** sobre una panorámica y los contornos siguen bien cada pieza (sin bloques fusionados); confirma entrada/salida del modelo `mattsays/sam3-image`. Había muchos repetidos y algún objeto que no era diente (paladar).
+- **Limpieza (cliente):** `dedupeRegions` en `segmentacion-rx-core.js` (quita traslapes IoU ≥ 0,5 o contenidos ≥ 80 %); se descartan áreas fuera de 0,05–5 % de la imagen (20 % si no es panorámica); numeración por posición izquierda→derecha (no es FDI). El mensaje y el JSON (`remote.filtered`) dicen cuántos se quitaron. Sensibilidad por omisión 0,08 → 0,15. `segmentacion-rx-lab.js?v=5`, `core?v=3`.
+- No verificado: calidad del filtro con otras radiografías (los límites de tamaño son heurísticos).
+
+## 2026-12-09 — Claude — Laboratorio: la franja ámbar sólo cuando la imagen pudo salir
+
+- La franja «Esta sesión envió una imagen…» se marcaba antes de saber si la función aceptaba la solicitud (Ricardo la vio ámbar con «El motor remoto no tiene clínicas autorizadas», sin que saliera nada). Ahora se marca al aceptarse el envío, o ante errores en que sí pudo salir (red, Replicate); no ante rechazos previos (permisos, configuración, tamaño, sesión). `segmentacion-rx-lab.js?v=4`.
+- Con esa captura quedó confirmado de punta a punta: sesión, token, bandera y CORS bien; faltaba el secreto `RADIOGRAPH_SAM_LAB_TENANTS` (`*` o ids).
+
+## 2026-12-09 — Claude — Laboratorio: el botón «Enviar y comparar» ya no calla
+
+- Ricardo: «le doy click y no pasa nada». El botón estaba **deshabilitado** sin explicar por qué (faltaba imagen o la casilla) y los mensajes del motor remoto salían abajo del panel, fuera de vista. Ahora el botón sólo se deshabilita mientras envía; si falta algo, dice qué, y todos los mensajes del motor remoto salen también en la barra de estado junto al visor. `segmentacion-rx-lab.js?v=3`.
+- En los registros de Supabase sólo se veía un `OPTIONS 204` (la función está desplegada y el CORS pasa); el `POST` nunca llegó porque el botón no enviaba.
 ## 2026-12-09 — Claude — Sucursales, 5A-bis: asignar la sucursal del paciente desde su ficha y desde su chat (SQL; en revisión)
 
 - **Por qué:** la lista de pacientes sin sucursal en Mi clínica → Sucursales no servía (son muchísimos). Ahora se asigna donde se trabaja: en la ficha del paciente (pestaña Datos, fila «Sucursal») y en la Ficha 360 del chat (chip «Sucursal: X» / «Paciente sin sucursal» y botón). En Ajustes queda una sola línea con el resumen y «Asignar las N sugeridas» (solo las firmes).
