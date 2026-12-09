@@ -84,23 +84,29 @@
 
       <section class="section" id="step-engine">
         <h2><span>2</span>Motor</h2>
-        <label class="field">Motor de segmentación<select id="engine"><option value="sam">SAM en este dispositivo</option><option value="practica">Motor de práctica (sin IA)</option></select></label>
+        <label class="field">¿Cómo quieres segmentar?<select id="engine"><option value="sam">Con IA (SAM) en este dispositivo</option><option value="practica">Modo de práctica (sin IA)</option></select></label>
         <div id="model-box">
-          <label class="field">Modelo<select id="model"><option value="Xenova/slimsam-77-uniform">SlimSAM-77 (rápido, predeterminado)</option><option value="Xenova/slimsam-50-uniform">SlimSAM-50 (más ligero)</option><option value="Xenova/sam-vit-base">SAM base (más preciso, pesado)</option></select></label>
-          <div class="row"><button class="btn primary" id="load-model">Cargar modelo</button></div>
+          <div class="row"><button class="btn primary" id="load-model">Cargar modelo de IA</button></div>
           <div class="bar" aria-hidden="true"><i id="model-bar"></i></div>
-          <p class="hint" id="model-note">El modelo se descarga una vez y el navegador lo conserva. La imagen no se envía.</p>
+          <p class="hint" id="model-note">Se descarga una sola vez (unas decenas de MB). Tu imagen no sale de este dispositivo.</p>
         </div>
-        <p class="hint" id="practice-note" hidden><strong>Motor de práctica:</strong> crecimiento de región por intensidad. <strong>No es IA</strong>; sirve para aprender la herramienta y probarla sin descargar nada.</p>
-        <label class="field">Preparar la imagen<select id="variant"><option value="original">Original</option><option value="invertida">Invertida</option><option value="contraste-local">Contraste local</option></select></label>
-        <label class="check"><input type="checkbox" id="opt-zoom"><span><b>Acercar a cada indicación.</b> Segmenta un recorte ampliado: más preciso, más lento.</span></label>
-        <label class="check"><input type="checkbox" id="opt-consensus"><span><b>Consenso de variantes.</b> Repite con 3 versiones de la imagen y avisa si no coinciden.</span></label>
+        <p class="hint" id="practice-note" hidden><strong>Modo de práctica:</strong> sirve para aprender la herramienta sin descargar nada. <strong>No es IA</strong>.</p>
+        <details class="remote" id="advanced">
+          <summary>Opciones avanzadas (no hace falta tocarlas)</summary>
+          <label class="field">Tamaño del modelo<select id="model"><option value="Xenova/slimsam-77-uniform">Rápido (recomendado)</option><option value="Xenova/slimsam-50-uniform">Más ligero</option><option value="Xenova/sam-vit-base">Más preciso, más pesado</option></select></label>
+          <label class="field">Contraste de la imagen<select id="variant"><option value="original">Normal</option><option value="invertida">Invertido</option><option value="contraste-local">Realzar detalles</option></select></label>
+          <label class="check"><input type="checkbox" id="opt-zoom"><span><b>Mayor precisión.</b> Acerca a cada punto que marques; tarda un poco más.</span></label>
+          <label class="check"><input type="checkbox" id="opt-consensus"><span><b>Verificar dos veces.</b> Repite con 3 versiones de la imagen y avisa si no coinciden; tarda más.</span></label>
+        </details>
         <details class="remote" id="remote-box">
-          <summary>Comparar con SAM 3 (remoto, opcional)</summary>
-          <p class="hint"><strong>Envía la imagen a un servicio externo</strong> (SAM 3 alojado en Replicate) para comparar su resultado con el motor local. Sólo la persona titular de la clínica, sólo imágenes sin datos de paciente y autorizadas. La imagen se reduce, no se guarda en SMYL y el proveedor la retiene un tiempo limitado.</p>
+          <summary>Comparar con otra IA en la nube (opcional)</summary>
+          <p class="hint"><strong>Envía la imagen a un servicio externo</strong> (SAM 3 en Replicate) para comparar su resultado con el de tu dispositivo. Sólo la persona titular, sólo imágenes autorizadas y sin datos de paciente. Se reduce, no se guarda en SMYL y el proveedor la retiene un tiempo limitado.</p>
           <label class="check"><input type="checkbox" id="remote-confirm"><span>Entiendo que esta imagen saldrá de este dispositivo y confirmo que está autorizada y sin datos de paciente.</span></label>
-          <label class="field">Qué buscar (en inglés da mejores resultados)<input type="text" id="remote-prompt" maxlength="60" value="teeth"></label>
-          <label class="field">Umbral de confianza (0,02 a 0,6)<input type="text" id="remote-threshold" inputmode="decimal" value="0.08"></label>
+          <details class="remote" id="remote-advanced">
+            <summary>Ajustes (normalmente no hace falta)</summary>
+            <label class="field">Qué buscar, en inglés (por omisión «teeth» = dientes)<input type="text" id="remote-prompt" maxlength="60" value="teeth"></label>
+            <label class="field">Sensibilidad, de 0,02 a 0,6 (más bajo = más contornos; por omisión 0,08)<input type="text" id="remote-threshold" inputmode="decimal" value="0.08"></label>
+          </details>
           <div class="row"><button class="btn primary" id="remote-start" disabled>Enviar y comparar</button><button class="btn warn" id="remote-cancel" hidden>Cancelar</button></div>
           <p class="hint" id="remote-status" aria-live="polite"></p>
           <ul class="results" id="remote-list" aria-label="Candidatos de SAM 3"></ul>
