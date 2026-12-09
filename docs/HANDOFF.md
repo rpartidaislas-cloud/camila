@@ -1,3 +1,9 @@
+## 2026-12-09 — Claude — Laboratorio: panel simplificado y tiempo límite del motor remoto
+
+- A petición de Ricardo («no le entiendo a los parámetros»): el panel «Motor» queda con «¿Cómo quieres segmentar?» (IA / práctica) y un botón de cargar modelo; tamaño del modelo, contraste, «Mayor precisión» y «Verificar dos veces» pasan a «Opciones avanzadas»; el motor remoto muestra «Qué buscar» y «Sensibilidad» dentro de «Ajustes». Mismos ids; las pruebas abren esos `<details>`.
+- Las llamadas al motor remoto tienen tiempo límite (90 s `start`, 45 s `status`) y errores claros: antes podían quedarse en «Enviando…» para siempre.
+- La prueba «ruta de SAM (worker de reemplazo)» falló alguna vez al correr junto a otros archivos (lentitud) y pasa sola; causa no confirmada.
+
 ## 2026-12-09 — Claude — Laboratorio: el modelo local no cargaba (CSP `worker-src`)
 
 - **Causa (consola de Ricardo):** «Creating a worker from `https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0` violates … worker-src 'self' blob:». Corregido: `worker-src 'self' blob: https://cdn.jsdelivr.net` en `segmentacion-rx-lab.html` (+ aserción en la prueba estática).
