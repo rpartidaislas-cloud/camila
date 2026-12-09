@@ -234,8 +234,27 @@
       if (action === 'templates') return json({ templates:[{id:'t1',name:'recordatorio_valoracion',display_name:'Recordatorio de valoración',language:'es_MX',body:'Hola {{1}}, te recordamos tu valoración dental el {{2}}.',variable_count:2}] });
       if (action === 'sync') return json({ conversations:[],removed:[],synced_at:new Date().toISOString(),truncated:false });
       if (action === 'read') return json({ paused:true,needs_human:true,unread_count:0,assigned_actor_id:'owner-preview',assigned_actor_name:'Dra. Mariana' });
-      if (action === 'availability_catalog') return json({ services:[{id:'service-valuation',name:'Valoracion dental integral',duration_minutes:60}],branches:[{id:'branch-centro',name:'Clínica Centro'},{id:'branch-providencia',name:'Sucursal Providencia'}],professionals:[{id:'professional-mariana',display_name:'Dra. Mariana Ruiz',specialty:'Odontologia integral'},{id:'professional-diego',display_name:'Dr. Diego Torres',specialty:'Ortodoncia'}],professional_services:[{professional_id:'professional-mariana',service_id:'service-valuation'},{professional_id:'professional-diego',service_id:'service-valuation'}] });
-      if (action === 'availability') { if (new URLSearchParams(location.search).has('empty-agenda')) return json({slots:[],holds_created:false}); return json({ slots:[{starts_at:'2026-10-16T16:00:00.000Z',ends_at:'2026-10-16T17:00:00.000Z',service_id:'service-valuation',professional_id:'professional-mariana',professional_name:'Dra. Mariana Ruiz',specialty:'Odontologia integral',branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60},{starts_at:'2026-10-16T18:00:00.000Z',ends_at:'2026-10-16T19:00:00.000Z',service_id:'service-valuation',professional_id:'professional-diego',professional_name:'Dr. Diego Torres',specialty:'Ortodoncia',branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60},{starts_at:'2026-10-17T15:30:00.000Z',ends_at:'2026-10-17T16:30:00.000Z',service_id:'service-valuation',professional_id:'professional-mariana',professional_name:'Dra. Mariana Ruiz',specialty:'Odontologia integral',branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60},{starts_at:'2026-10-17T18:30:00.000Z',ends_at:'2026-10-17T19:30:00.000Z',service_id:'service-valuation',professional_id:'professional-diego',professional_name:'Dr. Diego Torres',specialty:'Ortodoncia',branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60},{starts_at:'2026-10-18T17:00:00.000Z',ends_at:'2026-10-18T18:00:00.000Z',service_id:'service-valuation',professional_id:'professional-mariana',professional_name:'Dra. Mariana Ruiz',specialty:'Odontologia integral',branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60}],holds_created:false }); }
+      if (action === 'availability_catalog') return json({
+        services:[{id:'service-valuation',name:'Valoración dental integral',duration_minutes:60}],
+        branches:[{id:'branch-centro',name:'Clínica Centro'},{id:'branch-providencia',name:'Sucursal Providencia'}],
+        professionals:[{id:'professional-mariana',display_name:'Dra. Mariana Ruiz',specialty:'Odontología integral'},{id:'professional-diego',display_name:'Dr. Diego Torres',specialty:'Ortodoncia'}],
+        professional_services:[{professional_id:'professional-mariana',service_id:'service-valuation'},{professional_id:'professional-diego',service_id:'service-valuation'}],
+        professional_branches:[{professional_id:'professional-mariana',branch_id:'branch-centro'},{professional_id:'professional-diego',branch_id:'branch-centro'}]
+      });
+      if (action === 'availability') {
+        var query = url.searchParams, from = new Date(query.get('from')), to = new Date(query.get('to')), slots = [];
+        if (previewParams.has('empty-agenda') || query.get('service_id') !== 'service-valuation' ||
+            (query.get('branch_id') && query.get('branch_id') !== 'branch-centro')) return json({slots:[],holds_created:false});
+        for (var d = new Date(from.getFullYear(), from.getMonth(), from.getDate()); d <= to && slots.length < 30; d.setDate(d.getDate()+1)) {
+          for (var [hour, pid, pname] of [[9,'professional-mariana','Dra. Mariana Ruiz'],[12,'professional-diego','Dr. Diego Torres'],[16,'professional-mariana','Dra. Mariana Ruiz']]) {
+            var start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour);
+            if (start < from || start < new Date() || start >= to || (query.get('professional_id') && query.get('professional_id') !== pid)) continue;
+            slots.push({starts_at:start.toISOString(),ends_at:new Date(+start+3600000).toISOString(),service_id:'service-valuation',professional_id:pid,
+              professional_name:pname,branch_id:'branch-centro',branch_name:'Clínica Centro',duration_minutes:60,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          }
+        }
+        return json({slots:slots.slice(0,30),holds_created:false});
+      }
       if (action === 'appointment_requests') return json({ requests:[] });
       if (action === 'appointment_context') return json({ linked:true,patient_id:'patient-preview',items:[{id:'request-preview',service_id:'service-valuation',preferred_branch_id:'branch-centro',preferred_professional_id:'professional-mariana',requested_start:'2026-10-15T16:00:00.000Z',requested_end:'2026-10-15T17:00:00.000Z',status:'accepted',appointment_id:'appointment-preview',service:{id:'service-valuation',name:'Valoracion dental integral',duration_minutes:60},branch:{id:'branch-centro',name:'Clinica Centro',timezone:'America/Mexico_City'},professional:{id:'professional-mariana',display_name:'Dra. Mariana Ruiz',specialty:'Odontologia integral'},appointment:{id:'appointment-preview',status:'confirmed',starts_at:'2026-10-15T16:00:00.000Z',ends_at:'2026-10-15T17:00:00.000Z'}}] });
       if (action === 'appointment_request') return json({ request_id:'request-preview',status:'pending',appointment_created:false,message_sent:false });
@@ -246,7 +265,9 @@
   <script src="../../smyl-inbox-ficha.js?v=11"></script>
   <script src="../../smyl-chat-pdf.js?v=1"></script>
   <script src="../../smyl-chat-media-viewer.js?v=1"></script>
-  <script src="../../smyl-schedule-suggest.js?v=1"></script>
+  <script src="../../smyl-schedule-clock.js?v=1"></script>
+  <script src="../../smyl-schedule-suggest.js"></script>
+  <script src="../../smyl-inbox-calendar.js"></script>
   <script src="../../smyl-visit-message.js?v=1"></script>
   <script src="../../smyl-account-identity.js?v=2"></script>
   <script src="../../smyl-inbox.js?v=88"></script>
@@ -287,12 +308,8 @@
             var control = document.querySelector('[data-inbox-context]');
             if (control) control.click();
           } else if (preview.has('availability')) {
-            var availability = Array.from(document.querySelectorAll('button')).find(function (button) { return button.textContent.trim() === 'Buscar horarios'; });
+            var availability = document.querySelector('[data-thread-primary-action="schedule"]');
             if (availability) availability.click();
-            setTimeout(function () {
-              var form = document.querySelector('[data-availability-form]');
-              if (form) form.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true }));
-            }, 120);
           } else {
             window.SmylInbox.openOperations();
           }

@@ -177,7 +177,7 @@ test('limpieza: boca completa, sin odontograma, espacios que se tocan, nota con 
     assert.equal(await page.getAttribute('.pc-allergy', 'data-tone'), 'alert'); assert.match(await page.textContent('.pc-allergy'), /Penicilina/);
     assert.match(await page.textContent('.nt-who'), /Paciente de prueba.*Cita 10:30/);
     assert.equal(await page.textContent('.nt-h'), 'Profilaxis · boca completa.');
-    assert.match(await page.textContent('.pc-missing'), /^Falta 2: confirmar el servicio, algún dato de la nota/);
+    assert.match(await page.textContent('.pc-missing'), /^Falta 1: algún dato de la nota/, 'el servicio de la cita ya llega elegido: no hay «confirmar el servicio»'); assert.equal(await page.locator('[data-step=services] .pc-accept:visible').count(), 0);
     assert.equal(await page.locator('.nt-paper [data-blank="placa"]').count(), 0, 'un espacio opcional vacío no va dentro de la oración');
     assert.equal(await page.textContent('.nt-opt-chip[data-blank="placa"]'), '+ Placa', 'se ofrece como ficha bajo la nota'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /opcional/i, 'la palabra «opcional» ya no aparece');
     assert.match(await page.textContent('.nt-optrow'), /^Agregar si hizo falta:/);
@@ -273,8 +273,8 @@ test('la plantilla deja de seguir al servicio al escribir datos; cambiar de «Ot
     assert.equal(await page.evaluate(() => window.__api.state().proc.values.observaciones), 'Se hizo algo importante');
     assert.match(await page.textContent('.pc-msg'), /pasó a «Observaciones»/); assert.match(await paper(page), /Observaciones: Se hizo algo importante\./);
     await page.close();
-    ({ page } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental')));
-    // «Revisar y guardar» con el servicio sin confirmar: se avisa y el foco va a «Confirmar servicio».
+    ({ page } = await abrir(browser, 1100, 'sinconfirmar=1&servicio=' + encodeURIComponent('Limpieza dental')));
+    // Defensa (un estado viejo guardado con el servicio «por confirmar»): «Revisar y guardar» avisa y el foco va a «Confirmar servicio».
     assert.match(await page.textContent('.pc-missing'), /^Falta \d: confirmar el servicio, /);
     await page.click('.pc-save'); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Confirmar servicio');
     assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin servicio confirmado no se abre la firma');

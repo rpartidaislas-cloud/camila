@@ -274,7 +274,7 @@ probar('al guardar desde el panel se refresca la fila: la nota y el material pas
   await page.click('[data-appt=a2] .co-drow-main');
   await page.waitForSelector('[data-co-drawer] .pc-draft');
   assert.deepEqual(await marcas(page, 'a2'), ['note:pending', 'material:pending', 'next:pending', 'billing:pending']);
-  await page.click('[data-co-drawer] [data-step=services] .pc-accept');
+  assert.equal(await page.locator('[data-co-drawer] [data-step=services] .pc-accept:visible').count(), 0, 'el servicio de la cita llega elegido: no hay nada que confirmar');
   await page.click('[data-co-drawer] .pc-draft');
   const abiertos = await page.evaluate(() => window.__abiertos);
   assert.equal(abiertos.length, 1);
@@ -342,7 +342,6 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   
   await page.click('[data-co-drawer] .pc-add-mat');
   await page.click('[data-co-drawer] [aria-label="Más Resina A2"]'); await page.click('[data-co-drawer] .nt-sheet-done');   // la hoja «Material de hoy» se cierra con «Listo»
-  await page.click('[data-co-drawer] [data-step=services] .pc-accept');   // el servicio de la cita se confirma antes de guardar
   // El descuento corre al FIRMAR (el borrador solo guarda la nota).
   await page.fill('[data-co-drawer] .nt-que-ta', 'Resina clase I.'); await page.click('[data-co-drawer] [data-blank="agent"]'); await page.evaluate(() => [...document.querySelectorAll('.nt-pop .nt-opt')].find((b) => b.textContent === 'Sin anestesia').click());   // lo obligatorio de la nota para poder firmar
   await page.evaluate(() => { document.querySelector('[data-co-drawer] [data-blank="site"]').click(); [...document.querySelectorAll('.nt-pop .nt-zone')].find((b) => b.textContent === 'Boca completa').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });

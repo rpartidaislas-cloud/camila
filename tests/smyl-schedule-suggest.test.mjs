@@ -103,3 +103,66 @@ test("el filtro de profesional y los datos inválidos no rompen el motor", () =>
   assert.equal(S.suggest(undefined, {}).reason, "none");
   assert.equal(S.suggest([slot(30, 10)], { now: NOW, limit: 9 }).options.length, 1);
 });
+
+const chat = { id: "c1", channel: "whatsapp", tenant_id: "t1" };
+const catalog = [{ id: "s1", name: "Aplicación de flúor" }, { id: "s2", name: "Limpieza dental" }];
+const patient = (content, extra = {}) => ({
+  conversation_id: chat.id, role: "user", created_at: new Date(NOW.getTime() - 60000).toISOString(), content, ...extra,
+});
+const emptyHint = { serviceId: "", fromMinute: null, untilMinute: null, label: "" };
+const hint = (...messages) => S.patientHint(messages, chat, catalog, NOW);
+
+test("solo propone el servicio mencionado literalmente, sin confundir síntomas, varios tratamientos ni negaciones", () => {
+  assert.deepEqual(hint(patient("Quisiera agendar una cita para APLICACION de fluor, por la mañana.")),
+    { serviceId: "s1", fromMinute: null, untilMinute: 780, label: "Por la mañana" });
+  assert.equal(hint(patient("Limpieza dental", { author_type: "patient", role: undefined })).serviceId, "s2");
+  for (const text of ["No quiero limpieza dental", "Quisiera limpieza dental y aplicación de flúor",
+    "¿Cuánto cuesta la limpieza dental?", "Quiero cita porque me duele después de mi limpieza dental",
+    "Me duele una muela", "Necesito una cita", "Quiero limpieza dentalizada"]) {
+    assert.deepEqual(hint(patient(text)), emptyHint, text);
+  }
+  const msg = patient("Quiero limpieza dental");
+  assert.deepEqual(S.patientHint([msg], chat, [...catalog, {id:"s3",name:"Limpieza dental"}], NOW), emptyHint);
+  assert.deepEqual(S.patientHint([msg], chat, [{...catalog[1],active:false}], NOW), emptyHint);
+});
+
+test("la pista pertenece al último turno de este paciente en este chat, sin archivos ni datos caducos", () => {
+  const request = patient("Quiero limpieza dental");
+  const other = patient("Quisiera aplicación de flúor");
+  assert.equal(hint(request, {...other,role:"assistant"}, {...other,author_type:"team"}).serviceId, "s2");
+  assert.deepEqual(hint(request,patient("Mejor otro día")), emptyHint);
+  for (const extra of [{role:"system",author_type:"patient"}, {author_type:"assistant"}, {conversation_id:"c2"},
+    {tenant_id:"otro"}, {channel:"instagram"}, {deleted:true}, {deleted_at:"ayer"}, {file:{}}, {media_type:"video"},
+    {media_url:"foto"}, {attachments:[{}]}, {placeholder:true}, {created_at:null}, {created_at:"fecha inválida"},
+    {created_at:"2026-11-22T13:59:59Z"}, {created_at:"2026-11-24T14:00:00Z"}]) {
+    assert.deepEqual(hint({...request,...extra}), emptyHint, JSON.stringify(extra));
+  }
+  assert.deepEqual(hint(request,{...other,media_type:"image"}), emptyHint);
+  assert.equal(hint({...request,created_at:undefined,mock:true}).serviceId,"s2");
+});
+
+test("interpreta solo preferencias horarias claras en español, sin asumir que mañana es una franja", () => {
+  assert.equal(hint(patient("Mañana por la tarde")).fromMinute, 780);
+  assert.equal(hint(patient("A partir de las 17:15")).fromMinute, 1035);
+  assert.equal(hint(patient("Desde las cinco de la tarde")).fromMinute, 1020);
+  assert.equal(hint(patient("Antes de las 9:30 a. m.")).untilMinute, 570);
+  assert.equal(hint(patient("Después de las 5:15 p. m.")).fromMinute, 1036);
+  for (const text of ["Mañana", "Por la mañana o por la tarde", "No puedo por la mañana",
+    "Desde las 5", "Desde las 25:32", "Desde las 17:66", "Desde las 15 hasta las 19", "Después de las 5 y media"]) {
+    assert.deepEqual(hint(patient(text)), emptyHint, text);
+  }
+});
+
+test("respeta servicio, profesional, sede y límites exactos en hora local, incluso si el médico habitual queda fuera", () => {
+  const at = (time, extra={}) => slot(24, 17, {starts_at:"2026-11-24T"+time+":00Z", ...extra});
+  const correct = at("23:15");
+  const slots = [at("23:14"), at("23:15", {service_id:"s2"}), at("23:15",{professional_id:"p2"}),
+    at("23:15",{branch_id:"otra"}), correct, at("23:30")];
+  const result = S.suggest(slots,{now:NOW,serviceId:"s1",branchId:"centro",professionalId:"p1",
+    preferredProfessionalId:"p2",fromMinute:1035,untilMinute:1050});
+  assert.equal(result.total,1);
+  assert.equal(result.options[0].slot,correct);
+  assert.equal(S.localParts(correct.starts_at,TZ).minute,15);
+  assert.equal(S.suggest([correct],{now:NOW, serviceId:"s2"}).reason,"none");
+  assert.equal(S.suggest([correct],{now:NOW, untilMinute:0}).reason,"none");
+});

@@ -29,7 +29,7 @@ test('el Centro de alertas agrupa bloqueos y avisos y abre el diagnostico correc
 });
 
 test('web, movil y PWA distribuyen la misma integracion', () => {
-  assert.match(app, /smyl-task-center\.js\?v=10/);
+  assertAssetVersionAtLeast(app, 'smyl-task-center.js', 11);
   assertAssetVersionAtLeast(app, 'smyl-inbox.js', 104);
   assert.match(worker, /smyl-v263-lana-connection-recovery/);
   assert.equal(inbox, read('../mobile/www/smyl-inbox.js'));

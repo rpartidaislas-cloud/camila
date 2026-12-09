@@ -7,6 +7,57 @@
 - **No verificado:** Replicate real (entradas/salida tomadas de `segment-teeth` histórico), inicio de sesión real en el navegador (sesión simulada), calidad de SAM 3 con radiografías.
 - Pruebas: `tests/radiograph-sam-lab.test.mjs` (14) y 2 nuevas en `smyl-rx-lab-browser.test.mjs`.
 - Pendiente (Ricardo): decidir si se despliega; configurar secretos; probar con radiografías autorizadas y sin datos de paciente.
+## 2026-12-08 — Claude — Fase 2 · La cita llega prellenada y «lo de siempre» por servicio (SQL chico)
+
+- **Migración** `20270128110000_smyl_service_lo_de_siempre.sql` (aditiva e idempotente; **aplicar a mano en SMYL**). Agrega a `smyl_services`:
+  - `consulta_defaults jsonb`: objeto de 4000 bytes como máximo;
+  - `next_visit_days integer`: de 1 a 730.
+  - Sin políticas nuevas: las vigentes ya la cubren; `schedule.read` solo lee.
+  - No sube `catalog_revision`.
+  - Tiene sentinel registrado y bundles regenerados.
+  - Mientras no se aplique, el cliente se comporta como antes.
+- **Servicios** (`smyl-service-catalog.js` `?v=28`): en «En la consulta» aparecen:
+  - «Lo de siempre»: los campos de la plantilla de ese tipo; «Nota libre» no ofrece texto;
+  - «Próxima cita sugerida»: de 1 semana a 1 año.
+- **Consulta** (`smyl-protocol-checklist.js` `?v=18`):
+  - **Ya no se pide «Confirmar servicio».** El servicio de la cita llega elegido y se cobra al firmar; la hoja dice «Queda por cobrar: X». El servidor no cambió.
+  - **«Lo de siempre» llena solo lo vacío**, una vez por servicio.
+    - No toca anestesia, pieza, caras ni observaciones.
+    - Cada dato prellenado queda **punteado «por revisar»**, igual que lo de MILA. La hoja de firma lo nombra y la casilla de firma lo da por revisado.
+    - Al cambiar de servicio se quita lo prellenado que nadie tocó.
+  - **Próxima cita sugerida:** si no hay otra cita, se ve «Sugerida: fecha · en N».
+- **Agendar la próxima cita** (`smyl-schedule.js` `?v=76`, `smyl-professional-v3.js` `?v=20`, `smyl-patient-360.js` `?v=72`, `smyl-consultorio.js` `?v=22`):
+  - El formulario se abre como «Próxima cita», con la fecha sugerida y el servicio de hoy si sigue activo.
+  - La fuente es `manual`. Antes toda cita agendada desde la ficha se guardaba como `accepted_proposal`, con el título «Primera cita del tratamiento».
+  - **Efecto:** estas citas ahora sí reciben la confirmación por WhatsApp si la clínica la tiene encendida, y dejan de contarse en las métricas de tratamiento.
+- `CACHE_VERSION` `-consulta-fase2-v1`. Copias en `mobile/www/`.
+- **Pruebas:**
+  - `tests/smyl-service-lo-de-siempre-pglite.test.mjs` (con mutaciones);
+  - `tests/smyl-consulta-prellenada.test.mjs`;
+  - casos nuevos en `smyl-service-consulta-tipo`;
+  - adaptadas las que fijaban «Confirmar servicio», `p_source` y versiones.
+- **Límites / no probado:**
+  - **La plantilla y qué campos se pueden prellenar no están validados por el responsable clínico.** Por ejemplo, «Complicaciones: Ninguna» o «Indicaciones entregadas: Sí» quizá no deberían prellenarse.
+  - La nota no guarda qué dato vino del catálogo.
+  - La hora sugerida usa la zona del navegador.
+  - Sin fecha sugerida, «Agendar» desde la ficha sigue titulando «Primera cita del tratamiento». Es un error previo, pendiente.
+  - No se probó contra Supabase real ni en teléfono real.
+- **Siguiente:** Fase 3, material recomendado en la consulta.
+## 2026-12-08 — Codex — Solicitudes de WhatsApp en Agenda
+
+- Cada lista enviada por LANA se relaciona con una oferta de SMYL. El paciente elige una opción vigente, proporciona su nombre y autoriza el uso del contacto. Solo se acusa el registro al recibir el identificador de una solicitud persistida. Las listas anteriores requieren volver a consultar horarios. No hay recuperación automática de conversaciones antiguas.
+- Migraciones 20270128100000 y 20270128101000. El servidor genera la solicitud y el aviso al profesional en una transacción. Agenda → Por aprobar y la campana muestran el pendiente según permisos. Si el profesional carece de acceso, recepción verifica la identidad y su visto bueno. La confirmación vuelve a validar el vínculo, el servicio y la disponibilidad. El flujo anterior de negociación queda bloqueado para estas nuevas solicitudes.
+- Se actualizaron lana-scheduling y whatsapp-templates. El programador privado chat-appointment-notices usa la clave existente de recordatorios y procesa la cola por minuto. La ruta de LANA usa idempotencia, comprueba el destinatario y excluye bajas. Un fallo de confirmación aparece en Agenda para revisión manual. Un acuse de Meta acredita aceptación del envío, sin garantizar entrega final. Para envíos fuera de la ventana se requiere activar las plantillas de utilidad aprobadas de cada cuenta.
+- En promodesk se requiere 20261208190000, camila-api, whatsapp-webhook y meta-webhook. La clave de oferta se almacena en el mensaje saliente. No enlazar teléfonos ni abrir conversaciones pausadas para habilitar aprobaciones.
+- Se sincronizaron agenda, bandeja, alertas, catálogo de plantillas, mobile/www y el motor de sugerencias. Pruebas con PostgreSQL local en memoria, mensajes ficticios y simulación del proveedor. Se cubrieron permisos, vinculación, horario ocupado, repetición, respuesta tardía y fallo de envío. Sin altas ni mensajes a personas reales durante la verificación.
+
+## 2026-12-08 — Codex — Agendar desde el chat según servicio y turno
+
+- La ventana inicia con el servicio vacío. Si el último texto reciente del paciente coincide de forma inequívoca con un servicio del catálogo, recepción puede aceptarlo o seleccionar otro. Las preferencias horarias reconocidas también son opcionales. El chat descarta sugerencias al cambiar de contexto y verifica de nuevo cada espacio antes de preparar el mensaje. El envío y la confirmación siguen siendo explícitos.
+- Agenda obtiene los pares profesional y sede con turno activo mediante la sesión vigente. El chat cruza esos pares con las sedes visibles y las asignaciones al servicio y descarta horarios cuya duración no coincida. La disponibilidad y la confirmación siguen pasando por el servidor. Sin cambios de base de datos ni funciones de servidor.
+- Las sugerencias parten del día seleccionado en el calendario o del rango de la vista Lista y conservan una hora de anticipación. Si la ficha ya tiene una visita completada del mismo servicio, el motor puede priorizar al profesional anterior. En pantallas pequeñas se puede alternar semana y mes. La barra agrupa al profesional y la sede cuando las opciones coinciden.
+- Versiones en app.html, sw.js y mobile/www sincronizadas. smyl-inbox.js v111, smyl-inbox.css v91, smyl-inbox-calendar.js v5, smyl-schedule-suggest.js v2 y smyl-schedule.js v76. Caché agenda-servicio-v1.
+- Validación de Agenda, Mensajes y flujos relacionados con 534 pruebas aprobadas. Chrome a 1551, 820 y 390 px, incluyendo cambios de servicio, respuestas tardías, horarios vencidos y reserva simulada. En escritorio, tres opciones con un mismo profesional y sede ocuparon 59 px. Se comprobaron en solo lectura 30 espacios del servicio de ejemplo sin discrepancias de asignación, turno o duración. No se enviaron mensajes ni se crearon citas reales.
 
 ## 2026-12-08 — Claude — Laboratorio de segmentación en radiografías (SAM en el navegador)
 

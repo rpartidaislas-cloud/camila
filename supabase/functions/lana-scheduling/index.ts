@@ -93,7 +93,8 @@ const deps = {
     if (error) throw error;
   },
   createRequest: async (q: Row): Promise<Row> => {
-    const { data, error } = await admin.rpc("smyl_ai_scheduling_create_request", {
+    const rpc = q.channel === "whatsapp" ? "smyl_whatsapp_create_request" : "smyl_ai_scheduling_create_request";
+    const { data, error } = await admin.rpc(rpc, {
       p_tenant_id: q.tenantId, p_lana_tenant_id: q.lanaTenantId, p_conversation_id: q.conversationId, p_offer_key: q.offerKey,
       p_option_index: q.optionIndex, p_name: q.name, p_contact: q.contact, p_consent: true, p_notice_version: q.privacyNoticeVersion,
     });

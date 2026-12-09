@@ -438,9 +438,15 @@
       procedureOptions: procOpts,
       patientLine: function () { var cur = apptRow(dr.id) || r, pp = state.names[patient]; return { name: name, birth: pp && pp.fecha_nacimiento || '', when: cur && cur.starts_at ? fmtTime(cur.starts_at) : '' }; },
       onNoteSaved: function () { scheduleRefresh(dr.id); },
-      onSchedule: function () { closeDrawer(true); if (typeof window.ir === 'function') window.ir('agenda'); },
+      onSchedule: function (o) {
+        var S = window.SmylSchedule;
+        closeDrawer(true);
+        // Con fecha sugerida, la agenda abre «Nueva cita» de este paciente en esa fecha; sin ella (o sin agenda), como siempre.
+        if (o && o.preferredStart && S && typeof S.forPatient === 'function') { S.forPatient(patient, o.preferredStart, { serviceId: o.serviceId || '', followUp: true }); return; }
+        if (typeof window.ir === 'function') window.ir('agenda');
+      },
       nextAppointment: nextText, canInventory: canConsumeInventory(),
-      appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '' } : null; },
+      appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '', startsAt: cur.starts_at || '' } : null; },
       onCharged: function () { scheduleRefresh(dr.id); },
       state: state.protocol[dr.id],
       onChange: function (st) {

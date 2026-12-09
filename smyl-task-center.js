@@ -9,6 +9,38 @@
   function query(builder){return Promise.resolve(typeof window.sbTimeout==='function'?window.sbTimeout(builder):builder).then(function(result){if(result&&result.error)throw result.error;return result&&result.data||[];});}
   function readIds(){try{var value=JSON.parse(localStorage.getItem('camila_notis_leidas_'+window.tenantId)||'[]');return Array.isArray(value)?value:[];}catch(_){return[];}}
   function route(name){if(typeof window.ir==='function')window.ir(name);}
+  state.assigned=0;
+  state.deliveryIssues=0;
+  var requestGeneration=0;
+  async function assignedTasks(){
+    // Solo se usan los identificadores y el alcance del profesional en la campana.
+    var call=window.sb.rpc('smyl_chat_request_reviews',{});
+    var reviews=await query(typeof call.select==='function'?call.select('request_id,assigned_to_me').eq('assigned_to_me',true):call);
+    return (Array.isArray(reviews)?reviews:[]).filter(function(row){return row.assigned_to_me;}).map(function(row){return row.request_id;});
+  }
+  async function issueCount(){
+    var call=window.sb.rpc('smyl_chat_confirmation_issues',{});
+    var rows=await query(typeof call.select==='function'?call.select('request_id'):call);
+    return Array.isArray(rows)?rows.length:0;
+  }
+  function storeRequests(rows,assigned,issues){
+    state.requests=rows;
+    var own=new Set(assigned);
+    state.assigned=rows.filter(function(r){return r.status==='pending'&&own.has(r.id);}).length;
+    state.deliveryIssues=issues;
+  }
+  async function refreshRequestBadge(){
+    if(document.hidden||state.loading||!state.loaded||!state.tenant||window.tenantId!==state.tenant||!window.sb)return;
+    var generation=++requestGeneration,tenant=state.tenant;
+    var results=await Promise.allSettled([
+      query(window.sb.from('smyl_appointment_requests').select('id,status').eq('tenant_id',tenant).eq('status','pending').order('created_at')),
+      assignedTasks(),issueCount()
+    ]);
+    if(generation!==requestGeneration||tenant!==window.tenantId||state.loading||results[0].status==='rejected')return;
+    var before=[state.requests.length,state.assigned,state.deliveryIssues].join('|');
+    storeRequests(results[0].value,results[1].value||[],results[2].status==='fulfilled'?results[2].value:state.deliveryIssues);
+    if(before!==[state.requests.length,state.assigned,state.deliveryIssues].join('|'))render();
+  }
 
   function build(){
     var page=document.getElementById('p-notificaciones');if(!page||document.getElementById('smyl-task-center'))return;
@@ -39,7 +71,10 @@
       if(warnings.length)list.push({rank:2,source:'Mensajes',title:warnings.length+(warnings.length===1?' señal operativa requiere':' señales operativas requieren')+' revisión',detail:warnings[0].message+(warnings.length>1?' · '+(warnings.length-1)+' adicionales.':''),owner:'Administración',route:'inbox',open:'operations',action:'Ver diagnóstico'});
     }
     if(state.security&&state.security.open){list.push({rank:state.security.high?1:2,source:'Seguridad',title:state.security.open+(state.security.open===1?' señal requiere':' señales requieren')+' revisión',detail:state.security.high?state.security.high+' de prioridad alta. Revisa y documenta la respuesta.':'Revisa la evidencia disponible y documenta la conclusión.',owner:'Administración',route:'seguridad',action:'Abrir seguridad'});}
-    if(pending)list.push({rank:2,source:'Agenda',title:pending+(pending===1?' cita por aprobar':' citas por aprobar'),detail:'Pidieron cita por mensaje. Tú decides si se agenda.',owner:'Recepción',route:'agenda',action:'Ver solicitudes'});
+    if(state.assigned)list.push({rank:1,source:'Agenda',title:state.assigned+(state.assigned===1?' solicitud para tu agenda':' solicitudes para tu agenda'),detail:'Revisa el horario que eligió el paciente en WhatsApp.',owner:'Equipo clínico',route:'agenda',open:'requests',action:'Revisar solicitud'});
+    pending-=state.assigned;
+    if(pending>0)list.push({rank:2,source:'Agenda',title:pending+(pending===1?' cita por aprobar':' citas por aprobar'),detail:'Verifica el horario con el profesional antes de confirmar.',owner:'Recepción',route:'agenda',open:'requests',action:'Ver solicitudes'});
+    if(state.deliveryIssues)list.push({rank:1,source:'Agenda',title:state.deliveryIssues+(state.deliveryIssues===1?' confirmación pendiente de aviso':' confirmaciones pendientes de aviso'),detail:'La cita ya se reservó. Revisa la entrega por WhatsApp y contacta al paciente.',owner:'Recepción',route:'agenda',open:'requests',action:'Revisar avisos'});
     if(reminderFailures)list.push({rank:2,source:'Agenda',title:reminderFailures+(reminderFailures===1?' aviso sin enviar':' avisos sin enviar'),detail:'No salió el mensaje o ya pasó la hora de enviarlo.',owner:'Recepción',route:'agenda',action:'Ver avisos'});
     if(state.billing&&state.billing.pending>0)list.push({rank:2,source:'Cobros y caja',title:state.billing.pending+(state.billing.pending===1?' paciente pendiente de cobro':' pacientes pendientes de cobro'),detail:'Citas recientes que todavía no tienen cargo registrado.',owner:'Recepción',route:'caja',action:'Cobrar'});
     if(noShow)list.push({rank:3,source:'Agenda',title:noShow+(noShow===1?' paciente no vino':' pacientes no vinieron'),detail:'Ofrécele otra cita desde la agenda o por mensaje.',owner:'Atención al paciente',route:'agenda',action:'Ver citas'});
@@ -62,7 +97,7 @@
     if(state.error&&!state.loaded){host.innerHTML='<div class="task-center-state is-error"><strong>No pudimos reunir los pendientes</strong><p>'+esc(state.error)+'</p><button type="button">Intentar de nuevo</button></div>';host.querySelector('button').onclick=function(){load(true);};return;}
     if(!items.length){host.innerHTML='<div class="task-center-state"><span>✓</span><strong>No hay pendientes operativos</strong><p>Agenda, Mensajes, Cobros y caja e Inventario están al día con la información disponible para tu rol.</p></div>';return;}
     host.innerHTML='<div class="task-center-list">'+items.map(function(item){return '<article data-priority="'+item.rank+'"><i></i><div class="task-center-copy"><div><span>'+esc(item.source)+'</span><em>Responsable: '+esc(item.owner)+'</em></div><strong>'+esc(item.title)+'</strong><p>'+esc(item.detail)+'</p></div><button type="button" data-route="'+esc(item.route)+'"'+(item.open?' data-open="'+esc(item.open)+'"':'')+'>'+esc(item.action)+'</button></article>';}).join('')+'</div>';
-    host.querySelectorAll('[data-route]').forEach(function(button){button.onclick=function(){route(button.dataset.route);if(button.dataset.open==='operations'&&window.SmylInbox)setTimeout(window.SmylInbox.openOperations,0);};});
+    host.querySelectorAll('[data-route]').forEach(function(button){button.onclick=function(){if(button.dataset.open==='requests'&&window.SmylSchedule&&window.SmylSchedule.openRequests)return window.SmylSchedule.openRequests();route(button.dataset.route);if(button.dataset.open==='operations'&&window.SmylInbox)setTimeout(window.SmylInbox.openOperations,0);};});
   }
 
   function renderAnnouncements(){
@@ -92,15 +127,21 @@
 
   async function load(force){
     if(!window.tenantId||!window.sb||state.loading||(state.loaded&&state.tenant===window.tenantId&&!force))return;
-    state.loading=true;state.error='';state.tenant=window.tenantId;render();var start=startDay(new Date()),end=new Date(start);end.setDate(end.getDate()+1);
+    var tenant=window.tenantId;
+    if(tenant!==state.tenant){state.loaded=false;storeRequests([],[],0);}
+    requestGeneration++;
+    state.loading=true;state.error='';state.tenant=tenant;render();var start=startDay(new Date()),end=new Date(start);end.setDate(end.getDate()+1);
     var results=await Promise.allSettled([
       query(window.sb.from('smyl_appointments').select('id,starts_at,status').eq('tenant_id',state.tenant).gte('starts_at',start.toISOString()).lt('starts_at',end.toISOString()).order('starts_at')),
       query(window.sb.from('smyl_appointment_requests').select('id,status').eq('tenant_id',state.tenant).eq('status','pending').order('created_at')),
       query(window.sb.from('smyl_appointment_reminders').select('id,scheduled_for,status').eq('tenant_id',state.tenant).in('status',['pending','failed']).lte('scheduled_for',end.toISOString()).order('scheduled_for',{ascending:false}).limit(50)),
       query(window.sb.rpc('smyl_inventory_snapshot',{p_location_id:null})),
-      query(window.sb.from('camila_notificaciones').select('id,titulo,cuerpo,tipo,created_at').order('created_at',{ascending:false}).limit(50))
+      query(window.sb.from('camila_notificaciones').select('id,titulo,cuerpo,tipo,created_at').order('created_at',{ascending:false}).limit(50)),
+      assignedTasks(),issueCount()
     ]);
-    state.appointments=results[0].status==='fulfilled'?results[0].value:[];state.requests=results[1].status==='fulfilled'?results[1].value:[];state.reminders=results[2].status==='fulfilled'?results[2].value:[];state.inventory=results[3].status==='fulfilled'?results[3].value:[];state.announcements=results[4].status==='fulfilled'?results[4].value:[];
+    if(window.tenantId!==tenant){state.loading=false;return load(true);}
+    storeRequests(results[1].value||[],results[5].value||[],results[6].value||0);
+    state.appointments=results[0].status==='fulfilled'?results[0].value:[];state.reminders=results[2].status==='fulfilled'?results[2].value:[];state.inventory=results[3].status==='fulfilled'?results[3].value:[];state.announcements=results[4].status==='fulfilled'?results[4].value:[];
     var coreFailed=results.slice(0,3).every(function(result){return result.status==='rejected';});if(coreFailed)state.error='Agenda no respondió. Puedes abrir cada módulo directamente o intentar nuevamente.';
     if(window.SmylLanaAttention&&typeof window.SmylLanaAttention.getSummary==='function')state.messages=window.SmylLanaAttention.getSummary();
     if(window.SmylInbox&&typeof window.SmylInbox.getOperationsSummary==='function'){
@@ -125,6 +166,8 @@
     window.addEventListener('smyl:security-updated',function(event){state.security=event.detail||null;if(state.loaded)render();});
     var previous=window.ir;window.ir=function(name){var result=previous(name);if(name==='notificaciones')load(true);return result;};
     if(window.tenantId)load(false);
+    setInterval(refreshRequestBadge,60000);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshRequestBadge();});
     setTimeout(function(){if(window.SmylInbox&&typeof window.SmylInbox.loadOperations==='function')window.SmylInbox.loadOperations(false);},0);
     setTimeout(function(){if(window.SmylSecurity&&typeof window.SmylSecurity.loadSummary==='function')window.SmylSecurity.loadSummary();},0);
   }
