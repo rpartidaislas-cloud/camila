@@ -203,7 +203,7 @@ test('ruta de SAM (worker de reemplazo): cargar modelo, acercar y consenso', asy
     await page.waitForFunction(() => /Carga primero el modelo/.test(document.getElementById('status').textContent));
     await page.click('#load-model');
     await page.waitForFunction(() => /Modelo listo/.test(document.getElementById('status').textContent));
-    await page.check('#opt-zoom'); await page.check('#opt-consensus');
+    await page.evaluate(() => { document.getElementById('advanced').open = true; }); await page.check('#opt-zoom'); await page.check('#opt-consensus');
     await clickImage(page, TEETH[5].cx, TEETH[5].cy); await waitProposal(page);
     const flags = await page.locator('#flags').textContent();
     assert.match(flags, /acuerdo entre variantes \d+ %/); assert.match(flags, /recorte ampliado/);
@@ -225,7 +225,7 @@ test('si el modelo no se puede cargar, lo dice y deja usar el motor de práctica
   if (!browser) return t.skip(reason);
   const { context, page } = await openLab(t, '', 1440, STUB);
   try {
-    await page.selectOption('#model', 'Xenova/sam-vit-base');
+    await page.evaluate(() => { document.getElementById('advanced').open = true; }); await page.selectOption('#model', 'Xenova/sam-vit-base');
     await page.click('#load-model');
     await page.waitForFunction(() => /No se pudo cargar el modelo/.test(document.getElementById('status').textContent));
     assert.match(await page.locator('#model-note').textContent(), /sin conexión.*motor de práctica/);
@@ -257,7 +257,7 @@ test('motor remoto (SAM 3): exige confirmación, no envía nada antes, compara c
     assert.equal(await page.locator('#remote-start').isDisabled(), true, 'sin confirmación no se puede enviar');
     assert.equal(calls.length, 0); assert.deepEqual(external, [], 'antes de confirmar no hay ninguna petición externa');
     assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill');
-    await page.check('#remote-confirm'); await page.fill('#remote-prompt', 'teeth'); await page.fill('#remote-threshold', '0,1');
+    await page.evaluate(() => { document.getElementById('remote-advanced').open = true; }); await page.check('#remote-confirm'); await page.fill('#remote-prompt', 'teeth'); await page.fill('#remote-threshold', '0,1');
     await page.click('#remote-start');
     await page.waitForFunction(() => document.querySelectorAll('#remote-list li').length === 2, null, { timeout: 20000 });
     assert.equal(calls[0].action, 'start'); assert.equal(calls[0].auth, 'Bearer token-de-prueba');
