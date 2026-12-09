@@ -1,3 +1,7 @@
+## 2026-12-09 — Claude — Laboratorio: el botón «Enviar y comparar» ya no calla
+
+- Ricardo: «le doy click y no pasa nada». El botón estaba **deshabilitado** sin explicar por qué (faltaba imagen o la casilla) y los mensajes del motor remoto salían abajo del panel, fuera de vista. Ahora el botón sólo se deshabilita mientras envía; si falta algo, dice qué, y todos los mensajes del motor remoto salen también en la barra de estado junto al visor. `segmentacion-rx-lab.js?v=3`.
+- En los registros de Supabase sólo se veía un `OPTIONS 204` (la función está desplegada y el CORS pasa); el `POST` nunca llegó porque el botón no enviaba.
 ## 2026-12-09 — Claude — Sucursales, 5A-bis: asignar la sucursal del paciente desde su ficha y desde su chat (SQL; en revisión)
 
 - **Por qué:** la lista de pacientes sin sucursal en Mi clínica → Sucursales no servía (son muchísimos). Ahora se asigna donde se trabaja: en la ficha del paciente (pestaña Datos, fila «Sucursal») y en la Ficha 360 del chat (chip «Sucursal: X» / «Paciente sin sucursal» y botón). En Ajustes queda una sola línea con el resumen y «Asignar las N sugeridas» (solo las firmes).

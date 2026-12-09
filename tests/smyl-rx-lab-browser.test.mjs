@@ -254,7 +254,8 @@ test('motor remoto (SAM 3): exige confirmación, no envía nada antes, compara c
     await load(page);
     await clickImage(page, TEETH[4].cx, TEETH[4].cy); await waitProposal(page); await page.click('#approve');
     await page.evaluate(() => { document.getElementById('remote-box').open = true; });
-    assert.equal(await page.locator('#remote-start').isDisabled(), true, 'sin confirmación no se puede enviar');
+    await page.click('#remote-start');
+    assert.match(await page.locator('#remote-status').textContent(), /Marca la casilla/); assert.match(await page.locator('#status').textContent(), /Marca la casilla/, 'el aviso también sale en la barra de estado visible');
     assert.equal(calls.length, 0); assert.deepEqual(external, [], 'antes de confirmar no hay ninguna petición externa');
     assert.equal(await page.locator('#privacy-pill').getAttribute('class'), 'pill');
     await page.evaluate(() => { document.getElementById('remote-advanced').open = true; }); await page.check('#remote-confirm'); await page.fill('#remote-prompt', 'teeth'); await page.fill('#remote-threshold', '0,1');

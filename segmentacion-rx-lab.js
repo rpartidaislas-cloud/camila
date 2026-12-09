@@ -454,8 +454,8 @@
   var rm = { confirm: $('remote-confirm'), prompt: $('remote-prompt'), threshold: $('remote-threshold'), start: $('remote-start'), cancel: $('remote-cancel'), status: $('remote-status'), list: $('remote-list'), pill: $('privacy-pill'), pillText: $('privacy-text') };
   state.remote = { running: false, token: 0, id: null, candidates: [], sent: false, info: null, ticket: null };
   var supa = null;
-  function rsay(t) { rm.status.textContent = t; }
-  function remoteSync() { if (!rm.start) return; rm.start.disabled = !state.image || !rm.confirm.checked || state.remote.running; rm.cancel.hidden = !state.remote.running; }
+  function rsay(t) { rm.status.textContent = t; if (t) say(t, /no |error|inicia|sólo|tard|saturad|cancel/i.test(t) ? 'warn' : ''); }
+  function remoteSync() { if (!rm.start) return; rm.start.disabled = state.remote.running; rm.cancel.hidden = !state.remote.running; }
   function loadSupabase() {
     if (window.supabase) return Promise.resolve();
     return new Promise(function (resolve, reject) { var sc = document.createElement('script'); sc.src = 'vendor/supabase-js-2.117.3.js'; sc.onload = resolve; sc.onerror = function () { reject(new Error('No se pudo cargar el cliente de sesión.')); }; document.head.append(sc); });
@@ -514,7 +514,9 @@
   }
   function remoteMarkSent() { rm.pill.classList.add('sent'); rm.pillText.textContent = 'Esta sesión envió una imagen a un servicio externo (SAM 3 · Replicate)'; }
   async function remoteRun() {
-    var r = state.remote; if (r.running || !state.image || !rm.confirm.checked) return;
+    var r = state.remote; if (r.running) return;
+    if (!state.image) { rsay('Primero carga una radiografía (paso 1).'); return; }
+    if (!rm.confirm.checked) { rsay('Marca la casilla de confirmación para poder enviar la imagen.'); return; }
     var th = Number(String(rm.threshold.value).replace(',', '.')), text = rm.prompt.value.trim();
     if (!(th >= 0.02 && th <= 0.6)) { rsay('El umbral debe estar entre 0,02 y 0,6.'); return; }
     if (!text) { rsay('Escribe qué buscar.'); return; }
@@ -545,7 +547,7 @@
     } finally { if (mine === r.token) { r.running = false; r.id = null; remoteSync(); } }
   }
   function remoteCancel() { var r = state.remote, id = r.id, ticket = r.ticket; r.token++; r.running = false; r.id = null; remoteSync(); rsay('Cancelado.'); if (id) callRemote('cancel', { predictionId: id, ticket: ticket }).catch(function () {}); }
-  if (rm.confirm && rm.start && rm.cancel) { rm.confirm.addEventListener('change', remoteSync); rm.start.addEventListener('click', remoteRun); rm.cancel.addEventListener('click', remoteCancel); }
+    if (rm.confirm && rm.start && rm.cancel) { rm.confirm.addEventListener('change', remoteSync); rm.start.addEventListener('click', remoteRun); rm.cancel.addEventListener('click', remoteCancel); }
   function remoteReset() { if (!rm.confirm) return; var r = state.remote; r.token++; r.running = false; r.id = null; r.ticket = null; r.sent = false; r.info = null; rm.confirm.checked = false; r.candidates = []; remoteList(); remoteSync(); rsay(''); }
 
 
