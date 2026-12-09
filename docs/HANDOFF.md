@@ -1,3 +1,10 @@
+## 2026-12-09 — Claude — Piloto radiográfico: «comprobar en boca» sin repetirse y «cervical» con explicación
+
+- **Por qué:** en la segunda lectura real las descripciones ya no interpretaban y «qué confirmar» era distinto por señal, pero «comprobar en boca» salía en dos señales y quedaban «tercio cervical», «cuello de la pieza» y «región cervical» sin explicar.
+- **Qué:** los tres prompts limitan «comprobar en boca» a una señal por lectura y piden explicar «cervical» (cuello de la pieza vs. zona del cuello de la persona). Aprobado por `cofepris-guard` (REGISTRO). Bundle regenerado; sin cambios en el cliente.
+- **Límites:** la panorámica está a ~9950 caracteres del tope de 10000 de la prueba; el próximo agregado exige revisar ese tope o recortar. Los prompts siguen llamándose `-v1` aunque cambiaron (pendiente decidir versionado). No se corrió el modelo con este texto.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba; probar con una panorámica nítida (aún no hay una).
+
 ## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
 
 - **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
