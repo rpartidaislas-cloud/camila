@@ -78,6 +78,15 @@ async function cambiarServicio(page, nombre) {
   await op.first().click(); await page.waitForTimeout(250);
 }
 const P2 = 'p2000000-0000-4000-8000-000000000002', P3 = 'p3000000-0000-4000-8000-000000000003';
+// Botones de acción de «Datos del paciente», por fila (rótulo <dt>). Se corre dentro de la página.
+// tel / correo: textos de los botones de esa fila. agregarFueraDeContacto: botones «Agregar» en cualquier otra fila.
+function datosRowButtons() {
+  const rows = Array.from(document.querySelectorAll('.p360-datos-list dt')).map(dt => ({ label: dt.textContent.trim(), buttons: Array.from(dt.parentElement.querySelectorAll('dd button')) }));
+  const of = re => { const r = rows.find(x => re.test(x.label)); return r ? r.buttons.map(b => b.textContent.trim()) : null; };
+  const isContact = l => /^Teléfono|^Correo/.test(l);
+  return { tel: of(/^Teléfono/), correo: of(/^Correo/), agregarFueraDeContacto: rows.filter(r => !isContact(r.label)).reduce((n, r) => n + r.buttons.filter(b => b.hasAttribute('data-p360-edit-patient') || /^Agregar$/.test(b.textContent.trim())).length, 0) };
+}
+
 async function open(browser, who, size, patient) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 } }); const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message.slice(0, 200))); page.on('dialog', d => d.dismiss());
@@ -126,10 +135,11 @@ server.listen(0, '127.0.0.1', async () => {
 
     // Agendar desde la tarjeta cuando no hay próxima: se prueba más abajo con otro paciente. Aquí: Datos del paciente ofrece «Agregar».
     await page.click('[data-p360-open-datos]'); await page.waitForTimeout(600);
-    const agregar = await page.$$eval('.p360-datos-list .p360-inline-link', xs => xs.map(x => x.textContent));
+    // Por fila: la de Sucursal tiene su propio botón («Asignar sucursal»), que no cuenta como «Agregar».
+    const agregar = await page.evaluate(datosRowButtons);
     console.log('4) Datos del paciente, «Agregar»:', JSON.stringify(agregar));
-    check(agregar.length === 2, 'sin teléfono ni correo, Datos del paciente debe ofrecer «Agregar» en ambas filas');
-    await page.click('.p360-datos-list .p360-inline-link'); await page.waitForTimeout(300);
+    check(agregar.tel.join() === 'Agregar' && agregar.correo.join() === 'Agregar' && agregar.agregarFueraDeContacto === 0, 'sin teléfono ni correo, Datos del paciente debe ofrecer «Agregar» en ambas filas');
+    await page.click('.p360-datos-list [data-p360-edit-patient]'); await page.waitForTimeout(300);
     const edicion = await page.evaluate(() => ({ titulo: (document.getElementById('modal-pac-title') || {}).textContent, abierto: !!document.querySelector('#modal-paciente.open, #modal-paciente.activo, #modal-paciente.show, #modal-paciente[open]') }));
     check(edicion.titulo === 'Editar paciente', '«Agregar» debe abrir el formulario «Editar paciente»: ' + JSON.stringify(edicion));
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
@@ -144,8 +154,9 @@ server.listen(0, '127.0.0.1', async () => {
     const next = cards.find(c => c.kind === 'next');
     console.log('5) sin cita próxima:', JSON.stringify(next));
     check(next && /Sin cita próxima/.test(next.text) && next.button === 'Agendar cita', 'sin cita próxima debe ofrecer «Agendar cita»');
-    const tel = await page.evaluate(async () => { document.querySelector('[data-p360-open-datos]').click(); await new Promise(r => setTimeout(r, 500)); return Array.from(document.querySelectorAll('.p360-datos-list .p360-inline-link')).length; });
-    check(tel === 1, 'con teléfono y sin correo debe ofrecer «Agregar» solo en el correo: ' + tel);
+    await page.click('[data-p360-open-datos]'); await page.waitForTimeout(500);
+    const tel = await page.evaluate(datosRowButtons);
+    check(tel.tel.length === 0 && tel.correo.join() === 'Agregar' && tel.agregarFueraDeContacto === 0, 'con teléfono y sin correo debe ofrecer «Agregar» solo en el correo: ' + JSON.stringify(tel));
     check(errs.length === 0, 'errores de página: ' + JSON.stringify(errs));
     await ctx.close();
   }
