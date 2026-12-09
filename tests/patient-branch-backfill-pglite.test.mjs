@@ -158,6 +158,16 @@ test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y alt
   await q("delete from smyl_appointments where tenant_id = $1", [T]);
   await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$6,'completed',now()-interval '5 days'),($1,$4,$3,$6,'completed',now()-interval '10 days'),($1,$4,$5,$6,'completed',now()-interval '2 days')", [T, U.u2, b2, U.u3, b2, prof]);
   await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$3,$4,'completed',now()-interval '30 days')", [T, U.u3, b1, prof]);
+  // Casos límite: u4 solo con citas canceladas o «no asistió»; u5 solo con una cita atendida en una sucursal INACTIVA.
+  const U4 = uuid(), U5 = uuid(), T2 = uuid(), T2b = uuid(), T2p = uuid();
+  await q("update smyl_branches set active = false where id = $1", [b3]);
+  await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$3,'U4 cancelada o no asistio',null),($2,$3,'U5 sucursal inactiva',null)", [U4, U5, T]);
+  await q("insert into smyl_appointments(tenant_id,patient_id,branch_id,professional_id,status,starts_at) values($1,$2,$4,$5,'cancelled',now()-interval '3 days'),($1,$2,$4,$5,'no_show',now()-interval '4 days'),($1,$3,$6,$5,'completed',now()-interval '6 days')", [T, U4, U5, b2, prof, b3]);
+  // Otra clínica con su propio paciente sin sucursal.
+  await q("insert into auth.users(id) values($1)", [T2]);
+  await q("insert into camila_tenants(id,nombre) values($1,'Otra clínica')", [T2]);
+  await q("insert into smyl_branches(id,tenant_id,name,is_default) values($1,$2,'Primera',true),($3,$2,'Segunda',false)", [T2b, T2, uuid()]);
+  await q("insert into camila_pacientes(id,tenant_id,nombre,branch_id) values($1,$2,'Ajeno',null)", [T2p, T2]);
   const preview = async (user) => { await as(user); return (await q('select * from smyl_patient_branch_backfill_preview()')).rows; };
 
   await t.test('solo el perfil global puede ver la vista previa y aplicar', async () => {
@@ -174,15 +184,20 @@ test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y alt
     assert.equal(by['U2 una sucursal'].basis, 'citas'); assert.equal(by['U2 una sucursal'].proposed_branch_id, b2); assert.equal(by['U2 una sucursal'].firm, true);
     assert.equal(by['U3 varias'].basis, 'ultima_cita'); assert.equal(by['U3 varias'].proposed_branch_id, b2); assert.equal(by['U3 varias'].firm, false);
     assert.equal(by['U1 sin evidencia'].basis, 'sin_evidencia'); assert.equal(by['U1 sin evidencia'].proposed_branch_id, null);
+    assert.equal(by['U4 cancelada o no asistio'].basis, 'sin_evidencia', 'canceladas y «no asistió» no son evidencia');
+    assert.equal(by['U5 sucursal inactiva'].basis, 'sin_evidencia', 'una sucursal inactiva no se propone');
+    assert.equal(by['U5 sucursal inactiva'].proposed_branch_id, null);
+    assert.ok(!rows.some((r) => r.patient_name === 'Ajeno'), 'no se ven pacientes de otra clínica');
+    assert.equal(rows.length, 5, 'exactamente los cinco sin sucursal de esta clínica');
     assert.ok(!rows.some((r) => r.patient_name === 'P1 Lomas'), 'solo pacientes sin sucursal');
     await admin();
-    assert.equal((await q('select count(*)::int n from camila_pacientes where tenant_id = $1 and branch_id is null', [T])).rows[0].n >= 3, true, 'no se asignó nada');
+    assert.equal((await q('select count(*)::int n from camila_pacientes where tenant_id = $1 and branch_id is null', [T])).rows[0].n, 5, 'no se asignó nada');
   });
 
   await t.test('aplicar sin lista solo asigna las propuestas firmes y lo registra', async () => {
     await as(global);
     const r = (await q('select smyl_patient_branch_backfill_apply(null) v')).rows[0].v;
-    assert.equal(r.assigned >= 1, true);
+    assert.equal(r.assigned, 1, 'solo U2 es firme');
     await admin();
     const home = async (id) => (await q('select branch_id from camila_pacientes where id = $1', [id])).rows[0].branch_id;
     assert.equal(await home(U.u2), b2);
@@ -190,15 +205,18 @@ test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y alt
     assert.equal(await home(U.u1), null);
     assert.equal((await q('select count(*)::int n from smyl_patient_branch_backfill_log where patient_id = $1 and assigned_home = $2 and basis = $3', [U.u2, b2, 'citas'])).rows[0].n, 1);
     await as(global);
-    assert.equal((await q('select count(*)::int n from smyl_patient_branch_backfill_log')).rows[0].n >= 1, true, 'el perfil global lee el registro');
+    assert.equal((await q('select count(*)::int n from smyl_patient_branch_backfill_log')).rows[0].n, 1, 'el perfil global lee el registro');
     await as(recep1);
     assert.equal((await q('select count(*)::int n from smyl_patient_branch_backfill_log')).rows[0].n, 0, 'los demás no lo leen');
   });
 
   await t.test('con lista explícita se asigna también «ultima_cita»; nunca se pisa una sucursal existente', async () => {
     await as(global);
-    await q('select smyl_patient_branch_backfill_apply($1::uuid[])', [[U.u3, P.p1]]);
+    const res = (await q('select smyl_patient_branch_backfill_apply($1::uuid[]) v', [[U.u3, P.p1, U5, T2p]])).rows[0].v;
+    assert.equal(res.assigned, 1); assert.equal(res.requested, 4); assert.equal(res.skipped, 3, 'ya con sucursal, sin propuesta y de otra clínica se omiten');
     await admin();
+    assert.equal((await q('select branch_id from camila_pacientes where id = $1', [T2p])).rows[0].branch_id, null, 'no toca otra clínica');
+    assert.equal((await q('select branch_id from camila_pacientes where id = $1', [U5])).rows[0].branch_id, null, 'no se asigna a una sucursal inactiva');
     const home = async (id) => (await q('select branch_id from camila_pacientes where id = $1', [id])).rows[0].branch_id;
     assert.equal(await home(U.u3), b2);
     assert.equal(await home(P.p1), b1, 'un paciente que ya tiene sucursal no se toca');
@@ -210,7 +228,15 @@ test('PostgreSQL: pacientes existentes sin sucursal: vista previa, aplicar y alt
     assert.equal(await ins('Alta con varias'), null, 'varias sucursales activas: sin adivinar');
     await q('update smyl_branches set active = false where tenant_id = $1 and id <> $2', [T, b1]);
     assert.equal(await ins('Alta única'), b1, 'una sola sucursal activa');
-    await q('update smyl_branches set active = true where tenant_id = $1', [T]);
+    await as(global);
+    assert.equal((await q("insert into camila_pacientes(tenant_id,nombre) values($1,'Alta global única') returning id", [T])).rows.length, 1);
+    await q("select set_config('request.jwt.claim.role','service_role',false)");
+    await q("insert into camila_pacientes(tenant_id,nombre) values($1,'Alta servicio única')", [T]);
+    await admin();
+    const bn = async (n) => (await q('select branch_id from camila_pacientes where tenant_id = $1 and nombre = $2', [T, n])).rows[0].branch_id;
+    assert.equal(await bn('Alta global única'), b1, 'el perfil global con una sola sucursal activa');
+    assert.equal(await bn('Alta servicio única'), b1, 'la llave de servicio con una sola sucursal activa');
+    await q('update smyl_branches set active = true where tenant_id = $1 and id in ($2,$3)', [T, b1, b2]);
     await as(recep1);
     await q("insert into camila_pacientes(tenant_id,nombre) values($1,'Alta recepción')", [T]);
     await admin();

@@ -30,27 +30,27 @@ create policy smyl_patient_branch_backfill_log_read on public.smyl_patient_branc
 revoke all on public.smyl_patient_branch_backfill_log from public, anon, authenticated;
 grant select on public.smyl_patient_branch_backfill_log to authenticated;
 
--- Vista previa. basis: unica_sucursal | citas (todas sus citas en una misma sucursal) | ultima_cita (citas en varias:
--- se propone la de la más reciente, requiere revisión) | sin_evidencia.
-create or replace function public.smyl_patient_branch_backfill_preview()
+-- Cálculo común (sin límite). basis: unica_sucursal | citas (todas sus citas atendidas en una misma sucursal ACTIVA) |
+-- ultima_cita (en varias: se propone la de la más reciente, requiere revisión) | sin_evidencia. Solo cuentan citas
+-- completadas, con llegada o en curso (no canceladas, no «no asistió», no futuras) y solo sucursales activas.
+-- No se concede a nadie: la usan la vista previa y «aplicar», que ya exigieron perfil global.
+create or replace function public.smyl_patient_branch_backfill_rows(p_tenant uuid)
 returns table (patient_id uuid, patient_name text, proposed_branch_id uuid, proposed_branch_name text, basis text,
                appointments integer, firm boolean)
 language plpgsql stable security definer set search_path = pg_catalog, public as $$
-declare v_tenant uuid := public.smyl_current_tenant(); v_only uuid; v_active integer;
+declare v_only uuid; v_active integer;
 begin
-  if v_tenant is null or not public.smyl_is_global_actor(v_tenant) then
-    raise exception using errcode='42501', message='Solo el perfil «Todas las sucursales» puede revisar pacientes sin sucursal.';
-  end if;
-  select count(*), min(b.id::text)::uuid into v_active, v_only from public.smyl_branches b where b.tenant_id = v_tenant and b.active;
+  select count(*), min(b.id::text)::uuid into v_active, v_only from public.smyl_branches b where b.tenant_id = p_tenant and b.active;
   return query
   with orphan as (
     select p.id, btrim(coalesce(p.nombre,'') || ' ' || coalesce(p.apellido,'')) as name
-    from public.camila_pacientes p where p.tenant_id = v_tenant and p.branch_id is null
+    from public.camila_pacientes p where p.tenant_id = p_tenant and p.branch_id is null
   ), per_branch as (
     select a.patient_id as pid, a.branch_id as bid, count(*)::integer as n, max(a.starts_at) as last_at
     from public.smyl_appointments a
     join orphan o on o.id = a.patient_id
-    where a.tenant_id = v_tenant and a.branch_id is not null and a.status <> 'cancelled'
+    join public.smyl_branches br on br.tenant_id = a.tenant_id and br.id = a.branch_id and br.active
+    where a.tenant_id = p_tenant and a.status in ('completed', 'arrived', 'in_progress')
     group by a.patient_id, a.branch_id
   ), summary as (
     select pb.pid, count(*)::integer as branches, sum(pb.n)::integer as total,
@@ -67,14 +67,28 @@ begin
          (v_active = 1 or s.branches = 1)
   from orphan o
   left join summary s on s.pid = o.id
-  left join public.smyl_branches b on b.tenant_id = v_tenant
+  left join public.smyl_branches b on b.tenant_id = p_tenant and b.active
        and b.id = case when v_active = 1 then v_only else s.latest end
-  order by (case when v_active = 1 or s.branches = 1 then 0 when s.pid is not null then 1 else 2 end), o.name
-  limit 1000;
+  order by (case when v_active = 1 or s.branches = 1 then 0 when s.pid is not null then 1 else 2 end), o.name;
+end $$;
+revoke all on function public.smyl_patient_branch_backfill_rows(uuid) from public, anon, authenticated;
+
+-- Vista previa para el perfil global (hasta 1000 filas; firmes primero).
+create or replace function public.smyl_patient_branch_backfill_preview()
+returns table (patient_id uuid, patient_name text, proposed_branch_id uuid, proposed_branch_name text, basis text,
+               appointments integer, firm boolean)
+language plpgsql stable security definer set search_path = pg_catalog, public as $$
+declare v_tenant uuid := public.smyl_current_tenant();
+begin
+  if v_tenant is null or not public.smyl_is_global_actor(v_tenant) then
+    raise exception using errcode='42501', message='Solo el perfil «Todas las sucursales» puede revisar pacientes sin sucursal.';
+  end if;
+  return query select * from public.smyl_patient_branch_backfill_rows(v_tenant) limit 1000;
 end $$;
 
--- Aplicar. Sin lista: solo las propuestas firmes (unica_sucursal y citas). Con lista: esos pacientes con la propuesta que
--- muestra la vista previa (incluida ultima_cita); los de «sin_evidencia» se asignan uno por uno (smyl_transfer_patient_branch).
+-- Aplicar. Sin lista: solo las propuestas firmes (unica_sucursal y citas). Con lista: esos pacientes con la propuesta
+-- calculada (incluida ultima_cita); los de «sin_evidencia» se asignan uno por uno (smyl_transfer_patient_branch).
+-- Devuelve cuántos se asignaron y, con lista, cuántos se pidieron y se omitieron (sin sucursal propuesta o ya con sucursal).
 create or replace function public.smyl_patient_branch_backfill_apply(p_patient_ids uuid[] default null)
 returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -85,19 +99,22 @@ begin
   end if;
   for r in
     select pv.patient_id, pv.proposed_branch_id, pv.basis
-    from public.smyl_patient_branch_backfill_preview() pv
+    from public.smyl_patient_branch_backfill_rows(v_tenant) pv
     where pv.proposed_branch_id is not null
       and ((p_patient_ids is null and pv.firm) or (p_patient_ids is not null and pv.patient_id = any(p_patient_ids)))
   loop
     update public.camila_pacientes set branch_id = r.proposed_branch_id, updated_at = now()
-     where tenant_id = v_tenant and id = r.patient_id and branch_id is null;
+     where tenant_id = v_tenant and id = r.patient_id and branch_id is null
+       and exists (select 1 from public.smyl_branches b where b.tenant_id = v_tenant and b.id = r.proposed_branch_id and b.active);
     if found then
       insert into public.smyl_patient_branch_backfill_log (tenant_id, patient_id, previous_home, assigned_home, basis, applied_by)
       values (v_tenant, r.patient_id, null, r.proposed_branch_id, r.basis, auth.uid());
       v_done := v_done + 1;
     end if;
   end loop;
-  return jsonb_build_object('ok', true, 'assigned', v_done);
+  return jsonb_build_object('ok', true, 'assigned', v_done,
+    'requested', case when p_patient_ids is null then null else cardinality(p_patient_ids) end,
+    'skipped', case when p_patient_ids is null then null else greatest(cardinality(p_patient_ids) - v_done, 0) end);
 end $$;
 
 revoke all on function public.smyl_patient_branch_backfill_preview(), public.smyl_patient_branch_backfill_apply(uuid[]) from public, anon;
