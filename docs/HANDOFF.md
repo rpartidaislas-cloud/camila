@@ -1,3 +1,9 @@
+## 2026-12-09 — Claude — Pruebas: PGlite y jsdom por SMYL_PGLITE_DIR / SMYL_JSDOM_DIR en las que no los usaban
+
+- **Qué pasaba:** al correr la suite con `SMYL_PGLITE_DIR` y `SMYL_JSDOM_DIR` (sin `node_modules` en el repo), `tests/agenda-chat-aprobacion.test.mjs` (`import 'jsdom'`) y `tests/chat-request-approval.test.mjs` (`import '@electric-sql/pglite'`) fallaban al cargar, y `tests/gmail-multi-account-pglite.test.mjs` se omitía en silencio («sin PGlite») aunque hubiera `SMYL_REQUIRE_PGLITE=1`.
+- **Arreglo (solo pruebas):** mismo patrón que el resto: se busca el módulo en el proyecto y luego en la carpeta de la variable; sin él, las pruebas que lo necesitan se omiten con un motivo que dice qué variable definir (las estáticas siguen corriendo); con `SMYL_REQUIRE_PGLITE=1` y sin PGlite, el archivo falla.
+- **Comprobado:** sin variables → 2 pasan y 7 se omiten en las dos primeras; con variables → 14 pasan; `SMYL_REQUIRE_PGLITE=1` sin PGlite → error. Suite completa en main bf9315f con las variables y sin `node_modules` (antes del arreglo de gmail): 4976 pasan, 0 fallan, 6 omitidas (5 piden un PostgreSQL local; 1 era la de gmail, que ya corre y pasa con `SMYL_PGLITE_DIR`).
+
 ## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL `20270201100000`: APLICADA en SMYL, verificación toda en true)
 
 - **Migración `20270201100000_smyl_appointment_procedure_link.sql`** (aditiva e idempotente; se aplica a mano; sentinel registrado; bundles `smyl-contacto`, `smyl-intake-interview` y `smyl-platform` regenerados).

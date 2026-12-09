@@ -2,9 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID as uid } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { manejar,hmacHex } from '../supabase/functions/_shared/lana-scheduling-core.mjs';
 import { authenticatedCron,runNotices } from '../supabase/functions/_shared/chat-appointment-notices.mjs';
+
+// PGlite se busca en el proyecto o en SMYL_PGLITE_DIR (se omite si no está; falla con SMYL_REQUIRE_PGLITE=1).
+async function loadPglite(){
+  try{return await import('@electric-sql/pglite');}catch(e){}
+  const dir=process.env.SMYL_PGLITE_DIR;
+  if(!dir)return null;
+  try{return await import(pathToFileURL(createRequire(path.join(dir,'noop.js')).resolve('@electric-sql/pglite')).href);}catch(e){return null;}
+}
+const pglite=await loadPglite();
+if(!pglite&&process.env.SMYL_REQUIRE_PGLITE==='1')throw new Error('SMYL_REQUIRE_PGLITE=1 pero @electric-sql/pglite no está disponible.');
+const PGlite=pglite&&pglite.PGlite;
+const skip=pglite?false:'Instala @electric-sql/pglite o define SMYL_PGLITE_DIR para correr esta prueba.';
 
 const read = f=>readFileSync(new URL(f, import.meta.url),'utf8');
 const migration = f=>read('../supabase/migrations/'+f+'.sql');
@@ -15,7 +29,7 @@ const procedure = (file,name)=>{
   return sql.slice(i,sql.indexOf('$$;',i)+3);
 };
 
-test('WhatsApp firmado → SQL de agenda → revisión humana → aviso único al chat vinculado', async t=>{
+test('WhatsApp firmado → SQL de agenda → revisión humana → aviso único al chat vinculado', {skip}, async t=>{
   const db=new PGlite();
   t.after(()=>db.close());
   const run=async (sql,...args)=>(await db.query(sql,args)).rows;
