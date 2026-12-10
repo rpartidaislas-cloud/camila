@@ -1,3 +1,11 @@
+## 2026-12-10 — Claude — SAM: umbral 0.08 y contraste ajustado en la copia que va a SAM
+
+- **Por qué:** la persona dueña pidió bajar el umbral y mejorar la imagen antes de SAM para que no falten piezas.
+- **Qué:** `descripcion-radiografia.js` (`?v=7`): umbral 0.15 → 0.08; `enhanceContrast` estira grises (percentiles 1–99) y realza contraste local **solo en la copia a SAM** (la imagen que ves y la de la IA no cambian). El aviso lo dice solo si el ajuste se aplicó.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 71 de 72 (1 omitida: capturas).
+- **Límites:** no se probó con SAM real, ni celular; más candidatos significa más ruido posible. No se midió si mejora la detección.
+- **Falta:** asesor: si ese procesamiento afecta el punto 4.1 y corregir el dato del consentimiento (copia a SAM hasta 2000 px y con contraste ajustado); segunda pasada de la compuerta.
+
 ## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
 
 - **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
