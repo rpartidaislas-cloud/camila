@@ -11,6 +11,11 @@
 - **Qué:** los tres prompts limitan «comprobar en boca» a una señal por lectura y piden explicar «cervical» (cuello de la pieza vs. zona del cuello de la persona). Aprobado por `cofepris-guard` (REGISTRO). Bundle regenerado; sin cambios en el cliente.
 - **Límites:** la panorámica está a ~9950 caracteres del tope de 10000 de la prueba; el próximo agregado exige revisar ese tope o recortar. Los prompts siguen llamándose `-v1` aunque cambiaron (pendiente decidir versionado). No se corrió el modelo con este texto.
 - **Falta:** pegar el bundle en Supabase y repetir la prueba; probar con una panorámica nítida (aún no hay una).
+## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
+
+- **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.
+- **CLAUDE.md:** cómo cargar PGlite/jsdom en pruebas nuevas y sección «Entorno en la nube «camila»» (cómo elegirlo, qué instala, cómo comprobarlo y qué hacer si falta).
+- **Límites:** ninguna sesión ha arrancado todavía en «camila» (el script no se ha visto correr allí); las claves de Supabase y Facturapi siguen solo en «Default».
 
 ## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
 
@@ -36,7 +41,7 @@
   - Ficha y Consultorio solo tienen prueba estática; no corrí el diálogo real en navegador.
   - No probé la rama de refresco de la ficha ni el envío real por WhatsApp.
   - El botón no reaparece tras recargar; queda la opción en la lista de Notas.
-  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. No se verificó desde aquí que la función `lana-aftercare` esté desplegada.
+  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. El 2026-12-10 Ricardo confirmó que `lana-aftercare` está publicada (GET a `/functions/v1/lana-aftercare` responde `{"ok":false}`, el 405 esperado; no 404).
 ## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
 
 - **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
