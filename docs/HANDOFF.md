@@ -1,3 +1,23 @@
+## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (con SQL `20270203100000`, aplicar a mano)
+
+- **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».
+- **SQL** `supabase/migrations/20270203100000_smyl_dental_study_teeth.sql`. Requiere `20261108120000`, `20261109110000` y `20270202100000`.
+  - Tabla `smyl_dental_study_teeth` y su historia `smyl_dental_study_teeth_versions` (solo alta; no se modifica ni se borra). Lectura con `clinical.read` y alcance; sin escritura directa.
+  - RPC `smyl_set_dental_study_teeth(paciente, estudio, piezas)`:
+    - Pide `clinical.write`, paciente de la clínica y alcance; si no, 42501.
+    - El estudio debe existir en el expediente dental (`for share`) y no estar archivado; las piezas deben ser FDI válidas, hasta 32. Si no, 22023.
+    - Vaciar deja una versión vacía y no borra nada.
+  - Reemplaza `smyl_consulta_tooth_evidence`: copia exacta de `20270202100000` más las piezas ligadas.
+  - Sentinel y bundles.
+- **Cliente** (`smyl-evidence-center.js` v21, integración v23, `smyl-dental-record.js` v45, `CACHE_VERSION` `-pieza-radiografia-v1`):
+  - Campo «Piezas FDI (opcional)» en Radiografía, prellenado desde la Consulta.
+  - Tras guardar, la integración liga solo el estudio exacto de ese ingreso, mediante `SmylDentalProgress.linkStudyTeeth`. Si hay duda (varios estudios nuevos o el id no aparece), no liga y avisa «ábrela y márcala en el visor».
+  - Un pendiente viejo ya no sobrevive a otro ingreso (antes también afectaba a las categorías).
+  - Sin permiso o sin la función, avisa sin romper el guardado.
+- **Pruebas:** `tests/smyl-radiografia-pieza.test.mjs` (PGlite) y `tests/smyl-radiografia-pieza-cliente.test.mjs` (jsdom), con 10 y 20 mutaciones. Reviewer: aprobado tras dos rondas (pendiente viejo e id exacto; archivadas y `for share`).
+- **No probado:** listener real de `'saved'` con la ficha completa, migración contra Postgres real y navegador real.
+- **Queda:** las tablas nuevas no están en la lista del retention guard; no hace falta, porque el expediente dental ya bloquea borrar al paciente.
+
 ## 2026-12-10 — Claude — Ficha más limpia y atajo «Evidencia» en el celular (sin SQL)
 
 - **Pedido de Ricardo:** limpiar el Resumen de la ficha (alergia repetida, tarjetas vacías, espacios) y un atajo en el celular para fotografiar o subir radiografías y fotos de un paciente.

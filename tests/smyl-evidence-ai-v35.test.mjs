@@ -45,7 +45,7 @@ test('la revisión asistida se adapta a móvil y conserva estados legibles', () 
 });
 
 test('web, móvil y PWA publican la etapa 3.5', () => {
-  assert.match(app, /smyl-dental-record\.js\?v=44/);
+  assert.match(app, /smyl-dental-record\.js\?v=45/);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(worker, /evidence-ai-v35/);

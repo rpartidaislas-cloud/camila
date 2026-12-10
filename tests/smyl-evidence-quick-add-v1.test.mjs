@@ -51,8 +51,8 @@ test('web y móvil publican los mismos archivos con versiones nuevas', () => {
     assert.equal(read(f), read(`mobile/www/${f}`), `${f} debe ser idéntico en mobile/www`);
   }
   const app = read('app.html'), sw = read('sw.js');
-  assert.match(app, /smyl-evidence-center\.js\?v=20/);
+  assert.match(app, /smyl-evidence-center\.js\?v=21/);
   assert.match(app, /smyl-evidence-center\.css\?v=14/);
-  assert.match(sw, /smyl-evidence-center-integration\.js\?v=22/);
+  assert.match(sw, /smyl-evidence-center-integration\.js\?v=23/);
   assert.match(sw, /evidencia-agregar-una-pantalla-v1/);
 });

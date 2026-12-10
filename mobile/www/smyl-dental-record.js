@@ -141,6 +141,10 @@
   const ctx=active;if(!ctx||!current(ctx)||ctx.tenant!==tenant||ctx.patient!==patient||!ctx.canRead||!ctx.ready||!ctx.doc)return null;
   // Incluye las piezas temporales (51-85): alimentan las sugerencias del plan y la seguridad de procedimiento igual que las permanentes.
   return (M.activeFindings?.(ctx.doc)||[]).map(f=>({id:f.id,tooth:String(f.tooth||''),surface:String(f.surface||''),conditionCode:String(f.conditionCode||''),condition:String(f.condition||'')}));
+ },async linkStudyTeeth(tenant,patient,studyId,teeth){
+  // Liga una radiografía ya guardada a sus piezas FDI (tabla aparte; no toca el documento dental). El servidor valida permiso, alcance y piezas; lanza el error del servidor.
+  if(String(window.tenantId||'')!==String(tenant)||String(window.pacienteActual?.id||'')!==String(patient))throw Object.assign(new Error('El expediente cambió.'),{code:'STALE'});
+  return checked(window.sb.rpc('smyl_set_dental_study_teeth',{p_patient_id:patient,p_study_id:String(studyId),p_teeth:teeth}));
  },setDentition(tenant,patient,mode,caseId=null){
   // Cambia el modo de dentición del borrador (se guarda con «Guardar observaciones»). Nunca borra hallazgos: si el modo ocultaría
   // una pieza con registros vigentes, no cambia y devuelve cuáles son ('hidden'); si ocultaría una pieza con evidencia de foto,

@@ -40,7 +40,7 @@ test('web and packaged mobile use the same archive UX release', () => {
   assert.equal(record, mobileRecord);
   assert.equal(workspace, mobileWorkspace);
   for (const html of [app, mobileApp]) {
-    assert.match(html, /smyl-dental-record\.js\?v=44/);
+    assert.match(html, /smyl-dental-record\.js\?v=45/);
     assert.match(html, /smyl-dental-record\.css\?v=7/);
     assertAssetVersionAtLeast(html, 'smyl-case-workspace.js', 52);
     assertAssetVersionAtLeast(html, 'smyl-case-workspace.css', 36);

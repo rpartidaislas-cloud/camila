@@ -388,6 +388,7 @@ const SENTINELAS = {
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20270201100000': { sentinel: `select (to_regclass('public.smyl_appointment_procedures') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_appointment_procedures' and column_name='quote_link_created') and ${proc('smyl_link_appointment_procedure')} and ${proc('smyl_unlink_appointment_procedure')} and ${proc('smyl_appointment_procedure')} and ${proc('smyl_patient_procedure_appointments')}) as ok` },
   '20270202100000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_consulta_tooth_evidence' and p.pronargs = 2 and p.prosecdef) as ok` },
+  '20270203100000': { sentinel: `select (to_regclass('public.smyl_dental_study_teeth') is not null and to_regclass('public.smyl_dental_study_teeth_versions') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_set_dental_study_teeth' and p.pronargs = 3 and p.prosecdef) and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_consulta_tooth_evidence' and p.prosrc like '%smyl_dental_study_teeth%')) as ok` },
 };
 
 // Decide qué hacer con cada versión pendiente. `resultadoSentinela(version)` devuelve true/false (ya consultado).

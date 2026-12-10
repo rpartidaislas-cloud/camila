@@ -93,7 +93,7 @@ test('contratos: un solo dibujo, versión y copias', () => {
   assert.match(rec, /function drawnDentition\(ctx,caseId\)/);
   assert.match(rec, /const dentition=drawnDentition\(ctx,caseId\);/, 'el resumen y el mapa usan la misma regla');
   const app = read('app.html'), sw = read('sw.js');
-  assert.ok(app.includes('smyl-dental-record.js?v=44') && sw.includes('smyl-dental-record.js?v=44'));
+  assert.ok(app.includes('smyl-dental-record.js?v=45') && sw.includes('smyl-dental-record.js?v=45'));
   assert.match(sw, /const CACHE_VERSION = '[^']*-mapa-plegado-temporales-v1(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-dental-record.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), `mobile/www/${f}`);
 });

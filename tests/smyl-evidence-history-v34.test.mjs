@@ -45,7 +45,7 @@ test('la historia de evidencia es progresiva y móvil', () => {
 
 test('web, móvil y PWA publican la misma etapa', () => {
   assertAssetVersionAtLeast(app, 'smyl-patient-360.js', 41);
-  assert.match(app, /smyl-dental-record\.js\?v=44/);
+  assert.match(app, /smyl-dental-record\.js\?v=45/);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(worker, /evidence-history-v34/);

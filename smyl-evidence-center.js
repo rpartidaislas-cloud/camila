@@ -276,6 +276,16 @@
     })[status] || 'Borrador';
   }
 
+  // «36» o «36, 37» -> piezas FDI distintas (permanentes 11-48 o temporales 51-85), máximo 8. Devuelve { teeth } o { error } en español.
+  function parseTeeth(text) {
+    const parts = String(text || '').split(/[\s,;]+/).filter(Boolean);
+    const bad = parts.find(part => !/^([1-4][1-8]|[5-8][1-5])$/.test(part));
+    if (bad) return { teeth: [], error: `«${bad.slice(0, 12)}» no es una pieza FDI válida. Escribe piezas como 36 o 36, 37; para dientes temporales, 55, 63, 74 u 85.` };
+    const teeth = [...new Set(parts)].sort();
+    if (teeth.length > 8) return { teeth: [], error: 'Escribe máximo 8 piezas por radiografía.' };
+    return { teeth };
+  }
+
   const REGION_OPTIONS = Object.freeze([
     ['', 'Sin región específica'],
     ['full_mouth', 'Boca completa'],
@@ -901,7 +911,7 @@
       const patientName = String(opts?.patientName || '').replace(/\s+/g, ' ').trim().slice(0, 120);
       const tooth = String(opts?.tooth || '').trim();
       const toothOk = /^([1-4][1-8]|[5-8][1-5])$/.test(tooth);
-      this.draft = { modality, files: [], date: '', categoryIds: wanted, regionPreset: toothOk ? 'tooth' : '', tooth: toothOk ? tooth : '', title: '', patientName, toothPrefilled: toothOk };
+      this.draft = { modality, files: [], date: '', categoryIds: wanted, regionPreset: toothOk ? 'tooth' : '', tooth: toothOk ? tooth : '', teeth: toothOk ? tooth : '', title: '', patientName, toothPrefilled: toothOk };
       this.releasePreview();
       this.renderAdd();
       if (typeof this.dialog.showModal === 'function') this.dialog.showModal();
@@ -1076,7 +1086,7 @@
       details.append(categories);
       const more = element('details', 'sec-quick-more');
       more.append(element('summary', '', 'Más datos · opcional'));
-      if (this.draft.toothPrefilled && !isRadiograph) more.open = true;
+      if (this.draft.toothPrefilled) more.open = true;
       const moreFields = element('div', 'sec-field-grid');
       const titleField = element('label', 'sec-field sec-field-wide');
       const titleInput = Object.assign(element('input'), { type: 'text', name: 'title', maxLength: 120, value: this.draft.title || '', placeholder: 'Ej. Valoración inicial' });
@@ -1084,6 +1094,14 @@
       titleField.append(element('span', '', this.draft.files.length > 1 ? 'Nombre descriptivo · se usa el nombre del archivo' : 'Nombre descriptivo'), titleInput);
       if (this.draft.files.length > 1) titleInput.disabled = true;
       moreFields.append(titleField);
+      if (isRadiograph) {
+        // Piezas a las que se liga la radiografía (se guardan aparte, con smyl_set_dental_study_teeth); opcional.
+        const teethField = element('label', 'sec-field sec-field-wide sec-teeth-field');
+        const teethInput = Object.assign(element('input'), { type: 'text', name: 'teeth', maxLength: 60, value: this.draft.teeth || '', placeholder: 'Ej. 36 o 36, 37' });
+        teethInput.addEventListener('input', () => { this.draft.teeth = teethInput.value; });
+        teethField.append(element('span', '', 'Piezas FDI (opcional)'), teethInput);
+        moreFields.append(teethField);
+      }
       if (!isRadiograph) {
         const regionField = element('label', 'sec-field');
         const regionSelect = element('select');
@@ -1138,8 +1156,11 @@
       const preset = isRadiograph ? '' : String(data.get('regionPreset') || '');
       const tooth = isRadiograph ? '' : String(data.get('tooth') || '').trim();
       const entries = this.draft.files.slice();
+      const teethRead = isRadiograph ? parseTeeth(String(data.get('teeth') || '')) : { teeth: [] };
+      if (isRadiograph) this.draft.teeth = String(data.get('teeth') || '');
       if (!entries.length) { error.textContent = 'Elige al menos un archivo original.'; this.dialog.querySelector('.sec-drop-pick')?.focus?.(); return; }
       if (preset === 'tooth' && !/^([1-4][1-8]|[5-8][1-5])$/.test(tooth)) { error.textContent = 'Escribe una pieza FDI válida, por ejemplo 16, 21, 36 o 48; para un diente temporal, 55, 63, 74 u 85.'; form.elements.tooth?.focus(); return; }
+      if (teethRead.error) { error.textContent = teethRead.error; form.elements.teeth?.focus(); return; }
       const region = isRadiograph ? '' : preset === 'tooth' ? `Pieza ${tooth}` : (REGION_LABELS[preset] || '');
       const categoryIds = [...new Set((this.draft.categoryIds || []).map(String).filter(Boolean))];
       error.textContent = '';
@@ -1165,6 +1186,7 @@
           file: entry.file,
           status: 'draft'
         };
+        if (isRadiograph) payload.teeth = teethRead.teeth.slice();
         try {
           if (this.options.onCreate) await this.options.onCreate(payload);
           else this.root.dispatchEvent(new CustomEvent('smyl:evidence:create', { bubbles: true, detail: payload }));
