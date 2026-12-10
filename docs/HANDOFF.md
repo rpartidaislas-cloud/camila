@@ -1,3 +1,11 @@
+## 2026-12-10 — Claude — Piloto radiográfico: página simple para el dentista (`descripcion-radiografia.html`)
+
+- **Por qué:** el lab de segmentación es técnico (SAM, cajas, motores) y la descripción por IA quedaba enterrada en la sección 6; confusa para un dentista. Decisión de la persona dueña: página aparte, solo imágenes de prueba, con las dos casillas.
+- **Qué:** `descripcion-radiografia.html`/`.js` (`?v=1`): tres pasos (elegir imagen y tipo, confirmar, «Describir con IA»), imagen junto a la descripción (ampliable), hasta 5 «Puntos para revisar» con «Ya la revisé»/«Descartar» (solo en pantalla), glosario con los términos presentes, límites, «Analizar otra imagen». Reutiliza la función `radiograph-specialist-pilot`; no muestra el texto crudo del servidor. Tras cada envío se desmarcan las casillas. Marca de privacidad con tres estados (en el dispositivo / rechazada en SMYL antes del servicio externo / enviada a Anthropic).
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` (8) + lab (13) en Chromium, 21/21.
+- **Límites:** se abre por URL directa, sin enlace desde la app, sin `sw.js` ni `mobile/www`. No se probó en celular físico, ni con lector de pantalla, ni con la función real. No muestra el motivo exacto de un rechazo del filtro (eso sigue en el lab, con el secreto de depuración). Acceso: solo clínicas de la lista del piloto y persona titular, igual que antes.
+- **Falta:** segunda pasada de la compuerta; fusionar para publicar; decidir si se enlaza desde la app; sesiones con dentistas (guion en `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md`).
+
 ## 2026-12-10 — Claude — Piloto radiográfico: límite a la posición de piezas (revisión de r3/r4) y guion de prueba con dentistas
 
 - **Por qué:** la lectura real con el bundle nuevo ya describía sin interpretar, pero r3 y r4 daban posición vertical, orientación y eje de las últimas piezas de cada lado (datos de entrada de una clasificación de impactación). `cofepris-guard`: CAMBIOS REQUERIDOS, aplicados (REGISTRO).
