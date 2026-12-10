@@ -726,7 +726,7 @@
         if (els.retryBtn) els.retryBtn.disabled = busy();
         if (els.retryClose) els.retryClose.disabled = busy();
       }
-      paintFooter(); paintSafety(); paintSign();
+      paintFooter(); paintSafety(); paintImages(); paintSign();
     }
     /* ---------- La nota con espacios ---------- */
     function nowIso() { return new Date().toISOString(); }
@@ -1816,7 +1816,7 @@
       return w;
     }
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), sterileBlock(), nextBtn(1));
+      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), imagesBlock(), sterileBlock(), nextBtn(1));
       return w;
     }
     /* ---------- Guardar lo de hoy como kit del servicio ---------- */
@@ -2214,6 +2214,112 @@
       els.signExtra = el('div', 'nt-extra');
       w.append(els.safeSite, lab, els.safeErr, els.signExtra);
       return w;
+    }
+    /* «Antes» — Imágenes de esta zona: radiografías, fotos y hallazgos confirmados de las piezas de la consulta. Solo lectura. */
+    var img = { key: '', token: 0, status: 'idle', data: null, open: false, teeth: [] };
+    var IMG_TYPES = { periapical: 'Periapical', panoramic: 'Panorámica', panoramica: 'Panorámica', panoramic_xray: 'Panorámica', bitewing: 'Bitewing', aleta: 'Bitewing', cbct: 'Tomografía', tomography: 'Tomografía', tomografia: 'Tomografía', photo: 'Foto', foto: 'Foto', intraoral: 'Foto intraoral', extraoral: 'Foto extraoral' };
+    var IMG_SRC = { radiograph: 'Radiografía', photo: 'Foto', odontogram: 'Odontograma' };
+    function imgTeeth() {
+      var t = safetyTeeth(str(st.site.tooth));
+      if (!t.length && plan && plan.teeth && plan.teeth.length) t = plan.teeth.slice();
+      return Array.isArray(t) ? t.slice() : [];
+    }
+    function imgKey(t) { return t.map(String).sort().join(','); }
+    function imgNum(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+    function imgDate(v) {
+      var s = str(v), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
+      return isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function imgZone(t) { return t.length ? (t.length === 1 ? 'Pieza ' : 'Piezas ') + t.join(', ') : 'Toda la boca'; }
+    function imgLoad(force) {
+      if (!c.tenant || !c.patient) return;
+      var t = imgTeeth(), key = imgKey(t);
+      if (!force && img.key === key && img.status !== 'idle') return;
+      var my = ++img.token; img.key = key; img.teeth = t; img.status = 'loading'; img.data = null;
+      Promise.resolve().then(function () { return sb().rpc('smyl_consulta_tooth_evidence', { p_patient_id: c.patient, p_teeth: t }); }).then(function (r) {
+        if (r && r.error) throw r.error;
+        return r ? r.data : null;
+      }).then(function (d) {
+        if (disposed || my !== img.token) return;
+        var ok = d && typeof d === 'object';
+        img.data = ok ? { studies: Array.isArray(d.studies) ? d.studies : [], findings: Array.isArray(d.findings) ? d.findings : [], truncated: !!d.truncated } : { studies: [], findings: [], truncated: false };
+        img.status = img.data.studies.length || img.data.findings.length ? 'ok' : 'empty';
+        if (host.isConnected) paintImages();
+      }, function (e) {
+        if (disposed || my !== img.token) return;
+        var msg = str(e && e.message);
+        img.status = e && (e.code === 'PGRST202' || /Could not find the function/i.test(msg)) ? 'missing' : isNoAccess(e) ? 'noaccess' : 'error';
+        if (host.isConnected) paintImages();
+      });
+    }
+    function imgHost(name, arg) {
+      var fn = c[name]; if (typeof fn !== 'function') return;
+      try { fn({ teeth: arg.slice() }); } catch (e) { /* el anfitrión decide */ }
+    }
+    function imagesBlock() {
+      var w = el('section', 'pc-sec nt-img', null, { 'aria-label': 'Imágenes de esta zona' }); w.dataset.step = 'images'; els.img = w; w.hidden = true;
+      var h = el('div', 'pc-sec-h'); h.append(el('h4', null, 'Imágenes de esta zona')); w.append(h);
+      els.imgMsg = el('p', 'nt-img-msg', '', { role: 'status' });
+      els.imgRetry = btn('Reintentar', 'pc-btn nt-link nt-img-retry', function () { imgLoad(true); paintImages(); });
+      els.imgToggle = btn('', 'pc-btn nt-link nt-img-toggle', function () { img.open = !img.open; paintImages(); });
+      els.imgToggle.setAttribute('aria-expanded', 'false');
+      els.imgBody = el('div', 'nt-img-body'); els.imgBody.hidden = true;
+      els.imgAct = el('div', 'nt-img-act');
+      els.imgAll = btn('Ver todas', 'pc-btn nt-link nt-img-all', function () { imgHost('onOpenEvidence', img.teeth); });
+      els.imgAdd = btn('Agregar radiografía o foto', 'pc-btn nt-link nt-img-add', function () { if (frozen()) return; imgHost('onAddEvidence', img.teeth); });
+      els.imgAct.append(els.imgAll, els.imgAdd);
+      w.append(els.imgMsg, els.imgRetry, els.imgToggle, els.imgBody, els.imgAct);
+      return w;
+    }
+    function paintImages() {
+      if (!els.img) return;
+      if (view === 1) imgLoad(false);
+      var s = img.status, d = img.data, lk = frozen();
+      if (s === 'idle') { els.img.hidden = true; return; }
+      els.img.hidden = s === 'missing';
+      var msg = s === 'loading' ? 'Buscando imágenes…' : s === 'noaccess' ? 'Sin acceso' : s === 'error' ? 'No se pudieron leer las imágenes.'
+        : s === 'empty' ? 'Sin radiografías ni fotos de ' + (img.teeth.length ? (img.teeth.length === 1 ? 'la pieza ' : 'las piezas ') + img.teeth.join(', ') : 'la boca') + ' todavía.' : '';
+      els.imgMsg.textContent = msg; els.imgMsg.hidden = !msg;
+      els.imgRetry.hidden = s !== 'error';
+      var show = s === 'ok' && d; els.imgToggle.hidden = !show;
+      if (!show) els.imgBody.hidden = true;
+      else {
+        var nr = 0, np = 0; d.studies.forEach(function (x) { if (x && x.source === 'photo') np++; else nr++; });
+        var parts = [imgZone(img.teeth)];
+        if (nr) parts.push(imgNum(nr, 'radiografía', 'radiografías'));
+        if (np) parts.push(imgNum(np, 'foto', 'fotos'));
+        if (d.findings.length) parts.push(imgNum(d.findings.length, 'hallazgo confirmado', 'hallazgos confirmados'));
+        els.imgToggle.textContent = parts.join(' · ');
+        els.imgToggle.setAttribute('aria-expanded', String(!!img.open)); els.imgBody.hidden = !img.open;
+        if (img.open) {
+          els.imgBody.replaceChildren();
+          if (d.studies.length) {
+            els.imgBody.append(el('h5', 'nt-img-h', 'Estudios'));
+            var ul = el('ul', 'nt-img-list');
+            d.studies.forEach(function (x) {
+              x = x || {}; var ty = IMG_TYPES[str(x.type).toLowerCase()] || str(x.type) || IMG_SRC[x.source] || 'Estudio';
+              var li = el('li', 'nt-img-i'), fe = imgDate(x.date), pz = Array.isArray(x.teeth) && x.teeth.length ? 'Piezas ' + x.teeth.join(', ') : '';
+              li.append(el('b', null, ty), el('span', null, [fe, pz, str(x.label)].filter(Boolean).join(' · ')));
+              ul.append(li);
+            });
+            els.imgBody.append(ul);
+          }
+          if (d.findings.length) {
+            els.imgBody.append(el('h5', 'nt-img-h', 'Hallazgos confirmados'));
+            var ul2 = el('ul', 'nt-img-list');
+            d.findings.forEach(function (x) {
+              x = x || {}; var li = el('li', 'nt-img-i'), where = [x.tooth != null && str(x.tooth) !== '' ? 'Pieza ' + x.tooth : '', str(x.surface)].filter(Boolean).join(' · ');
+              li.append(el('b', null, where || 'Hallazgo'), el('span', null, [str(x.text), imgDate(x.date), IMG_SRC[x.source] || ''].filter(Boolean).join(' · ')));
+              ul2.append(li);
+            });
+            els.imgBody.append(ul2);
+          }
+          if (d.truncated) els.imgBody.append(el('p', 'nt-img-more', 'Se muestran los más recientes.'));
+        }
+      }
+      els.imgAll.hidden = typeof c.onOpenEvidence !== 'function';
+      els.imgAdd.hidden = typeof c.onAddEvidence !== 'function'; els.imgAdd.disabled = lk;
+      els.imgAct.hidden = els.imgAll.hidden && els.imgAdd.hidden;
     }
     // Registro opcional en «Antes», justo debajo de Seguridad (fuera de su sección: la casilla de seguridad sigue siendo una sola).
     function sterileBlock() {

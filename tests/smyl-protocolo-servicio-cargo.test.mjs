@@ -286,7 +286,7 @@ test('sin acceso al kit (el servidor niega el inventario o el rol no puede consu
     let c = window.__boot({ patient: 'a', state: window.__ready(), cfg: { snapshotError: Object.assign(new Error('No tienes permiso para consultar inventario.'), { code: '42501' }) } }); await window.__wait(100);
     r.negado = [c.notes(), c.chips(), c.q('[data-step=materials]').dataset.state];
     c = window.__boot({ patient: 'b', state: window.__ready(), canInventory: false }); await window.__wait(60);
-    r.sinRol = [c.notes(), c.fake.log.rpc.filter((x) => x[0] !== 'smyl_list_treatments').length];
+    r.sinRol = [c.notes(), c.fake.log.rpc.filter((x) => x[0] !== 'smyl_list_treatments' && x[0] !== 'smyl_consulta_tooth_evidence').length];
     c = window.__boot({ patient: 'c', state: window.__ready(), appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' } }); await window.__wait(30);
     await c.addService('Limpieza'); r.sinKit = [c.notes(), c.chips(), c.q('[data-step=services]').dataset.state];
     await c.save(); r.guardaSinKit = c.saves.length;
@@ -452,7 +452,7 @@ test('cita no atendida o sin cita: no se llama nada y se dice dónde registrar l
     const res = [];
     for (const [k, appt] of [['confirmada', { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'confirmed' }], ['cancelada', { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'cancelled' }], ['sin', null], ['vieja', { id: 'cita1', branchId: 'b1', serviceId: 's-resina' }]]) {
       res.push(await page.evaluate(async ([k, appt]) => { const c = window.__boot({ patient: k, canInventory: false, appointment: appt, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
-        await c.saved(); return { k, msg: c.msg(), n: c.fake.log.charges.length, rpc: c.fake.log.rpc.length }; }, [k, appt]));
+        await c.saved(); return { k, msg: c.msg(), n: c.fake.log.charges.length, rpc: c.fake.log.rpc.filter((x) => x[0] !== 'smyl_consulta_tooth_evidence').length }; }, [k, appt]));
     }
     for (const o of res) { assert.equal(o.msg, 'Nota firmada · Sin cita de hoy: se cobra desde Cobros.', o.k); assert.equal(o.n, 0, o.k); }
     const sinServicio = await page.evaluate(async () => { const c = window.__boot({ patient: 'ss', canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: '', status: 'arrived' }, state: window.__ready({ materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) });
