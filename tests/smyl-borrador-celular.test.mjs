@@ -1,5 +1,5 @@
-// En el teléfono el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la etapa Cierre. La barra fija de «Siguiente»
-// de las etapas Servicio y Nota lleva también «Guardar borrador»; en escritorio esa copia se oculta (el pie ya está a la vista).
+// En el teléfono el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la etapa Después. La barra fija de «Siguiente»
+// de las etapas Antes y Durante lleva también «Guardar borrador»; en escritorio esa copia se oculta (el pie ya está a la vista).
 // SMYL_MUTATE=<nombre> rompe el código; la prueba debe caer. Mutaciones: sin_boton_celular | visible_en_escritorio | no_guarda | visible_con_hoja_de_firma
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,15 +42,15 @@ const visibles = (page, sel) => page.locator(sel + ':visible').count();
 
 test('la prueba carga la fuente real (las mutaciones son aplicables)', () => { assert.ok(js.includes('nt-next-draft') && css.includes('nt-next-draft')); });
 
-test('celular: «Guardar borrador» en la barra de Servicio y de Nota; guarda sin firmar y avisa la hora', { skip }, async () => {
+test('celular: «Guardar borrador» en la barra de Antes y de Durante; guarda sin firmar y avisa la hora', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errs } = await abrir(browser, { width: 390, height: 844 });
     await page.click('.nt-stage >> nth=0'); await page.waitForTimeout(100);
     assert.equal(await page.getAttribute('.nt-live', 'data-view'), '1');
-    assert.equal(await visibles(page, '.nt-foot .pc-draft'), 0, 'el pie sigue oculto fuera de Cierre');
+    assert.equal(await visibles(page, '.nt-foot .pc-draft'), 0, 'el pie sigue oculto fuera de Después');
     const signs0 = await page.evaluate(() => window.__signs.length), saves0 = await page.evaluate(() => window.__saves.length);
-    const d1 = page.locator('.nt-next-draft:visible'); assert.equal(await d1.count(), 1, 'Servicio: hay «Guardar borrador»');
+    const d1 = page.locator('.nt-next-draft:visible'); assert.equal(await d1.count(), 1, 'Antes: hay «Guardar borrador»');
     assert.equal(await d1.textContent(), 'Guardar borrador');
     await d1.click(); await page.waitForTimeout(150);
     const saves = await page.evaluate((n) => window.__saves.slice(n).map((x) => !!(x.flags && x.flags.complete)), saves0);
@@ -59,7 +59,7 @@ test('celular: «Guardar borrador» en la barra de Servicio y de Nota; guarda si
     assert.match(await page.locator('.nt-next-saved:visible').textContent(), /^Borrador guardado · \d\d:\d\d$/);
     await page.click('[data-next="1"]'); await page.waitForTimeout(100);
     assert.equal(await page.getAttribute('.nt-live', 'data-view'), '2');
-    assert.equal(await visibles(page, '.nt-next-draft'), 1, 'Nota: hay «Guardar borrador»');
+    assert.equal(await visibles(page, '.nt-next-draft'), 1, 'Durante: hay «Guardar borrador»');
     const bar = await page.evaluate(() => { const r = document.querySelector('.nt-next-draft:not([hidden])'); const all = [...document.querySelectorAll('.nt-next-draft')].filter((x) => x.offsetParent); const b = all[0].getBoundingClientRect(); return { h: b.height, dentro: b.right <= innerWidth && b.left >= 0, fijo: getComputedStyle(all[0].closest('.nt-next-w')).position, ok: !!r }; });
     assert.equal(bar.fijo, 'fixed'); assert.ok(bar.dentro, 'no se sale de la pantalla'); assert.ok(bar.h >= 44, 'objetivo táctil de 44 px');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'sin desplazamiento lateral');
@@ -81,10 +81,10 @@ test('celular: con la hoja de firma abierta, la barra no ofrece «Guardar borrad
   const browser = await chromium.launch();
   try {
     const { page } = await abrir(browser, { width: 390, height: 844 });
+    await page.check('.nt-safety input[type=checkbox]');
     await page.click('.nt-stage >> nth=1'); await page.waitForTimeout(100);
     await page.click('[data-blank="placa"]'); await page.click('.nt-opt:text-is("Moderada")');
-    await page.click('.nt-stage >> nth=2'); await page.waitForTimeout(100);
-    await page.click('.pc-save'); await page.waitForSelector('.nt-sign:not([hidden])');
+    await page.click('[data-next="2"]'); await page.waitForSelector('.nt-sign:not([hidden])');
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.nt-next-draft')].map((x) => x.hidden)), [true, true]);
     assert.equal(await page.evaluate(() => document.querySelector('.nt-foot').hidden), true, 'el pie también se oculta');
   } finally { await browser.close(); }

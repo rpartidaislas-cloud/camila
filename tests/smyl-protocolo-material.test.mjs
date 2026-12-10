@@ -476,7 +476,7 @@ test('revisión estática: el selector usa el inventario real y el descuento sol
   // El movimiento solo se publica desde consume(), que solo se invoca desde runConsume(), que solo se invoca tras guardar o al reintentar.
   assert.equal((js.match(/smyl_post_inventory_movement/g) || []).length, 1);
   assert.equal((js.match(/runConsume\(\)/g) || []).length, 3, 'definición + afterSaved + reintento');
-  assert.match(js, /else if \(!st\.note\.signed\) \{ signErr = st\.note\.signError \|\| 'No se pudo firmar la nota\.'; persist\(\); paint\(\); \}\s*else \{ (?:if \([^\n]*?\) aftercareId = String\(st\.note\.id\); )?persist\(\); afterSaved\(\); \}/, 'el motor (cuenta y material) corre solo con la nota FIRMADA; si la firma falla, la tarjeta sigue abierta');
+  assert.match(js, /else if \(!st\.note\.signed\) \{ signErr = st\.note\.signError \|\| 'No se pudo firmar la nota\.'; (?:if \(narrow\(\)\) \{ view = 3; viewTouched = true; \} )?persist\(\); paint\(\); \}\s*else \{ (?:if \([^\n]*?\) aftercareId = String\(st\.note\.id\); )?persist\(\); afterSaved\(\); \}/, 'el motor (cuenta y material) corre solo con la nota FIRMADA; si la firma falla, la tarjeta sigue abierta');
   assert.match(js, /if \(!complete\) \{ st\.note\.draftAt = nowIso\(\); persist\(\); paint\(\); \}/, 'un borrador solo guarda la nota: sin descuento ni cuenta');
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML|localStorage|sessionStorage/);
   const p360 = read('smyl-patient-360.js');

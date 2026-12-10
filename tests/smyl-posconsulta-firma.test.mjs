@@ -40,10 +40,11 @@ const listo = async (browser, extra, conAftercare = true) => {
     window.__reauth = []; window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) };
     if (on) window.SmylAftercare = { openNote: () => {} };
   }, conAftercare);
-  await r.page.click('[data-blank="placa"]'); await r.page.click('.nt-opt:text-is("Moderada")');
+  await r.page.click('[data-stage="2"]'); await r.page.click('[data-blank="placa"]'); await r.page.click('.nt-opt:text-is("Moderada")');
   return r;
 };
-const firmar = async (page) => { await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go'); await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent)); };
+// La seguridad se confirma en «Antes»; luego «Firmar nota» y «Firmar».
+const firmar = async (page) => { await page.click('[data-stage="1"]'); await page.check('.nt-safety input[type=checkbox]'); await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible'); await page.click('.pc-sign-go'); await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent)); };
 
 test('si el fixture carga la fuente real (sin mutación) la mutación es aplicable', () => { assert.ok(source.includes('pc-aftercare')); });
 

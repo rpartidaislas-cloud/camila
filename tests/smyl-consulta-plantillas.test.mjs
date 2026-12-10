@@ -160,6 +160,8 @@ async function abrir(browser, width, query, height = 900) {
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(pathToFileURL(root + 'tests/fixtures/smyl-consulta-procedimiento-preview.html').href + '?' + query);
   await page.waitForSelector('.pc-wrap'); await page.waitForTimeout(150);
+  // La tarjeta abre en «Antes» (servicio, material y seguridad); estas pruebas trabajan sobre la nota, que está en «Durante».
+  await page.click('[data-stage="2"]');
   return { page, errs };
 }
 const paper = (page) => page.$eval('.nt-paper', (e) => e.innerText.replace(/\s+/g, ' ').trim());
@@ -172,15 +174,16 @@ test('limpieza: boca completa, sin odontograma, espacios que se tocan, nota con 
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental'));
     const t = async (s) => page.locator(s).count();
     assert.equal(await t('.pc-map'), 0, 'sin odontograma'); assert.equal(await t('.pc-surf-b'), 0); assert.equal(await t('.nt-pop'), 0, 'ninguna ventana abierta al inicio');
-    await page.click('[data-stage="1"]'); assert.match((await page.innerText('.nt-proc')).replace(/\s+/g, ' '), /Servicio.*Limpieza dental.*Otro servicio/i); assert.equal(await t('.nt-svc-opt'), 0, 'con el servicio elegido la lista queda plegada'); assert.equal(await page.locator('.nt-change').count(), 0, 'no hay menú de procedimiento: el formato sale del servicio'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /Procedimiento|Formato de nota/); await page.click('[data-stage="2"]');
+    await page.click('[data-stage="1"]'); assert.match((await page.innerText('.nt-proc')).replace(/\s+/g, ' '), /Antes.*Limpieza dental.*Otro servicio/i); assert.equal(await t('.nt-svc-opt'), 0, 'con el servicio elegido la lista queda plegada'); assert.equal(await page.locator('.nt-change').count(), 0, 'no hay menú de procedimiento: el formato sale del servicio'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /Procedimiento|Formato de nota/); await page.click('[data-stage="2"]');
     assert.equal(await t('[data-blank="agent"]'), 0, 'limpieza no lleva renglón de anestesia por omisión');
     assert.equal(await page.getAttribute('.pc-allergy', 'data-tone'), 'alert'); assert.match(await page.textContent('.pc-allergy'), /Penicilina/);
     assert.match(await page.textContent('.nt-who'), /Paciente de prueba.*Cita 10:30/);
     assert.equal(await page.textContent('.nt-h'), 'Profilaxis · boca completa.');
-    assert.match(await page.textContent('.pc-missing'), /^Falta 1: algún dato de la nota/, 'el servicio de la cita ya llega elegido: no hay «confirmar el servicio»'); assert.equal(await page.locator('[data-step=services] .pc-accept:visible').count(), 0);
+    assert.match(await page.textContent('.pc-missing'), /^Falta 2: confirmar paciente, sitio y alergias, algún dato de la nota/, 'el servicio de la cita ya llega elegido: no hay «confirmar el servicio»'); assert.equal(await page.locator('[data-step=services] .pc-accept:visible').count(), 0);
     assert.equal(await page.locator('.nt-paper [data-blank="placa"]').count(), 0, 'un espacio opcional vacío no va dentro de la oración');
     assert.equal(await page.textContent('.nt-opt-chip[data-blank="placa"]'), '+ Placa', 'se ofrece como ficha bajo la nota'); assert.doesNotMatch(await page.textContent('.pc-wrap'), /opcional/i, 'la palabra «opcional» ya no aparece');
     assert.match(await page.textContent('.nt-optrow'), /^Agregar si hizo falta:/);
+    await page.click('[data-stage="2"]');
     // Un espacio se abre con un toque: ✓ en lo elegido, se cierra y el foco vuelve al espacio.
     await page.click('[data-blank="placa"]');
     assert.equal(await page.getAttribute('[data-blank="placa"]', 'aria-expanded'), 'true');
@@ -345,7 +348,7 @@ test('mientras se firma no se mueve el formato: quitar el servicio no hace nada'
   const browser = await chromium.launch();
   try {
     const { page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental') + '&confirmado=1');
-    await pick(page, 'placa', 'Moderada'); await page.click('.pc-save'); await page.click('.nt-check'); await page.click('.pc-sign-go');
+    await pick(page, 'placa', 'Moderada'); await page.click('[data-stage="1"]'); await page.check('.nt-safety input[type=checkbox]'); await page.click('.pc-save'); await page.click('.pc-sign-go');
     await page.waitForFunction(() => window.__saves.length === 1 || document.querySelector('.pc-sign-go').disabled);
     assert.equal(await page.evaluate(() => document.querySelector('.pc-sign-go').disabled), true, 'se está firmando');
     const antes = await page.evaluate(() => JSON.stringify([window.__api.state().proc, window.__api.state().service.items]));

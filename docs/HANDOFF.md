@@ -1,13 +1,85 @@
 ## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
 
-- **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la etapa Cierre (Fase 4). En Servicio y Nota no había forma de guardar el borrador.
-- **Arreglo** (`smyl-protocol-checklist.js` v24, `.css` v17):
-  - La barra fija de «Siguiente» de Servicio y Nota lleva también «Guardar borrador» (`.nt-next-draft`), con el mismo guardado (`runSave(false)`), el mismo texto «Guardando…» y debajo «Borrador guardado · hh:mm».
+- **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
+- **Arreglo** (`smyl-protocol-checklist.js` v28, `.css` v19, sobre las v27/v18 de main):
+  - La barra fija de «Siguiente» de Antes y Durante lleva también «Guardar borrador» (`.nt-next-draft`), con el mismo guardado (`runSave(false)`), el mismo texto «Guardando…» y debajo «Borrador guardado · hh:mm».
   - Se oculta con la nota bloqueada o con la hoja de firma abierta, igual que el pie.
   - En escritorio esa copia no se ve (el pie ya está a la vista). No lleva la clase `pc-draft`, así que las pruebas que buscan el botón del pie no cambian.
 - `CACHE_VERSION` `-borrador-celular-v1`. Copias en `mobile/www/`.
 - **Pruebas:** `tests/smyl-borrador-celular.test.mjs` (4 pruebas; mutaciones `sin_boton_celular`, `visible_en_escritorio`, `no_guarda`, `visible_con_hoja_de_firma`).
 - **No probado:** celular real; solo Chromium a 390 px.
+## 2026-12-10 — Claude — Consulta: «Pedir reseña» con permiso de promociones y «Cotizar» (Fase D, sin SQL; cambia la Edge Function `lana-inbox`)
+
+- **Qué:**
+  - «Después» · WhatsApp: botón «Pedir reseña» (plantilla `solicitud_resena_v1`, de mercadotecnia). Solo aparece si el paciente **aceptó** promociones (`smyl_patient_privacy_status`, finalidad `marketing`). Si no, dice «Reseña: el paciente no acepta promociones.», «Reseña: falta su permiso para promociones (regístralo en Privacidad).» o «Reseña: no pudimos revisar su permiso para promociones.». Como los demás, solo abre el chat con la plantilla llena; una persona envía.
+  - «Cotizar» (en la fila «Plan de tratamiento»): abre la cotización del paciente (`SmylProposals.forPatient`), donde ya existe «Enviar por WhatsApp» (plantillas de utilidad).
+- **Servidor (`supabase/functions/lana-inbox/index.ts`, núcleo en `_shared/marketing-consent-core.mjs`):** antes de mandar **o programar** una plantilla a LANA:
+  - Si el envío viene con `require_consent: 'marketing'` (lo manda «Pedir reseña»), exige paciente vinculado y permiso `granted`; si no, rechaza (409/403/503 con código `marketing_*`).
+  - En cualquier otro envío de plantilla: solo se bloquea una plantilla de categoría MARKETING a un paciente que **retiró** su permiso (`revoked`). Si en ese caso no se puede saber la categoría, se rechaza (503). Pacientes sin decisión registrada y chats sin paciente siguen como antes (decisión de Ricardo, 2026-12-10).
+  - `require_consent` nunca se reenvía a LANA; solo endurece.
+  - Si no se pudo leer el permiso de un chat vinculado (error de base de datos), una plantilla MARKETING o de categoría desconocida tampoco sale (503 `marketing_unverifiable`); las de utilidad sí. Una excepción en la comprobación responde 503, no 500 (no se marca como envío dudoso).
+  - **Fuera de esta comprobación (revisión, Opus):** `appointment-reminders` (seguimiento de cotización, plan de pagos, recordatorios y **feedback**, cuya plantilla configura la clínica), `appointment-negotiations`, `mila-interview` (previsita), `privacy-notice-dispatch` (solo revisa la finalidad `whatsapp`); en `lana-inbox`, `retry_scheduled` y `type: forward`; y lo que LANA envía por su cuenta. Si alguna de esas usa plantillas de mercadotecnia, hay que llevarles la misma regla.
+- **Tarjeta:** si el usuario no puede leer la privacidad del paciente (42501) dice «Reseña: sin acceso a la privacidad del paciente.».
+- **Chat (`smyl-inbox.js` v117):** `SmylInbox.sendTemplate(..., { requireConsent: 'marketing' })` lo manda solo en ese envío. Un rechazo `marketing_*` ahora se ve con su motivo (antes salía solo «No se envió»).
+- **⚠️ Despliegue manual:** hay que desplegar la Edge Function `lana-inbox` (el repositorio no la despliega). Sin desplegarla, el botón de la tarjeta sigue exigiendo el permiso en pantalla, pero el servidor no lo comprueba.
+- **Archivos:** `smyl-protocol-checklist.js` (v27), `smyl-patient-360.js` (v80), `smyl-consultorio.js` (v28), `smyl-inbox.js` (v117), `app.html`, `sw.js` (`-resena-cotizar-v1`), copias en `mobile/www/`; `supabase/functions/lana-inbox/index.ts`, `supabase/functions/_shared/marketing-consent-core.mjs`; pruebas `tests/marketing-consent-core.test.mjs`, `tests/smyl-inbox-require-consent-browser.test.mjs`, más casos en `tests/smyl-despues-whatsapp.test.mjs` (y versiones en `smyl-consulta-registro`).
+- **Límites / no probado:** no corrí Deno ni la Edge real (la lógica tiene pruebas en node y el orden en `index.ts` tiene prueba estática; el archivo transpila sin errores). No confirmé que LANA devuelva `category` en `/inbox/whatsapp/templates`; si no la devuelve, a un paciente con permiso retirado se le rechazará toda plantilla (falla cerrado). Un mensaje ya programado se envía aunque el paciente retire el permiso después (eso lo decide LANA). No se afirma cumplimiento de la LFPDPPP ni de ninguna NOM.
+
+## 2026-12-10 — Claude — Consulta: registro de la atención y atajo al plan (Fase C, sin SQL)
+
+- **Qué (todo opcional; no bloquea la firma):**
+  - «Antes»: casilla «Instrumental estéril» y campo «Ciclo o paquete»; junto al material, «Lote previsto: … · lote L1 · cad. 01/2099» (solo lectura, mismo reparto FEFO del descuento; los lotes reales se eligen al descontar tras firmar). Sin permiso de inventario no se lee ni se muestra.
+  - «Durante»: «Inicio» (botón «Empezar ahora»; nunca se llena solo), «Fin» y «Asistió».
+  - Al pulsar «Firmar nota», si hay inicio y no hay fin, el fin = hora de ahora; la hoja de firma lo marca («fin: hora de este equipo al abrir la firma; cámbiala en «Durante» si no es») y se recalcula si se vuelve a abrir. Escribir el fin a mano quita la marca. Si «ahora» queda antes del inicio, no se pone fin.
+  - El texto de la nota termina con «Registro: inicio 10:32, fin 11:05. Asistió: Ana López. Instrumental estéril (ciclo 12).» (omite lo vacío; sin nota base no se inventa nada; se recorta la base, nunca la frase). Queda en el documento firmado (campo `plan`), así que es inmutable. La hoja de firma muestra «Registro». Sin datos de registro el texto es idéntico al de antes.
+  - «Después»: «Abrir plan de tratamiento» (si el anfitrión lo ofrece). Ficha: pestaña Tratamiento. Consultorio: abre la ficha del paciente y, solo cuando ya es la de ese paciente (`SmylPatient360.context`), la pestaña Tratamiento.
+- **Por qué sin SQL:** no hay columnas de asistente ni enlace esterilización↔consulta; la hora real ya la guarda el servidor (`saved_at`, firma, `started_at`/`completed_at` del procedimiento). Esto deja constancia en la nota; si se quiere como datos estructurados, hace falta una migración.
+- **Archivos:** `smyl-protocol-checklist.js` (v26), `.css` (v18), `smyl-patient-360.js` (v79), `smyl-consultorio.js` (v27), `app.html`, `sw.js` (`-registro-consulta-v1`), copias en `mobile/www/`; fixture (`plan`, `lotes`, `sininv`, `guardada`, `sinreg`); prueba nueva `tests/smyl-consulta-registro.test.mjs` (12 pruebas, 11 mutaciones).
+- **Revisión (reviewer, Opus):** pidió que el atajo del consultorio no tocara la ficha anterior, marcar el fin automático en la hoja y recalcularlo, no cortar la frase de registro y probar el caso sin inventario. Arreglado.
+- **Límites:** las horas son HH:MM del reloj del equipo (sin fecha ni zona). El hallazgo→plan es solo un atajo: no crea renglones del plan (no hay RPC por renglón). No probé el atajo del consultorio en la app real ni en un teléfono real. El contenido (qué registrar sobre esterilización, asistente y horas) debe validarlo el responsable clínico; no se afirma cumplimiento de ninguna NOM.
+
+## 2026-12-10 — Claude — Consulta: «Después» con WhatsApp (Fase B, sin SQL)
+
+- **Qué:** en la etapa «Después» de la tarjeta Consulta hay una fila «WhatsApp» con dos botones que **solo preparan** el mensaje; una persona lo revisa y lo envía desde Mensajes:
+  - «Recordar saldo» abre el chat con la plantilla de cobro (`SmylInbox.collect`, el mismo camino de Cobros). Siguen aplicando «no contactar»/BAJA, el horario y el aviso de 7 días.
+  - «Confirmar próxima cita» (solo si hay una cita futura) usa `SmylInbox.compose`: con la ventana de 24 h abierta deja el texto escrito; cerrada abre la plantilla `cita_confirmada_v1` con nombre, clínica, fecha y hora ya llenos.
+  - Sin chat vinculado dice «Sin chat de WhatsApp vinculado. Vincúlalo desde Mensajes.»; si no se puede leer, lo dice. Sin permiso de Mensajes dice «Sin acceso a Mensajes.» y no busca; si el permiso llega después (`smyl:inbox-access`), reintenta.
+  - La fecha y hora del mensaje salen en la zona de la sucursal de la cita (respaldo `America/Mexico_City`) y con el formato de los avisos de Agenda («jueves 24 de diciembre», «10:30 am»), no en la zona del navegador.
+  - «Preparar indicaciones y seguimiento» (posconsulta) sigue igual, al firmar.
+- **Cómo encuentra el chat:** `SmylProtocolChecklist.findWhatsappChat(tenant, patient)` lee `camila_lana_handoffs` (como `loadChatLinks` de Cobros) solo si el usuario tiene Mensajes (`SmylInbox.canAccess()`), y toma el vínculo de WhatsApp más reciente. Se busca una vez por tarjeta. Los anfitriones (ficha 360 y Consultorio) pasan `findChat` y `nextAppointmentAt`.
+- **Archivos:** `smyl-protocol-checklist.js` (v25), `smyl-patient-360.js` (v78), `smyl-consultorio.js` (v26; lee `branch_id` de la próxima cita y `timezone` de la sucursal), `app.html`, `sw.js` (`CACHE_VERSION` `-despues-whatsapp-v1`), copias en `mobile/www/`; fixture `smyl-consulta-procedimiento-preview.html` (`wa=ok|none|error`); prueba nueva `tests/smyl-despues-whatsapp.test.mjs` (8 pruebas con el navegador en UTC, 6 mutaciones: `boton_sin_chat`, `sin_plantilla`, `sin_permiso_chat`, `otro_canal`, `sin_acceso_vacio`, `zona_del_navegador`).
+- **Límites:** no probé el envío real por WhatsApp ni que `cita_confirmada_v1` esté aprobada en Meta (si no lo está, el chat avisa y no envía). Las reglas de cobro («no contactar», horario, 7 días) siguen solo en el cliente, como antes. No lo vi en un teléfono real.
+- **Revisión (reviewer, Opus):** pidió «Sin acceso» en vez de «sin chat» y la zona de la sucursal en la fecha; ambos arreglados con prueba. Señaló algo **previo** (no lo introduce este cambio): en `camila_lana_handoffs` la política permisiva `camila_lana_handoffs_read` (migración `20261030110000`) anula con OR el filtro por paciente de `camila_lana_handoffs_scoped_read`; queda la restrictiva `smyl_chat_assignment_guard`. Quien tiene Mensajes puede leer el vínculo chat→paciente de los chats que ya ve. Arreglo sugerido: una migración que quite la permisiva, revisando antes a quién afecta.
+- **Arnés:** `tests/qa/ficha-contexto-smoke.cjs` fallaba de madrugada (00:00–05:00 UTC) porque la visita de hoy del paciente de prueba («hace 5 h») caía en el día anterior; ahora se ancla al día de hoy. No era un fallo del código.
+- **No incluido:** recordatorio de revisión («volver en X meses»): las plantillas existentes (`limpieza_semestral_v1`, `reactivacion_paciente_v1`) son de mercadotecnia y no hay emisor; va con la Fase D (consentimiento de mercadotecnia).
+
+## 2026-12-09 — Claude — Consulta: etapas «Antes · Durante · Después» (Fase A, sin SQL)
+
+- **Qué:** la tarjeta «Consulta» (`smyl-protocol-checklist.js` v24, `.css` v17) pasa de «Servicio / Nota / Cierre / Firmar» a tres etapas:
+  - **Antes:** servicio, material (antes estaba en «Cierre») y un bloque nuevo «Seguridad». Ahí está la casilla «Confirmé paciente, sitio y alergias» (antes se marcaba al firmar), junto con consentimiento, presión y peso cuando el procedimiento los pide. También hay un botón para revisar o cambiar la pieza o zona, que usa el mismo odontograma.
+  - **Durante:** la nota (espacios, odontograma, anestesia, «Dictar»). Termina en «Firmar nota».
+  - **Después:** cuenta y próxima cita. También termina en «Firmar nota».
+  - Firmar ya no es una etapa: es el botón al final de «Durante» y «Después», y el de la columna «Para firmar» (antes «Antes de firmar»).
+- **Reglas:**
+  - Sin la seguridad confirmada, «Firmar nota» lleva a «Antes» y enfoca la casilla.
+  - Si la pieza cambia después de confirmarla (en la nota, por MILA o por el plan), hay que confirmarla de nuevo.
+  - La hoja de firma muestra lo confirmado. Solo pide una casilla («Revisé lo que propuso MILA o lo de siempre») si hay algo que propuso MILA (presión, anestesia u observaciones) o «lo de siempre» sin revisar. Sin marcarla no se firma.
+  - Si el procedimiento exige consentimiento o presión y faltan, «Firmar nota» también lleva a «Antes» y dice qué falta. Si aun así la validación de la firma los rechaza, «Corregir en «Antes»» lleva ahí.
+  - Al entrar a «Antes» se releen consentimientos, presión, peso y ASA (p. ej. un consentimiento firmado durante la visita).
+  - La casilla de revisión se puede desmarcar: lo propuesto vuelve a «por revisar». Si MILA propone algo nuevo con la casilla marcada, se desmarca.
+  - En celular, si la firma falla, la tarjeta pasa a «Después», donde se ve el aviso.
+  - No cambiaron la validación (`PS.prepareProcedure`), el guardado, la firma, el descuento ni la cuenta.
+- **Odontograma:** en escritorio se abre dentro de la tarjeta (debajo de la nota o de «Seguridad»), así ya no tapa la barra de etapas ni la nota. En celular sigue siendo una hoja desde abajo.
+- **Archivos:** `smyl-protocol-checklist.{js,css}`, `app.html`, `sw.js` (`CACHE_VERSION` `-antes-durante-despues-v1`) y sus copias en `mobile/www/`.
+- **Revisión (reviewer, Opus):** pidió cambios: desmarcar la revisión no surtía efecto; la lectura de seguridad no se refrescaba; en celular el error de firma quedaba fuera de vista; consentimiento o presión faltantes se descubrían al firmar. Todo quedó arreglado. Tienen prueba: desmarcar la revisión, la pieza en «Antes», el cambio de pieza y la anestesia de MILA (nueva al final de `smyl-nota-firma`). **Sin prueba propia:** que falte consentimiento o presión lleve a «Antes» antes de firmar, la relectura de seguridad al volver a «Antes» (`refreshSafety`) y el paso a la etapa 3 en celular cuando falla la firma. Pendiente menor: si solo falta consentimiento o presión, el foco va a la casilla de seguridad y no al campo que falta; y mientras se relee la seguridad, el campo de presión puede aparecer un instante. `smyl-protocolo-material` fija con regex la rama de firma fallida y se ajustó para aceptar el cambio de vista en celular.
+- **Pruebas adaptadas al flujo nuevo** (mismas comprobaciones, ahora en su lugar nuevo, y algunas nuevas: llevar a «Antes», reconfirmar, la casilla de revisión, «Corregir en «Antes»»): `smyl-nota-firma`, `smyl-consulta-prellenada`, `smyl-consulta-plantillas`, `smyl-protocolo-consulta`, `smyl-protocolo-servicio-cargo`, `smyl-posconsulta-firma`, `smyl-consultorio-panel` y `tests/qa/ficha-contexto-smoke.cjs` («Todo bien»).
+- **Límites / no probado:**
+  - No lo probé en un teléfono real ni con la app conectada a SMYL; solo con fixtures y el humo.
+  - El contenido clínico de la lista de seguridad lo debe validar el responsable clínico. No se afirma cumplimiento de ninguna NOM.
+- **Falta (fases acordadas):**
+  - **B:** en «Después», mensajes por WhatsApp (indicaciones/posconsulta, cobro, confirmación de cita, recordatorio).
+  - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
+  - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
 
 ## 2026-12-10 — Claude — Humo de la ficha: ya no depende de la hora en que se corre
 

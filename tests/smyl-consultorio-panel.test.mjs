@@ -239,7 +239,7 @@ probar('tocar una fila abre el panel lateral con la lista del protocolo de ese p
   const caja = await page.$eval('[data-co-drawer]', (n) => { const r = n.getBoundingClientRect(); return [r.x, r.width, r.height, innerWidth, innerHeight]; });
   assert.ok(caja[0] > 800 && caja[1] <= 461 && caja[2] === caja[4], 'a la derecha en computadora: ' + caja);
   assert.equal(await page.textContent('#co-drawer-title'), 'María Rodríguez de la Garza');
-  assert.match(await page.textContent('[data-co-drawer]'), /Servicio[\s\S]*Nota[\s\S]*Cierre[\s\S]*Antes de firmar/);
+  assert.match(await page.textContent('[data-co-drawer]'), /Antes[\s\S]*Durante[\s\S]*Después[\s\S]*Para firmar/);
   assert.equal(await page.getAttribute('[data-appt=a2]', 'data-selected'), 'true');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   await page.keyboard.press('Escape');
@@ -340,15 +340,15 @@ probar('inventario en el panel: material elegido, guardar, cerrar a mitad del de
   });
   await page.click('[data-appt=a2] .co-drow-main'); await page.waitForSelector('[data-co-drawer] .pc-wrap');
   
-  await page.click('[data-co-drawer] [data-stage="3"]');   // la tarjeta va por etapas: el material está en «Cierre»
+  await page.click('[data-co-drawer] [data-stage="1"]');   // la tarjeta va por etapas: el material está en «Antes»
   await page.click('[data-co-drawer] .pc-add-mat');
   await page.click('[data-co-drawer] [aria-label="Más Resina A2"]'); await page.click('[data-co-drawer] .nt-sheet-done');   // la hoja «Material de hoy» se cierra con «Listo»
   // El descuento corre al FIRMAR (el borrador solo guarda la nota).
   await page.click('[data-co-drawer] [data-stage="2"]');
   await page.fill('[data-co-drawer] .nt-que-ta', 'Resina clase I.'); await page.click('[data-co-drawer] [data-blank="agent"]'); await page.evaluate(() => [...document.querySelectorAll('.nt-pop .nt-opt')].find((b) => b.textContent === 'Sin anestesia').click());   // lo obligatorio de la nota para poder firmar
   await page.evaluate(() => { document.querySelector('[data-co-drawer] [data-blank="site"]').click(); [...document.querySelectorAll('.nt-pop .nt-zone')].find((b) => b.textContent === 'Boca completa').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-  await page.click('[data-co-drawer] [data-stage="3"]');
-  await page.click('[data-co-drawer] .pc-save'); await page.check('[data-co-drawer] .nt-sign input[type=checkbox]'); await page.click('[data-co-drawer] .pc-sign-go');
+  await page.click('[data-co-drawer] [data-stage="1"]'); await page.check('[data-co-drawer] .nt-safety input[type=checkbox]');   // seguridad en «Antes» (después de elegir la zona)
+  await page.click('[data-co-drawer] .pc-save'); await page.click('[data-co-drawer] .pc-sign-go');
   await page.waitForFunction(() => /Descontando el material/.test(document.querySelector('[data-co-drawer]').textContent));
   await page.click('[data-co-drawer-close]');                                  // se cierra a mitad del descuento
   assert.equal(await page.isHidden('[data-co-drawer]'), true);
