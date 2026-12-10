@@ -1,3 +1,9 @@
+## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
+
+- **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.
+- **CLAUDE.md:** cómo cargar PGlite/jsdom en pruebas nuevas y sección «Entorno en la nube «camila»» (cómo elegirlo, qué instala, cómo comprobarlo y qué hacer si falta).
+- **Límites:** ninguna sesión ha arrancado todavía en «camila» (el script no se ha visto correr allí); las claves de Supabase y Facturapi siguen solo en «Default».
+
 ## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
 
 - **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
