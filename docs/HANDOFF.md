@@ -1,3 +1,16 @@
+## 2026-12-10 — Claude — Consulta: registro de la atención y atajo al plan (Fase C, sin SQL)
+
+- **Qué (todo opcional; no bloquea la firma):**
+  - «Antes»: casilla «Instrumental estéril» y campo «Ciclo o paquete»; junto al material, «Lote previsto: … · lote L1 · cad. 01/2099» (solo lectura, mismo reparto FEFO del descuento; los lotes reales se eligen al descontar tras firmar). Sin permiso de inventario no se lee ni se muestra.
+  - «Durante»: «Inicio» (botón «Empezar ahora»; nunca se llena solo), «Fin» y «Asistió».
+  - Al pulsar «Firmar nota», si hay inicio y no hay fin, el fin = hora de ahora; la hoja de firma lo marca («fin: hora de este equipo al abrir la firma; cámbiala en «Durante» si no es») y se recalcula si se vuelve a abrir. Escribir el fin a mano quita la marca. Si «ahora» queda antes del inicio, no se pone fin.
+  - El texto de la nota termina con «Registro: inicio 10:32, fin 11:05. Asistió: Ana López. Instrumental estéril (ciclo 12).» (omite lo vacío; sin nota base no se inventa nada; se recorta la base, nunca la frase). Queda en el documento firmado (campo `plan`), así que es inmutable. La hoja de firma muestra «Registro». Sin datos de registro el texto es idéntico al de antes.
+  - «Después»: «Abrir plan de tratamiento» (si el anfitrión lo ofrece). Ficha: pestaña Tratamiento. Consultorio: abre la ficha del paciente y, solo cuando ya es la de ese paciente (`SmylPatient360.context`), la pestaña Tratamiento.
+- **Por qué sin SQL:** no hay columnas de asistente ni enlace esterilización↔consulta; la hora real ya la guarda el servidor (`saved_at`, firma, `started_at`/`completed_at` del procedimiento). Esto deja constancia en la nota; si se quiere como datos estructurados, hace falta una migración.
+- **Archivos:** `smyl-protocol-checklist.js` (v26), `.css` (v18), `smyl-patient-360.js` (v79), `smyl-consultorio.js` (v27), `app.html`, `sw.js` (`-registro-consulta-v1`), copias en `mobile/www/`; fixture (`plan`, `lotes`, `sininv`, `guardada`, `sinreg`); prueba nueva `tests/smyl-consulta-registro.test.mjs` (12 pruebas, 11 mutaciones).
+- **Revisión (reviewer, Opus):** pidió que el atajo del consultorio no tocara la ficha anterior, marcar el fin automático en la hoja y recalcularlo, no cortar la frase de registro y probar el caso sin inventario. Arreglado.
+- **Límites:** las horas son HH:MM del reloj del equipo (sin fecha ni zona). El hallazgo→plan es solo un atajo: no crea renglones del plan (no hay RPC por renglón). No probé el atajo del consultorio en la app real ni en un teléfono real. El contenido (qué registrar sobre esterilización, asistente y horas) debe validarlo el responsable clínico; no se afirma cumplimiento de ninguna NOM.
+
 ## 2026-12-10 — Claude — Consulta: «Después» con WhatsApp (Fase B, sin SQL)
 
 - **Qué:** en la etapa «Después» de la tarjeta Consulta hay una fila «WhatsApp» con dos botones que **solo preparan** el mensaje; una persona lo revisa y lo envía desde Mensajes:

@@ -113,6 +113,8 @@
       next: { na: false, has: false },
       // Parte del plan de tratamiento ligada a la cita: solo la ejecución y si ya quedó ligada (la nota se guarda una vez con ella); off = el doctor desmarcó la casilla.
       plan: { executionId: '', linked: false, off: false },
+      // Registro de la consulta (todo opcional, no bloquea la firma): horas HH:MM, quién asistió e instrumental estéril (ciclo o paquete).
+      reg: { start: '', end: '', endAuto: false, assistant: '', sterile: false, cycle: '' },
       message: '',
       details: []
     };
@@ -135,6 +137,7 @@
     var T0 = plantillas();
     if (T0 && !b.proc.id && b.did.text.trim()) { b.proc.id = 'otro'; b.proc.auto = false; b.proc.values.que = b.did.text.trim().slice(0, MAX_DID); }
     b.plan.executionId = str(b.plan.executionId); b.plan.linked = b.plan.linked === true; b.plan.off = b.plan.off === true;
+    b.reg.start = str(b.reg.start).slice(0, 5); b.reg.end = str(b.reg.end).slice(0, 5); b.reg.assistant = str(b.reg.assistant).slice(0, 60); b.reg.sterile = b.reg.sterile === true; b.reg.endAuto = b.reg.endAuto === true && !!b.reg.end; b.reg.cycle = str(b.reg.cycle).slice(0, 40);
     if (!Array.isArray(b.charge.ids)) b.charge.ids = [];
     if (!Array.isArray(b.charge.items)) b.charge.items = [];
     if (!b.charge.names || typeof b.charge.names !== 'object') b.charge.names = {};
@@ -169,7 +172,19 @@
     if (!T.hasContent(p.id, v, v.observaciones) && !hasAnesData(st) && !site) return '';
     return T.sentenceText(p.id, noteModel(st));
   }
-  function generatedNote(st) { return noteText(st); }
+  // Frase de registro: «Registro: inicio 10:32, fin 11:05. Asistió: Ana López. Instrumental estéril (ciclo 12).» Vacía si no hay nada.
+  function regText(st) {
+    var r = st.reg || {}, parts = [], t = [];
+    if (str(r.start).trim()) t.push('inicio ' + str(r.start).trim());
+    if (str(r.end).trim()) t.push('fin ' + str(r.end).trim());
+    if (t.length) parts.push('Registro: ' + t.join(', ') + '.');
+    if (str(r.assistant).trim()) parts.push('Asistió: ' + str(r.assistant).trim() + '.');
+    if (r.sterile === true) parts.push(str(r.cycle).trim() ? 'Instrumental estéril (ciclo ' + str(r.cycle).trim() + ').' : 'Instrumental estéril.');
+    return parts.join(' ');
+  }
+  // La frase de registro va al final de la nota; si la nota base está vacía no se inventa una nota solo con el registro.
+  function generatedNote(st) { var base = noteText(st); if (!base.trim()) return ''; var r = regText(st); return r ? base.slice(0, Math.max(0, MAX_NOTE - r.length - 1)) + ' ' + r : base; }   // se recorta la base, nunca la frase de registro
+  function hhmm(d) { d = d || new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   // `did.text` siempre se deriva de `proc`: es el texto que se guarda en la nota.
   function syncDid(st) {
     if (!procDef(st)) return;
@@ -340,6 +355,21 @@
     }
     if (!lines.length) return { error: 'No hay material por descontar.' };
     return { lines: lines };
+  }
+  // Lote(s) que se usarían (informativo; los reales se eligen al descontar): [{name, text}] con «lote L1 · cad. 01/2099» unidos con « + ». Sin lotes o sin alcance, nada.
+  function lotPreview(items, lots, today) {
+    var out = [];
+    (Array.isArray(items) ? items : []).forEach(function (it) {
+      if (!it || !isLotTracked(it, lots)) return;
+      var r = planConsumption([it], lots, today); if (!r.lines) return;
+      var parts = r.lines.map(function (ln) {
+        var l = lotsOf(lots, it.item_id).filter(function (x) { return x.lot_id === ln.lot_id; })[0]; if (!l) return '';
+        var e = l.expires_on ? /^(\d{4})-(\d{2})/.exec(str(l.expires_on)) : null;
+        return 'lote ' + (str(l.lot_code).trim() || 'sin código') + (e ? ' · cad. ' + e[2] + '/' + e[1] : '');
+      }).filter(Boolean);
+      if (parts.length) out.push({ name: str(it.name), text: parts.join(' + ') });
+    });
+    return out;
   }
   // Ubicaciones de la sucursal de la cita (o la activa). Solo si no se conoce la sucursal, todas las activas que la persona puede ver.
   function eligibleLocations(locs, branchId) {
@@ -654,6 +684,7 @@
       paintPatient(); paintNote(); paintSteps(); paintAside(); paintPlan();
       if (sheet && locked()) sheet.close(false);
       if (els.matChips) paintMaterialChips();
+      paintLots(); paintReg();
       if (els.matHint) els.matHint.textContent = kitApplied() ? matHintText() : 'Se descuenta al firmar.';
       if (els.matAi) paintAiBox(els.matAi, false);
       if (els.acc_materials) els.acc_materials.textContent = matOrigin() === 'kit' ? 'Confirmar el material del kit' : 'Confirmar el material sugerido';
@@ -955,9 +986,27 @@
         if (!loc) return { locations: list, location: '', items: [], names: {} };
         return Promise.all([call('smyl_inventory_snapshot', { p_location_id: loc }), loadLots(loc), select('smyl_inventory_items', 'id,name,track_lot').catch(function () { return []; })]).then(function (r) {
           var names = {}; (r[2] || []).forEach(function (x) { if (x && x.id && x.name) names[x.id] = str(x.name); }); (r[0] || []).forEach(function (x) { if (x && x.item_id && x.item_name) names[x.item_id] = str(x.item_name); });
-          return { locations: list, location: loc, items: stockItems(r[0], r[1], r[2], todayKey()), names: names };
+          return { locations: list, location: loc, items: stockItems(r[0], r[1], r[2], todayKey()), names: names, lots: Array.isArray(r[1]) ? r[1] : [] };
         });
       });
+    }
+    // Lote previsto (solo lectura): con el mismo reparto que el descuento. Los lotes reales se eligen al descontar tras firmar. Sin acceso a inventario o sin lotes, no se muestra nada.
+    var lotPrev = { loc: '', lots: null, tried: '' };
+    function paintLots() {
+      if (!els.matLots) return;
+      var m = st.materials, show = canInv && !m.na && !locked() && m.items.length > 0, loc = m.location || (m.items[0] && m.items[0].location_id) || '', lots = null;
+      if (show && loc) {
+        if (pk && pk.stock && pk.stock.location === loc && pk.stock.lots) lots = pk.stock.lots;
+        else if (lotPrev.loc === loc && lotPrev.lots) lots = lotPrev.lots;
+        var key = loc + '|' + m.items.map(function (x) { return x.item_id; }).join(',');
+        if (!(pk && pk.stock && pk.stock.location === loc) && lotPrev.tried !== key) {
+          lotPrev.tried = key;
+          Promise.resolve().then(function () { return loadLots(loc); }).then(function (r) { if (disposed) return; lotPrev.loc = loc; lotPrev.lots = Array.isArray(r) ? r : []; if (host.isConnected) paintLots(); }, function () { /* sin lotes: no se muestra nada */ });
+        }
+      }
+      var rows = show && lots ? lotPreview(m.items, lots, todayKey()) : [];
+      els.matLots.replaceChildren(); els.matLots.hidden = !rows.length;
+      rows.forEach(function (x) { els.matLots.append(el('p', 'nt-lot', 'Lote previsto: ' + x.name + ' · ' + x.text)); });
     }
     function paintMaterialChips() {
       els.matChips.replaceChildren(); els.matChips.hidden = !st.materials.items.length;
@@ -1746,7 +1795,7 @@
       b.dataset.next = String(n); els['next' + n] = b; w.append(b); return w;
     }
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), nextBtn(1));
+      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), sterileBlock(), nextBtn(1));
       return w;
     }
     /* ---------- Guardar lo de hoy como kit del servicio ---------- */
@@ -1837,13 +1886,23 @@
       if (canInv && canManage) { els.matKit = el('div', 'pc-savekit'); els.matKit.hidden = true; els.matKitBtn = btn('Guardar como kit', 'pc-btn pc-step-btn', saveKit); els.matKitMsg = el('p', 'pc-hint', '', { 'aria-live': 'polite' }); els.matKitMsg.hidden = true; els.matKit.append(els.matKitBtn, els.matKitMsg); }
       if (canInv) more.append.apply(more, [els.matChips, picker].concat(els.matKit ? [els.matKit] : [], [naBtn('materials', 'Sin material'), other]));
       else more.append(el('p', 'pc-hint pc-noacc', NO_ACCESS_TEXT), els.matChips, other, naBtn('materials', 'Sin material'));
-      w.append(acts, els.svcNotes, scrim, more);
+      els.matLots = el('div', 'nt-lots', null, { 'aria-live': 'polite' }); els.matLots.hidden = true;
+      w.append(acts, els.matLots, els.svcNotes, scrim, more);
       return w;
     }
     function nextRow() {
       var w = sec('next', 'Próxima cita', 'pc-cl nt-row'), acts = el('div', 'nt-row-a');
       els.nextBtn = btn('Agendar', 'pc-btn nt-link pc-step-btn', function () { var sg = nextSuggestion(); if (typeof c.onSchedule === 'function') { if (sg) c.onSchedule({ preferredStart: sg.start, serviceId: sg.serviceId }); else c.onSchedule(); } paint(); setTimeout(function () { if (host.isConnected) paint(); }, 1500); });
       acts.append(els.nextBtn); w.append(acts); return w;
+    }
+    // «Después»: si el anfitrión sabe abrir el plan, un atajo para anotar lo nuevo que se encontró.
+    function planRow() {
+      var w = el('section', 'pc-sec pc-cl nt-row nt-plan'); w.dataset.step = 'plan-open';
+      var acts = el('div', 'nt-row-a');
+      els.planOpen = btn('Abrir plan de tratamiento', 'pc-btn nt-link pc-step-btn nt-plan-open', function () { try { c.onOpenPlan(); } catch (e) { /* el anfitrión decide cómo abrir el plan */ } });
+      acts.append(els.planOpen);
+      w.append(el('h4', null, 'Plan de tratamiento'), el('p', 'pc-dat', '¿Encontraste algo nuevo? Anótalo en el plan.'), acts);
+      return w;
     }
     function cuentaRow() {
       var w = el('section', 'pc-sec pc-cl nt-row'); w.dataset.step = 'cuenta';
@@ -2019,6 +2078,9 @@
         var first = els.paper.querySelector('.nt-bl.is-req') || (procDef(st).id === 'otro' && !str(st.proc.values.que).trim() ? els.que : null); view = 2; viewTouched = true; paintSteps(); if (first) first.focus();
         return;
       }
+      // Fin automático: hay inicio y no hay fin (o el fin lo puso una apertura anterior), se anota la hora de ahora antes de armar el texto de la firma.
+      // Si «ahora» queda antes del inicio (inicio mal escrito), no se inventa un fin. La hoja lo marca para que la persona lo confirme o lo cambie.
+      if (st.reg.start && (!st.reg.end || st.reg.endAuto)) { var nowT = hhmm(); if (nowT >= st.reg.start) { st.reg.end = nowT; st.reg.endAuto = true; } else { st.reg.end = ''; st.reg.endAuto = false; } syncDid(st); persist(); }
       signErr = ''; signFixable = false; signOpen = true; signKey = ''; reviewed = false; reviewSnap = null;
       ensureSafety(); paint();
       try { els.sign.scrollIntoView({ block: 'nearest' }); } catch (e) { /* sin scroll */ }
@@ -2103,6 +2165,43 @@
       w.append(els.safeSite, lab, els.safeErr, els.signExtra);
       return w;
     }
+    // Registro opcional en «Antes», justo debajo de Seguridad (fuera de su sección: la casilla de seguridad sigue siendo una sola).
+    function sterileBlock() {
+      var sl = el('label', 'nt-check nt-sterile'); els.sterileCb = el('input', null, null, { type: 'checkbox' });
+      sl.append(els.sterileCb, el('span', null, 'Instrumental estéril'));
+      els.sterileCb.addEventListener('change', function () { if (frozen()) { paint(); return; } st.reg.sterile = els.sterileCb.checked; changed(); });
+      els.cycle = el('input', 'nt-cycle', null, { type: 'text', maxlength: '40', placeholder: 'Ciclo o paquete (opcional)', 'aria-label': 'Ciclo o paquete de esterilización' }); els.cycle.value = st.reg.cycle;
+      els.cycle.addEventListener('input', function () { if (frozen()) { paint(); return; } st.reg.cycle = els.cycle.value; changed(); });
+      var sw = el('div', 'nt-sterile-w'); sw.append(sl, els.cycle);
+      return sw;
+    }
+    // «Durante»: inicio, fin y quién asistió (opcional; se agrega al final del texto de la nota).
+    function regRow() {
+      var w = el('div', 'nt-reg', null, { role: 'group', 'aria-label': 'Registro de la consulta' });
+      function lab(text, input) { var l = el('label', 'nt-reg-f'); l.append(el('span', null, text), input); return l; }
+      function set(k, v) { if (frozen()) { paint(); return; } st.reg[k] = v; changed(); }
+      els.regStart = el('input', 'pc-input nt-time', null, { type: 'time' });
+      els.regEnd = el('input', 'pc-input nt-time', null, { type: 'time' });
+      els.regAsst = el('input', 'pc-input nt-asst', null, { type: 'text', maxlength: '60', placeholder: 'Nombre (opcional)' });
+      els.regNow = btn('Empezar ahora', 'pc-btn nt-link nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      ['input', 'change'].forEach(function (ev) {
+        els.regStart.addEventListener(ev, function () { set('start', els.regStart.value); });
+        els.regEnd.addEventListener(ev, function () { if (!frozen()) st.reg.endAuto = false; set('end', els.regEnd.value); });
+      });
+      els.regAsst.addEventListener('input', function () { set('assistant', els.regAsst.value); });
+      var ini = lab('Inicio', els.regStart); ini.append(els.regNow);
+      w.append(ini, lab('Fin', els.regEnd), lab('Asistió', els.regAsst));
+      return w;
+    }
+    function paintReg() {
+      var lk = frozen(), r = st.reg;
+      function sync(i, v) { if (i && document.activeElement !== i && i.value !== v) i.value = v; }
+      if (els.regStart) {
+        sync(els.regStart, r.start); sync(els.regEnd, r.end); sync(els.regAsst, r.assistant);
+        els.regStart.disabled = lk; els.regEnd.disabled = lk; els.regAsst.disabled = lk; els.regNow.disabled = lk; els.regNow.hidden = !!r.start;
+      }
+      if (els.sterileCb) { els.sterileCb.checked = r.sterile; els.sterileCb.disabled = lk; sync(els.cycle, r.cycle); els.cycle.disabled = lk; }
+    }
     function patientName() { try { return (typeof c.patientLine === 'function' && (c.patientLine() || {}).name) || 'Paciente'; } catch (e) { return 'Paciente'; } }
     function paintSafety() {
       if (!els.safety) return;
@@ -2149,7 +2248,7 @@
       els.signCb.parentNode.hidden = !rv; els.signCb.checked = reviewed;
       els.signDetail.textContent = [pend.length ? 'Lo que propuso MILA (' + pend.join(', ') + ')' : '', dflt ? 'lo de siempre prellenado (marcado en la nota)' : ''].filter(Boolean).join(' y ');
       els.sumSafe.textContent = [patientName(), siteText(), allergyShort()].join(' · ');
-      els.sumMat.textContent = signMaterialText(); els.sumCta.textContent = signCuentaText();
+      els.sumMat.textContent = signMaterialText(); els.sumCta.textContent = signCuentaText(); els.sumReg.textContent = (regText(st) || '—') + (st.reg.endAuto && st.reg.end ? ' (fin: hora de este equipo al abrir la firma; cámbiala en «Durante» si no es)' : '');
       var pw = planWanted(); els.sumPlanT.hidden = !pw; els.sumPlan.hidden = !pw; els.sumPlan.textContent = pw ? 'Al firmar, «' + plan.label + '» queda como realizada en el plan.' : '';
       els.signErr.hidden = !signErr; els.signErr.textContent = signErr || ''; els.signFix.hidden = !(signErr && signFixable);
       els.signGo.disabled = signBusy; els.signBack.disabled = signBusy; els.signCb.disabled = signBusy;
@@ -2172,9 +2271,9 @@
       tx.append(strong, els.signDetail); lab.append(els.signCb, tx); lab.hidden = true;
       els.signCb.addEventListener('change', function () { reviewAll(els.signCb.checked); });
       var sum = el('dl', 'nt-sum'); els.sumSafe = el('dd', null, '');
-      els.sumMat = el('dd', null, ''); els.sumCta = el('dd', null, '');
+      els.sumMat = el('dd', null, ''); els.sumCta = el('dd', null, ''); els.sumReg = el('dd', null, '');
       els.sumPlanT = el('dt', null, 'Plan'); els.sumPlan = el('dd', null, ''); els.sumPlanT.hidden = true; els.sumPlan.hidden = true;
-      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'Ya no se edita; se corrige con adenda.'), el('dt', null, 'Seguridad'), els.sumSafe, el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta); sum.append(els.sumPlanT, els.sumPlan);
+      sum.append(el('dt', null, 'Al firmar'), el('dd', null, 'Ya no se edita; se corrige con adenda.'), el('dt', null, 'Seguridad'), els.sumSafe, el('dt', null, 'Material'), els.sumMat, el('dt', null, 'Cuenta'), els.sumCta, el('dt', null, 'Registro'), els.sumReg); sum.append(els.sumPlanT, els.sumPlan);
       els.signErr = el('p', 'pc-err', '', { role: 'alert' }); els.signErr.hidden = true;
       // Si falta consentimiento, presión o peso, se corrigen en «Antes» (donde se capturan).
       els.signFix = btn('Corregir en «Antes»', 'pc-btn nt-link nt-sign-fix', function () { if (signBusy) return; closeSign(); setView(1, true); }); els.signFix.hidden = true;
@@ -2233,8 +2332,8 @@
       // Lo opcional que falta no va en la oración: fichas «+ …» debajo de la nota.
       els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
       els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
-      card.append(stepHead(2, 'Durante'), els.defNote, els.queWrap, els.paper, els.optRow, nextBtn(2));
-      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow(), msgRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
+      card.append(stepHead(2, 'Durante'), els.defNote, els.queWrap, els.paper, els.optRow, regRow(), nextBtn(2));
+      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow(), msgRow()); if (typeof c.onOpenPlan === 'function') rows.append(planRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
       els.retryBtn = btn('Reintentar descuento', 'pc-btn pc-primary', function () { runConsume(); });
@@ -2408,5 +2507,5 @@
 
   return { findWhatsappChat: findWhatsappChat, loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
     noteText: noteText, noteModel: noteModel, ageText: ageText, chargeFailure: chargeFailure, chargeOutcome: chargeOutcome, chargeSummary: chargeSummary, CHARGE_STATES: CHARGE_STATES,
-    todayKey: todayKey, usableLots: usableLots, stockItems: stockItems, planConsumption: planConsumption, eligibleLocations: eligibleLocations, materialSummary: materialSummary, NO_ACCESS_TEXT: NO_ACCESS_TEXT };
+    todayKey: todayKey, usableLots: usableLots, stockItems: stockItems, planConsumption: planConsumption, eligibleLocations: eligibleLocations, materialSummary: materialSummary, regText: regText, lotPreview: lotPreview, NO_ACCESS_TEXT: NO_ACCESS_TEXT };
 });

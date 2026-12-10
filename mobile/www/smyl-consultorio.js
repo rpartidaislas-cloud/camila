@@ -385,6 +385,21 @@
       setTimeout(function () { if (window.SmylPatient360 && typeof window.SmylPatient360.open === 'function') window.SmylPatient360.open('visits'); }, 700);
     }).catch(function () {});
   }
+  // «Abrir plan de tratamiento» desde Después: cierra el cajón, abre la ficha y, cuando está lista, la pestaña de tratamiento (reintenta unas veces).
+  function openFichaTab(patientId, tab) {
+    closeDrawer(true);
+    Promise.resolve(typeof window.verPaciente === 'function' ? window.verPaciente(patientId) : openPatient(patientId)).then(function () {
+      var tries = 0;
+      (function go() {
+        var P = window.SmylPatient360;
+        if (!P || typeof P.open !== 'function') return;
+        // Solo en la ficha de ESTE paciente (como forBilling): mientras carga, o si no se pudo cambiar de ficha, no se toca la anterior.
+        if (typeof P.context === 'function' && !P.context(window.tenantId, patientId)) { if (tries++ < 40) setTimeout(go, 150); return; }
+        var ok = false; try { ok = P.open(tab); } catch (e) { ok = false; }
+        if (!ok && tries++ < 40) setTimeout(go, 150);
+      })();
+    }).catch(function () {});
+  }
   function canManageInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0); }
   function canConsumeInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0 || a.perms.indexOf('inventory.consume') >= 0); }
   function openDrawer(apptId, trigger) {
@@ -452,6 +467,7 @@
           A.openNote({ db: window.sb, clinic: tenant, patient: patient, note: note, isOwner: isOwner(), name: name, serviceId: cur && cur.service_id || '', current: function () { return state.tenant === tenant && window.tenantId === tenant; } });
         }, function () { /* opcional: la ficha conserva el acceso a las indicaciones */ });
       },
+      onOpenPlan: function () { openFichaTab(patient, 'treatment'); },
       onSchedule: function (o) {
         var S = window.SmylSchedule;
         closeDrawer(true);
