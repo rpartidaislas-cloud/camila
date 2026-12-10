@@ -457,6 +457,8 @@
     function persist() { if (typeof c.onChange === 'function') c.onChange(st); }
     // Id de la nota firmada para ofrecer «Preparar indicaciones y seguimiento»; sobrevive a finish() y se limpia al editar o empezar otra consulta.
     var aftercareId = '';
+    // Chat de WhatsApp del paciente para «Después» (se busca una vez por tarjeta; no se borra al terminar la consulta).
+    var wa = { state: 'idle', conv: null };
     function changed() { aftercareId = ''; st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
     function clearHit() { hitOn = false; if (hitTimer) { clearTimeout(hitTimer); hitTimer = null; } }
     // El doctor ya escribió datos del procedimiento: la plantilla deja de seguir al servicio.
@@ -665,6 +667,7 @@
       }
       if (els.cuenta) els.cuenta.textContent = cuentaText();
       if (els.nextBtn) els.nextBtn.textContent = nextText() ? 'Cambiar' : 'Agendar';
+      paintMessages();
       if (els.retry) {
         els.retry.hidden = !locked();
         if (locked()) {
@@ -1847,6 +1850,63 @@
       els.cuenta = el('p', 'pc-dat pc-cuenta', ''); els.cuenta.setAttribute('data-pc-cuenta', '');
       w.append(el('h4', null, 'Cuenta'), els.cuenta); return w;
     }
+    // «Después» · WhatsApp: los botones solo preparan (abren el chat con la plantilla llena); una persona revisa y envía.
+    // Las reglas siguen en Mensajes: «no contactar», plantilla aprobada fuera de las 24 h, permisos del chat.
+    function waEnabled() { return typeof c.findChat === 'function'; }
+    // Sin permiso de Mensajes se dice «Sin acceso» (nunca «sin chat»). El permiso llega tarde: se reintenta con «smyl:inbox-access».
+    function waAccess() { var I = root.SmylInbox; try { return !!(I && typeof I.canAccess === 'function' && I.canAccess()); } catch (e) { return false; } }
+    function onInboxAccess() { if (disposed || !host.isConnected) return; if (wa.state !== 'loading') wa = { state: 'idle', conv: null }; paintMessages(); }
+    if (typeof c.findChat === 'function' && root.addEventListener) root.addEventListener('smyl:inbox-access', onInboxAccess);
+    function loadChat() {
+      if (!waEnabled() || !waAccess() || wa.state !== 'idle') return;
+      wa = { state: 'loading', conv: null };
+      Promise.resolve().then(function () { return c.findChat(); }).then(function (id) {
+        if (disposed) return; wa = id ? { state: 'ok', conv: String(id) } : { state: 'none', conv: null }; if (host.isConnected) paintMessages();
+      }, function () { if (disposed) return; wa = { state: 'error', conv: null }; if (host.isConnected) paintMessages(); });
+    }
+    // Próxima cita: ISO o { at, timeZone } (zona de la sucursal; respaldo America/Mexico_City, como los avisos de Agenda).
+    function nextAt() {
+      try {
+        var v = typeof c.nextAppointmentAt === 'function' ? c.nextAppointmentAt() : null, at = v && typeof v === 'object' ? v.at : v, d = at ? new Date(at) : null;
+        return d && !isNaN(d.getTime()) && d.getTime() > Date.now() ? { date: d, tz: waZone(v && typeof v === 'object' ? v.timeZone : '') } : null;
+      } catch (e) { return null; }
+    }
+    function waZone(z) { try { if (!z) return 'America/Mexico_City'; new Intl.DateTimeFormat('es-MX', { timeZone: z }); return z; } catch (e) { return 'America/Mexico_City'; } }
+    function clinicName() { var t = root.tenantData || {}, cf = t.config || {}; return String(cf.consultorio || t.nombre || '').trim(); }
+    function firstName() { var n = patientName(); return n && n !== 'Paciente' ? n.trim().split(/\s+/)[0] : ''; }
+    function quiet(fn) { Promise.resolve().then(fn).then(null, function () { /* el chat avisa sus propios errores */ }); }
+    function sendCollect() { var I = root.SmylInbox; if (wa.state !== 'ok' || !I || typeof I.collect !== 'function') return; quiet(function () { return I.collect(wa.conv); }); }
+    // Mismo formato que smyl-schedule-message.js («jueves 24 de diciembre», «10:30 am»), en la zona de la sucursal.
+    function confirmText(n) {
+      var d = n.date, tz = n.tz;
+      var fecha = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(d).replace(',', '');
+      var hora = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz }).format(d).replace(/\s*([ap])\.?\s?m\.?/i, function (m, x) { return ' ' + x.toLowerCase() + 'm'; });
+      var name = firstName(), clinic = clinicName();
+      return { fecha: fecha, hora: hora, name: name, clinic: clinic, text: 'Hola' + (name ? ' ' + name : '') + ', tu próxima cita' + (clinic ? ' en ' + clinic : '') + ' quedó para el ' + fecha + ' a las ' + hora + '. Si necesitas cambiarla, responde a este mensaje.' };
+    }
+    function sendConfirm() {
+      var I = root.SmylInbox, d = nextAt(); if (wa.state !== 'ok' || !d || !I || typeof I.compose !== 'function') return;
+      var m = confirmText(d), conv = wa.conv;
+      quiet(function () { return I.compose(conv, m.text, { template: { names: ['cita_confirmada_v1'], variables: [m.name, m.clinic, m.fecha, m.hora] } }); });
+    }
+    function msgRow() {
+      var w = el('section', 'pc-sec pc-cl nt-row nt-wa'); w.dataset.step = 'whatsapp'; els.waRow = w; w.hidden = true;
+      var acts = el('div', 'nt-row-a');
+      els.waCollect = btn('Recordar saldo', 'pc-btn nt-link pc-step-btn nt-wa-collect', sendCollect);
+      els.waConfirm = btn('Confirmar próxima cita', 'pc-btn nt-link pc-step-btn nt-wa-confirm', sendConfirm);
+      els.waNote = el('p', 'pc-dat nt-wa-note', '');
+      acts.append(els.waCollect, els.waConfirm); w.append(el('h4', null, 'WhatsApp'), els.waNote, acts); return w;
+    }
+    function paintMessages() {
+      if (!els.waRow) return;
+      var on = waEnabled(); els.waRow.hidden = !on; if (!on) return;
+      var access = waAccess(); loadChat();
+      var ok = access && wa.state === 'ok', d = ok ? nextAt() : null;
+      els.waCollect.hidden = !ok; els.waConfirm.hidden = !d;
+      els.waNote.textContent = !access ? 'Sin acceso a Mensajes.' : wa.state === 'none' ? 'Sin chat de WhatsApp vinculado. Vincúlalo desde Mensajes.'
+        : wa.state === 'error' ? 'No pudimos revisar su chat de WhatsApp. Ábrelo desde Mensajes.'
+        : ok ? 'Abre el chat con el mensaje listo; tú lo revisas y lo envías.' : 'Buscando su chat de WhatsApp…';
+    }
 
     /* ---------- Guardar borrador y «Firmar nota» ---------- */
     function needs() {
@@ -2174,7 +2234,7 @@
       els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
       els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
       card.append(stepHead(2, 'Durante'), els.defNote, els.queWrap, els.paper, els.optRow, nextBtn(2));
-      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
+      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow(), msgRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
       els.retryBtn = btn('Reintentar descuento', 'pc-btn pc-primary', function () { runConsume(); });
@@ -2304,7 +2364,7 @@
     watch();
     applyKits();
     ensureCatalog();
-    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; if (root.removeEventListener) root.removeEventListener('smyl:inbox-access', onInboxAccess); closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
   /* La parte del plan que la cita lleva ligada (smyl_appointment_procedure). La lee quien monta la tarjeta y se la pasa con setPlanItem.
@@ -2333,7 +2393,20 @@
     });
   }
 
-  return { loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
+  // Chat de WhatsApp vinculado al paciente (el mismo vínculo que usa Cobros). Solo busca si el usuario tiene Mensajes; la tabla la filtra RLS.
+  function findWhatsappChat(tenant, patient) {
+    var I = root.SmylInbox, sb = root.sb;
+    if (!tenant || !patient || !I || typeof I.canAccess !== 'function' || !I.canAccess() || !sb || typeof sb.from !== 'function') return Promise.resolve(null);
+    return Promise.resolve().then(function () {
+      return sb.from('camila_lana_handoffs').select('lana_conversation_id,lana_channel,updated_at').eq('tenant_id', tenant).eq('patient_id', patient).order('updated_at', { ascending: false }).limit(5);
+    }).then(function (r) {
+      if (r && r.error) throw r.error;
+      var row = ((r && r.data) || []).find(function (x) { return x && x.lana_channel === 'whatsapp' && x.lana_conversation_id; });
+      return row ? String(row.lana_conversation_id) : null;
+    });
+  }
+
+  return { findWhatsappChat: findWhatsappChat, loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
     noteText: noteText, noteModel: noteModel, ageText: ageText, chargeFailure: chargeFailure, chargeOutcome: chargeOutcome, chargeSummary: chargeSummary, CHARGE_STATES: CHARGE_STATES,
     todayKey: todayKey, usableLots: usableLots, stockItems: stockItems, planConsumption: planConsumption, eligibleLocations: eligibleLocations, materialSummary: materialSummary, NO_ACCESS_TEXT: NO_ACCESS_TEXT };
 });

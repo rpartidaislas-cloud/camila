@@ -1,3 +1,17 @@
+## 2026-12-10 — Claude — Consulta: «Después» con WhatsApp (Fase B, sin SQL)
+
+- **Qué:** en la etapa «Después» de la tarjeta Consulta hay una fila «WhatsApp» con dos botones que **solo preparan** el mensaje; una persona lo revisa y lo envía desde Mensajes:
+  - «Recordar saldo» abre el chat con la plantilla de cobro (`SmylInbox.collect`, el mismo camino de Cobros). Siguen aplicando «no contactar»/BAJA, el horario y el aviso de 7 días.
+  - «Confirmar próxima cita» (solo si hay una cita futura) usa `SmylInbox.compose`: con la ventana de 24 h abierta deja el texto escrito; cerrada abre la plantilla `cita_confirmada_v1` con nombre, clínica, fecha y hora ya llenos.
+  - Sin chat vinculado dice «Sin chat de WhatsApp vinculado. Vincúlalo desde Mensajes.»; si no se puede leer, lo dice. Sin permiso de Mensajes dice «Sin acceso a Mensajes.» y no busca; si el permiso llega después (`smyl:inbox-access`), reintenta.
+  - La fecha y hora del mensaje salen en la zona de la sucursal de la cita (respaldo `America/Mexico_City`) y con el formato de los avisos de Agenda («jueves 24 de diciembre», «10:30 am»), no en la zona del navegador.
+  - «Preparar indicaciones y seguimiento» (posconsulta) sigue igual, al firmar.
+- **Cómo encuentra el chat:** `SmylProtocolChecklist.findWhatsappChat(tenant, patient)` lee `camila_lana_handoffs` (como `loadChatLinks` de Cobros) solo si el usuario tiene Mensajes (`SmylInbox.canAccess()`), y toma el vínculo de WhatsApp más reciente. Se busca una vez por tarjeta. Los anfitriones (ficha 360 y Consultorio) pasan `findChat` y `nextAppointmentAt`.
+- **Archivos:** `smyl-protocol-checklist.js` (v25), `smyl-patient-360.js` (v78), `smyl-consultorio.js` (v26; lee `branch_id` de la próxima cita y `timezone` de la sucursal), `app.html`, `sw.js` (`CACHE_VERSION` `-despues-whatsapp-v1`), copias en `mobile/www/`; fixture `smyl-consulta-procedimiento-preview.html` (`wa=ok|none|error`); prueba nueva `tests/smyl-despues-whatsapp.test.mjs` (8 pruebas con el navegador en UTC, 6 mutaciones: `boton_sin_chat`, `sin_plantilla`, `sin_permiso_chat`, `otro_canal`, `sin_acceso_vacio`, `zona_del_navegador`).
+- **Límites:** no probé el envío real por WhatsApp ni que `cita_confirmada_v1` esté aprobada en Meta (si no lo está, el chat avisa y no envía). Las reglas de cobro («no contactar», horario, 7 días) siguen solo en el cliente, como antes. No lo vi en un teléfono real.
+- **Revisión (reviewer, Opus):** pidió «Sin acceso» en vez de «sin chat» y la zona de la sucursal en la fecha; ambos arreglados con prueba. Señaló algo **previo** (no lo introduce este cambio): en `camila_lana_handoffs` la política permisiva `camila_lana_handoffs_read` (migración `20261030110000`) anula con OR el filtro por paciente de `camila_lana_handoffs_scoped_read`; queda la restrictiva `smyl_chat_assignment_guard`. Quien tiene Mensajes puede leer el vínculo chat→paciente de los chats que ya ve. Arreglo sugerido: una migración que quite la permisiva, revisando antes a quién afecta.
+- **No incluido:** recordatorio de revisión («volver en X meses»): las plantillas existentes (`limpieza_semestral_v1`, `reactivacion_paciente_v1`) son de mercadotecnia y no hay emisor; va con la Fase D (consentimiento de mercadotecnia).
+
 ## 2026-12-09 — Claude — Consulta: etapas «Antes · Durante · Después» (Fase A, sin SQL)
 
 - **Qué:** la tarjeta «Consulta» (`smyl-protocol-checklist.js` v24, `.css` v17) pasa de «Servicio / Nota / Cierre / Firmar» a tres etapas:

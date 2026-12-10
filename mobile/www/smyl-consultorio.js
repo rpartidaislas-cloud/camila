@@ -15,7 +15,7 @@
   var state = { tenant: null, loaded: false, loading: false, error: '', rows: [], names: {}, services: {}, access: null, accessTenant: null, done: 0, seq: 0, timer: null, visit: null };
   var MEMORY_KEY = 'smyl_visit', MEMORY_HOURS = 6;
   state.interview = null; state.notice = '';
-  state.me = null; state.meTenant = null; state.branches = {}; state.blocks = null; state.blockSeq = 0; state.drawer = null; state.protocol = {};
+  state.me = null; state.meTenant = null; state.branches = {}; state.branchTz = {}; state.blocks = null; state.blockSeq = 0; state.drawer = null; state.protocol = {};
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function skHtml(kind, opts) { return window.SmylSkeleton ? window.SmylSkeleton.html(kind, opts) : '<p class="co-note-dark">' + ((opts && opts.label) || 'Cargando') + '…</p>'; }
@@ -122,11 +122,11 @@
       var res = await Promise.all([
         query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,service_id,professional_id,starts_at,status').eq('tenant_id', state.tenant).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')),
         query(window.sb.from('smyl_services').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; }),
-        query(window.sb.from('smyl_branches').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; })
+        query(window.sb.from('smyl_branches').select('id,name,timezone').eq('tenant_id', state.tenant)).catch(function () { return []; })
       ]);
       state.rows = (res[0] || []).filter(function (r) { return r.status !== 'cancelled'; }).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
       state.services = {}; (res[1] || []).forEach(function (s) { state.services[s.id] = s.name; });
-      state.branches = {}; (res[2] || []).forEach(function (b) { state.branches[b.id] = b.name; });
+      state.branches = {}; state.branchTz = {}; (res[2] || []).forEach(function (b) { state.branches[b.id] = b.name; if (b.timezone) state.branchTz[b.id] = b.timezone; });
       state.done = state.rows.filter(function (r) { return r.status === 'completed'; }).length;
       if (!state.access || state.accessTenant !== state.tenant) await loadAccess();
       await loadMe();
@@ -192,7 +192,7 @@
     });
     var next = block(false, async function () {
       var by = {};
-      (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at }); });
+      (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at, branch_id: a.branch_id || '' }); });
       return by;
     });
     var hist = block(denied || !window.SmylHistoryModel, async function () {
@@ -429,6 +429,10 @@
       var n = state.blocks && state.blocks.next; var list = n && n.status === 'ok' ? (n.by[patient] || []).filter(function (z) { return z.id !== dr.id; }) : [];
       return list.length ? fmtLong(list[0].starts_at) : null;
     }
+    function nextAt() {
+      var n = state.blocks && state.blocks.next; var list = n && n.status === 'ok' ? (n.by[patient] || []).filter(function (z) { return z.id !== dr.id; }) : [];
+      return list.length ? { at: list[0].starts_at, timeZone: state.branchTz[list[0].branch_id] || '' } : null;
+    }
     dr.ctl = C.mount(box, {
       patient: patient, tenant: tenant,
       safety: function () {
@@ -455,6 +459,8 @@
         if (o && o.preferredStart && S && typeof S.forPatient === 'function') { S.forPatient(patient, o.preferredStart, { serviceId: o.serviceId || '', followUp: true }); return; }
         if (typeof window.ir === 'function') window.ir('agenda');
       },
+      // «Después» · WhatsApp: confirmar la próxima cita y recordar saldo abren el chat con el mensaje listo (nunca envían solos).
+      nextAppointmentAt: nextAt, findChat: function () { return typeof C.findWhatsappChat === 'function' ? C.findWhatsappChat(tenant, patient) : Promise.resolve(null); },
       nextAppointment: nextText, canInventory: canConsumeInventory(), canManageInventory: canManageInventory(),
       appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '', startsAt: cur.starts_at || '' } : null; },
       onCharged: function () { scheduleRefresh(dr.id); },

@@ -41,6 +41,9 @@
       return new Promise(function (ok, no) { window.__saves.push({ values: values, flags: flags, opts: opts, done: function (r) { ok(Object.assign({ noteId: flags.noteId, revision: 1, announce: function (x) { window.__events.push(x); } }, r || {})); }, fail: function (m) { no(new Error(m)); } }); if (q.get('auto')) window.__saves[window.__saves.length - 1].done(); });
     },
     offerAftercare: q.get('acare') ? function (id) { window.__acare.push(id); } : undefined,
+    // Fase B («Después» · WhatsApp): wa=ok|none|error simula el chat vinculado del paciente; haycita también da la fecha de la próxima cita.
+    findChat: q.get('wa') ? function () { var w = q.get('wa'); window.__chatLookups = (window.__chatLookups || 0) + 1; return w === 'error' ? Promise.reject(new Error('x')) : Promise.resolve(w === 'ok' ? 'conv-demo' : null); } : undefined,
+    nextAppointmentAt: function () { return q.get('haycita') ? (q.get('tz') ? { at: '2099-12-24T16:30:00.000Z', timeZone: q.get('tz') } : '2099-12-24T16:30:00.000Z') : null; },
     nextAppointment: function () { return q.get('haycita') ? 'jueves 24 de diciembre' : null; }, onSchedule: function (o) { window.__sched.push(o === undefined ? null : o); }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1', startsAt: hoy.toISOString() }; }, onChange: function () {}
   });
 })();
