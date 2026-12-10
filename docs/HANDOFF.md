@@ -1,3 +1,9 @@
+## 2026-12-10 — Claude — Estado en producción de las migraciones de sucursales
+
+- Ricardo confirmó (consultas de verificación, todo `true`) que están **aplicadas en SMYL**: 2B (`20270127110000`, `20270127100000`), Fase 4 (`20270128120000`), 5A (`20270129120000`), 5A-bis (`20270130100000`), 5B-1 (`20270131100000`) y 5B-2 (`20270202110000`, renombrada en el repositorio; el SQL aplicado es idéntico).
+- **Pendiente de despliegue (funciones edge):** `meta-send`, `mila-actions`, `mila-interview`, `secure-clinical-file`, `appointment-negotiations`, `lana-inbox`, `smyl-proposal-share` (2B) y `segment-teeth`, `sign-segmentation-masks` (5B-2). Ojo: un despliegue desde una copia local sin `git pull` sube el código viejo (se vio con `segment-teeth`: la lista de archivos subidos no incluía `_shared/patient-scope.ts`).
+- **Pendiente:** comprobaciones en pantalla (cita con paciente en la lista de espera de otra sucursal; el chat no ofrece pacientes de otra sucursal al vincular; paciente creado desde el chat recibe sucursal; doctor crea y ve su caso en el simulador; propuesta con fotos nuevas), lotes 3 a 9 del informe de fugas (`docs/AUDITORIA_SUCURSALES.md` §10), rol por sucursal y «ver como» (sin decidir).
+
 ## 2026-12-09 — Claude — Sucursales, 5B-2: casos de simulación y fotos de propuestas por paciente y sucursal (SQL; en revisión)
 
 - **Por qué:** la prueba de fugas (`docs/AUDITORIA_SUCURSALES.md` §10) encontró dos fugas ALTAS: `camila_casos` (foto frontal, nombre, teléfono, correo, diagnóstico) se leía y se podía sobrescribir en toda la clínica con solo `clinical.read/write`, y el bucket `smyl-proposal-photos` se podía listar y descargar entero con `proposal.read`.
