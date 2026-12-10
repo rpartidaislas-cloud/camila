@@ -7,6 +7,11 @@
   'use strict';
   var MAX_RECORDS=20,MAX_ALERTS=40;
   var STATUSES=['yes','no','unknown','pending'];
+  var MAX_MENTAL=8;
+  /* Copia para el navegador de COMFORT_OPTIONS / MENTAL_HEALTH_OPTIONS (supabase/functions/_shared/mila-interview-contract.mjs);
+   * una prueba vigila que sean idénticas. */
+  var COMFORT_OPTIONS=[['ruido_blanco','Ruido blanco o música'],['explicar','Que le expliquen cada paso antes de hacerlo'],['pausas','Pausas durante el tratamiento'],['senal','Acordar una señal para detenerse'],['sin_espera','Evitar esperas largas'],['acompanante','Entrar con un acompañante']];
+  var MENTAL_HEALTH_OPTIONS=['Ansiedad','Depresión'];
   /* Los cuatro registros con detalle: clave del documento, campo obligatorio y columnas, en el orden en que se guardan. */
   var RECORD_KINDS={
     allergy:{records:'allergy_records',primary:'substance',fields:['substance','reaction','severity']},
@@ -24,7 +29,7 @@
     if(Number.isNaN(parsed.getTime()))return value;
     return new Intl.DateTimeFormat('es-MX',monthOnly?{month:'long',year:'numeric'}:{day:'numeric',month:'short',year:'numeric'}).format(parsed);
   }
-  function defaultHistory(){return {alerts:[],alerts_status:'pending',allergies:[],allergies_status:'pending',allergy_records:[],conditions:[],conditions_status:'pending',condition_records:[],conditions_since:'',medications:[],medications_status:'pending',medication_records:[],medications_changed_at:'',surgeries:'',surgeries_status:'pending',surgery_records:[],surgery_date:'',dental_history:'',dental_status:'pending',last_dental_visit:'',habits:'',habits_status:'pending',emergency_contact:'',notes:''};}
+  function defaultHistory(){return {alerts:[],alerts_status:'pending',allergies:[],allergies_status:'pending',allergy_records:[],conditions:[],conditions_status:'pending',condition_records:[],conditions_since:'',medications:[],medications_status:'pending',medication_records:[],medications_changed_at:'',surgeries:'',surgeries_status:'pending',surgery_records:[],surgery_date:'',dental_history:'',dental_status:'pending',last_dental_visit:'',habits:'',habits_status:'pending',mental_health:[],mental_health_status:'pending',comfort_options:[],comfort_notes:'',emergency_contact:'',notes:''};}
 
   /* Registros con detalle. Si el documento solo trae las listas antiguas (allergies, conditions, ...) se reconstruyen desde ellas. */
   function records(d,key,legacy){
@@ -46,13 +51,22 @@
     return rows;
   }
   function recordsOf(d,kind){return records(d,RECORD_KINDS[kind].records);}
+  /* Salud mental: lista corta de nombres, comodidades permitidas y nota. Un documento viejo sin estos campos devuelve todo vacío. */
+  function mentalOf(d){
+    var names=arr(d.mental_health).map(text).filter(Boolean).slice(0,MAX_MENTAL),keys=arr(d.comfort_options);
+    var comfort=COMFORT_OPTIONS.filter(function(o){return keys.indexOf(o[0])>=0;}).map(function(o){return o[1];});
+    return {names:names,comfort:comfort,notes:text(d.comfort_notes).slice(0,300)};
+  }
+  function lowerFirst(v){return v.charAt(0).toLowerCase()+v.slice(1);}
   /* Franja de seguridad: la única lectura de alergias y alertas que usa la ficha (encabezado, Resumen, Consulta y conteos). */
   function safetyBand(d){
     d=d||{};var allergies=recordsOf(d,'allergy').map(function(row){return {name:text(row.substance),high:row.severity==='high'};}).filter(function(x){return x.name;});
     var alerts=arr(d.alerts).map(text).filter(Boolean),st=status(d,'allergies_status',allergies.length);
-    var tone=allergies.length||alerts.length?'alert':st==='no'?'clear':'unknown';
+    var mental=mentalOf(d),helps=mental.comfort.map(lowerFirst).concat(mental.notes?[mental.notes]:[]);
+    var mentalText=mental.names.length?'Salud mental: '+mental.names.join(', ')+(helps.length?' · Le ayuda: '+helps.join('; '):''):'';
+    var tone=allergies.length||alerts.length||mental.names.length?'alert':st==='no'?'clear':'unknown';
     var allergyText=allergies.length?'Alergias: '+allergies.map(function(x){return x.name+(x.high?' (grave)':'');}).join(', '):st==='no'?'Sin alergias referidas':'Alergias sin confirmar: pregunta antes de empezar';
-    return {tone:tone,allergies:allergies,alerts:alerts,allergyText:allergyText,confirmed:!!allergies.length||st==='no',count:allergies.length+alerts.length};
+    return {tone:tone,allergies:allergies,alerts:alerts,allergyText:allergyText,mentalHealth:mental.names,comfort:mental.comfort,comfortNotes:mental.notes,mentalText:mentalText,confirmed:!!allergies.length||st==='no',count:allergies.length+alerts.length+mental.names.length};
   }
 
   var SEVERITY={low:'Baja',moderate:'Moderada',high:'Alta'},CONDITION_STATUS={active:'Activa',controlled:'Controlada',resolved:'Resuelta',unknown:'Por confirmar'};
@@ -106,6 +120,9 @@
   function formStatus(f,block,hasData){var value=String(f.get(block+'_status')||'pending');return hasData?'yes':(STATUSES.indexOf(value)>=0?value:'pending');}
   function buildDocument(f){
     var alerts=csv(f.get('alerts')),allergy=formRecords(f,'allergy'),condition=formRecords(f,'condition'),medication=formRecords(f,'medication'),surgery=formRecords(f,'surgery');
+    var mentalOpts=(f.getAll?f.getAll('mental_health_opt'):[]).map(text).filter(function(v){return MENTAL_HEALTH_OPTIONS.indexOf(v)>=0;});
+    var mental=mentalOpts.concat(csv(f.get('mental_health_other')).filter(function(v){return mentalOpts.indexOf(v)<0;})).map(function(v){return v.slice(0,80);}).slice(0,MAX_MENTAL);
+    var comfortKeys=(f.getAll?f.getAll('comfort_options'):[]).filter(function(k){return COMFORT_OPTIONS.some(function(o){return o[0]===k;});});
     var dentalHistory=text(f.get('dental_history')),lastDentalVisit=text(f.get('last_dental_visit')),habits=text(f.get('habits'));
     function first(rows,field){return (rows.find(function(row){return row[field];})||{})[field]||'';}
     return {
@@ -116,6 +133,7 @@
       surgery_records:surgery,surgeries_status:formStatus(f,'surgeries',surgery.length),surgeries:surgery.map(function(row){return row.procedure;}).join('; '),surgery_date:first(surgery,'date'),
       dental_history:dentalHistory,dental_status:formStatus(f,'dental',dentalHistory||lastDentalVisit),last_dental_visit:lastDentalVisit,
       habits:habits,habits_status:formStatus(f,'habits',habits),
+      mental_health:mental,mental_health_status:formStatus(f,'mental_health',mental.length),comfort_options:COMFORT_OPTIONS.map(function(o){return o[0];}).filter(function(k){return comfortKeys.indexOf(k)>=0;}),comfort_notes:text(f.get('comfort_notes')).slice(0,300),
       emergency_contact:text(f.get('emergency_contact')),notes:text(f.get('notes'))
     };
   }
@@ -141,7 +159,10 @@
     var allergyRow=recordRow('Alergias',allergies,summaries.allergy,allergiesStatus);
     if(allergies.length){allergyRow.state='alert';if(allergies.some(function(row){return row.severity==='high';}))allergyRow.badge='Grave';}
     var alertRow=alerts.length?{label:'Alertas médicas',lines:alerts,state:'alert',badge:'Alerta'}:alertsStatus==='no'?{label:'Alertas médicas',text:'Ninguna confirmada',state:'ok',badge:'Ninguna confirmada'}:{label:'Alertas médicas',text:pendingText(alertsStatus),state:'pending',badge:'Por confirmar'};
-    var count=alerts.length+allergies.length,unconfirmed=['pending','unknown','yes'];
+    var mental=mentalOf(d),mentalStatus=status(d,'mental_health_status',mental.names.length),mentalRow=null;
+    if(mental.names.length){mentalRow={label:'SALUD MENTAL',lines:[mental.names.join(', ')].concat(mental.comfort.length||mental.notes?['Qué le ayuda: '+mental.comfort.map(lowerFirst).concat(mental.notes?[mental.notes]:[]).join('; ')]:['Qué le ayuda: por preguntar']),state:'alert',badge:'Salud mental'};}
+    else if(mentalStatus==='no')mentalRow={label:'SALUD MENTAL',text:'Ninguna referida',state:'ok',badge:'Ninguna confirmada'};
+    var count=alerts.length+allergies.length+mental.names.length,unconfirmed=['pending','unknown','yes'];
     var pending=!count&&(unconfirmed.indexOf(alertsStatus)>=0||unconfirmed.indexOf(allergiesStatus)>=0),safetyState=count?'alert':pending?'pending':'ok';
     var safetyCopy=count?'Lo que puede cambiar la atención. Revisar antes de atender.':pending?'Alertas por confirmar: confírmalas antes de procedimientos.':'Sin alertas conocidas. Estado confirmado en esta versión.';
     var medical=[recordRow('Condiciones médicas',conditions,summaries.condition,status(d,'conditions_status',conditions.length)),recordRow('Medicamentos actuales',medications,summaries.medication,status(d,'medications_status',medications.length)),recordRow('Cirugías y hospitalizaciones',surgeries,summaries.surgery,status(d,'surgeries_status',surgeries.length))];
@@ -150,7 +171,7 @@
     var habits=[textRow('Hábitos relevantes',d.habits,status(d,'habits_status',d.habits))];
     var admin=[{label:'Contacto de emergencia',text:text(d.emergency_contact)||'Sin registrar',state:'empty',badge:''},{label:'Notas adicionales',text:text(d.notes)||'Sin registrar',state:'empty',badge:''}];
     return {updated:meta.updated,revision:meta.revision,canWrite:!!meta.canWrite,coverage:{done:coverage(d),total:checks(d).length,pending:pendingLabels(d)},sections:[
-      {key:'safety',step:0,title:'Seguridad clínica',copy:safetyCopy,state:safetyState,rows:[allergyRow,alertRow]},
+      {key:'safety',step:0,title:'Seguridad clínica',copy:safetyCopy,state:safetyState,rows:mentalRow?[allergyRow,alertRow,mentalRow]:[allergyRow,alertRow]},
       {key:'medical',step:1,title:'Salud médica',copy:'Condiciones, medicamentos y cirugías.',state:sectionState(medical),rows:medical},
       {key:'dental',step:2,title:'Antecedentes dentales',copy:'Tratamientos previos y última visita.',state:sectionState(dental),rows:dental},
       {key:'habits',step:3,title:'Hábitos y factores de riesgo',copy:'Contexto referido por el paciente.',state:sectionState(habits),rows:habits},
@@ -209,6 +230,10 @@
     var alertsA=arr(a.alerts).map(text).filter(Boolean),alertsB=arr(b.alerts).map(text).filter(Boolean);
     alertsB.forEach(function(item){if(alertsA.map(function(x){return x.toLowerCase();}).indexOf(item.toLowerCase())<0)out.push({section:'safety',kind:'added',text:'Alerta agregada: '+item});});
     alertsA.forEach(function(item){if(alertsB.map(function(x){return x.toLowerCase();}).indexOf(item.toLowerCase())<0)out.push({section:'safety',kind:'removed',text:'Alerta quitada: '+item});});
+    var mentalA=arr(a.mental_health).map(text).filter(Boolean),mentalB=arr(b.mental_health).map(text).filter(Boolean);
+    mentalB.forEach(function(item){if(mentalA.map(function(x){return x.toLowerCase();}).indexOf(item.toLowerCase())<0)out.push({section:'safety',kind:'added',text:'Salud mental agregada: '+item});});
+    mentalA.forEach(function(item){if(mentalB.map(function(x){return x.toLowerCase();}).indexOf(item.toLowerCase())<0)out.push({section:'safety',kind:'removed',text:'Salud mental quitada: '+item});});
+    if(text(a.comfort_notes)!==text(b.comfort_notes)||arr(a.comfort_options).join()!==arr(b.comfort_options).join())out.push({section:'safety',kind:'changed',text:'Qué le ayuda en consulta: actualizado'});
     Object.keys(RECORD_KINDS).forEach(function(kind){out=out.concat(recordChanges(kind,recordsOf(a,kind),recordsOf(b,kind)));});
     SIMPLE_FIELDS.forEach(function(field){
       var before=text(a[field.key]),after=text(b[field.key]);
@@ -271,6 +296,15 @@
     out.alerts=alerts;out.alerts_status=alerts.length?'yes':(String(base.alerts_status||'pending')==='pending'&&['no','unknown'].indexOf(s.alerts_status)>=0?s.alerts_status:String(base.alerts_status||'pending'));
     function appendText(key,label){var mine=text(base[key]),theirs=text(s[key]);if(!theirs||plainIncludes(mine,theirs))return;out[key]=mine?mine+'\n'+theirs:theirs;added.push(label);}
     function plainIncludes(a,b){return text(a).toLocaleLowerCase('es-MX').indexOf(text(b).toLocaleLowerCase('es-MX'))>=0;}
+    var mh=arr(base.mental_health).map(text).filter(Boolean);
+    arr(s.mental_health).map(text).filter(Boolean).forEach(function(v){if(mh.length<MAX_MENTAL&&!mh.some(function(old){return same(old,v);})){mh.push(v.slice(0,80));added.push('Salud mental: '+v);}});
+    out.mental_health=mh;
+    var mine=String(base.mental_health_status||'pending'),theirs=String(s.mental_health_status||'pending');
+    out.mental_health_status=mh.length?'yes':(mine==='pending'&&(theirs==='no'||theirs==='unknown')?theirs:mine);
+    var cf=arr(base.comfort_options).filter(function(k){return COMFORT_OPTIONS.some(function(o){return o[0]===k;});});
+    if(mh.length)arr(s.comfort_options).forEach(function(k){if(cf.indexOf(k)<0&&COMFORT_OPTIONS.some(function(o){return o[0]===k;})){cf.push(k);added.push('Le ayuda en consulta: '+COMFORT_OPTIONS.filter(function(o){return o[0]===k;})[0][1]);}});
+    out.comfort_options=COMFORT_OPTIONS.map(function(o){return o[0];}).filter(function(k){return cf.indexOf(k)>=0;});
+    if(mh.length){appendText('comfort_notes','Qué le ayuda o evitar');out.comfort_notes=text(out.comfort_notes).slice(0,300);}
     appendText('dental_history','Antecedentes dentales');appendText('habits','Hábitos');appendText('notes','Notas');
     if(!text(base.last_dental_visit)&&text(s.last_dental_visit)){out.last_dental_visit=text(s.last_dental_visit);added.push('Última visita dental');}
     if(!text(base.emergency_contact)&&text(s.emergency_contact)){out.emergency_contact=text(s.emergency_contact);added.push('Contacto de emergencia');}
@@ -281,7 +315,28 @@
     return {document:out,added:added};
   }
 
-  return {RECORD_KINDS:RECORD_KINDS,MAX_RECORDS:MAX_RECORDS,inputName:inputName,arr:arr,csv:csv,date:date,defaultHistory:defaultHistory,records:records,recordsOf:recordsOf,safetyBand:safetyBand,
+  /* El paciente, al revisar su entrevista por voz, marcó o desmarcó enfermedades: la clínica recibe una línea en su nota
+   * («Condiciones al revisar. Quitó: …. Agregó: ….», ver conditionEditsNote en el contrato). Aquí se aplica a las
+   * condiciones del PRE-LLENADO (nada se guarda en la historia hasta «Guardar historia»). Devuelve una copia del borrador. */
+  function parseConditionEdits(note){
+    var t=text(note),head='Condiciones al revisar.';
+    if(t.indexOf(head)!==0)return null;
+    var rest=t.slice(head.length),cut=rest.indexOf(' Nota: '),body=cut>=0?rest.slice(0,cut):rest;
+    function part(label,next){var i=body.indexOf(label);if(i<0)return [];var from=i+label.length,end=next&&body.indexOf(next,from)>=0?body.indexOf(next,from):body.length;return body.slice(from,end).replace(/\.\s*$/,'').split(';').map(text).filter(Boolean);}
+    return {removed:part(' Quitó: ',' Agregó: '),added:part(' Agregó: ',''),note:cut>=0?text(rest.slice(cut+7)):''};
+  }
+  function applyConditionEdits(answers){
+    var a=answers&&typeof answers==='object'?answers:null,edits=a&&parseConditionEdits(a.patient_correction);
+    if(!edits||!a.document||typeof a.document!=='object')return answers;
+    var doc=Object.assign({},a.document),rows=arr(doc.condition_records).filter(function(r){return r&&typeof r==='object';});
+    var gone={};edits.removed.forEach(function(n){gone[n.toLowerCase()]=true;});
+    rows=rows.filter(function(r){return !gone[text(r.name).toLowerCase()];});
+    edits.added.forEach(function(n){if(rows.length<MAX_RECORDS&&!rows.some(function(r){return text(r.name).toLowerCase()===n.toLowerCase();}))rows.push({name:n,diagnosed_at:'',status:''});});
+    doc.condition_records=rows;
+    doc.conditions_status=rows.length?'yes':String(doc.conditions_status||'pending');
+    return Object.assign({},a,{document:doc});
+  }
+  return {COMFORT_OPTIONS:COMFORT_OPTIONS,MENTAL_HEALTH_OPTIONS:MENTAL_HEALTH_OPTIONS,mentalOf:mentalOf,parseConditionEdits:parseConditionEdits,applyConditionEdits:applyConditionEdits,RECORD_KINDS:RECORD_KINDS,MAX_RECORDS:MAX_RECORDS,inputName:inputName,arr:arr,csv:csv,date:date,defaultHistory:defaultHistory,records:records,recordsOf:recordsOf,safetyBand:safetyBand,
     severityLabel:severityLabel,conditionStatusLabel:conditionStatusLabel,summaries:summaries,status:status,statusText:statusText,needsDetail:needsDetail,reviewed:reviewed,
     pendingLabels:pendingLabels,coverage:coverage,missing:missing,conciseValue:conciseValue,formRecords:formRecords,formStatus:formStatus,buildDocument:buildDocument,readModel:readModel,diff:diff,versionEntries:versionEntries,VERSION_LIMIT:VERSION_LIMIT,mergeSuggestion:mergeSuggestion};
 });
