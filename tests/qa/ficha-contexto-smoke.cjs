@@ -52,6 +52,8 @@ const EXTRA = `
   db.smyl_branches=[{id:'b1',tenant_id:T,name:'Centro',is_default:true,active:true},{id:'b2',tenant_id:T,name:'Lomas Verdes',is_default:false,active:true}];
   db.smyl_professionals=[{id:'pr1',tenant_id:T,display_name:'Dra. Ana Torres',specialty:'General',color_token:'teal',active:true}];
   db.smyl_appointments.find(a=>a.id==='a6').branch_id='b2';
+  // La visita de hoy (a3, «hace 5 h») no debe caer en el día anterior cuando la prueba corre de madrugada.
+  {const a3=db.smyl_appointments.find(a=>a.id==='a3'),d0=new Date();d0.setHours(0,1,0,0);a3.starts_at=new Date(Math.max(d0.getTime(),Date.parse(a3.starts_at))).toISOString();}
   db.camila_usuarios=[{id:T,tenant_id:T,rol:'dueño',nombre:'Dd',email:'dd@clinica.mx',activo:true,created_at:now},{id:'u3',tenant_id:T,rol:'staff',nombre:'Recepción',email:'r@clinica.mx',activo:true,created_at:now}];
   db.smyl_roles=[{id:'r-rec',tenant_id:T,code:'recepcion',name:'Recepción',active:true}];
   db.smyl_role_permissions=[{tenant_id:T,role_id:'r-rec',permission_key:'clinical.read'}];
