@@ -78,7 +78,7 @@ test('prompts: uno por modalidad, iguales a docs/evidencia/prompts, sin término
     const t = Prompts.SPECIALIST_PROMPTS[m];
     assert.equal(t, md[m], m + ': desincronizado; corre node scripts/sync-specialist-prompts.mjs');
     assert.equal(Prompts.isPlaceholder(t), false);
-    assert.ok(t.length > 3000 && t.length < 9000, m + ' longitud');
+    assert.ok(t.length > 3000 && t.length < 10000, m + ' longitud');
     // El prompt nombra lo que NO debe hacerse (normalidad, riesgo…), así que sólo se exige que pase FORBIDDEN_CLAIM; el filtro estricto es de la SALIDA.
     assert.notEqual(Filter.findForbidden(t), 'FORBIDDEN_CLAIM', m + ' contiene términos de FORBIDDEN_CLAIM');
   }

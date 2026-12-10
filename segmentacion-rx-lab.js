@@ -585,6 +585,11 @@
     { term: 'Plano oclusal', keys: ['plano oclusal'], def: 'línea imaginaria por donde se tocan las piezas de arriba y de abajo' },
     { term: 'Proyección', keys: ['proyeccion'], def: 'el ángulo y la forma en que se tomó la imagen' },
     { term: 'Valorable', keys: ['valorable'], def: 'que se puede leer con claridad en esta imagen' },
+    { term: 'Cortical', keys: ['cortical'], def: 'capa externa del hueso, que se ve como un borde más claro' },
+    { term: 'Superficie proximal', keys: ['superficie proximal', 'superficies proximales'], def: 'cara de una pieza que mira hacia la pieza vecina' },
+    { term: 'Distal', keys: ['distal'], def: 'lado de la pieza más alejado del centro de la arcada' },
+    { term: 'Sextante', keys: ['sextante'], def: 'una de las seis zonas en que se divide la arcada (tres arriba y tres abajo)' },
+    { term: 'Apófisis coronoides', keys: ['apofisis coronoides'], def: 'saliente puntiagudo en la parte alta de la rama de la mandíbula' },
     { term: 'Conducto mandibular', keys: ['conducto mandibular'], def: 'canal dentro de la mandíbula por donde pasa un nervio' }
   ];
   var SPEC_MAX = 5, SPEC_STATES = { pending: 'Pendiente', reviewed: 'Marcada como revisada', discarded: 'Marcada como descartada' };

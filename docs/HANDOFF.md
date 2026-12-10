@@ -26,6 +26,13 @@
   - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
   - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
 
+## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
+
+- **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
+- **Qué:** los tres prompts piden describir solo cómo se ve (nunca qué es), glosar o evitar términos raros y escribir en «qué confirmar» una acción de revisión de la imagen o comprobación visual distinta por señal (sin tratamientos, pruebas, nuevas tomas ni estudios). Glosario +5 términos (`segmentacion-rx-lab.js?v=11`). Tope de longitud de prompt en la prueba: 9000 → 10000. Bundle regenerado.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (acción concreta demasiado abierta) aplicados; ver REGISTRO.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba, ahora también con una panorámica nítida (¿aporta algo cuando la imagen es buena?). La prueba de SAM del navegador falló una vez y pasó al repetir (intermitente).
+
 ## 2026-12-09 — Claude — Fase 7 · Indicaciones posconsulta al firmar desde la Consulta (sin SQL)
 
 - **Qué:** al firmar la nota desde la tarjeta «Consulta», el resumen final ofrece «Preparar indicaciones y seguimiento». Abre el diálogo de posconsulta que ya existía (`SmylAftercare.openNote`, módulo «Después de la consulta» de Codex). Hasta ahora solo se ofrecía al firmar desde la lista de Notas de la ficha. No hay envío nuevo ni SQL: el servidor (`smyl_aftercare` `note`/`enqueue` y el trabajador `lana-aftercare`) sigue validando el consentimiento de WhatsApp, el chat ligado, la cédula, quién firmó, la plantilla fuera de las 24 h y un solo envío por nota.
