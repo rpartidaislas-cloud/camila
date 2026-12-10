@@ -1,3 +1,10 @@
+## 2026-12-10 — Claude — Humo de la ficha: ya no depende de la hora en que se corre
+
+- **Qué fallaba:** en `tests/qa/ficha-contexto-smoke.cjs`, de madrugada (UTC) fallaban 3 comprobaciones de la Consulta («Profilaxis», nota con espacios de 16 px). Fallaba igual en main. Los datos de `tests/qa/fake-supabase-agenda.js` fechan las citas «hace N horas»: corrida a las 04:00, la cita atendida de hace 5 h caía en el día anterior y la Consulta quedaba sin la cita de hoy. La app está bien.
+- **Arreglo (solo la prueba):** `midAfternoonZone()` elige una zona `Etc/GMT±N` en la que ahora son las 15:00 y se pasa como `timezoneId` al contexto del navegador. El reloj sigue siendo el real, así que las citas de hoy caen siempre en el mismo día local.
+- **Comprobado:** a las 04:32 UTC, antes 3 fallas y ahora «Todo bien». No se corrió a otras horas del día.
+- Sin cambios en la app ni en versiones de caché.
+
 ## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
 
 - **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.

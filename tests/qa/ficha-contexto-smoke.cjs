@@ -87,8 +87,16 @@ function datosRowButtons() {
   return { tel: of(/^Teléfono/), correo: of(/^Correo/), agregarFueraDeContacto: rows.filter(r => !isContact(r.label)).reduce((n, r) => n + r.buttons.filter(b => b.hasAttribute('data-p360-edit-patient') || /^Agregar$/.test(b.textContent.trim())).length, 0) };
 }
 
+// Los datos de prueba fechan las citas «hace N horas» (fake-supabase-agenda.js). Corrida de madrugada, la cita de hace 5 h caía
+// en el día anterior y la Consulta quedaba sin la cita de hoy. Se fija una zona horaria (con el reloj real) en la que ahora son
+// las 15:00, para que esas citas caigan siempre en el mismo día local sin importar la hora a la que se corra el humo.
+function midAfternoonZone() {
+  let off = 15 - new Date().getUTCHours();            // horas a sumar a UTC para que localmente sean las 15
+  if (off > 14) off -= 24; if (off < -12) off += 24;  // rango válido de Etc/GMT
+  return off === 0 ? 'Etc/GMT' : 'Etc/GMT' + (off > 0 ? '-' : '+') + Math.abs(off); // Etc/GMT invierte el signo
+}
 async function open(browser, who, size, patient) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 } }); const page = await ctx.newPage(); const errs = [];
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 }, timezoneId: midAfternoonZone() }); const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message.slice(0, 200))); page.on('dialog', d => d.dismiss());
   const source = fakeSource(who);
   await page.route('**/*', r => {
