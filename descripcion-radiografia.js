@@ -31,9 +31,11 @@
     { term: 'Apófisis coronoides', keys: ['apofisis coronoides'], def: 'saliente puntiagudo en la parte alta de la rama de la mandíbula' },
     { term: 'Conducto mandibular', keys: ['conducto mandibular'], def: 'canal dentro de la mandíbula por donde pasa un nervio' }
   ];
-  var el = { pick: $('pick'), file: $('file'), picked: $('picked'), modality: $('modality'), test: $('test'), external: $('external'), start: $('start'), hint: $('hint'), msg: $('msg'), out: $('out'),
+  var el = { app: $('app'), drop: $('drop'), change: $('change'), glossary: $('glossary'), pick: $('pick'), file: $('file'), picked: $('picked'), test: $('test'), external: $('external'), start: $('start'), hint: $('hint'), msg: $('msg'), out: $('out'),
     quality: $('quality'), list: $('list'), extra: $('extra'), limits: $('limits'), again: $('again'), pill: $('privacy-pill'), pillText: $('privacy-text'), figure: $('figure'), zoom: $('zoom'), img: $('result-img'), zoomHint: $('zoom-hint'),
-    sam: $('sam'), samMsg: $('sam-msg'), samCancel: $('sam-cancel'), samBlock: $('sam-block'), samNote: $('sam-note'), samToggle: $('sam-toggle'), svg: $('contours'), specBody: $('spec-body'), specError: $('spec-error') };
+    sam: $('sam'), samCancel: $('sam-cancel'), samBlock: $('sam-block'), samNote: $('sam-note'), samToggle: $('sam-toggle'), svg: $('contours'), specBody: $('spec-body'), specError: $('spec-error') };
+  var MODS = document.querySelectorAll('input[name="modality"]');
+  function modality() { for (var i = 0; i < MODS.length; i++) if (MODS[i].checked) return MODS[i].value; return 'panoramica'; }
   var SVGNS = 'http://www.w3.org/2000/svg';
   var state = { image: null, url: null, running: false, specBusy: false, token: 0, loading: 0, sent: false, specOk: false, specErr: '',
     sam: { token: 0, running: false, used: false, id: null, ticket: null, contours: null, text: '', shown: true } };
@@ -53,70 +55,85 @@
   function sync() {
     var m = missing();
     el.start.disabled = state.running;
-    el.start.textContent = state.running ? 'Analizando…' : el.sam.checked ? 'Describir y marcar dientes' : 'Describir con IA';
+    el.start.textContent = state.running ? 'Analizando…' : el.sam.checked ? 'Describir y dibujar contornos' : 'Describir con IA';
     el.hint.textContent = state.running ? (state.specBusy ? 'Analizando… puede tardar hasta 2 minutos' : 'Esperando a SAM 3… puede tardar hasta 4 minutos') : m.length ? 'Falta: ' + m.join('; ') + '.' : 'Listo';
     el.hint.className = 'hint' + (!state.running && !m.length ? ' ok' : '');
   }
   function markServer() {
     if (state.sent) return;
-    el.pill.classList.add('sent'); el.pillText.textContent = 'La imagen se envió al servidor de SMYL y fue rechazada antes de llegar al servicio externo';
+    el.pill.classList.add('sent'); el.pillText.textContent = 'La imagen se envió al servidor de SMYL y fue rechazada antes de salir hacia servicios externos';
   }
   // Franja de privacidad: una sola para todo lo que puede sacar la imagen (SAM 3 en Replicate y la descripción en Anthropic).
   function markSent(provider) {
     sentTo[provider] = true; state.sent = true; el.pill.classList.add('sent');
     var both = sentTo.replicate && sentTo.anthropic;
-    el.pillText.textContent = 'Esta sesión envió una imagen a ' + (both ? 'servicios externos (SAM 3 · Replicate y Claude · Anthropic)' : 'un servicio externo (' + (sentTo.replicate ? 'SAM 3 · Replicate' : 'Anthropic') + ')');
+    el.pillText.textContent = 'Esta sesión envió una imagen a ' + (both ? 'servicios externos (SAM 3 · Replicate y Claude · Anthropic)' : 'un servicio externo (' + (sentTo.replicate ? 'SAM 3 · Replicate' : 'Claude · Anthropic') + ')');
   }
 
   function dropImage() { if (state.url) URL.revokeObjectURL(state.url); state.url = null; state.image = null; el.img.removeAttribute('src'); }
-  function clearSpec() { el.quality.textContent = ''; el.list.replaceChildren(); el.extra.replaceChildren(); el.limits.replaceChildren(); }
+  function clearSpec() { el.quality.textContent = ''; el.list.replaceChildren(); el.extra.replaceChildren(); el.glossary.replaceChildren(); el.limits.replaceChildren(); }
   function clearResult() {
     closeZoom(); clearSpec(); el.svg.replaceChildren(); el.svg.setAttribute('hidden', '');
     var S = state.sam; S.contours = null; S.text = ''; S.used = false; S.shown = true; state.specOk = false; state.specErr = ''; view();
   }
-  // Pinta el resultado según lo que haya: la descripción y SAM son independientes; el bloque se muestra si alguno de los dos tiene algo que enseñar.
+  // Tres estados en una sola pantalla: empty (sin imagen), ready (imagen elegida, aún sin resultado) y result.
+  // La descripción y SAM son independientes: el resultado se muestra si alguno de los dos tiene algo que enseñar.
   function view() {
-    var S = state.sam, show = state.specOk || S.contours !== null, wasHidden = el.out.hidden;
+    var S = state.sam, show = !!state.image && (state.specOk || S.contours !== null), wasHidden = el.out.hidden;
+    el.app.setAttribute('data-stage', !state.image ? 'empty' : show ? 'result' : 'ready');
     el.out.hidden = !show;
     el.specBody.hidden = !state.specOk; el.specError.hidden = !state.specErr; el.specError.textContent = state.specErr;
-    el.samBlock.hidden = !(show && S.used); el.samNote.textContent = S.text; el.samMsg.textContent = show ? '' : S.text;
+    el.samBlock.hidden = !(state.image && S.used); el.samNote.textContent = S.text;
     el.samCancel.hidden = !S.running;
     var n = S.contours ? S.contours.length : 0;
     el.samToggle.hidden = !n; el.samToggle.setAttribute('aria-pressed', String(S.shown));
     if (n && S.shown) el.svg.removeAttribute('hidden'); else el.svg.setAttribute('hidden', '');
+    zoomHint();
     if (show && wasHidden) el.out.scrollIntoView({ block: 'start' });
   }
   function reset() {
     state.token++; state.loading++; state.running = false; state.specBusy = false; samAbort(); dropImage(); clearResult();
-    el.file.value = ''; el.test.checked = false; el.external.checked = false; el.sam.checked = false; el.modality.value = 'panoramica';
+    el.file.value = ''; el.test.checked = false; el.external.checked = false; el.sam.checked = false; MODS[0].checked = true;
     el.picked.textContent = 'Todavía no has elegido ninguna imagen.'; say(''); sync();
   }
 
   function openZoom(open) {
     el.figure.classList.toggle('big', open);
     el.zoom.setAttribute('aria-label', open ? 'Cerrar la imagen ampliada' : 'Ampliar la imagen');
-    el.zoomHint.textContent = open ? 'Imagen de prueba. Toca la imagen para cerrarla.' : 'Toca la imagen para ampliarla.';
+    zoomHint();
+  }
+  function zoomHint() {
+    var big = el.figure.classList.contains('big'), S = state.sam, lines = big ? 'Imagen de prueba. No es un informe ni un diagnóstico.' + (S.contours && S.contours.length && S.shown ? ' Contornos automáticos de SAM: candidatos que no identifican piezas.' : '') + ' Toca la imagen para cerrarla.' : 'Toca la imagen para ampliarla.';
+    el.zoomHint.textContent = lines;
   }
   function closeZoom() { openZoom(false); }
   el.zoom.addEventListener('click', function () { openZoom(!el.figure.classList.contains('big')); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && el.figure.classList.contains('big')) { closeZoom(); el.zoom.focus(); } });
 
   el.pick.addEventListener('click', function () { el.file.click(); });
-  el.file.addEventListener('change', function () {
-    var f = el.file.files && el.file.files[0]; if (!f) return;
+  el.change.addEventListener('click', function () { el.file.click(); });
+  el.file.addEventListener('change', function () { var f = el.file.files && el.file.files[0]; el.file.value = ''; if (f) loadFile(f); });
+  // Soltar un archivo en el bloque central (escritorio). Fuera de él se ignora para que el navegador no abandone la página.
+  function hasFiles(e) { return !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0); }
+  document.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener('drop', function (e) { if (hasFiles(e)) e.preventDefault(); });
+  el.drop.addEventListener('dragover', function (e) { if (hasFiles(e)) el.drop.classList.add('over'); });
+  el.drop.addEventListener('dragleave', function () { el.drop.classList.remove('over'); });
+  el.drop.addEventListener('drop', function (e) { el.drop.classList.remove('over'); var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadFile(f); });
+  function loadFile(f) {
     state.token++; state.running = false; state.specBusy = false; samAbort(); dropImage(); clearResult(); el.test.checked = false; el.external.checked = false; el.sam.checked = false; say('');
     var mine = ++state.loading, url = URL.createObjectURL(f), im = new Image();
     im.onload = function () {
       if (mine !== state.loading) { URL.revokeObjectURL(url); return; }
       state.url = url; state.image = { el: im, w: im.naturalWidth, h: im.naturalHeight }; el.img.src = url;
-      el.picked.textContent = 'Imagen lista (' + im.naturalWidth + ' × ' + im.naturalHeight + ' px).'; sync();
+      el.picked.textContent = 'Imagen lista (' + im.naturalWidth + ' × ' + im.naturalHeight + ' px).'; view(); sync();
     };
     im.onerror = function () {
       URL.revokeObjectURL(url); if (mine !== state.loading) return;
       el.picked.textContent = 'Todavía no has elegido ninguna imagen.'; say('No se pudo abrir ese archivo. Prueba con otra imagen (JPG o PNG).', 'error'); sync();
     };
     im.src = url; sync();
-  });
+  }
   [el.test, el.external, el.sam].forEach(function (c) { c.addEventListener('change', sync); });
 
   /* ── Sesión y llamada a la función ── */
@@ -206,7 +223,7 @@
   }
   // Quita lo de tamaño poco probable para un diente y los contornos repetidos; ordena de izquierda a derecha (sin numerar piezas).
   function plausibleContours(polys, w, h) {
-    var maxPct = el.modality.value === 'panoramica' ? SAM.maxPctPano : SAM.maxPctOther;
+    var maxPct = modality() === 'panoramica' ? SAM.maxPctPano : SAM.maxPctOther;
     var ok = polys.filter(function (c) { return c.areaPct >= SAM.minPct && c.areaPct <= maxPct; });
     var ws = Math.min(1, SAM.dedupeSide / Math.max(w, h)), lw = Math.max(1, Math.round(w * ws)), lh = Math.max(1, Math.round(h * ws));
     var lows = ok.map(function (c) { return { mask: C.polygonToMask(c.pixels.map(function (q) { return [q[0] * ws, q[1] * ws]; }), lw, lh), area: c.area }; });
@@ -241,7 +258,7 @@
         if (st.status === 'canceled') throw fail('SAM 3 se canceló.', 0, false);
       }
       if (sm !== S.token) return;
-      if (!result) throw fail('SAM 3 tardó demasiado y se canceló.', 0, false);
+      if (!result) throw fail('SAM 3 tardó demasiado y se canceló. Es posible que la imagen sí haya llegado al servicio.', 0, false);
       if (!Array.isArray(result.masks)) throw fail('La respuesta de SAM 3 no tuvo el formato esperado. Intenta de nuevo.', 0, false);
       var polys = [];
       try {
@@ -251,7 +268,7 @@
       } catch (e) { throw fail('No se pudieron leer los contornos de SAM 3. Intenta de nuevo.', 0, false); }
       drawContours(kept, prepared.w, prepared.h);
       S.contours = kept;
-      S.text = kept.length ? 'SAM marcó ' + kept.length + (kept.length === 1 ? ' contorno' : ' contornos') + '. Son candidatos automáticos: no numeran ni identifican piezas, pueden dejar dientes fuera o incluir otras zonas. Revísalos en la imagen.' : 'SAM no marcó contornos en esta imagen.';
+      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: no numeran ni identifican dientes, pueden dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
     } catch (error) {
       if (sm !== S.token) return;
       pre = !!error.before;
@@ -300,7 +317,7 @@
     if (terms.length) {
       var det = document.createElement('details'), sum = document.createElement('summary'), dl = document.createElement('dl'); sum.textContent = '¿Qué significan estas palabras?'; det.append(sum, dl);
       terms.forEach(function (g) { p(dl, 'dt', g.term); p(dl, 'dd', g.def); });
-      el.extra.append(det);
+      el.glossary.append(det);
     }
     p(el.limits, 'li', 'Es una descripción automática de una sola imagen y puede equivocarse.');
     lims.forEach(function (l) { p(el.limits, 'li', String(l)); });
@@ -312,7 +329,7 @@
     var pre = false;
     try {
       var b64 = await specImage(); if (mine !== state.token) return;
-      var data = await specCall({ modality: el.modality.value, imageBase64: b64, mime: 'image/jpeg', testImageConfirmed: true });
+      var data = await specCall({ modality: modality(), imageBase64: b64, mime: 'image/jpeg', testImageConfirmed: true });
       flags.left = true; markSent('anthropic'); if (mine !== state.token) return;
       if (data.ok === false && data.code === 'output_rejected') { var t = 'La descripción no pasó las reglas de lenguaje del piloto y no se muestra. Si lo intentas otra vez, la imagen se envía de nuevo.'; say(t, 'warn'); state.specErr = t; view(); return; }
       render(data); say('Descripción lista. Revisa los puntos en la imagen original.', '');
