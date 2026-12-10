@@ -58,9 +58,12 @@ test('entrevista-inicial: mismas preguntas y misma forma de respuesta que el for
   const phone = read('mila-movil.html');
   const claves = (src) => [...src.matchAll(/(?:name|data-yn|data-ynu|data-rows)="([a-z_]+)"/g)].map((m) => m[1]);
   const form = (src) => src.slice(src.indexOf('<form class="pv-form"'), src.indexOf('</form>', src.indexOf('<form class="pv-form"')));
-  assert.deepEqual([...new Set(claves(form(page)))].sort(), [...new Set(claves(form(phone)))].sort());
+  // Diferencias a propósito (salud mental y casillas de enfermedades): la página del paciente reemplaza «conditions» por la lista de casillas.
+  const NUEVAS = ['comfort_notes', 'condition_other', 'mental_health_other']; // las casillas se dibujan desde el script
+  const sinEnfermedades = [...new Set(claves(form(phone)))].filter((k) => !['conditions', 'conditions_status'].includes(k));
+  assert.deepEqual([...new Set(claves(form(page)))].sort(), sinEnfermedades.concat(NUEVAS).sort());
   const keysOf = (src) => src.slice(src.indexOf('function collectAnswers()'), src.indexOf('async function sendForm') > 0 ? src.indexOf('async function sendForm') : src.indexOf('function sendForm')).match(/(?<=[{,]\s*)[a-z_]+(?=:)/g).sort();
-  assert.deepEqual(keysOf(page), keysOf(phone));
+  assert.deepEqual(keysOf(page), keysOf(phone).concat(['comfort_notes', 'comfort_options', 'condition_checks', 'condition_none', 'condition_other', 'mental_health', 'mental_health_none', 'mental_health_other', 'mental_health_skip']).sort());
   const lists = (src) => [src.match(/var FORM_ALERTS=.*/)[0], src.match(/var FORM_HABITS=.*/)[0]];
   assert.deepEqual(lists(page), lists(phone));
 });
@@ -260,7 +263,7 @@ test('entrevista-inicial voz: el resumen escrito se revisa antes de enviar (revi
   assert.match(page, /<section class="card" id="v-review" hidden>/);
   assert.match(page, /<h2 id="review-title" tabindex="-1">Ya terminamos<\/h2>/);
   assert.match(page, /Esto es lo que MILA entendió\. Revise que esté bien y toque «Enviar a la clínica»\. Si algo está mal o falta, escríbalo abajo\. Todavía no se ha enviado\./);
-  assert.match(page, /<label for="review-note">¿Algo que corregir o agregar\? \(opcional\)<\/label>\s*<textarea id="review-note" maxlength="1000"><\/textarea>/);
+  assert.match(page, /<label for="review-note">¿Algo que corregir o agregar\? \(opcional\)<\/label>\s*<textarea id="review-note" maxlength="300"><\/textarea>/);
   assert.match(page, /id="review-error" role="alert" hidden/);
   assert.match(page, /<button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica<\/button>/);
   // pasos
@@ -295,7 +298,7 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=14/);
+  assert.match(app, /smyl-interview-intake\.js\?v=15/);
 });
 
 test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
@@ -323,7 +326,7 @@ test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pest
   assert.match(panel, /Urgencia en una entrevista inicial: /);
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML/);
   assert.match(app, /id="intake-urgent-badge"/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=14/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=15/);
   assert.match(sw, /-entrevista-urgencia-v1(?:-[a-z0-9]+)*';/);
   // la página pública no consulta urgencias
   assert.doesNotMatch(page, /urgent_list|urgent_ack/);
@@ -355,8 +358,8 @@ test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a 
   assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
   assert.match(sw, /-entrevista-etapas-v1[-';]/);
   assert.match(sw, /-entrevista-sin-terminar-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=14/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=14/);
+  assert.match(app, /smyl-interview-intake\.js\?v=15/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=15/);
   assert.match(page, /id="live-stage-choice"/);
   assert.match(page, /Seguir \(2 min\)/);
   assert.match(page, /stage2:'skipped'|b\.stage2='skipped'/);

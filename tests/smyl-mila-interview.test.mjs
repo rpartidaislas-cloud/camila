@@ -42,7 +42,7 @@ test('los esquemas cumplen el modo strict de structured outputs', () => {
 
 test('la guía cubre las seis secciones que cuentan en la historia y el contacto', () => {
   assert.deepEqual(INTERVIEW_GUIDE.map((s) => s.key).sort(),
-    ['alerts', 'allergies', 'conditions', 'dental', 'emergency_contact', 'habits', 'medications', 'surgeries']);
+    ['alerts', 'allergies', 'conditions', 'dental', 'emergency_contact', 'habits', 'medications', 'mental_health', 'surgeries']);
   INTERVIEW_GUIDE.forEach((s) => assert.ok(s.questions.length >= 1));
 });
 
