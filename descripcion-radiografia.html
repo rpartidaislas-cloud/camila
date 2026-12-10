@@ -52,8 +52,20 @@
     .msg[data-tone=error]{color:var(--red)}.msg[data-tone=warn]{color:#fde68a}
     .figure{margin:0}.zoom{position:relative;display:block;width:100%;padding:0;border:0;border-radius:12px;background:#03040a;overflow:hidden}.zoom img{display:block;width:100%;max-height:70vh;object-fit:contain}
     .figure figcaption{margin-top:8px;color:var(--muted)}
-    .figure.big{position:fixed;inset:0;z-index:10;margin:0;padding:12px;background:rgba(3,4,10,.96);display:grid;grid-template-rows:1fr auto}.figure.big .zoom{height:100%;border:0;background:transparent}.figure.big .zoom img{height:100%;max-height:none}
-    .zoom svg.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.zoom svg.contours polygon{fill:none;stroke:#38bdf8;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+    .figure.big{position:fixed;inset:0;z-index:10;margin:0;padding:12px;background:rgba(3,4,10,.96);display:grid;grid-template-rows:minmax(0,1fr) auto auto}.figure.big .stage{height:100%;min-height:0;background:transparent}.figure.big .zoom{height:100%;border:0;background:transparent}.figure.big .zoom img{height:100%;max-height:none}
+    .stage{position:relative;border-radius:12px;overflow:hidden;background:#03040a}
+    .stage svg.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.stage svg.contours path{fill:none;stroke:#38bdf8;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+    .stage svg.contours.numbering path{pointer-events:all;cursor:pointer}.stage svg.contours path:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+    .stage svg.contours path.numbered{stroke:#fbbf24;stroke-width:2.5}
+    .stage svg.contours.hl path{opacity:.3}.stage svg.contours.hl path.hit{opacity:1;stroke:#fde68a;stroke-width:4;stroke-dasharray:7 4}
+    .stage svg.contours text{fill:#fff;stroke:#000;paint-order:stroke;stroke-linejoin:round;font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none;font-family:inherit}
+    .stage svg.contours text.dim{opacity:.35}.stage svg.contours text.hit{fill:#a7f3d0}
+    .picker{margin-top:8px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;gap:10px;justify-items:start;max-height:min(60vh,460px);overflow:auto;min-width:0}.figure.big .picker{max-height:42vh}
+    .picker p{margin:0}.pk-rows{display:grid;gap:8px;min-width:0}.pk-row{display:flex;flex-wrap:wrap;gap:4px 16px}.pk-grp{display:flex;flex-wrap:wrap;gap:4px}
+    @media(max-width:520px){.pk-grp[data-c="8"]{display:grid;grid-template-columns:repeat(4,44px)}}
+    .pk-n{min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:10px;background:#2b3160;font-weight:700}.pk-n:hover{background:#363d75}.pk-n[aria-pressed=true]{background:var(--accent);color:#fff}
+    .picker .btn.small{background:#2b3160}.picker .btn.small[aria-pressed=true]{background:var(--accent);color:#fff}
+    .tools{display:flex;flex-wrap:wrap;gap:8px}.hlmsg{color:#fde68a;flex:1 1 200px}
     .sam{margin-top:12px;display:grid;gap:8px;color:var(--muted)}.sam p{margin:0}.sam .btn.small{justify-self:start}
     .result{display:grid;gap:20px}
     .rtop{display:grid;gap:12px;justify-items:end}.rtop #again{width:auto}
@@ -89,13 +101,16 @@
         <input type="file" id="file" accept="image/*" hidden aria-label="Seleccionar imagen">
       </div>
       <figure class="figure need-img" id="figure">
-        <button type="button" class="zoom" id="zoom" aria-label="Ampliar la imagen"><img id="result-img" alt="Radiografía que elegiste"><svg class="contours" id="contours" aria-hidden="true" focusable="false" hidden></svg></button>
+        <div class="stage" id="stage"><button type="button" class="zoom" id="zoom" aria-label="Ampliar la imagen"><img id="result-img" alt="Radiografía que elegiste"></button><svg class="contours" id="contours" aria-hidden="true" focusable="false" hidden></svg></div>
+        <div class="picker" id="picker" role="dialog" aria-modal="false" aria-labelledby="picker-text" hidden></div>
         <figcaption><span id="picked" aria-live="polite">Todavía no has elegido ninguna imagen.</span> <span id="zoom-hint">Toca la imagen para ampliarla.</span></figcaption>
       </figure>
       <div class="sam need-img" id="sam-block" hidden>
         <p id="sam-note" role="status" aria-live="polite"></p>
         <button class="btn small" id="sam-cancel" type="button" hidden>Cancelar SAM</button>
-        <button class="btn small" id="sam-toggle" type="button" aria-pressed="true" hidden>Mostrar/ocultar contornos de SAM</button>
+        <div class="tools"><button class="btn small" id="sam-toggle" type="button" aria-pressed="true" hidden>Mostrar/ocultar contornos de SAM</button>
+        <button class="btn small" id="num-toggle" type="button" aria-pressed="false" hidden>Numerar contornos (tú)</button></div>
+        <div id="num-info" hidden><p id="num-line" aria-live="polite"></p><p id="num-note">Los números los pones tú; no son identificación automática.</p></div>
         <p>La descripción de la IA y los contornos de SAM son análisis independientes.</p>
       </div>
     </div>
@@ -150,6 +165,6 @@
   </div>
 </main>
 <script src="segmentacion-rx-core.js?v=3"></script>
-<script src="descripcion-radiografia.js?v=4"></script>
+<script src="descripcion-radiografia.js?v=5"></script>
 </body>
 </html>

@@ -1,3 +1,11 @@
+## 2026-12-10 — Claude — Página simple, Nivel 2: la persona numera contornos y las observaciones se ligan por número
+
+- **Por qué:** la persona dueña pidió identificar el número de diente y que al tocar una observación se señale la pieza. Decisión: sin numeración automática (30 contornos de SAM no coinciden con 32 piezas; acerca el producto a dispositivo médico; el lab ya deja la numeración a la persona). Se hizo el «Nivel 2».
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=5`). Botón «Numerar contornos (tú)»: con el modo activo se toca un contorno y se elige su número FDI (selector con «Dientes temporales» y «Quitar número»; un número = un contorno). El número se ve sobre el contorno; vive solo en memoria. Cada tarjeta de la IA que mencione números FDI válidos (sin expandir rangos; ignora medidas, años, días) muestra «Resaltar mis números (…)», que resalta (ámbar discontinuo) los contornos que la persona numeró así, con el aviso de que no confirma que la descripción corresponda a ese contorno.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 50/50 en Chromium con funciones simuladas (1 omitida: capturas, se activa con `SMYL_QA_SHOTS=<carpeta>`).
+- **Límites:** no se probó con la IA ni SAM reales, ni celular físico ni lector de pantalla. Un número mal puesto por la persona produce un resaltado erróneo creíble; el aviso lo advierte, pero es el riesgo principal. El software no localiza lo descrito.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1: vincular texto con regiones aunque sea por números de la persona); sesiones con dentistas.
+
 ## 2026-12-10 — Claude — Página simple: SAM 3 opcional con contornos y rediseño de una sola pantalla
 
 - **Por qué:** la persona dueña pidió que la página para dentistas también corriera SAM y que fuera más simple y ordenada. Decisión: contornos de SAM junto a la descripción, independientes (nada de SAM se envía a la IA).

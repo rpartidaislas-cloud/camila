@@ -33,12 +33,31 @@
   ];
   var el = { app: $('app'), drop: $('drop'), change: $('change'), glossary: $('glossary'), pick: $('pick'), file: $('file'), picked: $('picked'), test: $('test'), external: $('external'), start: $('start'), hint: $('hint'), msg: $('msg'), out: $('out'),
     quality: $('quality'), list: $('list'), extra: $('extra'), limits: $('limits'), again: $('again'), pill: $('privacy-pill'), pillText: $('privacy-text'), figure: $('figure'), zoom: $('zoom'), img: $('result-img'), zoomHint: $('zoom-hint'),
-    sam: $('sam'), samCancel: $('sam-cancel'), samBlock: $('sam-block'), samNote: $('sam-note'), samToggle: $('sam-toggle'), svg: $('contours'), specBody: $('spec-body'), specError: $('spec-error') };
+    sam: $('sam'), samCancel: $('sam-cancel'), samBlock: $('sam-block'), samNote: $('sam-note'), samToggle: $('sam-toggle'), numToggle: $('num-toggle'), numInfo: $('num-info'), numLine: $('num-line'), picker: $('picker'), svg: $('contours'), specBody: $('spec-body'), specError: $('spec-error') };
   var MODS = document.querySelectorAll('input[name="modality"]');
   function modality() { for (var i = 0; i < MODS.length; i++) if (MODS[i].checked) return MODS[i].value; return 'panoramica'; }
   var SVGNS = 'http://www.w3.org/2000/svg';
   var state = { image: null, url: null, running: false, specBusy: false, token: 0, loading: 0, sent: false, specOk: false, specErr: '',
-    sam: { token: 0, running: false, used: false, id: null, ticket: null, contours: null, text: '', shown: true } };
+    sam: { token: 0, running: false, used: false, id: null, ticket: null, contours: null, text: '', shown: true, dim: null, centers: [] },
+    // Numeración manual (Nivel 2): los números los pone la persona y viven solo en memoria. Nada de esto se guarda ni se envía.
+    num: { on: false, vals: [], picker: null, temp: false, hl: null }, cards: [] };
+  function range(a, b) { var r = []; if (a <= b) for (var i = a; i <= b; i++) r.push(i); else for (var j = a; j >= b; j--) r.push(j); return r; }
+  // Orden de la arcada como se ve en una radiografía (derecha del paciente a la izquierda de la imagen).
+  var PICK = { perm: [[range(18, 11), range(21, 28)], [range(48, 41), range(31, 38)]], temp: [[range(55, 51), range(61, 65)], [range(85, 81), range(71, 75)]] };
+  var FDI = {}; [11, 21, 31, 41].forEach(function (b) { range(b, b + 7).forEach(function (n) { FDI[n] = 1; }); }); [51, 61, 71, 81].forEach(function (b) { range(b, b + 4).forEach(function (n) { FDI[n] = 1; }); });
+  var PICK_TEXT = 'Elige el número de la pieza (FDI). Lo pones tú: SAM no identifica piezas.';
+  var HL_NONE = 'Ninguno de esos números está puesto en un contorno. Si quieres comprobarlo, activa «Numerar contornos (tú)» y numéralos tú, mirando la imagen y no la descripción.';
+  // Números FDI válidos que aparecen escritos en el texto (token de 2 dígitos completo). No se expanden rangos: «de 16 a 26» da solo 16 y 26.
+  function fdiIn(texts) {
+    var t = texts.map(String).join(' \n '), out = [], re = /\d+/g, m;
+    while ((m = re.exec(t))) {
+      if (m[0].length !== 2 || !FDI[+m[0]]) continue;
+      var b = t.slice(0, m.index), a = t.slice(m.index + 2);
+      if (/\d[.,]$/.test(b) || /^[.,]\d/.test(a) || /[A-Za-z]$/.test(b) || /\d\s*[×x*]\s*$/i.test(b) || /^\s*[×x*]\s*\d/i.test(a) || /^\s*(%|°|(px|pixel(es)?|píxel(es)?|mm|cm|contornos?|puntos?|zonas?|im[aá]genes?|a[ñn]os?|d[ií]as?|mes(es)?|semanas?|veces)(?![A-Za-zÀ-ÿ]))/i.test(a)) continue;
+      var n = +m[0]; if (out.indexOf(n) < 0) out.push(n);
+    }
+    return out;
+  }
   var sentTo = {};
   var supa = null;
 
@@ -71,9 +90,9 @@
   }
 
   function dropImage() { if (state.url) URL.revokeObjectURL(state.url); state.url = null; state.image = null; el.img.removeAttribute('src'); }
-  function clearSpec() { el.quality.textContent = ''; el.list.replaceChildren(); el.extra.replaceChildren(); el.glossary.replaceChildren(); el.limits.replaceChildren(); }
+  function clearSpec() { state.cards = []; state.num.hl = null; el.quality.textContent = ''; el.list.replaceChildren(); el.extra.replaceChildren(); el.glossary.replaceChildren(); el.limits.replaceChildren(); }
   function clearResult() {
-    closeZoom(); clearSpec(); el.svg.replaceChildren(); el.svg.setAttribute('hidden', '');
+    closeZoom(); clearSpec(); var N = state.num; N.on = false; N.vals = []; N.picker = null; N.temp = false; el.picker.hidden = true; el.svg.replaceChildren(); el.svg.setAttribute('hidden', '');
     var S = state.sam; S.contours = null; S.text = ''; S.used = false; S.shown = true; state.specOk = false; state.specErr = ''; view();
   }
   // Tres estados en una sola pantalla: empty (sin imagen), ready (imagen elegida, aún sin resultado) y result.
@@ -88,7 +107,10 @@
     var n = S.contours ? S.contours.length : 0;
     el.samToggle.hidden = !n; el.samToggle.setAttribute('aria-pressed', String(S.shown));
     if (n && S.shown) el.svg.removeAttribute('hidden'); else el.svg.setAttribute('hidden', '');
-    zoomHint();
+    if (!(n && S.shown) && state.num.picker !== null) closePicker(false);
+    el.numToggle.hidden = !n; el.numToggle.setAttribute('aria-pressed', String(state.num.on));
+    var count = state.num.vals.filter(Boolean).length; el.numInfo.hidden = !(n && (state.num.on || count)); el.numLine.textContent = count + (count === 1 ? ' contorno numerado por ti' : ' contornos numerados por ti');
+    paintContours(); zoomHint();
     if (show && wasHidden) el.out.scrollIntoView({ block: 'start' });
   }
   function reset() {
@@ -107,8 +129,13 @@
     el.zoomHint.textContent = lines;
   }
   function closeZoom() { openZoom(false); }
-  el.zoom.addEventListener('click', function () { openZoom(!el.figure.classList.contains('big')); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && el.figure.classList.contains('big')) { closeZoom(); el.zoom.focus(); } });
+  // Con «Numerar contornos (tú)» activo, tocar la imagen no la amplía (sí se puede cerrar una imagen ya ampliada).
+  el.zoom.addEventListener('click', function () { var big = el.figure.classList.contains('big'); if (state.num.on && !big) return; openZoom(!big); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (state.num.picker !== null) { e.preventDefault(); closePicker(true); return; }
+    if (el.figure.classList.contains('big')) { closeZoom(); el.zoom.focus(); }
+  });
 
   el.pick.addEventListener('click', function () { el.file.click(); });
   el.change.addEventListener('click', function () { el.file.click(); });
@@ -231,7 +258,80 @@
   }
   function drawContours(list, w, h) {
     el.svg.replaceChildren(); el.svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); el.svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    list.forEach(function (pts) { var g = document.createElementNS(SVGNS, 'polygon'); g.setAttribute('points', pts.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ')); g.setAttribute('vector-effect', 'non-scaling-stroke'); el.svg.append(g); });
+    var S = state.sam; S.dim = { w: w, h: h }; S.centers = []; state.num.vals = list.map(function () { return null; });
+    list.forEach(function (pts, i) {
+      var g = document.createElementNS(SVGNS, 'path'), xs = pts.map(function (q) { return q[0]; }), ys = pts.map(function (q) { return q[1]; });
+      g.setAttribute('d', 'M' + pts.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' L') + ' Z'); g.setAttribute('class', 'contour'); g.setAttribute('data-i', String(i)); g.setAttribute('vector-effect', 'non-scaling-stroke');
+      S.centers.push([(Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2]); el.svg.append(g);
+    });
+  }
+  /* ── Numeración manual de contornos y resaltado de observaciones ── */
+  function hits(i) { var N = state.num, v = N.vals[i]; return !!(N.hl && v && N.hl.nums.indexOf(v) >= 0); }
+  function paintContours() {
+    var S = state.sam, N = state.num, paths = el.svg.querySelectorAll('path.contour'), total = paths.length, any = false;
+    Array.prototype.forEach.call(paths, function (pa, i) {
+      var v = N.vals[i], hit = hits(i); any = any || hit;
+      pa.classList.toggle('numbered', !!v); pa.classList.toggle('hit', hit);
+      if (N.on) { pa.setAttribute('role', 'button'); pa.setAttribute('tabindex', '0'); pa.setAttribute('aria-label', 'Contorno ' + (i + 1) + ' de ' + total + (v ? ', número ' + v + ' puesto por ti' : ', sin número')); pa.setAttribute('aria-haspopup', 'dialog'); pa.setAttribute('aria-expanded', String(N.picker === i)); }
+      else ['role', 'tabindex', 'aria-label', 'aria-haspopup', 'aria-expanded'].forEach(function (a) { pa.removeAttribute(a); });
+    });
+    el.svg.classList.toggle('numbering', N.on); el.svg.classList.toggle('hl', any); el.svg.setAttribute('aria-hidden', N.on && S.shown ? 'false' : 'true');
+    Array.prototype.forEach.call(el.svg.querySelectorAll('text'), function (t) { t.remove(); });
+    if (!S.dim) return;
+    var r = el.svg.getBoundingClientRect(), scale = r.width && r.height ? Math.min(r.width / S.dim.w, r.height / S.dim.h) : 1, fs = Math.max(8, 16 / scale);
+    N.vals.forEach(function (v, i) {
+      if (!v || !S.centers[i]) return;
+      var t = document.createElementNS(SVGNS, 'text'); t.textContent = String(v); t.setAttribute('x', S.centers[i][0].toFixed(1)); t.setAttribute('y', S.centers[i][1].toFixed(1));
+      t.setAttribute('font-size', fs.toFixed(1)); t.setAttribute('stroke-width', (fs * 0.22).toFixed(1)); t.setAttribute('class', 'num' + (any && !hits(i) ? ' dim' : '') + (hits(i) ? ' hit' : '')); el.svg.append(t);
+    });
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(function () { paintContours(); }).observe(el.svg);
+  function setNumber(i, n) {
+    var N = state.num; if (n) N.vals = N.vals.map(function (v, j) { return j !== i && v === n ? null : v; }); N.vals[i] = n || null; view();
+  }
+  function pathAt(i) { return el.svg.querySelector('path[data-i="' + i + '"]'); }
+  function closePicker(back) { var N = state.num, i = N.picker; N.picker = null; el.picker.hidden = true; if (i !== null) { paintContours(); if (back) { var pa = pathAt(i); if (pa) pa.focus(); } } }
+  function buildPicker() {
+    var N = state.num, box = el.picker; box.replaceChildren();
+    var tx = p(box, 'p', PICK_TEXT); tx.id = 'picker-text';
+    var bar = document.createElement('div'); bar.className = 'tools'; box.append(bar);
+    var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'btn small'; tb.id = 'pk-temp'; tb.textContent = 'Dientes temporales'; tb.setAttribute('aria-pressed', String(N.temp)); bar.append(tb);
+    tb.addEventListener('click', function () { N.temp = !N.temp; tb.setAttribute('aria-pressed', String(N.temp)); fillRows(); });
+    var rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn small'; rm.id = 'pk-clear'; rm.textContent = 'Quitar número'; bar.append(rm);
+    var rows = document.createElement('div'); rows.className = 'pk-rows'; rows.id = 'pk-rows'; box.append(rows);
+    rm.addEventListener('click', function () { var i = N.picker; if (i === null) return; setNumber(i, null); closePicker(true); });
+    function fillRows() {
+      rows.replaceChildren(); var cur = N.vals[N.picker];
+      PICK[N.temp ? 'temp' : 'perm'].forEach(function (row) {
+        var r = document.createElement('div'); r.className = 'pk-row';
+        row.forEach(function (grp) { var g = document.createElement('div'); g.className = 'pk-grp'; g.setAttribute('data-c', String(grp.length)); grp.forEach(function (n) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-n'; b.textContent = String(n); b.setAttribute('data-n', String(n)); b.setAttribute('aria-pressed', String(cur === n)); b.addEventListener('click', function () { var i = N.picker; if (i === null) return; setNumber(i, n); closePicker(true); }); g.append(b); }); r.append(g); });
+        rows.append(r);
+      });
+    }
+    box.fillRows = fillRows;
+  }
+  function openPicker(i) {
+    var N = state.num; if (!N.on) return; N.picker = i; N.temp = !!(N.vals[i] && N.vals[i] > 50); el.picker.querySelector('#pk-temp').setAttribute('aria-pressed', String(N.temp)); el.picker.fillRows(); el.picker.hidden = false; paintContours();
+    var f = el.picker.querySelector('.pk-n[aria-pressed="true"]') || el.picker.querySelector('.pk-n'); if (f) f.focus();
+  }
+  buildPicker();
+  el.svg.addEventListener('click', function (e) { var pa = e.target.closest && e.target.closest('path.contour'); if (pa && state.num.on) openPicker(+pa.getAttribute('data-i')); });
+  el.svg.addEventListener('keydown', function (e) { var pa = e.target.closest && e.target.closest('path.contour'); if (pa && state.num.on && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPicker(+pa.getAttribute('data-i')); } });
+  el.numToggle.addEventListener('click', function () { var N = state.num; N.on = !N.on; if (!N.on) closePicker(false); else state.sam.shown = true; view(); });
+  function highlight(card) {
+    var N = state.num; state.cards.forEach(function (c) { c.btn.textContent = c.label; c.msg.textContent = ''; });
+    N.hl = card ? { card: card, nums: card.nums } : null;
+    if (card) {
+      card.btn.textContent = 'Quitar resaltado';
+      var matched = card.nums.filter(function (n) { return N.vals.indexOf(n) >= 0; }), missing = card.nums.filter(function (n) { return N.vals.indexOf(n) < 0; });
+      if (!matched.length) card.msg.textContent = HL_NONE;
+      else {
+        card.msg.textContent = 'Resaltado: contornos que tú numeraste como ' + matched.join(', ') + '. Solo sigue los números que pusiste tú; no confirma que la descripción corresponda a ese contorno ni señala dónde está lo descrito.' + (missing.length ? ' Sin numerar: ' + missing.join(', ') + '.' : '');
+        state.sam.shown = true;
+        var r = el.figure.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) el.figure.scrollIntoView({ behavior: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+      }
+    }
+    view();
   }
   function samAbort() {
     var S = state.sam, id = S.id, ticket = S.ticket; S.token++; S.running = false; S.id = null; S.ticket = null;
@@ -268,7 +368,7 @@
       } catch (e) { throw fail('No se pudieron leer los contornos de SAM 3. Intenta de nuevo.', 0, false); }
       drawContours(kept, prepared.w, prepared.h);
       S.contours = kept;
-      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: no numeran ni identifican dientes, pueden dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
+      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
     } catch (error) {
       if (sm !== S.token) return;
       pre = !!error.before;
@@ -299,7 +399,15 @@
     function paint() { label.textContent = STATES[st]; rev.setAttribute('aria-pressed', String(st === 'reviewed')); dis.setAttribute('aria-pressed', String(st === 'discarded')); li.style.opacity = st === 'discarded' ? '0.55' : ''; }
     rev.addEventListener('click', function () { st = st === 'reviewed' ? 'pending' : 'reviewed'; paint(); });
     dis.addEventListener('click', function () { st = st === 'discarded' ? 'pending' : 'discarded'; paint(); });
-    paint(); row.append(rev, dis, label); li.append(row); return li;
+    paint(); row.append(rev, dis, label); li.append(row);
+    var nums = fdiIn([o.location || '', o.seen || '', o.toConfirm || '']);
+    if (nums.length) {
+      var vrow = document.createElement('div'), vb = document.createElement('button'), vm = document.createElement('span'), card = { nums: nums, btn: vb, msg: vm, label: 'Resaltar mis números (' + nums.join(', ') + ')' };
+      vrow.className = 'row'; vb.type = 'button'; vb.className = 'btn small'; vb.textContent = card.label; vm.className = 'hlmsg'; vm.setAttribute('role', 'status'); vm.setAttribute('aria-live', 'polite');
+      vb.addEventListener('click', function () { highlight(state.num.hl && state.num.hl.card === card ? null : card); });
+      state.cards.push(card); vrow.append(vb, vm); li.append(vrow);
+    }
+    return li;
   }
   function render(data) {
     var all = Array.isArray(data.observations) ? data.observations.slice(0, 10) : null, lims = Array.isArray(data.limitations) ? data.limitations.slice(0, 6) : null;
