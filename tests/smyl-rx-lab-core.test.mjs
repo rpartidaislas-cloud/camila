@@ -133,3 +133,15 @@ test('dedupeRegions: quita regiones repetidas o casi contenidas y conserva las d
   assert.deepEqual(C.dedupeRegions([]), []);
   assert.deepEqual(C.dedupeRegions(items, { maxIou: 1.01, maxContain: 1.01 }).length, 5, 'con umbrales imposibles no quita nada');
 });
+
+test('dedupeRegionsParts: una máscara que contiene ≥2 partes distintas se descarta y se conservan las partes', () => {
+  const w = 40, h = 10, rect = (x0, x1) => { const m = new Uint8Array(w * h); for (let y = 2; y < 8; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; return m; };
+  const mk = (...ms) => ms.map((mask) => ({ mask, area: mask.reduce((a, b) => a + b, 0) }));
+  const [big, a, b, far] = [rect(2, 24), rect(2, 12), rect(14, 24), rect(30, 36)];
+  assert.deepEqual(C.dedupeRegions(mk(big, a, b, far)), [0, 3], 'la regla anterior borra las partes');
+  const r = C.dedupeRegionsParts(mk(big, a, b, far)); assert.deepEqual(r.kept.sort(), [1, 2, 3]); assert.equal(r.merged, 1); assert.equal(r.repeated, 0);
+  assert.deepEqual(C.dedupeRegionsParts(mk(big, far)).kept.sort(), [0, 1], 'sin partes, la grande se conserva');
+  assert.deepEqual(C.dedupeRegionsParts(mk(big, rect(2, 5), rect(6, 8))).kept, [0], 'partes diminutas (ruido) no deshacen una pieza grande');
+  assert.deepEqual(C.dedupeRegionsParts(mk(a, rect(3, 12))).kept.length, 1, 'repetidas siguen quitándose');
+  assert.deepEqual(C.dedupeRegionsParts([]), { kept: [], merged: 0, repeated: 0 });
+});

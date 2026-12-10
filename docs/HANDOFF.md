@@ -1,3 +1,10 @@
+## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
+
+- **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
+- **Qué:** `segmentacion-rx-core.js` (`?v=4`): `dedupeRegionsParts` quita una máscara grande que contiene ≥2 menores distintas y conserva las menores; `dedupeRegions` no cambia, así que el lab queda igual. `descripcion-radiografia.js` (`?v=6`): la imagen a SAM sube de 1600 a 2000 px (el bucle JPEG mantiene <1,4 MB, sin cambio en servidor) y el aviso muestra Recibidos / Descartados / Contornos grandes que abarcaban otros menores / Repetidos.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (etiqueta «Fusiones…» se leía como fusión dental), aplicado (REGISTRO). Pruebas: 53 de 54 pasan, 1 omitida (capturas).
+- **Límites:** no se probó con SAM real; hay que comparar la misma imagen antes y después. No resuelve piezas que SAM no detecta (siguen sin contorno).
+- **Falta:** la verificación con SAM real por la persona dueña; opciones no hechas: umbral menor, «Afinar esta zona», añadir/corregir contornos a mano; asesor (punto 4.1).
 ## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
 
 - **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
