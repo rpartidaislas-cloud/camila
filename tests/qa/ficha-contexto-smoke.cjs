@@ -52,6 +52,8 @@ const EXTRA = `
   db.smyl_branches=[{id:'b1',tenant_id:T,name:'Centro',is_default:true,active:true},{id:'b2',tenant_id:T,name:'Lomas Verdes',is_default:false,active:true}];
   db.smyl_professionals=[{id:'pr1',tenant_id:T,display_name:'Dra. Ana Torres',specialty:'General',color_token:'teal',active:true}];
   db.smyl_appointments.find(a=>a.id==='a6').branch_id='b2';
+  // La visita de hoy (a3, «hace 5 h») no debe caer en el día anterior cuando la prueba corre de madrugada.
+  {const a3=db.smyl_appointments.find(a=>a.id==='a3'),d0=new Date();d0.setHours(0,1,0,0);a3.starts_at=new Date(Math.max(d0.getTime(),Date.parse(a3.starts_at))).toISOString();}
   db.camila_usuarios=[{id:T,tenant_id:T,rol:'dueño',nombre:'Dd',email:'dd@clinica.mx',activo:true,created_at:now},{id:'u3',tenant_id:T,rol:'staff',nombre:'Recepción',email:'r@clinica.mx',activo:true,created_at:now}];
   db.smyl_roles=[{id:'r-rec',tenant_id:T,code:'recepcion',name:'Recepción',active:true}];
   db.smyl_role_permissions=[{tenant_id:T,role_id:'r-rec',permission_key:'clinical.read'}];
@@ -87,8 +89,16 @@ function datosRowButtons() {
   return { tel: of(/^Teléfono/), correo: of(/^Correo/), agregarFueraDeContacto: rows.filter(r => !isContact(r.label)).reduce((n, r) => n + r.buttons.filter(b => b.hasAttribute('data-p360-edit-patient') || /^Agregar$/.test(b.textContent.trim())).length, 0) };
 }
 
+// Los datos de prueba fechan las citas «hace N horas» (fake-supabase-agenda.js). Corrida de madrugada, la cita de hace 5 h caía
+// en el día anterior y la Consulta quedaba sin la cita de hoy. Se fija una zona horaria (con el reloj real) en la que ahora son
+// las 15:00, para que esas citas caigan siempre en el mismo día local sin importar la hora a la que se corra el humo.
+function midAfternoonZone() {
+  let off = 15 - new Date().getUTCHours();            // horas a sumar a UTC para que localmente sean las 15
+  if (off > 14) off -= 24; if (off < -12) off += 24;  // rango válido de Etc/GMT
+  return off === 0 ? 'Etc/GMT' : 'Etc/GMT' + (off > 0 ? '-' : '+') + Math.abs(off); // Etc/GMT invierte el signo
+}
 async function open(browser, who, size, patient) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 } }); const page = await ctx.newPage(); const errs = [];
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: size || { width: 1500, height: 950 }, timezoneId: midAfternoonZone() }); const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message.slice(0, 200))); page.on('dialog', d => d.dismiss());
   const source = fakeSource(who);
   await page.route('**/*', r => {
@@ -227,7 +237,7 @@ server.listen(0, '127.0.0.1', async () => {
     const conMapa = await medir(); console.log('9b) alto de la tarjeta (1366x768):', JSON.stringify(conMapa));
     check(conMapa.alto <= conMapa.pantalla * 3.2, 'la tarjeta cabe en 3.2 pantallas: ' + conMapa.alto);
     // Material del inventario.
-    await page.click('[data-p360-protocol] [data-stage="3"]'); await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);
+    await page.click('[data-p360-protocol] [data-stage="1"]'); await page.click('[data-p360-protocol] .pc-add-mat'); await page.waitForTimeout(500);   // el material está en «Antes»
     const material = await page.evaluate(() => ({ filas: [...document.querySelectorAll('[data-p360-protocol] .pc-mname')].map((e) => e.textContent), aviso: document.querySelector('[data-p360-protocol] .pc-picker').textContent.slice(0, 120) }));
     console.log('9c) selector de material:', JSON.stringify(material));
     check(material.filas.join('|') === 'Articaína cartucho · 9 disponibles|Resina A2 · 14 disponibles', 'el selector muestra solo lo que tiene existencia, con su cantidad');
@@ -272,7 +282,8 @@ server.listen(0, '127.0.0.1', async () => {
         encabezados: document.querySelectorAll('[data-p360-today-card] .p360-section-head, [data-p360-today-card] .nt-head').length, titulos: [...document.querySelectorAll('[data-p360-today-card] .nt-kicker')].map((e) => e.textContent),
         estado: !!w.querySelector('.nt-status .p360-today-line'), otras: !!w.querySelector('.nt-head-a [data-p360-others-btn]'), sinScroll: document.documentElement.scrollWidth <= window.innerWidth + 1 };
     });
-    // Limpieza (el servicio de la cita).
+    // Limpieza (el servicio de la cita). La tarjeta abre en «Antes»; la nota está en «Durante».
+    await page.click('[data-p360-protocol] [data-stage="2"]'); await page.waitForTimeout(150);
     const l = await tarjeta(); console.log(`9i) limpieza ${etiqueta}:`, JSON.stringify(l));
     if (ancho < 700) {
       // Celular: en Consulta se oculta la barra de la app y la barra «Firmar nota» queda a la vista; en otra pestaña la barra de la app vuelve.
@@ -292,7 +303,7 @@ server.listen(0, '127.0.0.1', async () => {
     check(!l.serif && l.familias.length === 1, 'una sola tipografía en la tarjeta: ' + l.familias.join(' | '));
     check(l.notaPx === '16px' && l.huecosPx.join() === '16px', 'la nota y sus espacios miden 16 px: ' + l.notaPx + ' / ' + l.huecosPx.join());
     check(!l.huecosConCaja && l.sinScroll, 'los espacios son texto, no cajas, y no hay scroll lateral');
-    if (ancho >= 1000) check(l.alto <= 760, 'la limpieza cabe en 760 px de alto (pasos y panel «Antes de firmar»): ' + l.alto);
+    if (ancho >= 1000) check(l.alto <= 760, 'la limpieza cabe en 760 px de alto (etapas y panel «Para firmar»): ' + l.alto);
     await shot('limpieza');
     check(await page.evaluate(() => !/Procedimiento|Formato de nota/.test(document.querySelector('[data-p360-protocol]').textContent) && !document.querySelector('.nt-change')), 'no hay línea ni menú de «Procedimiento»');
     // Aplicación de flúor → limpieza.

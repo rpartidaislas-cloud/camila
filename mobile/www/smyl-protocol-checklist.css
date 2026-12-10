@@ -46,7 +46,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .p360-today .p360-todo{margin:0 24px 16px}
 .p360-today-actions:empty{display:none}
 .p360-today-actions{padding:16px 24px 0}
-/* Encabezado: una fila. Izquierda paciente («Cita 10:30»); derecha «Dictar» y «Otras notas». Las alergias viven en «Antes de firmar» (en pantalla angosta, bajo el nombre). */
+/* Encabezado: una fila. Izquierda paciente («Cita 10:30»); derecha «Dictar» y «Otras notas». Las alergias viven en «Para firmar» (en pantalla angosta, bajo el nombre). */
 .nt-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:16px 24px 0}
 .nt-who{flex:1 1 240px;min-width:0;display:grid;gap:4px}
 .nt-who-l{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;min-width:0;overflow-wrap:anywhere}.nt-who b{font-size:18px;line-height:1.35;font-weight:600;color:#102239}.nt-who small{font-size:14px;color:#5b6b80}
@@ -122,7 +122,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-svc-notes{display:grid;gap:0}.pc-kit-note{margin:0;font-size:12px;color:#5b6b80}.pc-kit-note[data-kit-note=nokit]{display:none}
 .nt-hint{margin:0 0 8px;font-size:13px;color:#6b7a8e}
 
-/* Tres pasos numerados (izquierda) y «Antes de firmar» (derecha, fija). El ancho lo decide el contenedor de la tarjeta. */
+/* Tres etapas (Antes, Durante, Después) a la izquierda y «Para firmar» (derecha, fija). El ancho lo decide el contenedor de la tarjeta. */
 .nt-cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start;padding:8px 24px 24px;min-width:0}
 .nt-main{display:grid;gap:16px;min-width:0;align-content:start}
 .nt-step{min-width:0;padding:16px 20px;border:1px solid #e3e8f0;border-radius:12px;background:#fff}
@@ -135,8 +135,8 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-step[data-state=done] .nt-n{background:#1f8a5b;color:#fff}
 .nt-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
-/* Una etapa a la vez: barra «① Servicio ② Nota ③ Cierre ④ Firmar»; la abierta se ve completa y las demás quedan plegadas en su encabezado (siguen en la página, solo ocultas). */
-.nt-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0}
+/* Una etapa a la vez: barra «① Antes ② Durante ③ Después»; la abierta se ve completa y las demás quedan plegadas en su encabezado (siguen en la página, solo ocultas). */
+.nt-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
 .pc-wrap .nt-stage{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:44px;padding:0 8px;border:1px solid #e3e8f0;border-radius:10px;background:#fff;color:#526173;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .pc-wrap .nt-stage:hover:not(:disabled){background:#f4f7fb}
 .pc-wrap .nt-stage:disabled{opacity:.6;cursor:default}
@@ -182,7 +182,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-wrap .nt-opt-chip:focus-visible{outline:2px solid #194391;outline-offset:2px}
 .pc-wrap .nt-mini{min-height:24px;padding:0 4px;font-size:14px}
 
-/* Cierre: lista dividida y ligera: etiqueta a la izquierda, valor y acción a la derecha. */
+/* Después: lista dividida y ligera: etiqueta a la izquierda, valor y acción a la derecha. */
 .nt-close{min-width:0}
 .nt-rows{display:block}
 .nt-row{display:grid;grid-template-columns:120px minmax(0,1fr) auto;align-items:center;gap:0 16px;padding:0;border-top:1px solid #eef1f6;font-size:15px}
@@ -202,7 +202,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-wrap .nt-sheet-done{min-height:44px;padding:0 20px}
 .pc-cuenta{font-size:15px}
 
-/* «Antes de firmar»: columna fija a la derecha con alergias, ASA, lista de lo que falta y «Firmar nota». */
+/* «Para firmar»: columna fija a la derecha con alergias, ASA, lista de lo que falta y «Firmar nota». */
 .nt-aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px;align-content:start;min-width:0;padding:16px;border:1px solid #e3e8f0;border-radius:12px;background:#fafbfd}
 .nt-aside-h{margin:0;font-size:16px;font-weight:700;color:#102239}
 .nt-aside .pc-allergy{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border-radius:10px;padding:8px 12px;min-height:0}
@@ -247,6 +247,12 @@ textarea.pc-input{resize:vertical;min-height:64px}
 /* Ventana de cada espacio. */
 .nt-pop{position:fixed;z-index:1500;box-sizing:border-box;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:8px;background:#fff;border:1px solid #e3e8f0;border-radius:8px;box-shadow:0 12px 32px rgba(11,27,46,.18);font:15px/1.4 Inter,system-ui,sans-serif;color:#0b1b2e}
 .nt-pop-wide{max-width:min(400px,calc(100vw - 16px))}
+/* El odontograma se abre dentro de la tarjeta (no flota sobre la barra de etapas ni sobre la nota). */
+.nt-pop.is-inline{position:static;z-index:auto;max-width:400px;max-height:none;margin:8px 0 12px;box-shadow:0 4px 14px rgba(11,27,46,.1)}
+/* «Antes» — Seguridad: pieza o zona, la casilla de confirmación y lo que pide el procedimiento. */
+.nt-safety{display:grid;gap:10px;margin-top:16px}
+.pc-wrap .nt-safe-site{justify-self:start}
+.nt-safe-err{margin:0}
 .nt-pop:focus{outline:0}
 .nt-pop-h{padding:4px 10px 6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#566b92}
 .nt-pop-b{display:grid;gap:8px}
@@ -268,7 +274,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .nt-scrim{position:fixed;inset:0;z-index:1499;background:rgba(11,27,46,.35)}
 .nt-pop.is-sheet{left:0;right:0;bottom:0;top:auto;width:100%;max-width:none;max-height:78vh;border-radius:16px 16px 0 0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(11,27,46,.2)}
 
-/* Tarjeta angosta (≤ 900 px de ancho, p. ej. el panel del consultorio): una columna y «Antes de firmar» después de los pasos. */
+/* Tarjeta angosta (≤ 900 px de ancho, p. ej. el panel del consultorio): una columna y «Para firmar» después de los pasos. */
 @container pcwrap (max-width:900px){
   .nt-cols{grid-template-columns:minmax(0,1fr)}
   .nt-aside{position:static;max-height:none;overflow:visible}
@@ -297,7 +303,7 @@ textarea.pc-input{resize:vertical;min-height:64px}
   .pc-mila-btn{margin-left:auto}
   .p360-today .p360-todo{margin:0 16px 16px}
 }
-/* Teléfono: «Antes de firmar» es una barra fija abajo (fixed: en la app el que se desplaza es el documento y `main` tiene overflow, así que sticky no se pega) (qué falta + «Firmar nota»); alergias bajo el nombre; la confirmación de firma es una hoja desde abajo. */
+/* Teléfono: «Para firmar» es una barra fija abajo (fixed: en la app el que se desplaza es el documento y `main` tiene overflow, así que sticky no se pega) (qué falta + «Firmar nota»); alergias bajo el nombre; la confirmación de firma es una hoja desde abajo. */
 @media (max-width:640px){
   .nt-al-m{display:flex}
   .nt-aside{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:900;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0;box-shadow:0 -6px 18px rgba(11,27,46,.12);background:#fff}
@@ -339,3 +345,18 @@ textarea.pc-input{resize:vertical;min-height:64px}
 .pc-plan-check input{width:20px;height:20px;margin:0;accent-color:#2d3a9e}
 .pc-plan-check input:disabled{cursor:not-allowed}
 .pc-plan-check input:focus-visible{outline:2px solid #194391;outline-offset:2px}
+/* Registro de la consulta (Durante), instrumental estéril (Antes) y lote previsto (material). */
+.nt-reg{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:12px 0 0;min-width:0}
+.nt-reg-f{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:12px;color:#526173}
+.nt-reg-f .pc-input{min-height:36px;padding:4px 8px;font-size:14px;max-width:100%}
+.nt-reg .nt-time{width:112px}.nt-reg .nt-asst{width:200px}
+.nt-reg-now{align-self:flex-start;margin-top:2px;padding:2px 0}
+.nt-sterile-w{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;min-width:0}
+.nt-check.nt-sterile{grid-template-columns:auto 1fr;align-items:center;padding:8px 12px;border-color:#d4dbe6;background:#fff}
+.nt-check.nt-sterile:has(input:checked){border-color:#2d3a9e;background:#edf3fc}
+.nt-sterile-w .nt-cycle{flex:1 1 160px;min-width:0;max-width:100%}
+.nt-lots{grid-column:1/-1;min-width:0}
+.nt-lot{margin:2px 0;font-size:12px;color:#6b7a8e;overflow-wrap:anywhere}
+.nt-plan-open{white-space:normal}
+@media (max-width:640px){.nt-reg .nt-asst{width:100%}.nt-reg-f{flex:1 1 120px}.nt-reg .nt-time{width:100%}}
+.nt-cycle{box-sizing:border-box;min-height:36px;padding:4px 8px;font:inherit;font-size:14px;border:1px solid #c9d2df;border-radius:8px;background:#fff;color:#102239}

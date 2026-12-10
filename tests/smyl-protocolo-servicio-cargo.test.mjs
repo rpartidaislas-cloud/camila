@@ -175,8 +175,10 @@ window.__boot = (o) => {
   cur.svc = () => [...host.querySelectorAll('.pc-svc-chip')].map((e) => e.dataset.svcName + ' ✕');
   cur.openSvc = () => { if (host.querySelector('.nt-svc-browser').hidden) host.querySelector('.nt-svc-change').click(); };
   cur.notes = () => [...host.querySelectorAll('[data-kit-note]')].map((e) => e.textContent);
-  // La cuenta y el descuento corren al FIRMAR (el borrador solo guarda la nota): «Firmar nota» → casilla → «Firmar». Si algo falta por confirmar, «Firmar nota» avisa y no abre la firma.
-  cur.sign = () => { cur.q('.pc-save').click(); const cb = cur.q('.nt-sign:not([hidden]) input[type=checkbox]'); if (!cb) return; cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); cur.q('.pc-sign-go').click(); };
+  // La cuenta y el descuento corren al FIRMAR (el borrador solo guarda la nota): seguridad en «Antes» → «Firmar nota» → (revisión, si la hay) → «Firmar». Si algo falta por confirmar, «Firmar nota» avisa y no abre la firma.
+  const tick = (cb) => { if (cb && !cb.checked && !cb.disabled) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); } };
+  cur.confirmSafety = () => tick(cur.q('.nt-safety input[type=checkbox]'));
+  cur.sign = () => { cur.confirmSafety(); cur.q('.pc-save').click(); if (cur.q('.nt-sign').hidden) return; const rv = cur.q('.nt-sign .nt-check:not([hidden]) input[type=checkbox]'); tick(rv); cur.q('.pc-sign-go').click(); };
   cur.save = async () => { cur.sign(); await window.__wait(5); };
   cur.saved = async (ms) => { cur.sign(); await window.__wait(5); cur.saves[cur.saves.length - 1].done(); await window.__wait(ms || 60); };
   cur.addService = async (name) => {
@@ -644,17 +646,17 @@ test('«Guardar como kit»: solo con permiso de administrar inventario, un servi
   assert.deepEqual(out.permiso, ['Tu rol no puede editar kits.', 'pc-err', 'history']); assert.deepEqual(out.otro, ['No se pudo guardar el kit.', 'pc-err', 'history']);
 });
 
-test('una etapa a la vez: barra de cuatro etapas, solo la actual abierta, «Siguiente» avanza, una plegada se abre al tocarla (ratón y teclado)', { skip }, async () => {
+test('una etapa a la vez: barra «Antes · Durante · Después», solo la actual abierta, «Siguiente» avanza, una plegada se abre al tocarla (ratón y teclado)', { skip }, async () => {
   const out = await withPage(1100, (page) => page.evaluate(async () => {
-    const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); await window.__wait(60); const r = {};
+    const sinMat = Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true });
+    const c = window.__boot({ canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: sinMat }) }); await window.__wait(60); const r = {};
     const bar = () => [...c.host.querySelectorAll('.nt-stages button')].map((b) => b.dataset.stage + ':' + b.querySelector('.nt-stage-t').textContent + ':' + b.dataset.state + (b.getAttribute('aria-current') ? ':actual' : ''));
     const open = () => [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
     r.nav = c.host.querySelector('nav.nt-stages').tagName; r.first = c.host.querySelector('.nt-main').firstElementChild.className;
-    r.bar0 = bar(); r.open0 = open();
-    r.next2 = c.q('.nt-step[data-open=true] .nt-next').textContent;
-    c.q('.nt-step[data-open=true] .nt-next').click(); r.open1 = open(); r.bar1 = bar();
-    r.next3 = c.q('.nt-step[data-open=true] .nt-next').textContent; r.v2 = c.q('.nt-step-v').textContent;
-    c.q('.nt-note .nt-step-h').click(); r.open2 = open();
+    r.bar0 = bar(); r.open0 = open(); r.next2 = c.q('.nt-step[data-open=true] .nt-next').textContent;
+    c.q('[data-stage="1"]').click(); r.next1 = c.q('.nt-step[data-open=true] .nt-next').textContent;
+    c.q('.nt-step[data-open=true] .nt-next').click(); r.open1 = open(); r.bar1 = bar(); r.v2 = c.q('.nt-note .nt-step-v').textContent;
+    c.q('.nt-close .nt-step-h').click(); r.open2 = open(); r.next3 = c.q('.nt-step[data-open=true] .nt-next').textContent;
     const h1 = c.q('.nt-proc .nt-step-h'); r.h1 = [h1.getAttribute('role'), h1.getAttribute('tabindex'), h1.getAttribute('aria-expanded'), c.q('.nt-proc .nt-step-v').textContent];
     h1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); r.open3 = open(); r.h1b = h1.getAttribute('role');
     c.q('.nt-close .nt-step-h').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); r.open4 = open();
@@ -662,54 +664,67 @@ test('una etapa a la vez: barra de cuatro etapas, solo la actual abierta, «Sigu
     // un draw() completo (MILA) no reinicia la etapa
     window.__cur.api.receive(''); r.open5 = open();
     c.q('.nt-stages [data-stage="1"]').click(); r.open6 = open();
+    // Sin la seguridad confirmada, «Antes» no está hecho y es la etapa en curso.
+    const c2 = window.__boot({ patient: 'p2', canInventory: false, state: window.__ready({ service: window.__svcDone(['s-resina']), materials: sinMat, site: { tooth: '36', confirmed: false, at: null, proposed: false } }) }); await window.__wait(60);
+    r.bar2 = [...c2.host.querySelectorAll('.nt-stages button')].map((b) => b.dataset.state).join(','); c2.q('[data-stage="2"]').click(); r.v1 = c2.q('.nt-proc .nt-step-v').textContent;   // plegada, «Antes» dice qué le falta
     return r;
   }));
   assert.equal(out.nav, 'NAV'); assert.equal(out.first, 'nt-stages');
-  assert.deepEqual(out.bar0, ['1:Servicio:done', '2:Nota:current:actual', '3:Cierre:pending', '4:Firmar:pending'], 'la etapa en curso es la primera sin hacer');
-  assert.equal(out.open0, 'false,true,false'); assert.equal(out.next2, 'Siguiente: Cierre');
-  assert.equal(out.open1, 'false,false,true');
-  assert.ok(/:actual$/.test(out.bar1[2]) && !/:actual$/.test(out.bar1[1]), 'aria-current pasa a la etapa 3'); assert.equal(out.next3, 'Revisar y firmar'); assert.match(out.v2, /Resina|Nota/);
-  assert.equal(out.open2, 'false,true,false', 'tocar el encabezado de la etapa 2 plegada la abre');
-  assert.deepEqual(out.h1, ['button', '0', 'false', 'Resina']); assert.equal(out.open3, 'true,false,false', 'Enter abre la etapa 1'); assert.equal(out.h1b, null, 'abierta deja de ser botón');
+  assert.deepEqual(out.bar0, ['1:Antes:done', '2:Durante:current:actual', '3:Después:pending'], 'la etapa en curso es la primera sin hacer');
+  assert.equal(out.open0, 'false,true,false'); assert.equal(out.next2, 'Firmar nota', '«Durante» termina en «Firmar nota»');
+  assert.equal(out.next1, 'Siguiente: Durante'); assert.equal(out.open1, 'false,true,false', '«Siguiente» avanza a «Durante»');
+  assert.ok(/:actual$/.test(out.bar1[1]) && !/:actual$/.test(out.bar1[0]), 'aria-current pasa a la etapa 2'); assert.match(out.v2, /Resina/);
+  assert.equal(out.open2, 'false,false,true', 'tocar el encabezado de «Después» plegado lo abre'); assert.equal(out.next3, 'Firmar nota');
+  assert.deepEqual(out.h1, ['button', '0', 'false', 'Resina · Sin material']); assert.equal(out.open3, 'true,false,false', 'Enter abre la etapa 1'); assert.equal(out.h1b, null, 'abierta deja de ser botón');
   assert.equal(out.open4, 'false,false,true', 'Espacio abre la etapa 3'); assert.equal(out.ocultas, true, 'en escritorio lo plegado se oculta con CSS (sigue en el DOM)');
   assert.equal(out.open5, out.open4, 'un dibujo completo no mueve la etapa'); assert.equal(out.open6, 'true,false,false', 'la barra cambia de etapa');
+  assert.equal(out.bar2, 'current,pending,pending'); assert.equal(out.v1, 'Resina · Sin material · falta confirmar seguridad');
 });
 
-test('etapa 4 de la barra llama la firma; si falta algo marca lo pendiente y abre la etapa de la nota', { skip }, async () => {
+test('«Firmar nota» (Durante o Después) abre la firma sin mover la etapa; si falta la seguridad lleva a «Antes»; si falta un espacio, a «Durante»', { skip }, async () => {
   const out = await withPage(1100, (page) => page.evaluate(async () => {
-    const lista = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }), proc: Object.assign(window.SmylProtocolChecklist.blank().proc, { surfaces: ['O'] }) });
+    const lista = (extra) => window.__ready(Object.assign({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }), proc: Object.assign(window.SmylProtocolChecklist.blank().proc, { surfaces: ['O'] }) }, extra || {}));
+    const open = (c) => [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
     let c = window.__boot({ canInventory: false, state: lista() }); await window.__wait(60); const r = {};
-    r.view0 = [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(','); r.cerrada = c.q('.nt-sign').hidden;
-    c.q('[data-stage="1"]').click(); c.q('[data-stage="4"]').click(); r.viewFirma = c.q('.nt-live').dataset.view; r.abierta = !c.q('.nt-sign').hidden; r.cur4 = c.q('[data-stage="4"]').getAttribute('aria-current'); r.cur3 = c.q('[data-stage="3"]').getAttribute('aria-current');
+    r.view0 = open(c); r.cerrada = c.q('.nt-sign').hidden; r.stages = c.host.querySelectorAll('.nt-stages button').length;
+    c.q('.nt-close .nt-next').click(); r.abierta3 = !c.q('.nt-sign').hidden; r.view3 = c.q('.nt-live').dataset.view;
+    c.q('.nt-sign .pc-btn.nt-link:not(.nt-sign-fix)').click(); c.q('[data-stage="2"]').click(); c.q('.nt-note .nt-next').click(); r.abierta2 = !c.q('.nt-sign').hidden; r.view2 = c.q('.nt-live').dataset.view;
     c = window.__boot({ patient: 'otro', canInventory: false, state: lista() }); await window.__wait(60);
-    c.api.state().proc.surfaces = []; c.api.receive(''); c.q('.nt-stages [data-stage="3"]').click();
-    c.q('[data-stage="4"]').click(); r.faltaCerrada = c.q('.nt-sign').hidden; r.faltaView = [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
+    c.api.state().proc.surfaces = []; c.api.receive(''); c.q('[data-stage="3"]').click();
+    c.q('.nt-close .nt-next').click(); r.faltaCerrada = c.q('.nt-sign').hidden; r.faltaView = open(c);
+    c = window.__boot({ patient: 'seg', canInventory: false, state: lista({ allergies: { done: false } }) }); await window.__wait(60);
+    c.q('[data-stage="3"]').click(); c.q('.nt-close .nt-next').click();
+    r.segCerrada = c.q('.nt-sign').hidden; r.segView = open(c); r.segFoco = document.activeElement === c.q('.nt-safety input[type=checkbox]'); r.segAviso = c.q('.nt-safe-err').hidden ? '' : c.q('.nt-safe-err').textContent;
     return r;
   }));
-  assert.equal(out.view0, 'false,false,true', 'todo hecho: se abre la última etapa'); assert.equal(out.cerrada, true);
-  assert.equal(out.abierta, true, 'la etapa 4 abre el bloque de firma'); assert.equal(out.viewFirma, '3', 'firmar lleva al cierre (en celular ahí se ven el pie y su aviso de error)'); assert.equal(out.cur4, 'step'); assert.equal(out.cur3, null);
+  assert.equal(out.stages, 3, 'tres etapas: firmar es un botón, no una etapa');
+  assert.equal(out.view0, 'false,false,true', 'todo hecho: se abre «Después»'); assert.equal(out.cerrada, true);
+  assert.equal(out.abierta3, true); assert.equal(out.view3, '3', 'firmar desde «Después» no mueve la etapa');
+  assert.equal(out.abierta2, true); assert.equal(out.view2, '2', 'firmar desde «Durante» no mueve la etapa');
   assert.equal(out.faltaCerrada, true, 'si falta un espacio obligatorio no se abre la firma'); assert.equal(out.faltaView, 'false,true,false', 'y se lleva a la nota');
+  assert.equal(out.segCerrada, true, 'sin la seguridad confirmada no se abre la firma'); assert.equal(out.segView, 'true,false,false', 'y se lleva a «Antes»');
+  assert.equal(out.segFoco, true, 'con el foco en la casilla'); assert.match(out.segAviso, /confirma paciente, sitio y alergias/);
 });
 
-test('ir a «Material» o «Servicio» desde el aviso de confirmar abre la etapa correspondiente', { skip }, async () => {
+test('ir a «Material» o «Servicio» desde el aviso de confirmar abre «Antes»', { skip }, async () => {
   const out = await withPage(1100, (page) => page.evaluate(async () => {
     const lista = (extra) => window.__ready(Object.assign({ service: window.__svcDone(['s-resina']) }, extra || {}));
     const open = (c) => [...c.host.querySelectorAll('.nt-step')].map((e) => e.dataset.open).join(',');
     const c = window.__boot({ state: lista() }); await window.__wait(60); const r = {}; r.ini = open(c);
     const m = window.SmylProtocolChecklist.blank().materials; m.items = [{ item_id: 'guantes', name: 'Guantes', qty: 2, cap: 3 }]; m.proposed = true;
-    c.api.state().materials = m; c.api.receive(''); c.q('[data-stage="1"]').click(); r.antes = open(c);
+    c.api.state().materials = m; c.api.receive(''); c.q('[data-stage="3"]').click(); r.despues = open(c);
     c.q('.pc-save').click(); r.mat = open(c); r.msg = c.msg(); r.foco = document.activeElement.className;
     const c2 = window.__boot({ patient: 'p2', state: lista({ service: Object.assign(window.__svcDone(['s-resina']), { proposed: true }) }) }); await window.__wait(60);
     c2.q('[data-stage="3"]').click(); c2.q('.pc-save').click(); r.svc = open(c2); r.msg2 = c2.msg();
     return r;
   }));
-  assert.equal(out.antes, 'true,false,false'); assert.match(out.msg, /Confirma el material/); assert.equal(out.mat, 'false,false,true', 'goTo(materials) abre el cierre'); assert.match(out.foco, /pc-accept/, 'y enfoca «Confirmar»');
-  assert.match(out.msg2, /Confirma el servicio/); assert.equal(out.svc, 'true,false,false', 'goTo(services) abre la etapa 1');
+  assert.equal(out.despues, 'false,false,true'); assert.match(out.msg, /Confirma el material/); assert.equal(out.mat, 'true,false,false', 'goTo(materials) abre «Antes»'); assert.match(out.foco, /pc-accept/, 'y enfoca «Confirmar»');
+  assert.match(out.msg2, /Confirma el servicio/); assert.equal(out.svc, 'true,false,false', 'goTo(services) abre «Antes»');
 });
 
-test('celular (390 px): una etapa por pantalla, lo plegado no se ve, «Siguiente» queda fijo abajo sin tapar «Firmar nota» y sin scroll horizontal', { skip }, async () => {
+test('celular (390 px): una etapa por pantalla, lo plegado no se ve, el botón de la etapa queda fijo abajo sin tapar «Firmar nota» y sin scroll horizontal', { skip }, async () => {
   await withPage(390, async (page) => {
-    await page.evaluate(() => { window.__boot({ state: window.__ready({ service: window.__svcDone(['s-resina']) }) }); });
+    await page.evaluate(() => { window.__boot({ state: window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) }) }); });
     await page.waitForTimeout(80);
     const vis = (s) => page.locator(s).evaluateAll((l) => l.map((e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)));
     assert.deepEqual(await vis('.nt-step'), [false, true, false], 'solo la etapa abierta ocupa pantalla');
@@ -718,14 +733,15 @@ test('celular (390 px): una etapa por pantalla, lo plegado no se ve, «Siguiente
     const box = await page.locator('.nt-step[data-open=true] .nt-next').boundingBox(), b2 = await page.locator('.nt-stages button').first().boundingBox();
     assert.ok(box.height >= 44 && b2.height >= 44, 'botones de 44 px o más: ' + box.height + ' y ' + b2.height);
     assert.ok(box.y + box.height <= 844 && box.y + box.height >= 844 - 24, 'fijo al pie de la pantalla: ' + (box.y + box.height));
-    assert.equal(await page.isVisible('.pc-save'), false, 'en las etapas 1 y 2 «Firmar nota» no se encima con «Siguiente»');
+    assert.equal(await page.isVisible('.pc-save'), false, 'en las etapas 1 y 2 la barra «Firmar nota» no se encima con el botón de la etapa');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sin scroll horizontal');
     await page.evaluate(() => window.scrollTo(0, 5000)); const tras = await page.locator('.nt-step[data-open=true] .nt-next').boundingBox(); assert.ok(tras.y + tras.height <= 844 && tras.y >= 0, 'sigue visible tras desplazar');
-    await page.click('.nt-step[data-open=true] .nt-next');
-    assert.deepEqual(await vis('.nt-step'), [false, false, true]);
+    await page.click('[data-stage="1"]'); assert.deepEqual(await vis('.nt-step'), [true, false, false], 'la barra cambia de etapa');
+    assert.equal(await page.textContent('.nt-step[data-open=true] .nt-next'), 'Siguiente: Durante');
+    await page.click('.nt-step[data-open=true] .nt-next'); assert.deepEqual(await vis('.nt-step'), [false, true, false], '«Siguiente» avanza');
+    await page.click('[data-stage="3"]'); assert.deepEqual(await vis('.nt-step'), [false, false, true]);
     assert.equal(await page.isVisible('.pc-save'), true, 'en la etapa 3 aparece la barra «Firmar nota»'); assert.equal(await page.locator('.nt-close .nt-next-w').isVisible(), false, 'sin botón doble');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-    await page.click('[data-stage="1"]'); assert.deepEqual(await vis('.nt-step'), [true, false, false], 'la barra cambia de etapa');
   });
 });
 
@@ -1018,7 +1034,7 @@ test('plan: nota ya guardada (borrador) cuando llega la parte: no promete «real
 test('plan: la hoja de firma dice que la parte queda realizada; desmarcada o sin parte, no lo dice', { skip }, async () => {
   const out = await withPage(1100, (page) => page.evaluate(async (PLAN) => {
     const r = {}, st0 = () => window.__ready({ service: window.__svcDone(['s-resina']), materials: Object.assign(window.SmylProtocolChecklist.blank().materials, { na: true }) });
-    const sheet = (c) => { c.q('.pc-save').click(); return [...c.host.querySelectorAll('.nt-sum dd')].filter((d) => !d.hidden).map((d) => d.textContent); };
+    const sheet = (c) => { c.confirmSafety(); c.q('.pc-save').click(); return [...c.host.querySelectorAll('.nt-sum dd')].filter((d) => !d.hidden).map((d) => d.textContent); };
     let c = window.__boot({ canInventory: false, patient: 'a', state: st0(), planItem: PLAN }); await window.__wait(60); r.con = sheet(c);
     c = window.__boot({ canInventory: false, patient: 'b', state: st0(), planItem: PLAN }); await window.__wait(60);
     const cb = c.q('[data-pc-plan-check]'); cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); r.sin = sheet(c);

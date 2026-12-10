@@ -7,7 +7,9 @@
 </head><body>
 <!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error
      ?sinconfirmar=1 (el servicio llega «por confirmar»: solo para probar la defensa)  ?defaults=1 (el catálogo trae «lo de siempre» de Limpieza y Resina)  ?sincolumnas=1 (el catálogo no tiene consulta_defaults ni next_visit_days: 42703)
-     ?proxima=30 (next_visit_days de todos los servicios)  ?hora=14:30 (hora local de la cita de hoy)  ?haycita=1 (ya hay otra cita próxima)  ?valores=1 (la plantilla ya trae datos puestos por el doctor) -->
+     ?proxima=30 (next_visit_days de todos los servicios)  ?hora=14:30 (hora local de la cita de hoy)  ?haycita=1 (ya hay otra cita próxima)  ?valores=1 (la plantilla ya trae datos puestos por el doctor)
+     Fase C: ?plan=1 (el anfitrión pasa onOpenPlan; registra en window.__plan)  ?lotes=1 (con inventario: material con lotes previstos)  ?guardada=1 (la nota ya se guardó: todo congelado)  ?sinreg=1 (estado viejo sin `reg`)
+     Fase D: ?mk=granted|revoked|unknown|error|null (permiso de promociones)  ?cotizar=1 (onQuote; registra en window.__quote) -->
 <div id="host"></div>
 <script src="../../smyl-procedure-safety.js"></script>
 <script src="../../smyl-tooth-map.js"></script>
@@ -18,8 +20,8 @@
   var q = new URLSearchParams(location.search), host = document.getElementById('host');
   if (q.get('ancho')) host.style.width = q.get('ancho') + 'px';
   var tono = q.get('alergia') || 'alert';
-  window.__saves = []; window.__signs = []; window.__events = []; window.__selects = []; window.__sched = []; window.__acare = [];
-  window.sb = { rpc: function (name, args) { window.__signs.push([name, args]); if (name === 'smyl_list_treatments' && q.get('asa') === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } }); if (name === 'smyl_list_treatments' && q.get('asa') === 'rechazo') return Promise.reject(new Error('sin red')); if (name === 'smyl_post_consulta_charges') return Promise.resolve({ data: { appointment_id: args.p_appointment_id, amounts_included: false, manual_charges_present: false, items: (args.p_service_ids || []).map(function (id) { return { service_id: id, status: 'created', charge_id: 'c-' + id }; }) }, error: null }); return Promise.resolve({ data: name === 'smyl_list_informed_consents' ? [{ id: 'c-demo', procedure_title: 'Extracción quirúrgica', signed_at: '2026-12-01T10:00:00Z' }] : name === 'smyl_list_treatments' ? [{ status: 'active', asa: ['II', 'III', 'IV'].indexOf(q.get('asa')) >= 0 ? q.get('asa') : 'I' }] : null, error: null }); },
+  window.__plan = []; window.__saves = []; window.__signs = []; window.__events = []; window.__selects = []; window.__sched = []; window.__acare = [];
+  window.sb = { rpc: function (name, args) { window.__signs.push([name, args]); if (name === 'smyl_inventory_lot_stock' && q.get('lotes')) return Promise.resolve({ data: [{ location_id: 'loc1', item_id: 'i1', lot_id: 'l-b', lot_code: 'L2', serial_number: '', expires_on: '2099-06-30', on_hand: 10 }, { location_id: 'loc1', item_id: 'i1', lot_id: 'l-a', lot_code: 'L1', serial_number: '', expires_on: '2099-01-31', on_hand: 2 }], error: null }); if (name === 'smyl_list_treatments' && q.get('asa') === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } }); if (name === 'smyl_list_treatments' && q.get('asa') === 'rechazo') return Promise.reject(new Error('sin red')); if (name === 'smyl_post_consulta_charges') return Promise.resolve({ data: { appointment_id: args.p_appointment_id, amounts_included: false, manual_charges_present: false, items: (args.p_service_ids || []).map(function (id) { return { service_id: id, status: 'created', charge_id: 'c-' + id }; }) }, error: null }); return Promise.resolve({ data: name === 'smyl_list_informed_consents' ? [{ id: 'c-demo', procedure_title: 'Extracción quirúrgica', signed_at: '2026-12-01T10:00:00Z' }] : name === 'smyl_list_treatments' ? [{ status: 'active', asa: ['II', 'III', 'IV'].indexOf(q.get('asa')) >= 0 ? q.get('asa') : 'I' }] : null, error: null }); },
     from: function (table) {
       var rows = table === 'smyl_services' ? [{ id: 's1', name: 'Limpieza dental', active: true, en_consulta: true }, { id: 's2', name: 'Extracción de muela', active: true, consulta_tipo: 'extraccion', en_consulta: true }, { id: 's3', name: 'Resina clase II', active: true, en_consulta: true }, { id: 's4', name: 'Consulta de valoración', active: true }] : [], cols = '';
       if (table === 'smyl_services' && q.get('defaults')) { rows[0].consulta_defaults = { placa: 'Moderada', sarro: 'Supragingival', hizo: ['Ultrasonido', 'Pulido', 'Inventado'], sangrado: 'Opción que no existe', no_existe: 'x', observaciones: 'no debe pasar' }; rows[2].consulta_defaults = { aislamiento: 'Absoluto', color: 'A2' }; }
@@ -31,9 +33,12 @@
   var st = window.SmylProtocolChecklist.blank();
   st.service = { items: [{ id: 's1', name: q.get('servicio') || 'Limpieza dental' }], seeded: true, proposed: !!q.get('sinconfirmar') && !q.get('confirmado'), kit: {} };
   if (q.get('valores')) { st.proc.id = 'limpieza'; st.proc.auto = true; st.proc.values = { placa: 'Escasa' }; }
+  if (q.get('lotes')) st.materials = Object.assign(st.materials, { location: 'loc1', items: [{ item_id: 'i1', name: 'Anestésico', unit: 'cartucho', qty: 3, cap: 12, track_lot: true, location_id: 'loc1' }] });
+  if (q.get('guardada')) st.materials.noteSaved = true;
+  if (q.get('sinreg')) delete st.reg;
   var hoy = new Date(); var hh = (q.get('hora') || '10:30').split(':'); hoy.setHours(Number(hh[0]), Number(hh[1]), 0, 0);
   window.__api = window.SmylProtocolChecklist.mount(host, {
-    patient: 'p-demo', tenant: 't-demo', state: st, canInventory: false,
+    patient: 'p-demo', tenant: 't-demo', state: st, canInventory: !!q.get('lotes') && !q.get('sininv'), onOpenPlan: q.get('plan') ? function () { window.__plan.push('open'); } : undefined,
     patientLine: function () { return { name: 'Paciente de prueba', birth: '1990-01-15', when: '10:30 a. m.' }; },
     safety: function () { return tono === 'error' ? null : { tone: tono, allergyText: tono === 'alert' ? 'Alergias: Penicilina (grave)' : tono === 'clear' ? 'Sin alergias referidas' : 'Alergias sin confirmar: pregunta antes de empezar' }; },
     // Guarda de mentira: la prueba decide cuándo termina (done) o si falla (fail).
@@ -41,6 +46,12 @@
       return new Promise(function (ok, no) { window.__saves.push({ values: values, flags: flags, opts: opts, done: function (r) { ok(Object.assign({ noteId: flags.noteId, revision: 1, announce: function (x) { window.__events.push(x); } }, r || {})); }, fail: function (m) { no(new Error(m)); } }); if (q.get('auto')) window.__saves[window.__saves.length - 1].done(); });
     },
     offerAftercare: q.get('acare') ? function (id) { window.__acare.push(id); } : undefined,
+    // Fase B («Después» · WhatsApp): wa=ok|none|error simula el chat vinculado del paciente; haycita también da la fecha de la próxima cita.
+    findChat: q.get('wa') ? function () { var w = q.get('wa'); window.__chatLookups = (window.__chatLookups || 0) + 1; return w === 'error' ? Promise.reject(new Error('x')) : Promise.resolve(w === 'ok' ? 'conv-demo' : null); } : undefined,
+    // Fase D: mk=granted|revoked|unknown|error|null pasa marketingConsent (registra en window.__mkReads); cotizar=1 pasa onQuote (registra en window.__quote).
+    marketingConsent: q.get('mk') ? function () { var m = q.get('mk'); window.__mkReads = (window.__mkReads || 0) + 1; return m === 'error' ? Promise.reject(new Error('x')) : Promise.resolve(m === 'null' ? null : m); } : undefined,
+    onQuote: q.get('cotizar') ? function () { window.__quote = (window.__quote || 0) + 1; } : undefined,
+    nextAppointmentAt: function () { return q.get('haycita') ? (q.get('tz') ? { at: '2099-12-24T16:30:00.000Z', timeZone: q.get('tz') } : '2099-12-24T16:30:00.000Z') : null; },
     nextAppointment: function () { return q.get('haycita') ? 'jueves 24 de diciembre' : null; }, onSchedule: function (o) { window.__sched.push(o === undefined ? null : o); }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1', startsAt: hoy.toISOString() }; }, onChange: function () {}
   });
 })();
