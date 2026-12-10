@@ -5,6 +5,36 @@
 - **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 71 de 72 (1 omitida: capturas).
 - **Límites:** no se probó con SAM real, ni celular; más candidatos significa más ruido posible. No se midió si mejora la detección.
 - **Falta:** asesor: si ese procesamiento afecta el punto 4.1 y corregir el dato del consentimiento (copia a SAM hasta 2000 px y con contraste ajustado); segunda pasada de la compuerta.
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (con SQL `20270202100000`, aplicar a mano)
+
+- **Pedido de Ricardo:** ver en la Consulta, antes de empezar, las radiografías, fotos y hallazgos de la pieza que se va a tratar.
+- **SQL** `supabase/migrations/20270202100000_smyl_consulta_tooth_evidence.sql`: función de solo lectura `smyl_consulta_tooth_evidence(p_patient_id, p_teeth text[])`, security definer.
+  - Pide `clinical.read`, acceso clínico al paciente y que el paciente sea de la clínica; si no, 42501.
+  - Junta: estudios del centro de evidencia (foto y radiografía 2D; sin borradores ni reemplazados), radiografías del expediente dental (sin las archivadas en `smyl_dental_study_archives`), notas confirmadas de su revisión y hallazgos vigentes del odontograma.
+  - Solo hallazgos confirmados o corregidos. Nunca IA pendiente o rechazada. Una corrección usa solo la anatomía corregida: si el profesional quitó la pieza, no sale.
+  - Una foto ligada solo a cuadrante o arcada no aparece por pieza. Sin piezas = boca completa. Máximo 12 estudios y 30 hallazgos (`truncated`).
+  - Sentinel en `migration-sentinels.mjs`; bundles regenerados (`smyl-platform`, `smyl-intake-interview`, `smyl-contacto`).
+- **Cliente** (`smyl-protocol-checklist.js` v30, `.css` v21, `smyl-patient-360.js` v81, `smyl-consultorio.js` v29, `CACHE_VERSION` `-imagenes-zona-v1`, copias en `mobile/www/`):
+  - Bloque entre Seguridad e «Instrumental estéril». Piezas: las del sitio; si no hay, las del plan; si no, toda la boca.
+  - Resumen plegado («Pieza 36 · 2 radiografías · 1 foto · 3 hallazgos confirmados») que se abre en la lista. Todo con `textContent`. 42501 → «Sin acceso». Si la función no existe aún en SMYL, el bloque se oculta.
+  - «Ver todas» y «Agregar radiografía o foto»: en la ficha abren Tratamiento y la revisión de evidencia o la carga; en Consultorio abren la ficha en Tratamiento.
+  - Sin miniaturas, sin IA y sin insertar nada en la nota.
+- **Pruebas:** `tests/smyl-consulta-evidencia-pieza.test.mjs` (PGlite, 8 pruebas, mutaciones incl. `sin_archivo` y `corregida_vuelve_original`) y `tests/smyl-consulta-imagenes-zona.test.mjs` (jsdom, 14 pruebas; mutaciones `sin_acceso_vacio`, `innerHTML`, `respuesta_vieja`, `sin_piezas`). Las pruebas de inventario ignoran la nueva llamada de solo lectura.
+- **Revisión:** reviewer pidió excluir radiografías archivadas y no volver a la pieza original en correcciones; arreglado y aprobado.
+- **No probado:** permisos reales por rol y sucursal en Supabase (la prueba usa sustitutos), pantalla real en navegador y celular, apertura real de la revisión de evidencia desde Consultorio. Una radiografía que exista en el expediente y en el centro de evidencia puede salir dos veces.
+
+## 2026-12-10 — Claude — Consulta «Durante»: un solo botón para las horas y duración (sin SQL)
+
+- **Pedido de Ricardo:** poder escribir inicio y fin a mano, o usar un solo botón que primero marque el inicio y luego el fin. Si no se pulsa «Terminar», da igual: se corrige a mano.
+- **Cambio** (`smyl-protocol-checklist.js` v29, `.css` v20; registro de la Fase C de main):
+  - En el mismo lugar se ve un solo botón: «Empezar ahora» pone el inicio; con inicio pasa a «Terminar ahora» (`.nt-reg-end`), que pone el fin. Con las dos horas no se ofrece ninguno.
+  - Las dos horas siguen editables.
+  - Si no se pulsó «Terminar», se conserva lo que ya existía: al abrir la firma se propone la hora (`endAuto`) y la hoja de firma lo dice. Mientras el fin sea propuesto, «Terminar ahora» sigue a la vista.
+  - Debajo dice «Duración: 1 h 15 min». Si el fin queda antes del inicio, avisa «El fin queda antes del inicio: revisa las horas.» (sin bloquear).
+  - El botón ya no va debajo de «Inicio», que desalineaba los campos. En el celular ocupa el ancho (44 px).
+- `CACHE_VERSION` `-horas-consulta-v1`. Copias en `mobile/www/`. Se actualizaron las versiones fijadas en `tests/smyl-consulta-registro.test.mjs`.
+- **Pruebas:** `tests/smyl-consulta-registro-boton.test.mjs` (mutaciones `terminar_sin_fin`, `terminar_sin_inicio`, `terminar_sigue`, `sin_aviso`).
+- **No probado:** celular real. La duración no cruza la medianoche (un fin antes del inicio se avisa como error).
 
 ## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
 
