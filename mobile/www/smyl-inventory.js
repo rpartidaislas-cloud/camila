@@ -247,10 +247,11 @@
     const description = hasLocation ? 'Registra el material, su unidad de uso y, si lo conoces, su proveedor.'
       : 'Crea el almacén donde guardarás los productos de la clínica.';
     host.innerHTML='<section class="inventory-first-use"><h2>'+title+'</h2><p>'+description+'</p>'
-      +(state.canManage?'<button type="button" class="btn btn-primary" data-first>'+(hasLocation?'Agregar producto':'Crear almacén')+'</button>'
+      +(state.canManage?'<button type="button" class="btn btn-primary" data-first>'+(hasLocation?'Agregar producto':'Crear almacén')+'</button>'+(hasLocation&&window.SmylInventorySimple?' <button type="button" class="btn btn-secondary" data-starter>Cargar productos típicos</button>':'')
         :'<p class="inventory-first-note">Pide a quien administra el inventario que complete este paso.</p>')+'</section>';
     const first=host.querySelector('[data-first]');
     if(first) first.onclick=()=>{if(hasLocation)openItem();else openLocation();};
+    const starter=host.querySelector('[data-starter]'); if(starter) starter.onclick=()=>openStarter();
   }
   function productMatches(item, search) {
     return [item.name,item.sku,item.category,item.barcode].some(v => String(v || '').toLocaleLowerCase('es').includes(search));
@@ -579,10 +580,27 @@
   }
   async function reload(message){state.loaded=false;await load(true);if(message)notify(message,'success');}
   // Insumo (alta y edición): costo con IVA incluido, presentación de compra, proveedor habitual, mínimos y existencia inicial.
+  // «Cómo se usa» (usage_mode) existe solo si se aplicó la migración 20270203100000; sin ella se conserva el formulario de siempre.
+  function ensureUsageMode(){
+    if(state.usageModeReady!=null)return Promise.resolve(state.usageModeReady);
+    if(state.items.length){state.usageModeReady=state.items.some(function(x){return Object.prototype.hasOwnProperty.call(x,'usage_mode');});return Promise.resolve(state.usageModeReady);}
+    return Promise.resolve(window.sb.from('smyl_inventory_items').select('usage_mode').limit(1)).then(function(r){state.usageModeReady=!(r&&r.error);return state.usageModeReady;},function(){state.usageModeReady=false;return false;});
+  }
   function openItem(editId){
-    var edit=typeof editId==='string'?by(state.items,editId):null,sup=state.suppliers.filter(function(x){return x.active;}),locs=state.locations.filter(function(x){return x.active;}),defLoc=state.location||(locs[0]&&locs[0].id)||'';
+    if(typeof editId==='string'||!window.SmylInventorySimple)return openItemForm(editId,false);
+    return ensureUsageMode().then(function(ready){return openItemForm(editId,ready);});
+  }
+  function openStarter(){
+    if(!window.SmylInventorySimple||!state.canManage)return;
+    return ensureUsageMode().then(function(ready){
+      if(!ready){notify('Actualiza el inventario antes de cargar los productos típicos.','error');return;}
+      window.SmylInventorySimple.openStarter({state:state,dialog:dialog,close:close,rpc:rpc,reload:reload,notify:notify,error:error,location:function(){return state.location||((state.locations.filter(function(x){return x.active;})[0]||{}).id)||'';}});
+    });
+  }
+  function openItemForm(editId,simple){
+    var edit=typeof editId==='string'?by(state.items,editId):null,modeReady=!!simple||(!!edit&&Object.prototype.hasOwnProperty.call(edit,'usage_mode')),sup=state.suppliers.filter(function(x){return x.active;}),locs=state.locations.filter(function(x){return x.active;}),defLoc=state.location||(locs[0]&&locs[0].id)||'';
     var cats=['material','medicamento','implante','instrumental','esterilización','oficina'];
-    var d=dialog('<form class="inventory-item-form" novalidate><h2>'+(edit?'Editar insumo':'Nuevo insumo dental')+'</h2><p>'+(edit?'Cambia el costo, la presentación o el proveedor. Lo que ya se registró conserva el costo con el que salió.':'Define el costo y cómo se controla este material desde el inicio.')+'</p><div class="inventory-form-grid">'
+    var d=dialog('<form class="inventory-item-form" novalidate><h2>'+(edit?'Editar insumo':(simple?'Agregar producto':'Nuevo insumo dental'))+'</h2><p>'+(edit?'Cambia el costo, la presentación o el proveedor. Lo que ya se registró conserva el costo con el que salió.':(simple?'Dinos qué es y cómo se usa. Lo demás es opcional y está en «Más opciones».':'Define el costo y cómo se controla este material desde el inicio.'))+'</p><div class="inventory-form-grid">'
       +'<label>SKU<input name="sku" maxlength="60" required placeholder="RES-COMP-A2"'+(edit?' readonly':'')+'></label>'
       +'<label>Nombre<input name="name" maxlength="160" required placeholder="Resina compuesta A2"></label>'
       +'<label>Categoría<select name="category">'+cats.map(function(c){return '<option>'+c+'</option>';}).join('')+'</select></label>'
@@ -602,7 +620,7 @@
       +'</div><p class="inventory-form-error" role="alert" data-form-error hidden></p><div class="inventory-actions"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary">'+(edit?'Guardar cambios':'Guardar insumo')+'</button></div></form>'),
       f=d.querySelector('form'),last='unit',newItemId=crypto.randomUUID(),itemSaving=false;
     function unitName(){return f.elements.unit.value.trim()||'pieza';}
-    function fail(text){var e=f.querySelector('[data-form-error]');e.textContent=text;e.hidden=!text;}
+    function fail(text){var e=f.querySelector('[data-form-error]');e.textContent=text;e.hidden=!text;if(text&&simple){var mo=f.querySelector('details.inventory-more');if(mo&&!/nombre|cómo se usa/i.test(text))mo.open=true;}}
     function syncCost(source){
       var qty=invNum(f.elements.packQty.value),hasQty=qty!=null&&qty>0;f.querySelector('[data-pack-cost-wrap]').hidden=!hasQty;
       if(source==='pack'||(source==='qty'&&last==='pack')){var u=invUnitCost(invNum(f.elements.packCost.value),qty);if(u!=null)f.elements.unitCost.value=String(u);}
@@ -613,19 +631,31 @@
     function syncUnitText(){f.querySelectorAll('[data-unit-text]').forEach(function(x){x.textContent=unitName();});syncCost('unit');}
     function syncControls(){if(edit)return;var any=f.elements.lot.checked||f.elements.expiry.checked||f.elements.serial.checked||f.elements.patient.checked,serial=f.elements.serial.checked;f.querySelector('[data-lot-wrap]').hidden=!any||serial;f.querySelector('[data-expiry-wrap]').hidden=!f.elements.expiry.checked||serial;f.elements.hasStock.disabled=serial;if(serial){f.elements.hasStock.checked=false;}f.querySelector('[data-stock-box]').hidden=!f.elements.hasStock.checked;}
     if(edit){f.elements.sku.value=edit.sku;f.elements.name.value=edit.name;f.elements.category.value=edit.category;f.elements.unit.value=edit.unit;f.elements.barcode.value=edit.barcode||'';f.elements.supplier.value=edit.preferred_supplier_id||'';if(edit.package_quantity){f.elements.packLabel.value=edit.package_label;f.elements.packQty.value=String(Number(edit.package_quantity));}if(edit.reference_cost!=null)f.elements.unitCost.value=String(Number(edit.reference_cost));}
+    if(edit&&modeReady){var modeLabel=document.createElement('label');modeLabel.innerHTML='Cómo se usa<select name="usageMode"><option value="piece">Se gasta completo</option><option value="container">Dura varios pacientes</option><option value="tool">Instrumental que no se gasta</option></select>';f.elements.category.closest('label').after(modeLabel);f.elements.usageMode.value=edit.usage_mode||'piece';}
     f.elements.unit.addEventListener('input',syncUnitText);
     f.elements.packQty.addEventListener('input',function(){syncCost('qty');});f.elements.packLabel.addEventListener('input',function(){syncCost('unit');});
     f.elements.packCost.addEventListener('input',function(){last='pack';syncCost('pack');});f.elements.unitCost.addEventListener('input',function(){last='unit';syncCost('unit');});
     if(!edit)['lot','expiry','serial','patient','hasStock'].forEach(function(k){f.elements[k].addEventListener('change',syncControls);});
-    syncUnitText();syncControls();if(window.SmylInventoryProcurement)window.SmylInventoryProcurement.enhanceItem(d,!!edit);
+    syncUnitText();syncControls();
+    var simpleApi=null;
+    if(simple){
+      var gridEl=f.querySelector('.inventory-form-grid'),more=document.createElement('details'),sum=document.createElement('summary'),topBox=document.createElement('div');
+      more.className='inventory-more';sum.textContent='Más opciones: código, proveedor, costo, caducidad…';topBox.innerHTML=window.SmylInventorySimple.topHtml();
+      f.elements.sku.required=false;f.elements.sku.placeholder='Se genera si lo dejas vacío';var skuLabel=f.elements.sku.closest('label');if(skuLabel&&skuLabel.firstChild)skuLabel.firstChild.textContent='Código interno (opcional)';
+      gridEl.before(topBox.firstChild);gridEl.replaceWith(more);more.append(sum,gridEl);
+      simpleApi=window.SmylInventorySimple.bindSimple(f,{syncUnitText:syncUnitText,syncControls:syncControls});
+      var saveBtn=f.querySelector('.inventory-actions button:not([type])');if(saveBtn)saveBtn.textContent='Guardar producto';
+      setTimeout(function(){if(f.elements.simpleName)f.elements.simpleName.focus();},0);
+    }else if(window.SmylInventoryProcurement)window.SmylInventoryProcurement.enhanceItem(d,!!edit);
     f.onsubmit=async function(e){
-      e.preventDefault();if(itemSaving)return;fail('');
+      e.preventDefault();if(itemSaving)return;fail('');if(simpleApi)simpleApi.sync();
       var sku=f.elements.sku.value.trim()||('INS-'+crypto.randomUUID().slice(0,8).toUpperCase()),name=f.elements.name.value.trim(),unit=f.elements.unit.value.trim(),qty=invNum(f.elements.packQty.value),label=f.elements.packLabel.value.trim(),cost=invNum(f.elements.unitCost.value);
-      if(!sku||name.length<2||!unit)return fail('Completa SKU, nombre y unidad.');
+      if(!sku||name.length<2||!unit)return fail(simple?'Escribe el nombre del producto.':'Completa SKU, nombre y unidad.');
       if(Number.isNaN(cost)||(cost!=null&&cost<0))return fail('El costo debe ser un número igual o mayor a cero.');
       if(Number.isNaN(qty)||(qty!=null&&qty<=0))return fail('Las unidades por presentación deben ser mayores a cero.');
       if((qty!=null&&!label)||(qty==null&&label))return fail('Para usar una presentación escribe su nombre (por ejemplo, caja) y cuántas unidades trae.');
       var payload={name:name,category:f.elements.category.value,barcode:f.elements.barcode.value.trim(),reference_cost:cost,package_label:qty!=null?label:'',package_quantity:qty,preferred_supplier_id:f.elements.supplier.value||null};
+      if(modeReady&&f.elements.usageMode)payload.usage_mode=f.elements.usageMode.value;
       if(edit){
         itemSaving=true;try{await q(window.sb.from('smyl_inventory_items').update(Object.assign({},payload,{updated_at:new Date().toISOString()})).eq('tenant_id',state.tenant).eq('id',edit.id));close();await reload('Insumo actualizado. Las salidas ya registradas conservan su costo.');}catch(err){fail(error(err));}finally{itemSaving=false;}
         return;
@@ -916,7 +946,7 @@
       <section data-inventory-panel="stock">
         <div class="inventory-section-title inventory-product-heading"><h2>Productos</h2>
           <div class="inventory-actions"><button type="button" class="inventory-link" data-section="catalog" data-focus="inventory-locations" data-admin-only hidden>Almacenes</button><button type="button" class="inventory-link" data-section="catalog" data-focus="inventory-kits" data-admin-only hidden>Kits</button><details class="inventory-product-tools"><summary>Más opciones</summary><div>
-            <button data-section="catalog">Administrar catálogo</button><button data-section="costs">Costos y uso</button>
+            <button data-section="catalog">Administrar catálogo</button><button data-section="costs">Costos y uso</button><button type="button" data-starter-menu data-admin-only hidden>Productos típicos</button>
           </div></details><button type="button" class="btn btn-primary" id="inventory-create-product" hidden>Agregar producto</button></div>
         </div>
         <div id="inventory-context" class="inventory-context" aria-live="polite"></div><div id="inventory-readiness"></div>
@@ -958,6 +988,7 @@
     page.querySelector('#inventory-use-material').onclick=()=>openKitConsumption({});
     page.querySelector('#inventory-new-order').onclick=()=>openOrder();
     page.querySelector('#inventory-create-product').onclick=()=>openItem();
+    const starterMenu=page.querySelector('[data-starter-menu]');if(starterMenu){starterMenu.hidden=!window.SmylInventorySimple;starterMenu.onclick=()=>openStarter();}
     page.querySelector('#inventory-add-item').onclick=()=>openItem();
     page.querySelector('#inventory-import').onclick=openImport;
     page.querySelector('#inventory-labels').onclick=openLabels;
