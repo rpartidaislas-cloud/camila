@@ -419,8 +419,19 @@
         <label class="ck"><input type="checkbox" id="f-alerts-none"> Ninguna de las anteriores</label>
       </fieldset>
       <fieldset><legend>Enfermedades</legend>
-        <span class="q" id="q3">¿Tiene alguna enfermedad (diabetes, presión alta, asma, tiroides…)?</span><div role="group" aria-labelledby="q3" class="seg3" data-ynu="conditions_status"></div>
-        <div class="rows" data-rows="conditions" hidden></div><button type="button" class="add" data-add="conditions" hidden>+ Agregar</button>
+        <p class="pv-help">Marque las que tenga. Leerlas ayuda a recordar:</p><div id="cond-opts"></div>
+        <label for="f-cond-other">Otra enfermedad (si hay varias, sepárelas con comas)</label><input type="text" id="f-cond-other" name="condition_other" maxlength="120">
+        <label class="ck"><input type="checkbox" id="f-cond-none"> Ninguna de las anteriores</label>
+      </fieldset>
+      <fieldset><legend>Salud mental (opcional)</legend>
+        <p class="pv-help">Si usted lo desea, marque lo que aplique. Puede dejarlo en blanco.</p><div id="mental-opts"></div>
+        <label for="f-mental-other">Otra condición de salud mental</label><input type="text" id="f-mental-other" name="mental_health_other" maxlength="80">
+        <label class="ck"><input type="checkbox" id="f-mental-none"> Ninguna</label>
+        <label class="ck"><input type="checkbox" id="f-mental-skip"> Prefiero no responder</label>
+      </fieldset>
+      <fieldset id="comfort-box" hidden><legend>¿Hay algo que le ayude a sentirse tranquilo en consulta o algo que prefiera evitar? (opcional)</legend>
+        <div id="comfort-opts"></div>
+        <label for="f-comfort-notes">¿Algo más que le ayude o que prefiera evitar?</label><textarea id="f-comfort-notes" name="comfort_notes" maxlength="300"></textarea>
       </fieldset>
       <fieldset><legend>Medicamentos</legend>
         <span class="q" id="q4">¿Toma algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
@@ -467,9 +478,15 @@
     <p>Esto es lo que MILA entendió. Revise que esté bien y toque «Enviar a la clínica». Si algo está mal o falta, escríbalo abajo. Todavía no se ha enviado.</p>
     <p class="info" id="review-pending" role="status" hidden></p>
     <div id="review-list"></div>
+    <fieldset id="review-conds"><legend>¿Tiene alguna de estas enfermedades?</legend>
+      <p class="pv-help">Ya marcamos lo que usted nos dijo. Marque lo que se le haya olvidado o quite lo que no sea correcto.</p>
+      <div id="rv-cond-opts"></div>
+      <label for="rv-cond-other">Otra enfermedad (si hay varias, sepárelas con comas)</label><input type="text" id="rv-cond-other" maxlength="120">
+      <label class="ck"><input type="checkbox" id="rv-cond-none"> Ninguna de las anteriores</label>
+    </fieldset>
     <div class="field">
       <label for="review-note">¿Algo que corregir o agregar? (opcional)</label>
-      <textarea id="review-note" maxlength="1000"></textarea>
+      <textarea id="review-note" maxlength="300"></textarea>
     </div>
     <p class="error" id="review-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="review-send">Enviar a la clínica</button>
@@ -799,6 +816,27 @@
 
   // ---- paso 3: formulario de historia (mismas preguntas y misma forma de respuesta que MILA en el celular)
   var FORM_ALERTS=[['anticoagulante','Tomo anticoagulantes o aspirina diaria'],['marcapasos','Uso marcapasos'],['corazon','Tengo una enfermedad del corazón'],['coagulacion','Tengo problemas de coagulación o sangrado'],['embarazo','Estoy embarazada o lactando'],['bifosfonatos','Tomo bifosfonatos (para huesos/osteoporosis)']];
+  // BORRADOR: lista de enfermedades por validar por el responsable clínico. Copia de CONDITION_OPTIONS / COMFORT_OPTIONS
+  // (supabase/functions/_shared/mila-interview-contract.mjs); una prueba vigila que sean idénticas.
+  var COND_OPTS=[['diabetes','Diabetes',['diabetes','diabetic']],['hipertension','Presión alta (hipertensión)',['hipertension','hipertens','presion alta','presion arterial alta']],['corazon','Enfermedad del corazón',['corazon','cardiac','cardiopatia','infarto','arritmia','insuficiencia cardiaca']],['asma_epoc','Asma o EPOC',['asma','epoc','enfisema','bronquitis cronica']],['tiroides','Tiroides',['tiroides','hipotiroid','hipertiroid']],['epilepsia','Epilepsia o convulsiones',['epilepsia','convulsion']],['higado','Hepatitis o enfermedad del hígado',['hepatitis','higado','cirrosis']],['rinon','Enfermedad del riñón',['rinon','renal','dialisis']],['vih','VIH',['vih','sida']],['cancer','Cáncer o tratamiento de quimio/radioterapia',['cancer','quimio','radioterapia','leucemia']],['osteoporosis','Osteoporosis',['osteoporosis']],['anemia','Anemia o problemas de coagulación',['anemia','coagulacion','hemofilia']],['artritis','Artritis',['artritis','artrosis','reuma']],['gastritis','Gastritis o reflujo',['gastritis','reflujo','ulcera']]];
+  var COMFORT_OPTS=[['ruido_blanco','Ruido blanco o música'],['explicar','Que le expliquen cada paso antes de hacerlo'],['pausas','Pausas durante el tratamiento'],['senal','Acordar una señal para detenerse'],['sin_espera','Evitar esperas largas'],['acompanante','Entrar con un acompañante']];
+  var MENTAL_OPTS=['Ansiedad','Depresión'];
+  /*COND-MATCH-START*/
+  function plainTxt(v){return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9ñ]+/g,' ').replace(/\s+/g,' ').replace(/^ | $/g,'');}
+  function clip(v,n){return String(v==null?'':v).replace(/\s+/g,' ').replace(/^ | $/g,'').slice(0,n);}
+  function condKeysOf(line){var t=' '+plainTxt(line),out=[];COND_OPTS.forEach(function(o){if(o[2].some(function(a){return t.indexOf(' '+a)>=0;}))out.push(o[0]);});return out;}
+  function matchCondLines(lines){var keys={},other=[];(lines||[]).forEach(function(raw){var line=clip(raw,120);if(!line)return;var f=condKeysOf(line);if(f.length)f.forEach(function(k){keys[k]=true;});else if(!other.some(function(o){return o.toLowerCase()===line.toLowerCase();}))other.push(line);});return {keys:COND_OPTS.map(function(o){return o[0];}).filter(function(k){return keys[k];}),other:other};}
+  function condEdits(draft,sel){
+    var keys={};(sel.keys||[]).forEach(function(k){keys[k]=true;});
+    var other=(sel.other||[]).map(function(o){return clip(o,80);}).filter(function(o){return o;}),otherSet={};other.forEach(function(o){otherSet[o.toLowerCase()]=true;});
+    var removed=[],covered={},seen={};
+    (draft||[]).forEach(function(raw){var line=clip(raw,120);if(!line||seen[line.toLowerCase()])return;seen[line.toLowerCase()]=true;var f=condKeysOf(line);var keep=f.length?f.some(function(k){return keys[k];}):!!otherSet[line.toLowerCase()];if(keep)f.forEach(function(k){covered[k]=true;});else removed.push(line);});
+    var added=[];
+    COND_OPTS.forEach(function(o){if(keys[o[0]]&&!covered[o[0]])added.push(o[1]);});
+    other.forEach(function(o){if(!seen[o.toLowerCase()]&&!added.some(function(a){return a.toLowerCase()===o.toLowerCase();}))added.push(o);});
+    return {removed:removed,added:added};
+  }
+  /*COND-MATCH-END*/
   var FORM_HABITS=[['fuma','Fumo'],['alcohol','Tomo alcohol con frecuencia'],['bruxismo','Aprieto o rechino los dientes'],['respiracion_oral','Respiro por la boca'],['unas','Me muerdo las uñas'],['azucar','Consumo dulces o refrescos a diario']];
   function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
   function rowHtml(kind){
@@ -823,6 +861,8 @@
     lab.hidden=!ok;
   }
   var formReady=false,draftTimer=null;
+  // Las preguntas de comodidad solo aparecen si la persona marcó algo de salud mental. Lo que ya escribió se conserva al ocultarlas.
+  function syncComfort(){var any=!!document.querySelector('#pv-form-el [name=mental_health]:checked')||!!$('f-mental-other').value.trim();$('comfort-box').hidden=!any;}
   function openForm(){
     if(!formReady){formReady=true;
       document.querySelectorAll('[data-yn]').forEach(function(el){seg(el,[['yes','Sí'],['no','No']]);});
@@ -830,8 +870,16 @@
       $('alert-opts').innerHTML=FORM_ALERTS.map(function(o){return '<label class="ck"><input type="checkbox" name="alerts" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
       applyEmbarazoVisibility();
       $('habit-opts').innerHTML=FORM_HABITS.map(function(o){return '<label class="ck"><input type="checkbox" name="habits" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
+      $('cond-opts').innerHTML=COND_OPTS.map(function(o){return '<label class="ck"><input type="checkbox" name="condition_checks" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
+      $('mental-opts').innerHTML=MENTAL_OPTS.map(function(n){return '<label class="ck"><input type="checkbox" name="mental_health" value="'+esc(n)+'"> '+esc(n)+'</label>';}).join('');
+      $('comfort-opts').innerHTML=COMFORT_OPTS.map(function(o){return '<label class="ck"><input type="checkbox" name="comfort_options" value="'+o[0]+'"> '+esc(o[1])+'</label>';}).join('');
       var f=$('pv-form-el');
       f.addEventListener('change',function(e){var t=e.target;
+        if(t.id==='f-cond-none'&&t.checked){f.querySelectorAll('[name=condition_checks]').forEach(function(c){c.checked=false;});$('f-cond-other').value='';}
+        if((t.name==='condition_checks'&&t.checked)||(t.id==='f-cond-other'&&t.value.trim()))$('f-cond-none').checked=false;
+        if((t.id==='f-mental-none'||t.id==='f-mental-skip')&&t.checked){f.querySelectorAll('[name=mental_health]').forEach(function(c){c.checked=false;});$('f-mental-other').value='';$(t.id==='f-mental-none'?'f-mental-skip':'f-mental-none').checked=false;}
+        if((t.name==='mental_health'&&t.checked)||(t.id==='f-mental-other'&&t.value.trim())){$('f-mental-none').checked=false;$('f-mental-skip').checked=false;}
+        syncComfort();
         if(t.name==='pain')$('pain-more').hidden=t.value!=='yes';
         if(t.name==='anesthesia_problems')$('f-anes').hidden=t.value!=='yes';
         if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
@@ -842,6 +890,7 @@
       $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
       f.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var rows=f.querySelector('[data-rows="'+b.dataset.add+'"]');if(rows.children.length<10)rows.insertAdjacentHTML('beforeend',rowHtml(b.dataset.add));};});
       f.onsubmit=sendForm;
+      $('f-mental-other').addEventListener('input',syncComfort);
       f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
       restoreDraft();
     }
@@ -859,9 +908,15 @@
     var f=$('pv-form-el');
     f.reason.value=d.reason||'';setRadio('pain',d.pain);if(d.pain_level){$('f-pain-level').value=d.pain_level;$('pain-val').textContent=d.pain_level;}
     $('f-pain-since').value=d.pain_since||'';$('f-pain-trigger').value=d.pain_trigger||'';
-    ['allergies','conditions','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
+    ['allergies','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
     (d.alerts||[]).forEach(function(v){var c=f.querySelector('[name=alerts][value="'+v+'"]');if(c)c.checked=true;});
     if(d.alerts_status==='no')$('f-alerts-none').checked=true;$('f-alerts-other').value=d.alerts_other||'';
+    (d.condition_checks||[]).forEach(function(v){var c=f.querySelector('[name=condition_checks][value="'+v+'"]');if(c)c.checked=true;});
+    $('f-cond-other').value=d.condition_other||'';$('f-cond-none').checked=!!d.condition_none;
+    (d.mental_health||[]).forEach(function(v){var c=f.querySelector('[name=mental_health][value="'+v+'"]');if(c)c.checked=true;});
+    $('f-mental-other').value=d.mental_health_other||'';$('f-mental-none').checked=!!d.mental_health_none;$('f-mental-skip').checked=!!d.mental_health_skip;
+    (d.comfort_options||[]).forEach(function(v){var c=f.querySelector('[name=comfort_options][value="'+v+'"]');if(c)c.checked=true;});
+    $('f-comfort-notes').value=d.comfort_notes||'';syncComfort();
     $('f-last').value=d.last_visit||'';setRadio('anesthesia_problems',d.anesthesia_problems);$('f-anes').value=d.anesthesia_detail||'';
     (d.habits||[]).forEach(function(v){var c=f.querySelector('[name=habits][value="'+v+'"]');if(c)c.checked=true;});
     if(d.habits_none)$('f-habits-none').checked=true;$('f-brush').value=d.brushing||'';setRadio('floss',d.floss);
@@ -873,7 +928,9 @@
   function collectAnswers(){var f=$('pv-form-el');return {reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
       allergies_status:radio('allergies_status'),allergies:radio('allergies_status')==='yes'?collectRows('allergies'):[],
       alerts:checked('[name=alerts]:checked'),alerts_other:$('f-alerts-other').value.trim(),alerts_status:$('f-alerts-none').checked?'no':'',
-      conditions_status:radio('conditions_status'),conditions:radio('conditions_status')==='yes'?collectRows('conditions'):[],
+      conditions_status:$('f-cond-none').checked?'no':'',conditions:[],condition_checks:checked('[name=condition_checks]:checked'),condition_other:$('f-cond-other').value.trim(),condition_none:$('f-cond-none').checked,
+      mental_health:checked('[name=mental_health]:checked'),mental_health_other:$('f-mental-other').value.trim(),mental_health_none:$('f-mental-none').checked,mental_health_skip:$('f-mental-skip').checked,
+      comfort_options:checked('[name=comfort_options]:checked'),comfort_notes:$('f-comfort-notes').value.trim(),
       medications_status:radio('medications_status'),medications:radio('medications_status')==='yes'?collectRows('medications'):[],
       surgeries_status:radio('surgeries_status'),surgeries:radio('surgeries_status')==='yes'?collectRows('surgeries'):[],
       last_visit:$('f-last').value.trim(),anesthesia_problems:radio('anesthesia_problems'),anesthesia_detail:$('f-anes').value.trim(),
@@ -1097,6 +1154,27 @@
     $('thanks-sub').textContent='Sus respuestas se enviaron'+(st.clinic?' a '+st.clinic:' a su clínica')+'. Una persona del equipo las revisará.';
     show('v-thanks');
   }
+  // Lista de enfermedades de la pantalla de revisión: lo que la persona ya dijo por voz sale marcado; puede marcar más o quitar.
+  var rvDraft=[],rvOtherInit='',rvOtherArr=[];
+  function setupReviewConds(review){
+    var sec=null;(review&&review.sections||[]).forEach(function(x){if(x&&x.title==='Condiciones médicas')sec=x;});
+    rvDraft=sec&&sec.lines?sec.lines.map(String):[];
+    var m=matchCondLines(rvDraft);
+    $('rv-cond-opts').innerHTML=COND_OPTS.map(function(o){return '<label class="ck"><input type="checkbox" name="rv-cond" value="'+o[0]+'"'+(m.keys.indexOf(o[0])>=0?' checked':'')+'> '+esc(o[1])+'</label>';}).join('');
+    rvOtherArr=m.other;rvOtherInit=m.other.join(', ');$('rv-cond-other').value=rvOtherInit;
+    $('rv-cond-none').checked=!rvDraft.length&&!!sec&&sec.status==='No';
+  }
+  function reviewCondEdits(){
+    var keys=Array.prototype.slice.call(document.querySelectorAll('#rv-cond-opts input:checked')).map(function(c){return c.value;});
+    var otherVal=$('rv-cond-other').value.trim();
+    var other=otherVal===rvOtherInit?rvOtherArr:otherVal.split(',').map(function(x){return x.trim();}).filter(function(x){return x;});
+    if($('rv-cond-none').checked){keys=[];other=[];}
+    return condEdits(rvDraft,{keys:keys,other:other});
+  }
+  $('review-conds').addEventListener('change',function(e){var t=e.target;
+    if(t.id==='rv-cond-none'&&t.checked){document.querySelectorAll('#rv-cond-opts input').forEach(function(c){c.checked=false;});$('rv-cond-other').value='';}
+    else if(t.id!=='rv-cond-none')$('rv-cond-none').checked=false;});
+  $('rv-cond-other').addEventListener('input',function(){if(this.value.trim())$('rv-cond-none').checked=false;});
   // Resumen escrito de lo que MILA entendió: la persona lo revisa, puede dejar una nota y solo entonces se envía. Todo con textContent.
   function showReview(review){
     st.offeredVoice=true;if(!st.mode)st.mode='voice';
@@ -1109,6 +1187,7 @@
       if(sec.status){var p=document.createElement('p');p.className='rv-st';p.textContent=String(sec.status);list.appendChild(p);}
       if(sec.lines&&sec.lines.length){var ul=document.createElement('ul');sec.lines.forEach(function(l){var li=document.createElement('li');li.textContent=String(l);ul.appendChild(li);});list.appendChild(ul);}
     });
+    setupReviewConds(review);
     $('review-error').hidden=true;
     var b=$('review-send');b.disabled=false;b.textContent='Enviar a la clínica';
     show('v-review',$('review-title'));
@@ -1118,7 +1197,8 @@
     if(btn.disabled)return;
     var err=$('review-error');err.hidden=true;
     btn.disabled=true;btn.textContent='Enviando…';
-    api({action:'realtime_confirm',id:st.id,device:st.device,correction:$('review-note').value}).then(function(){
+    var ce=reviewCondEdits(),body={action:'realtime_confirm',id:st.id,device:st.device,correction:$('review-note').value};if(ce.removed.length||ce.added.length)body.conditions=ce;
+    api(body).then(function(){
       showThanks();
     },function(e){
       if(e&&e.server&&e.status===404){clearSaved();fail('Enlace no disponible',GENERIC_INVALID);return;}

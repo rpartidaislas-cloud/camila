@@ -241,7 +241,7 @@ test('textos fijos y código: sin almacenamiento, sin innerHTML, sin lenguaje de
   assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|sendBeacon|innerHTML/);
   assert.equal((js.match(/fetch\(/g) || []).length, 1, 'una sola salida de red'); assert.match(js, /radiograph-specialist-pilot/); assert.match(js, /radiograph-sam-lab/);
   assert.doesNotMatch(js, /huggingface|new Worker|Worker\(|wasm|onnx|transformers/i, 'sin motor SAM local');
-  assert.match(html, /segmentacion-rx-core\.js\?v=4/); assert.match(html, /descripcion-radiografia\.js\?v=6/);
+  assert.match(html, /segmentacion-rx-core\.js\?v=4/); assert.match(html, /descripcion-radiografia\.js\?v=7/);
   assert.match(html, /<input type="checkbox" id="sam"><span>Dibujar también contornos automáticos con SAM 3 \(la imagen se envía además a otro servicio externo: Replicate\)<\/span>/);
   assert.doesNotMatch(html, /id="sam"[^>]*checked/);
   assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co; img-src 'self' data: blob:;/);
@@ -264,7 +264,7 @@ test('tras enviar se desmarcan las casillas y el resultado lleva su aviso propio
   } finally { await context.close(); }
 });
 
-const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.( Recibidos: \d+\. Descartados por tamaño poco probable: \d+\. Contornos grandes que abarcaban otros menores \(se quitó el grande y se conservaron los menores\): \d+\. Repetidos: \d+\.)?$/;
+const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.( Para SAM se ajustó el contraste de una copia; la imagen que ves y la que va a la IA no cambiaron\.)?( Recibidos: \d+\. Descartados por tamaño poco probable: \d+\. Contornos grandes que abarcaban otros menores \(se quitó el grande y se conservaron los menores\): \d+\. Repetidos: \d+\.)?$/;
 const goSam = async (page) => { await page.check('#test'); await page.check('#external'); await page.check('#sam'); await page.click('#start'); await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 15000 }); };
 
 test('sin la tercera casilla no se llama a SAM y la página se comporta como antes', async (t) => {
@@ -296,7 +296,7 @@ test('con la tercera casilla se llaman ambas funciones, se dibujan y se alternan
     await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
     assert.deepEqual(sam.map((x) => x.action), ['start', 'status', 'status']);
     assert.deepEqual(Object.keys(sam[0]).sort(), ['action', 'confirm', 'imageBase64', 'mime', 'prompt', 'threshold']);
-    assert.deepEqual([sam[0].confirm, sam[0].mime, sam[0].prompt, sam[0].threshold], [true, 'image/jpeg', 'teeth', 0.15]);
+    assert.deepEqual([sam[0].confirm, sam[0].mime, sam[0].prompt, sam[0].threshold], [true, 'image/jpeg', 'teeth', 0.08]);
     assert.deepEqual([...Buffer.from(sam[0].imageBase64, 'base64').subarray(0, 3)], [0xff, 0xd8, 0xff]);
     assert.deepEqual([sam[1].predictionId, sam[1].ticket], ['p1', 't1']);
     assert.equal(calls.length, 1); assert.deepEqual(Object.keys(calls[0].body).sort(), ['imageBase64', 'mime', 'modality', 'testImageConfirmed'], 'a la IA no le llega nada de SAM');
@@ -342,7 +342,7 @@ test('máscaras fuera de rango o repetidas se descartan; si no queda nada se dic
     await page.unroute('**/functions/v1/radiograph-sam-lab'); await samRoute(page, sam, { list: ['huge', 'tiny'] });
     await load(page); await goSam(page);
     await page.waitForFunction(() => /^SAM no dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
-    assert.equal(await page.locator('#sam-note').textContent(), 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.');
+    assert.equal(await page.locator('#sam-note').textContent(), 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas. Para SAM se ajustó el contraste de una copia; la imagen que ves y la que va a la IA no cambiaron.');
     assert.equal(await page.locator('#contours path').count(), 0); assert.equal(await page.locator('#sam-toggle').isVisible(), false);
     assert.equal(await page.locator('#list li').count(), 2, 'la descripción no depende de SAM'); assert.equal(await page.locator('#out').isVisible(), true);
   } finally { await context.close(); }

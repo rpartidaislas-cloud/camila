@@ -1425,3 +1425,6 @@
 .p360-context-compact-actions{display:flex;flex-wrap:wrap;gap:8px}
 .p360-context-compact .p360-ctx-action{margin-top:0}
 @media(max-width:600px){.p360-root .p360-summary-section{margin-top:16px}.p360-context-compact-actions{width:100%}.p360-context-compact-actions button{flex:1 1 140px}}
+/* Historia clínica → salud mental: casillas de condiciones y de qué le ayuda en consulta. */
+.p360-history-group{grid-column:1/-1;display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}.p360-history-group legend{padding:0;margin-bottom:6px;color:var(--smyl-ui-ink-secondary,#526174);font-size:12px;font-weight:700}
+.p360-history-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:500;color:var(--smyl-ui-ink,#1a2a3d)}.p360-history-check input{width:20px;height:20px;margin:0;flex:none}

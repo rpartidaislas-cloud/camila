@@ -109,3 +109,26 @@ Hay **un punto central**: `smyl_effective_scope`.
 - **Fase 2A + 2C** (20261214200000): implementada en este repositorio; ver `docs/HANDOFF.md` y `docs/sql-sucursales-fase2a-revision-pegar-en-supabase.sql`. Cubre los puntos 1 al 5 y 8 de «Base de datos»; el punto 7 quedó cubierto por la Fase 1 (`smyl_search_patients` y `smyl_patient_duplicates` ya usan el alcance del paciente).
 - **Fase 2B** (funciones edge): pendiente.
 - **Fase 3** (pantallas): Inicio, Reportes, Pacientes, Lista de espera y Agenda usan la sucursal de la cuenta; Nube, Casos y Ficha 360 pendientes.
+
+## 10. Prueba de fugas final (2026-12-09, revisión independiente, solo lectura)
+
+Método: se cargaron TODAS las migraciones en PostgreSQL en memoria (291 tablas, 297 políticas, 788 funciones, triggers y políticas de Storage) y se analizó qué funciones llaman, directa o indirectamente, a los candados centrales; lo que no pasó el filtro se revisó a mano. **Verificado en el código** (yo, tras el informe): hallazgos 1 y 2. El resto sale del informe del revisor y está sin comprobar contra producción.
+
+**Resumen:** el núcleo está bien (pacientes, citas, cobros, notas, archivos, radiografías, cotizaciones y chat). Las fugas que quedan están en tablas periféricas que solo miran tenant + permiso y nunca entraron al registro porque **no tienen `branch_id`** (su sucursal se deriva por paciente o por llave foránea).
+
+| # | Gravedad | Qué | Dónde (prueba) | Arreglo mínimo |
+|---|---|---|---|---|
+| 1 | Alta | `camila_casos` (simulaciones: foto frontal, nombre, teléfono, correo, diagnóstico, `paciente_id`): se leen y se pueden SOBRESCRIBIR en toda la clínica por cualquier rol con `clinical.read`/`clinical.write` | `20261125120000_smyl_camila_casos_clinical_scope.sql:18-41`; pantalla Casos `app.html:4637`; edge `sign-segmentation-masks`, `segment-teeth` | Política RESTRICTIVE por `paciente_id` con `smyl_can_access_patient`; prospectos (sin paciente) solo para el creador o el perfil global; `actorCanAccessPatient` en las dos funciones edge |
+| 2 | Alta | Bucket `smyl-proposal-photos` (fotos «antes» y simulación): leer y listar con tenant + `proposal.read` | `20261014150000_smyl_secure_clinical_files.sql:180-184` | Función de ruta como `smyl_clinical_file_path_allowed`, exigiendo cotización visible |
+| 3 | Media | Solicitudes ARCO (`smyl_data_rights_requests`) de todas las sucursales; `smyl_update_data_request` resuelve y revoca finalidades de un paciente ajeno | `20261123100000_smyl_privacy_rights.sql:180` | RESTRICTIVE por paciente + validar en la RPC |
+| 4 | Media | Negociaciones de cita (`_negotiations`, `_events`, `_deliveries`, `_channel_events`): teléfono y datos de toda la clínica con `schedule.read` | `20261026200000:90,96`, `20261026210000:86,89`; `smyl-schedule.js:616-618` | RESTRICTIVE vía `smyl_appointment_requests` |
+| 5 | Media | Reseñas, invitaciones de reseña y casos profesionales: legibles por cualquier integrante sin permiso | `20261014130000:57-59`, `20261014110000:44` | Lectura por quien edita el perfil del profesional o con acceso al paciente |
+| 6 | Media | Bitácora de auditoría con el contenido de filas clínicas de todas las sucursales (roles con `audit.read` sin `branches.all`) | `20261012190000_smyl_clinic_core.sql:570-571` | RESTRICTIVE solo global o por entidad |
+| 7 | Media | RPC `security definer` que escriben por UUID sin validar sucursal (cobro de cita, material, partidas de cotización, preferencias de cobranza, borrador CFDI que se devuelve antes de validar) | catálogo final | Chequeo de cita/paciente/pago al inicio + prueba por función |
+| 8–12 | Baja | Bitácoras menores por permiso de tenant; Nube y simulaciones sin paciente visibles a toda la clínica; configuración legible; oráculo de consentimiento IA en 5 funciones edge; nota imprecisa en el registro (`smyl_purchase_batches` ya filtra por sucursal vía `smyl_purchase_batch_access`, `20261119100000:76-84`) | ver informe | ver informe |
+
+**No pudo comprobarse (producción):** `camila_casos` se crea fuera de las migraciones y pudo recibir políticas a mano; políticas de Storage creadas desde el panel; si alguna migración reciente aún no está aplicada. Comprobación sugerida (solo lectura): `select policyname, cmd, qual from pg_policies where tablename='camila_casos';` y `select policyname, qual from pg_policies where schemaname='storage';`.
+
+**Funciones edge verificadas como correctas:** `periodontal-summary`, `claude`, `mila-transcribe`, `mila-realtime-session`, `mila-clinical-dictation`, `radiograph-analyze`/`-qc` (salvo el oráculo del hallazgo 11), `cloud-share`, `cloud-classify`, `facturapi`, `gmail-send-proposal`; `muse-*` solo actúa sobre conversaciones asignadas al usuario. `smyl-pay`, `lana-inbox` y `meta-send` quedaron cubiertos por la 2B y no se repasaron línea por línea.
+
+**Siguiente lote recomendado (en orden):** 1) `camila_casos`; 2) `smyl-proposal-photos`; 3) ARCO; 4) negociaciones; 5) reseñas y casos profesionales; 6) RPC del hallazgo 7; 7) bitácora de auditoría; 8) ampliar la prueba permanente de candados (2C) para que falle con toda tabla con `patient_id`/`paciente_id` cuya política de lectura no use un candado de paciente o sucursal; 9) bajas.

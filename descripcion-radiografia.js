@@ -7,7 +7,7 @@
   var C = window.SmylRxLabCore;
   var REMOTE = { url: 'https://rpxshsiwoxdbuevjjpfw.supabase.co', key: 'sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo' };
   var SPEC = { side: 1600, quality: 0.85, timeoutMs: 120000, max: 5, qualityText: { usable: 'utilizable', limited: 'limitada', unusable: 'no utilizable' } };
-  var SAM = { side: 2000, maxBytes: 1400000, pollMs: 2500, maxMs: 240000, prompt: 'teeth', threshold: 0.15, minPct: 0.05, maxPctPano: 5, maxPctOther: 20, maxMasks: 60, dedupeSide: 1024 };
+  var SAM = { side: 2000, maxBytes: 1400000, pollMs: 2500, maxMs: 240000, prompt: 'teeth', threshold: 0.08, minPct: 0.05, maxPctPano: 5, maxPctOther: 20, maxMasks: 60, dedupeSide: 1024 };
   var STATES = { pending: 'Pendiente', reviewed: 'Marcada como revisada', discarded: 'Marcada como descartada' };
   // Glosario fijo, escrito por nosotros: describe cómo se ve o dónde está; no dice qué significa clínicamente. Las raíces se buscan sin acentos ni mayúsculas, al inicio de palabra.
   var SPEC_GLOSSARY = [
@@ -228,10 +228,25 @@
     if (!r.res.ok) throw fail(SAM_HTTP[r.res.status] || 'No se pudo completar SAM 3. Intenta de nuevo.', r.res.status, false);
     return r.data || {};
   }
+  // Solo la copia que va a SAM: estira el rango de grises (percentiles 1–99) y realza el contraste local. La imagen original y la que va a la IA no cambian.
+  function enhanceContrast(cx, w, h) {
+    try {
+      var id = cx.getImageData(0, 0, w, h), d = id.data, n = w * h, i, hist = new Uint32Array(256), g = new Uint8Array(n);
+      for (i = 0; i < n; i++) { var v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; g[i] = v; hist[v]++; }
+      var lo = 0, hi = 255, acc = 0; while (lo < 254 && acc + hist[lo] < n * 0.01) { acc += hist[lo]; lo++; }
+      acc = 0; while (hi > lo + 1 && acc + hist[hi] < n * 0.01) { acc += hist[hi]; hi--; }
+      var span = Math.max(1, hi - lo), r = Math.max(8, Math.round(Math.min(w, h) / 24)), tmp = new Float32Array(n), blur = new Float32Array(n), x, y, s, k;
+      for (y = 0; y < h; y++) { s = 0; for (x = -r; x <= r; x++) s += g[y * w + Math.min(w - 1, Math.max(0, x))]; for (x = 0; x < w; x++) { tmp[y * w + x] = s / (2 * r + 1); s += g[y * w + Math.min(w - 1, x + r + 1)] - g[y * w + Math.max(0, x - r)]; } }
+      for (x = 0; x < w; x++) { s = 0; for (y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x]; for (y = 0; y < h; y++) { blur[y * w + x] = s / (2 * r + 1); s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+      for (i = 0; i < n; i++) { k = (g[i] - lo) * 255 / span; k = k + 0.6 * (g[i] - blur[i]); k = k < 0 ? 0 : k > 255 ? 255 : k; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = k; }
+      cx.putImageData(id, 0, 0); return true;
+    } catch (e) { return false; /* si el navegador no deja leer píxeles, se envía la copia sin ajustar */ }
+  }
   async function samImage() {
     var img = state.image, k = Math.min(1, SAM.side / Math.max(img.w, img.h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.w * k)); c.height = Math.max(1, Math.round(img.h * k));
-    c.getContext('2d').drawImage(img.el, 0, 0, c.width, c.height);
-    for (var q = 0.9; q >= 0.4; q -= 0.1) { var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', q); }); if (blob && blob.size <= SAM.maxBytes) return { b64: await toBase64(blob), w: c.width, h: c.height }; }
+    var cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(img.el, 0, 0, c.width, c.height);
+    var enhanced = enhanceContrast(cx, c.width, c.height);
+    for (var q = 0.9; q >= 0.4; q -= 0.1) { var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', q); }); if (blob && blob.size <= SAM.maxBytes) return { b64: await toBase64(blob), w: c.width, h: c.height, enhanced: enhanced }; }
     throw fail('La imagen es demasiado pesada para SAM 3.', 0, true);
   }
   // Máscara PNG (base64) → matriz 0/1 del tamaño de la imagen enviada. Se decodifica en memoria sobre un Blob local.
@@ -369,8 +384,8 @@
       } catch (e) { throw fail('No se pudieron leer los contornos de SAM 3. Intenta de nuevo.', 0, false); }
       drawContours(kept, prepared.w, prepared.h);
       S.contours = kept;
-      var detail = (res.size || res.merged || res.repeated) ? ' Recibidos: ' + res.raw + '. Descartados por tamaño poco probable: ' + res.size + '. Contornos grandes que abarcaban otros menores (se quitó el grande y se conservaron los menores): ' + res.merged + '. Repetidos: ' + res.repeated + '.' : '';
-      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' + detail : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
+      var adj = prepared.enhanced ? ' Para SAM se ajustó el contraste de una copia; la imagen que ves y la que va a la IA no cambiaron.' : '', detail = adj + ((res.size || res.merged || res.repeated) ? ' Recibidos: ' + res.raw + '. Descartados por tamaño poco probable: ' + res.size + '. Contornos grandes que abarcaban otros menores (se quitó el grande y se conservaron los menores): ' + res.merged + '. Repetidos: ' + res.repeated + '.' : '');
+      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' + detail : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.' + adj;
     } catch (error) {
       if (sm !== S.token) return;
       pre = !!error.before;
