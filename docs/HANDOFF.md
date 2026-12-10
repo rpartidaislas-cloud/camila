@@ -5,6 +5,35 @@
 - **Comprobado:** a las 04:32 UTC, antes 3 fallas y ahora «Todo bien». No se corrió a otras horas del día.
 - Sin cambios en la app ni en versiones de caché.
 
+## 2026-12-10 — Claude — Página simple: SAM 3 opcional con contornos y rediseño de una sola pantalla
+
+- **Por qué:** la persona dueña pidió que la página para dentistas también corriera SAM y que fuera más simple y ordenada. Decisión: contornos de SAM junto a la descripción, independientes (nada de SAM se envía a la IA).
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=4`). Casilla opcional (grupo «Opcional») «Dibujar también contornos automáticos con SAM 3 (… Replicate)». Con ella corren en paralelo la descripción (Anthropic) y SAM 3 remoto (`radiograph-sam-lab`: `start`/`status`/`cancel`, texto «teeth», umbral 0.15, filtro de tamaño y dedupe; sin numerar ni asociar a los puntos de la IA). Contornos en SVG sobre la imagen, con alternar y conteo («No es un conteo de piezas…»). Marca de privacidad con los dos proveedores. Rediseño: tres estados (sin imagen / con imagen / resultado), tipo de imagen segmentado, glosario y límites plegados, aviso único «Resultado automático…».
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` + lab, 44/44 en Chromium con funciones simuladas.
+- **Límites:** no se probó con `radiograph-sam-lab` ni Replicate reales, ni celular físico, ni lector de pantalla; no se probó el tope de 240 s. SAM exige `RADIOGRAPH_SAM_LAB=1`, `RADIOGRAPH_SAM_LAB_TENANTS` y `REPLICATE_API_TOKEN` en Supabase (ya activos si el lab funciona). Se abre por URL directa. Máx. 60 máscaras por respuesta.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1, Replicate); sesiones con dentistas.
+
+## 2026-12-10 — Claude — Piloto radiográfico: página simple para el dentista (`descripcion-radiografia.html`)
+
+- **Por qué:** el lab de segmentación es técnico (SAM, cajas, motores) y la descripción por IA quedaba enterrada en la sección 6; confusa para un dentista. Decisión de la persona dueña: página aparte, solo imágenes de prueba, con las dos casillas.
+- **Qué:** `descripcion-radiografia.html`/`.js` (`?v=1`): tres pasos (elegir imagen y tipo, confirmar, «Describir con IA»), imagen junto a la descripción (ampliable), hasta 5 «Puntos para revisar» con «Ya la revisé»/«Descartar» (solo en pantalla), glosario con los términos presentes, límites, «Analizar otra imagen». Reutiliza la función `radiograph-specialist-pilot`; no muestra el texto crudo del servidor. Tras cada envío se desmarcan las casillas. Marca de privacidad con tres estados (en el dispositivo / rechazada en SMYL antes del servicio externo / enviada a Anthropic).
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` (8) + lab (13) en Chromium, 21/21.
+- **Límites:** se abre por URL directa, sin enlace desde la app, sin `sw.js` ni `mobile/www`. No se probó en celular físico, ni con lector de pantalla, ni con la función real. No muestra el motivo exacto de un rechazo del filtro (eso sigue en el lab, con el secreto de depuración). Acceso: solo clínicas de la lista del piloto y persona titular, igual que antes.
+- **Falta:** segunda pasada de la compuerta; fusionar para publicar; decidir si se enlaza desde la app; sesiones con dentistas (guion en `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md`).
+
+## 2026-12-10 — Claude — Piloto radiográfico: límite a la posición de piezas (revisión de r3/r4) y guion de prueba con dentistas
+
+- **Por qué:** la lectura real con el bundle nuevo ya describía sin interpretar, pero r3 y r4 daban posición vertical, orientación y eje de las últimas piezas de cada lado (datos de entrada de una clasificación de impactación). `cofepris-guard`: CAMBIOS REQUERIDOS, aplicados (REGISTRO).
+- **Qué:** los tres prompts prohíben clasificar posición, erupción y eje; la panorámica ya no pide piezas «no erupcionadas» ni relación con el nervio. Filtro de servidor: categoría `posicion/erupcion/nervio`, con vectores. Bundle regenerado. Nuevo guion de sesión con 2–3 dentistas: `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md` (Fase 2).
+- **Límites:** no se corrió el modelo con el texto nuevo. «Material retenido» puede dar un falso positivo del filtro (se acepta: el filtro falla cerrado). Panorámica a 9959 de 10000 caracteres del tope de la prueba.
+- **Falta:** pegar el bundle en Supabase; sesión con dentistas; respuesta del asesor al punto 4.1.
+
+## 2026-12-09 — Claude — Piloto radiográfico: «comprobar en boca» sin repetirse y «cervical» con explicación
+
+- **Por qué:** en la segunda lectura real las descripciones ya no interpretaban y «qué confirmar» era distinto por señal, pero «comprobar en boca» salía en dos señales y quedaban «tercio cervical», «cuello de la pieza» y «región cervical» sin explicar.
+- **Qué:** los tres prompts limitan «comprobar en boca» a una señal por lectura y piden explicar «cervical» (cuello de la pieza vs. zona del cuello de la persona). Aprobado por `cofepris-guard` (REGISTRO). Bundle regenerado; sin cambios en el cliente.
+- **Límites:** la panorámica está a ~9950 caracteres del tope de 10000 de la prueba; el próximo agregado exige revisar ese tope o recortar. Los prompts siguen llamándose `-v1` aunque cambiaron (pendiente decidir versionado). No se corrió el modelo con este texto.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba; probar con una panorámica nítida (aún no hay una).
 ## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
 
 - **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.

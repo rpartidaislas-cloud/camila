@@ -35,6 +35,7 @@ export const FORBIDDEN_CATEGORIES: ReadonlyArray<readonly [string, RegExp]> = [
   ["entidades (ampliación)", /(\blesion|\binfecc|\binflamac|\benfermedad|\bmalign|\bbenign|\bcancer|\bmetasta|\bcariad|\banquilosis|\bdescalcific)/],
   ["dudas/sospecha", /(\bsospech|\bposiblemente|\bquiza|\btal vez|\bpudiera tratarse|\bpodria tratarse)/],
   ["seguimiento", /(\bseguimiento|radiografia de control|\bcontrol radiograf)/],
+  ["posicion/erupcion/nervio", /(\bimpactad|\bretenid|\bsemi ?incluid|\b(pieza|diente|molar|canino|premolar)s? incluid|\b(mesio|disto|linguo|vestibulo|buco)angul|\bpell\b|\bgregory|\bwinter\b|\bnervi|\bparestesi|\ben contacto con)/],
   ["ingles", /\b(abscess|cyst|lesions?|healthy|recommend\w*|treatment|findings?|normal|diagnos\w*|caries|tumou?r|infection|infected|fracture|extraction|suspicious|likely|probable|possible|consistent with|suggest\w*)\b/],
 ];
 

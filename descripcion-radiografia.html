@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#080916">
+  <!-- Una sola pantalla con tres estados (data-stage: empty, ready, result). La imagen solo sale del dispositivo al pulsar «Describir con IA» (Supabase → Anthropic), con dos casillas de confirmación; con la tercera casilla, opcional, también va a SAM 3 (Supabase → Replicate). La franja superior avisa cuando ocurre. Los contornos de SAM son un SVG en línea y las máscaras se decodifican con createImageBitmap sobre un Blob local: no hace falta abrir ninguna otra directiva de la CSP. No se guarda nada en el navegador. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://rpxshsiwoxdbuevjjpfw.supabase.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>SMYL · Descripción de radiografías con IA (piloto)</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080916;--panel:#12152a;--card:#1b1f3a;--line:#2b2f49;--text:#f4f6ff;--muted:#b9c0dc;--accent:#2f6bf0;--accent-text:#8ab4ff;--focus:#93c5fd;--mint:#34d399;--red:#fda4af;--amber:#fbbf24}
+    [hidden]{display:none!important}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+    .shell{width:min(1200px,100%);margin:auto;padding:16px clamp(12px,2.4vw,32px) 48px;overflow-wrap:anywhere}
+    .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:16px}.brand{font-weight:800;font-size:24px;letter-spacing:-.04em;color:var(--accent-text)}
+    .top h1{margin:0;font-size:20px;font-weight:700;line-height:1.3}
+    h2,legend{margin:0;font-size:18px;font-weight:700;line-height:1.3}
+    .bar{margin:0 0 24px;padding:12px 16px;border-radius:12px;background:var(--panel);border-left:4px solid var(--amber)}
+    .bar .notice{margin:0}.bar .notice strong{color:#fde7a3}
+    .pill{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--muted)}.pill i{flex:none;width:10px;height:10px;margin-top:8px;border-radius:50%;background:var(--mint)}
+    .pill.sent{color:#fde68a}.pill.sent i{background:var(--amber)}
+    .work{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+    #app[data-stage=empty] .work{grid-template-columns:minmax(0,560px);justify-content:center}
+    @media(min-width:900px){#app:not([data-stage=empty]) .work{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}#app:not([data-stage=empty]) .imgcol{position:sticky;top:12px}}
+    .imgcol{position:relative;z-index:2;min-width:0}
+    #app[data-stage=empty] .need-img,#app:not([data-stage=empty]) .only-empty,#app[data-stage=result] .setup-only,#app[data-stage=result] .kind{display:none!important}
+    .drop{display:grid;justify-items:center;gap:12px;padding:40px 20px;border:2px dashed #3a4068;border-radius:16px;text-align:center}.drop.over{border-color:var(--accent-text);background:var(--panel)}
+    .drop p{margin:0;color:var(--muted)}.drop .big{min-height:72px;max-width:420px;font-size:20px}
+    .drag-note{display:none}@media(hover:hover) and (pointer:fine){.drag-note{display:block!important}}
+    .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 18px;border:0;border-radius:12px;background:var(--card);font-weight:700;font-size:17px}
+    .btn:hover{background:#242950}.btn.primary{background:var(--accent);color:#fff}.btn.primary:hover{background:#2559cc}.btn:disabled{opacity:.55;cursor:not-allowed}
+    .btn.small{width:auto;min-height:44px;padding:0 14px;font-size:16px;font-weight:600}.btn.small[aria-pressed=true]{background:rgba(47,107,240,.35);color:#dbeafe}
+    .btn.quiet{background:transparent;border:1px solid var(--line);font-weight:600}
+    :is(button,input,select,summary):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+    .panel{display:grid;gap:20px;min-width:0}
+    #app:not([data-stage=empty]) .panel{padding:clamp(14px,4vw,20px);border-radius:16px;background:var(--panel)}
+    fieldset{margin:0;padding:0;border:0;min-width:0}legend{padding:0}
+    .kind legend{margin-bottom:8px;font-size:16px;font-weight:600;color:var(--muted)}
+    .segs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:#0b0d1d}
+    .seg{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 2px;border-radius:9px;text-align:center;overflow-wrap:normal;hyphens:none;font-weight:600;line-height:1.2;color:var(--muted);cursor:pointer}
+    .seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+    .seg:has(input:checked){background:var(--accent);color:#fff}.seg:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+    .confirm legend{margin-bottom:4px}
+    .check{display:flex;gap:12px;align-items:flex-start;min-height:44px;margin:0;padding:6px 0;cursor:pointer}.check input{flex:none;width:24px;height:24px;margin:0}
+    .opt{font-style:normal;font-weight:700;color:var(--accent-text);margin-right:4px}
+    .status{display:grid;gap:4px}.status p{margin:0}.status p:empty{display:none}
+    #app[data-stage=empty] #hint{display:none}
+    #app[data-stage=result] .status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .hint{color:var(--muted)}.hint.ok{color:#a7f3d0}
+    .msg[data-tone=error]{color:var(--red)}.msg[data-tone=warn]{color:#fde68a}
+    .figure{margin:0}.zoom{position:relative;display:block;width:100%;padding:0;border:0;border-radius:12px;background:#03040a;overflow:hidden}.zoom img{display:block;width:100%;max-height:70vh;object-fit:contain}
+    .figure figcaption{margin-top:8px;color:var(--muted)}
+    .figure.big{position:fixed;inset:0;z-index:10;margin:0;padding:12px;background:rgba(3,4,10,.96);display:grid;grid-template-rows:1fr auto}.figure.big .zoom{height:100%;border:0;background:transparent}.figure.big .zoom img{height:100%;max-height:none}
+    .zoom svg.contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.zoom svg.contours polygon{fill:none;stroke:#38bdf8;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+    .sam{margin-top:12px;display:grid;gap:8px;color:var(--muted)}.sam p{margin:0}.sam .btn.small{justify-self:start}
+    .result{display:grid;gap:20px}
+    .rtop{display:grid;gap:12px;justify-items:end}.rtop #again{width:auto}
+    .notice{margin:0;color:var(--text)}.rtop .notice{justify-self:stretch;padding:12px 14px;border-radius:12px;background:var(--card)}.rtop .notice strong{color:#fde7a3}
+    .quality{margin:0;font-size:17px}
+    .group{display:grid;gap:12px}.group:empty{display:none}
+    .points{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+    .point{padding:14px;border-radius:12px;background:var(--card)}.point h3{margin:0 0 6px;font-size:17px}.point p{margin:0 0 6px}.point b{color:#dbe3ff}
+    .point .btn{background:#2b3160}.point .btn:hover{background:#363d75}.point .btn[aria-pressed=true]{background:var(--accent);color:#fff}
+    .point .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.point .state{font-weight:700;color:var(--muted)}
+    .extra{color:var(--muted)}.extra p{margin:0 0 8px}
+    details{border-radius:12px;background:var(--card)}details>*{margin-left:14px;margin-right:14px}summary{margin:0;padding:0 14px;cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}summary::before{content:'\25B8';margin-right:10px;color:var(--accent-text)}details[open]>summary::before{content:'\25BE'}details[open]>summary{margin-bottom:8px}details>:last-child{margin-bottom:14px}
+    dl{margin:0}dt{font-weight:700;margin-top:8px}dd{margin:0;color:var(--muted)}
+    ul.limits{padding-left:36px;margin-top:0;margin-bottom:14px}ul.limits li{margin:4px 0}
+  </style>
+</head>
+<body>
+<main class="shell" id="app" data-stage="empty">
+  <header class="top">
+    <div class="brand">smyl</div>
+    <h1>Descripción de radiografías con IA (piloto)</h1>
+  </header>
+  <div class="bar">
+    <p class="notice" id="notice"><strong>Solo imágenes de prueba.</strong> Esta herramienta describe lo que se ve en la imagen y propone puntos para que los revises tú. No diagnostica, no genera informe y no sustituye tu criterio. Piloto sin aprobación clínica ni regulatoria: no lo uses con imágenes de pacientes ni para decisiones clínicas.</p>
+    <div class="pill" id="privacy-pill" role="status"><i></i><span id="privacy-text">La imagen permanece en este dispositivo</span></div>
+  </div>
+
+  <div class="work">
+    <div class="imgcol">
+      <div class="drop only-empty" id="drop">
+        <button class="btn primary big" id="pick" type="button">Elige una radiografía</button>
+        <p class="drag-note">o suéltala aquí</p>
+        <input type="file" id="file" accept="image/*" hidden aria-label="Seleccionar imagen">
+      </div>
+      <figure class="figure need-img" id="figure">
+        <button type="button" class="zoom" id="zoom" aria-label="Ampliar la imagen"><img id="result-img" alt="Radiografía que elegiste"><svg class="contours" id="contours" aria-hidden="true" focusable="false" hidden></svg></button>
+        <figcaption><span id="picked" aria-live="polite">Todavía no has elegido ninguna imagen.</span> <span id="zoom-hint">Toca la imagen para ampliarla.</span></figcaption>
+      </figure>
+      <div class="sam need-img" id="sam-block" hidden>
+        <p id="sam-note" role="status" aria-live="polite"></p>
+        <button class="btn small" id="sam-cancel" type="button" hidden>Cancelar SAM</button>
+        <button class="btn small" id="sam-toggle" type="button" aria-pressed="true" hidden>Mostrar/ocultar contornos de SAM</button>
+        <p>La descripción de la IA y los contornos de SAM son análisis independientes.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <fieldset class="kind" id="kind" role="radiogroup">
+        <legend>Tipo de imagen</legend>
+        <div class="segs">
+          <label class="seg"><input type="radio" name="modality" value="panoramica" checked><span>Panorámica</span></label>
+          <label class="seg"><input type="radio" name="modality" value="periapical"><span>Periapical</span></label>
+          <label class="seg"><input type="radio" name="modality" value="aleta_mordida"><span>Aleta de mordida</span></label>
+        </div>
+      </fieldset>
+
+      <div class="setup-only need-img" id="setup">
+        <fieldset class="confirm" id="confirm">
+          <legend>Confirma</legend>
+          <label class="check"><input type="checkbox" id="test"><span>Es una imagen de prueba, sin datos identificables de pacientes</span></label>
+          <label class="check"><input type="checkbox" id="external"><span>Entiendo que la imagen se envía a un servicio externo de IA (Anthropic)</span></label>
+        </fieldset>
+        <fieldset class="confirm" id="confirm-opt">
+          <legend>Opcional</legend>
+          <label class="check"><input type="checkbox" id="sam"><span>Dibujar también contornos automáticos con SAM 3 (la imagen se envía además a otro servicio externo: Replicate)</span></label>
+        </fieldset>
+      </div>
+      <button class="btn primary need-img setup-only" id="start" type="button">Describir con IA</button>
+
+      <div class="status">
+        <p class="hint" id="hint" aria-live="polite"></p>
+        <p class="msg" id="msg" role="status" aria-live="polite"></p>
+      </div>
+      <button class="btn quiet need-img setup-only" id="change" type="button">Cambiar imagen</button>
+
+      <section class="result" id="out" aria-label="Resultado" hidden>
+        <div class="rtop">
+          <button class="btn small quiet" id="again" type="button">Analizar otra imagen</button>
+          <p class="notice" id="out-notice"><strong>Resultado automático de una imagen de prueba.</strong> No es un informe ni un diagnóstico; confírmalo tú en la imagen original.</p>
+        </div>
+        <p class="msg" id="spec-error" data-tone="error" hidden></p>
+        <div class="result" id="spec-body">
+          <p class="quality" id="quality"></p>
+          <div class="group">
+            <h2>Puntos para revisar</h2>
+            <ul class="points" id="list" aria-label="Puntos para revisar"></ul>
+            <div class="extra" id="extra"></div>
+          </div>
+          <div class="group" id="glossary"></div>
+          <details id="limits-box"><summary>Límites de esta descripción</summary><ul class="limits" id="limits"></ul></details>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="segmentacion-rx-core.js?v=3"></script>
+<script src="descripcion-radiografia.js?v=4"></script>
+</body>
+</html>
