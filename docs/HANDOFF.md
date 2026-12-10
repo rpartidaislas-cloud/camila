@@ -1,4 +1,4 @@
-## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (con SQL `20270203100000`, aplicar a mano)
+## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (SQL `20270203100000` aplicado en SMYL; verificación todo true)
 
 - **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».
 - **SQL** `supabase/migrations/20270203100000_smyl_dental_study_teeth.sql`. Requiere `20261108120000`, `20261109110000` y `20270202100000`.
