@@ -23,32 +23,45 @@ async function abrir(browser, query, width = 1100, height = 900) {
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: SHOTS + '/' + name + '.png', fullPage: true }); };
 const signCalls = (page) => page.evaluate(() => window.__signs.filter((x) => x[0] === 'smyl_sign_clinical_note'));
 const pick = async (page, blank, option) => { await page.click(`[data-blank="${blank}"]`); await page.click(`.nt-opt:text-is("${option}")`); };
-// Una limpieza lista: servicio confirmado y el dato obligatorio tocado.
-const limpiezaLista = async (browser, extra = '', width) => { const r = await abrir(browser, 'confirmado=1&servicio=' + encodeURIComponent('Limpieza dental') + extra, width); await pick(r.page, 'placa', 'Moderada'); return r; };
+// Etapas: «Antes» (servicio, material y seguridad), «Durante» (la nota), «Después» (cuenta y próxima cita).
+const durante = (page) => page.click('[data-stage="2"]');
+const confirmarAntes = async (page) => { await page.click('[data-stage="1"]'); await page.check('.nt-safety input[type=checkbox]'); };
+// Firmar: seguridad confirmada en «Antes», «Firmar nota» y «Firmar» en la hoja.
+const firmar = async (page) => { await confirmarAntes(page); await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible'); await page.click('.pc-sign-go'); };
+// Una limpieza lista: servicio confirmado y el dato obligatorio tocado (en «Durante»).
+const limpiezaLista = async (browser, extra = '', width) => { const r = await abrir(browser, 'confirmado=1&servicio=' + encodeURIComponent('Limpieza dental') + extra, width); await durante(r.page); await pick(r.page, 'placa', 'Moderada'); return r; };
 
-test('firmar: «Firmar nota» abre el bloque con UNA casilla; sin marcarla no se guarda; marcada confirma sitio y alergias, guarda, reautentica y firma con la revisión devuelta', { skip }, async () => {
+test('firmar: la seguridad se confirma en «Antes» con UNA casilla; sin marcarla «Firmar nota» lleva ahí y no guarda; marcada confirma sitio y alergias, guarda, reautentica y firma con la revisión devuelta', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errs } = await limpiezaLista(browser, '&auto=1');
     await page.evaluate(() => { window.__reauth = []; window.SmylAuthGuard = { reauthenticate: (sb, why) => { window.__reauth.push(why); return Promise.resolve(true); } }; });
-    assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/);
-    assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'el bloque de confirmación no se ve antes de pedir la firma');
+    assert.match(await page.textContent('.pc-missing'), /^Falta 1: confirmar paciente, sitio y alergias$/);
+    assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'el bloque de firma no se ve antes de pedirla');
+    // Sin confirmar: «Firmar nota» lleva a «Antes», enfoca la casilla y el servidor ni se llama.
     await page.click('.pc-save');
-    await page.waitForSelector('.nt-sign:visible');
-    assert.equal(await page.locator('.nt-sign input[type=checkbox]').count(), 1, 'una sola casilla');
-    assert.equal(await page.textContent('.nt-sign .nt-check b'), 'Confirmé paciente, sitio y alergias');
-    assert.match(await page.textContent('.nt-sign .nt-check small'), /Paciente de prueba · .*boca completa.* · alergias: penicilina \(grave\)$/i);
-    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.nt-sign input[type=checkbox]')), true, 'el foco queda en la casilla');
-    assert.equal(await page.locator('.nt-sign .pc-input').count(), 0, 'una limpieza sin anestesia no pide presión, peso ni consentimiento');
-    await shot(page, 'nota-firmar');
-    // Sin marcar la casilla: el servidor ni se llama.
-    await page.click('.pc-sign-go');
-    await page.waitForSelector('.nt-sign .pc-err:visible');
+    assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin la seguridad confirmada no se abre la firma');
+    assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '1', 'se abre «Antes»');
+    assert.match(await page.textContent('.nt-safe-err'), /confirma paciente, sitio y alergias/);
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.nt-safety input[type=checkbox]')), true, 'el foco queda en la casilla');
     assert.equal(await page.evaluate(() => window.__saves.length), 0, 'sin confirmar no se guarda nada');
+    assert.equal(await page.locator('.nt-safety input[type=checkbox]').count(), 1, 'una sola casilla');
+    assert.equal(await page.textContent('.nt-safety .nt-check b'), 'Confirmé paciente, sitio y alergias');
+    assert.match(await page.textContent('.nt-safety .nt-check small'), /Paciente de prueba · .*boca completa.* · alergias: penicilina \(grave\)$/i);
+    assert.equal(await page.locator('.nt-safety .pc-input').count(), 0, 'una limpieza sin anestesia no pide presión, peso ni consentimiento');
+    await shot(page, 'nota-antes-seguridad');
     // Una casilla = sitio Y alergias.
-    await page.check('.nt-sign input[type=checkbox]');
+    await page.check('.nt-safety input[type=checkbox]');
     const st = await page.evaluate(() => { const s = window.__api.state(); return [s.site.confirmed, !!s.site.at, s.allergies.done]; });
     assert.deepEqual(st, [true, true, true]);
+    assert.equal(await page.locator('.nt-safe-err:visible').count(), 0, 'el aviso se va al confirmar');
+    assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/);
+    await page.click('.pc-save');
+    await page.waitForSelector('.nt-sign:visible');
+    assert.equal(await page.locator('.nt-sign .nt-check:visible').count(), 0, 'sin nada propuesto por revisar, la hoja de firma no pide otra casilla');
+    assert.match(await page.$eval('.nt-sum', (e) => e.innerText.replace(/\s+/g, ' ')), /Seguridad Paciente de prueba · boca completa · alergias: penicilina \(grave\)/i);
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.pc-sign-go')), true, 'el foco queda en «Firmar»');
+    await shot(page, 'nota-firmar');
     await page.click('.pc-sign-go');
     await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent));
     const g = await page.evaluate(() => window.__saves[0]);
@@ -74,7 +87,7 @@ test('firmar: verificación de identidad cancelada o error al firmar → la nota
         if (c === 'cancela') window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(false) };
         else { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; const rpc = window.sb.rpc; window.sb.rpc = (n, a) => n === 'smyl_sign_clinical_note' ? (window.__signs.push([n, a]), Promise.resolve({ data: null, error: { message: 'Registra tu cédula profesional en Equipo antes de firmar notas clínicas.' } })) : rpc(n, a); }
       }, caso);
-      await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+      await firmar(page);
       await page.waitForFunction(() => window.__events.length === 1);
       await page.waitForSelector('.pc-wrap .pc-err:visible');
       const err = await page.textContent('.pc-wrap .pc-err:visible');
@@ -89,7 +102,7 @@ test('firmar: verificación de identidad cancelada o error al firmar → la nota
       // Reintento con la firma funcionando: misma nota, se firma y la cuenta sale una vez.
       await page.evaluate(() => { window.sb.rpc = window.__sbOk; window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
       await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
-      if (!(await page.isChecked('.nt-sign input[type=checkbox]'))) await page.check('.nt-sign input[type=checkbox]');
+      assert.equal(await page.isChecked('.nt-safety input[type=checkbox]'), true, 'la seguridad confirmada se conserva');
       await page.click('.pc-sign-go');
       await page.waitForFunction(() => /Nota firmada/.test(document.querySelector('.pc-wrap').textContent));
       const saves = await page.evaluate(() => window.__saves.map((x) => x.flags.noteId));
@@ -106,7 +119,7 @@ test('firmar: si no se pudo guardar nada, la tarjeta sigue abierta con el motivo
   try {
     const { page } = await limpiezaLista(browser);
     await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
-    await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+    await firmar(page);
     await page.waitForFunction(() => window.__saves.length === 1);
     assert.equal(await page.isDisabled('.pc-sign-go'), true, 'mientras se guarda no se puede pulsar otra vez');
     await page.evaluate(() => window.__saves[0].fail('Sin conexión.'));
@@ -129,22 +142,37 @@ test('firmar: cirugía pide consentimiento y presión; con dosis pide el peso; s
   try {
     const { page } = await abrir(browser, 'confirmado=1&auto=1&servicio=' + encodeURIComponent('Extracción'));
     await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
+    await durante(page);
     await pick(page, 'tipo', 'Quirúrgica');
     await page.click('[data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="38"]'); await page.keyboard.press('Escape');
     await page.click('[data-blank="agent"]'); await page.click('.nt-opt:text-is("Lidocaína 2%")'); await page.keyboard.press('Escape');
+    await confirmarAntes(page);
     assert.equal(await page.locator('.pc-missing').textContent().then((x) => /^✓ Listo para firmar/.test(x)), true);
-    await page.click('.pc-save');
-    await page.waitForSelector('.nt-sign:visible');
-    assert.equal(await page.locator('.nt-sign select[aria-label="Consentimiento informado"]').count(), 1, 'cirugía: consentimiento');
-    assert.equal(await page.locator('.nt-sign input[aria-label="Sistólica"]').count(), 1, 'cirugía: presión');
-    assert.equal(await page.locator('.nt-sign input[aria-label="Peso del paciente en kilogramos"]').count(), 1, 'con anestésico y sin peso reciente: peso');
-    await shot(page, 'nota-firmar-cirugia');
-    await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
-    await page.waitForSelector('.nt-sign .pc-err:visible');
+    // Lo que pide el procedimiento se captura en «Antes», junto a la confirmación.
+    assert.equal(await page.locator('.nt-safety select[aria-label="Consentimiento informado"]').count(), 1, 'cirugía: consentimiento');
+    assert.equal(await page.locator('.nt-safety input[aria-label="Sistólica"]').count(), 1, 'cirugía: presión');
+    assert.equal(await page.locator('.nt-safety input[aria-label="Peso del paciente en kilogramos"]').count(), 1, 'con anestésico y sin peso reciente: peso');
+    assert.equal(await page.locator('.nt-sign .pc-input').count(), 0, 'la hoja de firma ya no los repite');
+    await shot(page, 'nota-antes-cirugia');
+    // Faltan consentimiento y presión: «Firmar nota» no abre la firma, se queda en «Antes» y dice qué falta.
+    await page.click('[data-stage="2"]'); await page.click('.pc-save');
+    assert.equal(await page.locator('.nt-sign:visible').count(), 0, 'sin consentimiento ni presión no se abre la firma');
+    assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '1', 'lleva a «Antes»');
+    assert.match(await page.textContent('.nt-safe-err'), /falta el consentimiento informado y la presión arterial de hoy/);
     assert.equal(await page.evaluate(() => window.__saves.length), 0, 'sin consentimiento ni presión no se guarda');
-    await page.selectOption('.nt-sign select', 'c-demo');
-    await page.fill('.nt-sign input[aria-label="Sistólica"]', '120'); await page.fill('.nt-sign input[aria-label="Diastólica"]', '80'); await page.fill('.nt-sign input[aria-label="Peso del paciente en kilogramos"]', '70');
-    await page.click('.pc-sign-go');
+    // Si con la hoja abierta se quita el consentimiento, la validación de la firma lo detiene y «Corregir en «Antes»» lleva a donde se captura.
+    await page.selectOption('.nt-safety select', 'c-demo'); await page.fill('.nt-safety input[aria-label="Sistólica"]', '120'); await page.fill('.nt-safety input[aria-label="Diastólica"]', '80');
+    await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
+    assert.equal(await page.locator('.nt-sign-fix:visible').count(), 0, 'sin error no se ofrece');
+    await page.selectOption('.nt-safety select', ''); await page.click('.pc-sign-go');
+    await page.waitForSelector('.nt-sign .pc-err:visible');
+    assert.equal(await page.evaluate(() => window.__saves.length), 0, 'sin consentimiento no se guarda');
+    await page.click('.nt-sign-fix');
+    assert.equal(await page.locator('.nt-sign:visible').count(), 0);
+    assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '1');
+    await page.selectOption('.nt-safety select', 'c-demo');
+    await page.fill('.nt-safety input[aria-label="Sistólica"]', '120'); await page.fill('.nt-safety input[aria-label="Diastólica"]', '80'); await page.fill('.nt-safety input[aria-label="Peso del paciente en kilogramos"]', '70');
+    await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible'); await page.click('.pc-sign-go');
     await page.waitForFunction(() => window.__saves.length === 1);
     const v = await page.evaluate(() => window.__saves[0].values);
     assert.equal(v.type, 'surgery'); assert.equal(v.consentId, 'c-demo'); assert.equal(v.consentVerified, true); assert.equal(v.systolic, '120'); assert.equal(v.diastolic, '80'); assert.equal(v.weightKg, 70);
@@ -174,7 +202,7 @@ test('borrador: «Guardar borrador» solo guarda la nota (sin cuenta, sin descue
     // Sigue editable.
     await pick(page, 'sarro', 'Supragingival');
     // Firmar: la misma nota, con la revisión del borrador; recién entonces la cuenta.
-    await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+    await firmar(page);
     await page.waitForFunction(() => window.__saves.length === 2);
     const f = await page.evaluate(() => window.__saves[1]);
     assert.equal(f.flags.noteId, g.flags.noteId, 'se actualiza la misma nota: no se duplica'); assert.equal(f.flags.revision, 1); assert.equal(f.flags.complete, true);
@@ -190,6 +218,8 @@ test('lo que falta se dice y firmar sin completar lleva al primer espacio obliga
   const browser = await chromium.launch();
   try {
     const { page } = await abrir(browser, 'confirmado=1&servicio=' + encodeURIComponent('Limpieza dental'));
+    assert.match(await page.textContent('.pc-missing'), /^Falta 2: confirmar paciente, sitio y alergias, algún dato de la nota/);
+    await confirmarAntes(page);
     assert.match(await page.textContent('.pc-missing'), /^Falta 1: algún dato de la nota/);
     assert.match(await page.textContent('.nt-ck'), /Algún dato de la nota/);
     await page.click('.pc-save');
@@ -197,11 +227,12 @@ test('lo que falta se dice y firmar sin completar lleva al primer espacio obliga
     assert.ok(!/Antes de firmar completa/.test(await page.textContent('.pc-wrap')));
     assert.equal(await page.locator('.nt-ck-i.is-hit').count(), 1, 'el pendiente se resalta');
     assert.equal(await page.locator('.nt-sign:visible').count(), 0);
+    assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '2', 'lleva a «Durante», donde está el espacio');
     assert.equal(await page.evaluate(() => window.__saves.length), 0);
   } finally { await browser.close(); }
 });
 
-test('lo guardado = lo que se lee: con todos los espacios llenos, el texto del plan es el de la pantalla más las líneas de «Cierre»', { skip }, async () => {
+test('lo guardado = lo que se lee: con todos los espacios llenos, el texto del plan es el de la pantalla más las líneas de «Después»', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page } = await limpiezaLista(browser, '&auto=1');
@@ -213,7 +244,7 @@ test('lo guardado = lo que se lee: con todos los espacios llenos, el texto del p
     const plan = await page.evaluate(() => window.__saves[0].values.plan);
     const [nota, ...lineas] = plan.split('\n');
     assert.equal(nota, leido, 'la nota guardada es la que se lee');
-    assert.deepEqual(lineas, ['Servicios: Limpieza dental'], 'y se agregan las líneas de Cierre');
+    assert.deepEqual(lineas, ['Servicios: Limpieza dental'], 'y se agregan las líneas de «Después»');
   } finally { await browser.close(); }
 });
 
@@ -224,18 +255,22 @@ test('seguridad: sin poder leer el ASA, anestesia exige la presión de hoy; ASA 
     for (const [q, pide, texto] of casos) {
       const { page } = await abrir(browser, 'confirmado=1&auto=1&' + q + '&servicio=' + encodeURIComponent('Resina clase II'));
       await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
+      await durante(page);
       await page.click('[data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="36"]'); await page.click('.pc-surf-b:text-is("O")'); await page.keyboard.press('Escape');
       await page.click('[data-blank="agent"]'); await page.click('.nt-opt:text-is("Lidocaína 2%")'); await page.keyboard.press('Escape');
       for (const [k, v] of [['aislamiento', 'Absoluto'], ['profundidad', 'Media'], ['proteccion', 'No'], ['color', 'A2'], ['oclusion', 'Ajustada y pulida']]) await pick(page, k, v);
-      await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible'); await page.waitForTimeout(200);
-      assert.equal(await page.locator('.nt-sign input[aria-label="Sistólica"]').count(), pide ? 1 : 0, q);
-      if (texto) assert.match(await page.textContent('.nt-sign'), texto, q);
-      await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go'); await page.waitForTimeout(300);
+      await confirmarAntes(page); await page.waitForTimeout(200);
+      assert.equal(await page.locator('.nt-safety input[aria-label="Sistólica"]').count(), pide ? 1 : 0, q);
+      if (texto) assert.match(await page.textContent('.nt-safety'), texto, q);
+      await page.click('.pc-save'); await page.waitForTimeout(300);
       if (pide) {
+        assert.equal(await page.locator('.nt-sign:visible').count(), 0, q + ': sin presión no se abre la firma');
+        assert.match(await page.textContent('.nt-safe-err'), /la presión arterial de hoy/, q);
         assert.equal(await page.evaluate(() => window.__saves.length), 0, q + ': sin presión no se guarda');
         assert.ok(!(await page.evaluate(() => window.__api.state().charge.apptFixed)), q + ': la cita no se fija si la validación no pasa');
-        await page.fill('.nt-sign input[aria-label="Sistólica"]', '120'); await page.fill('.nt-sign input[aria-label="Diastólica"]', '80'); await page.click('.pc-sign-go');
+        await page.fill('.nt-safety input[aria-label="Sistólica"]', '120'); await page.fill('.nt-safety input[aria-label="Diastólica"]', '80'); await page.click('.pc-save');
       }
+      await page.waitForSelector('.nt-sign:visible'); await page.click('.pc-sign-go');
       await page.waitForFunction(() => window.__saves.length === 1);
       await page.close();
     }
@@ -246,6 +281,7 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
   const browser = await chromium.launch();
   try {
     let { page } = await limpiezaLista(browser);
+    await confirmarAntes(page);
     await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
     const sum = () => page.$eval('.nt-sum', (e) => e.innerText.replace(/\s+/g, ' '));
     assert.match(await sum(), /Material Sin material/); assert.match(await sum(), /Cuenta Queda por cobrar: Limpieza dental/);
@@ -254,17 +290,49 @@ test('resumen de firma real (Material y Cuenta) y nada se edita mientras se guar
     await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
     assert.match(await sum(), /Material Se anota, no se descuenta \(tu rol no descuenta inventario\)/);
     await page.close();
-    // Mientras se guarda: ni la casilla, ni «Cambiar», ni los espacios cambian la nota.
+    // Mientras se guarda: ni la casilla de seguridad, ni «Cambiar», ni los espacios cambian la nota.
     ({ page } = await limpiezaLista(browser));
     await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
-    await page.click('.pc-save'); await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+    await firmar(page);
     await page.waitForFunction(() => window.__saves.length === 1);
     const antes = await page.evaluate(() => JSON.stringify(window.__api.state().proc));
-    assert.equal(await page.isDisabled('.nt-sign input[type=checkbox]'), true);
-    
-    await page.click('[data-stage="2"]');   // firmar lleva al cierre: se reabre la nota para intentar editarla
+    assert.equal(await page.isDisabled('.nt-safety input[type=checkbox]'), true);
+    assert.equal(await page.isDisabled('.nt-safe-site'), true);
+    await page.click('[data-stage="2"]');   // se abre «Durante» para intentar editar la nota
     await page.click('[data-blank="placa"]', { force: true }); assert.equal(await page.locator('.nt-pop').count(), 0, 'los espacios no abren ventana');
     assert.equal(await page.evaluate(() => JSON.stringify(window.__api.state().proc)), antes);
     await page.evaluate(() => window.__saves[0].fail('Sin conexión.'));
+  } finally { await browser.close(); }
+});
+
+test('«Antes»: la pieza se revisa con el odontograma en la tarjeta; cambiarla apaga la confirmación; lo que MILA propone en «Durante» se revisa al firmar', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, 'confirmado=1&auto=1&servicio=' + encodeURIComponent('Resina clase II'));
+    await page.evaluate(() => { window.SmylAuthGuard = { reauthenticate: () => Promise.resolve(true) }; });
+    await page.click('[data-stage="1"]');
+    assert.equal(await page.textContent('.nt-safe-site'), 'Elegir pieza o zona');
+    await page.click('.nt-safe-site');
+    assert.equal(await page.locator('.nt-safety .nt-pop.is-inline .pc-map').count(), 1, 'el odontograma se abre dentro de «Seguridad», sin flotar');
+    await page.click('.nt-pop .pc-map [data-tooth="36"]'); await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.nt-safe-site')), true, 'el foco vuelve al botón');
+    assert.match(await page.textContent('.nt-safe-site'), /^Pieza 36 · cambiar$/);
+    await page.check('.nt-safety input[type=checkbox]');
+    // Cambiar la pieza en «Durante» apaga la confirmación.
+    await page.click('[data-stage="2"]'); await page.click('[data-blank="teeth"]'); await page.click('.nt-pop .pc-map [data-tooth="37"]'); await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.__api.state().site.confirmed), false);
+    assert.match(await page.textContent('.pc-missing'), /confirmar paciente, sitio y alergias/);
+    await page.click('[data-stage="1"]'); assert.equal(await page.isChecked('.nt-safety input[type=checkbox]'), false, 'hay que confirmarla de nuevo');
+    await page.check('.nt-safety input[type=checkbox]');
+    // MILA propone anestesia en «Durante»: la hoja de firma pide revisarla.
+    await page.click('[data-stage="2"]');
+    await page.evaluate(() => { const s = window.__api.state(); s.anesthesia.agent = 'lidocaine'; s.anesthesia.carts = 1; s.anesthesia.proposed = true; s.proc.surfaces = ['O']; window.__api.receive(''); });
+    for (const [k, v] of [['aislamiento', 'Absoluto'], ['color', 'A2']]) await pick(page, k, v);
+    await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
+    assert.match(await page.textContent('.nt-sign .nt-check small'), /Lo que propuso MILA \(anestesia\)/);
+    await page.click('.pc-sign-go'); assert.equal(await page.evaluate(() => window.__saves.length), 0, 'sin revisar no se firma');
+    await page.check('.nt-sign input[type=checkbox]'); await page.click('.pc-sign-go');
+    await page.waitForFunction(() => window.__saves.length === 1);
+    assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });

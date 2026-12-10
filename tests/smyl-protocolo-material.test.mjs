@@ -129,7 +129,7 @@ window.__posts = () => window.__fake.log.rpc.filter((c) => c[0] === 'smyl_post_i
 window.__svc = (extra) => Object.assign({ items: [{ id: 's1', name: 'Resina' }], seeded: true, proposed: false, kit: { s1: { status: 'nokit', c: [], notes: [] } } }, extra || {});
 // El descuento y la cuenta corren al FIRMAR (el borrador solo guarda la nota): «Firmar nota» → casilla → «Firmar».
 window.__sign = () => { const h = document.getElementById('host'); h.querySelector('.pc-save').click(); const cb = h.querySelector('.nt-sign input[type=checkbox]'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); h.querySelector('.pc-sign-go').click(); };
-window.__calls = () => window.__fake.log.rpc.filter((c) => !['smyl_list_treatments', 'smyl_sign_clinical_note', 'smyl_list_informed_consents'].includes(c[0]));
+window.__calls = () => window.__fake.log.rpc.filter((c) => !['smyl_list_treatments', 'smyl_sign_clinical_note', 'smyl_list_informed_consents', 'smyl_consulta_tooth_evidence'].includes(c[0]));
 window.__wait = (ms) => new Promise((ok) => setTimeout(ok, ms || 30));
 window.__ready = (extra) => { const s = window.SmylProtocolChecklist.blank(); s.allergies.done = true; s.site.tooth = '36'; s.site.confirmed = true; s.site.at = '2026-12-06T10:00:00.000Z'; s.anesthesia.none = true; s.did.text = 'Resina clase I'; return Object.assign(s, extra || {}); };
 `;
@@ -382,7 +382,7 @@ test('sin permiso de inventario: campo de texto, aviso, nada se consulta ni se d
       r.hasAdd = q('.pc-add-mat').textContent; q('.pc-add-mat').click(); r.notice = q('[data-step=materials] .pc-noacc').textContent; r.label = q('[data-step=materials] .pc-field span').textContent;
       const i = q('[data-step=materials] input'); i.value = 'resina A2'; i.dispatchEvent(new Event('input', { bubbles: true }));
       window.__sign(); await window.__wait(5); r.prefill = window.__saves[0].prefill; window.__saves[0].done(); await window.__wait(40);
-      r.rpc = window.__fake.log.rpc.filter((c) => !['smyl_list_treatments', 'smyl_sign_clinical_note', 'smyl_list_informed_consents'].includes(c[0])).length; r.msg = host.textContent.includes('Nota firmada');
+      r.rpc = window.__fake.log.rpc.filter((c) => !['smyl_list_treatments', 'smyl_sign_clinical_note', 'smyl_list_informed_consents', 'smyl_consulta_tooth_evidence'].includes(c[0])).length; r.msg = host.textContent.includes('Nota firmada');
       return r;
     });
     assert.equal(out.hasAdd, 'Anotar', 'sin inventario solo se anota'); assert.equal(out.notice, 'Sin acceso a inventario: el material se anota pero no se descuenta'); assert.equal(out.label, 'Materiales');
@@ -476,7 +476,7 @@ test('revisión estática: el selector usa el inventario real y el descuento sol
   // El movimiento solo se publica desde consume(), que solo se invoca desde runConsume(), que solo se invoca tras guardar o al reintentar.
   assert.equal((js.match(/smyl_post_inventory_movement/g) || []).length, 1);
   assert.equal((js.match(/runConsume\(\)/g) || []).length, 3, 'definición + afterSaved + reintento');
-  assert.match(js, /else if \(!st\.note\.signed\) \{ signErr = st\.note\.signError \|\| 'No se pudo firmar la nota\.'; persist\(\); paint\(\); \}\s*else \{ persist\(\); afterSaved\(\); \}/, 'el motor (cuenta y material) corre solo con la nota FIRMADA; si la firma falla, la tarjeta sigue abierta');
+  assert.match(js, /else if \(!st\.note\.signed\) \{ signErr = st\.note\.signError \|\| 'No se pudo firmar la nota\.'; (?:if \(narrow\(\)\) \{ view = 3; viewTouched = true; \} )?persist\(\); paint\(\); \}\s*else \{ (?:if \([^\n]*?\) aftercareId = String\(st\.note\.id\); )?persist\(\); afterSaved\(\); \}/, 'el motor (cuenta y material) corre solo con la nota FIRMADA; si la firma falla, la tarjeta sigue abierta');
   assert.match(js, /if \(!complete\) \{ st\.note\.draftAt = nowIso\(\); persist\(\); paint\(\); \}/, 'un borrador solo guarda la nota: sin descuento ni cuenta');
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML|localStorage|sessionStorage/);
   const p360 = read('smyl-patient-360.js');

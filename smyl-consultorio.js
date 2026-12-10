@@ -15,7 +15,7 @@
   var state = { tenant: null, loaded: false, loading: false, error: '', rows: [], names: {}, services: {}, access: null, accessTenant: null, done: 0, seq: 0, timer: null, visit: null };
   var MEMORY_KEY = 'smyl_visit', MEMORY_HOURS = 6;
   state.interview = null; state.notice = '';
-  state.me = null; state.meTenant = null; state.branches = {}; state.blocks = null; state.blockSeq = 0; state.drawer = null; state.protocol = {};
+  state.me = null; state.meTenant = null; state.branches = {}; state.branchTz = {}; state.blocks = null; state.blockSeq = 0; state.drawer = null; state.protocol = {};
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function skHtml(kind, opts) { return window.SmylSkeleton ? window.SmylSkeleton.html(kind, opts) : '<p class="co-note-dark">' + ((opts && opts.label) || 'Cargando') + '…</p>'; }
@@ -122,11 +122,11 @@
       var res = await Promise.all([
         query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,service_id,professional_id,starts_at,status').eq('tenant_id', state.tenant).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')),
         query(window.sb.from('smyl_services').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; }),
-        query(window.sb.from('smyl_branches').select('id,name').eq('tenant_id', state.tenant)).catch(function () { return []; })
+        query(window.sb.from('smyl_branches').select('id,name,timezone').eq('tenant_id', state.tenant)).catch(function () { return []; })
       ]);
       state.rows = (res[0] || []).filter(function (r) { return r.status !== 'cancelled'; }).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
       state.services = {}; (res[1] || []).forEach(function (s) { state.services[s.id] = s.name; });
-      state.branches = {}; (res[2] || []).forEach(function (b) { state.branches[b.id] = b.name; });
+      state.branches = {}; state.branchTz = {}; (res[2] || []).forEach(function (b) { state.branches[b.id] = b.name; if (b.timezone) state.branchTz[b.id] = b.timezone; });
       state.done = state.rows.filter(function (r) { return r.status === 'completed'; }).length;
       if (!state.access || state.accessTenant !== state.tenant) await loadAccess();
       await loadMe();
@@ -192,7 +192,7 @@
     });
     var next = block(false, async function () {
       var by = {};
-      (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at }); });
+      (await gather(pids, function (b) { return query(window.sb.from('smyl_appointments').select('id,patient_id,branch_id,starts_at,status').eq('tenant_id', tenant).in('patient_id', b).gt('starts_at', new Date().toISOString()).not('status', 'in', '(cancelled,no_show,completed)').order('starts_at')); })).forEach(function (a) { (by[a.patient_id] || (by[a.patient_id] = [])).push({ id: a.id, starts_at: a.starts_at, branch_id: a.branch_id || '' }); });
       return by;
     });
     var hist = block(denied || !window.SmylHistoryModel, async function () {
@@ -385,6 +385,22 @@
       setTimeout(function () { if (window.SmylPatient360 && typeof window.SmylPatient360.open === 'function') window.SmylPatient360.open('visits'); }, 700);
     }).catch(function () {});
   }
+  // «Abrir plan de tratamiento» desde Después: cierra el cajón, abre la ficha y, cuando está lista, la pestaña de tratamiento (reintenta unas veces).
+  function openFichaTab(patientId, tab, after) {
+    closeDrawer(true);
+    Promise.resolve(typeof window.verPaciente === 'function' ? window.verPaciente(patientId) : openPatient(patientId)).then(function () {
+      var tries = 0;
+      (function go() {
+        var P = window.SmylPatient360;
+        if (!P || typeof P.open !== 'function') return;
+        // Solo en la ficha de ESTE paciente (como forBilling): mientras carga, o si no se pudo cambiar de ficha, no se toca la anterior.
+        if (typeof P.context === 'function' && !P.context(window.tenantId, patientId)) { if (tries++ < 40) setTimeout(go, 150); return; }
+        var ok = false; try { ok = P.open(tab); } catch (e) { ok = false; }
+        if (!ok && tries++ < 40) setTimeout(go, 150);
+        else if (ok && typeof after === 'function') setTimeout(function () { try { after(); } catch (e) { /* opcional */ } }, 0);
+      })();
+    }).catch(function () {});
+  }
   function canManageInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0); }
   function canConsumeInventory() { var a = state.access; return !!a && (a.owner || a.perms.indexOf('inventory.manage') >= 0 || a.perms.indexOf('inventory.consume') >= 0); }
   function openDrawer(apptId, trigger) {
@@ -429,8 +445,15 @@
       var n = state.blocks && state.blocks.next; var list = n && n.status === 'ok' ? (n.by[patient] || []).filter(function (z) { return z.id !== dr.id; }) : [];
       return list.length ? fmtLong(list[0].starts_at) : null;
     }
+    function nextAt() {
+      var n = state.blocks && state.blocks.next; var list = n && n.status === 'ok' ? (n.by[patient] || []).filter(function (z) { return z.id !== dr.id; }) : [];
+      return list.length ? { at: list[0].starts_at, timeZone: state.branchTz[list[0].branch_id] || '' } : null;
+    }
     dr.ctl = C.mount(box, {
       patient: patient, tenant: tenant,
+      // «Imágenes de esta zona»: abre la ficha en Tratamiento; «Ver todas» intenta además la revisión de imágenes.
+      onOpenEvidence: function () { openFichaTab(patient, 'treatment', function () { if (window.SmylCaseWorkspace && typeof window.SmylCaseWorkspace.open === 'function') window.SmylCaseWorkspace.open('review'); }); },
+      onAddEvidence: function () { openFichaTab(patient, 'treatment'); },
       safety: function () {
         var h = state.blocks && state.blocks.hist, H = window.SmylHistoryModel;
         if (!H || !h || h.status !== 'ok') return { allergyText: 'No se pudo leer la historia clínica: revisa las alergias en la ficha.' };
@@ -439,6 +462,18 @@
       procedureOptions: procOpts,
       patientLine: function () { var cur = apptRow(dr.id) || r, pp = state.names[patient]; return { name: name, birth: pp && pp.fecha_nacimiento || '', when: cur && cur.starts_at ? fmtTime(cur.starts_at) : '' }; },
       onNoteSaved: function () { scheduleRefresh(dr.id); },
+      // Fase 7: tras firmar, ofrece las indicaciones de posconsulta con la fila de la nota firmada leída del servidor.
+      offerAftercare: function (noteId) {
+        var A = window.SmylAftercare; if (!noteId || !A || typeof A.openNote !== 'function' || !can('clinical.read')) return;
+        query(window.sb.from('smyl_clinical_notes').select('id,tenant_id,patient_id,appointment_id,status,revision,signed_at').eq('tenant_id', tenant).eq('patient_id', patient).eq('id', noteId).maybeSingle()).then(function (note) {
+          if (!note || note.status !== 'signed' || state.tenant !== tenant) return;
+          var cur = apptRow(dr.id) || r;
+          A.openNote({ db: window.sb, clinic: tenant, patient: patient, note: note, isOwner: isOwner(), name: name, serviceId: cur && cur.service_id || '', current: function () { return state.tenant === tenant && window.tenantId === tenant; } });
+        }, function () { /* opcional: la ficha conserva el acceso a las indicaciones */ });
+      },
+      onOpenPlan: function () { openFichaTab(patient, 'treatment'); },
+      onQuote: function () { closeDrawer(true); if (window.SmylProposals && window.SmylProposals.forPatient) window.SmylProposals.forPatient(patient); },
+      marketingConsent: function () { return window.SmylProtocolChecklist.readMarketingConsent(patient); },
       onSchedule: function (o) {
         var S = window.SmylSchedule;
         closeDrawer(true);
@@ -446,6 +481,8 @@
         if (o && o.preferredStart && S && typeof S.forPatient === 'function') { S.forPatient(patient, o.preferredStart, { serviceId: o.serviceId || '', followUp: true }); return; }
         if (typeof window.ir === 'function') window.ir('agenda');
       },
+      // «Después» · WhatsApp: confirmar la próxima cita y recordar saldo abren el chat con el mensaje listo (nunca envían solos).
+      nextAppointmentAt: nextAt, findChat: function () { return typeof C.findWhatsappChat === 'function' ? C.findWhatsappChat(tenant, patient) : Promise.resolve(null); },
       nextAppointment: nextText, canInventory: canConsumeInventory(), canManageInventory: canManageInventory(),
       appointment: function () { var cur = apptRow(dr.id); return cur ? { id: cur.id, branchId: cur.branch_id || '', serviceId: cur.service_id || '', status: cur.status || '', startsAt: cur.starts_at || '' } : null; },
       onCharged: function () { scheduleRefresh(dr.id); },
@@ -456,6 +493,11 @@
         if (saved !== dr.saved) { dr.saved = saved; scheduleRefresh(dr.id); }
       }
     });
+    // Parte del plan ligada a la cita (Fase 6): si la hay, la tarjeta la muestra y siembra pieza, caras y servicio. Sin permiso o sin la función no se muestra nada; no bloquea la consulta.
+    if (dr.ctl && typeof dr.ctl.setPlanItem === 'function' && typeof C.loadPlanItem === 'function') {
+      var planCtl = dr.ctl, planAppt = apptRow(dr.id);
+      C.loadPlanItem(planAppt ? { id: planAppt.id } : null, state.protocol[dr.id]).then(function (res) { if (dr.ctl === planCtl) planCtl.setPlanItem(res); }, function () { /* opcional */ });
+    }
   }
 
   /* ── Búsqueda ── */

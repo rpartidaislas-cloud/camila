@@ -538,6 +538,13 @@
     add('Alertas médicas', 'alerts', arr(doc.alerts).map(txt));
     add('Alergias', 'allergies', arr(doc.allergy_records).map(function (r) { return txt(r && r.substance) + (r && r.reaction ? ' · ' + txt(r.reaction) : '') + (r && SEV[r.severity] ? ' (' + SEV[r.severity] + ')' : ''); }));
     add('Condiciones médicas', 'conditions', arr(doc.condition_records).map(function (r) { return txt(r && r.name); }));
+    if (arr(doc.mental_health).length || cov.mental_health === 'yes') {
+      var ml = [arr(doc.mental_health).map(txt).join(', ')];
+      var cl = window.SmylHistoryModel && window.SmylHistoryModel.mentalOf ? window.SmylHistoryModel.mentalOf(doc) : null;
+      if (cl && cl.comfort.length) ml.push('Le ayuda: ' + cl.comfort.join('; '));
+      if (doc.comfort_notes) ml.push('Nota: ' + txt(doc.comfort_notes));
+      add('Salud mental', 'mental_health', ml);
+    }
     add('Medicamentos', 'medications', arr(doc.medication_records).map(function (r) { return [r && r.name, r && r.dose, r && r.frequency].map(txt).filter(function (x) { return x; }).join(' · '); }));
     add('Cirugías', 'surgeries', arr(doc.surgery_records).map(function (r) { return txt(r && r.procedure); }));
     add('Motivo y antecedentes dentales', 'dental', [txt(doc.dental_history)]);
@@ -712,7 +719,8 @@
         var api = window.SmylPatientHistoryMila;
         if (api && api.available(tenant, pid)) {
           // La nota de la persona va primero en «Verifica» del editor: al guardar la historia se borran las respuestas y no debe perderse.
-          var a2 = a.patient_correction ? Object.assign({}, a, { needs_review: ['Corrección de la persona: ' + txt(a.patient_correction)].concat(arr(a.needs_review)) }) : a;
+          var HM = window.SmylHistoryModel, aE = HM && HM.applyConditionEdits ? HM.applyConditionEdits(a) : a;
+          var a2 = aE.patient_correction ? Object.assign({}, aE, { needs_review: ['Corrección de la persona: ' + txt(aE.patient_correction)].concat(arr(aE.needs_review)) }) : aE;
           if (api.apply(tenant, pid, a2, { interviewId: iid, consentAt: consentAt })) { pendingRelease[iid] = true; return; }
         }
         if (tries++ < 80) { setTimeout(tick, 150); return; }

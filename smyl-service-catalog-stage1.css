@@ -417,3 +417,26 @@ dialog.catalog-dialog .svc-ed .catalog-form-error{margin:0 28px 18px}
   .catalog-add-here{min-height:44px}
   .catalog-toast{left:12px;right:12px;bottom:12px;max-width:none}
 }
+/* Material del servicio (kit de insumos por cita). */
+.svc-mat-note,.svc-mat-hint{margin:0 0 10px;font-size:13px;color:#526173}
+.svc-mat-list{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.svc-mat-row,.svc-mat-mrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid #e3e8f0;border-radius:10px;background:#fff}
+.svc-mat-name{flex:1 1 160px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.svc-mat-qty{width:96px;min-height:44px;padding:0 10px;border:1.5px solid #d9dfe7;border-radius:8px;font:inherit}
+.svc-mat-mname{flex:1 1 160px;min-height:44px;padding:0 10px;border:1.5px solid #d9dfe7;border-radius:8px;font:inherit}
+.svc-mat-munit{width:110px;min-height:44px;padding:0 10px;border:1.5px solid #d9dfe7;border-radius:8px;font:inherit}
+.svc-mat-unit{min-width:48px;color:#526173;font-size:14px}
+.svc-mat-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#e8eefc;color:#2a3f8f;font-size:11px;font-style:normal;font-weight:700}
+.svc-mat-add{width:100%;max-width:420px;min-height:44px;margin-bottom:10px;padding:0 10px;border:1.5px solid #d9dfe7;border-radius:8px;font:inherit;background:#fff}
+.svc-mat-btn{min-height:44px}
+.svc-mat-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.svc-mat-dirty{font-size:13px;font-weight:600;color:#8a5a00}
+.svc-mat-ai{margin:6px 0;font-size:13px;font-weight:600;color:#2a3f8f}
+.svc-mat-msg{margin:6px 0;font-size:14px;color:#334155}
+.svc-mat-error{margin:6px 0;font-size:14px;color:#8f1c13}
+.svc-mat-empty{margin:0;font-size:14px;color:#526173}
+.svc-mat-missing{margin-top:12px;padding:12px;border:1px dashed #c9a24a;border-radius:10px;background:#fffaf0}
+.svc-mat-missing h4{margin:0 0 4px;font-size:15px}
+.svc-mat-missing .svc-mat-mrow{margin-top:8px}
+.svc-mat-done{font-weight:700;color:#116b3a}
+@media (max-width:640px){.svc-mat-qty,.svc-mat-munit{width:100%}.svc-mat-actions .btn,.svc-mat-mrow .btn{flex:1 1 100%}}

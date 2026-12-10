@@ -22,6 +22,8 @@ async function abrir(browser, query, width = 1100) {
 const proc = (page) => page.evaluate(() => { const p = window.__api.state().proc; return { id: p.id, auto: p.auto, values: p.values, defaultsFrom: p.defaultsFrom, defaults: p.defaults }; });
 const defLine = (page) => page.$eval('.nt-defaults', (e) => ({ hidden: e.hidden, text: e.textContent }));
 const pick = async (page, blank, option) => { await page.click(`[data-blank="${blank}"]`); await page.click(`.nt-opt:text-is("${option}")`); };
+// «Antes»: la casilla de seguridad (paciente, sitio y alergias).
+const confirmarAntes = async (page) => { await page.click('[data-stage="1"]'); await page.check('.nt-safety input[type=checkbox]'); };
 const con = (fn) => async () => { const browser = await chromium.launch(); try { await fn(browser); } finally { await browser.close(); } };
 
 test('el servicio de la cita llega elegido: sin «Confirmar servicio», y al firmar queda por cobrar', { skip }, con(async (browser) => {
@@ -31,7 +33,9 @@ test('el servicio de la cita llega elegido: sin «Confirmar servicio», y al fir
   assert.equal(await page.evaluate(() => window.__api.state().service.proposed), false);
   assert.doesNotMatch(await page.innerText('.pc-wrap'), /Confirmar servicio|Tomado de la cita/);
   assert.doesNotMatch(await page.textContent('.pc-missing'), /confirmar el servicio/);
-  await pick(page, 'placa', 'Moderada');
+  await page.click('[data-stage="2"]'); await pick(page, 'placa', 'Moderada');
+  assert.match(await page.textContent('.pc-missing'), /^Falta 1: confirmar paciente, sitio y alergias$/);
+  await confirmarAntes(page);
   assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/);
   await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
   assert.equal(await page.textContent('[data-pc-cuenta]'), 'Al firmar queda por cobrar: Limpieza dental');
@@ -46,17 +50,28 @@ test('«lo de siempre»: llena solo lo vacío con opciones válidas, dice de qu�
   assert.deepEqual(p.values, { placa: 'Moderada', sarro: 'Supragingival', hizo: ['Ultrasonido', 'Pulido'] }, 'opciones inválidas, claves ajenas y observaciones se ignoran');
   assert.equal(p.defaultsFrom, 's1'); assert.deepEqual(Object.keys(p.defaults).sort(), ['hizo', 'placa', 'sarro']);
   assert.deepEqual(await defLine(page), { hidden: false, text: 'Con lo de siempre de Limpieza dental: revisa lo marcado' });
-  assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/, 'lo prellenado cuenta como lleno');
-  assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '2', '«lo de siempre» sin revisar abre en la nota, no salta al cierre');
+  assert.match(await page.textContent('.pc-missing'), /^Falta 1: confirmar paciente, sitio y alergias$/, 'lo prellenado cuenta como lleno: solo falta la seguridad');
+  assert.equal(await page.evaluate(() => document.querySelector('.nt-live').dataset.view), '1', 'abre en «Antes»: la seguridad va primero');
+  await confirmarAntes(page);
+  assert.match(await page.textContent('.pc-missing'), /^✓ Listo para firmar/);
   // Cada dato prellenado queda marcado «por revisar» (como lo de MILA) y la hoja de firma lo nombra.
   assert.deepEqual(await page.$$eval('.nt-paper .nt-bl.is-proposed', (bs) => bs.map((b) => b.getAttribute('data-blank')).sort()), ['hizo', 'placa', 'sarro']);
   await page.click('.pc-save'); await page.waitForSelector('.nt-sign:visible');
+  assert.equal(await page.textContent('.nt-sign .nt-check b'), 'Revisé lo que propuso MILA o lo de siempre');
   assert.match(await page.textContent('.nt-sign .nt-check small'), /lo de siempre prellenado \(marcado en la nota\)$/);
-  // Confirmar la casilla de firma lo da por revisado.
+  // Sin marcar la revisión no se firma.
+  await page.click('.pc-sign-go'); assert.match(await page.textContent('.nt-sign .pc-err'), /Revisé lo que propuso MILA o lo de siempre/);
+  assert.equal(await page.evaluate(() => (window.__saves || []).length), 0);
+  // Confirmar la casilla de revisión lo da por revisado.
   await page.check('.nt-sign input[type=checkbox]');
   assert.equal(await page.locator('.nt-paper .nt-bl.is-proposed').count(), 0);
   assert.deepEqual(await defLine(page), { hidden: false, text: 'Con lo de siempre de Limpieza dental' });
-  await page.uncheck('.nt-sign input[type=checkbox]'); await page.keyboard.press('Escape');
+  // Desmarcarla devuelve lo prellenado a «por revisar» (no se puede firmar sin volver a marcarla).
+  await page.uncheck('.nt-sign input[type=checkbox]');
+  assert.equal(await page.locator('.nt-paper .nt-bl.is-proposed').count(), 3, 'desmarcar deshace la revisión');
+  assert.equal(await page.isVisible('.nt-sign .nt-check'), true, 'y la casilla sigue a la vista');
+  await page.click('.pc-sign-go'); assert.equal(await page.evaluate(() => (window.__saves || []).length), 0);
+  await page.keyboard.press('Escape');
   const nota = await page.$eval('.nt-paper', (e) => e.innerText.replace(/\s+/g, ' '));
   assert.match(nota, /Placa moderada, sarro supragingival/); assert.match(nota, /ultrasonido y pulido/);
   // Anestesia, pieza/zona y observaciones no se tocan.
@@ -154,8 +169,8 @@ test('los anfitriones reenvían fecha y servicio sin romper a los demás llamado
 test('la próxima cita sugerida abre «Próxima cita» (no «Primera cita del tratamiento»), con fuente manual y el servicio de hoy si sigue activo', () => {
   const sch = readFileSync(new URL('../smyl-schedule.js', import.meta.url), 'utf8');
   assert.match(sch, /followUp=Boolean\(opts&&opts\.followUp&&patientId\)/);
-  assert.match(sch, /p_source:patientId&&!followUp\?'accepted_proposal':'manual'/);
-  assert.match(sch, /request\?'Solicitud de cita':follow\?'Próxima cita':patientId\?'Primera cita del tratamiento':'Nueva cita'/);
+  assert.match(sch, /p_source:patientId&&!followUp&&!proc\?'accepted_proposal':'manual'/);
+  assert.match(sch, /request\?'Solicitud de cita':proc\?'Agendar: '\+esc\(proc\.label\):follow\?'Próxima cita':patientId\?'Primera cita del tratamiento':'Nueva cita'/);
   assert.match(sch, /\(follow&&state\.services\.some\(function\(x\)\{return x\.active&&x\.id===follow\.serviceId;\}\)\?follow\.serviceId:''\)/);
   assert.match(readFileSync(new URL('../smyl-consultorio.js', import.meta.url), 'utf8'), /followUp: true \}\)/);
   assert.match(readFileSync(new URL('../smyl-patient-360.js', import.meta.url), 'utf8'), /\{serviceId:o\.serviceId\|\|'',followUp:true\}/);

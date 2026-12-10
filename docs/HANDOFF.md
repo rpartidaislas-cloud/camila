@@ -1,13 +1,391 @@
 ## 2026-12-09 — Claude — Sucursales, 5B-2: casos de simulación y fotos de propuestas por paciente y sucursal (SQL; en revisión)
 
 - **Por qué:** la prueba de fugas (`docs/AUDITORIA_SUCURSALES.md` §10) encontró dos fugas ALTAS: `camila_casos` (foto frontal, nombre, teléfono, correo, diagnóstico) se leía y se podía sobrescribir en toda la clínica con solo `clinical.read/write`, y el bucket `smyl-proposal-photos` se podía listar y descargar entero con `proposal.read`.
-- **Migración `20270201100000_smyl_casos_proposal_photos_scope.sql`** (aditiva e idempotente; la aplica Ricardo a mano; **aplicarla ANTES de redesplegar `sign-segmentation-masks` y `segment-teeth`**; sentinel registrado): 
+- **Migración `20270202110000_smyl_casos_proposal_photos_scope.sql`** (renombrada al traer `main`, que ya usaba `20270201100000`; el SQL ya se aplicó a mano en producción con el contenido idéntico) (aditiva e idempotente; la aplica Ricardo a mano; **aplicarla ANTES de redesplegar `sign-segmentation-masks` y `segment-teeth`**; sentinel registrado): 
   - `camila_casos`: políticas RESTRICTIVAS de lectura/modificación/inserción con `smyl_case_visible`: caso con paciente (propio o el de su vínculo de chat en `camila_lana_handoffs`) → solo quien accede a ese paciente; sin paciente y con creador (`user_id`) → solo él; el perfil global ve todo; **sin paciente y sin creador (casos viejos y prospectos del enlace público) → como hasta ahora: FUGA RESIDUAL a propósito**, porque no tienen sucursal ni dueño y ocultarlos rompería el flujo. Un disparador llena `user_id` con la persona de la sesión al crear (el simulador no lo manda; sin esto el simulador dejaba de guardar y de ver los casos de todo no global: lo reprodujo la revisión), impide a un no global quitar el paciente de un caso, marcarlo prospecto o cambiar el creador. Agrega con `if not exists` `paciente_id`, `user_id`, `es_prospecto` (paciente_id existía en producción sin migración) y exige que sean `uuid`.
   - Fotos de propuesta: la lectura del bucket pasa por `smyl_proposal_photo_path_allowed` (SECURITY INVOKER: la propuesta de la ruta debe ser visible con la RLS de quien pregunta, o el archivo debe estar registrado como subido por la propia persona, porque al CREAR una propuesta las fotos se suben y verifican antes de que exista la fila). Escribir en el bucket no cambia.
   - Funciones edge (`sign-segmentation-masks`, `segment-teeth`) con llave de servicio: comprueban el alcance con la persona de la sesión (`actorCanAccessCase` → `smyl_actor_case_visible_explicit`, misma regla que la RLS). Bundles regenerados.
 - **Revisión independiente (reviewer):** ronda 1 = CAMBIOS REQUERIDOS: mi primer diseño rompía el simulador (upsert con `ON CONFLICT` fallaba por la política y el doctor no veía sus casos); los casos de Lana de pacientes conocidos seguían visibles en toda la clínica (marcados prospecto); un doctor podía «liberar» un caso de su paciente; orden de despliegue; `exception when others` en la función de ruta. Todo rediseñado y corregido. Ronda 2 pendiente al escribir esto.
 - Pruebas: `tests/casos-fotos-propuesta-scope-pglite.test.mjs` (esquema completo de las migraciones; 13 subpruebas: casos por sucursal, simulador con upsert, caso de Lana, desvinculación, modificación sin filtro, listado real de `storage.objects`), `tests/casos-edge-scope.test.mjs`. Ronda 2 de la revisión (aprobada con cambios menores, ya aplicados): nadie puede «tomar» un caso sin creador (ocultaba casos viejos y prospectos al equipo), índice `camila_lana_handoffs_case_idx` para la búsqueda del vínculo por fila, el disparador decide «global» con el tenant anterior, `smyl_case_visible` responde falso para otra clínica, pruebas de la versión para edge y de los upsert. Mutaciones comprobadas: quitar el disparador de creador, la búsqueda del vínculo de Lana, el chequeo de desvinculación, el bloqueo del cambio de creador, la regla de «sin creador» o la política de UPDATE hace fallar la prueba.
 - **Límites / no probado:** nada contra el Supabase real; `camila_casos` se creó fuera de las migraciones y puede tener políticas hechas a mano (revisar con `docs/sql-sucursales-5b2-revision-pegar-en-supabase.sql`, bloques 1 y 3b); los casos viejos sin creador siguen visibles (fuga residual); el disparador de cuarentena de Storage y `auth.uid()` al subir solo se simulan en PGlite; no se corrió la prueba contra un PostgREST real. Pendiente de la prueba de fugas: lotes 3 a 9 (ARCO, negociaciones, reseñas y casos profesionales, RPC por UUID, bitácora de auditoría, prueba permanente ampliada, bajas).
+## 2026-12-10 — Claude — Entrevista inicial: lista de enfermedades para marcar y salud mental (sin SQL)
+
+- **Pedido (retroalimentación de dentista, aprobado por la persona dueña):** que el paciente pueda **marcar** (o **decir** por voz) sus enfermedades; preguntar por salud mental con tacto; y que en el expediente salga **en rojo, junto a las alergias**, cómo tratar al paciente.
+- **Datos nuevos en el documento de la historia** (opcionales; los documentos viejos se ven igual): `mental_health_status`, `mental_health` (máx. 8 textos de 80), `comfort_options` (claves de `COMFORT_OPTIONS`) y `comfort_notes` (≤ 300). Sin migración: `smyl_save_patient_history` guarda el documento libre (≤ 64 KB).
+- **Contrato** `supabase/functions/_shared/mila-interview-contract.mjs`: `CONDITION_OPTIONS` (14 enfermedades + sinónimos), `COMFORT_OPTIONS`, `MENTAL_HEALTH_OPTIONS`; `buildFromForm` (casillas → `condition_records` sin duplicar, salud mental, comodidad); esquema y normalizador del extractor; guía y prompt de MILA (ejemplos de enfermedades, no la lista; salud mental opcional y sin insistir; va en la etapa 1); resumen y pendientes. `conditionEdits`/`conditionEditsNote` (revisión).
+- **Página del paciente** `entrevista-inicial.html`: formulario con casillas de enfermedades («Otra», «Ninguna»), bloque «Salud mental (opcional)» y, solo si marca algo, «¿Hay algo que le ayude a sentirse tranquilo…?». En la **pantalla de revisión por voz** aparecen las mismas casillas **ya marcadas con lo que dijo** (sinónimos: «hipertensión» → «Presión alta (hipertensión)»; lo que no coincide va a «Otra»); puede marcar más o quitar. La nota de «Enviar a la clínica» baja a 300 caracteres.
+- **Cómo llega la corrección de la revisión:** `voice_confirm` solo guarda una nota de texto y no se tocó SQL, así que el servidor (`smyl-intake-core.mjs`, `realtime_confirm` con `conditions:{removed,added}` validado) la convierte en una línea «Condiciones al revisar. Quitó: …. Agregó: ….» y `SmylHistoryModel.applyConditionEdits` la aplica al **pre-llenado** en la clínica (`smyl-interview-intake.js`). No hay fusión en el borrador del servidor.
+- **Clínica:** `smyl-history-model.js` (`v=5`): `safetyBand` devuelve `mentalHealth`, `comfort`, `comfortNotes`, `mentalText` («Salud mental: Ansiedad · Le ayuda: …»), tono rojo y cuenta; fila «SALUD MENTAL» en «Seguridad clínica» (solo con datos); `buildDocument`/`mergeSuggestion`/`diff`. `smyl-patient-360.js` (`v=82`, `.css v=47`): línea en rojo en la caja de seguridad (`textContent`), editor (casillas + otra + qué le ayuda), y también en Consulta (como alerta). `smyl-interview-intake.js` (`v=15`): sección «Salud mental» y condiciones corregidas. `CACHE_VERSION` `-salud-mental-v1`. Copias en `mobile/www/`; bundles `mila-interview` y `smyl-intake-interview` regenerados.
+- **Pruebas:** `tests/smyl-salud-mental.test.mjs` (13) y una nueva en `tests/smyl-intake-voice.test.mjs`; se actualizaron versiones y la guía en pruebas existentes.
+- **Pendiente de validación clínica:** la lista de enfermedades (`CONDITION_OPTIONS`) es un **BORRADOR**; también las opciones de comodidad y los sinónimos. No afirma cumplimiento de ninguna NOM.
+- **Nada se guarda solo:** todo es pre-llenado; entra a la historia solo cuando el dentista revisa y pulsa «Guardar historia».
+- **No probado:** navegador y celular reales, voz real con MILA (el prompt y el esquema solo con pruebas de texto), ni lectura de pantalla. `mila-movil.html` (formulario previo a la cita) no se tocó: no tiene casillas de enfermedades ni salud mental.
+- **Falta:** si se quiere fusionar la corrección de la revisión dentro del borrador del servidor (en vez de la línea en la nota), hace falta una migración nueva de `smyl_interview_intake_voice_confirm`.
+- **Revisión (Opus):** «Ninguna o prefiero no responder» se separó en «Ninguna» (`no`) y «Prefiero no responder» (`mental_health_skip` → `unknown`): quien no quiso contestar nunca queda como «Ninguna confirmada».
+- **Pendientes no bloqueantes (del reviewer):** un borrador del formulario guardado antes de este despliegue pierde sus filas de enfermedades escritas (`restoreDraft`); marcar «Ninguna» con muchas líneas o partir «Otra» en más de 20 elementos devuelve un 400 en `realtime_confirm` (conviene recortar en el cliente); una nota libre que empiece con «Condiciones al revisar.» se interpreta como correcciones (solo afecta el pre-llenado); `mergeSuggestion` recorta `comfort_notes` a 300 después de juntar y puede cortar el texto nuevo; `smyl-consultorio.js` (`allergyLine`) no muestra la salud mental.
+
+## 2026-12-10 — Claude — SAM: umbral 0.08 y contraste ajustado en la copia que va a SAM
+
+- **Por qué:** la persona dueña pidió bajar el umbral y mejorar la imagen antes de SAM para que no falten piezas.
+- **Qué:** `descripcion-radiografia.js` (`?v=7`): umbral 0.15 → 0.08; `enhanceContrast` estira grises (percentiles 1–99) y realza contraste local **solo en la copia a SAM** (la imagen que ves y la de la IA no cambian). El aviso lo dice solo si el ajuste se aplicó.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 71 de 72 (1 omitida: capturas).
+- **Límites:** no se probó con SAM real, ni celular; más candidatos significa más ruido posible. No se midió si mejora la detección.
+- **Falta:** asesor: si ese procesamiento afecta el punto 4.1 y corregir el dato del consentimiento (copia a SAM hasta 2000 px y con contraste ajustado); segunda pasada de la compuerta.
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (con SQL `20270202100000`, aplicar a mano)
+
+- **Pedido de Ricardo:** ver en la Consulta, antes de empezar, las radiografías, fotos y hallazgos de la pieza que se va a tratar.
+- **SQL** `supabase/migrations/20270202100000_smyl_consulta_tooth_evidence.sql`: función de solo lectura `smyl_consulta_tooth_evidence(p_patient_id, p_teeth text[])`, security definer.
+  - Pide `clinical.read`, acceso clínico al paciente y que el paciente sea de la clínica; si no, 42501.
+  - Junta: estudios del centro de evidencia (foto y radiografía 2D; sin borradores ni reemplazados), radiografías del expediente dental (sin las archivadas en `smyl_dental_study_archives`), notas confirmadas de su revisión y hallazgos vigentes del odontograma.
+  - Solo hallazgos confirmados o corregidos. Nunca IA pendiente o rechazada. Una corrección usa solo la anatomía corregida: si el profesional quitó la pieza, no sale.
+  - Una foto ligada solo a cuadrante o arcada no aparece por pieza. Sin piezas = boca completa. Máximo 12 estudios y 30 hallazgos (`truncated`).
+  - Sentinel en `migration-sentinels.mjs`; bundles regenerados (`smyl-platform`, `smyl-intake-interview`, `smyl-contacto`).
+- **Cliente** (`smyl-protocol-checklist.js` v30, `.css` v21, `smyl-patient-360.js` v81, `smyl-consultorio.js` v29, `CACHE_VERSION` `-imagenes-zona-v1`, copias en `mobile/www/`):
+  - Bloque entre Seguridad e «Instrumental estéril». Piezas: las del sitio; si no hay, las del plan; si no, toda la boca.
+  - Resumen plegado («Pieza 36 · 2 radiografías · 1 foto · 3 hallazgos confirmados») que se abre en la lista. Todo con `textContent`. 42501 → «Sin acceso». Si la función no existe aún en SMYL, el bloque se oculta.
+  - «Ver todas» y «Agregar radiografía o foto»: en la ficha abren Tratamiento y la revisión de evidencia o la carga; en Consultorio abren la ficha en Tratamiento.
+  - Sin miniaturas, sin IA y sin insertar nada en la nota.
+- **Pruebas:** `tests/smyl-consulta-evidencia-pieza.test.mjs` (PGlite, 8 pruebas, mutaciones incl. `sin_archivo` y `corregida_vuelve_original`) y `tests/smyl-consulta-imagenes-zona.test.mjs` (jsdom, 14 pruebas; mutaciones `sin_acceso_vacio`, `innerHTML`, `respuesta_vieja`, `sin_piezas`). Las pruebas de inventario ignoran la nueva llamada de solo lectura.
+- **Revisión:** reviewer pidió excluir radiografías archivadas y no volver a la pieza original en correcciones; arreglado y aprobado.
+- **No probado:** permisos reales por rol y sucursal en Supabase (la prueba usa sustitutos), pantalla real en navegador y celular, apertura real de la revisión de evidencia desde Consultorio. Una radiografía que exista en el expediente y en el centro de evidencia puede salir dos veces.
+
+## 2026-12-10 — Claude — Consulta «Durante»: un solo botón para las horas y duración (sin SQL)
+
+- **Pedido de Ricardo:** poder escribir inicio y fin a mano, o usar un solo botón que primero marque el inicio y luego el fin. Si no se pulsa «Terminar», da igual: se corrige a mano.
+- **Cambio** (`smyl-protocol-checklist.js` v29, `.css` v20; registro de la Fase C de main):
+  - En el mismo lugar se ve un solo botón: «Empezar ahora» pone el inicio; con inicio pasa a «Terminar ahora» (`.nt-reg-end`), que pone el fin. Con las dos horas no se ofrece ninguno.
+  - Las dos horas siguen editables.
+  - Si no se pulsó «Terminar», se conserva lo que ya existía: al abrir la firma se propone la hora (`endAuto`) y la hoja de firma lo dice. Mientras el fin sea propuesto, «Terminar ahora» sigue a la vista.
+  - Debajo dice «Duración: 1 h 15 min». Si el fin queda antes del inicio, avisa «El fin queda antes del inicio: revisa las horas.» (sin bloquear).
+  - El botón ya no va debajo de «Inicio», que desalineaba los campos. En el celular ocupa el ancho (44 px).
+- `CACHE_VERSION` `-horas-consulta-v1`. Copias en `mobile/www/`. Se actualizaron las versiones fijadas en `tests/smyl-consulta-registro.test.mjs`.
+- **Pruebas:** `tests/smyl-consulta-registro-boton.test.mjs` (mutaciones `terminar_sin_fin`, `terminar_sin_inicio`, `terminar_sigue`, `sin_aviso`).
+- **No probado:** celular real. La duración no cruza la medianoche (un fin antes del inicio se avisa como error).
+
+## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
+
+- **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
+- **Qué:** `segmentacion-rx-core.js` (`?v=4`): `dedupeRegionsParts` quita una máscara grande que contiene ≥2 menores distintas y conserva las menores; `dedupeRegions` no cambia, así que el lab queda igual. `descripcion-radiografia.js` (`?v=6`): la imagen a SAM sube de 1600 a 2000 px (el bucle JPEG mantiene <1,4 MB, sin cambio en servidor) y el aviso muestra Recibidos / Descartados / Contornos grandes que abarcaban otros menores / Repetidos.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (etiqueta «Fusiones…» se leía como fusión dental), aplicado (REGISTRO). Pruebas: 53 de 54 pasan, 1 omitida (capturas).
+- **Límites:** no se probó con SAM real; hay que comparar la misma imagen antes y después. No resuelve piezas que SAM no detecta (siguen sin contorno).
+- **Falta:** la verificación con SAM real por la persona dueña; opciones no hechas: umbral menor, «Afinar esta zona», añadir/corregir contornos a mano; asesor (punto 4.1).
+## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
+
+- **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
+- **Arreglo** (`smyl-protocol-checklist.js` v28, `.css` v19, sobre las v27/v18 de main):
+  - La barra fija de «Siguiente» de Antes y Durante lleva también «Guardar borrador» (`.nt-next-draft`), con el mismo guardado (`runSave(false)`), el mismo texto «Guardando…» y debajo «Borrador guardado · hh:mm».
+  - Se oculta con la nota bloqueada o con la hoja de firma abierta, igual que el pie.
+  - En escritorio esa copia no se ve (el pie ya está a la vista). No lleva la clase `pc-draft`, así que las pruebas que buscan el botón del pie no cambian.
+- `CACHE_VERSION` `-borrador-celular-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-borrador-celular.test.mjs` (4 pruebas; mutaciones `sin_boton_celular`, `visible_en_escritorio`, `no_guarda`, `visible_con_hoja_de_firma`).
+- **No probado:** celular real; solo Chromium a 390 px.
+## 2026-12-10 — Claude — Página simple, Nivel 2: la persona numera contornos y las observaciones se ligan por número
+
+- **Por qué:** la persona dueña pidió identificar el número de diente y que al tocar una observación se señale la pieza. Decisión: sin numeración automática (30 contornos de SAM no coinciden con 32 piezas; acerca el producto a dispositivo médico; el lab ya deja la numeración a la persona). Se hizo el «Nivel 2».
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=5`). Botón «Numerar contornos (tú)»: con el modo activo se toca un contorno y se elige su número FDI (selector con «Dientes temporales» y «Quitar número»; un número = un contorno). El número se ve sobre el contorno; vive solo en memoria. Cada tarjeta de la IA que mencione números FDI válidos (sin expandir rangos; ignora medidas, años, días) muestra «Resaltar mis números (…)», que resalta (ámbar discontinuo) los contornos que la persona numeró así, con el aviso de que no confirma que la descripción corresponda a ese contorno.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 50/50 en Chromium con funciones simuladas (1 omitida: capturas, se activa con `SMYL_QA_SHOTS=<carpeta>`).
+- **Límites:** no se probó con la IA ni SAM reales, ni celular físico ni lector de pantalla. Un número mal puesto por la persona produce un resaltado erróneo creíble; el aviso lo advierte, pero es el riesgo principal. El software no localiza lo descrito.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1: vincular texto con regiones aunque sea por números de la persona); sesiones con dentistas.
+## 2026-12-10 — Claude — Consulta: «Pedir reseña» con permiso de promociones y «Cotizar» (Fase D, sin SQL; cambia la Edge Function `lana-inbox`)
+
+- **Qué:**
+  - «Después» · WhatsApp: botón «Pedir reseña» (plantilla `solicitud_resena_v1`, de mercadotecnia). Solo aparece si el paciente **aceptó** promociones (`smyl_patient_privacy_status`, finalidad `marketing`). Si no, dice «Reseña: el paciente no acepta promociones.», «Reseña: falta su permiso para promociones (regístralo en Privacidad).» o «Reseña: no pudimos revisar su permiso para promociones.». Como los demás, solo abre el chat con la plantilla llena; una persona envía.
+  - «Cotizar» (en la fila «Plan de tratamiento»): abre la cotización del paciente (`SmylProposals.forPatient`), donde ya existe «Enviar por WhatsApp» (plantillas de utilidad).
+- **Servidor (`supabase/functions/lana-inbox/index.ts`, núcleo en `_shared/marketing-consent-core.mjs`):** antes de mandar **o programar** una plantilla a LANA:
+  - Si el envío viene con `require_consent: 'marketing'` (lo manda «Pedir reseña»), exige paciente vinculado y permiso `granted`; si no, rechaza (409/403/503 con código `marketing_*`).
+  - En cualquier otro envío de plantilla: solo se bloquea una plantilla de categoría MARKETING a un paciente que **retiró** su permiso (`revoked`). Si en ese caso no se puede saber la categoría, se rechaza (503). Pacientes sin decisión registrada y chats sin paciente siguen como antes (decisión de Ricardo, 2026-12-10).
+  - `require_consent` nunca se reenvía a LANA; solo endurece.
+  - Si no se pudo leer el permiso de un chat vinculado (error de base de datos), una plantilla MARKETING o de categoría desconocida tampoco sale (503 `marketing_unverifiable`); las de utilidad sí. Una excepción en la comprobación responde 503, no 500 (no se marca como envío dudoso).
+  - **Fuera de esta comprobación (revisión, Opus):** `appointment-reminders` (seguimiento de cotización, plan de pagos, recordatorios y **feedback**, cuya plantilla configura la clínica), `appointment-negotiations`, `mila-interview` (previsita), `privacy-notice-dispatch` (solo revisa la finalidad `whatsapp`); en `lana-inbox`, `retry_scheduled` y `type: forward`; y lo que LANA envía por su cuenta. Si alguna de esas usa plantillas de mercadotecnia, hay que llevarles la misma regla.
+- **Tarjeta:** si el usuario no puede leer la privacidad del paciente (42501) dice «Reseña: sin acceso a la privacidad del paciente.».
+- **Chat (`smyl-inbox.js` v117):** `SmylInbox.sendTemplate(..., { requireConsent: 'marketing' })` lo manda solo en ese envío. Un rechazo `marketing_*` ahora se ve con su motivo (antes salía solo «No se envió»).
+- **Desplegada:** `lana-inbox` se desplegó el 2026-12-10 desde `main` (`47d958470`) con la CLI de Supabase al proyecto SMYL: versión 88 → **89**, `ACTIVE`, `verify_jwt: true`. No se probó un envío real después del despliegue (el entorno no alcanza la URL de la función); falta que la clínica pruebe «Pedir reseña» con un paciente con permiso y otro sin él.
+- **Archivos:** `smyl-protocol-checklist.js` (v27), `smyl-patient-360.js` (v80), `smyl-consultorio.js` (v28), `smyl-inbox.js` (v117), `app.html`, `sw.js` (`-resena-cotizar-v1`), copias en `mobile/www/`; `supabase/functions/lana-inbox/index.ts`, `supabase/functions/_shared/marketing-consent-core.mjs`; pruebas `tests/marketing-consent-core.test.mjs`, `tests/smyl-inbox-require-consent-browser.test.mjs`, más casos en `tests/smyl-despues-whatsapp.test.mjs` (y versiones en `smyl-consulta-registro`).
+- **Límites / no probado:** no corrí Deno ni la Edge real (la lógica tiene pruebas en node y el orden en `index.ts` tiene prueba estática; el archivo transpila sin errores). No confirmé que LANA devuelva `category` en `/inbox/whatsapp/templates`; si no la devuelve, a un paciente con permiso retirado se le rechazará toda plantilla (falla cerrado). Un mensaje ya programado se envía aunque el paciente retire el permiso después (eso lo decide LANA). No se afirma cumplimiento de la LFPDPPP ni de ninguna NOM.
+
+## 2026-12-10 — Claude — Consulta: registro de la atención y atajo al plan (Fase C, sin SQL)
+
+- **Qué (todo opcional; no bloquea la firma):**
+  - «Antes»: casilla «Instrumental estéril» y campo «Ciclo o paquete»; junto al material, «Lote previsto: … · lote L1 · cad. 01/2099» (solo lectura, mismo reparto FEFO del descuento; los lotes reales se eligen al descontar tras firmar). Sin permiso de inventario no se lee ni se muestra.
+  - «Durante»: «Inicio» (botón «Empezar ahora»; nunca se llena solo), «Fin» y «Asistió».
+  - Al pulsar «Firmar nota», si hay inicio y no hay fin, el fin = hora de ahora; la hoja de firma lo marca («fin: hora de este equipo al abrir la firma; cámbiala en «Durante» si no es») y se recalcula si se vuelve a abrir. Escribir el fin a mano quita la marca. Si «ahora» queda antes del inicio, no se pone fin.
+  - El texto de la nota termina con «Registro: inicio 10:32, fin 11:05. Asistió: Ana López. Instrumental estéril (ciclo 12).» (omite lo vacío; sin nota base no se inventa nada; se recorta la base, nunca la frase). Queda en el documento firmado (campo `plan`), así que es inmutable. La hoja de firma muestra «Registro». Sin datos de registro el texto es idéntico al de antes.
+  - «Después»: «Abrir plan de tratamiento» (si el anfitrión lo ofrece). Ficha: pestaña Tratamiento. Consultorio: abre la ficha del paciente y, solo cuando ya es la de ese paciente (`SmylPatient360.context`), la pestaña Tratamiento.
+- **Por qué sin SQL:** no hay columnas de asistente ni enlace esterilización↔consulta; la hora real ya la guarda el servidor (`saved_at`, firma, `started_at`/`completed_at` del procedimiento). Esto deja constancia en la nota; si se quiere como datos estructurados, hace falta una migración.
+- **Archivos:** `smyl-protocol-checklist.js` (v26), `.css` (v18), `smyl-patient-360.js` (v79), `smyl-consultorio.js` (v27), `app.html`, `sw.js` (`-registro-consulta-v1`), copias en `mobile/www/`; fixture (`plan`, `lotes`, `sininv`, `guardada`, `sinreg`); prueba nueva `tests/smyl-consulta-registro.test.mjs` (12 pruebas, 11 mutaciones).
+- **Revisión (reviewer, Opus):** pidió que el atajo del consultorio no tocara la ficha anterior, marcar el fin automático en la hoja y recalcularlo, no cortar la frase de registro y probar el caso sin inventario. Arreglado.
+- **Límites:** las horas son HH:MM del reloj del equipo (sin fecha ni zona). El hallazgo→plan es solo un atajo: no crea renglones del plan (no hay RPC por renglón). No probé el atajo del consultorio en la app real ni en un teléfono real. El contenido (qué registrar sobre esterilización, asistente y horas) debe validarlo el responsable clínico; no se afirma cumplimiento de ninguna NOM.
+
+## 2026-12-10 — Claude — Consulta: «Después» con WhatsApp (Fase B, sin SQL)
+
+- **Qué:** en la etapa «Después» de la tarjeta Consulta hay una fila «WhatsApp» con dos botones que **solo preparan** el mensaje; una persona lo revisa y lo envía desde Mensajes:
+  - «Recordar saldo» abre el chat con la plantilla de cobro (`SmylInbox.collect`, el mismo camino de Cobros). Siguen aplicando «no contactar»/BAJA, el horario y el aviso de 7 días.
+  - «Confirmar próxima cita» (solo si hay una cita futura) usa `SmylInbox.compose`: con la ventana de 24 h abierta deja el texto escrito; cerrada abre la plantilla `cita_confirmada_v1` con nombre, clínica, fecha y hora ya llenos.
+  - Sin chat vinculado dice «Sin chat de WhatsApp vinculado. Vincúlalo desde Mensajes.»; si no se puede leer, lo dice. Sin permiso de Mensajes dice «Sin acceso a Mensajes.» y no busca; si el permiso llega después (`smyl:inbox-access`), reintenta.
+  - La fecha y hora del mensaje salen en la zona de la sucursal de la cita (respaldo `America/Mexico_City`) y con el formato de los avisos de Agenda («jueves 24 de diciembre», «10:30 am»), no en la zona del navegador.
+  - «Preparar indicaciones y seguimiento» (posconsulta) sigue igual, al firmar.
+- **Cómo encuentra el chat:** `SmylProtocolChecklist.findWhatsappChat(tenant, patient)` lee `camila_lana_handoffs` (como `loadChatLinks` de Cobros) solo si el usuario tiene Mensajes (`SmylInbox.canAccess()`), y toma el vínculo de WhatsApp más reciente. Se busca una vez por tarjeta. Los anfitriones (ficha 360 y Consultorio) pasan `findChat` y `nextAppointmentAt`.
+- **Archivos:** `smyl-protocol-checklist.js` (v25), `smyl-patient-360.js` (v78), `smyl-consultorio.js` (v26; lee `branch_id` de la próxima cita y `timezone` de la sucursal), `app.html`, `sw.js` (`CACHE_VERSION` `-despues-whatsapp-v1`), copias en `mobile/www/`; fixture `smyl-consulta-procedimiento-preview.html` (`wa=ok|none|error`); prueba nueva `tests/smyl-despues-whatsapp.test.mjs` (8 pruebas con el navegador en UTC, 6 mutaciones: `boton_sin_chat`, `sin_plantilla`, `sin_permiso_chat`, `otro_canal`, `sin_acceso_vacio`, `zona_del_navegador`).
+- **Límites:** no probé el envío real por WhatsApp ni que `cita_confirmada_v1` esté aprobada en Meta (si no lo está, el chat avisa y no envía). Las reglas de cobro («no contactar», horario, 7 días) siguen solo en el cliente, como antes. No lo vi en un teléfono real.
+- **Revisión (reviewer, Opus):** pidió «Sin acceso» en vez de «sin chat» y la zona de la sucursal en la fecha; ambos arreglados con prueba. Señaló algo **previo** (no lo introduce este cambio): en `camila_lana_handoffs` la política permisiva `camila_lana_handoffs_read` (migración `20261030110000`) anula con OR el filtro por paciente de `camila_lana_handoffs_scoped_read`; queda la restrictiva `smyl_chat_assignment_guard`. Quien tiene Mensajes puede leer el vínculo chat→paciente de los chats que ya ve. Arreglo sugerido: una migración que quite la permisiva, revisando antes a quién afecta.
+- **Arnés:** `tests/qa/ficha-contexto-smoke.cjs` fallaba de madrugada (00:00–05:00 UTC) porque la visita de hoy del paciente de prueba («hace 5 h») caía en el día anterior; ahora se ancla al día de hoy. No era un fallo del código.
+- **No incluido:** recordatorio de revisión («volver en X meses»): las plantillas existentes (`limpieza_semestral_v1`, `reactivacion_paciente_v1`) son de mercadotecnia y no hay emisor; va con la Fase D (consentimiento de mercadotecnia).
+
+## 2026-12-09 — Claude — Consulta: etapas «Antes · Durante · Después» (Fase A, sin SQL)
+
+- **Qué:** la tarjeta «Consulta» (`smyl-protocol-checklist.js` v24, `.css` v17) pasa de «Servicio / Nota / Cierre / Firmar» a tres etapas:
+  - **Antes:** servicio, material (antes estaba en «Cierre») y un bloque nuevo «Seguridad». Ahí está la casilla «Confirmé paciente, sitio y alergias» (antes se marcaba al firmar), junto con consentimiento, presión y peso cuando el procedimiento los pide. También hay un botón para revisar o cambiar la pieza o zona, que usa el mismo odontograma.
+  - **Durante:** la nota (espacios, odontograma, anestesia, «Dictar»). Termina en «Firmar nota».
+  - **Después:** cuenta y próxima cita. También termina en «Firmar nota».
+  - Firmar ya no es una etapa: es el botón al final de «Durante» y «Después», y el de la columna «Para firmar» (antes «Antes de firmar»).
+- **Reglas:**
+  - Sin la seguridad confirmada, «Firmar nota» lleva a «Antes» y enfoca la casilla.
+  - Si la pieza cambia después de confirmarla (en la nota, por MILA o por el plan), hay que confirmarla de nuevo.
+  - La hoja de firma muestra lo confirmado. Solo pide una casilla («Revisé lo que propuso MILA o lo de siempre») si hay algo que propuso MILA (presión, anestesia u observaciones) o «lo de siempre» sin revisar. Sin marcarla no se firma.
+  - Si el procedimiento exige consentimiento o presión y faltan, «Firmar nota» también lleva a «Antes» y dice qué falta. Si aun así la validación de la firma los rechaza, «Corregir en «Antes»» lleva ahí.
+  - Al entrar a «Antes» se releen consentimientos, presión, peso y ASA (p. ej. un consentimiento firmado durante la visita).
+  - La casilla de revisión se puede desmarcar: lo propuesto vuelve a «por revisar». Si MILA propone algo nuevo con la casilla marcada, se desmarca.
+  - En celular, si la firma falla, la tarjeta pasa a «Después», donde se ve el aviso.
+  - No cambiaron la validación (`PS.prepareProcedure`), el guardado, la firma, el descuento ni la cuenta.
+- **Odontograma:** en escritorio se abre dentro de la tarjeta (debajo de la nota o de «Seguridad»), así ya no tapa la barra de etapas ni la nota. En celular sigue siendo una hoja desde abajo.
+- **Archivos:** `smyl-protocol-checklist.{js,css}`, `app.html`, `sw.js` (`CACHE_VERSION` `-antes-durante-despues-v1`) y sus copias en `mobile/www/`.
+- **Revisión (reviewer, Opus):** pidió cambios: desmarcar la revisión no surtía efecto; la lectura de seguridad no se refrescaba; en celular el error de firma quedaba fuera de vista; consentimiento o presión faltantes se descubrían al firmar. Todo quedó arreglado. Tienen prueba: desmarcar la revisión, la pieza en «Antes», el cambio de pieza y la anestesia de MILA (nueva al final de `smyl-nota-firma`). **Sin prueba propia:** que falte consentimiento o presión lleve a «Antes» antes de firmar, la relectura de seguridad al volver a «Antes» (`refreshSafety`) y el paso a la etapa 3 en celular cuando falla la firma. Pendiente menor: si solo falta consentimiento o presión, el foco va a la casilla de seguridad y no al campo que falta; y mientras se relee la seguridad, el campo de presión puede aparecer un instante. `smyl-protocolo-material` fija con regex la rama de firma fallida y se ajustó para aceptar el cambio de vista en celular.
+- **Pruebas adaptadas al flujo nuevo** (mismas comprobaciones, ahora en su lugar nuevo, y algunas nuevas: llevar a «Antes», reconfirmar, la casilla de revisión, «Corregir en «Antes»»): `smyl-nota-firma`, `smyl-consulta-prellenada`, `smyl-consulta-plantillas`, `smyl-protocolo-consulta`, `smyl-protocolo-servicio-cargo`, `smyl-posconsulta-firma`, `smyl-consultorio-panel` y `tests/qa/ficha-contexto-smoke.cjs` («Todo bien»).
+- **Límites / no probado:**
+  - No lo probé en un teléfono real ni con la app conectada a SMYL; solo con fixtures y el humo.
+  - El contenido clínico de la lista de seguridad lo debe validar el responsable clínico. No se afirma cumplimiento de ninguna NOM.
+- **Falta (fases acordadas):**
+  - **B:** en «Después», mensajes por WhatsApp (indicaciones/posconsulta, cobro, confirmación de cita, recordatorio).
+  - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
+  - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
+
+## 2026-12-10 — Claude — Humo de la ficha: ya no depende de la hora en que se corre
+
+- **Qué fallaba:** en `tests/qa/ficha-contexto-smoke.cjs`, de madrugada (UTC) fallaban 3 comprobaciones de la Consulta («Profilaxis», nota con espacios de 16 px). Fallaba igual en main. Los datos de `tests/qa/fake-supabase-agenda.js` fechan las citas «hace N horas»: corrida a las 04:00, la cita atendida de hace 5 h caía en el día anterior y la Consulta quedaba sin la cita de hoy. La app está bien.
+- **Arreglo (solo la prueba):** `midAfternoonZone()` elige una zona `Etc/GMT±N` en la que ahora son las 15:00 y se pasa como `timezoneId` al contexto del navegador. El reloj sigue siendo el real, así que las citas de hoy caen siempre en el mismo día local.
+- **Comprobado:** a las 04:32 UTC, antes 3 fallas y ahora «Todo bien». No se corrió a otras horas del día.
+- Sin cambios en la app ni en versiones de caché.
+
+## 2026-12-10 — Claude — Página simple: SAM 3 opcional con contornos y rediseño de una sola pantalla
+
+- **Por qué:** la persona dueña pidió que la página para dentistas también corriera SAM y que fuera más simple y ordenada. Decisión: contornos de SAM junto a la descripción, independientes (nada de SAM se envía a la IA).
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=4`). Casilla opcional (grupo «Opcional») «Dibujar también contornos automáticos con SAM 3 (… Replicate)». Con ella corren en paralelo la descripción (Anthropic) y SAM 3 remoto (`radiograph-sam-lab`: `start`/`status`/`cancel`, texto «teeth», umbral 0.15, filtro de tamaño y dedupe; sin numerar ni asociar a los puntos de la IA). Contornos en SVG sobre la imagen, con alternar y conteo («No es un conteo de piezas…»). Marca de privacidad con los dos proveedores. Rediseño: tres estados (sin imagen / con imagen / resultado), tipo de imagen segmentado, glosario y límites plegados, aviso único «Resultado automático…».
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` + lab, 44/44 en Chromium con funciones simuladas.
+- **Límites:** no se probó con `radiograph-sam-lab` ni Replicate reales, ni celular físico, ni lector de pantalla; no se probó el tope de 240 s. SAM exige `RADIOGRAPH_SAM_LAB=1`, `RADIOGRAPH_SAM_LAB_TENANTS` y `REPLICATE_API_TOKEN` en Supabase (ya activos si el lab funciona). Se abre por URL directa. Máx. 60 máscaras por respuesta.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1, Replicate); sesiones con dentistas.
+
+## 2026-12-10 — Claude — Piloto radiográfico: página simple para el dentista (`descripcion-radiografia.html`)
+
+- **Por qué:** el lab de segmentación es técnico (SAM, cajas, motores) y la descripción por IA quedaba enterrada en la sección 6; confusa para un dentista. Decisión de la persona dueña: página aparte, solo imágenes de prueba, con las dos casillas.
+- **Qué:** `descripcion-radiografia.html`/`.js` (`?v=1`): tres pasos (elegir imagen y tipo, confirmar, «Describir con IA»), imagen junto a la descripción (ampliable), hasta 5 «Puntos para revisar» con «Ya la revisé»/«Descartar» (solo en pantalla), glosario con los términos presentes, límites, «Analizar otra imagen». Reutiliza la función `radiograph-specialist-pilot`; no muestra el texto crudo del servidor. Tras cada envío se desmarcan las casillas. Marca de privacidad con tres estados (en el dispositivo / rechazada en SMYL antes del servicio externo / enviada a Anthropic).
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` (8) + lab (13) en Chromium, 21/21.
+- **Límites:** se abre por URL directa, sin enlace desde la app, sin `sw.js` ni `mobile/www`. No se probó en celular físico, ni con lector de pantalla, ni con la función real. No muestra el motivo exacto de un rechazo del filtro (eso sigue en el lab, con el secreto de depuración). Acceso: solo clínicas de la lista del piloto y persona titular, igual que antes.
+- **Falta:** segunda pasada de la compuerta; fusionar para publicar; decidir si se enlaza desde la app; sesiones con dentistas (guion en `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md`).
+
+## 2026-12-10 — Claude — Piloto radiográfico: límite a la posición de piezas (revisión de r3/r4) y guion de prueba con dentistas
+
+- **Por qué:** la lectura real con el bundle nuevo ya describía sin interpretar, pero r3 y r4 daban posición vertical, orientación y eje de las últimas piezas de cada lado (datos de entrada de una clasificación de impactación). `cofepris-guard`: CAMBIOS REQUERIDOS, aplicados (REGISTRO).
+- **Qué:** los tres prompts prohíben clasificar posición, erupción y eje; la panorámica ya no pide piezas «no erupcionadas» ni relación con el nervio. Filtro de servidor: categoría `posicion/erupcion/nervio`, con vectores. Bundle regenerado. Nuevo guion de sesión con 2–3 dentistas: `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md` (Fase 2).
+- **Límites:** no se corrió el modelo con el texto nuevo. «Material retenido» puede dar un falso positivo del filtro (se acepta: el filtro falla cerrado). Panorámica a 9959 de 10000 caracteres del tope de la prueba.
+- **Falta:** pegar el bundle en Supabase; sesión con dentistas; respuesta del asesor al punto 4.1.
+
+## 2026-12-09 — Claude — Piloto radiográfico: «comprobar en boca» sin repetirse y «cervical» con explicación
+
+- **Por qué:** en la segunda lectura real las descripciones ya no interpretaban y «qué confirmar» era distinto por señal, pero «comprobar en boca» salía en dos señales y quedaban «tercio cervical», «cuello de la pieza» y «región cervical» sin explicar.
+- **Qué:** los tres prompts limitan «comprobar en boca» a una señal por lectura y piden explicar «cervical» (cuello de la pieza vs. zona del cuello de la persona). Aprobado por `cofepris-guard` (REGISTRO). Bundle regenerado; sin cambios en el cliente.
+- **Límites:** la panorámica está a ~9950 caracteres del tope de 10000 de la prueba; el próximo agregado exige revisar ese tope o recortar. Los prompts siguen llamándose `-v1` aunque cambiaron (pendiente decidir versionado). No se corrió el modelo con este texto.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba; probar con una panorámica nítida (aún no hay una).
+## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
+
+- **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.
+- **CLAUDE.md:** cómo cargar PGlite/jsdom en pruebas nuevas y sección «Entorno en la nube «camila»» (cómo elegirlo, qué instala, cómo comprobarlo y qué hacer si falta).
+- **Límites:** ninguna sesión ha arrancado todavía en «camila» (el script no se ha visto correr allí); las claves de Supabase y Facturapi siguen solo en «Default».
+
+## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
+
+- **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
+- **Qué:** los tres prompts piden describir solo cómo se ve (nunca qué es), glosar o evitar términos raros y escribir en «qué confirmar» una acción de revisión de la imagen o comprobación visual distinta por señal (sin tratamientos, pruebas, nuevas tomas ni estudios). Glosario +5 términos (`segmentacion-rx-lab.js?v=11`). Tope de longitud de prompt en la prueba: 9000 → 10000. Bundle regenerado.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (acción concreta demasiado abierta) aplicados; ver REGISTRO.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba, ahora también con una panorámica nítida (¿aporta algo cuando la imagen es buena?). La prueba de SAM del navegador falló una vez y pasó al repetir (intermitente).
+
+## 2026-12-09 — Claude — Fase 7 · Indicaciones posconsulta al firmar desde la Consulta (sin SQL)
+
+- **Qué:** al firmar la nota desde la tarjeta «Consulta», el resumen final ofrece «Preparar indicaciones y seguimiento». Abre el diálogo de posconsulta que ya existía (`SmylAftercare.openNote`, módulo «Después de la consulta» de Codex). Hasta ahora solo se ofrecía al firmar desde la lista de Notas de la ficha. No hay envío nuevo ni SQL: el servidor (`smyl_aftercare` `note`/`enqueue` y el trabajador `lana-aftercare`) sigue validando el consentimiento de WhatsApp, el chat ligado, la cédula, quién firmó, la plantilla fuera de las 24 h y un solo envío por nota.
+- **Tarjeta** (`smyl-protocol-checklist.js` v23):
+  - Nueva opción del anfitrión `offerAftercare(noteId)`.
+  - El id de la nota firmada se guarda en memoria y sobrevive al resumen. Se limpia al editar, al guardar de nuevo o al elegir otro formato.
+  - No aparece con un borrador ni sin `SmylAftercare`.
+  - No toca material ni cuenta.
+- **Anfitriones:**
+  - `smyl-patient-360.js` v77: abre `openAftercare`. Si la nota aún no está en la lista, refresca los datos clínicos primero.
+  - `smyl-consultorio.js` v25: lee la fila de `smyl_clinical_notes` y abre `openNote` con el servicio de la cita.
+- `CACHE_VERSION` `-posconsulta-firma-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-posconsulta-firma.test.mjs` (5 pruebas, 3 mutaciones: `boton_con_borrador`, `sin_id` y `sin_guardia_aftercare`). En el fixture `smyl-consulta-procedimiento-preview.html` se agregó `acare=1`.
+- **Límites / no probado:**
+  - Ficha y Consultorio solo tienen prueba estática; no corrí el diálogo real en navegador.
+  - No probé la rama de refresco de la ficha ni el envío real por WhatsApp.
+  - El botón no reaparece tras recargar; queda la opción en la lista de Notas.
+  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. El 2026-12-10 Ricardo confirmó que `lana-aftercare` está publicada (GET a `/functions/v1/lana-aftercare` responde `{"ok":false}`, el 405 esperado; no 404).
+## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
+
+- **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
+- **Archivos:** `segmentacion-rx-lab.{html,js}`, `tests/smyl-rx-lab-browser.test.mjs` (+1 prueba: estados, texto literal, glosario, 5 de N, sin desbordes 320–1440).
+- **Límites:** no hay botón «¿Te fue útil?» a propósito (sin almacenamiento no mide nada; se pregunta a 2–3 dentistas). No se probó el aspecto visual con una salida real nueva. Lab sin copia en `mobile/www` ni `sw.js`.
+- **Falta:** pegar el bundle de la rama en Supabase, fusionar el PR, recargar con Ctrl+Shift+R y repetir la prueba. Fase 2: probar con 2–3 dentistas. Fase 3: integrar al banco de trabajo del paciente (mapear primero cómo funciona; requiere respuesta del asesor al punto 4.1). Asesor: si la marca en pantalla basta para «confirma o descarta».
+
+## 2026-12-09 — Claude — Piloto radiográfico: primera salida real que pasa el filtro; el filtro no cubría el plural «compatibles con»
+
+- **Resultado:** panorámica de prueba, 10 señales, solo lenguaje descriptivo, sin entidades ni tratamiento. Pasó el filtro, pero contenía «líneas radiopacas compatibles con el trayecto del conducto mandibular»: el filtro solo cubría «compatible con» (singular). Ahora `compatibles? con` y `consistentes? con`.
+- **Observaciones para el responsable clínico (no cambiadas aún):** la salida habla de cámaras pulpares «amplias» y de desarrollo radicular frente a la edad, aunque el prompt declara que la panorámica no muestra el estado pulpar; y usa «no se identifican…» sobre restauraciones y terceros molares.
+
+## 2026-12-09 — Claude — Piloto radiográfico: regla «Redacción» en los prompts (rechazo por «compatible con»)
+
+- **Por qué:** cuarta prueba real: la cadena completa funcionó y el filtro rechazó por `atenuantes`, palabra «compatible con». Los prompts v1 (panorámica, periapical, aleta de mordida) ahora llevan una regla que enumera las fórmulas a evitar (atenuantes, normalidad, «lesión/infección/inflamación/enfermedad») y pide describir el aspecto. Aprobada por `cofepris-guard` (REGISTRO). Cefalometría sigue sin cargar.
+- **Falta:** repetir la prueba; cada rechazo nuevo muestra la palabra exacta (modo debug). El filtro no se afloja.
+
+## 2026-12-09 — Claude — Piloto radiográfico: 502 «no pudo completar la respuesta» (max_tokens) → esfuerzo medium, 8000 tokens, 110/120 s
+
+- **Por qué:** tercera prueba real: 502 a los 42 s. Es `stop_reason: max_tokens` (o `refusal`): con esfuerzo `high` y 4000 tokens el razonamiento consume el tope y el JSON queda cortado. Ahora `PILOT_EFFORT=medium`, `MAX_TOKENS=8000`, servidor corta a 110 s y el navegador espera 120 s (`segmentacion-rx-lab.js?v=9`). Con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: max_tokens|refusal]`.
+- **Falta:** repetir la prueba; si es `refusal`, el modelo se negó (revisar prompt) y no es un tema de tokens.
+
+## 2026-12-09 — Claude — Piloto radiográfico: textos largos se recortan y el 502 de formato trae motivo (debug)
+
+- **Por qué:** segunda prueba real: «La respuesta del servicio de análisis no tuvo el formato esperado». El esquema enviado a la API no puede declarar longitudes máximas, y la validación del servidor descartaba toda la salida si un texto pasaba de 400/300/200/80 caracteres. Ahora esos textos se recortan en el último espacio con «…» (el filtro de lenguaje corre después). Siguen rechazándose: claves extra, modalidad distinta, más de 10 observaciones o 6 límites, ids repetidos o inválidos.
+- **Diagnóstico:** con `RADIOGRAPH_SPECIALIST_PILOT_DEBUG=1` el 502 añade `[motivo: <código>]` (códigos fijos, sin texto del modelo).
+- **Falta:** repetir la prueba; si sigue fallando, el motivo dirá por qué.
+
+
+## 2026-12-09 — Claude — Pruebas: PGlite y jsdom por SMYL_PGLITE_DIR / SMYL_JSDOM_DIR en las que no los usaban
+
+- **Qué pasaba:** al correr la suite con `SMYL_PGLITE_DIR` y `SMYL_JSDOM_DIR` (sin `node_modules` en el repo), `tests/agenda-chat-aprobacion.test.mjs` (`import 'jsdom'`) y `tests/chat-request-approval.test.mjs` (`import '@electric-sql/pglite'`) fallaban al cargar, y `tests/gmail-multi-account-pglite.test.mjs` se omitía en silencio («sin PGlite») aunque hubiera `SMYL_REQUIRE_PGLITE=1`.
+- **Arreglo (solo pruebas):** mismo patrón que el resto: se busca el módulo en el proyecto y luego en la carpeta de la variable; sin él, las pruebas que lo necesitan se omiten con un motivo que dice qué variable definir (las estáticas siguen corriendo); con `SMYL_REQUIRE_PGLITE=1` y sin PGlite, el archivo falla.
+- **Comprobado:** sin variables → 2 pasan y 7 se omiten en las dos primeras; con variables → 14 pasan; `SMYL_REQUIRE_PGLITE=1` sin PGlite → error. Suite completa en main bf9315f con las variables y sin `node_modules` (antes del arreglo de gmail): 4976 pasan, 0 fallan, 6 omitidas (5 piden un PostgreSQL local; 1 era la de gmail, que ya corre y pasa con `SMYL_PGLITE_DIR`).
+
+## 2026-12-09 — Claude — Fase 6 · Cita ligada a una parte del plan (SQL `20270201100000`: APLICADA en SMYL, verificación toda en true)
+
+- **Migración `20270201100000_smyl_appointment_procedure_link.sql`** (aditiva e idempotente; se aplica a mano; sentinel registrado; bundles `smyl-contacto`, `smyl-intake-interview` y `smyl-platform` regenerados).
+  - **Tabla `smyl_appointment_procedures`:** una parte (`smyl_procedure_executions`) por cita. RLS de solo lectura (`clinical.read` con alcance clínico, o `schedule.read` con alcance de agenda). Sin escritura directa. Auditoría al ligar y al quitar.
+  - **`smyl_link_appointment_procedure(cita, ejecución)`:**
+    - Exige `schedule.manage` y alcance de agenda sobre la cita y el paciente.
+    - Solo liga ejecuciones `accepted` del mismo paciente, en una cita viva.
+    - Una ejecución no puede estar ligada a dos citas vivas (bloqueo asesor). Repetir la misma pareja es idempotente.
+    - Si la parte ya tiene cargo, también liga el renglón de la cotización (`quote_linked`), y la consulta la ve «cubierta».
+  - **`smyl_unlink_appointment_procedure(cita)`:** solo si la parte no tiene nota (`accepted`, `deferred` o `cancelled`). Una vez en curso o realizada, no se quita.
+    - Lee la ejecución con `for share`.
+    - Si el ligado creó el enlace de cotización (`quote_link_created`) y la cita no tiene cargo vigente, también retira ese enlace. Así, quitar y agendar en otra cita no cobra dos veces ni deja «cubierta» la cita vieja.
+  - **`smyl_appointment_procedure(cita)`:** la parte ligada (etiqueta, servicio, piezas, caras). Exige `clinical.read` con alcance clínico; sin acceso es error 42501, no vacío.
+  - **`smyl_patient_procedure_appointments(paciente)`:** citas vivas ligadas, filtradas por el alcance de agenda de cada cita.
+  - **Cadena reutilizada, sin cambios:**
+    - El primer guardado de la nota usa `smyl_create_procedure_note_v1` con la cita, y la parte pasa a «en curso».
+    - Al firmar, el disparador existente la completa y registra la realización.
+- **Pantalla:**
+  - Versiones: `smyl-schedule.js` v81, `smyl-procedure-safety.js` v12, `smyl-protocol-checklist.js` v22 y `.css` v16, `smyl-consultorio.js` v24, `smyl-patient-360.js` v76. `CACHE_VERSION` termina en `-plan-cita-v1`. Copias idénticas en `mobile/www/`.
+  - **Procedimientos aceptados:**
+    - «Agendar» abre la agenda con «Agendar: <parte>», el servicio preseleccionado y `p_source:'manual'`, para que sí lleve recordatorios.
+    - Tras agendar se liga la parte. Si el ligado falla, la cita queda y se avisa.
+    - Ya agendada muestra «Agendada: …» y «Quitar de la cita».
+    - Solo aparece con `schedule.manage` (vía `smyl_has_permission`). Sin migración, la lista queda como antes.
+  - **Consulta:**
+    - Banner «Parte del plan: …».
+    - Pieza y caras se siembran como propuestas sin pisar lo del doctor.
+    - Casilla «Esta consulta realiza «…»», marcada por omisión. El primer guardado con la casilla marcada liga la nota a la parte y luego la casilla queda fija.
+    - Si la nota ya se había guardado sin la parte, no la promete: avisa que se registre desde «Procedimientos aceptados».
+    - La hoja de firma avisa que la parte quedará realizada.
+- **Pruebas:**
+  - `tests/smyl-appointment-procedure-link-pglite.test.mjs` (Postgres real, cadena completa ligar → nota → firma → realizada; 12 mutaciones).
+  - `tests/smyl-plan-cita-cliente.test.mjs` (7 mutaciones).
+  - 5 pruebas y 7 mutaciones nuevas en `tests/smyl-protocolo-servicio-cargo.test.mjs`.
+  - Regex ajustadas en `smyl-consulta-prellenada`, `smyl-patients-list` y `treatment-activation-stage6`.
+- **Límites / no probado:**
+  - Las pantallas contra el servidor real: los RPC van con dobles en las pruebas de cliente.
+  - El flujo completo de `openNew` en navegador.
+  - La forma real de `item_snapshot` (piezas y caras como arreglo o texto con comas).
+  - Concurrencia real del bloqueo (PGlite es monohilo).
+  - La hora de «Agendada» usa la zona del navegador.
+  - Una parte cancelada o diferida mientras estaba ligada ya no muestra «Quitar de la cita» en la lista (el servidor sí lo permite).
+  - Si el doctor ya guardó la nota ligada, la parte no se puede desligar: pasa a realizada al firmar.
+  - **Revisión (reviewer):** aprobada tras corregir el doble cobro al quitar y volver a ligar, y el aviso falso «quedará realizada» con la nota ya guardada.
+  - **Menores anotados sin corregir:**
+    - Si la parte pasó a en curso por la nota de otra cita, el vínculo con esta cita queda fijo.
+    - Reactivar una cita cancelada podría dejar dos citas vivas ligadas a la misma parte.
+    - La FK a `camila_pacientes` debe sumarse al procedimiento de borrado manual de `20261126100000`.
+    - La agenda no avisa cuando `quote_linked` sale falso.
+- **Siguiente:** Fase 7 (extras).
+## 2026-12-09 — Claude — Piloto radiográfico: modo diagnóstico del filtro (`RADIOGRAPH_SPECIALIST_PILOT_DEBUG`)
+
+- **Por qué:** primera prueba real rechazada por la regla `normalidad`; sin la palabra exacta no se puede afinar el prompt. Con el secreto en `1`, `output_rejected` añade `token` (solo la coincidencia, ≤30 caracteres). Apagado por defecto. Cliente `?v=8` lo muestra.
+- **Falta:** con la palabra, afinar el prompt (los md son la fuente; `scripts/sync-specialist-prompts.mjs`) o el filtro, y apagar el secreto.
+
+## 2026-12-09 — Claude — Piloto radiográfico: la respuesta `output_rejected` incluye la categoría del filtro
+
+- **Por qué:** en la primera prueba real (panorámica de prueba) la cadena funcionó hasta Anthropic y el filtro rechazó la salida; no había forma de saber qué regla. Ahora la función devuelve `category` (nombre de una lista cerrada, nunca texto) y la pantalla la muestra («regla: …»). `segmentacion-rx-lab.js?v=7`.
+- **Archivos:** `radiograph-specialist-pilot/index.ts`, `segmentacion-rx-lab.{html,js}`, `tests/smyl-rx-lab-browser.test.mjs`, bundle regenerado.
+- **Falta:** redesplegar el bundle; con la categoría afinar el prompt o el filtro.
+
+## 2026-12-09 — Claude — Piloto cerrado de análisis radiográfico especializado (sin commit)
+
+- **Qué:** función Edge `radiograph-specialist-pilot` (apagada salvo `RADIOGRAPH_SPECIALIST_PILOT=1`, clave `ANTHROPIC_API_KEY`, solo persona titular y solo ids en `RADIOGRAPH_SPECIALIST_PILOT_TENANTS`; `*` se ignora). Imagen de PRUEBA, prompt por modalidad en el servidor, esquema fijo, topes por clínica (10/h) y global (30/h), no se guarda imagen ni salida (sólo el contador de topes por hora). Filtro de salida estricto que rechaza TODA la salida (`output_rejected`, HTTP 200) si una cadena toca `FORBIDDEN_CLAIM` (copia idéntica, verificada por prueba) o la lista ampliada por categorías.
+- **Prompts:** `_shared/radiograph-specialist-prompts.ts` generado desde los md; un marcador responde 503 sin llamar a Anthropic. Los prompts v1 de panorámica, periapical y aleta de mordida (borradores SIN aprobación clínica ni regulatoria) están cargados desde `docs/evidencia/prompts/` con `scripts/sync-specialist-prompts.mjs`: con la bandera y la lista, la función produce salida real. Cefalometría queda como marcador (503) hasta decisión del asesor sobre su contrato.
+- **Cliente:** sección «Análisis por IA (piloto cerrado)» en `segmentacion-rx-lab.html/.js` (`?v=6`): dos casillas obligatorias, JPEG 0.85 a ≤1600 px, botón que explica qué falta, 90 s de tiempo, franja ámbar compartida con SAM 3. El laboratorio no está en `mobile/www/` ni en `sw.js` (los PR previos tampoco), así que no hay copia ni `CACHE_VERSION`.
+- **Archivos:** `supabase/functions/radiograph-specialist-pilot/index.ts`, `_shared/radiograph-specialist-{pilot,filter,prompts}.ts`, `supabase/config.toml`, `segmentacion-rx-lab.{html,js}`, `tests/radiograph-specialist-pilot.test.mjs`, `tests/smyl-rx-lab-browser.test.mjs` (2 pruebas nuevas, 1 ajustada), `docs/PILOTO_ANALISIS_RADIOGRAFICO.md`, `docs/bundles/radiograph-specialist-pilot.single-file.ts`, `docs/regulatorio/REGISTRO.md`.
+- **Límites:** no se probó contra Anthropic real ni desplegado; el handler solo se prueba por regex de orden (usa `Deno`); el filtro es solo español y falla cerrado (puede rechazar frases inocuas); no hay medición de desempeño. No es activación ni afirma cumplimiento de ninguna NOM.
+- **Falta:** aprobación clínica de las fichas y carga de prompts, decisión del asesor (punto 4.1 y alcance del filtro), desplegar y autorizar clínicas, medir.
+
+## 2026-12-09 — Claude — Paquetes de revisión y medición del filtro de lenguaje
+
+- **Paquetes para decidir** (Ricardo me delegó el orden): `docs/evidencia/PAQUETE_REVISION_CLINICA.md` (decisiones A transversales y B por modalidad, cada una con propuesta conservadora por defecto) y `docs/regulatorio/PAQUETE_REVISION_ASESOR.md` (clasificación del uso previsto, contrato del informe, alcance del filtro, contrato propio de cefalometría, preguntas 5a–5g, etiquetado y publicidad). No son opinión legal ni afirman cumplimiento.
+- **Medición del filtro:** `tests/radiograph-forbidden-claim-coverage.test.mjs` (20 pruebas, 20 pasan; las corrí) y `docs/regulatorio/BRECHA_FORBIDDEN_CLAIM.md`. De 99 frases de ejemplo, el filtro rechaza 39 (diagnóstico, confirmado, certeza, definitivo, sin duda…) y **no rechaza 60**: entidades, normalidad, atenuantes («compatible con»), pronóstico/riesgo, tratamiento/indicación, urgencia, etiquetas ortodónticas, vía aérea y calidad de tratamiento. La prueba extrae el regex del `.ts` (no se exporta) y falla si cambia la forma de las líneas 44–45; ampliar el filtro no la rompe por sí solo pero hay que mover los casos a «cubiertos».
+- **Límites:** frases sintéticas, no leídas una a una contra las fichas; solo se midió el regex de TypeScript, no el equivalente SQL; no se corrió la suite completa contra `origin/main`. No se cambió el filtro ni el servidor (cambiarlo modifica producción y lo decide el asesor).
+- **Siguiente:** que el responsable clínico y el asesor respondan; después, módulos de prompt en `docs/evidencia/prompts/` solo con fichas `aprobada-clinica`.
+
+## 2026-12-09 — Claude — Evidencia radiográfica: fichas de periapical, aleta de mordida y cefalometría
+
+- **Fichas nuevas** (`docs/evidencia/fichas/`): periapical (20 fuentes cotejadas, lente de endodoncia), aleta de mordida (22; lentes de coronas/restauraciones y soporte óseo interproximal) y cefalometría lateral (20; lente de ortodoncia). Formato de la de panorámica: aviso de uso interno, tabla con DOI/PMID cotejados en PubMed y Crossref (resúmenes leídos, no textos completos), síntesis, «Qué puede observarse», «Qué NO debe afirmarse», preguntas y huecos.
+- **Proceso por ficha:** búsqueda (`evidence-searcher`) → revisión científica (`evidence-reviewer`) → compuerta (`cofepris-guard`) → correcciones → 2.ª pasada de la compuerta → correcciones. **Ninguna llegó aún a `revisada-compuerta`:** falta la 3.ª pasada. Panorámica sí está en `revisada-compuerta` (que no es aprobación regulatoria).
+- **Hallazgos científicos corregidos** (sin referencias inventadas): caries y ausencias apoyadas en filas que no las respaldaban; estudios ex vivo mal rotulados; resultados que eran antecedentes del artículo; IA tratada como lectura humana; conflicto de interés de Schwendicke 2021 no declarado; normas de una población generalizadas. Descartes por vínculo comercial (Szabó 2024, AlGhaihab 2025) confirmados en las declaraciones publicadas. Comprobé yo en PubMed el rango de Foros (aleta oclusal con referencia operatoria 0–0,83) y «adultos/PSP» de Khalaf.
+- **Hallazgos regulatorios corregidos:** listas de entidades y etiquetas ortodónticas (clase I/II/III, biprotrusión, biotipo…) quedan como comprobación de salida y no como texto de prompt; nada de normalidad, riesgo, pronóstico, derivación, indicación de estudios, plan ni texto al paciente; comparación con normas fuera; vía aérea y vértebras condicionadas a preguntas al responsable clínico.
+- **Para el asesor (no resuelto):** `supabase/functions/_shared/radiograph-contracts.ts` define `REPORT_PRIORITIES = routine|soon|urgent` obligatorio por hallazgo y la sección `complementaryStudies` obligatoria, y `parseRadiographReport` no aplica `forbidden()`; contradice las fichas. `FORBIDDEN_CLAIM` no cubre nombres de entidades ni etiquetas ortodónticas. Cefalometría requeriría contrato propio. Detalle en `docs/regulatorio/REGISTRO.md`.
+- **Límites:** solo resúmenes; cifras de Ege y de ADA/AAOMR 2026 sin cotejar con el texto completo; guías (ADA/AAOMR, AAE/AAOMR, ESE, EAPD) sin indicaciones concretas en sus resúmenes; huecos sin fuente listados en cada ficha. No se tocó código ni el prompt vigente; nada activo. Falta: 3.ª pasada, decisión del asesor, aprobación clínica, y recién entonces módulos en `docs/evidencia/prompts/`.
+
+## 2026-12-09 — Claude — Evidencia para el análisis radiográfico: agentes, estructura y primera ficha (panorámica)
+
+- **Objetivo (Ricardo):** que el análisis de radiografías interprete mejor lo que ve y dé sugerencias al dentista **sin diagnóstico definitivo**: guía observadora que precisa elementos para que el profesional confirme o descarte; y mantenerse dentro del criterio COFEPRIS.
+- **Agentes nuevos** (`.claude/agents/`): `evidence-searcher` (Sonnet; verifica por PubMed/Crossref con `curl`), `evidence-reviewer` (Opus), `dental-radiology-analyst` (Opus; lentes de endodoncia, periodoncia, ortodoncia, cirugía/implantes, patología; solo sobre fichas `aprobada-clinica`; borradores en `docs/evidencia/prompts/`) y `cofepris-guard` (Opus; compuerta obligatoria).
+- **Estructura:** `docs/evidencia/` (README con flujo y estados `borrador → revisada → aprobada-regulatorio → aprobada-clinica`; `fichas/`) y `docs/regulatorio/` (README con límite honesto y cadencia, `REGISTRO.md`, 7 preguntas para el asesor).
+- **Ficha de panorámica** (`docs/evidencia/fichas/panoramica-lectura-sistematica.md`): 20 fuentes cotejadas en PubMed y Crossref (título, autor, año, revista, DOI); leídos los **resúmenes**, no los textos completos. Revisión científica (`evidence-reviewer`): 25 registros existen y coinciden; cambios aplicados donde la interpretación excedía la fuente (caries, Ege, Othman, Anbiaee, niños, Khator). Compuerta regulatoria (primer dictamen: cambios requeridos): reescritas «Qué puede observarse»/«Qué NO debe afirmarse» sin raíces de `FORBIDDEN_CLAIM`, sin riesgo/pronóstico/derivación; analista sin diagnóstico diferencial.
+- **Hallazgo técnico:** `FORBIDDEN_CLAIM` solo rechaza una parte de lo que prohíben las reglas («tiene caries», «normal», «sin hallazgos», pronóstico, tratamiento no están); el prompt debe evitar producirlos.
+- **Entorno:** se permitieron en el entorno Default `pubmed.ncbi.nlm.nih.gov`, `pmc.ncbi.nlm.nih.gov`, `eutils.ncbi.nlm.nih.gov`, `doi.org`, `api.crossref.org`, `www.ebi.ac.uk`. `WebFetch` no resuelve DNS ni así; `curl` por Bash sí (`doi.org` da 403).
+- **Límites:** no hay cambios en `supabase/` ni en el cliente; el prompt de producción no cambió; nada está activo. No se consultó normativa mexicana ni se afirma cumplimiento. Falta: aprobación regulatoria del uso previsto (asesor) y clínica (responsable) de la ficha; verificar con texto completo las cifras de Ege y del consenso ADA/AAOMR 2026; huecos sin fuente (guía específica de panorámica, RS sin IA para caries y pérdida ósea, control de calidad). Siguiente: fichas de periapical, aleta de mordida y cefalometría; módulos de prompt solo tras aprobación.
+
+## 2026-12-09 — Claude — Fase 5 · Material del servicio con IA en Servicios (sin SQL; republicar `material-suggest`)
+
+- **Función `material-suggest`, modo nuevo `service_kit`** (cuerpo `{mode:'service_kit', service_id}`). El modo de la consulta (Fase 3b) no cambió. **Hay que volver a publicarla** con `docs/bundles/material-suggest.single-file.ts`.
+  - **Permiso:** `inventory.manage`, validado en el servidor con la sesión de quien llama.
+  - **Catálogo:** los insumos activos se leen con la sesión de quien llama; sin fármacos, máximo 300, sin exigir existencia.
+  - **A la IA solo van** el servicio (nombre, categoría y tipo de consulta) y el nombre y la unidad de cada insumo.
+  - **Respuesta:** `{items, missing}`. `missing` va limpio: máximo 8, sin fármacos y sin lo que ya está en el catálogo.
+  - **Topes y cobro:** comparte el feature `material_suggest` y sus topes. Cobra 1 crédito solo si la IA respondió.
+- **Servicios** (`smyl-service-catalog.js` `?v=29`, `smyl-service-catalog-stage1.css` `?v=12`): sección «Material del servicio».
+  - **Cuándo aparece:** solo con `inventory.manage` o para el dueño, en un servicio guardado y activo.
+  - **Edición del kit:** se lee el kit actual («Sin acceso» si la lectura falla por permisos) y se edita: cantidades, quitar y agregar a mano.
+  - **«Sugerir con IA»:** mezcla lo sugerido sin pisar lo que ya había y lo marca con el chip «IA».
+  - **«No está en tu inventario»:** ofrece «Dar de alta en Inventario» con `smyl_create_inventory_item`, con SKU `IA-…`, `p_id` estable y sin precio ni existencias. El cliente también descarta lo que ya existe en su catálogo, incluidos los inactivos.
+  - **Guardado:** solo con «Guardar material del servicio» (`smyl_save_treatment_kit` con `p_expected`; el 40001 avisa y recarga). Si se pulsa «Guardar» del servicio con material sin guardar, pregunta antes de perderlo.
+- `CACHE_VERSION` `-servicio-material-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/servicio-material-kit.test.mjs` (18 pruebas, 12 mutaciones) y las ampliaciones en `tests/material-suggest-core.test.mjs` y `tests/material-suggest.test.mjs`. Se ajustaron `smyl-service-consulta-tipo`, `servicio-editor-smoke` y las pruebas que fijan versiones.
+- **Límites / no probado:**
+  - La IA real y la función en Supabase.
+  - Las RPC contra Postgres real: las pruebas usan un doble.
+  - Inventario no se recarga solo tras dar de alta desde Servicios.
+  - Si el alta llegó y la persona cambió el nombre antes de reintentar, queda el nombre del primer intento.
+- **Siguiente:** Fase 6, la cita vinculada al plan de tratamiento (SQL grande).
+
+## 2026-12-09 — Claude — Humo de la ficha: «Agregar» se comprueba por fila (no por conteo de botones)
+
+- **Qué fallaba:** desde 5A-bis (PR 531), `tests/qa/ficha-contexto-smoke.cjs` contaba todos los `.p360-inline-link` de «Datos del paciente» y la fila «Sucursal» añadió su propio botón («Asignar sucursal» / «Cambiar»). La app está bien: el botón vive en su fila (`branchRow`, `smyl-patient-360.js`), no en las de contacto.
+- **Arreglo (solo la prueba):** nuevo `datosRowButtons()` lee los botones de cada fila por su rótulo `<dt>`. Comprueba: sin teléfono ni correo → «Agregar» en Teléfono y en Correo; con teléfono → nada en Teléfono y «Agregar» en Correo; en ambos casos ningún «Agregar» (`data-p360-edit-patient`) en otra fila. El clic que abre «Editar paciente» ahora apunta a `[data-p360-edit-patient]`.
+- **Mutaciones (revertidas):** quitar «Agregar» de `contactRow` → falla la comprobación 4; mostrarlo aunque haya teléfono → falla la de «solo en el correo». Con la app intacta: «Todo bien» (corrido de día; las 2 de fecha nocturnas no se vieron).
+- Sin cambios en la app ni en versiones de caché.
 
 ## 2026-12-09 — Claude — Sucursales, 5B-1: registro de accesos entre sucursales (SQL; en revisión final)
 
@@ -434,7 +812,7 @@
 ## 2026-12-07 — Claude — Cobro restaurado: el recordatorio se registra sin duplicarse
 
 - **Problema (heredado de #517):** la cola cifrada de envíos pendientes restaura una plantilla de cobro tras reiniciar la PWA, pero sin su `onSent`; el recordatorio no se registraba y el tope semanal no lo contaba. No se repetía a propósito para no duplicar.
-- **Migración (PENDIENTE de aplicar a mano en SMYL):** `supabase/migrations/20270124100000_smyl_cobro_registro_idempotente.sql`. Agrega `smyl_collection_reminders.request_key uuid` (nula) con índice único parcial `(tenant_id, request_key)` y reemplaza `smyl_log_collection_reminder` por la versión con `p_request_key uuid default null` (se quita la firma de 3 argumentos para no tener sobrecargas ambiguas; las llamadas con 3 argumentos con nombre siguen funcionando). Misma llave → devuelve la fecha original; misma llave con otro paciente o plantilla → error. Permisos iguales (`messages.respond`, paciente de la clínica, revoke public/anon, grant authenticated). Sentinel registrado; bundles `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo la línea del sentinel).
+- **Migración (APLICADA a mano en SMYL el 2026-12-09; la comprobación devolvió `true`):** `supabase/migrations/20270124100000_smyl_cobro_registro_idempotente.sql`. Agrega `smyl_collection_reminders.request_key uuid` (nula) con índice único parcial `(tenant_id, request_key)` y reemplaza `smyl_log_collection_reminder` por la versión con `p_request_key uuid default null` (se quita la firma de 3 argumentos para no tener sobrecargas ambiguas; las llamadas con 3 argumentos con nombre siguen funcionando). Misma llave → devuelve la fecha original; misma llave con otro paciente o plantilla → error. Permisos iguales (`messages.respond`, paciente de la clínica, revoke public/anon, grant authenticated). Sentinel registrado; bundles `smyl-platform`, `smyl-contacto`, `smyl-intake-interview` regenerados (solo la línea del sentinel).
 - **Cliente (`smyl-inbox.js?v=110`):** el registro manda la `client_request_id` del mensaje como llave. Al enviar, `aftercare` guarda (cifrado en la cola) el paciente y si había una acción vinculada. Al conciliar un envío restaurado (solo cuando el servidor lista el mensaje como enviado), `replayRestoredAftercare` vuelve a registrar el cobro con la misma llave y quita el registro de la cola; si falla, o si es un registro anterior sin paciente, queda la verificación manual como antes. Con acción vinculada se registra el cobro y se pide verificar solo la acción. Sin la migración: un envío nuevo se registra como antes (reintento sin llave ante PGRST202); uno restaurado no se reintenta sin llave y va a verificación manual.
 - **Pruebas:** `tests/cobro-registro-idempotente-pglite.test.mjs` (nueva), casos nuevos al final de `tests/smyl-inbox-outbox.test.mjs`, regex en `tests/cobros-chat-link.test.mjs`. Suite completa: 0 fallas. Revisado por `reviewer` (APROBADO; se aplicaron sus notas menores).
 - **Límites conocidos:** (a) si un envío nuevo se registró sin llave en un servidor viejo y la app se cerró antes de quitarlo de la cola, y después se aplica la migración, al restaurar puede quedar una fila de más (el tope cuenta de más, no de menos). (b) No se pudo confirmar si `lana-inbox` lista mensajes rechazados por WhatsApp con su `client_request_id`; si lo hace, un restaurado se registraría aunque no haya llegado (mismo criterio que el envío normal, que registra cuando el POST responde bien).

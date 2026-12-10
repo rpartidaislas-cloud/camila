@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   MATERIAL_SUGGEST_FEATURE, MATERIAL_SYSTEM, MATERIAL_SCHEMA, MAX_ITEMS_ENVIADOS, MAX_RENGLONES, MAX_CANTIDAD,
   topesMaterialDeEntorno, evaluarTopeMaterial, esFarmaco, prepararInventario, construirTextoMaterial, leerSugerencia, esUuid,
+  KIT_SYSTEM, KIT_SCHEMA, MAX_CATALOGO_ENVIADO, MAX_FALTANTES, prepararCatalogo, construirTextoKit, leerKit,
 } from "../supabase/functions/_shared/material-suggest-core.mjs";
 
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -85,4 +86,76 @@ test("leerSugerencia: tope de 12 renglones; respuesta ilegible = null (error de 
 test("constantes y uuid", () => {
   assert.equal(MATERIAL_SUGGEST_FEATURE, "material_suggest");
   assert.equal(esUuid(U(1)), true); assert.equal(esUuid("123"), false); assert.equal(esUuid(null), false);
+});
+
+// ───────── Modo service_kit ─────────
+const cat = (n, name, extra = {}) => ({ id: U(n), name, unit: "pieza", category: "Consumibles", ...extra });
+
+test("prepararCatalogo: sin fármacos ni duplicados, por nombre, máx. 300, solo id/nombre/unidad; NO exige existencia", () => {
+  const r = prepararCatalogo([cat(1, "Resina A2"), cat(2, "Agujas"), cat(3, "Lidocaína 2%"), cat(4, "Cápsulas", { category: "Anestésicos" }),
+    cat(1, "Resina A2"), { id: "x", name: "Malo" }, cat(5, "  Algodón\n rollo ", { unit: "  rollo\t" }), cat(6, "Gasas", { on_hand: 0, unit_cost: 9, sku: "S" })]);
+  assert.deepEqual(r.map((x) => x.name), ["Agujas", "Algodón rollo", "Gasas", "Resina A2"]);
+  assert.deepEqual(Object.keys(r[0]).sort(), ["item_id", "name", "unit"]);
+  assert.equal(r[1].unit, "rollo"); assert.equal(r[0].item_id, U(2));
+  assert.equal(prepararCatalogo(Array.from({ length: 450 }, (_, i) => cat(i + 1, `Insumo ${String(i).padStart(3, "0")}`))).length, MAX_CATALOGO_ENVIADO);
+  assert.equal(MAX_CATALOGO_ENVIADO, 300);
+  assert.deepEqual(prepararCatalogo(null), []);
+});
+
+test("construirTextoKit: servicio y catálogo indexado; catálogo vacío lo dice; sin costos ni ids", () => {
+  const c = prepararCatalogo([cat(1, "Resina A2", { unit: "jeringa" }), cat(2, "Guantes")]);
+  const t = construirTextoKit({ name: "Resina posterior", category: "operatoria", consulta_tipo: "resina", reference_price: 999 }, c);
+  assert.match(t, /Servicio: Resina posterior/); assert.match(t, /Categoría: operatoria/); assert.match(t, /Tipo de consulta: resina/);
+  assert.match(t, /0\. Guantes/); assert.match(t, /1\. Resina A2 — jeringa/); assert.doesNotMatch(t, /999|0000000/);
+  assert.match(construirTextoKit({ name: "Limpieza" }, []), /vacío/);
+});
+
+test("prompt y esquema del kit: en español, solo índices, missing sin fármacos; sin restricciones que la API rechaza", () => {
+  assert.match(KIT_SYSTEM, /SUGERENCIA/); assert.match(KIT_SYSTEM, /SOLO índices/); assert.match(KIT_SYSTEM, /missing/);
+  assert.match(KIT_SYSTEM, /No incluyas fármacos, anestésicos ni dosis/); assert.match(KIT_SYSTEM, /decisiones clínicas/);
+  assert.doesNotMatch(JSON.stringify(KIT_SCHEMA), /maxItems|minItems|minimum|maximum|maxLength|minLength/);
+  assert.deepEqual(KIT_SCHEMA.required, ["items", "missing"]); assert.equal(KIT_SCHEMA.additionalProperties, false);
+});
+
+test("leerKit: índices válidos, duplicados, cantidades y topes de items", () => {
+  const c = prepararCatalogo([cat(1, "A"), cat(2, "B"), cat(3, "C")]);
+  const t = (items, missing = []) => JSON.stringify({ items, missing });
+  assert.deepEqual(leerKit(t([{ index: 0, quantity: 2 }, { index: 2, quantity: 1.23456 }]), c), { items: [{ item_id: U(1), quantity: 2 }, { item_id: U(3), quantity: 1.235 }], missing: [] });
+  const malos = [{ index: 3, quantity: 1 }, { index: -1, quantity: 1 }, { index: 1.5, quantity: 1 }, { index: "1", quantity: 1 }, { index: 1, quantity: 0 }, { index: 1, quantity: -2 },
+    { index: 1, quantity: 50.001 }, { index: 1, quantity: "3" }, { index: 1, quantity: 0.0004 }, null, "x", { index: 1 }];
+  assert.deepEqual(leerKit(t(malos), c), { items: [], missing: [] });
+  assert.deepEqual(leerKit(t([{ index: 1, quantity: 50 }, { index: 1, quantity: 2 }]), c).items, [{ item_id: U(2), quantity: MAX_CANTIDAD }]);
+  const grande = prepararCatalogo(Array.from({ length: 20 }, (_, i) => cat(i + 1, `Insumo ${String(i).padStart(2, "0")}`)));
+  assert.equal(leerKit(t(grande.map((_, i) => ({ index: i, quantity: 1 }))), grande).items.length, MAX_RENGLONES);
+  // Catálogo vacío: la IA igual puede devolver solo missing; cualquier índice es inválido.
+  assert.deepEqual(leerKit(t([{ index: 0, quantity: 1 }], [{ name: "Matriz", unit: "pieza" }]), []), { items: [], missing: [{ name: "Matriz", unit: "pieza" }] });
+});
+
+test("leerKit: missing limpio, sin lo que ya está en el catálogo (sin acentos/mayúsculas), sin fármacos, sin repetidos, máx. 8, unidad por defecto", () => {
+  const c = prepararCatalogo([cat(1, "Algodón en rollo"), cat(2, "Guantes")]);
+  const t = (missing) => JSON.stringify({ items: [], missing });
+  const r = leerKit(t([
+    { name: "ALGODON EN ROLLO", unit: "rollo" }, { name: " guantes ", unit: "par" },
+    { name: "  Dique\n de   hule\t", unit: "  caja \n" }, { name: "dique de hule", unit: "pieza" },
+    { name: "Lidocaína 2%", unit: "cartucho" }, { name: "Anestésico tópico", unit: "tubo" }, { name: "Amoxicilina", unit: "caja" },
+    { name: "A", unit: "pieza" }, { name: "", unit: "pieza" }, { name: 5, unit: "pieza" }, null, "x",
+    { name: "Matriz metálica", unit: "" }, { name: "Cuña de madera", unit: "???" }, { name: "Pulido", unit: 7 }, { name: "Banda\u0007 celuloide" },
+  ]), c);
+  assert.deepEqual(r.missing, [
+    { name: "Dique de hule", unit: "caja" }, { name: "Matriz metálica", unit: "pieza" }, { name: "Cuña de madera", unit: "pieza" },
+    { name: "Pulido", unit: "pieza" }, { name: "Banda celuloide", unit: "pieza" },
+  ]);
+  const largo = leerKit(t([{ name: "x".repeat(200), unit: "u".repeat(99) }]), c).missing[0];
+  assert.equal(largo.name.length, 80); assert.equal(largo.unit.length, 30);
+  const muchos = leerKit(t(Array.from({ length: 20 }, (_, i) => ({ name: `Insumo extra ${i}`, unit: "pieza" }))), c).missing;
+  assert.equal(muchos.length, MAX_FALTANTES); assert.equal(MAX_FALTANTES, 8);
+  for (const m of muchos) assert.doesNotMatch(m.name, /[\u0000-\u001f]/);
+});
+
+test("leerKit: arreglos vacíos son una respuesta válida (se cobra); sin missing = []; ilegible = null (no se cobra)", () => {
+  const c = prepararCatalogo([cat(1, "A")]);
+  assert.deepEqual(leerKit(JSON.stringify({ items: [], missing: [] }), c), { items: [], missing: [] });
+  assert.deepEqual(leerKit(JSON.stringify({ items: [{ index: 0, quantity: 1 }] }), c), { items: [{ item_id: U(1), quantity: 1 }], missing: [] });
+  assert.deepEqual(leerKit(JSON.stringify({ items: [], missing: "x" }), c), { items: [], missing: [] });
+  for (const x of ["", "no es json", "null", "[]", JSON.stringify({ items: "x" }), JSON.stringify({ missing: [] })]) assert.equal(leerKit(x, c), null, String(x));
 });

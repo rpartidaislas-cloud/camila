@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { bootFullSchema, pglitePath } from './helpers/full-schema-pglite.mjs';
 
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const migration = read('supabase/migrations/20270201100000_smyl_casos_proposal_photos_scope.sql');
+const migration = read('supabase/migrations/20270202110000_smyl_casos_proposal_photos_scope.sql');
 
 test('la migración agrega políticas restrictivas a camila_casos y reemplaza la lectura del bucket', () => {
   for (const p of ['camila_casos_scope_read', 'camila_casos_scope_update', 'camila_casos_scope_insert']) assert.match(migration, new RegExp(p + ' on public\\.camila_casos as restrictive'));
@@ -13,7 +13,7 @@ test('la migración agrega políticas restrictivas a camila_casos y reemplaza la
   assert.match(migration, /smyl_actor_case_visible_explicit/);
   assert.match(migration, /smyl_proposal_photo_path_allowed\(name\)/);
   assert.match(migration, /security invoker/, 'la comprobación de la propuesta usa la RLS de quien pregunta');
-  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270201100000'/);
+  assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270202110000'/);
 });
 
 const U = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;

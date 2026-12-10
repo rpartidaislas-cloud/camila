@@ -1,5 +1,5 @@
 -- SMYL · Sucursales · 5B-2 (casos de simulación y fotos de propuestas) — REVISIÓN (solo lectura). Pégalo bloque por bloque
--- ANTES de aplicar 20270201100000_smyl_casos_proposal_photos_scope.sql. No modifica nada.
+-- ANTES de aplicar 20270202110000_smyl_casos_proposal_photos_scope.sql. No modifica nada.
 
 -- ── Bloque 1 · Políticas actuales de camila_casos (se creó fuera de las migraciones: puede tener políticas hechas a mano) ──
 select policyname, permissive, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'camila_casos' order by policyname;

@@ -7,7 +7,11 @@ import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 let pglite;
-try { pglite = require.resolve('@electric-sql/pglite'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
+// PGlite se busca en el proyecto o en SMYL_PGLITE_DIR (se omite si no está; falla con SMYL_REQUIRE_PGLITE=1).
+for (const resolver of [require, ...(process.env.SMYL_PGLITE_DIR ? [createRequire(process.env.SMYL_PGLITE_DIR.replace(/\/?$/, '/') + 'noop.js')] : [])]) {
+  try { pglite = resolver.resolve('@electric-sql/pglite'); break; } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
+}
+if (!pglite && process.env.SMYL_REQUIRE_PGLITE === '1') throw new Error('SMYL_REQUIRE_PGLITE=1 pero @electric-sql/pglite no está disponible.');
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
 test('PostgreSQL: varias cuentas conservan una predeterminada y se asignan por sucursal', { skip: !pglite && 'sin PGlite' }, async (t) => {
