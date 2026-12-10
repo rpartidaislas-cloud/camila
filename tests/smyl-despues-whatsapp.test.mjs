@@ -1,6 +1,8 @@
 // Fase B: en «Después», «Recordar saldo» y «Confirmar próxima cita» abren el chat de WhatsApp con el mensaje listo (nunca envían solos).
 // Pantalla real (fixture sintético) con doble de window.SmylInbox. SMYL_MUTATE=<nombre> rompe el código; la prueba debe caer.
-// Mutaciones: boton_sin_chat | sin_plantilla | sin_permiso_chat | otro_canal | sin_acceso_vacio | zona_del_navegador
+// Fase D: «Pedir reseña» (solo con permiso de promociones) y «Cotizar».
+// Mutaciones: boton_sin_chat | sin_plantilla | sin_permiso_chat | otro_canal | sin_acceso_vacio | zona_del_navegador |
+//             resena_sin_permiso | sin_require_consent | cotizar_siempre | permiso_sin_chat | rpc_sin_marketing_granted
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -29,6 +31,16 @@ const MUTATIONS = {
   // Sin permiso de Mensajes se muestra «sin chat» en vez de «Sin acceso».
   sin_acceso_vacio: () => mutate("!access ? 'Sin acceso a Mensajes.' : ", ''),
   // La fecha del mensaje sale en la zona del navegador y no en la de la sucursal.
+  // «Pedir reseña» sale aunque el paciente no haya dado permiso de promociones.
+  resena_sin_permiso: () => mutate("els.waReview.hidden = !(mkOn && mk.value === 'granted');", 'els.waReview.hidden = !ok;'),
+  // El envío ya no le pide al servidor que compruebe el permiso de promociones.
+  sin_require_consent: () => mutate("requireConsent: 'marketing', ", ''),
+  // «Cotizar» aparece aunque el anfitrión no sepa cotizar.
+  cotizar_siempre: () => mutate("if (typeof c.onOpenPlan === 'function' || typeof c.onQuote === 'function') rows.append(planRow());", 'rows.append(planRow());'),
+  // El permiso de promociones se lee aunque no haya chat o no haya acceso.
+  permiso_sin_chat: () => mutate('if (ok) loadMarketing();', 'loadMarketing();'),
+  // Si falta la clave marketing se toma por concedido.
+  rpc_sin_marketing_granted: () => mutate("if (!m) return 'unknown';", "if (!m) return 'granted';"),
   zona_del_navegador: () => { mutate("weekday: 'long', day: 'numeric', month: 'long', timeZone: tz })", "weekday: 'long', day: 'numeric', month: 'long' })"); mutate("hour12: true, timeZone: tz })", 'hour12: true })'); }
 };
 if (MUTATE) { assert.ok(MUTATIONS[MUTATE], 'mutación desconocida: ' + MUTATE); MUTATIONS[MUTATE](); }
@@ -44,7 +56,8 @@ async function abrir(browser, query, access = true) {
     window.SmylInbox = {
       canAccess: () => window.__access,
       collect: (id) => { window.__inbox.push(['collect', id]); return Promise.resolve(); },
-      compose: (id, text, opts) => { window.__inbox.push(['compose', id, text, opts]); return Promise.resolve(true); }
+      compose: (id, text, opts) => { window.__inbox.push(['compose', id, text, opts]); return Promise.resolve(true); },
+      sendTemplate: (id, opts) => { window.__inbox.push(['sendTemplate', id, opts]); return Promise.resolve(); }
     };
   }, access);
   await page.goto(FIXTURE + '?confirmado=1&auto=1&servicio=' + encodeURIComponent('Limpieza dental') + query); await page.waitForSelector('.pc-wrap');
@@ -153,6 +166,127 @@ test('sin acceso a Mensajes dice «Sin acceso a Mensajes.», no busca el chat y 
     await page.evaluate(() => { window.__access = true; window.dispatchEvent(new CustomEvent('smyl:inbox-access', { detail: { mode: 'agent' } })); });
     await page.waitForSelector('.nt-wa-collect:visible');
     assert.equal(await page.evaluate(() => window.__chatLookups), 1);
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+// ---------- Fase D: «Pedir reseña» y «Cotizar» ----------
+test('«Pedir reseña» solo aparece con chat, acceso y permiso de promociones concedido', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [mk, visible] of [['granted', 1], ['revoked', 0], ['unknown', 0], ['error', 0], ['null', 0]]) {
+      const { page, errs } = await abrir(browser, '&wa=ok&mk=' + mk);
+      await page.waitForFunction(() => window.__mkReads === 1);
+      await page.waitForTimeout(50);
+      assert.equal(await page.locator('.nt-wa-review:visible').count(), visible, mk);
+      assert.deepEqual(errs, []);
+      await page.close();
+    }
+    // Sin chat: no se lee el permiso ni se ofrece.
+    const none = await abrir(browser, '&wa=none&mk=granted');
+    await none.page.waitForTimeout(150);
+    assert.equal(await none.page.locator('.nt-wa-review:visible').count(), 0);
+    assert.equal(await none.page.evaluate(() => window.__mkReads || 0), 0, 'sin chat no se lee el permiso');
+    // Sin que el anfitrión pase marketingConsent: nunca hay botón ni aviso de reseña.
+    const nohost = await abrir(browser, '&wa=ok');
+    await nohost.page.waitForSelector('.nt-wa-collect:visible');
+    assert.equal(await nohost.page.locator('.nt-wa-review:visible, .nt-wa-mk:visible').count(), 0);
+  } finally { await browser.close(); }
+});
+
+test('«Pedir reseña» llama a Mensajes con la plantilla de reseña, [nombre, clínica] y requireConsent «marketing»', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, '&wa=ok&mk=granted');
+    await page.waitForSelector('.nt-wa-review:visible');
+    assert.deepEqual(await page.evaluate(() => window.__inbox), [], 'nada se prepara sin pulsar');
+    assert.equal(await page.textContent('.nt-wa-review'), 'Pedir reseña');
+    await page.click('.nt-wa-review');
+    await page.waitForFunction(() => window.__inbox.length === 1);
+    const [kind, id, opts] = await page.evaluate(() => window.__inbox[0]);
+    assert.equal(kind, 'sendTemplate'); assert.equal(id, 'conv-demo');
+    assert.deepEqual(opts.preferred, ['solicitud_resena_v1']);
+    assert.deepEqual(opts.variables, ['Paciente', 'Clínica Demo']);
+    assert.equal(opts.requireConsent, 'marketing');
+    assert.equal(opts.missingText, 'No hay una plantilla de reseña aprobada todavía. Solicítala en Mensajería → Plantillas.');
+    assert.equal(await page.evaluate(() => window.__mkReads), 1, 'el permiso se lee una sola vez por tarjeta');
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+test('sin permiso de promociones la fila lo explica (revocado, sin registrar, no se pudo leer)', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [mk, re] of [['revoked', /^Reseña: el paciente no acepta promociones\.$/], ['unknown', /^Reseña: falta su permiso para promociones \(regístralo en Privacidad\)\.$/], ['error', /^Reseña: no pudimos revisar su permiso para promociones\.$/], ['null', /^Reseña: no pudimos revisar/], ['noaccess', /^Reseña: sin acceso a la privacidad del paciente\.$/]]) {
+      const { page, errs } = await abrir(browser, '&wa=ok&mk=' + mk);
+      await page.waitForSelector('.nt-wa-mk:visible');
+      assert.match(await page.textContent('.nt-wa-mk'), re, mk);
+      assert.match(await page.textContent('.nt-wa-note'), /tú lo revisas y lo envías/, 'la nota del chat no se pisa');
+      assert.deepEqual(errs, []);
+      await page.close();
+    }
+    const ok = await abrir(browser, '&wa=ok&mk=granted');
+    await ok.page.waitForSelector('.nt-wa-review:visible');
+    assert.equal(await ok.page.locator('.nt-wa-mk:visible').count(), 0, 'con permiso no hay aviso');
+  } finally { await browser.close(); }
+});
+
+test('sin acceso a Mensajes no se lee el permiso de promociones', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, '&wa=ok&mk=granted', false);
+    await page.waitForTimeout(150);
+    assert.equal(await page.textContent('.nt-wa-note'), 'Sin acceso a Mensajes.');
+    assert.equal(await page.evaluate(() => window.__mkReads || 0), 0);
+    assert.equal(await page.locator('.nt-wa-review:visible, .nt-wa-mk:visible').count(), 0);
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); }
+});
+
+test('«Cotizar» llama al anfitrión; sin callback no aparece; con y sin «Abrir plan» comparten la fila', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const a = await abrir(browser, '&cotizar=1');
+    await a.page.waitForSelector('.nt-quote:visible');
+    assert.equal(await a.page.locator('.nt-plan-open').count(), 0, 'sin onOpenPlan solo está «Cotizar»');
+    assert.equal(await a.page.evaluate(() => window.__quote || 0), 0);
+    await a.page.click('.nt-quote');
+    assert.equal(await a.page.evaluate(() => window.__quote), 1);
+    assert.deepEqual(a.errs, []);
+    const b = await abrir(browser, '&cotizar=1&plan=1');
+    await b.page.waitForSelector('.nt-plan-open:visible'); await b.page.waitForSelector('.nt-quote:visible');
+    assert.equal(await b.page.locator('.nt-plan .nt-quote').count(), 1);
+    const c = await abrir(browser, '&plan=1');
+    await c.page.waitForSelector('.nt-plan-open:visible');
+    assert.equal(await c.page.locator('.nt-quote').count(), 0);
+    const d = await abrir(browser, '');
+    assert.equal(await d.page.locator('.nt-quote, .nt-plan').count(), 0, 'sin ninguno de los dos callbacks no hay fila');
+  } finally { await browser.close(); }
+});
+
+test('readMarketingConsent: lee la RPC del paciente y devuelve el estado; sin permiso (42501) → noaccess; otro error, sin RPC o sin la clave marketing → null', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errs } = await abrir(browser, '');
+    const r = await page.evaluate(async () => {
+      const R = window.SmylProtocolChecklist.readMarketingConsent, calls = [], keep = window.sb, out = {};
+      const mk = (resp) => ({ rpc: (n, a) => { calls.push([n, a]); return resp instanceof Error ? Promise.reject(resp) : Promise.resolve(resp); } });
+      window.sb = mk({ data: { marketing: { state: 'granted' }, whatsapp: { state: 'revoked' } } }); out.granted = await R('p-1');
+      window.sb = mk({ data: { marketing: { state: 'revoked' } } }); out.revoked = await R('p-1');
+      window.sb = mk({ data: { marketing: { state: 'unknown' } } }); out.unknown = await R('p-1');
+      window.sb = mk({ data: null, error: { code: '42501' } }); out.noaccess = await R('p-1');
+      window.sb = mk({ data: null, error: { code: '500', message: 'boom' } }); out.error = await R('p-1');
+      window.sb = mk(new Error('red')); out.rejected = await R('p-1');
+      window.sb = mk({ data: { whatsapp: { state: 'granted' } } }); out.sinClave = await R('p-1');
+      window.sb = mk({ data: { marketing: { state: 'raro' } } }); out.raro = await R('p-1');
+      window.sb = {}; out.sinRpc = await R('p-1');
+      window.sb = mk({ data: { marketing: { state: 'granted' } } }); out.sinPaciente = await R('');
+      window.sb = keep; out.calls = calls; return out;
+    });
+    assert.equal(r.granted, 'granted'); assert.equal(r.revoked, 'revoked'); assert.equal(r.unknown, 'unknown');
+    assert.equal(r.noaccess, 'noaccess'); assert.equal(r.error, null); assert.equal(r.rejected, null); assert.equal(r.sinRpc, null); assert.equal(r.sinPaciente, null);
+    assert.equal(r.sinClave, null, 'sin la clave no se dice «falta su permiso»'); assert.equal(r.raro, 'unknown');
+    assert.deepEqual(r.calls[0], ['smyl_patient_privacy_status', { p_patient_id: 'p-1' }]);
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });

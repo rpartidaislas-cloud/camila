@@ -489,6 +489,8 @@
     var aftercareId = '';
     // Chat de WhatsApp del paciente para «Después» (se busca una vez por tarjeta; no se borra al terminar la consulta).
     var wa = { state: 'idle', conv: null };
+    // Permiso de promociones del paciente (se lee una vez por tarjeta, cuando ya hay chat): { state: 'idle'|'loading'|'done', value: 'granted'|'revoked'|'unknown'|null }.
+    var mk = { state: 'idle', value: null };
     function changed() { aftercareId = ''; st.message = ''; if (!signBusy) signErr = ''; clearHit(); persist(); paint(); }
     function clearHit() { hitOn = false; if (hitTimer) { clearTimeout(hitTimer); hitTimer = null; } }
     // El doctor ya escribió datos del procedimiento: la plantilla deja de seguir al servicio.
@@ -1895,13 +1897,20 @@
       els.nextBtn = btn('Agendar', 'pc-btn nt-link pc-step-btn', function () { var sg = nextSuggestion(); if (typeof c.onSchedule === 'function') { if (sg) c.onSchedule({ preferredStart: sg.start, serviceId: sg.serviceId }); else c.onSchedule(); } paint(); setTimeout(function () { if (host.isConnected) paint(); }, 1500); });
       acts.append(els.nextBtn); w.append(acts); return w;
     }
-    // «Después»: si el anfitrión sabe abrir el plan, un atajo para anotar lo nuevo que se encontró.
+    // «Después»: si el anfitrión sabe abrir el plan, un atajo para anotar lo nuevo que se encontró; y, si sabe cotizar, «Cotizar».
     function planRow() {
-      var w = el('section', 'pc-sec pc-cl nt-row nt-plan'); w.dataset.step = 'plan-open';
+      var hasPlan = typeof c.onOpenPlan === 'function', hasQuote = typeof c.onQuote === 'function';
+      var w = el('section', 'pc-sec pc-cl nt-row nt-plan'); w.dataset.step = hasPlan ? 'plan-open' : 'quote';
       var acts = el('div', 'nt-row-a');
-      els.planOpen = btn('Abrir plan de tratamiento', 'pc-btn nt-link pc-step-btn nt-plan-open', function () { try { c.onOpenPlan(); } catch (e) { /* el anfitrión decide cómo abrir el plan */ } });
-      acts.append(els.planOpen);
-      w.append(el('h4', null, 'Plan de tratamiento'), el('p', 'pc-dat', '¿Encontraste algo nuevo? Anótalo en el plan.'), acts);
+      if (hasPlan) {
+        els.planOpen = btn('Abrir plan de tratamiento', 'pc-btn nt-link pc-step-btn nt-plan-open', function () { try { c.onOpenPlan(); } catch (e) { /* el anfitrión decide cómo abrir el plan */ } });
+        acts.append(els.planOpen);
+      }
+      if (hasQuote) {
+        els.quote = btn('Cotizar', 'pc-btn nt-link pc-step-btn nt-quote', function () { try { c.onQuote(); } catch (e) { /* el anfitrión decide cómo abrir la cotización */ } });
+        acts.append(els.quote);
+      }
+      w.append(el('h4', null, 'Plan de tratamiento'), el('p', 'pc-dat', hasPlan ? '¿Encontraste algo nuevo? Anótalo en el plan.' : 'Prepara la cotización del tratamiento.'), acts);
       return w;
     }
     function cuentaRow() {
@@ -1934,6 +1943,19 @@
     function clinicName() { var t = root.tenantData || {}, cf = t.config || {}; return String(cf.consultorio || t.nombre || '').trim(); }
     function firstName() { var n = patientName(); return n && n !== 'Paciente' ? n.trim().split(/\s+/)[0] : ''; }
     function quiet(fn) { Promise.resolve().then(fn).then(null, function () { /* el chat avisa sus propios errores */ }); }
+    // Pedir reseña: solo prepara el mensaje en el chat; el servidor vuelve a comprobar el permiso de promociones al enviar.
+    function sendReview() {
+      var I = root.SmylInbox; if (wa.state !== 'ok' || mk.value !== 'granted' || !I || typeof I.sendTemplate !== 'function') return;
+      var conv = wa.conv, vars = [firstName(), clinicName()];
+      quiet(function () { return I.sendTemplate(conv, { preferred: ['solicitud_resena_v1'], variables: vars, requireConsent: 'marketing', missingText: 'No hay una plantilla de reseña aprobada todavía. Solicítala en Mensajería → Plantillas.' }); });
+    }
+    function loadMarketing() {
+      if (typeof c.marketingConsent !== 'function' || mk.state !== 'idle') return;
+      mk = { state: 'loading', value: null };
+      Promise.resolve().then(function () { return c.marketingConsent(); }).then(function (v) {
+        if (disposed) return; mk = { state: 'done', value: v === 'granted' || v === 'revoked' || v === 'unknown' || v === 'noaccess' ? v : null }; if (host.isConnected) paintMessages();
+      }, function () { if (disposed) return; mk = { state: 'done', value: null }; if (host.isConnected) paintMessages(); });
+    }
     function sendCollect() { var I = root.SmylInbox; if (wa.state !== 'ok' || !I || typeof I.collect !== 'function') return; quiet(function () { return I.collect(wa.conv); }); }
     // Mismo formato que smyl-schedule-message.js («jueves 24 de diciembre», «10:30 am»), en la zona de la sucursal.
     function confirmText(n) {
@@ -1954,7 +1976,9 @@
       els.waCollect = btn('Recordar saldo', 'pc-btn nt-link pc-step-btn nt-wa-collect', sendCollect);
       els.waConfirm = btn('Confirmar próxima cita', 'pc-btn nt-link pc-step-btn nt-wa-confirm', sendConfirm);
       els.waNote = el('p', 'pc-dat nt-wa-note', '');
-      acts.append(els.waCollect, els.waConfirm); w.append(el('h4', null, 'WhatsApp'), els.waNote, acts); return w;
+      els.waReview = btn('Pedir reseña', 'pc-btn nt-link pc-step-btn nt-wa-review', sendReview); els.waReview.hidden = true;
+      els.waMk = el('p', 'pc-dat nt-wa-mk', ''); els.waMk.hidden = true;
+      acts.append(els.waCollect, els.waConfirm, els.waReview); w.append(el('h4', null, 'WhatsApp'), els.waNote, els.waMk, acts); return w;
     }
     function paintMessages() {
       if (!els.waRow) return;
@@ -1962,6 +1986,13 @@
       var access = waAccess(); loadChat();
       var ok = access && wa.state === 'ok', d = ok ? nextAt() : null;
       els.waCollect.hidden = !ok; els.waConfirm.hidden = !d;
+      if (ok) loadMarketing();
+      var mkOn = ok && typeof c.marketingConsent === 'function' && mk.state === 'done';
+      els.waReview.hidden = !(mkOn && mk.value === 'granted');
+      els.waMk.textContent = !mkOn || mk.value === 'granted' ? '' : mk.value === 'revoked' ? 'Reseña: el paciente no acepta promociones.'
+        : mk.value === 'unknown' ? 'Reseña: falta su permiso para promociones (regístralo en Privacidad).'
+        : mk.value === 'noaccess' ? 'Reseña: sin acceso a la privacidad del paciente.' : 'Reseña: no pudimos revisar su permiso para promociones.';
+      els.waMk.hidden = !els.waMk.textContent;
       els.waNote.textContent = !access ? 'Sin acceso a Mensajes.' : wa.state === 'none' ? 'Sin chat de WhatsApp vinculado. Vincúlalo desde Mensajes.'
         : wa.state === 'error' ? 'No pudimos revisar su chat de WhatsApp. Ábrelo desde Mensajes.'
         : ok ? 'Abre el chat con el mensaje listo; tú lo revisas y lo envías.' : 'Buscando su chat de WhatsApp…';
@@ -2333,7 +2364,7 @@
       els.optRow = el('div', 'nt-optrow'); els.optChips = el('div', 'nt-optchips', null, { role: 'group', 'aria-label': 'Agregar a la nota' });
       els.optRow.append(el('span', 'nt-optrow-l', 'Agregar si hizo falta:'), els.optChips); els.optRow.hidden = true;
       card.append(stepHead(2, 'Durante'), els.defNote, els.queWrap, els.paper, els.optRow, regRow(), nextBtn(2));
-      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow(), msgRow()); if (typeof c.onOpenPlan === 'function') rows.append(planRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
+      var closeBox = el('div', 'nt-close nt-step'), rows = el('div', 'nt-rows'); els.nstep3 = closeBox; rows.append(cuentaRow(), nextRow(), msgRow()); if (typeof c.onOpenPlan === 'function' || typeof c.onQuote === 'function') rows.append(planRow()); closeBox.append(stepHead(3, 'Después'), rows, nextBtn(3));
       // Descuento pendiente tras guardar la nota: nunca se vuelve a guardar la nota, solo se reintenta el material.
       els.retry = el('div', 'pc-retry', null, { role: 'alert' }); els.retryHead = el('p', 'pc-hint'); els.retryText = el('p', 'pc-err'); els.matBox = el('div', 'pc-retry-box'); els.chgBox = el('div', 'pc-retry-box'); els.chgText = el('p', 'pc-err');
       els.retryBtn = btn('Reintentar descuento', 'pc-btn pc-primary', function () { runConsume(); });
@@ -2505,7 +2536,20 @@
     });
   }
 
-  return { findWhatsappChat: findWhatsappChat, loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
+  // Permiso de promociones del paciente ('granted' | 'revoked' | 'unknown'), o null si no se pudo leer. El servidor valida permiso y alcance.
+  function readMarketingConsent(patient) {
+    var sb = root.sb;
+    if (!patient || !sb || typeof sb.rpc !== 'function') return Promise.resolve(null);
+    return Promise.resolve().then(function () { return sb.rpc('smyl_patient_privacy_status', { p_patient_id: patient }); }).then(function (r) {
+      if (r && r.error && (r.error.code === '42501' || /permiso/i.test(str(r.error.message)))) return 'noaccess';
+      if (!r || r.error) return null;
+      var d = r.data, m = d && typeof d === 'object' ? d.marketing : null, st = m && typeof m === 'object' ? m.state : null;
+      if (!m) return null;   // sin la clave no se sabe: no se dice «falta su permiso»
+      return st === 'granted' || st === 'revoked' || st === 'unknown' ? st : 'unknown';
+    }, function () { return null; });
+  }
+
+  return { findWhatsappChat: findWhatsappChat, readMarketingConsent: readMarketingConsent, loadPlanItem: loadPlanItem, STEPS: STEPS, parseDictation: parseDictation, progress: progress, applyDictation: applyDictation, prefill: prefill, stepStatus: stepStatus, blank: blank, mount: mount,
     noteText: noteText, noteModel: noteModel, ageText: ageText, chargeFailure: chargeFailure, chargeOutcome: chargeOutcome, chargeSummary: chargeSummary, CHARGE_STATES: CHARGE_STATES,
     todayKey: todayKey, usableLots: usableLots, stockItems: stockItems, planConsumption: planConsumption, eligibleLocations: eligibleLocations, materialSummary: materialSummary, regText: regText, lotPreview: lotPreview, NO_ACCESS_TEXT: NO_ACCESS_TEXT };
 });

@@ -1,3 +1,20 @@
+## 2026-12-10 — Claude — Consulta: «Pedir reseña» con permiso de promociones y «Cotizar» (Fase D, sin SQL; cambia la Edge Function `lana-inbox`)
+
+- **Qué:**
+  - «Después» · WhatsApp: botón «Pedir reseña» (plantilla `solicitud_resena_v1`, de mercadotecnia). Solo aparece si el paciente **aceptó** promociones (`smyl_patient_privacy_status`, finalidad `marketing`). Si no, dice «Reseña: el paciente no acepta promociones.», «Reseña: falta su permiso para promociones (regístralo en Privacidad).» o «Reseña: no pudimos revisar su permiso para promociones.». Como los demás, solo abre el chat con la plantilla llena; una persona envía.
+  - «Cotizar» (en la fila «Plan de tratamiento»): abre la cotización del paciente (`SmylProposals.forPatient`), donde ya existe «Enviar por WhatsApp» (plantillas de utilidad).
+- **Servidor (`supabase/functions/lana-inbox/index.ts`, núcleo en `_shared/marketing-consent-core.mjs`):** antes de mandar **o programar** una plantilla a LANA:
+  - Si el envío viene con `require_consent: 'marketing'` (lo manda «Pedir reseña»), exige paciente vinculado y permiso `granted`; si no, rechaza (409/403/503 con código `marketing_*`).
+  - En cualquier otro envío de plantilla: solo se bloquea una plantilla de categoría MARKETING a un paciente que **retiró** su permiso (`revoked`). Si en ese caso no se puede saber la categoría, se rechaza (503). Pacientes sin decisión registrada y chats sin paciente siguen como antes (decisión de Ricardo, 2026-12-10).
+  - `require_consent` nunca se reenvía a LANA; solo endurece.
+  - Si no se pudo leer el permiso de un chat vinculado (error de base de datos), una plantilla MARKETING o de categoría desconocida tampoco sale (503 `marketing_unverifiable`); las de utilidad sí. Una excepción en la comprobación responde 503, no 500 (no se marca como envío dudoso).
+  - **Fuera de esta comprobación (revisión, Opus):** `appointment-reminders` (seguimiento de cotización, plan de pagos, recordatorios y **feedback**, cuya plantilla configura la clínica), `appointment-negotiations`, `mila-interview` (previsita), `privacy-notice-dispatch` (solo revisa la finalidad `whatsapp`); en `lana-inbox`, `retry_scheduled` y `type: forward`; y lo que LANA envía por su cuenta. Si alguna de esas usa plantillas de mercadotecnia, hay que llevarles la misma regla.
+- **Tarjeta:** si el usuario no puede leer la privacidad del paciente (42501) dice «Reseña: sin acceso a la privacidad del paciente.».
+- **Chat (`smyl-inbox.js` v117):** `SmylInbox.sendTemplate(..., { requireConsent: 'marketing' })` lo manda solo en ese envío. Un rechazo `marketing_*` ahora se ve con su motivo (antes salía solo «No se envió»).
+- **⚠️ Despliegue manual:** hay que desplegar la Edge Function `lana-inbox` (el repositorio no la despliega). Sin desplegarla, el botón de la tarjeta sigue exigiendo el permiso en pantalla, pero el servidor no lo comprueba.
+- **Archivos:** `smyl-protocol-checklist.js` (v27), `smyl-patient-360.js` (v80), `smyl-consultorio.js` (v28), `smyl-inbox.js` (v117), `app.html`, `sw.js` (`-resena-cotizar-v1`), copias en `mobile/www/`; `supabase/functions/lana-inbox/index.ts`, `supabase/functions/_shared/marketing-consent-core.mjs`; pruebas `tests/marketing-consent-core.test.mjs`, `tests/smyl-inbox-require-consent-browser.test.mjs`, más casos en `tests/smyl-despues-whatsapp.test.mjs` (y versiones en `smyl-consulta-registro`).
+- **Límites / no probado:** no corrí Deno ni la Edge real (la lógica tiene pruebas en node y el orden en `index.ts` tiene prueba estática; el archivo transpila sin errores). No confirmé que LANA devuelva `category` en `/inbox/whatsapp/templates`; si no la devuelve, a un paciente con permiso retirado se le rechazará toda plantilla (falla cerrado). Un mensaje ya programado se envía aunque el paciente retire el permiso después (eso lo decide LANA). No se afirma cumplimiento de la LFPDPPP ni de ninguna NOM.
+
 ## 2026-12-10 — Claude — Consulta: registro de la atención y atajo al plan (Fase C, sin SQL)
 
 - **Qué (todo opcional; no bloquea la firma):**

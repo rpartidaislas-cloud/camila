@@ -468,6 +468,8 @@
         }, function () { /* opcional: la ficha conserva el acceso a las indicaciones */ });
       },
       onOpenPlan: function () { openFichaTab(patient, 'treatment'); },
+      onQuote: function () { closeDrawer(true); if (window.SmylProposals && window.SmylProposals.forPatient) window.SmylProposals.forPatient(patient); },
+      marketingConsent: function () { return window.SmylProtocolChecklist.readMarketingConsent(patient); },
       onSchedule: function (o) {
         var S = window.SmylSchedule;
         closeDrawer(true);

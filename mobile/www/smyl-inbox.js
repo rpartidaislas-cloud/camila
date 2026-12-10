@@ -2523,6 +2523,7 @@
         bubble.classList.add('is-brief');
       }
       bubble.append(stamp);
+      if (item.status === 'failed' && item.blockedText) { var blocked = node('p', 'smyl-inbox-message-blocked', item.blockedText); blocked.setAttribute('role', 'alert'); bubble.append(blocked); }
       if (item.followupReady) {
         var followupButton = node('button', '', item.status === 'file_ready' ? 'Comprobar y enviar archivo' : 'Comprobar envío del archivo');
         followupButton.type = 'button'; followupButton.disabled = item.status === 'checking' || item.status === 'sending';
@@ -2799,7 +2800,7 @@
   }
 
   async function openTemplateDialog(preferred, preset) {
-    state.templatePreset = preset && Array.isArray(preferred) ? { names: preferred, variables: preset.variables || [], onSent: preset.onSent || null } : null;
+    state.templatePreset = preset && Array.isArray(preferred) ? { names: preferred, variables: preset.variables || [], onSent: preset.onSent || null, requireConsent: preset.requireConsent === 'marketing' ? 'marketing' : null } : null;
     var conversation = selectedConversation(); if (!conversation || conversation.channel !== 'whatsapp' || !canOperate(conversation, 'messages.respond')) return;
     try { await loadTemplates(); } catch (error) { window.alert(error.message || 'No se pudieron cargar las plantillas.'); return; }
     var dialog = document.querySelector('[data-template-dialog]'); var select = dialog.querySelector('[data-template-select]');
@@ -2843,11 +2844,13 @@
       var repeated = (state.messages[conversation.id] || []).filter(function (item) { return item.author_type === 'team' && item.content === content && new Date(item.created_at || 0).getTime() > weekAgo; })[0];
       if (repeated && !window.confirm('Ya enviaste este mismo mensaje el ' + availabilityDate(repeated.created_at).split(' · ')[0] + '. ¿Enviarlo de nuevo?')) return;
     }
+    // El permiso de promociones se pide solo para este envío (lo comprueba el servidor); la preferencia se consume aquí.
+    var preset = state.templatePreset; state.templatePreset = null;
     var key = uuid(); var extra = { type: 'template', template_id: template.id, template_variables: variables };
+    if (preset && preset.requireConsent === 'marketing') extra.require_consent = 'marketing';
     var pending = { id: 'pending:' + key, key: key, client_request_id: key, role: 'assistant', author_type: 'team', content: content, created_at: new Date().toISOString(), status: 'sending', extra: extra };
     var cobroPatient = isCobro && state.accountContext && state.accountContext[conversation.id] && state.accountContext[conversation.id].patientId || null;
     if (isCobro) pending.onSent = function () { return logCobroReminder(conversation, template.name, key, cobroPatient); };
-    var preset = state.templatePreset; state.templatePreset = null;
     if (preset && Array.isArray(preset.names) && preset.names.indexOf(template.name) !== -1 && typeof preset.onSent === 'function') {
       var previousSent = pending.onSent;
       pending.onSent = function () { return Promise.all([typeof previousSent === 'function' ? previousSent() : null, preset.onSent()]); };
@@ -6037,11 +6040,15 @@
     } catch (error) {
       pending.status = ambiguousSendError(error) ? 'unknown' : 'failed';
       pending.error = error.message;
+      // El servidor rechazó el envío por el permiso de promociones: el motivo se muestra en el mensaje (el diálogo ya se cerró).
+      pending.blockedText = /^marketing_/.test(String(error && error.code || '')) ? String(error.message || '') : '';
       if (state.selectedId === conversationId) renderMessages(false);
     }
   }
 
   function ambiguousSendError(error) {
+    // El servidor rechazó el envío antes de mandarlo (permiso de promociones): no hay duda de si llegó.
+    if (/^marketing_/.test(String(error && error.code || ''))) return false;
     return ['send_unknown', 'send_in_progress', 'request_timeout'].includes(error && error.code) || Number(error && error.status) >= 500;
   }
 

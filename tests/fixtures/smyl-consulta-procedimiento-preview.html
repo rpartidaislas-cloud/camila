@@ -8,7 +8,8 @@
 <!-- Datos sintéticos. ?servicio=Limpieza dental|Resina clase II|…  ?ancho=430 (como el panel del consultorio)  ?alergia=alert|clear|unknown|error
      ?sinconfirmar=1 (el servicio llega «por confirmar»: solo para probar la defensa)  ?defaults=1 (el catálogo trae «lo de siempre» de Limpieza y Resina)  ?sincolumnas=1 (el catálogo no tiene consulta_defaults ni next_visit_days: 42703)
      ?proxima=30 (next_visit_days de todos los servicios)  ?hora=14:30 (hora local de la cita de hoy)  ?haycita=1 (ya hay otra cita próxima)  ?valores=1 (la plantilla ya trae datos puestos por el doctor)
-     Fase C: ?plan=1 (el anfitrión pasa onOpenPlan; registra en window.__plan)  ?lotes=1 (con inventario: material con lotes previstos)  ?guardada=1 (la nota ya se guardó: todo congelado)  ?sinreg=1 (estado viejo sin `reg`) -->
+     Fase C: ?plan=1 (el anfitrión pasa onOpenPlan; registra en window.__plan)  ?lotes=1 (con inventario: material con lotes previstos)  ?guardada=1 (la nota ya se guardó: todo congelado)  ?sinreg=1 (estado viejo sin `reg`)
+     Fase D: ?mk=granted|revoked|unknown|error|null (permiso de promociones)  ?cotizar=1 (onQuote; registra en window.__quote) -->
 <div id="host"></div>
 <script src="../../smyl-procedure-safety.js"></script>
 <script src="../../smyl-tooth-map.js"></script>
@@ -47,6 +48,9 @@
     offerAftercare: q.get('acare') ? function (id) { window.__acare.push(id); } : undefined,
     // Fase B («Después» · WhatsApp): wa=ok|none|error simula el chat vinculado del paciente; haycita también da la fecha de la próxima cita.
     findChat: q.get('wa') ? function () { var w = q.get('wa'); window.__chatLookups = (window.__chatLookups || 0) + 1; return w === 'error' ? Promise.reject(new Error('x')) : Promise.resolve(w === 'ok' ? 'conv-demo' : null); } : undefined,
+    // Fase D: mk=granted|revoked|unknown|error|null pasa marketingConsent (registra en window.__mkReads); cotizar=1 pasa onQuote (registra en window.__quote).
+    marketingConsent: q.get('mk') ? function () { var m = q.get('mk'); window.__mkReads = (window.__mkReads || 0) + 1; return m === 'error' ? Promise.reject(new Error('x')) : Promise.resolve(m === 'null' ? null : m); } : undefined,
+    onQuote: q.get('cotizar') ? function () { window.__quote = (window.__quote || 0) + 1; } : undefined,
     nextAppointmentAt: function () { return q.get('haycita') ? (q.get('tz') ? { at: '2099-12-24T16:30:00.000Z', timeZone: q.get('tz') } : '2099-12-24T16:30:00.000Z') : null; },
     nextAppointment: function () { return q.get('haycita') ? 'jueves 24 de diciembre' : null; }, onSchedule: function (o) { window.__sched.push(o === undefined ? null : o); }, appointment: function () { return { id: 'a-demo', status: 'arrived', serviceId: 's1', startsAt: hoy.toISOString() }; }, onChange: function () {}
   });
