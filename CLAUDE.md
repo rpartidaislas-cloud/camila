@@ -30,6 +30,10 @@ El modelo de la conversación principal lo elige la persona al iniciar la sesió
 - **Datos clínicos:** nunca se borra ni reescribe historia clínica; una nota firmada es inmutable (se corrige con adendas). Permisos **y** alcance sobre el paciente se validan **en el servidor**; un valor que declara el navegador no decide una regla. Un bloque sin acceso dice «Sin acceso», nunca vacío ni cero.
 - **Pruebas:** contra Postgres real en memoria (PGlite): `SMYL_PGLITE_DIR=<ruta>/node_modules node --test tests/<archivo>`. Suite completa: `node --test tests/*.test.mjs`; compárala con `origin/main` en un `git worktree`. Las pruebas encuentran PGlite y jsdom en el proyecto o en `SMYL_PGLITE_DIR` / `SMYL_JSDOM_DIR` (carpeta que contiene `node_modules/jsdom`); sin ellos las pruebas que los necesitan se **omiten**, así que revisa el conteo de `skipped`. Una prueba nueva que use PGlite o jsdom debe cargarlos igual (ver `tests/chat-request-approval.test.mjs` y `tests/agenda-chat-aprobacion.test.mjs`), no con `import` directo.
 
+- **Honestidad:** no afirmes cumplimiento de ninguna NOM; los textos oficiales no son accesibles desde el entorno de desarrollo y deben revisarlos el responsable clínico o un asesor sanitario. Informa lo que **no** probaste.
+- **Secretos:** nunca pegues claves ni datos de pacientes reales en código, pruebas ni chat.
+- **Al terminar** una tarea, agrega una entrada en `docs/HANDOFF.md` (fecha, qué se hizo, archivos, límites, qué falta).
+
 ## Entorno en la nube «camila»
 Para sesiones en la nube de este repositorio, elige el entorno **«camila»** en el menú de entornos al abrir la sesión (no «Default»).
 - **Setup script:** instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` (versiones de `package.json`) en `/opt/smyl-test-deps`, fuera del repositorio. No corre `npm install` en el proyecto a propósito: instalaría el `playwright` de `package.json`, que puede no coincidir con el Chromium que trae el entorno.
@@ -37,9 +41,6 @@ Para sesiones en la nube de este repositorio, elige el entorno **«camila»** en
 - **Comprueba al empezar:** `ls /opt/smyl-test-deps/node_modules` debe mostrar `@electric-sql` y `jsdom`. Si no están (sesión en «Default» o el script falló), instálalos en el scratchpad y apunta las variables ahí; no los agregues al repositorio.
 - **Claves:** las de Supabase (`api.supabase.com`) y Facturapi están guardadas en «Default», no en «camila». Si una tarea las necesita, la persona las agrega en Settings → Environments → camila; nunca se piden por chat.
 - El script, los hosts permitidos y las variables se cambian en Settings → Environments → camila.
-- **Honestidad:** no afirmes cumplimiento de ninguna NOM; los textos oficiales no son accesibles desde el entorno de desarrollo y deben revisarlos el responsable clínico o un asesor sanitario. Informa lo que **no** probaste.
-- **Secretos:** nunca pegues claves ni datos de pacientes reales en código, pruebas ni chat.
-- **Al terminar** una tarea, agrega una entrada en `docs/HANDOFF.md` (fecha, qué se hizo, archivos, límites, qué falta).
 
 ## Qué está en producción (a la fecha de este archivo)
 Las migraciones de Consulta `20261205100000` a `20261205190000` están aplicadas en SMYL. La matriz clínica por procedimiento (`docs/MATRIZ_CLINICA_PROCEDIMIENTOS.html`) espera la decisión del responsable clínico. Verifica en `docs/HANDOFF.md` si hay algo más reciente.
