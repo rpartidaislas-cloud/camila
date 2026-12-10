@@ -240,7 +240,7 @@ test('textos fijos y código: sin almacenamiento, sin innerHTML, sin lenguaje de
   assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|sendBeacon|innerHTML/);
   assert.equal((js.match(/fetch\(/g) || []).length, 1, 'una sola salida de red'); assert.match(js, /radiograph-specialist-pilot/); assert.match(js, /radiograph-sam-lab/);
   assert.doesNotMatch(js, /huggingface|new Worker|Worker\(|wasm|onnx|transformers/i, 'sin motor SAM local');
-  assert.match(html, /segmentacion-rx-core\.js\?v=3/); assert.match(html, /descripcion-radiografia\.js\?v=4/);
+  assert.match(html, /segmentacion-rx-core\.js\?v=3/); assert.match(html, /descripcion-radiografia\.js\?v=5/);
   assert.match(html, /<input type="checkbox" id="sam"><span>Dibujar también contornos automáticos con SAM 3 \(la imagen se envía además a otro servicio externo: Replicate\)<\/span>/);
   assert.doesNotMatch(html, /id="sam"[^>]*checked/);
   assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co; img-src 'self' data: blob:;/);
@@ -263,7 +263,7 @@ test('tras enviar se desmarcan las casillas y el resultado lleva su aviso propio
   } finally { await context.close(); }
 });
 
-const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: no numeran ni identifican dientes, pueden dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.$/;
+const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.$/;
 const goSam = async (page) => { await page.check('#test'); await page.check('#external'); await page.check('#sam'); await page.click('#start'); await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 15000 }); };
 
 test('sin la tercera casilla no se llama a SAM y la página se comporta como antes', async (t) => {
@@ -277,7 +277,7 @@ test('sin la tercera casilla no se llama a SAM y la página se comporta como ant
     await page.check('#test'); await page.check('#external'); assert.equal((await page.locator('#hint').textContent()).trim(), 'Listo', 'la tercera casilla no es obligatoria');
     await run(page); await page.waitForSelector('#out:not([hidden])');
     assert.equal(sam.length, 0); assert.equal(calls.length, 1);
-    assert.equal(await page.locator('#sam-block').isVisible(), false); assert.equal(await page.locator('#contours polygon').count(), 0);
+    assert.equal(await page.locator('#sam-block').isVisible(), false); assert.equal(await page.locator('#contours path').count(), 0);
     assert.equal(await page.locator('#privacy-text').textContent(), 'Esta sesión envió una imagen a un servicio externo (Claude · Anthropic)');
     assert.ok(external.every((u) => u.endsWith('/radiograph-specialist-pilot')));
     assert.deepEqual(errors, []);
@@ -301,15 +301,15 @@ test('con la tercera casilla se llaman ambas funciones, se dibujan y se alternan
     assert.equal(calls.length, 1); assert.deepEqual(Object.keys(calls[0].body).sort(), ['imageBase64', 'mime', 'modality', 'testImageConfirmed'], 'a la IA no le llega nada de SAM');
     assert.ok(!JSON.stringify(calls[0].body).includes('predictionId'));
     const note = await page.locator('#sam-note').textContent(); assert.match(note, SAM_COUNT); assert.equal(note.match(SAM_COUNT)[1], '3');
-    assert.equal(await page.locator('#contours polygon').count(), 3);
+    assert.equal(await page.locator('#contours path').count(), 3);
     assert.equal(await page.locator('#list li').count(), 2, 'la descripción sigue completa');
     assert.match(await page.locator('#sam-block').textContent(), /La descripción de la IA y los contornos de SAM son análisis independientes\./);
     // Los contornos están sobre la imagen, con trazo fino y visibles.
     const box = await page.locator('#result-img').boundingBox(), sb = await page.locator('#contours').boundingBox();
     assert.ok(Math.abs(box.x - sb.x) < 1.5 && Math.abs(box.width - sb.width) < 1.5 && Math.abs(box.height - sb.height) < 1.5, 'el SVG cubre la imagen');
-    const stroke = await page.locator('#contours polygon').first().evaluate((e) => { const c = getComputedStyle(e); return [c.fill, c.strokeWidth, e.getBBox().width > 20]; });
+    const stroke = await page.locator('#contours path').first().evaluate((e) => { const c = getComputedStyle(e); return [c.fill, c.strokeWidth, e.getBBox().width > 20]; });
     assert.deepEqual([stroke[0], stroke[1], stroke[2]], ['none', '1.5px', true]);
-    const pb = await page.locator('#contours polygon').first().boundingBox(); assert.ok(pb.x >= box.x && pb.x + pb.width <= box.x + box.width + 1, 'dentro de la imagen');
+    const pb = await page.locator('#contours path').first().boundingBox(); assert.ok(pb.x >= box.x && pb.x + pb.width <= box.x + box.width + 1, 'dentro de la imagen');
     // Alternar.
     const tg = page.getByRole('button', { name: 'Mostrar/ocultar contornos de SAM' });
     assert.equal(await tg.getAttribute('aria-pressed'), 'true'); await tg.click();
@@ -324,7 +324,7 @@ test('con la tercera casilla se llaman ambas funciones, se dibujan y se alternan
     for (const id of ['#test', '#external', '#sam']) assert.equal(await page.locator(id).isChecked(), false, id);
     assert.equal(await page.locator('#sam-cancel').isVisible(), false);
     // Analizar otra imagen limpia todo, incluida la casilla y los contornos.
-    await page.click('#again'); assert.equal(await page.locator('#contours polygon').count(), 0); assert.equal(await page.locator('#sam').isChecked(), false); assert.equal(await page.locator('#sam-block').isVisible(), false);
+    await page.click('#again'); assert.equal(await page.locator('#contours path').count(), 0); assert.equal(await page.locator('#sam').isChecked(), false); assert.equal(await page.locator('#sam-block').isVisible(), false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -336,13 +336,13 @@ test('máscaras fuera de rango o repetidas se descartan; si no queda nada se dic
   try {
     await load(page); await goSam(page);
     await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
-    assert.equal((await page.locator('#sam-note').textContent()).match(SAM_COUNT)[1], '2'); assert.equal(await page.locator('#contours polygon').count(), 2);
+    assert.equal((await page.locator('#sam-note').textContent()).match(SAM_COUNT)[1], '2'); assert.equal(await page.locator('#contours path').count(), 2);
     await page.click('#again'); sam.length = 0;
     await page.unroute('**/functions/v1/radiograph-sam-lab'); await samRoute(page, sam, { list: ['huge', 'tiny'] });
     await load(page); await goSam(page);
     await page.waitForFunction(() => /^SAM no dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
     assert.equal(await page.locator('#sam-note').textContent(), 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.');
-    assert.equal(await page.locator('#contours polygon').count(), 0); assert.equal(await page.locator('#sam-toggle').isVisible(), false);
+    assert.equal(await page.locator('#contours path').count(), 0); assert.equal(await page.locator('#sam-toggle').isVisible(), false);
     assert.equal(await page.locator('#list li').count(), 2, 'la descripción no depende de SAM'); assert.equal(await page.locator('#out').isVisible(), true);
   } finally { await context.close(); }
 });
@@ -357,13 +357,13 @@ test('un error de SAM no oculta la descripción y un error de la IA no oculta lo
     await load(page); await goSam(page); await page.waitForSelector('#out:not([hidden])');
     await page.waitForFunction(() => /no pudo procesar/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
     assert.equal(await page.locator('#sam-note').textContent(), 'SAM 3 no pudo procesar la imagen.');
-    assert.equal(await page.locator('#list li').count(), 2, 'descripción intacta'); assert.equal(await page.locator('#contours polygon').count(), 0);
+    assert.equal(await page.locator('#list li').count(), 2, 'descripción intacta'); assert.equal(await page.locator('#contours path').count(), 0);
     assert.equal(await page.locator('#sam-toggle').isVisible(), false);
     // Ahora al revés: la IA falla y SAM sale bien.
     await page.click('#again'); pilot = 'bad'; sam.length = 0; await page.unroute('**/functions/v1/radiograph-sam-lab'); await samRoute(page, sam);
     await load(page); await goSam(page);
     await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
-    assert.equal(await page.locator('#out').isVisible(), true); assert.equal(await page.locator('#contours polygon').count(), 3);
+    assert.equal(await page.locator('#out').isVisible(), true); assert.equal(await page.locator('#contours path').count(), 3);
     assert.match(await page.locator('#spec-error').textContent(), /No se pudo completar el análisis/); assert.equal(await page.locator('#spec-body').isVisible(), false);
     assert.match(await page.locator('#msg').textContent(), /No se pudo completar el análisis/);
     // Ambas fallan: no hay resultado y los dos estados se explican por separado.
@@ -401,7 +401,7 @@ test('«Cancelar SAM» llama a cancel, detiene el sondeo y deja la descripción'
     assert.ok(sam.some((x) => x.action === 'cancel' && x.predictionId === 'p1' && x.ticket === 't1'));
     assert.equal(await page.locator('#sam-note').textContent(), 'SAM 3 se canceló.'); assert.equal(await page.locator('#sam-cancel').isVisible(), false);
     const n = sam.length; await page.waitForTimeout(300); assert.equal(sam.length, n, 'sin más sondeos');
-    assert.equal(await page.locator('#list li').count(), 2); assert.equal(await page.locator('#contours polygon').count(), 0);
+    assert.equal(await page.locator('#list li').count(), 2); assert.equal(await page.locator('#contours path').count(), 0);
     assert.match(await page.locator('#privacy-text').textContent(), /SAM 3 · Replicate y Claude · Anthropic/, 'la imagen ya había salido');
   } finally { await context.close(); }
 });
@@ -508,4 +508,224 @@ test('imagen ampliada con contornos: el pie lleva el aviso y que los contornos s
   const html = fs.readFileSync(path.join(root, 'descripcion-radiografia.js'), 'utf8');
   assert.match(html, /Contornos automáticos de SAM: candidatos que no identifican piezas\./);
   assert.match(html, /Imagen de prueba\. No es un informe ni un diagnóstico\./);
+});
+
+/* ── Numeración manual de contornos (Nivel 2) y «Ver en la imagen» ── */
+const NUM_OBS = [
+  { id: 'n1', location: 'Zona de 16 a 26', seen: 'Trazo claro.', toConfirm: 'Revisar.' },
+  { id: 'n2', location: 'Incisivos inferiores', seen: '42, 41, 31 y 32 se ven encimados.', toConfirm: 'Revisar.' },
+  { id: 'n3', location: 'Imagen de 1200 × 600', seen: 'Hay 16 px de borde, 30 contornos y 5 de 7 zonas; también 19, 29 y 56.', toConfirm: 'Revisar la imagen original.' },
+  { id: 'n4', location: 'Zona posterior', seen: 'Se ve 16 px de ancho junto a la 17.', toConfirm: 'Revisar.' },
+  { id: 'n5', location: 'Temporales', seen: 'Zona de 55 y 85.', toConfirm: 'Revisar.' }
+];
+async function numPage(width = 1440, observations = NUM_OBS) {
+  const o = await open(width); const calls = [], sam = [];
+  await route(o.page, calls, () => ({ body: { ...PILOT_OUT, observations } })); await samRoute(o.page, sam);
+  await load(o.page); await goSam(o.page); await o.page.waitForSelector('#out:not([hidden])');
+  await o.page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
+  return { ...o, calls, sam };
+}
+const paths = (page) => page.locator('#contours path.contour');
+const numOn = async (page) => { if ((await page.locator('#num-toggle').getAttribute('aria-pressed')) !== 'true') await page.click('#num-toggle'); };
+const pickNum = async (page, i, n, temp = false) => { await paths(page).nth(i).click(); if (temp) await page.click('#pk-temp'); await page.locator('.pk-n[data-n="' + n + '"]').click(); };
+const svgNums = (page) => page.locator('#contours text').allTextContents();
+const card = (page, i) => page.locator('#list li').nth(i);
+const hitCount = (page) => page.locator('#contours path.hit').count();
+
+test('«Numerar piezas»: aparece solo con contornos, activa los clics y evita ampliar; apagado todo es como antes', async (t) => {
+  if (!browser) return t.skip(reason);
+  const first = await open(); const c0 = [], s0 = [];
+  await route(first.page, c0, () => ({ body: PILOT_OUT })); await samRoute(first.page, s0);
+  try {
+    await load(first.page); await first.page.check('#test'); await first.page.check('#external'); await run(first.page); await first.page.waitForSelector('#out:not([hidden])');
+    assert.equal(await first.page.locator('#num-toggle').isVisible(), false, 'sin contornos de SAM no hay botón');
+  } finally { await first.context.close(); }
+  const { context, page, errors } = await numPage();
+  try {
+    const tg = page.locator('#num-toggle');
+    assert.equal((await tg.textContent()).trim(), 'Numerar contornos (tú)'); assert.equal(await tg.isVisible(), true); assert.equal(await tg.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#sam-toggle').isVisible(), true);
+    assert.equal(await paths(page).count(), 3);
+    assert.equal(await paths(page).first().getAttribute('role'), null); assert.equal(await paths(page).first().getAttribute('tabindex'), null);
+    assert.equal(await page.locator('#num-info').isVisible(), false);
+    // Apagado: tocar la imagen amplía; los contornos no abren nada.
+    await page.click('#zoom'); assert.match(await page.locator('#figure').getAttribute('class'), /big/); await page.keyboard.press('Escape');
+    assert.doesNotMatch(await page.locator('#figure').getAttribute('class'), /big/); assert.equal(await page.locator('#picker').isVisible(), false);
+    // Encendido.
+    await tg.click(); assert.equal(await tg.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await paths(page).evaluateAll((l) => l.map((e) => [e.getAttribute('role'), e.getAttribute('tabindex'), e.getAttribute('aria-label')])),
+      [['button', '0', 'Contorno 1 de 3, sin número'], ['button', '0', 'Contorno 2 de 3, sin número'], ['button', '0', 'Contorno 3 de 3, sin número']]);
+    assert.equal(await page.locator('#num-line').textContent(), '0 contornos numerados por ti');
+    assert.equal(await page.locator('#num-note').textContent(), 'Los números los pones tú; no son identificación automática.');
+    const img = await page.locator('#result-img').boundingBox();
+    await page.mouse.click(img.x + 6, img.y + 6); assert.doesNotMatch(await page.locator('#figure').getAttribute('class'), /big/, 'tocar la imagen fuera de un contorno no la amplía');
+    assert.equal(await page.locator('#picker').isVisible(), false);
+    await paths(page).nth(1).click(); assert.equal(await page.locator('#picker').isVisible(), true); assert.doesNotMatch(await page.locator('#figure').getAttribute('class'), /big/);
+    assert.equal(await page.locator('#picker-text').textContent(), 'Elige el número de la pieza (FDI). Lo pones tú: SAM no identifica piezas.');
+    assert.equal(await page.locator('#picker').getAttribute('role'), 'dialog'); assert.equal(await page.locator('#picker').getAttribute('aria-modal'), 'false');
+    // Orden de la arcada en radiografía.
+    const rows = await page.locator('.pk-row').evaluateAll((l) => l.map((r) => [...r.querySelectorAll('.pk-grp')].map((g) => [...g.querySelectorAll('button')].map((b) => b.textContent).join(' ')).join(' | ')));
+    assert.deepEqual(rows, ['18 17 16 15 14 13 12 11 | 21 22 23 24 25 26 27 28', '48 47 46 45 44 43 42 41 | 31 32 33 34 35 36 37 38']);
+    await page.click('#pk-temp'); assert.equal(await page.locator('#pk-temp').getAttribute('aria-pressed'), 'true');
+    const rowsT = await page.locator('.pk-row').evaluateAll((l) => l.map((r) => [...r.querySelectorAll('.pk-grp')].map((g) => [...g.querySelectorAll('button')].map((b) => b.textContent).join(' ')).join(' | ')));
+    assert.deepEqual(rowsT, ['55 54 53 52 51 | 61 62 63 64 65', '85 84 83 82 81 | 71 72 73 74 75']);
+    assert.equal((await page.locator('#pk-temp').textContent()).trim(), 'Dientes temporales'); assert.equal((await page.locator('#pk-clear').textContent()).trim(), 'Quitar número');
+    // Escape cierra y devuelve el foco al contorno.
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('#picker').isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Contorno 2 de 3, sin número');
+    // Apagar: vuelve el comportamiento de antes.
+    await tg.click(); assert.equal(await paths(page).first().getAttribute('role'), null); assert.equal(await page.locator('#num-info').isVisible(), false);
+    await page.click('#zoom'); assert.match(await page.locator('#figure').getAttribute('class'), /big/);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('numerar: texto SVG visible, un número = un contorno, quitar, temporales, teclado y la línea «N contornos numerados por ti»', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors, calls, sam } = await numPage();
+  try {
+    await numOn(page);
+    await pickNum(page, 0, 16);
+    assert.equal(await page.locator('#picker').isVisible(), false, 'elegir cierra el selector');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Contorno 1 de 3, número 16 puesto por ti');
+    assert.deepEqual(await svgNums(page), ['16']);
+    const tb = await page.locator('#contours text').boundingBox(), ib = await page.locator('#result-img').boundingBox();
+    assert.ok(tb.width > 10 && tb.height > 10 && tb.x >= ib.x && tb.x + tb.width <= ib.x + ib.width, 'texto legible dentro de la imagen');
+    assert.ok(parseFloat(await page.locator('#contours text').evaluate((e) => getComputedStyle(e).fontSize)) > 0);
+    assert.equal(await page.locator('#contours path.numbered').count(), 1);
+    assert.equal(await page.locator('#contours path.numbered').evaluate((e) => getComputedStyle(e).strokeWidth), '2.5px');
+    assert.equal(await page.locator('#num-line').textContent(), '1 contorno numerado por ti');
+    // Reasignar: el 16 pasa al contorno 2 y se le quita al 1.
+    await pickNum(page, 1, 16);
+    assert.deepEqual(await paths(page).evaluateAll((l) => l.map((e) => e.getAttribute('aria-label'))), ['Contorno 1 de 3, sin número', 'Contorno 2 de 3, número 16 puesto por ti', 'Contorno 3 de 3, sin número']);
+    assert.deepEqual(await svgNums(page), ['16']); assert.equal(await page.locator('#num-line').textContent(), '1 contorno numerado por ti');
+    // Un contorno, un solo número; temporales.
+    await pickNum(page, 1, 55, true); assert.deepEqual(await svgNums(page), ['55']);
+    await pickNum(page, 2, 36); assert.equal(await page.locator('#num-line').textContent(), '2 contornos numerados por ti');
+    // Al reabrir un contorno con temporal, el interruptor ya está activo y el número marcado.
+    await paths(page).nth(1).click(); assert.equal(await page.locator('#pk-temp').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('.pk-n[data-n="55"]').getAttribute('aria-pressed'), 'true');
+    await page.click('#pk-clear'); assert.deepEqual(await svgNums(page), ['36']); assert.equal(await page.locator('#num-line').textContent(), '1 contorno numerado por ti');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Contorno 2 de 3, sin número');
+    // Teclado: Tab desde la imagen llega al primer contorno; Enter abre; Enter sobre un número lo elige.
+    await page.focus('#zoom'); await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Contorno 1 de 3, sin número');
+    await page.keyboard.press('Enter'); assert.equal(await page.locator('#picker').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'pk-n');
+    await page.locator('.pk-n[data-n="21"]').focus(); await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Contorno 1 de 3, número 21 puesto por ti');
+    assert.deepEqual((await svgNums(page)).sort(), ['21', '36']);
+    // Nada se guarda ni se envía.
+    const stores = await page.evaluate(() => [Object.keys(localStorage), sessionStorage.length]); assert.deepEqual(stores, [['sb-rpxshsiwoxdbuevjjpfw-auth-token'], 0]);
+    assert.equal(calls.length, 1); assert.deepEqual(Object.keys(calls[0].body).sort(), ['imageBase64', 'mime', 'modality', 'testImageConfirmed']);
+    assert.deepEqual(sam.map((x) => x.action), ['start', 'status', 'status']);
+    assert.ok(!/pieza|number|fdi/i.test(JSON.stringify([calls[0].body, ...sam].map((b) => Object.keys(b)))), 'ningún campo de numeración viaja');
+    // Analizar otra imagen borra los números.
+    await page.click('#again'); assert.equal(await page.locator('#contours text').count(), 0);
+    await load(page); await goSam(page); await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
+    assert.equal(await page.locator('#contours text').count(), 0); assert.equal(await page.locator('#num-toggle').getAttribute('aria-pressed'), 'false'); assert.equal(await paths(page).first().getAttribute('role'), null);
+    await numOn(page); assert.equal(await page.locator('#num-line').textContent(), '0 contornos numerados por ti');
+    await pickNum(page, 0, 11);
+    // Cambiar el archivo desde el resultado también borra los números.
+    await page.setInputFiles('#file', { name: 'otra.png', mimeType: 'image/png', buffer: pngBuffer }); await page.waitForFunction(() => /Imagen lista/.test(document.getElementById('picked').textContent));
+    assert.equal(await page.locator('#contours text').count(), 0); assert.equal(await page.locator('#picker').isVisible(), false);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('«Ver en la imagen»: solo con números FDI válidos, sin expandir rangos; resalta los contornos numerados y limpia', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page, errors } = await numPage();
+  try {
+    const btn = (i) => card(page, i).getByRole('button', { name: /Resaltar mis números|Quitar resaltado/ });
+    assert.deepEqual([await btn(0).count(), await btn(1).count(), await btn(2).count(), await btn(3).count(), await btn(4).count()], [1, 1, 0, 1, 1], 'sin números válidos no hay botón (1200 × 600, 16 px, 30 contornos, 5 de 7, 19, 29, 56)');
+    // «de 16 a 26» → solo 16 y 26; 21 (intermedio) no se resalta.
+    await numOn(page); await pickNum(page, 0, 16); await pickNum(page, 1, 21); await pickNum(page, 2, 26);
+    assert.equal(await hitCount(page), 0);
+    await btn(0).click(); assert.equal((await btn(0).textContent()).trim(), 'Quitar resaltado');
+    assert.equal(await hitCount(page), 2); assert.deepEqual(await page.locator('#contours path').evaluateAll((l) => l.map((e) => e.classList.contains('hit'))), [true, false, true]);
+    const st = await page.locator('#contours path.hit').first().evaluate((e) => [getComputedStyle(e).strokeWidth, getComputedStyle(e).opacity]); assert.deepEqual(st, ['4px', '1']);
+    assert.equal(await page.locator('#contours path').nth(1).evaluate((e) => getComputedStyle(e).opacity), '0.3', 'el resto se atenúa');
+    assert.equal(await card(page, 0).locator('.hlmsg').textContent(), 'Resaltado: contornos que tú numeraste como 16, 26. Solo sigue los números que pusiste tú; no confirma que la descripción corresponda a ese contorno ni señala dónde está lo descrito.');
+    await btn(0).click(); assert.equal(await hitCount(page), 0); assert.match((await btn(0).textContent()).trim(), /^Resaltar mis números \(\d/);
+    // Otra observación sustituye al resaltado anterior.
+    await btn(0).click(); await btn(4).click(); assert.match((await btn(0).textContent()).trim(), /^Resaltar mis números \(\d/); assert.equal(await hitCount(page), 0);
+    assert.equal(await card(page, 4).locator('.hlmsg').textContent(), 'Ninguno de esos números está puesto en un contorno. Si quieres comprobarlo, activa «Numerar contornos (tú)» y numéralos tú, mirando la imagen y no la descripción.');
+    assert.equal(await page.locator('#contours path').first().evaluate((e) => getComputedStyle(e).opacity), '1', 'sin coincidencias no se atenúa nada');
+    // «42, 41, 31 y 32».
+    await pickNum(page, 0, 41); await pickNum(page, 1, 32); await pickNum(page, 2, 36);
+    await btn(1).click(); assert.deepEqual(await page.locator('#contours path').evaluateAll((l) => l.map((e) => e.classList.contains('hit'))), [true, true, false]);
+    assert.equal(await card(page, 4).locator('.hlmsg').textContent(), '', 'el mensaje de la otra tarjeta se limpia');
+    // «16 px junto a la 17»: solo el 17.
+    await pickNum(page, 0, 16); await pickNum(page, 1, 17); await btn(3).click();
+    assert.deepEqual(await page.locator('#contours path').evaluateAll((l) => l.map((e) => e.classList.contains('hit'))), [false, true, false]);
+    // Temporales 55 y 85.
+    await pickNum(page, 2, 85, true); await btn(4).click(); assert.deepEqual(await page.locator('#contours path').evaluateAll((l) => l.map((e) => e.classList.contains('hit'))), [false, false, true]);
+    // Las marcas siguen igual.
+    await card(page, 4).getByRole('button', { name: 'Ya la revisé' }).click(); assert.equal(await card(page, 4).locator('[data-spec-state]').textContent(), 'Marcada como revisada');
+    // Se limpia al analizar otra imagen.
+    await page.click('#again'); assert.equal(await hitCount(page), 0);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('numeración y resaltado: sin desbordes ni tapar el aviso, a 1440, 820, 390 y 320 px, normal y ampliada', async (t) => {
+  if (!browser) return t.skip(reason);
+  for (const width of [1440, 820, 390, 320]) {
+    const { context, page, errors } = await numPage(width);
+    try {
+      await numOn(page); await pickNum(page, 0, 16); await pickNum(page, 2, 26); await card(page, 0).getByRole('button', { name: /Resaltar mis números/ }).click();
+      assert.equal(await overflow(page), false, 'resaltado a ' + width);
+      await paths(page).nth(1).click(); assert.equal(await page.locator('#picker').isVisible(), true);
+      assert.equal(await overflow(page), false, 'selector abierto a ' + width);
+      const small = await page.evaluate(() => [...document.querySelectorAll('#picker button, #num-toggle, #list button')].filter((e) => e.offsetParent).filter((e) => e.getBoundingClientRect().height < 43.5 || (e.classList.contains('pk-n') && e.getBoundingClientRect().width < 43.5)).length);
+      assert.equal(small, 0, 'controles chicos a ' + width);
+      const pb = await page.locator('#picker').boundingBox(), cap = await page.locator('#figure figcaption').boundingBox(), nb = await page.locator('#out-notice').boundingBox();
+      assert.ok(pb.y + pb.height <= cap.y + 1 || pb.y >= cap.y + cap.height - 1, 'el selector no tapa el pie de la figura');
+      assert.ok(pb.x >= 0 && pb.x + pb.width <= width + 1);
+      assert.equal(await page.locator('#out-notice').isVisible(), true); void nb;
+      await page.keyboard.press('Escape');
+      // Ampliada (se amplía con el modo apagado y luego se activa).
+      await page.click('#num-toggle'); await page.click('#zoom'); assert.match(await page.locator('#figure').getAttribute('class'), /big/);
+      await page.evaluate(() => document.getElementById('num-toggle').click()); // el botón queda bajo la imagen ampliada
+      await paths(page).nth(1).click(); assert.equal(await page.locator('#picker').isVisible(), true);
+      const pz = await page.locator('#picker').boundingBox(), cz = await page.locator('#figure figcaption').boundingBox();
+      assert.ok(pz.y + pz.height <= cz.y + 1, 'ampliada: el selector queda sobre el aviso, sin taparlo'); assert.ok(pz.y >= 0 && cz.y + cz.height <= 900 + 1);
+      assert.match(await page.locator('#zoom-hint').textContent(), /No es un informe ni un diagnóstico/); assert.equal(await overflow(page), false, 'ampliada a ' + width);
+      await page.locator('.pk-n[data-n="14"]').click(); assert.ok((await svgNums(page)).includes('14'));
+      await page.mouse.click(5, 5); // fuera de los contornos: cerrar la ampliada sigue siendo posible
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});
+
+test('capturas de QA de la numeración (390 y 1440 px)', async (t) => {
+  if (!browser) return t.skip(reason);
+  const dir = process.env.SMYL_QA_SHOTS; if (!dir) return t.skip('define SMYL_QA_SHOTS para guardar capturas');
+  for (const width of [390, 1440]) {
+    const { context, page } = await numPage(width);
+    try {
+      await numOn(page); await pickNum(page, 0, 16); await pickNum(page, 1, 21); await pickNum(page, 2, 26);
+      await card(page, 0).getByRole('button', { name: /Resaltar mis números/ }).click(); await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(dir, 'numeracion-' + width + '.png') });
+      await paths(page).nth(1).click(); await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(dir, 'selector-' + width + '.png') });
+    } finally { await context.close(); }
+  }
+});
+
+test('código de la numeración: sin almacenamiento ni red nueva, textos fijos citados', async () => {
+  const html = fs.readFileSync(path.join(root, 'descripcion-radiografia.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'descripcion-radiografia.js'), 'utf8');
+  assert.doesNotMatch(js, /localStorage|sessionStorage|innerHTML|insertAdjacentHTML/); assert.equal((js.match(/fetch\(/g) || []).length, 1);
+  assert.match(js, /Elige el número de la pieza \(FDI\)\. Lo pones tú: SAM no identifica piezas\./);
+  assert.match(js, /Ninguno de esos números está puesto en un contorno\. Si quieres comprobarlo, activa «Numerar contornos \(tú\)» y numéralos tú, mirando la imagen y no la descripción\./);
+  assert.match(html, /Los números los pones tú; no son identificación automática\./); assert.match(html, />Numerar contornos \(tú\)</);
+  assert.doesNotMatch(js + html, /identificad[oa]s? autom|detecta(n|r)? (las )?piezas|numera(n)? autom|precisión/i);
+});
+
+test('resaltado: aviso fijo con los números y «Sin numerar»; el extractor ignora años, días y meses', async (t) => {
+  if (!browser) return t.skip(reason);
+  const js = fs.readFileSync(path.join(root, 'descripcion-radiografia.js'), 'utf8');
+  assert.match(js, /Solo sigue los números que pusiste tú; no confirma que la descripción corresponda a ese contorno ni señala dónde está lo descrito\./);
+  assert.match(js, /Sin numerar: /); assert.match(js, /a\[ñn\]os\?\|d\[ií\]as\?\|mes\(es\)\?\|semanas\?\|veces/);
+  assert.doesNotMatch(js, /pieza ' \+ v/);
 });

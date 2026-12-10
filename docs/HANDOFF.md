@@ -1,3 +1,20 @@
+## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
+
+- **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
+- **Arreglo** (`smyl-protocol-checklist.js` v28, `.css` v19, sobre las v27/v18 de main):
+  - La barra fija de «Siguiente» de Antes y Durante lleva también «Guardar borrador» (`.nt-next-draft`), con el mismo guardado (`runSave(false)`), el mismo texto «Guardando…» y debajo «Borrador guardado · hh:mm».
+  - Se oculta con la nota bloqueada o con la hoja de firma abierta, igual que el pie.
+  - En escritorio esa copia no se ve (el pie ya está a la vista). No lleva la clase `pc-draft`, así que las pruebas que buscan el botón del pie no cambian.
+- `CACHE_VERSION` `-borrador-celular-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-borrador-celular.test.mjs` (4 pruebas; mutaciones `sin_boton_celular`, `visible_en_escritorio`, `no_guarda`, `visible_con_hoja_de_firma`).
+- **No probado:** celular real; solo Chromium a 390 px.
+## 2026-12-10 — Claude — Página simple, Nivel 2: la persona numera contornos y las observaciones se ligan por número
+
+- **Por qué:** la persona dueña pidió identificar el número de diente y que al tocar una observación se señale la pieza. Decisión: sin numeración automática (30 contornos de SAM no coinciden con 32 piezas; acerca el producto a dispositivo médico; el lab ya deja la numeración a la persona). Se hizo el «Nivel 2».
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=5`). Botón «Numerar contornos (tú)»: con el modo activo se toca un contorno y se elige su número FDI (selector con «Dientes temporales» y «Quitar número»; un número = un contorno). El número se ve sobre el contorno; vive solo en memoria. Cada tarjeta de la IA que mencione números FDI válidos (sin expandir rangos; ignora medidas, años, días) muestra «Resaltar mis números (…)», que resalta (ámbar discontinuo) los contornos que la persona numeró así, con el aviso de que no confirma que la descripción corresponda a ese contorno.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 50/50 en Chromium con funciones simuladas (1 omitida: capturas, se activa con `SMYL_QA_SHOTS=<carpeta>`).
+- **Límites:** no se probó con la IA ni SAM reales, ni celular físico ni lector de pantalla. Un número mal puesto por la persona produce un resaltado erróneo creíble; el aviso lo advierte, pero es el riesgo principal. El software no localiza lo descrito.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1: vincular texto con regiones aunque sea por números de la persona); sesiones con dentistas.
 ## 2026-12-10 — Claude — Consulta: «Pedir reseña» con permiso de promociones y «Cotizar» (Fase D, sin SQL; cambia la Edge Function `lana-inbox`)
 
 - **Qué:**
