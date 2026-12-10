@@ -1,3 +1,10 @@
+## 2026-12-10 — Claude — Piloto radiográfico: límite a la posición de piezas (revisión de r3/r4) y guion de prueba con dentistas
+
+- **Por qué:** la lectura real con el bundle nuevo ya describía sin interpretar, pero r3 y r4 daban posición vertical, orientación y eje de las últimas piezas de cada lado (datos de entrada de una clasificación de impactación). `cofepris-guard`: CAMBIOS REQUERIDOS, aplicados (REGISTRO).
+- **Qué:** los tres prompts prohíben clasificar posición, erupción y eje; la panorámica ya no pide piezas «no erupcionadas» ni relación con el nervio. Filtro de servidor: categoría `posicion/erupcion/nervio`, con vectores. Bundle regenerado. Nuevo guion de sesión con 2–3 dentistas: `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md` (Fase 2).
+- **Límites:** no se corrió el modelo con el texto nuevo. «Material retenido» puede dar un falso positivo del filtro (se acepta: el filtro falla cerrado). Panorámica a 9959 de 10000 caracteres del tope de la prueba.
+- **Falta:** pegar el bundle en Supabase; sesión con dentistas; respuesta del asesor al punto 4.1.
+
 ## 2026-12-09 — Claude — Piloto radiográfico: «comprobar en boca» sin repetirse y «cervical» con explicación
 
 - **Por qué:** en la segunda lectura real las descripciones ya no interpretaban y «qué confirmar» era distinto por señal, pero «comprobar en boca» salía en dos señales y quedaban «tercio cervical», «cuello de la pieza» y «región cervical» sin explicar.
