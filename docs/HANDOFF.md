@@ -15,7 +15,7 @@
   - Ficha y Consultorio solo tienen prueba estática; no corrí el diálogo real en navegador.
   - No probé la rama de refresco de la ficha ni el envío real por WhatsApp.
   - El botón no reaparece tras recargar; queda la opción en la lista de Notas.
-  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. No se verificó desde aquí que la función `lana-aftercare` esté desplegada.
+  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. El 2026-12-10 Ricardo confirmó que `lana-aftercare` está publicada (GET a `/functions/v1/lana-aftercare` responde `{"ok":false}`, el 405 esperado; no 404).
 ## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
 
 - **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
