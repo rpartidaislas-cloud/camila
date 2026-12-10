@@ -205,6 +205,7 @@ const MUST_REJECT = {
   'entidades (ampliación)': ['Lesión radiolúcida periapical en 36', 'Zona de infección aparente', 'Inflamación', 'Enfermedad periodontal', 'Aspecto maligno', 'benigno', 'Cáncer', 'Metástasis', 'Diente cariado', 'anquilosis', 'descalcificación'],
   'dudas/sospecha': ['sospecha', 'Sospechoso', 'posiblemente algo', 'quizá', 'tal vez'],
   seguimiento: ['seguimiento', 'radiografía de control'],
+  'posicion/erupcion/nervio': ['Tercer molar impactado', 'pieza retenida', 'semi-incluida', 'molar incluido', 'posición mesioangular', 'distoangular', 'clasificación de Pell y Gregory', 'Winter', 'en contacto con el nervio', 'cercano al nervio dentario', 'parestesia'],
   ingles: ['Periapical abscess', 'cyst', 'healthy bone', 'I recommend extraction', 'no findings'],
   'via aerea': ['hipertrofia adenoidea', 'apnea', 'amígdalas'],
   'calidad del tratamiento': ['sobreextendida', 'subobturado', 'sobreobturación', 'obturación deficiente', 'obturación corta', 'obturación adecuada'],
@@ -229,7 +230,7 @@ const MUST_ACCEPT = [
   'Contraste bajo en la zona apical', 'Borde cortical interrumpido en la imagen, a revisar en la imagen original', 'Radiopacidad lineal sobre la raíz de 11',
   'Densidad reducida en la región interradicular de 46', 'Pieza 38 parcialmente visible', 'Imagen con ruido y poca nitidez en el sector posterior derecho',
   'Superposición de estructuras en la región premolar izquierda', 'Obturación radiopaca en 16', 'Espacio del ligamento periodontal visible en 21',
-  'Comprobar en la imagen original', 'Revisar en la imagen original', 'Posición de la cabeza inclinada', 'Normalmente se ve así por la técnica', 'Interproximal entre 24 y 25',
+  'La pieza inferior más distal presenta un eje aparente inclinado respecto a las piezas vecinas', 'Corona orientada en dirección aparente hacia distal, por encima del plano oclusal aparente', 'Las líneas radiopacas del conducto mandibular se ven tenues y no son valorables', 'Material incluido en la imagen', 'Comprobar en la imagen original', 'Revisar en la imagen original', 'Posición de la cabeza inclinada', 'Normalmente se ve así por la técnica', 'Interproximal entre 24 y 25',
 ];
 test('filtro: frases descriptivas válidas se aceptan', () => {
   for (const phrase of MUST_ACCEPT) assert.equal(Filter.findForbidden(phrase), null, `no debía rechazarse: «${phrase}»`);
