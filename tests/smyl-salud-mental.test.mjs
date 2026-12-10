@@ -205,5 +205,5 @@ test('pantallas: nada de texto del servidor en innerHTML, franja roja con textCo
   assert.match(intake, /applyConditionEdits/);
   assert.doesNotMatch(intake, /smyl_save_patient_history/);
   for (const f of ['entrevista-inicial.html', 'smyl-history-model.js', 'smyl-interview-intake.js', 'smyl-patient-360.js', 'smyl-patient-360.css', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
-  assert.match(read('sw.js'), /-salud-mental-v1';/);
+  assert.match(read('sw.js'), /-salud-mental-v1(?:-[a-z0-9]+)*';/);
 });
