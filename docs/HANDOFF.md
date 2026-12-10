@@ -1,4 +1,4 @@
-## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (con SQL `20270202100000`, aplicar a mano)
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (SQL `20270202100000` aplicado en SMYL; verificación todo true)
 
 - **Pedido de Ricardo:** ver en la Consulta, antes de empezar, las radiografías, fotos y hallazgos de la pieza que se va a tratar.
 - **SQL** `supabase/migrations/20270202100000_smyl_consulta_tooth_evidence.sql`: función de solo lectura `smyl_consulta_tooth_evidence(p_patient_id, p_teeth text[])`, security definer.
