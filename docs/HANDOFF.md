@@ -16044,3 +16044,7 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - `app.html` carga `smyl-inbox.css?v=88`; `sw.js` suma `-chat-visual-v1`. CSS, app y service worker están sincronizados con `mobile/www/`.
 - `tests/smyl-inbox-attention-ux-browser.test.mjs` comprueba que las pestañas y contadores no se encimen ni se recorten al redimensionar la bandeja. Revisado en Chrome a 1440, 390 y 320 px, sin desbordamiento horizontal.
 - Publicado el 2026-12-07 en `main` con el commit de integración `78b04f53`. GitHub Pages terminó con estado `built`; `https://app.smyldesign.ai/app.html` sirvió CSS v88 y el service worker incluyó `-chat-visual-v1`. Tras integrar el cambio concurrente de MILA, pasaron 20 pruebas de navegador y 5 de PWA.
+
+## 2026-12-10 · Claude · Revisión del alta de producto de Inventarios y propuesta «inventario simple»
+- Solo documentación: `docs/INVENTARIO_SIMPLE_REVISION.md` (qué tiene hoy el alta, qué le estorba al dentista, alta en una pantalla con 4 preguntas, tipos de uso «se gasta completo / dura varios pacientes / instrumental», botón «Se terminó», atajo «Se acabó un producto» en Consultorio → Herramientas clínicas (`smyl-clinical-tools.js`), cambios de datos y fases). Sin código ni migración; faltan decisiones de la persona (caducidad, sucursales, anestesia, permisos, tamaño del catálogo inicial).
+- Aclaración: los accesos del icono de la app (`manifest-app.json → shortcuts`) no funcionan en iPhone; el atajo útil es la tarjeta dentro de Consultorio.
