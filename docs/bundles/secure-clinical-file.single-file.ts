@@ -255,7 +255,7 @@ return { makeCors, corsPublic, corsHeaders };
 })();
 
 // ── _shared/patient-scope.ts ──
-const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+const { actorCanAccessPatient, filterAccessiblePatients, actorCanAccessCase } = (() => {
 // Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
 // Un valor que declara el navegador no decide la regla: la base la resuelve con
 // smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
@@ -302,7 +302,38 @@ async function filterAccessiblePatients<T>(
   return rows.filter((_row, i) => checks[i]);
 }
 
-return { actorCanAccessPatient, filterAccessiblePatients };
+// Casos de simulación (camila_casos): la base decide con smyl_actor_case_visible_explicit (misma regla que la RLS): con paciente
+// (propio o el de su vínculo de chat) rige el alcance del paciente; sin paciente y con creador, solo él y el perfil global;
+// sin paciente ni creador (casos viejos, prospectos), como hasta ahora (el permiso clínico lo comprueba quien llama).
+// Falla cerrado ante cualquier error.
+interface CaseScopeRow {
+  id?: string | null;
+  paciente_id?: string | null;
+  user_id?: string | null;
+}
+
+async function actorCanAccessCase(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  row: CaseScopeRow | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !row || !row.id) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_case_visible_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_case: row.id,
+      p_paciente: row.paciente_id ?? null,
+      p_user: row.user_id ?? null,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients, actorCanAccessCase };
 })();
 
 // ── secure-clinical-file/index.ts ──
