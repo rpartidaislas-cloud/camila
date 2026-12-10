@@ -1,3 +1,14 @@
+## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
+
+- **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la etapa Cierre (Fase 4). En Servicio y Nota no había forma de guardar el borrador.
+- **Arreglo** (`smyl-protocol-checklist.js` v24, `.css` v17):
+  - La barra fija de «Siguiente» de Servicio y Nota lleva también «Guardar borrador» (`.nt-next-draft`), con el mismo guardado (`runSave(false)`), el mismo texto «Guardando…» y debajo «Borrador guardado · hh:mm».
+  - Se oculta con la nota bloqueada o con la hoja de firma abierta, igual que el pie.
+  - En escritorio esa copia no se ve (el pie ya está a la vista). No lleva la clase `pc-draft`, así que las pruebas que buscan el botón del pie no cambian.
+- `CACHE_VERSION` `-borrador-celular-v1`. Copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-borrador-celular.test.mjs` (4 pruebas; mutaciones `sin_boton_celular`, `visible_en_escritorio`, `no_guarda`, `visible_con_hoja_de_firma`).
+- **No probado:** celular real; solo Chromium a 390 px.
+
 ## 2026-12-10 — Claude — Humo de la ficha: ya no depende de la hora en que se corre
 
 - **Qué fallaba:** en `tests/qa/ficha-contexto-smoke.cjs`, de madrugada (UTC) fallaban 3 comprobaciones de la Consulta («Profilaxis», nota con espacios de 16 px). Fallaba igual en main. Los datos de `tests/qa/fake-supabase-agenda.js` fechan las citas «hace N horas»: corrida a las 04:00, la cita atendida de hace 5 h caía en el día anterior y la Consulta quedaba sin la cita de hoy. La app está bien.

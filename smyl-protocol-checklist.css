@@ -282,6 +282,8 @@ textarea.pc-input{resize:vertical;min-height:64px}
 }
 /* La barra de abajo de la app profesional (.pro-mobile-nav) se oculta solo en la pestaña Consulta y en teléfono, donde esta tarjeta trae su propia barra. */
 @media (max-width:640px){ body:has(#p-paciente-detalle.activa .p360-root > [data-p360-panel="notes"]:not([hidden]) .nt-live) .pro-mobile-nav{display:none!important} }
+/* «Guardar borrador» de la barra de «Siguiente»: solo en el teléfono (en escritorio está en el pie de «Antes de firmar»). */
+.pc-wrap .nt-next-draft,.nt-next-saved{display:none}
 /* Pantallas angostas o táctiles: objetivos de 44 px. */
 @media (max-width:640px),(pointer:coarse){
   .nt-head-a>.pc-btn,.nt-head-a>.p360-others>.btn,.pc-allergy{min-height:44px}
@@ -316,7 +318,10 @@ textarea.pc-input{resize:vertical;min-height:64px}
   .nt-stages{gap:4px}
   .pc-wrap .nt-stage{flex-direction:column;justify-content:center;gap:2px;padding:4px;font-size:13px}
   .nt-next-w{position:fixed;left:0;right:0;bottom:0;z-index:899;box-sizing:border-box;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #e3e8f0;background:#fff;box-shadow:0 -6px 18px rgba(11,27,46,.12)}
-  .pc-wrap .nt-next{width:100%;min-height:48px}
+  .pc-wrap .nt-next{flex:1 1 0;width:auto;min-height:48px}
+  .nt-next-w{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+  .pc-wrap .nt-next-w .nt-next-draft:not([hidden]){display:inline-flex;align-items:center;flex:none;min-height:46px}
+  .nt-next-w .nt-next-saved:not([hidden]){display:block;flex:1 1 100%;text-align:center;font-size:13px;color:#52637a}
   .nt-close .nt-next-w{display:none}
   .nt-live:not([data-view="3"]) .nt-aside{display:contents}
   .nt-live:not([data-view="3"]) .nt-aside>.nt-foot{display:none}

@@ -894,6 +894,11 @@
       els.draftBtn.textContent = signBusy && !signOpen ? 'Guardando…' : 'Guardar borrador';
       var at = st.note.draftAt ? new Date(st.note.draftAt) : null, hhmm = at && !isNaN(at.getTime()) ? ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2) : '';
       els.draftSaved.textContent = hhmm ? 'Borrador guardado · ' + hhmm : ''; els.draftSaved.hidden = !hhmm;
+      [1, 2].forEach(function (n) {
+        var d = els['draft' + n], ds = els['draftSaved' + n]; if (!d) return;
+        d.hidden = lock || signOpen; d.disabled = signBusy; d.textContent = els.draftBtn.textContent;
+        ds.textContent = els.draftSaved.textContent; ds.hidden = d.hidden || !hhmm;
+      });
     }
     // El doctor confirma algo propuesto por MILA: lo da por revisado.
     function accept(key) {
@@ -1724,7 +1729,14 @@
     // «Siguiente» al pie de cada etapa abierta; la última pasa por openSign (con sus reglas de siempre).
     function nextBtn(n) {
       var w = el('div', 'nt-next-w'), b = btn(n === 1 ? 'Siguiente: Nota' : n === 2 ? 'Siguiente: Cierre' : 'Revisar y firmar', 'pc-btn pc-primary nt-next', function () { if (n < 3) setView(n + 1, true); else openSign(); });
-      b.dataset.next = String(n); els['next' + n] = b; w.append(b); return w;
+      b.dataset.next = String(n); els['next' + n] = b; w.append(b);
+      // En el teléfono el pie de «Antes de firmar» solo se ve en la etapa Firmar: la barra fija de «Siguiente» lleva también «Guardar borrador»
+      // (mismo guardado que el del pie; en escritorio se oculta porque el pie ya está a la vista).
+      if (n < 3) {
+        var d = btn('Guardar borrador', 'pc-btn nt-link nt-next-draft', function () { runSave(false); }), ds = el('span', 'nt-next-saved', '', { role: 'status' });
+        ds.hidden = true; els['draft' + n] = d; els['draftSaved' + n] = ds; w.append(d, ds);
+      }
+      return w;
     }
     function procBar() {
       var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Servicio'), servicesBlock(), nextBtn(1));
