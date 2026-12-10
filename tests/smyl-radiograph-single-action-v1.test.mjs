@@ -61,7 +61,7 @@ test('web y PWA distribuyen el mismo flujo y fuerzan una caché nueva', () => {
     'smyl-radiograph-review.js?v=35',
     'smyl-dental-record.js?v=44',
     'smyl-case-workspace.js?v=52',
-    'smyl-evidence-center-integration.js?v=21',
+    'smyl-evidence-center-integration.js?v=22',
     'smyl-evidence-center-integration.css?v=7'
   ]) {
     const [name, version] = tag.split('?v=');

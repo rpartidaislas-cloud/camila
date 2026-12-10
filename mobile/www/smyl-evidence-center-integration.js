@@ -553,13 +553,13 @@
     const center = state.center;
     if (!center?.dialog) return;
     const originalOpenAdd = center.openAdd.bind(center);
-    center.openAdd = modality => {
+    center.openAdd = (modality, opts) => {
       const capability = modality ? creationCapability(modality) : null;
       if (capability && !capability.enabled) {
         announce(state, capability.reason, 'attention');
         return false;
       }
-      return originalOpenAdd(modality);
+      return originalOpenAdd(modality, opts);
     };
   }
 
@@ -1178,10 +1178,12 @@
       openItem(state, item);
       return true;
     },
-    openAdd(modality) {
+    openAdd(modality, opts) {
       if (!current(active)) mount();
       if (!current(active) || !active.center) return false;
-      return active.center.openAdd(modality || undefined) !== false;
+      const patient = global.pacienteActual;
+      const patientName = [patient?.nombre, patient?.apellido].filter(Boolean).join(' ');
+      return active.center.openAdd(modality || undefined, { patientName, tooth: opts?.tooth || '' }) !== false;
     }
   });
 

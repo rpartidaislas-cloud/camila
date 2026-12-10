@@ -1069,7 +1069,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-encounters.js?v=4"></script>
 <script defer src="smyl-privacy-notice.js?v=3"></script>
 <script defer src="smyl-history-interview.js?v=1"></script>
-<script defer src="smyl-clinical-tools.js?v=2"></script>
+<script defer src="smyl-clinical-tools.js?v=3"></script>
 <script defer src="smyl-consultorio.js?v=29"></script>
 <link rel="stylesheet" href="smyl-clinic-setup.css?v=6">
 <script defer src="smyl-clinic-setup.js?v=10"></script>
@@ -1112,7 +1112,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-clinic.js?v=41"></script>
 <link rel="stylesheet" href="smyl-patient-import.css?v=2">
 <script defer src="smyl-patient-import.js?v=4"></script>
-<link rel="stylesheet" href="smyl-patient-360.css?v=46">
+<link rel="stylesheet" href="smyl-patient-360.css?v=47">
 <link rel="stylesheet" href="smyl-patient-privacy-panel.css?v=5">
 <link rel="stylesheet" href="smyl-mila-interview.css?v=6">
 <link rel="stylesheet" href="smyl-interview-intake.css?v=5">
@@ -1128,10 +1128,10 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-procedure-safety.js?v=12"></script>
 <link rel="stylesheet" href="smyl-protocol-checklist.css?v=21">
 <script defer src="smyl-consulta-plantillas.js?v=6"></script>
-<script defer src="smyl-protocol-checklist.js?v=30"></script>
+<script defer src="smyl-protocol-checklist.js?v=31"></script>
 <link rel="stylesheet" href="smyl-encounter-panel.css?v=7">
 <script defer src="smyl-encounter-panel.js?v=12"></script>
-<script defer src="smyl-patient-360.js?v=81"></script>
+<script defer src="smyl-patient-360.js?v=82"></script>
 <script defer src="vendor/qrcode-generator-1.4.4.js"></script>
 <script defer src="smyl-mila-interview.js?v=8"></script>
 <script defer src="smyl-interview-intake.js?v=14"></script>
@@ -1201,7 +1201,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-evidence-model.js?v=2"></script>
 <script defer src="smyl-evidence-workspace.js?v=1"></script>
 <script defer src="smyl-evidence-categories.js?v=1"></script>
-<script defer src="smyl-evidence-center.js?v=19"></script>
+<script defer src="smyl-evidence-center.js?v=20"></script>
 <script defer src="smyl-clinical-photo-service.js?v=2"></script>
 <link rel="stylesheet" href="smyl-clinical-photo-review.css?v=2">
 <link rel="stylesheet" href="smyl-case-workspace.css?v=48">
@@ -1226,7 +1226,7 @@ input,textarea,select{touch-action:manipulation;font-size:16px!important}
 <script defer src="smyl-visit-scope.js?v=1"></script>
 <script defer src="smyl-case-workspace.js?v=71"></script>
 <script defer src="smyl-clinical-photo-review.js?v=6"></script>
-<script defer src="smyl-evidence-center-integration.js?v=21"></script>
+<script defer src="smyl-evidence-center-integration.js?v=22"></script>
 <link rel="stylesheet" href="smyl-professional-v3.css?v=17">
 <script defer src="smyl-professional-v3.js?v=20"></script>
 <link rel="stylesheet" href="smyl-dialog-system.css?v=3">
@@ -3174,10 +3174,17 @@ async function continuarConUsuario(authUser) {
   } else if (qp.get('ir')) {
     // Accesos directos del ícono de la PWA (manifest-app.json → shortcuts)
     var rutaDirecta = qp.get('ir');
+    if (rutaDirecta === 'evidencia') {
+      // «Evidencia» no es un panel: abre el Consultorio y, encima, la herramienta para agregar radiografías y fotos.
+      if (document.getElementById('p-consultorio')) ir('consultorio');
+      history.replaceState(null, '', location.pathname);
+      smylAbrirAtajoEvidencia();
+    } else {
     ir(rutaDirecta);
     // El Centro de canales conserva su sección en la URL: así funcionan recarga,
     // enlaces directos y atrás/adelante. Los demás atajos siguen siendo de un solo uso.
     if (rutaDirecta !== 'conexiones') history.replaceState(null, '', location.pathname);
+    }
   } else {
     var rutaGuardada = null;
     try { rutaGuardada = sessionStorage.getItem('smyl_route'); } catch (_) {}
@@ -3193,6 +3200,15 @@ async function continuarConUsuario(authUser) {
   cargarEquipo();
   aplicarRestriccionesStaff();
   mostrarAvisoSuscripcionVencida();
+}
+
+// Atajo «Evidencia» del ícono de la PWA: espera brevemente a que cargue la herramienta (los scripts son diferidos).
+function smylAbrirAtajoEvidencia() {
+  var intentos = 0;
+  (function probar() {
+    if (window.SmylClinicalTools && typeof window.SmylClinicalTools.open === 'function') { window.SmylClinicalTools.open({ tool: 'evidence' }); return; }
+    if (++intentos < 40) setTimeout(probar, 250);
+  })();
 }
 
 function mostrarAvisoSuscripcionVencida() {

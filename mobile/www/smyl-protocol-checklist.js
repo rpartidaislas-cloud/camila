@@ -2252,6 +2252,17 @@
         if (host.isConnected) paintImages();
       });
     }
+    // Al guardar evidencia (radiografía, foto o archivo) la lista se actualiza sola, si ya se había cargado alguna vez y es del mismo paciente.
+    var IMG_EVENTS = ['smyl:dental-context-updated', 'smyl:clinical-photo-indexed', 'smyl:patient-file-created'];
+    function onImgEvent(e) {
+      if (disposed || img.status === 'idle' || !host.isConnected) return;
+      var d = (e && e.detail) || {};
+      if (d.patient && String(d.patient) !== String(c.patient)) return;
+      if (d.tenant && c.tenant && String(d.tenant) !== String(c.tenant)) return;
+      if (d.reason === 'draft' || d.reason === 'dentition') return; // borradores del mapa: no cambian las imágenes
+      imgLoad(true); paintImages();
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) IMG_EVENTS.forEach(function (n) { window.addEventListener(n, onImgEvent); });
     function imgHost(name, arg) {
       var fn = c[name]; if (typeof fn !== 'function') return;
       try { fn({ teeth: arg.slice() }); } catch (e) { /* el anfitrión decide */ }
@@ -2627,7 +2638,7 @@
     watch();
     applyKits();
     ensureCatalog();
-    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; if (root.removeEventListener) root.removeEventListener('smyl:inbox-access', onInboxAccess); closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; if (typeof window !== 'undefined' && window.removeEventListener) IMG_EVENTS.forEach(function (n) { window.removeEventListener(n, onImgEvent); }); if (root.removeEventListener) root.removeEventListener('smyl:inbox-access', onInboxAccess); closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
   /* La parte del plan que la cita lleva ligada (smyl_appointment_procedure). La lee quien monta la tarjeta y se la pasa con setPlanItem.

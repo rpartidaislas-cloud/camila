@@ -1,3 +1,23 @@
+## 2026-12-10 — Claude — Ficha más limpia y atajo «Evidencia» en el celular (sin SQL)
+
+- **Pedido de Ricardo:** limpiar el Resumen de la ficha (alergia repetida, tarjetas vacías, espacios) y un atajo en el celular para fotografiar o subir radiografías y fotos de un paciente.
+- **Ficha** (`smyl-patient-360.js` v82, `.css` v47):
+  - La alergia ya no se repite en «Alerta clínica». En «Datos clave» la fila Alergias se quita solo si la franja muestra alergias confirmadas; sin confirmar sigue visible. La franja tiene «Revisar en Historia clínica».
+  - Debajo del nombre: edad · sexo (sin teléfono ni correo, por la regla de `tests/patient-context-summary.test.mjs`). El chip «Sin datos fiscales» ya no sale en la cabecera; «$X por cobrar» sí.
+  - Contexto compacto («Sin cargos · Sin cita próxima · Primera visita») cuando todo está vacío; con datos, las 3 tarjetas.
+  - Menos espacios; «Siguiente paso» alineado arriba; se oculta la cabecera vieja con `:has()` (sin soporte, solo se ve duplicado el nombre). «Antes de atender».
+- **Atajo** (`manifest-app.json` → «Evidencia», `app.html?ir=evidencia`):
+  - Abre la herramienta nueva «Agregar evidencia» de `smyl-clinical-tools.js` (v3; también como tarjeta en Consultorio y Agenda): elegir paciente → abre su ficha → abre «Agregar evidencia».
+  - Comprueba en cada intento que el paciente abierto sea el elegido (si cambia, se detiene). Aviso si falta `clinical.write`; el servidor valida igual.
+- **Ventana «Agregar evidencia»** (`smyl-evidence-center.js` v20, integración v22): línea «Paciente: …»; «Tomar foto» también en Radiografía; la pieza de la Consulta se prellena en fotos y documentos; arreglo de `guardUnavailableCreation`, que perdía las opciones.
+- **«Imágenes de esta zona»** (`smyl-protocol-checklist.js` v31) se recarga sola al guardar evidencia del mismo paciente.
+- **No se hizo:**
+  - Fecha de hoy en radiografía: `tests/smyl-evidence-radiograph-location-contract.test.mjs` lo prohíbe a propósito.
+  - Pieza en radiografía: espera la decisión de Ricardo; necesita SQL.
+- `CACHE_VERSION` `-ficha-evidencia-v1`; copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-ficha-resumen-limpia.test.mjs` (7 mutaciones) y `tests/smyl-evidencia-atajo.test.mjs` (13 mutaciones). Reviewer: aprobado tras el arreglo del paciente activo.
+- **No probado:** atajo en la PWA instalada, cámara real con `capture`, contexto compacto en navegador real.
+
 ## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (SQL `20270202100000` aplicado en SMYL; verificación todo true)
 
 - **Pedido de Ricardo:** ver en la Consulta, antes de empezar, las radiografías, fotos y hallazgos de la pieza que se va a tratar.

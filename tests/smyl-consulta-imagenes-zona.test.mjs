@@ -185,6 +185,6 @@ test('botones: «Ver todas» y «Agregar» llaman al anfitrión con {teeth}; sin
 
 test('versiones: app.html y sw.js cargan lo nuevo y mobile/www es idéntico', () => {
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
-  assert.match(read('sw.js'), /imagenes-zona-v1'/);
+  assert.match(read('sw.js'), /imagenes-zona-v1(-[a-z0-9-]+)?'/);
   for (const h of ['smyl-patient-360.js', 'smyl-consultorio.js']) assert.match(read(h), /onOpenEvidence/);
 });

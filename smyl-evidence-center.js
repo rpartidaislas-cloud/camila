@@ -886,7 +886,7 @@
       return types.includes(fallback) ? fallback : (types[0] || 'other');
     }
 
-    openAdd(preselectedModality) {
+    openAdd(preselectedModality, opts) {
       this.returnFocus = document.activeElement;
       const available = this.quickModalities();
       const memory = this.remembered();
@@ -897,7 +897,11 @@
       const wanted = this.clinicalCategories.some(category => !category.archived && category.id === this.filter)
         ? [this.filter]
         : (Array.isArray(memory.categoryIds) ? memory.categoryIds.filter(id => active.has(id)) : []);
-      this.draft = { modality, files: [], date: '', categoryIds: wanted, regionPreset: '', tooth: '', title: '' };
+      // Datos que la Consulta ya conoce: nombre del paciente (solo para mostrar) y primera pieza (solo si es FDI válida).
+      const patientName = String(opts?.patientName || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      const tooth = String(opts?.tooth || '').trim();
+      const toothOk = /^([1-4][1-8]|[5-8][1-5])$/.test(tooth);
+      this.draft = { modality, files: [], date: '', categoryIds: wanted, regionPreset: toothOk ? 'tooth' : '', tooth: toothOk ? tooth : '', title: '', patientName, toothPrefilled: toothOk };
       this.releasePreview();
       this.renderAdd();
       if (typeof this.dialog.showModal === 'function') this.dialog.showModal();
@@ -943,6 +947,7 @@
       const title = element('div');
       title.append(element('span', 'sec-kicker', 'EVIDENCIA CLÍNICA'), element('h2', '', 'Agregar evidencia'));
       title.querySelector('h2').id = 'sec-dialog-title';
+      if (this.draft.patientName) { const who = element('p', 'sec-file-help sec-dialog-patient', `Paciente: ${this.draft.patientName}`); title.append(who); }
       head.append(title, button('Cerrar', 'sec-close', () => this.closeAdd()));
       const body = element('div', 'sec-dialog-body');
       const form = element('form', 'sec-form sec-quickadd');
@@ -983,7 +988,7 @@
       const picks = element('div', 'sec-drop');
       const pick = button(this.draft.files.length ? (isRadiograph ? 'Cambiar archivo' : 'Agregar más archivos') : (isRadiograph ? 'Elegir archivo' : 'Elegir archivos'), 'sec-primary sec-drop-pick', () => { input.removeAttribute('capture'); input.click(); });
       picks.append(pick);
-      if (modality === 'photograph') picks.append(button('Tomar foto', 'sec-secondary sec-drop-camera', () => { input.setAttribute('capture', 'environment'); input.click(); }));
+      if (modality === 'photograph' || isRadiograph) picks.append(button('Tomar foto', 'sec-secondary sec-drop-camera', () => { input.setAttribute('capture', 'environment'); input.click(); }));
       picks.append(input);
       ['dragenter', 'dragover'].forEach(name => picks.addEventListener(name, event => { event.preventDefault(); picks.dataset.over = 'true'; }));
       ['dragleave', 'drop'].forEach(name => picks.addEventListener(name, event => { event.preventDefault(); picks.dataset.over = 'false'; }));
@@ -1071,6 +1076,7 @@
       details.append(categories);
       const more = element('details', 'sec-quick-more');
       more.append(element('summary', '', 'Más datos · opcional'));
+      if (this.draft.toothPrefilled && !isRadiograph) more.open = true;
       const moreFields = element('div', 'sec-field-grid');
       const titleField = element('label', 'sec-field sec-field-wide');
       const titleInput = Object.assign(element('input'), { type: 'text', name: 'title', maxLength: 120, value: this.draft.title || '', placeholder: 'Ej. Valoración inicial' });
