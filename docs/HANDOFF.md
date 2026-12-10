@@ -71,6 +71,21 @@
   - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
   - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
 
+## 2026-12-10 — Claude — Humo de la ficha: ya no depende de la hora en que se corre
+
+- **Qué fallaba:** en `tests/qa/ficha-contexto-smoke.cjs`, de madrugada (UTC) fallaban 3 comprobaciones de la Consulta («Profilaxis», nota con espacios de 16 px). Fallaba igual en main. Los datos de `tests/qa/fake-supabase-agenda.js` fechan las citas «hace N horas»: corrida a las 04:00, la cita atendida de hace 5 h caía en el día anterior y la Consulta quedaba sin la cita de hoy. La app está bien.
+- **Arreglo (solo la prueba):** `midAfternoonZone()` elige una zona `Etc/GMT±N` en la que ahora son las 15:00 y se pasa como `timezoneId` al contexto del navegador. El reloj sigue siendo el real, así que las citas de hoy caen siempre en el mismo día local.
+- **Comprobado:** a las 04:32 UTC, antes 3 fallas y ahora «Todo bien». No se corrió a otras horas del día.
+- Sin cambios en la app ni en versiones de caché.
+
+## 2026-12-10 — Claude — Página simple: SAM 3 opcional con contornos y rediseño de una sola pantalla
+
+- **Por qué:** la persona dueña pidió que la página para dentistas también corriera SAM y que fuera más simple y ordenada. Decisión: contornos de SAM junto a la descripción, independientes (nada de SAM se envía a la IA).
+- **Qué:** `descripcion-radiografia.html/.js` (`?v=4`). Casilla opcional (grupo «Opcional») «Dibujar también contornos automáticos con SAM 3 (… Replicate)». Con ella corren en paralelo la descripción (Anthropic) y SAM 3 remoto (`radiograph-sam-lab`: `start`/`status`/`cancel`, texto «teeth», umbral 0.15, filtro de tamaño y dedupe; sin numerar ni asociar a los puntos de la IA). Contornos en SVG sobre la imagen, con alternar y conteo («No es un conteo de piezas…»). Marca de privacidad con los dos proveedores. Rediseño: tres estados (sin imagen / con imagen / resultado), tipo de imagen segmentado, glosario y límites plegados, aviso único «Resultado automático…».
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` + lab, 44/44 en Chromium con funciones simuladas.
+- **Límites:** no se probó con `radiograph-sam-lab` ni Replicate reales, ni celular físico, ni lector de pantalla; no se probó el tope de 240 s. SAM exige `RADIOGRAPH_SAM_LAB=1`, `RADIOGRAPH_SAM_LAB_TENANTS` y `REPLICATE_API_TOKEN` en Supabase (ya activos si el lab funciona). Se abre por URL directa. Máx. 60 máscaras por respuesta.
+- **Falta:** segunda pasada de la compuerta; asesor (punto 4.1, Replicate); sesiones con dentistas.
+
 ## 2026-12-10 — Claude — Piloto radiográfico: página simple para el dentista (`descripcion-radiografia.html`)
 
 - **Por qué:** el lab de segmentación es técnico (SAM, cajas, motores) y la descripción por IA quedaba enterrada en la sección 6; confusa para un dentista. Decisión de la persona dueña: página aparte, solo imágenes de prueba, con las dos casillas.
