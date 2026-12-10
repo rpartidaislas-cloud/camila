@@ -1,3 +1,16 @@
+## 2026-12-10 — Claude — Consulta «Durante»: un solo botón para las horas y duración (sin SQL)
+
+- **Pedido de Ricardo:** poder escribir inicio y fin a mano, o usar un solo botón que primero marque el inicio y luego el fin. Si no se pulsa «Terminar», da igual: se corrige a mano.
+- **Cambio** (`smyl-protocol-checklist.js` v29, `.css` v20; registro de la Fase C de main):
+  - En el mismo lugar se ve un solo botón: «Empezar ahora» pone el inicio; con inicio pasa a «Terminar ahora» (`.nt-reg-end`), que pone el fin. Con las dos horas no se ofrece ninguno.
+  - Las dos horas siguen editables.
+  - Si no se pulsó «Terminar», se conserva lo que ya existía: al abrir la firma se propone la hora (`endAuto`) y la hoja de firma lo dice. Mientras el fin sea propuesto, «Terminar ahora» sigue a la vista.
+  - Debajo dice «Duración: 1 h 15 min». Si el fin queda antes del inicio, avisa «El fin queda antes del inicio: revisa las horas.» (sin bloquear).
+  - El botón ya no va debajo de «Inicio», que desalineaba los campos. En el celular ocupa el ancho (44 px).
+- `CACHE_VERSION` `-horas-consulta-v1`. Copias en `mobile/www/`. Se actualizaron las versiones fijadas en `tests/smyl-consulta-registro.test.mjs`.
+- **Pruebas:** `tests/smyl-consulta-registro-boton.test.mjs` (mutaciones `terminar_sin_fin`, `terminar_sin_inicio`, `terminar_sigue`, `sin_aviso`).
+- **No probado:** celular real. La duración no cruza la medianoche (un fin antes del inicio se avisa como error).
+
 ## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
 
 - **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.

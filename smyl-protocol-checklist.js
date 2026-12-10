@@ -184,6 +184,13 @@
   }
   // La frase de registro va al final de la nota; si la nota base está vacía no se inventa una nota solo con el registro.
   function generatedNote(st) { var base = noteText(st); if (!base.trim()) return ''; var r = regText(st); return r ? base.slice(0, Math.max(0, MAX_NOTE - r.length - 1)) + ' ' + r : base; }   // se recorta la base, nunca la frase de registro
+  // Minutos entre dos horas «HH:MM» del mismo día (negativo si el fin es antes del inicio); null si falta alguna.
+  function regMinutes(a, b) {
+    var m1 = /^(\d\d):(\d\d)$/.exec(str(a).trim()), m2 = /^(\d\d):(\d\d)$/.exec(str(b).trim());
+    if (!m1 || !m2) return null;
+    return (+m2[1] * 60 + +m2[2]) - (+m1[1] * 60 + +m1[2]);
+  }
+  function durText(m) { var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
   function hhmm(d) { d = d || new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   // `did.text` siempre se deriva de `proc`: es el texto que se guarda en la nota.
   function syncDid(st) {
@@ -2226,14 +2233,18 @@
       els.regStart = el('input', 'pc-input nt-time', null, { type: 'time' });
       els.regEnd = el('input', 'pc-input nt-time', null, { type: 'time' });
       els.regAsst = el('input', 'pc-input nt-asst', null, { type: 'text', maxlength: '60', placeholder: 'Nombre (opcional)' });
-      els.regNow = btn('Empezar ahora', 'pc-btn nt-link nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      // Un solo botón a la vista: «Empezar ahora» pone el inicio; con inicio puesto pasa a «Terminar ahora», que pone el fin.
+      // Las dos horas se pueden escribir o corregir a mano; si no se pulsa «Terminar ahora», al abrir la firma se propone la hora (endAuto).
+      els.regNow = btn('Empezar ahora', 'pc-btn nt-reg-btn nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      els.regStop = btn('Terminar ahora', 'pc-btn nt-reg-btn nt-reg-end', function () { if (frozen() || !st.reg.start) return; st.reg.end = hhmm(); st.reg.endAuto = false; changed(); });
+      els.regInfo = el('p', 'nt-reg-info', '', { role: 'status' }); els.regInfo.hidden = true;
       ['input', 'change'].forEach(function (ev) {
         els.regStart.addEventListener(ev, function () { set('start', els.regStart.value); });
         els.regEnd.addEventListener(ev, function () { if (!frozen()) st.reg.endAuto = false; set('end', els.regEnd.value); });
       });
       els.regAsst.addEventListener('input', function () { set('assistant', els.regAsst.value); });
-      var ini = lab('Inicio', els.regStart); ini.append(els.regNow);
-      w.append(ini, lab('Fin', els.regEnd), lab('Asistió', els.regAsst));
+      var act = el('div', 'nt-reg-act'); act.append(els.regNow, els.regStop);
+      w.append(lab('Inicio', els.regStart), lab('Fin', els.regEnd), act, lab('Asistió', els.regAsst), els.regInfo);
       return w;
     }
     function paintReg() {
@@ -2242,6 +2253,10 @@
       if (els.regStart) {
         sync(els.regStart, r.start); sync(els.regEnd, r.end); sync(els.regAsst, r.assistant);
         els.regStart.disabled = lk; els.regEnd.disabled = lk; els.regAsst.disabled = lk; els.regNow.disabled = lk; els.regNow.hidden = !!r.start;
+        els.regStop.disabled = lk; els.regStop.hidden = !r.start || (!!r.end && !r.endAuto);
+        var mins = regMinutes(r.start, r.end), warn = mins !== null && mins < 0;
+        els.regInfo.hidden = mins === null; els.regInfo.dataset.warn = String(warn);
+        els.regInfo.textContent = mins === null ? '' : warn ? 'El fin queda antes del inicio: revisa las horas.' : 'Duración: ' + durText(mins) + (r.endAuto ? ' (fin propuesto al abrir la firma)' : '');
       }
       if (els.sterileCb) { els.sterileCb.checked = r.sterile; els.sterileCb.disabled = lk; sync(els.cycle, r.cycle); els.cycle.disabled = lk; }
     }
