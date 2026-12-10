@@ -41,6 +41,33 @@
   - **C:** hora de inicio y fin, hallazgo → plan, asistente/doctor, esterilización y lotes en «Antes».
   - **D:** reseña y cotización por WhatsApp, revisando antes el consentimiento de mercadotecnia.
 
+## 2026-12-10 — Claude — Piloto radiográfico: página simple para el dentista (`descripcion-radiografia.html`)
+
+- **Por qué:** el lab de segmentación es técnico (SAM, cajas, motores) y la descripción por IA quedaba enterrada en la sección 6; confusa para un dentista. Decisión de la persona dueña: página aparte, solo imágenes de prueba, con las dos casillas.
+- **Qué:** `descripcion-radiografia.html`/`.js` (`?v=1`): tres pasos (elegir imagen y tipo, confirmar, «Describir con IA»), imagen junto a la descripción (ampliable), hasta 5 «Puntos para revisar» con «Ya la revisé»/«Descartar» (solo en pantalla), glosario con los términos presentes, límites, «Analizar otra imagen». Reutiliza la función `radiograph-specialist-pilot`; no muestra el texto crudo del servidor. Tras cada envío se desmarcan las casillas. Marca de privacidad con tres estados (en el dispositivo / rechazada en SMYL antes del servicio externo / enviada a Anthropic).
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: `tests/smyl-rx-descripcion-browser.test.mjs` (8) + lab (13) en Chromium, 21/21.
+- **Límites:** se abre por URL directa, sin enlace desde la app, sin `sw.js` ni `mobile/www`. No se probó en celular físico, ni con lector de pantalla, ni con la función real. No muestra el motivo exacto de un rechazo del filtro (eso sigue en el lab, con el secreto de depuración). Acceso: solo clínicas de la lista del piloto y persona titular, igual que antes.
+- **Falta:** segunda pasada de la compuerta; fusionar para publicar; decidir si se enlaza desde la app; sesiones con dentistas (guion en `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md`).
+
+## 2026-12-10 — Claude — Piloto radiográfico: límite a la posición de piezas (revisión de r3/r4) y guion de prueba con dentistas
+
+- **Por qué:** la lectura real con el bundle nuevo ya describía sin interpretar, pero r3 y r4 daban posición vertical, orientación y eje de las últimas piezas de cada lado (datos de entrada de una clasificación de impactación). `cofepris-guard`: CAMBIOS REQUERIDOS, aplicados (REGISTRO).
+- **Qué:** los tres prompts prohíben clasificar posición, erupción y eje; la panorámica ya no pide piezas «no erupcionadas» ni relación con el nervio. Filtro de servidor: categoría `posicion/erupcion/nervio`, con vectores. Bundle regenerado. Nuevo guion de sesión con 2–3 dentistas: `docs/PILOTO_ANALISIS_RADIOGRAFICO_GUION_DENTISTAS.md` (Fase 2).
+- **Límites:** no se corrió el modelo con el texto nuevo. «Material retenido» puede dar un falso positivo del filtro (se acepta: el filtro falla cerrado). Panorámica a 9959 de 10000 caracteres del tope de la prueba.
+- **Falta:** pegar el bundle en Supabase; sesión con dentistas; respuesta del asesor al punto 4.1.
+
+## 2026-12-09 — Claude — Piloto radiográfico: «comprobar en boca» sin repetirse y «cervical» con explicación
+
+- **Por qué:** en la segunda lectura real las descripciones ya no interpretaban y «qué confirmar» era distinto por señal, pero «comprobar en boca» salía en dos señales y quedaban «tercio cervical», «cuello de la pieza» y «región cervical» sin explicar.
+- **Qué:** los tres prompts limitan «comprobar en boca» a una señal por lectura y piden explicar «cervical» (cuello de la pieza vs. zona del cuello de la persona). Aprobado por `cofepris-guard` (REGISTRO). Bundle regenerado; sin cambios en el cliente.
+- **Límites:** la panorámica está a ~9950 caracteres del tope de 10000 de la prueba; el próximo agregado exige revisar ese tope o recortar. Los prompts siguen llamándose `-v1` aunque cambiaron (pendiente decidir versionado). No se corrió el modelo con este texto.
+- **Falta:** pegar el bundle en Supabase y repetir la prueba; probar con una panorámica nítida (aún no hay una).
+## 2026-12-10 — Claude — Entorno en la nube «camila» (PGlite y jsdom preinstalados) y nota en CLAUDE.md
+
+- **Entorno «camila»** (personal, en la cuenta de Ricardo): setup script que instala `@electric-sql/pglite@0.6.1` y `jsdom@31.0.1` en `/opt/smyl-test-deps`; variables `SMYL_PGLITE_DIR`, `SMYL_JSDOM_DIR` y `SMYL_REQUIRE_PGLITE=1`; mismos hosts que «Default». Script probado en un contenedor (instala en ~3 s; repetido no cambia nada) y 5 archivos con PGlite/jsdom pasan con esas rutas.
+- **CLAUDE.md:** cómo cargar PGlite/jsdom en pruebas nuevas y sección «Entorno en la nube «camila»» (cómo elegirlo, qué instala, cómo comprobarlo y qué hacer si falta).
+- **Límites:** ninguna sesión ha arrancado todavía en «camila» (el script no se ha visto correr allí); las claves de Supabase y Facturapi siguen solo en «Default».
+
 ## 2026-12-09 — Claude — Piloto radiográfico: ajustes tras la primera lectura real (descripción sin interpretar, glosario ampliado)
 
 - **Por qué:** la primera salida con la pantalla de la Fase 1 funcionó, pero las 5 señales eran «no valorable», una afirmaba qué era una línea («corresponde a una sombra superpuesta»), quedaban términos sin glosa (cortical, proximal, sextante, apófisis coronoides, distal) y «Correlacionar con la exploración» se repetía.
@@ -65,7 +92,7 @@
   - Ficha y Consultorio solo tienen prueba estática; no corrí el diálogo real en navegador.
   - No probé la rama de refresco de la ficha ni el envío real por WhatsApp.
   - El botón no reaparece tras recargar; queda la opción en la lista de Notas.
-  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. No se verificó desde aquí que la función `lana-aftercare` esté desplegada.
+  - **Producción (verificado por Ricardo el 2026-12-09):** existen en SMYL las tablas y funciones de posconsulta, el programador y el cron `smyl-posconsulta-1min`, y hay servicios con indicaciones activas. El 2026-12-10 Ricardo confirmó que `lana-aftercare` está publicada (GET a `/functions/v1/lana-aftercare` responde `{"ok":false}`, el 405 esperado; no 404).
 ## 2026-12-09 — Claude — Piloto radiográfico, Fase 1: lectura simple, confirmar/descartar y glosario en el lab
 
 - **Qué:** la salida se lee más simple. Los prompts piden términos técnicos con su glosa entre paréntesis, máximo 5 señales y no listar lo que no se ve (ya en `bc5b12010`). En `segmentacion-rx-lab.js` (`?v=10`): cada señal trae «Ya la revisé» / «Descartar» (estado «Marcada como revisada/descartada», solo en memoria, no se guarda), glosario fijo de 14 términos con definiciones nuestras (solo aparecen los que salen en la lectura) y aviso «Se muestran 5 de N señales; las otras no se revisaron». Texto de pantalla aprobado por `cofepris-guard` (REGISTRO).
