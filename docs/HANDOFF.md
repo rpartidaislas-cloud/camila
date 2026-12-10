@@ -29,6 +29,13 @@
 - **Pruebas:** `tests/smyl-consulta-registro-boton.test.mjs` (mutaciones `terminar_sin_fin`, `terminar_sin_inicio`, `terminar_sigue`, `sin_aviso`).
 - **No probado:** celular real. La duración no cruza la medianoche (un fin antes del inicio se avisa como error).
 
+## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
+
+- **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
+- **Qué:** `segmentacion-rx-core.js` (`?v=4`): `dedupeRegionsParts` quita una máscara grande que contiene ≥2 menores distintas y conserva las menores; `dedupeRegions` no cambia, así que el lab queda igual. `descripcion-radiografia.js` (`?v=6`): la imagen a SAM sube de 1600 a 2000 px (el bucle JPEG mantiene <1,4 MB, sin cambio en servidor) y el aviso muestra Recibidos / Descartados / Contornos grandes que abarcaban otros menores / Repetidos.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (etiqueta «Fusiones…» se leía como fusión dental), aplicado (REGISTRO). Pruebas: 53 de 54 pasan, 1 omitida (capturas).
+- **Límites:** no se probó con SAM real; hay que comparar la misma imagen antes y después. No resuelve piezas que SAM no detecta (siguen sin contorno).
+- **Falta:** la verificación con SAM real por la persona dueña; opciones no hechas: umbral menor, «Afinar esta zona», añadir/corregir contornos a mano; asesor (punto 4.1).
 ## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
 
 - **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
@@ -59,7 +66,7 @@
   - **Fuera de esta comprobación (revisión, Opus):** `appointment-reminders` (seguimiento de cotización, plan de pagos, recordatorios y **feedback**, cuya plantilla configura la clínica), `appointment-negotiations`, `mila-interview` (previsita), `privacy-notice-dispatch` (solo revisa la finalidad `whatsapp`); en `lana-inbox`, `retry_scheduled` y `type: forward`; y lo que LANA envía por su cuenta. Si alguna de esas usa plantillas de mercadotecnia, hay que llevarles la misma regla.
 - **Tarjeta:** si el usuario no puede leer la privacidad del paciente (42501) dice «Reseña: sin acceso a la privacidad del paciente.».
 - **Chat (`smyl-inbox.js` v117):** `SmylInbox.sendTemplate(..., { requireConsent: 'marketing' })` lo manda solo en ese envío. Un rechazo `marketing_*` ahora se ve con su motivo (antes salía solo «No se envió»).
-- **⚠️ Despliegue manual:** hay que desplegar la Edge Function `lana-inbox` (el repositorio no la despliega). Sin desplegarla, el botón de la tarjeta sigue exigiendo el permiso en pantalla, pero el servidor no lo comprueba.
+- **Desplegada:** `lana-inbox` se desplegó el 2026-12-10 desde `main` (`47d958470`) con la CLI de Supabase al proyecto SMYL: versión 88 → **89**, `ACTIVE`, `verify_jwt: true`. No se probó un envío real después del despliegue (el entorno no alcanza la URL de la función); falta que la clínica pruebe «Pedir reseña» con un paciente con permiso y otro sin él.
 - **Archivos:** `smyl-protocol-checklist.js` (v27), `smyl-patient-360.js` (v80), `smyl-consultorio.js` (v28), `smyl-inbox.js` (v117), `app.html`, `sw.js` (`-resena-cotizar-v1`), copias en `mobile/www/`; `supabase/functions/lana-inbox/index.ts`, `supabase/functions/_shared/marketing-consent-core.mjs`; pruebas `tests/marketing-consent-core.test.mjs`, `tests/smyl-inbox-require-consent-browser.test.mjs`, más casos en `tests/smyl-despues-whatsapp.test.mjs` (y versiones en `smyl-consulta-registro`).
 - **Límites / no probado:** no corrí Deno ni la Edge real (la lógica tiene pruebas en node y el orden en `index.ts` tiene prueba estática; el archivo transpila sin errores). No confirmé que LANA devuelva `category` en `/inbox/whatsapp/templates`; si no la devuelve, a un paciente con permiso retirado se le rechazará toda plantilla (falla cerrado). Un mensaje ya programado se envía aunque el paciente retire el permiso después (eso lo decide LANA). No se afirma cumplimiento de la LFPDPPP ni de ninguna NOM.
 
