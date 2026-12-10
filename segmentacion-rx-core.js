@@ -216,6 +216,24 @@
     });
     return kept;
   }
+  // Variante que prefiere las partes: una máscara grande que contiene ≥2 máscaras más pequeñas y distintas (cada una ≥ minPart de su área y
+  // juntas ≥ minCover) probablemente abarca varias regiones; se descarta y se conservan las partes. El resto sigue la regla de dedupeRegions.
+  // Devuelve { kept: índices, merged: máscaras grandes descartadas, repeated: repetidas descartadas }.
+  function dedupeRegionsParts(items, options) {
+    var o = options || {}, maxContain = o.maxContain == null ? 0.8 : o.maxContain, minPart = o.minPart == null ? 0.2 : o.minPart, minCover = o.minCover == null ? 0.6 : o.minCover, partIou = o.partIou == null ? 0.3 : o.partIou;
+    var merged = {}, mergedCount = 0;
+    items.forEach(function (big, b) {
+      var parts = [];
+      items.forEach(function (small, i) { if (i !== b && small.area <= big.area * 0.75 && small.area >= big.area * minPart && overlapFraction(small.mask, big.mask) >= maxContain) parts.push(i); });
+      parts.sort(function (x, y) { return items[y].area - items[x].area; });
+      var distinct = []; parts.forEach(function (i) { if (!distinct.some(function (k) { return iou(items[i].mask, items[k].mask) >= partIou; })) distinct.push(i); });
+      var cover = distinct.reduce(function (t, i) { return t + items[i].area; }, 0);
+      if (distinct.length >= 2 && cover >= big.area * minCover) { merged[b] = true; mergedCount++; }
+    });
+    var alive = []; items.forEach(function (_, i) { if (!merged[i]) alive.push(i); });
+    var kept = dedupeRegions(alive.map(function (i) { return items[i]; }), o).map(function (k) { return alive[k]; });
+    return { kept: kept, merged: mergedCount, repeated: alive.length - kept.length };
+  }
   function overlapFraction(a, b) { var inter = 0, sa = 0, sb = 0; for (var i = 0; i < a.length; i++) { var x = a[i] ? 1 : 0, y = b[i] ? 1 : 0; inter += x & y; sa += x; sb += y; } var small = Math.min(sa, sb); return small ? inter / small : 0; }
   function consensus(masks) {
     if (!masks || masks.length < 2) return null;
@@ -381,7 +399,7 @@
     MAX_VERTICES: MAX_VERTICES, OVERLAP_LIMIT: OVERLAP_LIMIT, FUSION_RATIO: FUSION_RATIO, VARIANTS: VARIANTS,
     count: count, components: components, componentAt: componentAt, fillHoles: fillHoles, smooth: smooth, dilate: dilate, erode: erode,
     outerContour: outerContour, simplifyClosed: simplifyClosed, polygonArea: polygonArea, toGeometry: toGeometry, maskToPolygon: maskToPolygon, polygonToMask: polygonToMask,
-    iou: iou, polygonIoU: polygonIoU, dedupeRegions: dedupeRegions, dice: dice, overlapFraction: overlapFraction, consensus: consensus, contourDistance: contourDistance, bboxOf: bboxOf, centroid: centroid, sanityFlags: sanityFlags,
+    iou: iou, polygonIoU: polygonIoU, dedupeRegions: dedupeRegions, dedupeRegionsParts: dedupeRegionsParts, dice: dice, overlapFraction: overlapFraction, consensus: consensus, contourDistance: contourDistance, bboxOf: bboxOf, centroid: centroid, sanityFlags: sanityFlags,
     toGray: toGray, boxBlur: boxBlur, applyVariant: applyVariant, grayToRgba: grayToRgba, cropWindow: cropWindow, pasteMask: pasteMask,
     boxToPrompts: boxToPrompts, fdiSequence: fdiSequence, isFdi: isFdi, boneLossRatio: boneLossRatio, practiceSegment: practiceSegment
   };

@@ -1,3 +1,10 @@
+## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
+
+- **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
+- **Qué:** `segmentacion-rx-core.js` (`?v=4`): `dedupeRegionsParts` quita una máscara grande que contiene ≥2 menores distintas y conserva las menores; `dedupeRegions` no cambia, así que el lab queda igual. `descripcion-radiografia.js` (`?v=6`): la imagen a SAM sube de 1600 a 2000 px (el bucle JPEG mantiene <1,4 MB, sin cambio en servidor) y el aviso muestra Recibidos / Descartados / Contornos grandes que abarcaban otros menores / Repetidos.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (etiqueta «Fusiones…» se leía como fusión dental), aplicado (REGISTRO). Pruebas: 53 de 54 pasan, 1 omitida (capturas).
+- **Límites:** no se probó con SAM real; hay que comparar la misma imagen antes y después. No resuelve piezas que SAM no detecta (siguen sin contorno).
+- **Falta:** la verificación con SAM real por la persona dueña; opciones no hechas: umbral menor, «Afinar esta zona», añadir/corregir contornos a mano; asesor (punto 4.1).
 ## 2026-12-10 — Claude — Página simple, Nivel 2: la persona numera contornos y las observaciones se ligan por número
 
 - **Por qué:** la persona dueña pidió identificar el número de diente y que al tocar una observación se señale la pieza. Decisión: sin numeración automática (30 contornos de SAM no coinciden con 32 piezas; acerca el producto a dispositivo médico; el lab ya deja la numeración a la persona). Se hizo el «Nivel 2».

@@ -7,7 +7,7 @@
   var C = window.SmylRxLabCore;
   var REMOTE = { url: 'https://rpxshsiwoxdbuevjjpfw.supabase.co', key: 'sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo' };
   var SPEC = { side: 1600, quality: 0.85, timeoutMs: 120000, max: 5, qualityText: { usable: 'utilizable', limited: 'limitada', unusable: 'no utilizable' } };
-  var SAM = { side: 1600, maxBytes: 1400000, pollMs: 2500, maxMs: 240000, prompt: 'teeth', threshold: 0.15, minPct: 0.05, maxPctPano: 5, maxPctOther: 20, maxMasks: 60, dedupeSide: 1024 };
+  var SAM = { side: 2000, maxBytes: 1400000, pollMs: 2500, maxMs: 240000, prompt: 'teeth', threshold: 0.15, minPct: 0.05, maxPctPano: 5, maxPctOther: 20, maxMasks: 60, dedupeSide: 1024 };
   var STATES = { pending: 'Pendiente', reviewed: 'Marcada como revisada', discarded: 'Marcada como descartada' };
   // Glosario fijo, escrito por nosotros: describe cómo se ve o dónde está; no dice qué significa clínicamente. Las raíces se buscan sin acentos ni mayúsculas, al inicio de palabra.
   var SPEC_GLOSSARY = [
@@ -254,7 +254,8 @@
     var ok = polys.filter(function (c) { return c.areaPct >= SAM.minPct && c.areaPct <= maxPct; });
     var ws = Math.min(1, SAM.dedupeSide / Math.max(w, h)), lw = Math.max(1, Math.round(w * ws)), lh = Math.max(1, Math.round(h * ws));
     var lows = ok.map(function (c) { return { mask: C.polygonToMask(c.pixels.map(function (q) { return [q[0] * ws, q[1] * ws]; }), lw, lh), area: c.area }; });
-    return C.dedupeRegions(lows).map(function (k) { return ok[k]; }).sort(function (a, b) { return a.cx - b.cx; }).map(function (c) { return c.pixels; });
+    var d = C.dedupeRegionsParts(lows);
+    return { list: d.kept.map(function (k) { return ok[k]; }).sort(function (a, b) { return a.cx - b.cx; }).map(function (c) { return c.pixels; }), raw: polys.length, size: polys.length - ok.length, merged: d.merged, repeated: d.repeated };
   }
   function drawContours(list, w, h) {
     el.svg.replaceChildren(); el.svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); el.svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -364,11 +365,12 @@
       try {
         var masks = result.masks.slice(0, SAM.maxMasks);
         for (var i = 0; i < masks.length; i++) { var mk = await decodeMask(String(masks[i] && masks[i].png || ''), prepared.w, prepared.h); if (sm !== S.token) return; var poly = mk && polygonOf(mk, prepared.w, prepared.h); if (poly) polys.push(poly); }
-        var kept = plausibleContours(polys, prepared.w, prepared.h);
+        var res = plausibleContours(polys, prepared.w, prepared.h), kept = res.list;
       } catch (e) { throw fail('No se pudieron leer los contornos de SAM 3. Intenta de nuevo.', 0, false); }
       drawContours(kept, prepared.w, prepared.h);
       S.contours = kept;
-      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
+      var detail = (res.size || res.merged || res.repeated) ? ' Recibidos: ' + res.raw + '. Descartados por tamaño poco probable: ' + res.size + '. Contornos grandes que abarcaban otros menores (se quitó el grande y se conservaron los menores): ' + res.merged + '. Repetidos: ' + res.repeated + '.' : '';
+      S.text = kept.length ? 'SAM dibujó ' + kept.length + (kept.length === 1 ? ' contorno candidato' : ' contornos candidatos') + '. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza. Revísalos en la imagen.' + detail : 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.';
     } catch (error) {
       if (sm !== S.token) return;
       pre = !!error.before;
