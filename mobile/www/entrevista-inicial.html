@@ -287,22 +287,34 @@
     <button type="button" class="btn btn-primary" id="welcome-go">Empezar</button>
   </section>
 
+  <section class="card" id="v-who" hidden>
+    <h2 id="who-title" tabindex="-1">¿Quién contesta la entrevista?</h2>
+    <p class="muted">Así sabremos cómo hacerle las preguntas. Puede contestar la propia persona paciente u otra persona en su nombre (por ejemplo, su madre o padre, un familiar, su tutor o su cuidador).</p>
+    <button type="button" class="btn btn-primary" id="who-self">Soy la persona paciente</button>
+    <button type="button" class="btn" id="who-other" aria-expanded="false" aria-controls="who-other-box">Contesto por otra persona</button>
+    <div id="who-other-box" hidden>
+      <div class="field"><label for="who-name">Su nombre (de quien contesta) <span class="req" aria-hidden="true">*</span></label><input type="text" id="who-name" autocomplete="name" maxlength="80" placeholder="Ej. Ana Pérez" required aria-describedby="who-name-err"><p class="field-error" id="who-name-err" hidden></p></div>
+      <div class="field"><label for="who-rel">¿Qué es usted de la persona paciente? <span class="req" aria-hidden="true">*</span></label><select id="who-rel" required aria-describedby="who-rel-err"><option value="">Elija una opción</option></select><p class="field-error" id="who-rel-err" hidden></p></div>
+      <button type="button" class="btn btn-primary" id="who-go">Continuar</button>
+    </div>
+  </section>
+
   <section class="card" id="v-contact" hidden>
     <h2 id="contact-title" tabindex="-1">Sus datos</h2>
-    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. La clínica le contactará a su teléfono; el correo es opcional.</p>
+    <p class="muted">Los campos con <span class="req" aria-hidden="true">*</span><span class="sr-only"> asterisco</span> son obligatorios. <span id="contact-intro-tail">La clínica le contactará a su teléfono; el correo es opcional.</span></p>
     <p class="info" id="contact-voice-note" hidden></p>
     <form id="contact-form" novalidate>
       <div class="grid2">
-        <div class="field"><label for="c-nombre">Nombre(s) <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" placeholder="Ej. María" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
-        <div class="field"><label for="c-apellido">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80" placeholder="Ej. López"></div>
+        <div class="field"><label for="c-nombre"><span id="c-nombre-lbl">Nombre(s)</span> <span class="req" aria-hidden="true">*</span></label><input type="text" id="c-nombre" autocomplete="given-name" maxlength="80" placeholder="Ej. María" required aria-describedby="c-nombre-err"><p class="field-error" id="c-nombre-err" hidden></p></div>
+        <div class="field"><label for="c-apellido" id="c-apellido-lbl">Apellidos</label><input type="text" id="c-apellido" autocomplete="family-name" maxlength="80" placeholder="Ej. López"></div>
       </div>
-      <div class="field"><label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Ej. 55 1234 5678" required aria-describedby="c-telefono-err"><p class="field-error" id="c-telefono-err" hidden></p></div>
+      <div class="field"><label for="c-telefono"><span id="c-telefono-lbl">Teléfono celular</span> <span class="req" aria-hidden="true">*</span></label><input type="tel" id="c-telefono" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Ej. 55 1234 5678" required aria-describedby="c-telefono-err c-telefono-hint"><p class="muted" id="c-telefono-hint" hidden></p><p class="field-error" id="c-telefono-err" hidden></p></div>
       <div class="field"><label for="c-email">Correo electrónico (opcional)</label><input type="email" id="c-email" autocomplete="email" inputmode="email" maxlength="120" placeholder="Ej. maria@correo.com" aria-describedby="c-email-err"><p class="field-error" id="c-email-err" hidden></p></div>
-      <div class="field"><label for="c-dia">Fecha de nacimiento</label><div class="dob" role="group" aria-label="Fecha de nacimiento"><select id="c-dia" aria-label="Día" autocomplete="bday-day" aria-describedby="c-fecha-err"><option value="">Día</option></select><select id="c-mes" aria-label="Mes" autocomplete="bday-month" aria-describedby="c-fecha-err"><option value="">Mes</option></select><select id="c-anio" aria-label="Año" autocomplete="bday-year" aria-describedby="c-fecha-err"><option value="">Año</option></select></div><input type="hidden" id="c-fecha"><p class="field-error" id="c-fecha-err" hidden></p></div>
-      <div class="field"><label for="c-genero">Sexo (opcional)</label>
+      <div class="field"><label for="c-dia" id="c-dia-lbl">Fecha de nacimiento</label><div class="dob" role="group" aria-label="Fecha de nacimiento"><select id="c-dia" aria-label="Día" autocomplete="bday-day" aria-describedby="c-fecha-err"><option value="">Día</option></select><select id="c-mes" aria-label="Mes" autocomplete="bday-month" aria-describedby="c-fecha-err"><option value="">Mes</option></select><select id="c-anio" aria-label="Año" autocomplete="bday-year" aria-describedby="c-fecha-err"><option value="">Año</option></select></div><input type="hidden" id="c-fecha"><p class="field-error" id="c-fecha-err" hidden></p></div>
+      <div class="field"><label for="c-genero" id="c-genero-lbl">Sexo (opcional)</label>
         <select id="c-genero" aria-describedby="c-genero-note"><option value="">Elija una opción</option><option value="femenino">Mujer</option><option value="masculino">Hombre</option></select>
         <p class="muted" id="c-genero-note">Nos ayuda a no hacerle preguntas que no le aplican.</p></div>
-      <label class="consent" for="c-followup"><input type="checkbox" id="c-followup"><span>Si no termino la entrevista, la clínica puede llamarme o escribirme por WhatsApp para ayudarme.</span></label>
+      <label class="consent" for="c-followup"><input type="checkbox" id="c-followup"><span id="c-followup-txt">Si no termino la entrevista, la clínica puede llamarme o escribirme por WhatsApp para ayudarme.</span></label>
       <p class="muted" id="c-followup-note">Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.</p>
       <p class="error" id="contact-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary" id="contact-go">Continuar</button>
@@ -320,7 +332,7 @@
       <summary>Leer el aviso completo</summary>
       <div class="notice-box" id="notice-box" tabindex="0" role="region" aria-label="Texto del aviso de privacidad"></div>
     </details>
-    <label class="consent" for="notice-check"><input type="checkbox" id="notice-check"><span>Leí el aviso de privacidad y doy mi consentimiento para que la clínica trate mis datos personales y de salud para las finalidades necesarias que describe.</span></label>
+    <label class="consent" for="notice-check"><input type="checkbox" id="notice-check"><span id="notice-check-txt">Leí el aviso de privacidad y doy mi consentimiento para que la clínica trate mis datos personales y de salud para las finalidades necesarias que describe.</span></label>
     <p class="error" id="notice-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="notice-go" disabled>Sí, estoy de acuerdo</button>
   </section>
@@ -337,7 +349,7 @@
   <section class="card" id="v-vconsent" hidden>
     <span class="perla hero-perla" aria-hidden="true"></span>
     <h2 id="vconsent-title" tabindex="-1">Antes de hablar con MILA</h2>
-    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Todo lo que diga durante la conversación se envía a esos proveedores: su nombre completo, su teléfono celular, su fecha de nacimiento y su sexo (si los dice) y sus respuestas sobre su salud. No se guarda el audio. Antes de enviar sus respuestas a su clínica, usted revisa y corrige sus datos en la pantalla. Si menciona una urgencia, la clínica la verá aunque no haya terminado.</p>
+    <p>Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz. Todo lo que diga durante la conversación se envía a esos proveedores: los datos que diga de usted o de la persona paciente (nombre completo, teléfono celular, fecha de nacimiento y sexo, si los dice) y las respuestas sobre su salud. No se guarda el audio. Antes de enviar sus respuestas a su clínica, usted revisa y corrige sus datos en la pantalla. Si menciona una urgencia, la clínica la verá aunque no haya terminado.</p>
     <p class="muted">MILA es una asistente de inteligencia artificial, no una persona. En el siguiente paso probaremos su micrófono. Puede terminar cuando quiera y contestar por escrito.</p>
     <p class="error" id="vconsent-error" role="alert" hidden></p>
     <button type="button" class="btn btn-primary" id="vconsent-go">Acepto y quiero hablar con MILA</button>
@@ -398,6 +410,7 @@
 
   <section id="v-form" hidden>
     <p class="info" id="form-voice-note" role="status" hidden></p>
+    <p class="info" id="form-who-note" hidden></p>
     <p class="muted" style="margin:0 0 10px">Responda lo que sepa. Lo más importante para su seguridad son las alergias y los medicamentos. Sus respuestas se guardan en este celular mientras llena el formulario.</p>
     <form class="pv-form" id="pv-form-el" novalidate aria-label="Preguntas de salud"><span id="form-top" tabindex="-1"></span>
       <fieldset><legend>Motivo de su visita</legend>
@@ -510,9 +523,10 @@
   'use strict';
   var URL_FN='https://rpxshsiwoxdbuevjjpfw.supabase.co/functions/v1/smyl-intake-interview',KEY='sb_publishable_2YmASbqlTpFXz12VxzzKJw_m9TWVLLo';
   var GENERIC_INVALID='Este enlace no es válido o ya no está disponible. Pida uno nuevo a su clínica.';
-  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,voice:null,voiceBlocked:false,card:{open:false,calls:[],last:{}},afterContact:null,lostReason:''};
+  var st={mode:'',offeredVoice:false,id:'',device:'',clinic:'',branch:'',expires:'',noticeVersion:'',step:'',contactDone:false,consentDone:false,who:null,voice:null,voiceBlocked:false,card:{open:false,calls:[],last:{}},afterContact:null,lostReason:''};
   var $=function(id){return document.getElementById(id);};
-  var VIEWS=['v-loading','v-error','v-welcome','v-contact','v-notice','v-choose','v-vconsent','v-mictest','v-live','v-lost','v-review','v-form','v-thanks'];
+  var VIEWS=['v-loading','v-error','v-welcome','v-who','v-contact','v-notice','v-choose','v-vconsent','v-mictest','v-live','v-lost','v-review','v-form','v-thanks'];
+  // «v-who» (quién contesta) no lleva número, igual que la bienvenida: el indicador de pasos se oculta ahí.
   // Con voz disponible se elige primero cómo contestar. Si elige HABLAR con MILA son 3 pasos: cómo contestar → aviso → «Sus datos y preguntas de salud»
   // (MILA pide los datos por voz y la persona los confirma en una tarjeta). Si elige escribir son 4 pasos; sin voz, 3 (aviso → datos → formulario).
   var STEP_NAME={'v-choose':'Cómo contestar','v-notice':'Aviso de privacidad','v-contact':'Sus datos','v-vconsent':'Preguntas de salud','v-mictest':'Preguntas de salud','v-live':'Preguntas de salud','v-lost':'Preguntas de salud','v-review':'Preguntas de salud','v-form':'Preguntas de salud'};
@@ -530,7 +544,7 @@
   }
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
   function show(view,focusEl){
-    stopListen();
+    stopListen();applyWho();
     $('v-contact').classList.remove('sheet');st.card.open=false;
     if(view!=='v-mictest')stopMicTest();
     VIEWS.forEach(function(id){$(id).hidden=id!==view;});
@@ -582,7 +596,7 @@
   }
 
   // ---- almacenamiento: el token NUNCA se guarda; solo ids de entrevista y dispositivo, por sesión del navegador
-  function store(){try{sessionStorage.setItem('smyl-intake',JSON.stringify({id:st.id,device:st.device,clinic:st.clinic,branch:st.branch,expires:st.expires,noticeVersion:st.noticeVersion,contactDone:st.contactDone,consentDone:st.consentDone}));}catch(e){}}
+  function store(){try{sessionStorage.setItem('smyl-intake',JSON.stringify({id:st.id,device:st.device,clinic:st.clinic,branch:st.branch,expires:st.expires,noticeVersion:st.noticeVersion,contactDone:st.contactDone,consentDone:st.consentDone,who:st.who}));}catch(e){}}
   function loadSaved(){try{var v=JSON.parse(sessionStorage.getItem('smyl-intake')||'null');return v&&v.id&&v.device?v:null;}catch(e){return null;}}
   function clearSaved(){try{sessionStorage.removeItem('smyl-intake');}catch(e){}if(st.id){try{sessionStorage.removeItem('smyl-intake-form-'+st.id);}catch(e){}}}
 
@@ -594,7 +608,7 @@
     if(location.hash)history.replaceState(null,'',location.pathname+location.search);
     var saved=loadSaved();
     if(!token&&saved){
-      st.id=saved.id;st.device=saved.device;st.clinic=saved.clinic||'';st.branch=saved.branch||'';st.expires=saved.expires||'';st.noticeVersion=saved.noticeVersion||'';st.contactDone=!!saved.contactDone;st.consentDone=!!saved.consentDone;
+      st.id=saved.id;st.device=saved.device;st.clinic=saved.clinic||'';st.branch=saved.branch||'';st.expires=saved.expires||'';st.noticeVersion=saved.noticeVersion||'';st.contactDone=!!saved.contactDone;st.consentDone=!!saved.consentDone;st.who=cleanWho(saved.who);
       setClinic();return route();
     }
     if(!token){fail('Falta el enlace','Abra esta página desde el enlace o el código QR que le dio su clínica.');return;}
@@ -626,6 +640,7 @@
   // Hablando con MILA no hay pantalla «Sus datos»: ella los pide por voz y la persona los confirma en una tarjeta durante la conversación.
   // La pantalla «Sus datos» solo se usa al escribir, o cuando hay que pedirlos antes de enviar (askDataThen).
   function next(tap){
+    if(!st.who)return showWho();
     if(!st.mode&&canVoice())return showChoose('');
     if(!st.consentDone)return showNotice();
     var byVoice=st.mode==='voice'&&canVoice();
@@ -635,7 +650,8 @@
   }
   // Texto de la pantalla/tarjeta de datos: card = tarjeta «Revise sus datos» sobre la conversación; note = aviso opcional.
   function setContactTexts(card,note){
-    $('contact-title').textContent=card?'Revise sus datos':'Sus datos';
+    var other=!!(st.who&&st.who.self===false);
+    $('contact-title').textContent=card?(other?'Revise los datos de la persona paciente':'Revise sus datos'):(other?'Datos de la persona paciente':'Sus datos');
     $('contact-go').textContent=card?'Son correctos':'Continuar';
     var n=$('contact-voice-note');n.textContent=card?'MILA escribió aquí lo que usted le dijo. Revise cada dato y corrija lo que esté mal; también puede volver a decírselo a MILA.':(note||'');n.hidden=!n.textContent;
   }
@@ -653,14 +669,70 @@
     $('welcome-text').textContent='Su clínica'+(st.clinic?', '+st.clinic+(st.branch?' (sucursal '+st.branch+')':''):'')+', le pide contestar esta entrevista antes de su atención.';
     var d=fmtDate(st.expires);$('welcome-expiry').textContent=d?'El enlace vence el '+d+' y solo sirve para una persona.':'El enlace solo sirve para una persona.';
     var items=canVoice()
-      ?['Elegir cómo contestar: hablar con MILA o escribir','Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud']
-      :['Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud'];
+      ?['Decir quién contesta','Elegir cómo contestar: hablar con MILA o escribir','Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud']
+      :['Decir quién contesta','Leer el aviso de privacidad','Dejar sus datos de contacto','Contestar unas preguntas de salud'];
     var ol=$('welcome-list');ol.textContent='';
     items.forEach(function(t){var li=document.createElement('li');li.textContent=t;ol.appendChild(li);});
     $('welcome-steps').textContent='Toma unos 5 minutos. Esto no es una cita ni crea una cuenta.';
     show('v-welcome',$('welcome-title'));
   }
   $('welcome-go').onclick=function(){next(true);};
+
+
+  // ---- quién contesta: la propia persona paciente u otra en su nombre. Es solo un dato descriptivo (no cambia permisos ni reglas):
+  // ajusta el texto, se lo dice a MILA y queda anotado en el borrador para que la clínica sepa quién contestó.
+  var WHO_RELATIONS=[['madre_padre','Su madre o padre','madre o padre'],['hijo_hija','Su hija o hijo','hija o hijo'],['pareja','Su pareja','pareja'],['familiar','Otro familiar','familiar'],['tutor','Su tutor o representante legal','tutor o representante legal'],['cuidador','Su cuidador(a)','cuidador(a)'],['otra','Otra persona','persona que contesta por la persona paciente']];
+  function relOf(key){for(var i=0;i<WHO_RELATIONS.length;i++)if(WHO_RELATIONS[i][0]===key)return WHO_RELATIONS[i];return null;}
+  function cleanWho(v){
+    if(!v||typeof v!=='object')return null;
+    if(v.self===true)return {self:true};
+    if(v.self!==false||typeof v.name!=='string'||typeof v.relation!=='string')return null;
+    var n=v.name.replace(/\s+/g,' ').trim();
+    if(!n||n.length>80||!relOf(v.relation))return null;
+    return {self:false,name:n,relation:v.relation};
+  }
+  // El cuerpo de una petición de voz lleva quién contestó solo si no fue la propia persona.
+  function withWho(b){if(st.who&&st.who.self===false)b.informant={self:false,name:st.who.name,relation:st.who.relation};return b;}
+  // Pone los textos de las pantallas según quién contesta (con textContent; se vuelve a llamar en cada pantalla, así cambiar la respuesta se refleja).
+  function applyWho(){
+    var other=!!(st.who&&st.who.self===false),rel=other?relOf(st.who.relation):null;
+    var first=other?pilaName($('c-nombre').value):'';
+    $('contact-intro-tail').textContent=other?'La clínica contactará a este teléfono; el correo es opcional.':'La clínica le contactará a su teléfono; el correo es opcional.';
+    $('c-nombre-lbl').textContent=other?'Nombre(s) de la persona paciente':'Nombre(s)';
+    $('c-apellido-lbl').textContent=other?'Apellidos de la persona paciente':'Apellidos';
+    $('c-telefono-lbl').textContent=other?'Teléfono celular de contacto':'Teléfono celular';
+    var h=$('c-telefono-hint');h.textContent=other?'Puede ser el teléfono de quien contesta.':'';h.hidden=!other;
+    $('c-dia-lbl').textContent=other?'Fecha de nacimiento de la persona paciente':'Fecha de nacimiento';
+    $('c-genero-lbl').textContent=other?'Sexo de la persona paciente (opcional)':'Sexo (opcional)';
+    $('c-followup-txt').textContent=other?'Si no terminamos la entrevista, la clínica puede llamar o escribir por WhatsApp a este teléfono para ayudar.':'Si no termino la entrevista, la clínica puede llamarme o escribirme por WhatsApp para ayudarme.';
+    $('c-followup-note').textContent=other?'Es opcional. Si no la marca, la clínica no verá el nombre ni el teléfono hasta que se envíe la entrevista, salvo que se mencione una urgencia.':'Es opcional. Si no la marca, la clínica no verá su nombre ni su teléfono hasta que envíe la entrevista, salvo que mencione una urgencia.';
+    $('notice-check-txt').textContent=other&&rel?'Leí el aviso de privacidad y, como '+(rel[0]==='otra'?rel[2]:rel[2]+' de la persona paciente')+', doy mi consentimiento para que la clínica trate sus datos personales y de salud para las finalidades necesarias que describe.':'Leí el aviso de privacidad y doy mi consentimiento para que la clínica trate mis datos personales y de salud para las finalidades necesarias que describe.';
+    var n=$('form-who-note');
+    n.textContent=other?'Conteste sobre la persona paciente'+(first?' ('+first+')':'')+', no sobre usted.':'';n.hidden=!other;
+  }
+  (function initWho(){WHO_RELATIONS.forEach(function(r){addOpt($('who-rel'),r[0],r[1]);});})();
+  function showWho(){
+    var box=$('who-other-box'),o=$('who-other');
+    var w=st.who;
+    box.hidden=!(w&&w.self===false);o.setAttribute('aria-expanded',box.hidden?'false':'true');
+    $('who-name').value=w&&w.self===false?w.name:'';$('who-rel').value=w&&w.self===false?w.relation:'';
+    fieldErr('who-name','');fieldErr('who-rel','');
+    show('v-who',$('who-title'));
+  }
+  function setWho(w){st.who=w;store();applyWho();next(true);}
+  $('who-self').onclick=function(){setWho({self:true});};
+  $('who-other').onclick=function(){
+    var box=$('who-other-box');box.hidden=false;this.setAttribute('aria-expanded','true');
+    try{$('who-name').focus();}catch(e){}
+  };
+  $('who-go').onclick=function(){
+    var name=cleanTxt($('who-name').value,80),rel=$('who-rel').value;
+    fieldErr('who-name',name?'':'Escriba su nombre.');
+    fieldErr('who-rel',relOf(rel)?'':'Elija qué es usted de la persona paciente.');
+    if(!name){$('who-name').focus();return;}
+    if(!relOf(rel)){$('who-rel').focus();return;}
+    setWho({self:false,name:name,relation:rel});
+  };
 
   // ---- paso 1: datos personales
   function fillContact(c){
@@ -936,9 +1008,11 @@
       last_visit:$('f-last').value.trim(),anesthesia_problems:radio('anesthesia_problems'),anesthesia_detail:$('f-anes').value.trim(),
       habits:checked('[name=habits]:checked'),habits_none:$('f-habits-none').checked,brushing:$('f-brush').value,floss:radio('floss'),
       emergency_name:$('f-ec-name').value.trim(),emergency_phone:$('f-ec-phone').value.trim(),notes:f.notes.value.trim()};}
+  // Quién contestó (solo si no fue la propia persona): el servidor lo valida y lo anota en el borrador; si no es válido, lo ignora.
+  function answersWithWho(){return withWho(collectAnswers());}
   function sendForm(e){
     e.preventDefault();var err=$('form-error');err.hidden=true;
-    var answers=collectAnswers();
+    var answers=answersWithWho();
     var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
     if(missing.length){err.textContent='Por favor responda al menos si tiene alergias y si toma medicamentos: es lo más importante para su seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
@@ -1092,7 +1166,7 @@
       ch.onclose=function(){if(rt.channel===ch&&rt.active)lostVoice('network');}; // un cierre tardío del canal anterior no corta la nueva
       pc.onconnectionstatechange=function(){if(rt.peer===pc&&pc.connectionState==='failed')lostVoice('network');};
       return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){return waitIce(pc);}).then(function(){
-        return api({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp,resume:true}); // resume: si quedó abierta una conversación cortada, el servidor la cierra sin enviarla y MILA sigue donde se quedó
+        return api(withWho({action:'realtime',id:st.id,device:st.device,sdp:pc.localDescription.sdp,resume:true})); // resume: si quedó abierta una conversación cortada, el servidor la cierra sin enviarla y MILA sigue donde se quedó
       }).then(function(out){
         return pc.setRemoteDescription({type:'answer',sdp:out.answer_sdp}).then(function(){return out;});
       });
@@ -1454,7 +1528,7 @@
   }
   // Urgencia: botón grande para que la persona marque al 911 (MILA no puede llamar por ella).
   // Dos etapas: al terminar lo esencial se ofrecen «Seguir» y «Enviar así»; la decisión queda en st.stage2 ('skipped' si envió así).
-  function stageBody(b){if(st.stage2==='skipped')b.stage2='skipped';return b;}
+  function stageBody(b){if(st.stage2==='skipped')b.stage2='skipped';return withWho(b);}
   // Se coloca justo encima de los controles (su lugar cambia con el tamaño de pantalla) y con su mismo ancho.
   function placeStage(){
     var b=$('live-stage-choice'),c=document.querySelector('#v-live .live-controls');
@@ -1545,7 +1619,7 @@
   // texto a otro tercero). Sin voz local, silencio y el botón vuelve a «Escuchar». Solo se manda al servidor texto fijo de la página; la pantalla
   // de revisión (lo que MILA entendió de su salud) solo con consentimiento de voz en esta entrevista; si no, voz local sin tocar el servidor.
   // El texto del formulario escrito nunca se lee ni se envía. La vista de la conversación en vivo no tiene botón y show() corta la lectura.
-  var LISTEN_VIEWS=['v-welcome','v-choose','v-notice','v-contact','v-vconsent','v-mictest','v-review','v-thanks','v-lost','v-error'];
+  var LISTEN_VIEWS=['v-welcome','v-who','v-choose','v-notice','v-contact','v-vconsent','v-mictest','v-review','v-thanks','v-lost','v-error'];
   var listen={voice:null,token:0,btn:null,player:null,timer:0};
   var ICON_SPK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   function pickVoice(){

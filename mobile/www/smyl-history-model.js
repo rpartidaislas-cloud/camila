@@ -21,6 +21,16 @@
   };
   function inputName(kind,field){return kind+'_'+field;}
   function arr(v){return Array.isArray(v)?v:[];}
+  /* Quién contestó la entrevista cuando no fue la propia persona paciente. Copia de INFORMANT_RELATIONS de
+   * supabase/functions/_shared/mila-interview-contract.mjs (una prueba vigila que sean idénticas). Solo informa; no cambia permisos. */
+  var INFORMANT_RELATIONS=[['madre_padre','Su madre o padre'],['hijo_hija','Su hija o hijo'],['pareja','Su pareja'],['familiar','Otro familiar'],['tutor','Su tutor o representante legal'],['cuidador','Su cuidador(a)'],['otra','Otra persona']];
+  function cleanInformant(v){
+    if(!v||typeof v!=='object'||Array.isArray(v)||typeof v.name!=='string'||typeof v.relation!=='string')return null;
+    var name=v.name.replace(/\s+/g,' ').trim();
+    if(!name||name.length>80||!INFORMANT_RELATIONS.some(function(o){return o[0]===v.relation;}))return null;
+    return {name:name,relation:v.relation};
+  }
+  function informantLabel(v){var i=cleanInformant(v);if(!i)return '';var o=INFORMANT_RELATIONS.filter(function(r){return r[0]===i.relation;})[0];return i.name+' ('+o[1].toLowerCase()+')';}
   function text(v){return String(v==null?'':v).trim();}
   function csv(v){return String(v||'').split(',').map(function(x){return x.trim();}).filter(Boolean).slice(0,MAX_ALERTS);}
   function date(v){
@@ -169,7 +179,8 @@
     var visit=date(d.last_dental_visit);
     var dental=[textRow('Antecedentes dentales',d.dental_history,status(d,'dental_status',d.dental_history||d.last_dental_visit)),visit?{label:'Última visita dental',text:visit,state:'ok',badge:'Confirmado'}:{label:'Última visita dental',text:'Sin fecha registrada',state:'empty',badge:''}];
     var habits=[textRow('Hábitos relevantes',d.habits,status(d,'habits_status',d.habits))];
-    var admin=[{label:'Contacto de emergencia',text:text(d.emergency_contact)||'Sin registrar',state:'empty',badge:''},{label:'Notas adicionales',text:text(d.notes)||'Sin registrar',state:'empty',badge:''}];
+    var informant=informantLabel(d.informant);
+    var admin=(informant?[{label:'Contestó la entrevista',text:informant,state:'empty',badge:''}]:[]).concat([{label:'Contacto de emergencia',text:text(d.emergency_contact)||'Sin registrar',state:'empty',badge:''},{label:'Notas adicionales',text:text(d.notes)||'Sin registrar',state:'empty',badge:''}]);
     return {updated:meta.updated,revision:meta.revision,canWrite:!!meta.canWrite,coverage:{done:coverage(d),total:checks(d).length,pending:pendingLabels(d)},sections:[
       {key:'safety',step:0,title:'Seguridad clínica',copy:safetyCopy,state:safetyState,rows:mentalRow?[allergyRow,alertRow,mentalRow]:[allergyRow,alertRow]},
       {key:'medical',step:1,title:'Salud médica',copy:'Condiciones, medicamentos y cirugías.',state:sectionState(medical),rows:medical},
@@ -312,6 +323,8 @@
       var mine=String(base[pair[0]]||'pending'),theirs=String(s[pair[0]]||'pending');
       out[pair[0]]=pair[1]?'yes':(mine==='pending'&&(theirs==='no'||theirs==='unknown')?theirs:mine);
     });
+    var inf=cleanInformant(s.informant); /* solo el de esta entrevista: si la contestó la propia persona, no se arrastra uno anterior */
+    if(inf)out.informant=inf;else delete out.informant;
     return {document:out,added:added};
   }
 
@@ -338,5 +351,5 @@
   }
   return {COMFORT_OPTIONS:COMFORT_OPTIONS,MENTAL_HEALTH_OPTIONS:MENTAL_HEALTH_OPTIONS,mentalOf:mentalOf,parseConditionEdits:parseConditionEdits,applyConditionEdits:applyConditionEdits,RECORD_KINDS:RECORD_KINDS,MAX_RECORDS:MAX_RECORDS,inputName:inputName,arr:arr,csv:csv,date:date,defaultHistory:defaultHistory,records:records,recordsOf:recordsOf,safetyBand:safetyBand,
     severityLabel:severityLabel,conditionStatusLabel:conditionStatusLabel,summaries:summaries,status:status,statusText:statusText,needsDetail:needsDetail,reviewed:reviewed,
-    pendingLabels:pendingLabels,coverage:coverage,missing:missing,conciseValue:conciseValue,formRecords:formRecords,formStatus:formStatus,buildDocument:buildDocument,readModel:readModel,diff:diff,versionEntries:versionEntries,VERSION_LIMIT:VERSION_LIMIT,mergeSuggestion:mergeSuggestion};
+    pendingLabels:pendingLabels,coverage:coverage,missing:missing,conciseValue:conciseValue,formRecords:formRecords,formStatus:formStatus,buildDocument:buildDocument,readModel:readModel,diff:diff,versionEntries:versionEntries,VERSION_LIMIT:VERSION_LIMIT,mergeSuggestion:mergeSuggestion,INFORMANT_RELATIONS:INFORMANT_RELATIONS,cleanInformant:cleanInformant,informantLabel:informantLabel};
 });
