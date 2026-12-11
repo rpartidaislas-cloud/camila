@@ -61,3 +61,5 @@
   .ct-tool-icon { width:28px; height:28px; border-radius:7px; }
   .ct-tool-copy strong { font-size:13px; }
 }
+
+.ct-tool[hidden] { display: none !important; }
