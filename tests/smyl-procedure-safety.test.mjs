@@ -140,7 +140,7 @@ test('web, móvil y PWA distribuyen la pantalla de procedimiento', () => {
   for (const file of ['app.html', 'sw.js']) {
     assertAssetVersionAtLeast(read(file), 'smyl-procedure-safety.js', 11, file);
     assertAssetVersionAtLeast(read(file), 'smyl-patient-360.js', 67, file);
-    assert.match(read(file), /smyl-clinical-tools\.js\?v=3/);
+    assert.match(read(file), /smyl-clinical-tools\.js\?v=4/);
   }
   assert.ok(read('app.html').indexOf('smyl-procedure-safety.js') < read('app.html').indexOf('smyl-patient-360.js'));
   assert.match(read('sw.js'), /-procedimiento-herramienta-v1(?:-|')/);
