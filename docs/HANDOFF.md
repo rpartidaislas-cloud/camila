@@ -1,3 +1,14 @@
+## 2026-12-11 — Claude — Entrevista por voz: la interpretación reintenta y deja el motivo de la falla en los Logs (sin SQL)
+
+- **Por qué:** una persona terminó la etapa 1 por voz y vio «No pudimos procesar la conversación. Conteste el formulario escrito.». Cuando la interpretación fallaba, el servidor descartaba el error en silencio: los Logs no decían por qué.
+- **Qué cambia** (`supabase/functions/_shared/smyl-intake-voice.mjs`, `smyl-intake-core.mjs`, `smyl-intake-interview/index.ts`):
+  - `interpretTranscript` lanza un error con `reason` corto: `http_<status>`, `incomplete_<motivo>`, `refusal`, `no_output`, `parse`, `timeout`, `network`. Tope de salida 6000 → 16000 tokens (el modelo razona y el esquema creció con salud mental). Cada intento lleva tope de tiempo.
+  - `interpretWithRetry`: hasta 2 intentos dentro de 100 s (la base suelta su candado a los 120 s); no reintenta `refusal`, `http_400` ni `http_401`; no hace el segundo si quedan menos de 30 s.
+  - `realtime_finish` registra con `deps.logError` (→ `console.error("[smyl-intake-interview:interpretación]", …)`) cada intento fallido, el resultado final, cuando la persona habló menos del mínimo y cuando la base no guardó el resumen. Solo códigos y conteos: nunca la transcripción ni datos de la persona.
+- **Pruebas:** `tests/smyl-intake-voice.test.mjs` (+4: motivos, reintento, presupuesto de tiempo, registro sin datos). Relacionadas: 170 pass.
+- **Despliegue:** solo `smyl-intake-interview`. Sin SQL ni cambios en el cliente.
+- **Límites:** no corrige por sí mismo una causa que no sea pasajera; sirve para verla en Logs. Si la causa es la respuesta truncada, el tope nuevo debería bastar. Lo dicho por voz sigue descartándose si ambos intentos fallan (conservarlo para reintentar después requiere migración: etapa siguiente si hace falta).
+
 ## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (SQL `20270203100000` aplicado en SMYL; verificación todo true)
 
 - **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».

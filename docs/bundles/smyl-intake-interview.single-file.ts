@@ -1702,7 +1702,7 @@ return { TTS_MAX_CHARS, TTS_MODEL_DEFAULT, TTS_FORMAT_DEFAULT, TTS_TIMEOUT_MS, T
 })();
 
 // ── _shared/smyl-intake-voice.mjs ──
-const { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, EMBARAZO_TEXT, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections } = (() => {
+const { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, EMBARAZO_TEXT, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, INTERPRET_MAX_OUTPUT_TOKENS, interpretTranscript, INTERPRET_BUDGET_MS, INTERPRET_MIN_RETRY_MS, interpretWithRetry, reviewSections } = (() => {
 // SMYL · Entrevista inicial SIN paciente (fase 4): voz de MILA. Pieza pura (sin Deno): recibe `fetchImpl` y la configuración, así se prueba
 // con una red simulada. Reutiliza el contrato de la entrevista de MILA (_shared/mila-interview-contract.mjs); aquí NO entra nada de
 // pacientes existentes: ni historia conocida (`known`) ni datos previos a la cita (`previsit`).
@@ -1935,11 +1935,15 @@ function extractOutputText(payload: any) {
 }
 
 // Transcripción → historia normalizada (con evidencias verificadas contra el texto). Lanza si OpenAI falla.
-async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any) {
+// El error lleva `reason` (código corto, sin datos de la persona) para el registro: http_<status>, incomplete_<motivo>, refusal,
+// no_output, parse, timeout o network. Cada intento tiene tope de tiempo (signal), para no pasar el candado de 120 s de la base.
+const INTERPRET_MAX_OUTPUT_TOKENS = 16000;
+function interpretError(reason: any) { const e = new Error(`interpretación: ${reason}`); e.reason = reason; return e; }
+async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any, opts = {}) {
   const body = {
     model: cfg.extractModel,
     store: false,
-    max_output_tokens: 6000,
+    max_output_tokens: INTERPRET_MAX_OUTPUT_TOKENS,
     input: [
       { role: "system", content: [{ type: "input_text", text: HISTORY_PROMPT }] },
       { role: "user", content: [{ type: "input_text", text: `TRANSCRIPCIÓN:\n${transcript}` }] },
@@ -1947,16 +1951,60 @@ async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any) {
     text: { format: { type: "json_schema", name: "mila_history_interview", strict: true, schema: HISTORY_SCHEMA } },
   };
   if (cfg.extractReasoning) body.reasoning = { effort: cfg.extractReasoning };
-  const response = await fetchImpl("https://api.openai.com/v1/responses", {
+  const init = {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`interpretación ${response.status}`);
-  const history = normalizeHistory(JSON.parse(extractOutputText(payload)), transcript);
-  const u = payload && typeof payload.usage === "object" && payload.usage ? payload.usage : {};
+  };
+  if (opts.timeoutMs > 0 && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") init.signal = AbortSignal.timeout(opts.timeoutMs);
+  let response;
+  try { response = await fetchImpl("https://api.openai.com/v1/responses", init); }
+  catch (e) { throw interpretError(e && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : "network"); }
+  let payload;
+  try { payload = await response.json(); } catch (e) { throw interpretError(e && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : response.ok ? "parse" : `http_${response.status}`); }
+  if (!response.ok) throw interpretError(`http_${response.status}`);
+  payload = payload && typeof payload === "object" ? payload : {};
+  if (payload.status === "incomplete") {
+    const why = String((payload.incomplete_details && payload.incomplete_details.reason) || "otro").replace(/[^a-z_]/gi, "").slice(0, 40);
+    throw interpretError(`incomplete_${why || "otro"}`);
+  }
+  for (const item of Array.isArray(payload.output) ? payload.output : []) {
+    for (const part of Array.isArray(item && item.content) ? item.content : []) if (part && part.type === "refusal") throw interpretError("refusal");
+  }
+  let raw;
+  try { raw = extractOutputText(payload); } catch { throw interpretError("no_output"); }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw interpretError("parse"); }
+  const history = normalizeHistory(parsed, transcript);
+  const u = typeof payload.usage === "object" && payload.usage ? payload.usage : {};
   return { history, usage: { input_tokens: tokenCount(u.input_tokens ?? u.prompt_tokens), output_tokens: tokenCount(u.output_tokens ?? u.completion_tokens) } };
+}
+
+// Hasta 2 intentos dentro de un presupuesto de tiempo (la base suelta el candado de interpretación a los 120 s). El segundo intento solo
+// se hace si queda tiempo suficiente; un rechazo del modelo (refusal o filtro de contenido) o una petición inválida (http_400/401) no se reintentan.
+const INTERPRET_BUDGET_MS = 100000;
+const INTERPRET_MIN_RETRY_MS = 30000;
+async function interpretWithRetry(fetchImpl: any, cfg: any, transcript: any, opts = {}) {
+  const now = typeof opts.now === "function" ? opts.now : () => Date.now();
+  const budget = opts.budgetMs > 0 ? opts.budgetMs : INTERPRET_BUDGET_MS;
+  const start = now();
+  const reasons = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const left = budget - (now() - start);
+    if (attempt > 1 && left < INTERPRET_MIN_RETRY_MS) break;
+    try {
+      const out = await interpretTranscript(fetchImpl, cfg, transcript, { timeoutMs: left });
+      return { ...out, attempts: attempt, reasons };
+    } catch (e) {
+      const reason = (e && e.reason) || "error";
+      reasons.push(reason);
+      if (typeof opts.onFail === "function") { try { opts.onFail(attempt, reason); } catch { /* solo registro */ } }
+      if (reason === "refusal" || reason === "incomplete_content_filter" || reason === "http_400" || reason === "http_401") break;
+    }
+  }
+  const err = interpretError(reasons[reasons.length - 1] || "error");
+  err.reasons = reasons;
+  throw err;
 }
 
 // ---- Resumen escrito para que la PERSONA revise lo que MILA entendió ----------------------------------------------------------------
@@ -2004,7 +2052,7 @@ function reviewSections(answers: any) {
   return out;
 }
 
-return { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, EMBARAZO_TEXT, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, interpretTranscript, reviewSections };
+return { INTAKE_TOOLS, VOICE_CONSENT_VERSION, DEFAULT_LINK_SECONDS, DEFAULT_DAILY_SECONDS, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS, voiceConfig, voiceAvailable, cleanText, tokenCount, RESUME_MAX_CHARS, embarazoDecision, EMBARAZO_TEXT, buildVoiceInstructions, buildRealtimeSession, openRealtimeCall, INTERPRET_MAX_OUTPUT_TOKENS, interpretTranscript, INTERPRET_BUDGET_MS, INTERPRET_MIN_RETRY_MS, interpretWithRetry, reviewSections };
 })();
 
 // ── _shared/smyl-intake-core.mjs ──
@@ -2478,10 +2526,16 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
   // Solo se interpreta si la PERSONA dijo algo (no basta con que haya hablado MILA).
   if (Number(e.patient_chars) >= MIN_PATIENT_CHARS) {
     try {
-      const out = await interpretTranscript(deps.fetch, cfg, transcript);
+      // Hasta 2 intentos; cada fallo deja en el registro SOLO un código corto (nunca la transcripción ni datos de la persona).
+      const out = await interpretWithRetry(deps.fetch, cfg, transcript, { now: nowMs, onFail: (n, reason) => { if (deps.logError) deps.logError("interpretación", `intento ${n}: ${reason}`); } });
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
-    } catch { history = null; }
+    } catch (err) {
+      history = null;
+      if (deps.logError) deps.logError("interpretación", `sin resumen tras ${(err && err.reasons ? err.reasons.length : 1)} intento(s): ${(err && err.reason) || "error"}`);
+    }
+  } else if (deps.logError && transcript) {
+    deps.logError("interpretación", `no se interpretó: la persona dijo ${Number(e.patient_chars) || 0} caracteres (mínimo ${MIN_PATIENT_CHARS})`);
   }
   // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
   if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
@@ -2496,7 +2550,10 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     const w = await deps.rpc("smyl_interview_intake_voice_review", { p_id: id, p_device_hash: deviceHash, p_history: history });
     if (w && w.ok === false && w.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
     if (!w || w.ok !== true) return await enlaceInvalido();
-    if (w.reviewing !== true) return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    if (w.reviewing !== true) {
+      if (deps.logError) deps.logError("interpretación", history ? "la base no guardó el resumen: ninguna respuesta útil" : "sin resumen: se abre el formulario");
+      return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    }
     return reply(200, { ok: true, review: { sections: reviewSections(history) }, seconds });
   }
   const f = await deps.rpc("smyl_interview_intake_voice_finish", { p_id: id, p_device_hash: deviceHash, p_history: history });
@@ -2765,6 +2822,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     now: () => Date.now(),
     voice: VOICE,
     fetch: (url: string, init: RequestInit) => fetch(url, init),
+    // Registro de fallas SIN datos de la persona: solo un código corto (p. ej. «intento 1: http_429»). Se ve en Logs de la función.
+    logError: (where: string, detail: string) => console.error(`[smyl-intake-interview:${where}]`, detail),
     // Descuenta segundos de MILA del monedero de la clínica (idempotente por conversación). Devuelve false si se agotó.
     consume: async (c: { tenantId: string; key: string; seconds: number; model: string; metadata: Record<string, unknown> }) => {
       const { data, error } = await admin.rpc("smyl_consume", {

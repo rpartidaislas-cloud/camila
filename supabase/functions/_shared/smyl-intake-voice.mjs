@@ -239,11 +239,15 @@ function extractOutputText(payload) {
 }
 
 // Transcripción → historia normalizada (con evidencias verificadas contra el texto). Lanza si OpenAI falla.
-export async function interpretTranscript(fetchImpl, cfg, transcript) {
+// El error lleva `reason` (código corto, sin datos de la persona) para el registro: http_<status>, incomplete_<motivo>, refusal,
+// no_output, parse, timeout o network. Cada intento tiene tope de tiempo (signal), para no pasar el candado de 120 s de la base.
+export const INTERPRET_MAX_OUTPUT_TOKENS = 16000;
+function interpretError(reason) { const e = new Error(`interpretación: ${reason}`); e.reason = reason; return e; }
+export async function interpretTranscript(fetchImpl, cfg, transcript, opts = {}) {
   const body = {
     model: cfg.extractModel,
     store: false,
-    max_output_tokens: 6000,
+    max_output_tokens: INTERPRET_MAX_OUTPUT_TOKENS,
     input: [
       { role: "system", content: [{ type: "input_text", text: HISTORY_PROMPT }] },
       { role: "user", content: [{ type: "input_text", text: `TRANSCRIPCIÓN:\n${transcript}` }] },
@@ -251,16 +255,60 @@ export async function interpretTranscript(fetchImpl, cfg, transcript) {
     text: { format: { type: "json_schema", name: "mila_history_interview", strict: true, schema: HISTORY_SCHEMA } },
   };
   if (cfg.extractReasoning) body.reasoning = { effort: cfg.extractReasoning };
-  const response = await fetchImpl("https://api.openai.com/v1/responses", {
+  const init = {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`interpretación ${response.status}`);
-  const history = normalizeHistory(JSON.parse(extractOutputText(payload)), transcript);
-  const u = payload && typeof payload.usage === "object" && payload.usage ? payload.usage : {};
+  };
+  if (opts.timeoutMs > 0 && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") init.signal = AbortSignal.timeout(opts.timeoutMs);
+  let response;
+  try { response = await fetchImpl("https://api.openai.com/v1/responses", init); }
+  catch (e) { throw interpretError(e && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : "network"); }
+  let payload;
+  try { payload = await response.json(); } catch (e) { throw interpretError(e && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : response.ok ? "parse" : `http_${response.status}`); }
+  if (!response.ok) throw interpretError(`http_${response.status}`);
+  payload = payload && typeof payload === "object" ? payload : {};
+  if (payload.status === "incomplete") {
+    const why = String((payload.incomplete_details && payload.incomplete_details.reason) || "otro").replace(/[^a-z_]/gi, "").slice(0, 40);
+    throw interpretError(`incomplete_${why || "otro"}`);
+  }
+  for (const item of Array.isArray(payload.output) ? payload.output : []) {
+    for (const part of Array.isArray(item && item.content) ? item.content : []) if (part && part.type === "refusal") throw interpretError("refusal");
+  }
+  let raw;
+  try { raw = extractOutputText(payload); } catch { throw interpretError("no_output"); }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw interpretError("parse"); }
+  const history = normalizeHistory(parsed, transcript);
+  const u = typeof payload.usage === "object" && payload.usage ? payload.usage : {};
   return { history, usage: { input_tokens: tokenCount(u.input_tokens ?? u.prompt_tokens), output_tokens: tokenCount(u.output_tokens ?? u.completion_tokens) } };
+}
+
+// Hasta 2 intentos dentro de un presupuesto de tiempo (la base suelta el candado de interpretación a los 120 s). El segundo intento solo
+// se hace si queda tiempo suficiente; un rechazo del modelo (refusal o filtro de contenido) o una petición inválida (http_400/401) no se reintentan.
+export const INTERPRET_BUDGET_MS = 100000;
+export const INTERPRET_MIN_RETRY_MS = 30000;
+export async function interpretWithRetry(fetchImpl, cfg, transcript, opts = {}) {
+  const now = typeof opts.now === "function" ? opts.now : () => Date.now();
+  const budget = opts.budgetMs > 0 ? opts.budgetMs : INTERPRET_BUDGET_MS;
+  const start = now();
+  const reasons = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const left = budget - (now() - start);
+    if (attempt > 1 && left < INTERPRET_MIN_RETRY_MS) break;
+    try {
+      const out = await interpretTranscript(fetchImpl, cfg, transcript, { timeoutMs: left });
+      return { ...out, attempts: attempt, reasons };
+    } catch (e) {
+      const reason = (e && e.reason) || "error";
+      reasons.push(reason);
+      if (typeof opts.onFail === "function") { try { opts.onFail(attempt, reason); } catch { /* solo registro */ } }
+      if (reason === "refusal" || reason === "incomplete_content_filter" || reason === "http_400" || reason === "http_401") break;
+    }
+  }
+  const err = interpretError(reasons[reasons.length - 1] || "error");
+  err.reasons = reasons;
+  throw err;
 }
 
 // ---- Resumen escrito para que la PERSONA revise lo que MILA entendió ----------------------------------------------------------------

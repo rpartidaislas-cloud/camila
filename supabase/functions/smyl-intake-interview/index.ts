@@ -106,6 +106,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     now: () => Date.now(),
     voice: VOICE,
     fetch: (url: string, init: RequestInit) => fetch(url, init),
+    // Registro de fallas SIN datos de la persona: solo un código corto (p. ej. «intento 1: http_429»). Se ve en Logs de la función.
+    logError: (where: string, detail: string) => console.error(`[smyl-intake-interview:${where}]`, detail),
     // Descuenta segundos de MILA del monedero de la clínica (idempotente por conversación). Devuelve false si se agotó.
     consume: async (c: { tenantId: string; key: string; seconds: number; model: string; metadata: Record<string, unknown> }) => {
       const { data, error } = await admin.rpc("smyl_consume", {
