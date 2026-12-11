@@ -600,3 +600,10 @@ body.smyl-ui-governed .contenido .inventory-order-line .inventory-money input{bo
 .inventory-ranout .inventory-ranout-actions .btn small { font-size: 12.5px; font-weight: 400; opacity: .85; }
 .inventory-ranout-back { min-height: 44px; border: 0; background: transparent; color: var(--inv-blue); font: 600 14px/1 inherit; cursor: pointer; }
 .inventory-ranout .inventory-form-error { margin-top: 10px; }
+
+/* Fase 3: aviso «se acaba en unas N semanas» en la lista y en la ficha. */
+.inventory-forecast { display: block; margin-top: 2px; color: #8a5a00; font-size: 12px; font-weight: 600; }
+.inventory-ficha-forecast { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: #fff7e6; }
+.inventory-ficha-forecast h3 { margin: 0 0 2px; font-size: 13px; color: #7a4b00; }
+.inventory-ficha-forecast strong { font-size: 16px; color: #16243a; }
+.inventory-ficha-forecast small { color: #526477; font-size: 13px; line-height: 1.4; }
