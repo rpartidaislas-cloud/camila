@@ -1,0 +1,180 @@
+/* SMYL · Inventario simple (fase 1): alta de producto en una pantalla y catálogo inicial.
+ * La regla: el dentista no controla cuánto se usa por paciente. Dice cómo se usa el producto:
+ *   piece     Se gasta completo cada vez (guantes, agujas, cartuchos de anestesia). Se cuenta por pieza.
+ *   container Dura varios pacientes (resina, adhesivo, gel). Se cuenta por envase, nunca por gramo.
+ *   tool      Instrumental que no se gasta (fresas, espejos).
+ * Parte pura (sugerencia por nombre, unidad, aviso, catálogo inicial): se prueba en Node. Parte de pantalla: campos simples del alta y
+ * el diálogo «Productos típicos». El formulario completo sigue existiendo dentro de «Más opciones»; aquí no se duplican reglas. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.SmylInventorySimple = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var MODES = [
+    { id: 'piece', title: 'Se gasta completo', example: 'guantes, agujas, cartuchos de anestesia', unit: 'pieza', counted: 'piezas' },
+    { id: 'container', title: 'Dura varios pacientes', example: 'resina, adhesivo, gel, cemento', unit: 'envase', counted: 'envases' },
+    { id: 'tool', title: 'Instrumental que no se gasta', example: 'fresas, espejos, exploradores', unit: 'pieza', counted: 'piezas' }
+  ];
+  var CATEGORIES = ['material', 'medicamento', 'implante', 'instrumental', 'esterilización', 'oficina'];
+
+  function norm(text) { return String(text == null ? '' : text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+  function words(list) { return new RegExp('\\b(' + list.join('|') + ')(s|es)?\\b'); }
+  var TOOL = words(['fresa', 'espejo', 'explorador', 'pinza', 'cureta', 'lima', 'sonda', 'elevador', 'forceps', 'mango de bisturi', 'cucharilla', 'instrumental']);
+  var CONTAINER = words(['resina', 'composite', 'adhesivo', 'bond', 'primer', 'gel', 'cemento', 'ionomero', 'silicona', 'acido grabador', 'grabador', 'barniz', 'pasta', 'irrigante', 'hipoclorito', 'sellador', 'blanqueador', 'alginato', 'yeso', 'acrilico', 'pegamento', 'solucion', 'enjuague']);
+  var PIECE = words(['guante', 'cubrebocas', 'mascarilla', 'aguja', 'cartucho', 'anestesia', 'gasa', 'algodon', 'eyector', 'microbrush', 'matri(?:z|ce)', 'cuna', 'babero', 'campo', 'hilo', 'tira', 'disco', 'bolsa', 'vaso', 'punta']);
+
+  // Sugerencia por el nombre; null si no se reconoce (entonces se queda lo que el usuario eligió).
+  function suggestMode(name) {
+    var text = norm(name);
+    if (text.length < 3) return null;
+    if (TOOL.test(text)) return 'tool';
+    if (CONTAINER.test(text)) return 'container';
+    if (PIECE.test(text)) return 'piece';
+    return null;
+  }
+  function modeInfo(id) { return MODES.filter(function (m) { return m.id === id; })[0] || MODES[0]; }
+  function unitFor(id) { return modeInfo(id).unit; }
+  // Un solo número para avisar: el objetivo de reposición se calcula (el doble del aviso).
+  function targetFor(alertAt) { var n = Number(alertAt); return n > 0 ? n * 2 : 0; }
+  // «1,5» o «1.5» → 1.5; vacío → null; inválido → NaN.
+  function parseCount(text) {
+    var t = String(text == null ? '' : text).trim().replace(',', '.');
+    if (t === '') return null;
+    return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  }
+
+  // Catálogo inicial: materiales típicos de una clínica dental, ya clasificados. El usuario marca lo que tiene.
+  var STARTER = [
+    ['Guantes de nitrilo', 'piece', 'material'], ['Cubrebocas', 'piece', 'material'], ['Agujas dentales', 'piece', 'material'],
+    ['Cartuchos de anestesia', 'piece', 'medicamento'], ['Eyectores de saliva', 'piece', 'material'], ['Rollos de algodón', 'piece', 'material'],
+    ['Gasas', 'piece', 'material'], ['Baberos desechables', 'piece', 'material'], ['Vasos desechables', 'piece', 'oficina'],
+    ['Microbrush', 'piece', 'material'], ['Matrices', 'piece', 'material'], ['Cuñas', 'piece', 'material'],
+    ['Tiras de pulir', 'piece', 'material'], ['Discos de pulir', 'piece', 'material'], ['Hilo dental', 'piece', 'material'],
+    ['Bolsas de esterilización', 'piece', 'esterilización'],
+    ['Resina compuesta', 'container', 'material'], ['Adhesivo', 'container', 'material'], ['Ácido grabador', 'container', 'material'],
+    ['Ionómero de vidrio', 'container', 'material'], ['Cemento de resina', 'container', 'material'], ['Silicona de impresión', 'container', 'material'],
+    ['Alginato', 'container', 'material'], ['Pasta profiláctica', 'container', 'material'], ['Barniz de flúor', 'container', 'medicamento'],
+    ['Hipoclorito de sodio', 'container', 'medicamento'], ['Gel blanqueador', 'container', 'material'],
+    ['Fresas de diamante', 'tool', 'instrumental'], ['Fresas de carburo', 'tool', 'instrumental'], ['Espejos dentales', 'tool', 'instrumental'],
+    ['Exploradores', 'tool', 'instrumental']
+  ].map(function (r) { return { name: r[0], mode: r[1], category: r[2] }; });
+
+  var api = { MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
+  if (typeof document === 'undefined') return api;
+
+  // ───────────────────────── Pantalla ─────────────────────────
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]; }); }
+
+  // Campos simples que van arriba del alta: nombre, cómo se usa, cuántos tienes y cuándo avisar.
+  api.topHtml = function () {
+    return '<section class="wide inventory-simple" data-simple>'
+      + '<label class="wide"><span class="smyl-field-label">¿Qué producto es?</span><input name="simpleName" maxlength="160" autocomplete="off" placeholder="Resina compuesta A2" required></label>'
+      + '<fieldset class="wide inventory-modes"><legend>¿Cómo se usa?</legend>'
+      + MODES.map(function (m, i) {
+        return '<label class="inventory-mode"><input type="radio" name="usageMode" value="' + m.id + '"' + (i === 0 ? ' checked' : '') + '><span><strong>' + esc(m.title) + '</strong><small>' + esc(m.example) + '</small></span></label>';
+      }).join('')
+      + '<p class="inventory-mode-hint" data-mode-hint hidden></p></fieldset>'
+      + '<div class="wide inventory-simple-counts"><label><span class="smyl-field-label">¿Cuántos tienes? <span class="inventory-optional" data-have-unit>piezas</span></span><input name="have" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></label>'
+      + '<label data-alert-wrap><span class="smyl-field-label">Avísame cuando queden <span class="inventory-optional" data-alert-unit>piezas</span></span><input name="alertAt" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></label></div>'
+      + '</section>';
+  };
+
+  // Conecta los campos simples con el formulario completo (que queda en «Más opciones»): el nombre, la unidad, la existencia inicial y el mínimo/objetivo
+  // se rellenan solos; la validación y el guardado son los del formulario de siempre.
+  // hooks: { syncUnitText(), syncControls() } del formulario completo.
+  api.bindSimple = function (f, hooks) {
+    var nameIn = f.elements.simpleName, nameReal = f.elements.name, unit = f.elements.unit, have = f.elements.have, alertAt = f.elements.alertAt;
+    var radios = Array.prototype.slice.call(f.querySelectorAll('input[name="usageMode"]'));
+    var hint = f.querySelector('[data-mode-hint]'), alertWrap = f.querySelector('[data-alert-wrap]'), touched = false;
+    ['name', 'unit', 'min', 'target', 'hasStock', 'stockQty'].forEach(function (key) { var label = f.elements[key] && f.elements[key].closest('label'); if (label) label.hidden = true; });
+    function mode() { var r = radios.filter(function (x) { return x.checked; })[0]; return r ? r.value : 'piece'; }
+    function apply() {
+      var m = modeInfo(mode());
+      unit.value = m.unit;
+      f.querySelector('[data-have-unit]').textContent = m.counted; f.querySelector('[data-alert-unit]').textContent = m.counted;
+      alertWrap.hidden = m.id === 'tool';
+      if (hooks && hooks.syncUnitText) hooks.syncUnitText();
+    }
+    nameIn.addEventListener('input', function () {
+      nameReal.value = nameIn.value;
+      if (!touched) {
+        var s = suggestMode(nameIn.value);
+        if (s) { radios.forEach(function (r) { r.checked = r.value === s; }); hint.textContent = 'Sugerido por el nombre: ' + modeInfo(s).title.toLowerCase() + '. Cámbialo si no es así.'; hint.hidden = false; }
+        else hint.hidden = true;
+      }
+      apply();
+    });
+    radios.forEach(function (r) { r.addEventListener('change', function () { touched = true; hint.hidden = true; apply(); }); });
+    have.addEventListener('input', function () {
+      f.elements.stockQty.value = have.value;
+      var n = parseCount(have.value);
+      f.elements.hasStock.checked = n != null && n > 0;
+      if (hooks && hooks.syncControls) hooks.syncControls();
+    });
+    function sync() {
+      nameReal.value = nameIn.value; f.elements.stockQty.value = have.value;
+      var n = parseCount(have.value); f.elements.hasStock.checked = n != null && n > 0;
+      var a = mode() === 'tool' ? null : parseCount(alertAt.value);
+      f.elements.min.value = a && a > 0 ? String(a) : ''; f.elements.target.value = a && a > 0 ? String(targetFor(a)) : '';
+      if (hooks && hooks.syncControls) hooks.syncControls();
+    }
+    f.addEventListener('submit', sync, true);
+    apply();
+    return { mode: mode, sync: sync };
+  };
+
+  // Diálogo «Productos típicos»: marcar lo que se tiene y crearlos de una vez. ctx: { state, dialog, close, rpc, reload, notify, error, location() }
+  api.openStarter = function (ctx) {
+    var s = ctx.state, loc = ctx.location(), existing = {};
+    s.items.forEach(function (it) { existing[norm(it.name)] = true; });
+    var rows = STARTER.filter(function (p) { return !existing[norm(p.name)]; });
+    if (!rows.length) { ctx.notify('Ya tienes en el catálogo todos los productos típicos.'); return; }
+    if (!loc) { ctx.notify('Crea primero un almacén para guardar los productos.', 'error'); return; }
+    var groups = MODES.map(function (m) {
+      var list = rows.filter(function (p) { return p.mode === m.id; });
+      if (!list.length) return '';
+      return '<section class="inventory-starter-group"><h3>' + esc(m.title) + '</h3><p>' + esc(m.example) + '</p>'
+        + list.map(function (p) {
+          var i = rows.indexOf(p);
+          return '<div class="inventory-starter-row"><label class="check"><input type="checkbox" data-pick="' + i + '"> ' + esc(p.name) + '</label>'
+            + '<input type="text" inputmode="decimal" data-have="' + i + '" placeholder="Tengo" aria-label="Cuántos ' + esc(m.counted) + ' de ' + esc(p.name) + ' tienes" disabled><span class="inventory-optional">' + esc(m.counted) + '</span></div>';
+        }).join('') + '</section>';
+    }).join('');
+    var d = ctx.dialog('<form class="inventory-starter" novalidate><h2>Productos típicos</h2><p>Marca los que usas en tu clínica y, si quieres, cuántos tienes. Podrás cambiar todo después; el costo, el proveedor y el aviso de reposición se agregan cuando quieras.</p>'
+      + '<div class="inventory-starter-list">' + groups + '</div><p class="inventory-form-error" role="alert" data-form-error hidden></p>'
+      + '<div class="inventory-actions"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" data-go disabled>Agregar</button></div></form>');
+    var f = d.querySelector('form'), go = f.querySelector('[data-go]'), saving = false;
+    function picked() { return Array.prototype.slice.call(f.querySelectorAll('[data-pick]')).filter(function (c) { return c.checked; }).map(function (c) { return Number(c.dataset.pick); }); }
+    function sync() { var n = picked().length; go.disabled = !n || saving; go.textContent = n ? 'Agregar ' + n + (n === 1 ? ' producto' : ' productos') : 'Agregar'; }
+    f.addEventListener('change', function (e) { var c = e.target.closest('[data-pick]'); if (c) { f.querySelector('[data-have="' + c.dataset.pick + '"]').disabled = !c.checked; sync(); } });
+    function fail(text) { var e = f.querySelector('[data-form-error]'); e.textContent = text; e.hidden = !text; }
+    f.onsubmit = async function (event) {
+      event.preventDefault(); if (saving) return; fail('');
+      var chosen = picked().map(function (i) { return { p: rows[i], n: parseCount(f.querySelector('[data-have="' + i + '"]').value) }; });
+      if (chosen.some(function (c) { return Number.isNaN(c.n) || (c.n != null && c.n <= 0); })) return fail('Revisa las cantidades: deben ser números mayores a cero.');
+      if (chosen.some(function (c) { return c.n != null; }) && !s.canAdjust) return fail('Necesitas permiso para ajustar inventario al registrar existencias. Agrega los productos sin cantidad.');
+      saving = true; sync(); var done = 0;
+      try {
+        for (var k = 0; k < chosen.length; k += 1) {
+          var c = chosen[k];
+          await ctx.rpc('smyl_create_inventory_item', {
+            p_id: crypto.randomUUID(),
+            p_item: { sku: 'INS-' + crypto.randomUUID().slice(0, 8).toUpperCase(), name: c.p.name, category: c.p.category, unit: unitFor(c.p.mode), usage_mode: c.p.mode, track_lot: false, track_expiry: false, track_serial: false, requires_patient_trace: false, barcode: '', reference_cost: null, package_label: '', package_quantity: null, preferred_supplier_id: null },
+            p_setup: { location_id: loc, quantity: c.n, minimum: 0, target: 0, lot_code: '', expires_on: null }
+          });
+          done += 1;
+        }
+        ctx.close(); await ctx.reload(done + (done === 1 ? ' producto agregado.' : ' productos agregados.'));
+      } catch (err) {
+        saving = false; sync();
+        if (done) { ctx.close(); await ctx.reload(); ctx.notify('Se agregaron ' + done + ' y falló el siguiente: ' + ctx.error(err), 'error'); }
+        else fail(ctx.error(err));
+      }
+    };
+    return d;
+  };
+
+  return api;
+});
