@@ -147,7 +147,7 @@ test('contratos de fuente: selectores con grupo «Dientes temporales», rutas po
   // Versiones y copias.
   const app = read('app.html'), sw = read('sw.js');
   for (const tag of ['smyl-dental-model.js?v=7', 'smyl-photo-findings.js?v=2', 'smyl-radiograph-review-model.js?v=11', 'smyl-photo-review.js?v=6', 'smyl-clinical-photo-review.js?v=6',
-    'smyl-evidence-center.js?v=21', 'smyl-evidence-center-integration.js?v=23', 'smyl-radiograph-review.js?v=35', 'smyl-radiograph-review-v2.js?v=7',
+    'smyl-evidence-center.js?v=22', 'smyl-evidence-center-integration.js?v=23', 'smyl-radiograph-review.js?v=35', 'smyl-radiograph-review-v2.js?v=7',
     'smyl-radiograph-validation.js?v=4', 'smyl-dental-record.js?v=45', 'smyl-radiograph-workbench.css?v=27']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
