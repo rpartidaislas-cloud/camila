@@ -1,3 +1,44 @@
+## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (SQL `20270203100000` aplicado en SMYL; verificación todo true)
+
+- **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».
+- **SQL** `supabase/migrations/20270203100000_smyl_dental_study_teeth.sql`. Requiere `20261108120000`, `20261109110000` y `20270202100000`.
+  - Tabla `smyl_dental_study_teeth` y su historia `smyl_dental_study_teeth_versions` (solo alta; no se modifica ni se borra). Lectura con `clinical.read` y alcance; sin escritura directa.
+  - RPC `smyl_set_dental_study_teeth(paciente, estudio, piezas)`:
+    - Pide `clinical.write`, paciente de la clínica y alcance; si no, 42501.
+    - El estudio debe existir en el expediente dental (`for share`) y no estar archivado; las piezas deben ser FDI válidas, hasta 32. Si no, 22023.
+    - Vaciar deja una versión vacía y no borra nada.
+  - Reemplaza `smyl_consulta_tooth_evidence`: copia exacta de `20270202100000` más las piezas ligadas.
+  - Sentinel y bundles.
+- **Cliente** (`smyl-evidence-center.js` v21, integración v23, `smyl-dental-record.js` v45, `CACHE_VERSION` `-pieza-radiografia-v1`):
+  - Campo «Piezas FDI (opcional)» en Radiografía, prellenado desde la Consulta.
+  - Tras guardar, la integración liga solo el estudio exacto de ese ingreso, mediante `SmylDentalProgress.linkStudyTeeth`. Si hay duda (varios estudios nuevos o el id no aparece), no liga y avisa «ábrela y márcala en el visor».
+  - Un pendiente viejo ya no sobrevive a otro ingreso (antes también afectaba a las categorías).
+  - Sin permiso o sin la función, avisa sin romper el guardado.
+- **Pruebas:** `tests/smyl-radiografia-pieza.test.mjs` (PGlite) y `tests/smyl-radiografia-pieza-cliente.test.mjs` (jsdom), con 10 y 20 mutaciones. Reviewer: aprobado tras dos rondas (pendiente viejo e id exacto; archivadas y `for share`).
+- **No probado:** listener real de `'saved'` con la ficha completa, migración contra Postgres real y navegador real.
+- **Queda:** las tablas nuevas no están en la lista del retention guard; no hace falta, porque el expediente dental ya bloquea borrar al paciente.
+
+## 2026-12-10 — Claude — Ficha más limpia y atajo «Evidencia» en el celular (sin SQL)
+
+- **Pedido de Ricardo:** limpiar el Resumen de la ficha (alergia repetida, tarjetas vacías, espacios) y un atajo en el celular para fotografiar o subir radiografías y fotos de un paciente.
+- **Ficha** (`smyl-patient-360.js` v82, `.css` v47):
+  - La alergia ya no se repite en «Alerta clínica». En «Datos clave» la fila Alergias se quita solo si la franja muestra alergias confirmadas; sin confirmar sigue visible. La franja tiene «Revisar en Historia clínica».
+  - Debajo del nombre: edad · sexo (sin teléfono ni correo, por la regla de `tests/patient-context-summary.test.mjs`). El chip «Sin datos fiscales» ya no sale en la cabecera; «$X por cobrar» sí.
+  - Contexto compacto («Sin cargos · Sin cita próxima · Primera visita») cuando todo está vacío; con datos, las 3 tarjetas.
+  - Menos espacios; «Siguiente paso» alineado arriba; se oculta la cabecera vieja con `:has()` (sin soporte, solo se ve duplicado el nombre). «Antes de atender».
+- **Atajo** (`manifest-app.json` → «Evidencia», `app.html?ir=evidencia`):
+  - Abre la herramienta nueva «Agregar evidencia» de `smyl-clinical-tools.js` (v3; también como tarjeta en Consultorio y Agenda): elegir paciente → abre su ficha → abre «Agregar evidencia».
+  - Comprueba en cada intento que el paciente abierto sea el elegido (si cambia, se detiene). Aviso si falta `clinical.write`; el servidor valida igual.
+- **Ventana «Agregar evidencia»** (`smyl-evidence-center.js` v20, integración v22): línea «Paciente: …»; «Tomar foto» también en Radiografía; la pieza de la Consulta se prellena en fotos y documentos; arreglo de `guardUnavailableCreation`, que perdía las opciones.
+- **«Imágenes de esta zona»** (`smyl-protocol-checklist.js` v31) se recarga sola al guardar evidencia del mismo paciente.
+- **No se hizo:**
+  - Fecha de hoy en radiografía: `tests/smyl-evidence-radiograph-location-contract.test.mjs` lo prohíbe a propósito.
+  - Pieza en radiografía: espera la decisión de Ricardo; necesita SQL.
+- `CACHE_VERSION` `-ficha-evidencia-v1`; copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-ficha-resumen-limpia.test.mjs` (7 mutaciones) y `tests/smyl-evidencia-atajo.test.mjs` (13 mutaciones). Reviewer: aprobado tras el arreglo del paciente activo.
+- **No probado:** atajo en la PWA instalada, cámara real con `capture`, contexto compacto en navegador real.
+
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (SQL `20270202100000` aplicado en SMYL; verificación todo true)
 ## 2026-12-09 — Claude — Sucursales, 5B-2: casos de simulación y fotos de propuestas por paciente y sucursal (SQL; en revisión)
 
 - **Por qué:** la prueba de fugas (`docs/AUDITORIA_SUCURSALES.md` §10) encontró dos fugas ALTAS: `camila_casos` (foto frontal, nombre, teléfono, correo, diagnóstico) se leía y se podía sobrescribir en toda la clínica con solo `clinical.read/write`, y el bucket `smyl-proposal-photos` se podía listar y descargar entero con `proposal.read`.
@@ -16056,7 +16097,7 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - Publicado el 2026-12-07 en `main` con el commit de integración `78b04f53`. GitHub Pages terminó con estado `built`; `https://app.smyldesign.ai/app.html` sirvió CSS v88 y el service worker incluyó `-chat-visual-v1`. Tras integrar el cambio concurrente de MILA, pasaron 20 pruebas de navegador y 5 de PWA.
 
 ## 2026-12-10 · Claude · Inventario simple, fase 1 (alta en una pantalla + «Cómo se usa» + Productos típicos)
-- **Migración nueva (pendiente de aplicar a mano en SMYL, antes de publicar el cliente):** `supabase/migrations/20270203100000_smyl_inventory_usage_mode.sql`. Agrega `smyl_inventory_items.usage_mode` (`piece` por omisión / `container` / `tool`, con CHECK) y reemplaza `smyl_create_inventory_item` (mismo cuerpo que en `20261119100000`, más el modo). Aditiva e idempotente (probada dos veces en PGlite); lo existente queda `piece`. Sentinel registrado. Revisada por `reviewer` (APROBADO con ajustes de prueba, ya aplicados).
+- **Migración nueva (pendiente de aplicar a mano en SMYL, antes de publicar el cliente):** `supabase/migrations/20270203120000_smyl_inventory_usage_mode.sql`. Agrega `smyl_inventory_items.usage_mode` (`piece` por omisión / `container` / `tool`, con CHECK) y reemplaza `smyl_create_inventory_item` (mismo cuerpo que en `20261119100000`, más el modo). Aditiva e idempotente (probada dos veces en PGlite); lo existente queda `piece`. Sentinel registrado. Revisada por `reviewer` (APROBADO con ajustes de prueba, ya aplicados).
 - **Cliente:** `smyl-inventory-simple.js` v1 (nuevo: sugerencia por nombre, campos simples, catálogo «Productos típicos»); `smyl-inventory.js` v26 (alta simple dentro del formulario completo, «Más opciones», selector al editar, botón/menú «Productos típicos»); `smyl-inventory.css` v18. Sin la migración el cliente detecta que falta la columna y conserva el formulario anterior. `app.html`, `sw.js`, `mobile/www/` y `mobile/scripts/sync-web.js` actualizados.
 - **Pruebas nuevas:** `tests/inventory-usage-mode-pglite.test.mjs`, `tests/inventario-simple.test.mjs`, humo `tests/qa/inventario-simple-smoke.cjs` (+ maqueta `tests/fixtures/smyl-inventory-simple-preview.html`). Las suites de inventario existentes (480) pasan.
 - **Límites:** no se probó contra el Supabase real ni con la migración aplicada en SMYL; la maqueta usa datos ficticios. Valores por omisión de las preguntas abiertas en `docs/INVENTARIO_SIMPLE_REVISION.md` (sección «Estado de la fase 1»). Faltan las fases 2 a 4 (Se terminó / Se acabó un producto, rendimiento automático, descuento por cita, conteo rápido).

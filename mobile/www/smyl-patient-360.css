@@ -1408,6 +1408,23 @@
 /* Borrador de la consulta de hoy: se firma en la tarjeta, no desde las listas. */
 .p360-card-sign{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}.p360-card-sign small{font-size:13px;color:var(--p360-muted,#5b6b86)}.p360-card-sign button{min-height:34px}
 
+/* Resumen limpio: menos aire, línea de edad y sexo, contexto compacto y la cabecera vieja fuera cuando la ficha 360 está montada. */
+#p-paciente-detalle:has(.p360-root) .clinic-patient-heading{display:none}
+.p360-demographics{margin:2px 0 0;color:#526173;font-size:13px;font-weight:500;line-height:1.4}
+.p360-title-clean{padding-bottom:12px}
+.p360-title-clean~.p360-tabs{margin-bottom:12px}
+.p360-safety{margin:10px 0 2px}
+.p360-safety-review{margin-left:auto;border-color:currentColor;background:transparent;color:inherit}
+.p360-root .p360-summary-section{margin-top:20px}
+.p360-root .p360-alerts{margin-bottom:20px}
+.p360-today-grid{align-items:start}
+.p360-today-grid>.p360-priority,.p360-today-grid>.p360-card{height:auto}
+.p360-today-grid>.p360-priority{align-self:start;align-items:flex-start;min-height:0}
+.p360-context-compact{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 16px;border:1px solid var(--p360-line,#d9e2ec);border-radius:12px;background:#fff}
+.p360-context-compact p{margin:0;color:var(--p360-muted,#526173);font-size:14px;line-height:1.45}
+.p360-context-compact-actions{display:flex;flex-wrap:wrap;gap:8px}
+.p360-context-compact .p360-ctx-action{margin-top:0}
+@media(max-width:600px){.p360-root .p360-summary-section{margin-top:16px}.p360-context-compact-actions{width:100%}.p360-context-compact-actions button{flex:1 1 140px}}
 /* Historia clínica → salud mental: casillas de condiciones y de qué le ayuda en consulta. */
 .p360-history-group{grid-column:1/-1;display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}.p360-history-group legend{padding:0;margin-bottom:6px;color:var(--smyl-ui-ink-secondary,#526174);font-size:12px;font-weight:700}
 .p360-history-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:500;color:var(--smyl-ui-ink,#1a2a3d)}.p360-history-check input{width:20px;height:20px;margin:0;flex:none}

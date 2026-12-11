@@ -580,7 +580,7 @@
   }
   async function reload(message){state.loaded=false;await load(true);if(message)notify(message,'success');}
   // Insumo (alta y edición): costo con IVA incluido, presentación de compra, proveedor habitual, mínimos y existencia inicial.
-  // «Cómo se usa» (usage_mode) existe solo si se aplicó la migración 20270203100000; sin ella se conserva el formulario de siempre.
+  // «Cómo se usa» (usage_mode) existe solo si se aplicó la migración 20270203120000; sin ella se conserva el formulario de siempre.
   function ensureUsageMode(){
     if(state.usageModeReady!=null)return Promise.resolve(state.usageModeReady);
     if(state.items.length){state.usageModeReady=state.items.some(function(x){return Object.prototype.hasOwnProperty.call(x,'usage_mode');});return Promise.resolve(state.usageModeReady);}

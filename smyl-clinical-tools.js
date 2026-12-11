@@ -7,6 +7,7 @@
     { id: 'interview', label: 'Entrevista con MILA', detail: 'Historia clínica', icon: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2m-6 8v3m-3 0h6"/>' },
     { id: 'procedure', label: 'Procedimiento', detail: 'Verificación y anestesia', icon: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/>' },
     { id: 'guided-photos', label: 'Fotografías guiadas', detail: 'Serie intraoral', icon: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.4"/>' },
+    { id: 'evidence', label: 'Agregar evidencia', detail: 'Radiografías, fotos y documentos', icon: '<path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4 3 3 3-2 5 4"/>' },
     { id: 'simulator', label: 'Simulador de carillas', detail: 'Diseño de sonrisa', icon: '<path d="M3 10c3 1.7 6 2.5 9 2.5s6-.8 9-2.5c-1.2 5-5.1 8-9 8s-7.8-3-9-8Zm5 2v3m4-2.5V16m4-4v3"/>' }
   ];
   let active = null;
@@ -123,6 +124,22 @@
     }
     input.addEventListener('input',search); input.focus(); search();
   }
+  // El paciente abierto debe seguir siendo el elegido: nunca se abre una herramienta (ni la carga de evidencia) sobre otra ficha.
+  function ensureSelected(s,person) {
+    const selected = window.pacienteActual;
+    if (selected?.id !== person.id || selected._local || (selected.tenant_id && selected.tenant_id !== s.tenant) || !document.querySelector('#p-paciente-detalle.activa')) throw new Error('El paciente activo cambió. Vuelve a elegir la herramienta.');
+  }
+  // La ficha del paciente monta el Centro de evidencia de forma asíncrona: se reintenta unos segundos, comprobando en cada intento que siga abierto el paciente elegido.
+  async function openEvidence(s,person) {
+    const until = Date.now() + 8000;
+    while (Date.now() < until) {
+      ensureCurrent(s);
+      ensureSelected(s,person);
+      try { if (window.SmylEvidenceCenterIntegration?.openAdd?.() === true) return true; } catch (_) { /* se reintenta */ }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    throw new Error('Abre la ficha del paciente y usa Agregar evidencia.');
+  }
   async function launch(s) {
     if (s.busy) return;
     const {tool,person} = s;
@@ -146,6 +163,12 @@
         url.search = new URLSearchParams({workspace:'professional',patient:person.id,clinic:s.tenant,from:'consultorio'}).toString();
         location.assign(url.href);
       } else {
+        if (tool.id === 'evidence') {
+          // Subir evidencia exige edición clínica en el servidor; aquí solo se avisa antes de abrir.
+          const access = await window.SmylConsultorio?.accessFor?.(s.tenant);
+          ensureCurrent(s);
+          if (!access || (!access.owner && !access.perms.includes('clinical.write'))) throw new Error('Tu cuenta necesita permiso de edición clínica para agregar evidencia.');
+        }
         if (tool.id === 'interview' || tool.id === 'procedure') {
           const access = await window.SmylConsultorio?.accessFor?.(s.tenant);
           ensureCurrent(s);
@@ -153,9 +176,10 @@
         }
         if (typeof window.verPaciente !== 'function' || !(await window.verPaciente(person.id))) throw new Error('No se pudo abrir el expediente seleccionado.');
         ensureCurrent(s);
-        const selected = window.pacienteActual;
-        if (selected?.id !== person.id || selected._local || (selected.tenant_id && selected.tenant_id !== s.tenant) || !document.querySelector('#p-paciente-detalle.activa')) throw new Error('El paciente activo cambió. Vuelve a elegir la herramienta.');
-        const opened = tool.id === 'procedure'
+        ensureSelected(s,person);
+        const opened = tool.id === 'evidence'
+          ? await openEvidence(s,person)
+          : tool.id === 'procedure'
           ? window.SmylProcedureSafety?.open({tenant:s.tenant,patient:person.id,patientName:person.name,appointmentId:s.appointmentId})
           : tool.id === 'interview'
           ? window.SmylMilaInterview?.open({tenant:s.tenant,patient:person.id,patientInfo:patient,appointmentId:s.appointmentId,view:'clinic',returnFocus:document.querySelector('#p-paciente-detalle .clinic-back')})

@@ -39,11 +39,11 @@ test('inventario simple: «cómo se usa» (usage_mode) es aditivo, idempotente y
   // Un producto que ya existía ANTES de la migración nueva.
   await q("insert into smyl_inventory_items(id,tenant_id,sku,name,unit,track_lot,reference_cost) values($1,$2,'G','Guantes','pieza',false,2)", [old, A]);
 
-  const migration = await read('supabase/migrations/20270203100000_smyl_inventory_usage_mode.sql');
+  const migration = await read('supabase/migrations/20270203120000_smyl_inventory_usage_mode.sql');
   const { SENTINELAS } = await import('../supabase/functions/_shared/migration-sentinels.mjs');
-  assert.equal((await q(SENTINELAS['20270203100000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela no da falso positivo');
+  assert.equal((await q(SENTINELAS['20270203120000'].sentinel)).rows[0].ok, false, 'antes de aplicarla el centinela no da falso positivo');
   await exec(migration); await exec(migration);
-  assert.equal((await q(SENTINELAS['20270203100000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada (dos veces sin error)');
+  assert.equal((await q(SENTINELAS['20270203120000'].sentinel)).rows[0].ok, true, 'el centinela reconoce la migración aplicada (dos veces sin error)');
 
   const as = async (user) => { await exec('reset role'); await q("select set_config('request.jwt.claim.sub',$1,false)", [user]); await exec('set role authenticated'); };
   const item = (extra = {}) => JSON.stringify({ sku: 'S-' + uuid().slice(0, 6), name: 'Producto ' + uuid().slice(0, 4), category: 'material', unit: 'pieza', track_lot: false, ...extra });

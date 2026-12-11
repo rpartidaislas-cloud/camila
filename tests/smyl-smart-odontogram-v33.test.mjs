@@ -134,7 +134,7 @@ test('el inspector de pieza reutiliza el mismo odontograma y deriva a la revisi�
 });
 
 test('web, móvil y PWA publican la misma versión', () => {
-  assert.match(app, /smyl-dental-record\.js\?v=44/);
+  assert.match(app, /smyl-dental-record\.js\?v=45/);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.css', 36);
   assertAssetVersionAtLeast(app, 'smyl-case-workspace.js', 52);
   assert.match(worker, /evaluation-separation-v79/);

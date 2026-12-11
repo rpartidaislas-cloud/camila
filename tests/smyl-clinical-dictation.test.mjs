@@ -110,7 +110,7 @@ test('la interfaz conserva accesibilidad, móvil y movimiento reducido', () => {
 });
 
 test('web, PWA y móvil incluyen la misma integración', () => {
-  for (const asset of ['smyl-dental-dictation.css?v=2', 'smyl-dental-dictation.js?v=2', 'smyl-dental-record.js?v=44', 'smyl-case-workspace.css?v=36', 'smyl-case-workspace.js?v=52']) {
+  for (const asset of ['smyl-dental-dictation.css?v=2', 'smyl-dental-dictation.js?v=2', 'smyl-dental-record.js?v=45', 'smyl-case-workspace.css?v=36', 'smyl-case-workspace.js?v=52']) {
     const [name, version] = asset.split('?v=');
     assertAssetVersionAtLeast(app, name, Number(version));
     assertAssetVersionAtLeast(worker, name, Number(version));

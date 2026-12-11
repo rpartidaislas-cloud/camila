@@ -103,6 +103,6 @@ Construida y verificada en local; **sin publicar**. Como no hubo respuesta a las
 | Quién toca «Se terminó» | Pendiente: es de la fase 2 |
 | Catálogo inicial | 31 productos típicos (16 se gastan completos, 11 duran varios pacientes, 3 instrumental) |
 
-Qué incluye: migración `20270203100000_smyl_inventory_usage_mode.sql` (columna `usage_mode`, función `smyl_create_inventory_item` con el modo), `smyl-inventory-simple.js` (sugerencia por nombre, campos simples, «Productos típicos»), alta nueva en una pantalla con «Más opciones» y selector «Cómo se usa» al editar. Si la migración no está aplicada, la app conserva el formulario de siempre y no muestra la pregunta.
+Qué incluye: migración `20270203120000_smyl_inventory_usage_mode.sql` (columna `usage_mode`, función `smyl_create_inventory_item` con el modo), `smyl-inventory-simple.js` (sugerencia por nombre, campos simples, «Productos típicos»), alta nueva en una pantalla con «Más opciones» y selector «Cómo se usa» al editar. Si la migración no está aplicada, la app conserva el formulario de siempre y no muestra la pregunta.
 
 Lo que **no** incluye todavía: botón «Se terminó», tarjeta «Se acabó un producto» en Consultorio, rendimiento automático, descuento automático por cita, conteo rápido, y bajar la «preparación guiada» de 5 a 2 pasos.

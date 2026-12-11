@@ -32,6 +32,13 @@
       "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
     },
     {
+      "name": "Evidencia",
+      "short_name": "Evidencia",
+      "description": "Tomar o subir radiografías y fotos de un paciente",
+      "url": "app.html?ir=evidencia",
+      "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
       "name": "Simulación rápida",
       "short_name": "Simular",
       "description": "Tomar fotos y generar una simulación rápida de sonrisa",
