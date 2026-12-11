@@ -579,3 +579,24 @@ body.smyl-ui-governed .contenido .inventory-order-line .inventory-money input{bo
   .inventory-starter-row { grid-template-columns: minmax(0, 1fr) 84px; }
   .inventory-starter-row .inventory-optional { display: none; }
 }
+
+/* «Se acabó un producto» (tarjeta de Consultorio): diálogo propio en <body>, fuera de la pantalla de inventario. */
+.inventory-ranout { --inv-ink: #16243a; --inv-muted: #6b778c; --inv-line: #e1e7ef; --inv-blue: #1769e0; --inv-soft: #f5f7fb; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; color: var(--inv-ink); }
+.inventory-ranout-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.inventory-ranout-head h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+.inventory-ranout-x { flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: #eef2f6; font-size: 22px; cursor: pointer; }
+.inventory-ranout-search { display: grid; gap: 6px; margin-bottom: 10px; }
+.inventory-ranout-search input { min-height: 48px; font-size: 16px; }
+.inventory-ranout-list { display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
+.inventory-ranout-row { display: grid; gap: 2px; width: 100%; min-height: 56px; padding: 10px 14px; border: 1px solid var(--inv-line); border-radius: 12px; background: #fff; text-align: left; cursor: pointer; font: inherit; }
+.inventory-ranout-row strong { font-size: 15px; }
+.inventory-ranout-row small { color: var(--inv-muted); font-size: 13px; }
+.inventory-ranout-row:hover { border-color: var(--inv-blue); background: #f2f6ff; }
+.inventory-ranout-empty { margin: 8px 0; color: var(--inv-muted); font-size: 14px; }
+.inventory-ranout-now { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--inv-muted); }
+.inventory-ranout-done { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #e7f4ec; color: #1f6b43; font-size: 14px; line-height: 1.45; }
+.inventory-ranout-actions { display: grid; gap: 10px; }
+.inventory-ranout .inventory-ranout-actions .btn { display: grid; gap: 2px; justify-items: center; min-height: 58px; font-size: 16px; }
+.inventory-ranout .inventory-ranout-actions .btn small { font-size: 12.5px; font-weight: 400; opacity: .85; }
+.inventory-ranout-back { min-height: 44px; border: 0; background: transparent; color: var(--inv-blue); font: 600 14px/1 inherit; cursor: pointer; }
+.inventory-ranout .inventory-form-error { margin-top: 10px; }

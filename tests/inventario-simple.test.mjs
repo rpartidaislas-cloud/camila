@@ -64,9 +64,52 @@ test('el alta usa el formulario completo dentro de «Más opciones», manda usag
 
 test('el módulo se publica antes que el inventario en web, móvil y PWA, con copias idénticas', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=1"><\/script>\s*<script defer src="smyl-inventory\.js\?v=26"><\/script>/, f);
+    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=2"><\/script>\s*<script defer src="smyl-inventory\.js\?v=27"><\/script>/, f);
   }
-  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=1'/, f);
+  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=2'/, f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-inventory-simple\.js/);
   for (const f of ['smyl-inventory-simple.js', 'smyl-inventory.js', 'smyl-inventory.css', 'sw.js', 'app.html']) assert.equal(read(f), read('mobile/www/' + f), f);
+});
+
+test('fase 2: elegir ubicación y lote, dejar en cero y los textos de «Quedan»', () => {
+  const snap = [{ item_id: 'a', location_id: 'L1', on_hand: 2 }, { item_id: 'a', location_id: 'L2', on_hand: 5 }, { item_id: 'b', location_id: 'L1', on_hand: 0 }];
+  assert.equal(S.totalOnHand(snap, 'a'), 7);
+  assert.equal(S.totalOnHand(snap, 'zzz'), 0);
+  assert.equal(S.pickStockRow(snap, 'a').location_id, 'L2', 'sale de la ubicación con más existencia');
+  assert.equal(S.pickStockRow(snap, 'b'), null, 'sin existencia no hay de dónde terminar uno');
+  const lots = [{ item_id: 'a', location_id: 'L1', lot_id: 'old', on_hand: 2, expires_on: '2026-01-01' }, { item_id: 'a', location_id: 'L1', lot_id: 'soon', on_hand: 2, expires_on: '2027-06-01' },
+    { item_id: 'a', location_id: 'L1', lot_id: 'late', on_hand: 2, expires_on: '2028-06-01' }, { item_id: 'a', location_id: 'L1', lot_id: 'none', on_hand: 2, expires_on: null }];
+  assert.equal(S.pickLot(lots, 'a', 'L1', 1, '2026-12-11').lot_id, 'soon', 'el vigente que caduca primero; nunca uno caducado');
+  assert.equal(S.pickLot(lots, 'a', 'L2', 1, '2026-12-11'), null);
+  assert.equal(S.pickLot(lots, 'a', 'L1', 3, '2026-12-11'), null, 'no hay lote con tanta existencia');
+  const zero = S.zeroLines({ id: 'a', track_lot: true }, { location_id: 'L1', on_hand: 8 }, lots);
+  assert.equal(zero.length, 4); assert.ok(zero.every((l) => l.quantity === 2 && l.lot_id));
+  assert.deepEqual(S.zeroLines({ id: 'a', track_lot: false }, { location_id: 'L1', on_hand: 3 }, []), [{ item_id: 'a', lot_id: null, quantity: 3, unit_cost: null }]);
+  assert.equal(S.quedanText(1, 'container'), 'Quedan 1 envase');
+  assert.equal(S.quedanText(3, 'container'), 'Quedan 3 envases');
+  assert.equal(S.quedanText(0, 'piece'), 'Quedan 0 piezas');
+  assert.equal(S.FINISH_REASON, 'Se terminó un envase');
+  assert.equal(S.DEPLETED_REASON, 'Se agotó: ya no hay más');
+});
+
+test('fase 2: «Se terminó» y «Ya no hay más» usan el registro de movimientos y sus permisos; la tarjeta solo aparece con permiso', () => {
+  const inv = read('smyl-inventory.js');
+  assert.match(inv, /async function finishOne\(itemId\)/);
+  assert.match(inv, /p_movement_type:'consumption'[^}]*p_patient_id:null[^}]*p_reason:S\.FINISH_REASON[^}]*quantity:1/, '«Se terminó» es un consumo de un envase sin paciente');
+  assert.match(inv, /if\(!state\.canConsume\)throw new Error\('Tu rol puede consultar inventario, pero no registrar consumos\.'\)/);
+  assert.match(inv, /p_movement_type:'adjustment_out'[^}]*p_reason:S\.DEPLETED_REASON/, '«Ya no hay más» deja en cero con un ajuste de salida');
+  assert.match(inv, /if\(!state\.canAdjust\)throw new Error\('Hay '/, 'sin permiso de ajustar no se puede dejar en cero');
+  assert.match(inv, /openRanOut:function\(\)\{return openRanOutFlow\(\);\},finishItem:finishOne,depletedItem:depletedItem/);
+  assert.match(inv, /if\(!state\.canConsume\)\{notify\('Tu rol puede consultar inventario, pero no registrar consumos\.','error'\);return false;\}/);
+  const ux = read('smyl-inventory-ux.js');
+  assert.match(ux, /data-act="finished">Se terminó un envase/);
+  assert.match(ux, /it\.usage_mode === 'container'/, '«Se terminó» solo en productos que duran varios pacientes');
+  assert.match(ux, /data-act="depleted">Ya no hay más/);
+  assert.match(ux, /c\.confirm\(\{ title: '¿Ya no hay '/, '«Ya no hay más» pide confirmación');
+  const tools = read('smyl-clinical-tools.js');
+  assert.match(tools, /id: 'inventory-ranout', label: 'Se acabó un producto'/);
+  assert.match(tools, /perms\.includes\('inventory\.read'\) && \(perms\.includes\('inventory\.consume'\) \|\| perms\.includes\('inventory\.manage'\)\)/);
+  assert.match(tools, /b\.hidden = true/, 'oculta hasta confirmar el permiso');
+  assert.doesNotMatch(read('smyl-inventory-simple.js'), /\.insert\(|\.update\(|\.delete\(/);
+  for (const f of ['smyl-inventory.js', 'smyl-inventory-ux.js', 'smyl-inventory-simple.js', 'smyl-clinical-tools.js', 'smyl-clinical-tools.css', 'smyl-inventory.css']) assert.equal(read(f), read('mobile/www/' + f), f);
 });

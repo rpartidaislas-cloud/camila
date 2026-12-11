@@ -590,6 +590,56 @@
     if(typeof editId==='string'||!window.SmylInventorySimple)return openItemForm(editId,false);
     return ensureUsageMode().then(function(ready){return openItemForm(editId,ready);});
   }
+  // «Se terminó» / «Ya no hay más»: dos toques en lugar de capturar cantidades. Usan el mismo registro de movimientos (y sus permisos en el servidor):
+  // «Se terminó» es un consumo de un envase sin paciente (permiso de consumo); «Ya no hay más» deja en cero con un ajuste de salida (permiso de ajustar).
+  function remainingAfter(itemId){var rows=state.snapshot.filter(function(r){return r.item_id===itemId;});return {total:window.SmylInventorySimple.totalOnHand(state.snapshot,itemId),below:rows.some(function(r){return r.below_minimum;})};}
+  async function finishOne(itemId){
+    var S=window.SmylInventorySimple,item=by(state.items,itemId);
+    if(!item)throw new Error('El producto ya no existe.');
+    if(!state.canConsume)throw new Error('Tu rol puede consultar inventario, pero no registrar consumos.');
+    var row=S.pickStockRow(state.snapshot,itemId);
+    if(!row)throw new Error('No hay existencia registrada de este producto. Si ya no hay, usa «Ya no hay más».');
+    var lot=item.track_lot?S.pickLot(state.lots,itemId,row.location_id,1):null;
+    if(item.track_lot&&!lot)throw new Error('No hay un lote vigente con existencia. Regístralo desde Movimientos.');
+    await postMovement(newScope('finish'),{p_movement_type:'consumption',p_source_location_id:row.location_id,p_destination_location_id:null,p_patient_id:null,p_appointment_id:null,p_professional_id:myProfessionalId()||null,p_reason:S.FINISH_REASON,p_lines:[{item_id:itemId,lot_id:lot?lot.lot_id:null,quantity:1,unit_cost:null}]});
+    await reload();
+    var after=remainingAfter(itemId),text=S.quedanText(after.total,item.usage_mode);
+    var message='Listo: se descontó un envase. '+text+'.'+(after.below?' Ya está por debajo del aviso: conviene pedirlo.':'');
+    notify(message,'success');
+    return {message:message,remaining:after.total,below:after.below};
+  }
+  async function depletedItem(itemId){
+    var S=window.SmylInventorySimple,item=by(state.items,itemId);
+    if(!item)throw new Error('El producto ya no existe.');
+    var rows=state.snapshot.filter(function(r){return r.item_id===itemId&&Number(r.on_hand)>0;}),total=S.totalOnHand(state.snapshot,itemId);
+    if(total>0){
+      if(!state.canAdjust)throw new Error('Hay '+fmt(total)+' registrados. Pide a quien administra el inventario que lo corrija con un conteo.');
+      for(var i=0;i<rows.length;i+=1){
+        var lines=S.zeroLines(item,rows[i],state.lots);if(!lines.length)continue;
+        await postMovement(newScope('depleted'),{p_movement_type:'adjustment_out',p_source_location_id:rows[i].location_id,p_destination_location_id:null,p_patient_id:null,p_appointment_id:null,p_professional_id:null,p_reason:S.DEPLETED_REASON,p_lines:lines});
+      }
+      await reload();
+    }
+    var message='Anotado: '+item.name+' ya no hay. '+(reorderMode().canOrder?'Puedes pedirlo ahora.':'Avisa a quien hace los pedidos.');
+    notify(message,'success');
+    return {message:message,remaining:0,below:true};
+  }
+  function proposeOrder(itemId){
+    var S=window.SmylInventorySimple,rows=state.snapshot.filter(function(r){return r.item_id===itemId;}),row=rows.filter(function(r){return r.below_minimum;})[0]||rows[0],
+      loc=(row&&row.location_id)||state.location||((state.locations.filter(function(x){return x.active;})[0]||{}).id)||'';
+    var qty=row?(suggestedPurchase(row)||reorderTarget(row)||1):1;
+    if(typeof window.ir==='function')window.ir('inventario');
+    setTimeout(function(){openOrder({supplier:usualSupplier(itemId),destination:loc,lines:[{item_id:itemId,quantity:qty}]});},0);
+  }
+  async function openRanOutFlow(){
+    if(!window.SmylInventorySimple)return false;
+    await load(false);
+    var tries=0;while((state.loading||!state.loaded)&&tries++<120)await new Promise(function(r){setTimeout(r,50);});
+    if(!state.loaded){notify('No fue posible preparar el inventario. Inténtalo de nuevo.','error');return false;}
+    if(!state.canConsume){notify('Tu rol puede consultar inventario, pero no registrar consumos.','error');return false;}
+    window.SmylInventorySimple.openRanOut({state:state,notify:notify,error:error,finish:finishOne,depleted:depletedItem,order:proposeOrder,canOrder:function(){return reorderMode().canOrder;}});
+    return true;
+  }
   function openStarter(){
     if(!window.SmylInventorySimple||!state.canManage)return;
     return ensureUsageMode().then(function(ready){
@@ -1002,8 +1052,8 @@
   function navigation(){window.TITULOS.inventario='Inventario';var primary=document.querySelector('.pro-primary-nav');if(primary&&!primary.querySelector('[onclick="ir(\'inventario\')"]')){var b=el('button','nav-item','Inventario');b.type='button';b.setAttribute('onclick',"ir('inventario')");var agenda=primary.querySelector('[onclick="ir(\'agenda\')"]');if(agenda)agenda.after(b);else primary.append(b);}var mobile=document.querySelector('.pro-mobile-nav');if(mobile&&!mobile.querySelector('[onclick="ir(\'inventario\')"]')){var m=el('button','nav-item','Inventario');m.type='button';m.setAttribute('onclick',"ir('inventario')");var a=mobile.querySelector('[onclick="ir(\'agenda\')"]');if(a)a.after(m);else mobile.append(m);}}
   function reorderMode(){var canRequest=!!(state.purchasingPolicy&&state.purchasingPolicy.configured&&state.purchasingPolicy.can_request&&state.purchasingPolicy.mode==='centralized'&&!state.purchasingPolicy.can_central);var canOrder=state.purchasingPolicy?(state.purchasingPolicy.can_buy||canRequest):state.canPurchase;return {canOrder:!!canOrder,canRequest:canRequest};}
   function startReorder(row){if(!row)return;openOrder({supplier:usualSupplier(row.item_id),destination:row.location_id,lines:[{item_id:row.item_id,quantity:suggestedPurchase(row)}]});}
-  function initUx(){if(!window.SmylInventoryUx)return;window.SmylInventoryUx.init({state:state,rpc:rpc,q:q,dialog:dialog,close:close,reload:reload,notify:notify,error:error,once:once,by:by,fmt:fmt,money:money,date:date,usableQty:usableQty,expiredQty:expiredQty,suggestedPurchase:suggestedPurchase,reorderMode:reorderMode,startReorder:startReorder,openReceive:openReceive,openUse:openKitConsumption,openReorder:openReorder,openItem:openItem,openLocation:openLocation,openImport:openImport,openSupplier:openSupplier,selectSection:selectSection,referenceCosts:referenceCosts,orderStatus:orderStatus,types:TYPES,render:render});}
-  function init(){build();mountKits();initUx();if(window.SmylInventoryProcurement)window.SmylInventoryProcurement.init({state:state,q:q,rpc:rpc,dialog:dialog,close:close,reload:reload,notify:notify,error:error,openItem:openItem,openImport:openImport,openLabels:openLabels,orderStatus:orderStatus,usualSupplier:usualSupplier,suggestedPurchase:suggestedPurchase,openReceive:openReceive,cancelOrder:cancelOrder,confirmAction:confirmAction,waPhone:waPhone});navigation();window.addEventListener('smyl:appointment-completed',function(e){var app=e&&e.detail&&e.detail.appointment;if(app)suggestMaterialAfterClose(app);});var previous=window.ir;window.ir=function(route){var r=previous(route);if(route==='inventario'){state.tab='stock';state.stockFilter='all';state.expiryRange='all';var search=document.getElementById('inventory-search');if(search)search.value='';if(search&&state.loaded&&state.tenant===window.tenantId)render();var sel=document.getElementById('inventory-location');if(sel&&state.locations.length){sel.innerHTML='<option value="">Todas las ubicaciones</option>'+options(state.locations,'name',state.location);sel.value=state.location;}load(false).then(function(){var x=document.getElementById('inventory-location');if(x){x.innerHTML='<option value="">Todas las ubicaciones</option>'+options(state.locations,'name',state.location);x.value=state.location;}});}return r;};window.SmylInventory=Object.freeze({reload:function(){return reload();},consumptionStatus:consumptionStatus,consumptionBatch:consumptionBatch,consumptionDetail:consumptionDetail,openConsumption:function(context){window.ir('inventario');var attempts=0;function ready(){if(state.loaded&&!state.loading){if(!state.canConsume){notify('Tu rol puede consultar inventario, pero no registrar consumos.','error');return;}openKitConsumption(context||{});return;}if(attempts++<120)setTimeout(ready,50);else notify('No fue posible preparar el registro de materiales.','error');}ready();return true;}});}
+  function initUx(){if(!window.SmylInventoryUx)return;window.SmylInventoryUx.init({confirm:confirmAction,state:state,rpc:rpc,q:q,dialog:dialog,close:close,reload:reload,notify:notify,error:error,once:once,by:by,fmt:fmt,money:money,date:date,usableQty:usableQty,expiredQty:expiredQty,suggestedPurchase:suggestedPurchase,reorderMode:reorderMode,startReorder:startReorder,openReceive:openReceive,openUse:openKitConsumption,openReorder:openReorder,openItem:openItem,openLocation:openLocation,openImport:openImport,openSupplier:openSupplier,selectSection:selectSection,referenceCosts:referenceCosts,orderStatus:orderStatus,types:TYPES,render:render});}
+  function init(){build();mountKits();initUx();if(window.SmylInventoryProcurement)window.SmylInventoryProcurement.init({state:state,q:q,rpc:rpc,dialog:dialog,close:close,reload:reload,notify:notify,error:error,openItem:openItem,openImport:openImport,openLabels:openLabels,orderStatus:orderStatus,usualSupplier:usualSupplier,suggestedPurchase:suggestedPurchase,openReceive:openReceive,cancelOrder:cancelOrder,confirmAction:confirmAction,waPhone:waPhone});navigation();window.addEventListener('smyl:appointment-completed',function(e){var app=e&&e.detail&&e.detail.appointment;if(app)suggestMaterialAfterClose(app);});var previous=window.ir;window.ir=function(route){var r=previous(route);if(route==='inventario'){state.tab='stock';state.stockFilter='all';state.expiryRange='all';var search=document.getElementById('inventory-search');if(search)search.value='';if(search&&state.loaded&&state.tenant===window.tenantId)render();var sel=document.getElementById('inventory-location');if(sel&&state.locations.length){sel.innerHTML='<option value="">Todas las ubicaciones</option>'+options(state.locations,'name',state.location);sel.value=state.location;}load(false).then(function(){var x=document.getElementById('inventory-location');if(x){x.innerHTML='<option value="">Todas las ubicaciones</option>'+options(state.locations,'name',state.location);x.value=state.location;}});}return r;};window.SmylInventory=Object.freeze({reload:function(){return reload();},openRanOut:function(){return openRanOutFlow();},finishItem:finishOne,depletedItem:depletedItem,consumptionStatus:consumptionStatus,consumptionBatch:consumptionBatch,consumptionDetail:consumptionDetail,openConsumption:function(context){window.ir('inventario');var attempts=0;function ready(){if(state.loaded&&!state.loading){if(!state.canConsume){notify('Tu rol puede consultar inventario, pero no registrar consumos.','error');return;}openKitConsumption(context||{});return;}if(attempts++<120)setTimeout(ready,50);else notify('No fue posible preparar el registro de materiales.','error');}ready();return true;}});}
   function enhanceSemantics(){var page=document.getElementById('p-inventario');if(!page)return;var tablist=page.querySelector('.inventory-tabs'),tabs=Array.from(page.querySelectorAll('[data-inventory-tab]')),panels=Array.from(page.querySelectorAll('[data-inventory-panel]'));if(tablist){tablist.setAttribute('role','tablist');tablist.setAttribute('aria-label','Secciones de inventario');}tabs.forEach(function(tab,index){var name=tab.dataset.inventoryTab,panel=panels.find(function(candidate){return candidate.dataset.inventoryPanel===name;});tab.id='inventory-tab-'+name;tab.setAttribute('role','tab');if(panel){panel.id='inventory-panel-'+name;tab.setAttribute('aria-controls',panel.id);panel.setAttribute('aria-labelledby',tab.id);}tab.onkeydown=function(event){var next=index;if(event.key==='ArrowRight'||event.key==='ArrowDown')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=(index-1+tabs.length)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;event.preventDefault();state.tab=tabs[next].dataset.inventoryTab;render();tabs[next].focus();};});panels.forEach(function(panel){if(panel.hasAttribute('aria-labelledby')){panel.setAttribute('role','tabpanel');panel.setAttribute('tabindex','0');}else{panel.setAttribute('aria-label',panel.dataset.inventoryPanel==='costs'?'Costos y uso':'Administrar catálogo');}});}
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);document.addEventListener('DOMContentLoaded',enhanceSemantics);}else{init();enhanceSemantics();}
 })();
