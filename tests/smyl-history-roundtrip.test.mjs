@@ -79,6 +79,7 @@ probar('IDA Y VUELTA por la pantalla: todos los campos se guardan y reabrir sin 
     await page.fill(ultimaFila('medication') + ' input[name="medication_name[]"]', 'Warfarina');
     await page.fill(ultimaFila('medication') + ' input[name="medication_dose[]"]', '5 mg');
     await page.fill(ultimaFila('medication') + ' input[name="medication_frequency[]"]', 'Diaria');
+    await page.fill(ultimaFila('medication') + ' input[name="medication_reason[]"]', 'La sangre');
     await page.fill(ultimaFila('medication') + ' input[name="medication_changed_at[]"]', '2025-01-10');
     await estado(page, 'surgeries', 'yes');
     await page.fill(ultimaFila('surgery') + ' input[name="surgery_procedure[]"]', 'Apendicectomía');
@@ -98,7 +99,7 @@ probar('IDA Y VUELTA por la pantalla: todos los campos se guardan y reabrir sin 
     const doc = primero.p_document;
     assert.deepEqual(doc.allergy_records, [{ substance: 'Penicilina', reaction: 'Urticaria', severity: 'high' }]);
     assert.deepEqual(doc.condition_records, [{ name: 'Hipertensión', diagnosed_at: '2019-03', status: 'controlled' }]);
-    assert.deepEqual(doc.medication_records, [{ name: 'Warfarina', dose: '5 mg', frequency: 'Diaria', changed_at: '2025-01-10' }]);
+    assert.deepEqual(doc.medication_records, [{ name: 'Warfarina', dose: '5 mg', frequency: 'Diaria', reason: 'La sangre', changed_at: '2025-01-10' }]);
     assert.deepEqual(doc.surgery_records, [{ procedure: 'Apendicectomía', date: '2015-06-01' }], 'la fecha de la cirugía debe guardarse');
     assert.equal(doc.dental_history + '|' + doc.last_dental_visit + '|' + doc.habits, 'Endodoncia en 36|2026-03-12|Bruxismo');
     assert.equal(doc.emergency_contact + '|' + doc.notes, 'María Pérez 3312345678|Prefiere tardes');

@@ -374,7 +374,7 @@ export function reviewSections(answers) {
   }
   add("Medicamentos", "medications", arr(doc.medication_records).map((x) => {
     const r = rec(x);
-    return str([r.name, r.dose, r.frequency].map(str).filter((v) => v).join(" · "));
+    return str([r.name, r.dose, r.frequency, str(r.reason) ? "para: " + str(r.reason) : ""].map(str).filter((v) => v).join(" · "));
   }));
   add("Cirugías", "surgeries", arr(doc.surgery_records).map((x) => str(rec(x).procedure)));
   add("Motivo y antecedentes dentales", "dental", [str(doc.dental_history)]);

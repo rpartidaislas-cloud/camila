@@ -1428,3 +1428,13 @@
 /* Historia clínica → salud mental: casillas de condiciones y de qué le ayuda en consulta. */
 .p360-history-group{grid-column:1/-1;display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}.p360-history-group legend{padding:0;margin-bottom:6px;color:var(--smyl-ui-ink-secondary,#526174);font-size:12px;font-weight:700}
 .p360-history-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:500;color:var(--smyl-ui-ink,#1a2a3d)}.p360-history-check input{width:20px;height:20px;margin:0;flex:none}
+
+/* Respuestas de MILA que aún no pasan al expediente (aviso arriba de las pestañas) y «Dijo en la entrevista» en la Historia */
+.p360-mila-pending{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:8px 0 4px;padding:10px 16px;border-radius:10px;border:1px solid #c9d3f5;background:#f3f5ff;color:#27306b;font-size:14px;line-height:1.4}
+.p360-mila-pending[hidden]{display:none}
+.p360-mila-pending-copy{display:grid;gap:2px;min-width:0;flex:1 1 320px}
+.p360-mila-pending-copy small{color:#4a5390;font-size:13px}
+.p360-mila-pending-actions{display:flex;flex-wrap:wrap;gap:8px}
+.p360-hc-said{margin:6px 0 0;padding:8px 14px;border-top:1px dashed #d4d7de;color:#5f6673;font-size:13px;line-height:1.45}
+.p360-hc-said p{margin:2px 0}
+.p360-hc-said strong{font-weight:700;color:#4b5260}
