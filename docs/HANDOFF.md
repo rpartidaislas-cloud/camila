@@ -6,6 +6,13 @@
 - **Archivos:** `smyl-patient-360.js` (v85), `smyl-interview-intake.js` (v17), `app.html`, `sw.js` (`-ficha-pestanas-carga-v1`), copias en `mobile/www/`; prueba nueva `tests/smyl-ficha-pestana-carga.test.mjs` (app real con el doble de Supabase y retraso; mutaciones `solo_resumen` y `sin_listo` la tumban); versiones en `smyl-consulta-registro` y `smyl-intake-interview`.
 - **No probado:** en el teléfono ni con la red real; el botón «Revisar y validar» de la propia Historia (ese aparece después de cargar y no tenía la carrera).
 
+## 2026-12-12 — Claude — «Antes» de Consulta: la lista de servicios ya no se abre sola
+
+- **Qué:** sin servicio, la lista del catálogo queda cerrada y se ve el botón «Elegir servicio» (con «Cerrar» al abrirla); con el servicio de la cita se ve solo esa ficha («De la cita:») y la lista completa aparece al tocar «+ Otro servicio» («Listo» la cierra). Al elegir el primer servicio la lista se cierra sola.
+- **Cliente:** `smyl-protocol-checklist.js` (`paintServiceChips`) v32 en `app.html` y `sw.js`, `CACHE_VERSION` `-servicio-cerrado-v1`; copiados a `mobile/www/`.
+- **Pruebas:** nueva `tests/smyl-servicio-lista-cerrada.test.mjs` (jsdom, mutación `SMYL_MUTATE=lista_abierta_sin_servicio`). Actualizadas `smyl-protocolo-servicio-cargo`, `smyl-consulta-plantillas`, `smyl-consulta-prellenada` (primero tocan «Elegir servicio») y la versión en `smyl-consulta-registro`.
+- **No probado:** en un navegador real ni en celular; solo jsdom y Playwright con Supabase simulado.
+
 ## 2026-12-11 — Claude — Entrevista por voz: la interpretación reintenta y deja el motivo de la falla en los Logs (sin SQL)
 
 - **Por qué:** una persona terminó la etapa 1 por voz y vio «No pudimos procesar la conversación. Conteste el formulario escrito.». Cuando la interpretación fallaba, el servidor descartaba el error en silencio: los Logs no decían por qué.
