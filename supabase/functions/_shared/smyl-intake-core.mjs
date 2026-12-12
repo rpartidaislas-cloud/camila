@@ -7,7 +7,7 @@
 // token inválido limitados, respuestas genéricas (no revelan si un enlace existe) y nunca se devuelve token/hash/dispositivo ajeno.
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
 import { validateLead } from "./smyl-platform-core.mjs";
-import { buildFromForm, ALERT_TYPES } from "./mila-interview-contract.mjs";
+import { buildFromForm, ALERT_TYPES, conditionEditsNote } from "./mila-interview-contract.mjs";
 import { limpiarTextoVoz, contextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
@@ -440,7 +440,17 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     const correction = body.correction === undefined || body.correction === null ? "" : body.correction;
     if (!isText(correction)) return fail(400, "La nota no es válida.");
     if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
-    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
+    // Cambios a la lista de enfermedades al revisar (casillas): el servidor solo guarda una nota, así que viajan como una línea
+    // legible que la clínica aplica al pre-llenado. Nada llega a la historia hasta que el equipo la revisa y la guarda.
+    let correctionOut = correction;
+    const ce = body.conditions;
+    if (ce !== undefined && ce !== null) {
+      if (typeof ce !== "object" || Array.isArray(ce) || !["removed", "added"].every((k) => ce[k] === undefined || (Array.isArray(ce[k]) && ce[k].length <= 20 && ce[k].every((x) => typeof x === "string" && x.length <= 200)))) return fail(400, "Las enfermedades marcadas no son válidas.");
+      const line = conditionEditsNote({ removed: ce.removed, added: ce.added });
+      if (line) correctionOut = correction.trim() ? `${line} Nota: ${correction.trim()}` : line;
+      if (correctionOut.length > 1000) return fail(400, "La nota es demasiado larga.");
+    }
+    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correctionOut });
     if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
     if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tiene una conversación con MILA abierta. Termínela o espere unos minutos y vuelva a abrir su enlace.");
     if (!r || r.ok !== true) return await enlaceInvalido();

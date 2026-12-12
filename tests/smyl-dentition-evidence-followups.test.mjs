@@ -116,7 +116,7 @@ test('contratos: mensaje del expediente, caso enviado, versiones y copias', () =
   assert.match(rec, /for\(const study of activeStudies\(ctx\)\)for\(const mark of study\.marks\|\|\[\]\)/, 'solo cuentan estudios activos');
   assert.match(rec, /ctx\.evidenceSources\|\|\[\]/);
   const app = read('app.html'), sw = read('sw.js');
-  for (const tag of ['smyl-dental-record.js?v=44', 'smyl-case-workspace.js?v=71', 'smyl-radiograph-review-model.js?v=11']) {
+  for (const tag of ['smyl-dental-record.js?v=45', 'smyl-case-workspace.js?v=71', 'smyl-radiograph-review-model.js?v=11']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }

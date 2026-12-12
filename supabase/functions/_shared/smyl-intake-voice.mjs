@@ -9,6 +9,7 @@ import {
   HISTORY_SCHEMA,
   INTERVIEWER_TOOLS,
   normalizeHistory,
+  COMFORT_OPTIONS,
 } from "./mila-interview-contract.mjs";
 
 // Herramientas de la entrevista inicial en dos etapas (INTERVIEWER_TOOLS no cambia: lo usan otras funciones de MILA).
@@ -289,6 +290,12 @@ export function reviewSections(answers) {
     return str(str(r.substance) + (r.reaction ? " · " + str(r.reaction) : "") + (sev ? " (" + sev + ")" : ""));
   }));
   add("Condiciones médicas", "conditions", arr(doc.condition_records).map((x) => str(rec(x).name)));
+  if (arr(doc.mental_health).length || cov.mental_health === "yes") {
+    const mentalLines = [str(arr(doc.mental_health).map(str).filter((v) => v).join(", "))];
+    if (arr(doc.comfort_options).length) mentalLines.push(str("Le ayuda: " + arr(doc.comfort_options).map((k) => { const o = COMFORT_OPTIONS.find((x) => x[0] === k); return o ? o[1].toLowerCase() : ""; }).filter((v) => v).join("; ")));
+    if (str(doc.comfort_notes)) mentalLines.push(str("Nota: " + str(doc.comfort_notes)));
+    add("Salud mental", "mental_health", mentalLines);
+  }
   add("Medicamentos", "medications", arr(doc.medication_records).map((x) => {
     const r = rec(x);
     return str([r.name, r.dose, r.frequency].map(str).filter((v) => v).join(" · "));

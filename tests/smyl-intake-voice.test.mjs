@@ -1159,3 +1159,18 @@ test('cuentas de prueba: el tope diario de voz de ElevenLabs (tts y «Escuchar»
     assert.equal(r.status, status, `${accion} exento=${exento}`);
   }
 });
+
+test('confirm con enfermedades marcadas al revisar: viajan como una línea validada en la nota; datos inválidos → 400', async () => {
+  const t = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } } });
+  const r = await t.run({ action: 'realtime_confirm', ...base, correction: 'Gracias', conditions: { removed: ['Colesterol; x'], added: ['Asma o EPOC', 'Diabetes'] } });
+  assert.equal(r.status, 200);
+  assert.equal(t.by('smyl_interview_intake_voice_confirm')[0].args.p_correction, 'Condiciones al revisar. Quitó: Colesterol, x. Agregó: Asma o EPOC; Diabetes. Nota: Gracias');
+  const none = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } } });
+  await none.run({ action: 'realtime_confirm', ...base, conditions: { removed: [], added: [] } });
+  assert.equal(none.by('smyl_interview_intake_voice_confirm')[0].args.p_correction, '', 'sin cambios no se agrega nada');
+  for (const bad of ['x', ['a'], { added: 'Diabetes' }, { removed: [1] }, { added: new Array(21).fill('a') }]) {
+    const b = armar({ rpcs: { smyl_interview_intake_voice_confirm: { ok: true, submitted: true } } });
+    assert.equal((await b.run({ action: 'realtime_confirm', ...base, conditions: bad })).status, 400, JSON.stringify(bad));
+    assert.equal(b.by('smyl_interview_intake_voice_confirm').length, 0);
+  }
+});

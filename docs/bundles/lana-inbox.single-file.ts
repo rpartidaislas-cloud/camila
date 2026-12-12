@@ -255,7 +255,7 @@ return { actorInBranch, actorBranches, filterByBranches };
 })();
 
 // ── _shared/patient-scope.ts ──
-const { actorCanAccessPatient, filterAccessiblePatients } = (() => {
+const { actorCanAccessPatient, filterAccessiblePatients, actorCanAccessCase } = (() => {
 // Alcance por paciente para las funciones Edge que usan service role (que se saltan la RLS).
 // Un valor que declara el navegador no decide la regla: la base la resuelve con
 // smyl_actor_can_access_patient_explicit (mismo criterio que periodontal-summary).
@@ -302,7 +302,38 @@ async function filterAccessiblePatients<T>(
   return rows.filter((_row, i) => checks[i]);
 }
 
-return { actorCanAccessPatient, filterAccessiblePatients };
+// Casos de simulación (camila_casos): la base decide con smyl_actor_case_visible_explicit (misma regla que la RLS): con paciente
+// (propio o el de su vínculo de chat) rige el alcance del paciente; sin paciente y con creador, solo él y el perfil global;
+// sin paciente ni creador (casos viejos, prospectos), como hasta ahora (el permiso clínico lo comprueba quien llama).
+// Falla cerrado ante cualquier error.
+interface CaseScopeRow {
+  id?: string | null;
+  paciente_id?: string | null;
+  user_id?: string | null;
+}
+
+async function actorCanAccessCase(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  row: CaseScopeRow | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !row || !row.id) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_case_visible_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_case: row.id,
+      p_paciente: row.paciente_id ?? null,
+      p_user: row.user_id ?? null,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+return { actorCanAccessPatient, filterAccessiblePatients, actorCanAccessCase };
 })();
 
 // ── _shared/lana-contract.mjs ──
@@ -717,6 +748,51 @@ const corsPublic: Record<string, string> = {
 const corsHeaders = corsPublic;
 
 return { makeCors, corsPublic, corsHeaders };
+})();
+
+// ── _shared/marketing-consent-core.mjs ──
+const { estadoDesdeRpc, decidirMarketing } = (() => {
+// Permiso de mercadotecnia del paciente para mensajes de WhatsApp (finalidad 'marketing' de Privacidad).
+// Lógica pura: la Edge Function lana-inbox la usa ANTES de mandar una plantilla a LANA.
+// El navegador solo puede endurecer la regla (require_consent = 'marketing'); nunca relajarla.
+
+/** Convierte la respuesta de smyl_patient_privacy_state ({data,error}) en 'granted' | 'revoked' | 'unknown' | 'unavailable'. */
+function estadoDesdeRpc(result: any) {
+  if (!result || result.error) return 'unavailable';
+  const state = result.data;
+  if (state === 'granted' || state === 'revoked' || state === 'unknown') return state;
+  return 'unavailable';
+}
+
+const RECHAZOS = {
+  noPatient: { ok: false, status: 409, code: 'marketing_no_patient', error: 'Este chat no está vinculado a un paciente: no se puede comprobar su permiso para promociones.' },
+  revoked: { ok: false, status: 403, code: 'marketing_revoked', error: 'El paciente retiró su permiso para recibir promociones.' },
+  missing: { ok: false, status: 403, code: 'marketing_consent_missing', error: 'El paciente no ha autorizado recibir promociones. Regístralo en Privacidad del paciente.' },
+  unverifiable: { ok: false, status: 503, code: 'marketing_unverifiable', error: 'No se pudo comprobar el permiso de promociones del paciente. Inténtalo en un momento.' },
+};
+
+/**
+ * @param {{required?: string|null, linked: boolean, state: string, category?: string|null, categoryKnown?: boolean}} input
+ * @returns {{ok: true} | {ok: false, status: number, code: string, error: string}}
+ */
+function decidirMarketing({ required, linked, state, category, categoryKnown } = {}) {
+  if (required === 'marketing') {
+    if (!linked) return { ...RECHAZOS.noPatient };
+    if (state === 'granted') return { ok: true };
+    if (state === 'revoked') return { ...RECHAZOS.revoked };
+    if (state === 'unknown') return { ...RECHAZOS.missing };
+    return { ...RECHAZOS.unverifiable };
+  }
+  // Cualquier otra plantilla del chat: solo se bloquea la de mercadotecnia de quien retiró su permiso.
+  // Si no se pudo leer el permiso de un chat vinculado, una plantilla de mercadotecnia (o de categoría desconocida) tampoco sale.
+  if (linked && (state === 'revoked' || state === 'unavailable')) {
+    if (!categoryKnown) return { ...RECHAZOS.unverifiable };
+    if (String(category || '').trim().toUpperCase() === 'MARKETING') return state === 'revoked' ? { ...RECHAZOS.revoked } : { ...RECHAZOS.unverifiable };
+  }
+  return { ok: true };
+}
+
+return { estadoDesdeRpc, decidirMarketing };
 })();
 
 // ── _shared/fiscal-chat.mjs ──
@@ -2414,6 +2490,11 @@ return scheduleDenied || await appointmentContext(actor, auth.tenantId, conversa
         forwarded.template_variables = Array.isArray(body.template_variables)
           ? body.template_variables.slice(0, 20).map((value) => text(value, 1000)) : [];
       } else forwarded.content = text(body.content, 4000);
+      // Una plantilla programada pasa por el mismo permiso de mercadotecnia que un envío inmediato.
+      if (type === "template") {
+        const gate = await marketingGate(actor, auth.tenantId, conversationId, String(forwarded.template_id), body.require_consent);
+        if (gate) return gate;
+      }
       const remote = await lanaRequest(auth.tenantId, `/inbox/conversations/${conversationId}/scheduled`, {
         method: "POST", headers: actorHeaders(actor, idempotencyKey), body: JSON.stringify(forwarded),
       }, 15000);
@@ -2482,6 +2563,13 @@ return scheduleDenied || await appointmentContext(actor, auth.tenantId, conversa
     }
 
 
+    // Permiso de mercadotecnia (finalidad 'marketing' de Privacidad): se comprueba aquí, antes de mandar la plantilla a LANA.
+    // `require_consent` solo puede endurecer la regla y nunca se reenvía a LANA.
+    if (action === "send" && forwarded.type === "template") {
+      const gate = await marketingGate(actor, auth.tenantId, conversationId, String(forwarded.template_id), body.require_consent);
+      if (gate) return gate;
+    }
+
 
     if (action === "priority") {
       const priority = text(body.priority, 20);
@@ -2520,6 +2608,37 @@ return scheduleDenied || await appointmentContext(actor, auth.tenantId, conversa
 
 function inboxCors(req: Request): Record<string, string> {
   return { ...makeCors(req, "GET, POST, OPTIONS"), "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key" };
+}
+
+// Permiso de mercadotecnia del paciente vinculado antes de mandar (o programar) una plantilla. La regla vive en marketing-consent-core.mjs.
+// Devuelve la respuesta de rechazo, o null si se puede enviar. `requireConsent` solo puede endurecer la regla.
+// deno-lint-ignore no-explicit-any
+async function marketingGate(actor: any, tenantId: string, conversationId: string, templateId: string, requireConsent: unknown): Promise<Response | null> {
+  try {
+    const required = requireConsent === "marketing" ? "marketing" : null;
+    const link = await admin.from("camila_lana_handoffs").select("patient_id")
+      .eq("tenant_id", tenantId).eq("lana_conversation_id", conversationId).maybeSingle();
+    const patientId = link.error ? null : (link.data?.patient_id ? String(link.data.patient_id) : null);
+    let state = "unavailable";
+    if (patientId) {
+      state = estadoDesdeRpc(await admin.rpc("smyl_patient_privacy_state", { p_tenant: tenantId, p_patient: patientId, p_purpose: "marketing" }));
+    }
+    let category: string | null = null;
+    let categoryKnown = false;
+    if (!required && (state === "revoked" || state === "unavailable") && (patientId || link.error)) {
+      const catalog = await lanaRequest(tenantId, "/inbox/whatsapp/templates", { method: "GET", headers: actorHeaders(actor) }, 15000);
+      const list = catalog.response.ok && Array.isArray(catalog.body.templates) ? catalog.body.templates as Record<string, unknown>[] : [];
+      const found = list.find((item) => item && item.id === templateId);
+      if (found && typeof found.category === "string" && found.category.trim()) { category = found.category; categoryKnown = true; }
+    }
+    // Un error al leer el vínculo cuenta como «vinculado, no verificable»: nunca se toma por «sin paciente».
+    const decision = decidirMarketing({ required, linked: Boolean(patientId) || Boolean(link.error), state, category, categoryKnown });
+    return decision.ok ? null : json(decision.status, { error: decision.error, code: decision.code });
+  } catch (_) {
+    // Una excepción (p. ej. tiempo agotado) no se marca como envío dudoso: no se mandó nada.
+    const d = decidirMarketing({ required: "marketing", linked: true, state: "unavailable" });
+    return json(d.status, { error: d.error, code: d.code });
+  }
 }
 
 Deno.serve(async (req: Request) => {

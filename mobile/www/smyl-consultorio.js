@@ -386,7 +386,7 @@
     }).catch(function () {});
   }
   // «Abrir plan de tratamiento» desde Después: cierra el cajón, abre la ficha y, cuando está lista, la pestaña de tratamiento (reintenta unas veces).
-  function openFichaTab(patientId, tab) {
+  function openFichaTab(patientId, tab, after) {
     closeDrawer(true);
     Promise.resolve(typeof window.verPaciente === 'function' ? window.verPaciente(patientId) : openPatient(patientId)).then(function () {
       var tries = 0;
@@ -397,6 +397,7 @@
         if (typeof P.context === 'function' && !P.context(window.tenantId, patientId)) { if (tries++ < 40) setTimeout(go, 150); return; }
         var ok = false; try { ok = P.open(tab); } catch (e) { ok = false; }
         if (!ok && tries++ < 40) setTimeout(go, 150);
+        else if (ok && typeof after === 'function') setTimeout(function () { try { after(); } catch (e) { /* opcional */ } }, 0);
       })();
     }).catch(function () {});
   }
@@ -450,6 +451,9 @@
     }
     dr.ctl = C.mount(box, {
       patient: patient, tenant: tenant,
+      // «Imágenes de esta zona»: abre la ficha en Tratamiento; «Ver todas» intenta además la revisión de imágenes.
+      onOpenEvidence: function () { openFichaTab(patient, 'treatment', function () { if (window.SmylCaseWorkspace && typeof window.SmylCaseWorkspace.open === 'function') window.SmylCaseWorkspace.open('review'); }); },
+      onAddEvidence: function () { openFichaTab(patient, 'treatment'); },
       safety: function () {
         var h = state.blocks && state.blocks.hist, H = window.SmylHistoryModel;
         if (!H || !h || h.status !== 'ok') return { allergyText: 'No se pudo leer la historia clínica: revisa las alergias en la ficha.' };

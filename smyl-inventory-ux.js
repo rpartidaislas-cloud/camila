@@ -79,10 +79,13 @@
       + (low.length && mode.canOrder ? '<button type="button" class="btn btn-primary" data-act="reorder">' + (mode.canRequest ? 'Solicitar al centro' : 'Reponer') + '</button>' : '')
       + (pending.length && c.state.canReceive !== false && c.state.canManage ? '<button type="button" class="btn btn-secondary" data-act="receive">Recibir pedido</button>' : '')
       + (c.state.canConsume ? '<button type="button" class="btn btn-secondary" data-act="use">Registrar uso</button>' : '')
+      + (c.state.canConsume && it.usage_mode === 'container' && window.SmylInventory && window.SmylInventory.finishItem ? '<button type="button" class="btn btn-secondary" data-act="finished">Se terminó un envase</button>' : '')
+      + (c.state.canConsume && window.SmylInventory && window.SmylInventory.depletedItem ? '<button type="button" class="btn btn-secondary" data-act="depleted">Ya no hay más</button>' : '')
       + (c.state.canManage ? '<button type="button" class="btn btn-secondary" data-act="min">Mínimos</button><button type="button" class="btn btn-secondary" data-act="edit">Editar</button><button type="button" class="btn btn-secondary" data-act="controls">Controles</button>' : '') + '</div>'
       + '<section><h3>Existencias</h3>' + (rows.length ? '<table class="inventory-table"><thead><tr><th>Ubicación</th><th>Utilizable</th><th>Total</th><th>Mínimo</th></tr></thead><tbody>' + rows.map(function (r) {
         var exp = c.expiredQty(r); return '<tr><td>' + esc(r.location_name) + '</td><td>' + c.fmt(c.usableQty(r)) + ' ' + esc(r.unit) + (r.below_minimum ? ' <b class="inventory-shortage">Por reponer</b>' : '') + '</td><td>' + c.fmt(r.on_hand) + (exp > 0 ? ' <small class="inventory-expired-note">' + c.fmt(exp) + ' vencidas</small>' : '') + '</td><td>' + (Number(r.minimum_quantity) > 0 ? c.fmt(r.minimum_quantity) : '<small>Sin definir</small>') + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>Este producto aún no tiene existencias en ninguna ubicación.</p>') + '</section>'
+      + '<section data-ficha-forecast class="inventory-ficha-forecast" hidden></section>'
       + (lots.length ? '<section><h3>Lotes</h3><ul class="inventory-ficha-list">' + lots.filter(function (l) { return Number(l.on_hand) > 0; }).map(function (l) {
         var loc = c.by(c.state.locations, l.location_id), expired = l.expires_on && new Date(l.expires_on + 'T23:59:59') < new Date();
         return '<li><span>' + esc([l.lot_code || 'Lote', l.serial_number && 'serie ' + l.serial_number].filter(Boolean).join(' · ')) + '<small>' + esc(loc ? loc.name : '') + '</small></span><span>' + c.fmt(l.on_hand) + (l.expires_on ? ' · ' + (expired ? '<b class="inventory-expired-note">venció ' : 'vence ') + esc(c.date(l.expires_on)) + (expired ? '</b>' : '') : '') + '</span></li>';
@@ -98,6 +101,29 @@
     act('reorder', function () { d.close(); c.startReorder(firstLow); });
     act('receive', function () { d.close(); c.openReceive(pending[0].order); });
     act('use', function () { d.close(); c.openUse({ itemId: itemId }); });
+    // «Se terminó» y «Ya no hay más»: sin capturar cantidades. «Ya no hay más» pide confirmación porque deja la existencia en cero.
+    function quick(name, run, confirmText) {
+      act(name, async function () {
+        var b = d.querySelector('[data-act="' + name + '"]');
+        if (confirmText && !(await c.confirm({ title: '¿Ya no hay ' + it.name + '?', text: confirmText, confirm: 'Sí, ya no hay' }))) return;
+        if (b) b.disabled = true;
+        try { await run(itemId); d.close(); } catch (e) { c.notify(c.error(e), 'error'); if (b) b.disabled = false; }
+      });
+    }
+    // Cuándo se acaba y cuánto rinde un envase (solo productos que duran varios pacientes; sale de los «Se terminó» ya registrados).
+    if (it.usage_mode === 'container' && window.SmylInventory && window.SmylInventory.forecastFor) {
+      window.SmylInventory.forecastFor(itemId).then(function (r) {
+        var host = d.querySelector('[data-ficha-forecast]'); if (!host || !r) return;
+        var f = r.forecast, html = '';
+        if (f.state === 'ok') html = '<strong>' + esc(f.text) + '</strong><small>' + esc(f.detail) + '</small>';
+        else if (f.state === 'few') html = '<small>Aún no hay suficientes datos para estimar cuándo se acaba. Se calcula solo con cada «Se terminó».</small>';
+        else if (f.state === 'out') html = '<strong>Ya no hay</strong>';
+        if (r.yield) html += '<small>Cada envase rinde cerca de ' + r.yield + (r.yield === 1 ? ' cita.' : ' citas.') + '</small>';
+        if (html) { host.innerHTML = '<h3>Cuándo se acaba</h3>' + html; host.hidden = false; }
+      }).catch(function () { /* sin estimación: no estorba */ });
+    }
+    quick('finished', function (id) { return window.SmylInventory.finishItem(id); });
+    quick('depleted', function (id) { return window.SmylInventory.depletedItem(id); }, 'Se dejará en cero lo que hay registrado y quedará en el historial como «Se agotó».');
     act('min', function () { d.close(); c.openReorder(itemId, (rows[0] || {}).location_id || ''); });
     act('edit', function () { d.close(); c.openItem(itemId); });
     act('controls', function () { d.close(); openControls(itemId); });

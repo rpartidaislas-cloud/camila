@@ -1,3 +1,138 @@
+## 2026-12-11 — Claude — Inventario simple, fase 3: «se acaba en unas N semanas» y rendimiento (sin SQL)
+
+- **Pedido de Ricardo:** «adelante» con la fase 3 de `docs/INVENTARIO_SIMPLE_REVISION.md`.
+- **Qué hace:** con los avisos «Se terminó un envase» de las últimas 8 semanas calcula cuántos envases se usan por semana y avisa cuándo se acabará el producto.
+  - Lista de Inventario: solo en productos de envase, y solo cuando faltan 4 semanas o menos («Se acaba en unas N semanas»).
+  - Ficha del producto: sección «Cuándo se acaba» con el ritmo de uso, el mensaje de pocos datos («aún no hay suficientes») o «Ya no hay»; y «Cada envase rinde cerca de N citas» (citas completadas de los servicios con ese material entre envases terminados; pide al menos 2 envases y 5 usos).
+  - Reglas: mínimo 2 envases y 14 días de historia; ignora movimientos revertidos; la información se guarda 5 minutos y se renueva al marcar «Se terminó».
+- **Archivos:** `smyl-inventory-simple.js` v3 (`finishEvents`, `forecast`, `yieldPerContainer`, `weeksText`), `smyl-inventory.js` v28, `smyl-inventory-ux.js` v3, `smyl-inventory.css` v20, `CACHE_VERSION` `-inventario-rendimiento-v18`, copias en `mobile/www/`.
+- **Pruebas:** `tests/inventario-simple.test.mjs` (11), humo `tests/qa/inventario-simple-smoke.cjs` (escritorio y celular; el fixture ahora carga `smyl-inventory-ux.js`), 190 pruebas relacionadas sin fallas.
+- **No probado:** contra el Supabase real, con datos reales de uso, ni en un celular real. El cálculo es una estimación, no una promesa.
+- **Queda (fase 4):** descontar el kit solo al completar una cita para productos «se gasta completo», conteo semanal rápido y reducir la preparación guiada de 5 a 2 pasos.
+
+## 2026-12-11 — Claude — «Agregar evidencia»: vista previa de cada archivo y tipo de radiografía en botones
+
+- **Pedido de Ricardo:** ver qué imagen se eligió antes de guardarla y elegir el tipo de radiografía con botones en vez de una lista.
+- **Cliente** (`smyl-evidence-center.js` v22, `.css` v15, `CACHE_VERSION` `-vista-previa-v1`; copiados a `mobile/www/`):
+  - Miniatura fija de 72x72 (también en celular) junto al nombre de cada imagen; el texto alternativo es «Vista previa de {nombre}» puesto como propiedad (no HTML). Un PDF muestra la etiqueta «PDF», sin miniatura.
+  - Las URL de vista previa se registran y se revocan en cada re-render, al quitar un archivo, al cambiar de tipo, al cerrar y al guardar. No se sube nada hasta «Guardar».
+  - Radiografía: el `<select>` pasa a un grupo `radiogroup` de botones (Periapical, Aleta de mordida, Panorámica; solo los que la integración habilita), con flechas para moverse, un solo botón en el orden de Tab y 44 px de alto. Se conserva la propuesta automática de panorámica (proporción > 1.8) y el mismo `subtype` en el payload. Fotografías y Documento siguen con su lista.
+- **Prueba nueva:** `tests/smyl-evidencia-vista-previa.test.mjs` (10 pruebas, jsdom, con `createObjectURL` simulado). Mutaciones en memoria: `sin_revocar`, `alt_innerhtml`, `chip_sin_subtype`, `sin_panoramica`, `miniatura_en_pdf`. Se actualizaron las 4 pruebas que fijan `?v=22` / `?v=15`.
+- **No se hizo, a propósito:** girar o corregir la orientación de la imagen, recortar, ni transcodificar (el original se guarda tal cual); tampoco una categoría sugerida automática, porque sugerirla a partir del contenido o la proporción de la imagen sería una lectura clínica que no corresponde a esta ventana y requeriría decisión del responsable clínico.
+- **No probado:** cámara y selector de archivos en un celular real, ni el aspecto en un navegador real (solo jsdom y las reglas CSS por texto).
+
+## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (SQL `20270203100000` aplicado en SMYL; verificación todo true)
+
+- **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».
+- **SQL** `supabase/migrations/20270203100000_smyl_dental_study_teeth.sql`. Requiere `20261108120000`, `20261109110000` y `20270202100000`.
+  - Tabla `smyl_dental_study_teeth` y su historia `smyl_dental_study_teeth_versions` (solo alta; no se modifica ni se borra). Lectura con `clinical.read` y alcance; sin escritura directa.
+  - RPC `smyl_set_dental_study_teeth(paciente, estudio, piezas)`:
+    - Pide `clinical.write`, paciente de la clínica y alcance; si no, 42501.
+    - El estudio debe existir en el expediente dental (`for share`) y no estar archivado; las piezas deben ser FDI válidas, hasta 32. Si no, 22023.
+    - Vaciar deja una versión vacía y no borra nada.
+  - Reemplaza `smyl_consulta_tooth_evidence`: copia exacta de `20270202100000` más las piezas ligadas.
+  - Sentinel y bundles.
+- **Cliente** (`smyl-evidence-center.js` v21, integración v23, `smyl-dental-record.js` v45, `CACHE_VERSION` `-pieza-radiografia-v1`):
+  - Campo «Piezas FDI (opcional)» en Radiografía, prellenado desde la Consulta.
+  - Tras guardar, la integración liga solo el estudio exacto de ese ingreso, mediante `SmylDentalProgress.linkStudyTeeth`. Si hay duda (varios estudios nuevos o el id no aparece), no liga y avisa «ábrela y márcala en el visor».
+  - Un pendiente viejo ya no sobrevive a otro ingreso (antes también afectaba a las categorías).
+  - Sin permiso o sin la función, avisa sin romper el guardado.
+- **Pruebas:** `tests/smyl-radiografia-pieza.test.mjs` (PGlite) y `tests/smyl-radiografia-pieza-cliente.test.mjs` (jsdom), con 10 y 20 mutaciones. Reviewer: aprobado tras dos rondas (pendiente viejo e id exacto; archivadas y `for share`).
+- **No probado:** listener real de `'saved'` con la ficha completa, migración contra Postgres real y navegador real.
+- **Queda:** las tablas nuevas no están en la lista del retention guard; no hace falta, porque el expediente dental ya bloquea borrar al paciente.
+
+## 2026-12-10 — Claude — Ficha más limpia y atajo «Evidencia» en el celular (sin SQL)
+
+- **Pedido de Ricardo:** limpiar el Resumen de la ficha (alergia repetida, tarjetas vacías, espacios) y un atajo en el celular para fotografiar o subir radiografías y fotos de un paciente.
+- **Ficha** (`smyl-patient-360.js` v82, `.css` v47):
+  - La alergia ya no se repite en «Alerta clínica». En «Datos clave» la fila Alergias se quita solo si la franja muestra alergias confirmadas; sin confirmar sigue visible. La franja tiene «Revisar en Historia clínica».
+  - Debajo del nombre: edad · sexo (sin teléfono ni correo, por la regla de `tests/patient-context-summary.test.mjs`). El chip «Sin datos fiscales» ya no sale en la cabecera; «$X por cobrar» sí.
+  - Contexto compacto («Sin cargos · Sin cita próxima · Primera visita») cuando todo está vacío; con datos, las 3 tarjetas.
+  - Menos espacios; «Siguiente paso» alineado arriba; se oculta la cabecera vieja con `:has()` (sin soporte, solo se ve duplicado el nombre). «Antes de atender».
+- **Atajo** (`manifest-app.json` → «Evidencia», `app.html?ir=evidencia`):
+  - Abre la herramienta nueva «Agregar evidencia» de `smyl-clinical-tools.js` (v3; también como tarjeta en Consultorio y Agenda): elegir paciente → abre su ficha → abre «Agregar evidencia».
+  - Comprueba en cada intento que el paciente abierto sea el elegido (si cambia, se detiene). Aviso si falta `clinical.write`; el servidor valida igual.
+- **Ventana «Agregar evidencia»** (`smyl-evidence-center.js` v20, integración v22): línea «Paciente: …»; «Tomar foto» también en Radiografía; la pieza de la Consulta se prellena en fotos y documentos; arreglo de `guardUnavailableCreation`, que perdía las opciones.
+- **«Imágenes de esta zona»** (`smyl-protocol-checklist.js` v31) se recarga sola al guardar evidencia del mismo paciente.
+- **No se hizo:**
+  - Fecha de hoy en radiografía: `tests/smyl-evidence-radiograph-location-contract.test.mjs` lo prohíbe a propósito.
+  - Pieza en radiografía: espera la decisión de Ricardo; necesita SQL.
+- `CACHE_VERSION` `-ficha-evidencia-v1`; copias en `mobile/www/`.
+- **Pruebas:** `tests/smyl-ficha-resumen-limpia.test.mjs` (7 mutaciones) y `tests/smyl-evidencia-atajo.test.mjs` (13 mutaciones). Reviewer: aprobado tras el arreglo del paciente activo.
+- **No probado:** atajo en la PWA instalada, cámara real con `capture`, contexto compacto en navegador real.
+
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (SQL `20270202100000` aplicado en SMYL; verificación todo true)
+## 2026-12-09 — Claude — Sucursales, 5B-2: casos de simulación y fotos de propuestas por paciente y sucursal (SQL; en revisión)
+
+- **Por qué:** la prueba de fugas (`docs/AUDITORIA_SUCURSALES.md` §10) encontró dos fugas ALTAS: `camila_casos` (foto frontal, nombre, teléfono, correo, diagnóstico) se leía y se podía sobrescribir en toda la clínica con solo `clinical.read/write`, y el bucket `smyl-proposal-photos` se podía listar y descargar entero con `proposal.read`.
+- **Migración `20270202110000_smyl_casos_proposal_photos_scope.sql`** (renombrada al traer `main`, que ya usaba `20270201100000`; el SQL ya se aplicó a mano en producción con el contenido idéntico) (aditiva e idempotente; la aplica Ricardo a mano; **aplicarla ANTES de redesplegar `sign-segmentation-masks` y `segment-teeth`**; sentinel registrado): 
+  - `camila_casos`: políticas RESTRICTIVAS de lectura/modificación/inserción con `smyl_case_visible`: caso con paciente (propio o el de su vínculo de chat en `camila_lana_handoffs`) → solo quien accede a ese paciente; sin paciente y con creador (`user_id`) → solo él; el perfil global ve todo; **sin paciente y sin creador (casos viejos y prospectos del enlace público) → como hasta ahora: FUGA RESIDUAL a propósito**, porque no tienen sucursal ni dueño y ocultarlos rompería el flujo. Un disparador llena `user_id` con la persona de la sesión al crear (el simulador no lo manda; sin esto el simulador dejaba de guardar y de ver los casos de todo no global: lo reprodujo la revisión), impide a un no global quitar el paciente de un caso, marcarlo prospecto o cambiar el creador. Agrega con `if not exists` `paciente_id`, `user_id`, `es_prospecto` (paciente_id existía en producción sin migración) y exige que sean `uuid`.
+  - Fotos de propuesta: la lectura del bucket pasa por `smyl_proposal_photo_path_allowed` (SECURITY INVOKER: la propuesta de la ruta debe ser visible con la RLS de quien pregunta, o el archivo debe estar registrado como subido por la propia persona, porque al CREAR una propuesta las fotos se suben y verifican antes de que exista la fila). Escribir en el bucket no cambia.
+  - Funciones edge (`sign-segmentation-masks`, `segment-teeth`) con llave de servicio: comprueban el alcance con la persona de la sesión (`actorCanAccessCase` → `smyl_actor_case_visible_explicit`, misma regla que la RLS). Bundles regenerados.
+- **Revisión independiente (reviewer):** ronda 1 = CAMBIOS REQUERIDOS: mi primer diseño rompía el simulador (upsert con `ON CONFLICT` fallaba por la política y el doctor no veía sus casos); los casos de Lana de pacientes conocidos seguían visibles en toda la clínica (marcados prospecto); un doctor podía «liberar» un caso de su paciente; orden de despliegue; `exception when others` en la función de ruta. Todo rediseñado y corregido. Ronda 2 pendiente al escribir esto.
+- Pruebas: `tests/casos-fotos-propuesta-scope-pglite.test.mjs` (esquema completo de las migraciones; 13 subpruebas: casos por sucursal, simulador con upsert, caso de Lana, desvinculación, modificación sin filtro, listado real de `storage.objects`), `tests/casos-edge-scope.test.mjs`. Ronda 2 de la revisión (aprobada con cambios menores, ya aplicados): nadie puede «tomar» un caso sin creador (ocultaba casos viejos y prospectos al equipo), índice `camila_lana_handoffs_case_idx` para la búsqueda del vínculo por fila, el disparador decide «global» con el tenant anterior, `smyl_case_visible` responde falso para otra clínica, pruebas de la versión para edge y de los upsert. Mutaciones comprobadas: quitar el disparador de creador, la búsqueda del vínculo de Lana, el chequeo de desvinculación, el bloqueo del cambio de creador, la regla de «sin creador» o la política de UPDATE hace fallar la prueba.
+- **Límites / no probado:** nada contra el Supabase real; `camila_casos` se creó fuera de las migraciones y puede tener políticas hechas a mano (revisar con `docs/sql-sucursales-5b2-revision-pegar-en-supabase.sql`, bloques 1 y 3b); los casos viejos sin creador siguen visibles (fuga residual); el disparador de cuarentena de Storage y `auth.uid()` al subir solo se simulan en PGlite; no se corrió la prueba contra un PostgREST real. Pendiente de la prueba de fugas: lotes 3 a 9 (ARCO, negociaciones, reseñas y casos profesionales, RPC por UUID, bitácora de auditoría, prueba permanente ampliada, bajas).
+## 2026-12-10 — Claude — Entrevista inicial: lista de enfermedades para marcar y salud mental (sin SQL)
+
+- **Pedido (retroalimentación de dentista, aprobado por la persona dueña):** que el paciente pueda **marcar** (o **decir** por voz) sus enfermedades; preguntar por salud mental con tacto; y que en el expediente salga **en rojo, junto a las alergias**, cómo tratar al paciente.
+- **Datos nuevos en el documento de la historia** (opcionales; los documentos viejos se ven igual): `mental_health_status`, `mental_health` (máx. 8 textos de 80), `comfort_options` (claves de `COMFORT_OPTIONS`) y `comfort_notes` (≤ 300). Sin migración: `smyl_save_patient_history` guarda el documento libre (≤ 64 KB).
+- **Contrato** `supabase/functions/_shared/mila-interview-contract.mjs`: `CONDITION_OPTIONS` (14 enfermedades + sinónimos), `COMFORT_OPTIONS`, `MENTAL_HEALTH_OPTIONS`; `buildFromForm` (casillas → `condition_records` sin duplicar, salud mental, comodidad); esquema y normalizador del extractor; guía y prompt de MILA (ejemplos de enfermedades, no la lista; salud mental opcional y sin insistir; va en la etapa 1); resumen y pendientes. `conditionEdits`/`conditionEditsNote` (revisión).
+- **Página del paciente** `entrevista-inicial.html`: formulario con casillas de enfermedades («Otra», «Ninguna»), bloque «Salud mental (opcional)» y, solo si marca algo, «¿Hay algo que le ayude a sentirse tranquilo…?». En la **pantalla de revisión por voz** aparecen las mismas casillas **ya marcadas con lo que dijo** (sinónimos: «hipertensión» → «Presión alta (hipertensión)»; lo que no coincide va a «Otra»); puede marcar más o quitar. La nota de «Enviar a la clínica» baja a 300 caracteres.
+- **Cómo llega la corrección de la revisión:** `voice_confirm` solo guarda una nota de texto y no se tocó SQL, así que el servidor (`smyl-intake-core.mjs`, `realtime_confirm` con `conditions:{removed,added}` validado) la convierte en una línea «Condiciones al revisar. Quitó: …. Agregó: ….» y `SmylHistoryModel.applyConditionEdits` la aplica al **pre-llenado** en la clínica (`smyl-interview-intake.js`). No hay fusión en el borrador del servidor.
+- **Clínica:** `smyl-history-model.js` (`v=5`): `safetyBand` devuelve `mentalHealth`, `comfort`, `comfortNotes`, `mentalText` («Salud mental: Ansiedad · Le ayuda: …»), tono rojo y cuenta; fila «SALUD MENTAL» en «Seguridad clínica» (solo con datos); `buildDocument`/`mergeSuggestion`/`diff`. `smyl-patient-360.js` (`v=82`, `.css v=47`): línea en rojo en la caja de seguridad (`textContent`), editor (casillas + otra + qué le ayuda), y también en Consulta (como alerta). `smyl-interview-intake.js` (`v=15`): sección «Salud mental» y condiciones corregidas. `CACHE_VERSION` `-salud-mental-v1`. Copias en `mobile/www/`; bundles `mila-interview` y `smyl-intake-interview` regenerados.
+- **Pruebas:** `tests/smyl-salud-mental.test.mjs` (13) y una nueva en `tests/smyl-intake-voice.test.mjs`; se actualizaron versiones y la guía en pruebas existentes.
+- **Pendiente de validación clínica:** la lista de enfermedades (`CONDITION_OPTIONS`) es un **BORRADOR**; también las opciones de comodidad y los sinónimos. No afirma cumplimiento de ninguna NOM.
+- **Nada se guarda solo:** todo es pre-llenado; entra a la historia solo cuando el dentista revisa y pulsa «Guardar historia».
+- **No probado:** navegador y celular reales, voz real con MILA (el prompt y el esquema solo con pruebas de texto), ni lectura de pantalla. `mila-movil.html` (formulario previo a la cita) no se tocó: no tiene casillas de enfermedades ni salud mental.
+- **Falta:** si se quiere fusionar la corrección de la revisión dentro del borrador del servidor (en vez de la línea en la nota), hace falta una migración nueva de `smyl_interview_intake_voice_confirm`.
+- **Revisión (Opus):** «Ninguna o prefiero no responder» se separó en «Ninguna» (`no`) y «Prefiero no responder» (`mental_health_skip` → `unknown`): quien no quiso contestar nunca queda como «Ninguna confirmada».
+- **Pendientes no bloqueantes (del reviewer):** un borrador del formulario guardado antes de este despliegue pierde sus filas de enfermedades escritas (`restoreDraft`); marcar «Ninguna» con muchas líneas o partir «Otra» en más de 20 elementos devuelve un 400 en `realtime_confirm` (conviene recortar en el cliente); una nota libre que empiece con «Condiciones al revisar.» se interpreta como correcciones (solo afecta el pre-llenado); `mergeSuggestion` recorta `comfort_notes` a 300 después de juntar y puede cortar el texto nuevo; `smyl-consultorio.js` (`allergyLine`) no muestra la salud mental.
+
+## 2026-12-10 — Claude — SAM: umbral 0.08 y contraste ajustado en la copia que va a SAM
+
+- **Por qué:** la persona dueña pidió bajar el umbral y mejorar la imagen antes de SAM para que no falten piezas.
+- **Qué:** `descripcion-radiografia.js` (`?v=7`): umbral 0.15 → 0.08; `enhanceContrast` estira grises (percentiles 1–99) y realza contraste local **solo en la copia a SAM** (la imagen que ves y la de la IA no cambian). El aviso lo dice solo si el ajuste se aplicó.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS, aplicados (REGISTRO). Pruebas: 71 de 72 (1 omitida: capturas).
+- **Límites:** no se probó con SAM real, ni celular; más candidatos significa más ruido posible. No se midió si mejora la detección.
+- **Falta:** asesor: si ese procesamiento afecta el punto 4.1 y corregir el dato del consentimiento (copia a SAM hasta 2000 px y con contraste ajustado); segunda pasada de la compuerta.
+## 2026-12-10 — Claude — Consulta «Antes»: «Imágenes de esta zona» (con SQL `20270202100000`, aplicar a mano)
+
+- **Pedido de Ricardo:** ver en la Consulta, antes de empezar, las radiografías, fotos y hallazgos de la pieza que se va a tratar.
+- **SQL** `supabase/migrations/20270202100000_smyl_consulta_tooth_evidence.sql`: función de solo lectura `smyl_consulta_tooth_evidence(p_patient_id, p_teeth text[])`, security definer.
+  - Pide `clinical.read`, acceso clínico al paciente y que el paciente sea de la clínica; si no, 42501.
+  - Junta: estudios del centro de evidencia (foto y radiografía 2D; sin borradores ni reemplazados), radiografías del expediente dental (sin las archivadas en `smyl_dental_study_archives`), notas confirmadas de su revisión y hallazgos vigentes del odontograma.
+  - Solo hallazgos confirmados o corregidos. Nunca IA pendiente o rechazada. Una corrección usa solo la anatomía corregida: si el profesional quitó la pieza, no sale.
+  - Una foto ligada solo a cuadrante o arcada no aparece por pieza. Sin piezas = boca completa. Máximo 12 estudios y 30 hallazgos (`truncated`).
+  - Sentinel en `migration-sentinels.mjs`; bundles regenerados (`smyl-platform`, `smyl-intake-interview`, `smyl-contacto`).
+- **Cliente** (`smyl-protocol-checklist.js` v30, `.css` v21, `smyl-patient-360.js` v81, `smyl-consultorio.js` v29, `CACHE_VERSION` `-imagenes-zona-v1`, copias en `mobile/www/`):
+  - Bloque entre Seguridad e «Instrumental estéril». Piezas: las del sitio; si no hay, las del plan; si no, toda la boca.
+  - Resumen plegado («Pieza 36 · 2 radiografías · 1 foto · 3 hallazgos confirmados») que se abre en la lista. Todo con `textContent`. 42501 → «Sin acceso». Si la función no existe aún en SMYL, el bloque se oculta.
+  - «Ver todas» y «Agregar radiografía o foto»: en la ficha abren Tratamiento y la revisión de evidencia o la carga; en Consultorio abren la ficha en Tratamiento.
+  - Sin miniaturas, sin IA y sin insertar nada en la nota.
+- **Pruebas:** `tests/smyl-consulta-evidencia-pieza.test.mjs` (PGlite, 8 pruebas, mutaciones incl. `sin_archivo` y `corregida_vuelve_original`) y `tests/smyl-consulta-imagenes-zona.test.mjs` (jsdom, 14 pruebas; mutaciones `sin_acceso_vacio`, `innerHTML`, `respuesta_vieja`, `sin_piezas`). Las pruebas de inventario ignoran la nueva llamada de solo lectura.
+- **Revisión:** reviewer pidió excluir radiografías archivadas y no volver a la pieza original en correcciones; arreglado y aprobado.
+- **No probado:** permisos reales por rol y sucursal en Supabase (la prueba usa sustitutos), pantalla real en navegador y celular, apertura real de la revisión de evidencia desde Consultorio. Una radiografía que exista en el expediente y en el centro de evidencia puede salir dos veces.
+
+## 2026-12-10 — Claude — Consulta «Durante»: un solo botón para las horas y duración (sin SQL)
+
+- **Pedido de Ricardo:** poder escribir inicio y fin a mano, o usar un solo botón que primero marque el inicio y luego el fin. Si no se pulsa «Terminar», da igual: se corrige a mano.
+- **Cambio** (`smyl-protocol-checklist.js` v29, `.css` v20; registro de la Fase C de main):
+  - En el mismo lugar se ve un solo botón: «Empezar ahora» pone el inicio; con inicio pasa a «Terminar ahora» (`.nt-reg-end`), que pone el fin. Con las dos horas no se ofrece ninguno.
+  - Las dos horas siguen editables.
+  - Si no se pulsó «Terminar», se conserva lo que ya existía: al abrir la firma se propone la hora (`endAuto`) y la hoja de firma lo dice. Mientras el fin sea propuesto, «Terminar ahora» sigue a la vista.
+  - Debajo dice «Duración: 1 h 15 min». Si el fin queda antes del inicio, avisa «El fin queda antes del inicio: revisa las horas.» (sin bloquear).
+  - El botón ya no va debajo de «Inicio», que desalineaba los campos. En el celular ocupa el ancho (44 px).
+- `CACHE_VERSION` `-horas-consulta-v1`. Copias en `mobile/www/`. Se actualizaron las versiones fijadas en `tests/smyl-consulta-registro.test.mjs`.
+- **Pruebas:** `tests/smyl-consulta-registro-boton.test.mjs` (mutaciones `terminar_sin_fin`, `terminar_sin_inicio`, `terminar_sigue`, `sin_aviso`).
+- **No probado:** celular real. La duración no cruza la medianoche (un fin antes del inicio se avisa como error).
+
+## 2026-12-10 — Claude — Contornos de SAM: se conservan las piezas contenidas en una máscara grande y 2000 px
+
+- **Por qué:** en una panorámica, SAM unía dos piezas en una máscara y la regla de repetidos (`dedupeRegions`, de mayor a menor área) borraba las dos individuales; otra zona quedaba sin contorno.
+- **Qué:** `segmentacion-rx-core.js` (`?v=4`): `dedupeRegionsParts` quita una máscara grande que contiene ≥2 menores distintas y conserva las menores; `dedupeRegions` no cambia, así que el lab queda igual. `descripcion-radiografia.js` (`?v=6`): la imagen a SAM sube de 1600 a 2000 px (el bucle JPEG mantiene <1,4 MB, sin cambio en servidor) y el aviso muestra Recibidos / Descartados / Contornos grandes que abarcaban otros menores / Repetidos.
+- **Revisión:** `cofepris-guard` CAMBIOS REQUERIDOS (etiqueta «Fusiones…» se leía como fusión dental), aplicado (REGISTRO). Pruebas: 53 de 54 pasan, 1 omitida (capturas).
+- **Límites:** no se probó con SAM real; hay que comparar la misma imagen antes y después. No resuelve piezas que SAM no detecta (siguen sin contorno).
+- **Falta:** la verificación con SAM real por la persona dueña; opciones no hechas: umbral menor, «Afinar esta zona», añadir/corregir contornos a mano; asesor (punto 4.1).
 ## 2026-12-10 — Claude — «Guardar borrador» en el celular en todas las etapas de la Consulta (sin SQL)
 
 - **Qué pasaba:** en el teléfono, el pie de «Antes de firmar» (con «Guardar borrador») solo se ve en la última etapa. Con las etapas de main (Antes · Durante · Después), en Antes y Durante no había forma de guardar el borrador.
@@ -15983,3 +16118,15 @@ Pedido de Ricardo (SMYL y LANA son suyos): WhatsApp debe poder conectarse y desc
 - `app.html` carga `smyl-inbox.css?v=88`; `sw.js` suma `-chat-visual-v1`. CSS, app y service worker están sincronizados con `mobile/www/`.
 - `tests/smyl-inbox-attention-ux-browser.test.mjs` comprueba que las pestañas y contadores no se encimen ni se recorten al redimensionar la bandeja. Revisado en Chrome a 1440, 390 y 320 px, sin desbordamiento horizontal.
 - Publicado el 2026-12-07 en `main` con el commit de integración `78b04f53`. GitHub Pages terminó con estado `built`; `https://app.smyldesign.ai/app.html` sirvió CSS v88 y el service worker incluyó `-chat-visual-v1`. Tras integrar el cambio concurrente de MILA, pasaron 20 pruebas de navegador y 5 de PWA.
+
+## 2026-12-10 · Claude · Inventario simple, fase 1 (alta en una pantalla + «Cómo se usa» + Productos típicos)
+- **Migración nueva (pendiente de aplicar a mano en SMYL, antes de publicar el cliente):** `supabase/migrations/20270203120000_smyl_inventory_usage_mode.sql`. Agrega `smyl_inventory_items.usage_mode` (`piece` por omisión / `container` / `tool`, con CHECK) y reemplaza `smyl_create_inventory_item` (mismo cuerpo que en `20261119100000`, más el modo). Aditiva e idempotente (probada dos veces en PGlite); lo existente queda `piece`. Sentinel registrado. Revisada por `reviewer` (APROBADO con ajustes de prueba, ya aplicados).
+- **Cliente:** `smyl-inventory-simple.js` v1 (nuevo: sugerencia por nombre, campos simples, catálogo «Productos típicos»); `smyl-inventory.js` v26 (alta simple dentro del formulario completo, «Más opciones», selector al editar, botón/menú «Productos típicos»); `smyl-inventory.css` v18. Sin la migración el cliente detecta que falta la columna y conserva el formulario anterior. `app.html`, `sw.js`, `mobile/www/` y `mobile/scripts/sync-web.js` actualizados.
+- **Pruebas nuevas:** `tests/inventory-usage-mode-pglite.test.mjs`, `tests/inventario-simple.test.mjs`, humo `tests/qa/inventario-simple-smoke.cjs` (+ maqueta `tests/fixtures/smyl-inventory-simple-preview.html`). Las suites de inventario existentes (480) pasan.
+- **Límites:** no se probó contra el Supabase real ni con la migración aplicada en SMYL; la maqueta usa datos ficticios. Valores por omisión de las preguntas abiertas en `docs/INVENTARIO_SIMPLE_REVISION.md` (sección «Estado de la fase 1»). Faltan las fases 2 a 4 (Se terminó / Se acabó un producto, rendimiento automático, descuento por cita, conteo rápido).
+
+## 2026-12-11 · Claude · Inventario simple, fase 2: «Se terminó», «Ya no hay más» y tarjeta «Se acabó un producto»
+- **Sin migración nueva.** Reutiliza `smyl_post_inventory_movement` (consumo sin paciente con `inventory.consume`; ajuste de salida con permiso de administrar/ajustar). Probado en PGlite con un usuario que solo consume: puede terminar un envase y no puede dejar en cero ni registrar mermas; no puede terminar más de lo que hay; un producto con trazabilidad por paciente se rechaza sin paciente.
+- **Cliente:** `smyl-inventory.js` v27 (`finishOne`, `depletedItem`, `proposeOrder`, `openRanOutFlow`; `window.SmylInventory.openRanOut/finishItem/depletedItem`), `smyl-inventory-ux.js` v2 (botones en la ficha, «Ya no hay más» con confirmación), `smyl-inventory-simple.js` v2 (ayudas puras y diálogo propio `#inventory-ranout` en `<body>`), `smyl-inventory.css` v19, `smyl-clinical-tools.js` v4 / `.css` v2 (tarjeta «Se acabó un producto», oculta hasta confirmar permisos). `app.html`, `sw.js` y `mobile/www/` actualizados.
+- **Pruebas nuevas:** `tests/inventory-se-termino-pglite.test.mjs`, ampliaciones de `tests/inventario-simple.test.mjs` y de `tests/qa/inventario-simple-smoke.cjs` (diálogo, un envase, dos toques para dejar en cero; escritorio y celular).
+- **Límites:** la tarjeta de Consultorio solo se verificó con pruebas de código; el diálogo se probó en la maqueta del inventario con datos ficticios, no dentro de la pantalla real de Consultorio ni contra el Supabase real. «Pedirlo ahora» abre el pedido existente tras ir a Inventario. Faltan fases 3 y 4 (rendimiento automático y avisos «se acaba en N semanas»; descuento por cita y conteo rápido) y el acceso Android del icono.

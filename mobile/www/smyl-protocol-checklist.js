@@ -184,6 +184,13 @@
   }
   // La frase de registro va al final de la nota; si la nota base está vacía no se inventa una nota solo con el registro.
   function generatedNote(st) { var base = noteText(st); if (!base.trim()) return ''; var r = regText(st); return r ? base.slice(0, Math.max(0, MAX_NOTE - r.length - 1)) + ' ' + r : base; }   // se recorta la base, nunca la frase de registro
+  // Minutos entre dos horas «HH:MM» del mismo día (negativo si el fin es antes del inicio); null si falta alguna.
+  function regMinutes(a, b) {
+    var m1 = /^(\d\d):(\d\d)$/.exec(str(a).trim()), m2 = /^(\d\d):(\d\d)$/.exec(str(b).trim());
+    if (!m1 || !m2) return null;
+    return (+m2[1] * 60 + +m2[2]) - (+m1[1] * 60 + +m1[2]);
+  }
+  function durText(m) { var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
   function hhmm(d) { d = d || new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   // `did.text` siempre se deriva de `proc`: es el texto que se guarda en la nota.
   function syncDid(st) {
@@ -719,7 +726,7 @@
         if (els.retryBtn) els.retryBtn.disabled = busy();
         if (els.retryClose) els.retryClose.disabled = busy();
       }
-      paintFooter(); paintSafety(); paintSign();
+      paintFooter(); paintSafety(); paintImages(); paintSign();
     }
     /* ---------- La nota con espacios ---------- */
     function nowIso() { return new Date().toISOString(); }
@@ -1809,7 +1816,7 @@
       return w;
     }
     function procBar() {
-      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), sterileBlock(), nextBtn(1));
+      var w = el('div', 'pc-proc nt-proc nt-step'); els.nstep1 = w; w.append(stepHead(1, 'Antes'), servicesBlock(), materialsRow(), safetyBlock(), imagesBlock(), sterileBlock(), nextBtn(1));
       return w;
     }
     /* ---------- Guardar lo de hoy como kit del servicio ---------- */
@@ -2208,6 +2215,123 @@
       w.append(els.safeSite, lab, els.safeErr, els.signExtra);
       return w;
     }
+    /* «Antes» — Imágenes de esta zona: radiografías, fotos y hallazgos confirmados de las piezas de la consulta. Solo lectura. */
+    var img = { key: '', token: 0, status: 'idle', data: null, open: false, teeth: [] };
+    var IMG_TYPES = { periapical: 'Periapical', panoramic: 'Panorámica', panoramica: 'Panorámica', panoramic_xray: 'Panorámica', bitewing: 'Bitewing', aleta: 'Bitewing', cbct: 'Tomografía', tomography: 'Tomografía', tomografia: 'Tomografía', photo: 'Foto', foto: 'Foto', intraoral: 'Foto intraoral', extraoral: 'Foto extraoral' };
+    var IMG_SRC = { radiograph: 'Radiografía', photo: 'Foto', odontogram: 'Odontograma' };
+    function imgTeeth() {
+      var t = safetyTeeth(str(st.site.tooth));
+      if (!t.length && plan && plan.teeth && plan.teeth.length) t = plan.teeth.slice();
+      return Array.isArray(t) ? t.slice() : [];
+    }
+    function imgKey(t) { return t.map(String).sort().join(','); }
+    function imgNum(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+    function imgDate(v) {
+      var s = str(v), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
+      return isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function imgZone(t) { return t.length ? (t.length === 1 ? 'Pieza ' : 'Piezas ') + t.join(', ') : 'Toda la boca'; }
+    function imgLoad(force) {
+      if (!c.tenant || !c.patient) return;
+      var t = imgTeeth(), key = imgKey(t);
+      if (!force && img.key === key && img.status !== 'idle') return;
+      var my = ++img.token; img.key = key; img.teeth = t; img.status = 'loading'; img.data = null;
+      Promise.resolve().then(function () { return sb().rpc('smyl_consulta_tooth_evidence', { p_patient_id: c.patient, p_teeth: t }); }).then(function (r) {
+        if (r && r.error) throw r.error;
+        return r ? r.data : null;
+      }).then(function (d) {
+        if (disposed || my !== img.token) return;
+        var ok = d && typeof d === 'object';
+        img.data = ok ? { studies: Array.isArray(d.studies) ? d.studies : [], findings: Array.isArray(d.findings) ? d.findings : [], truncated: !!d.truncated } : { studies: [], findings: [], truncated: false };
+        img.status = img.data.studies.length || img.data.findings.length ? 'ok' : 'empty';
+        if (host.isConnected) paintImages();
+      }, function (e) {
+        if (disposed || my !== img.token) return;
+        var msg = str(e && e.message);
+        img.status = e && (e.code === 'PGRST202' || /Could not find the function/i.test(msg)) ? 'missing' : isNoAccess(e) ? 'noaccess' : 'error';
+        if (host.isConnected) paintImages();
+      });
+    }
+    // Al guardar evidencia (radiografía, foto o archivo) la lista se actualiza sola, si ya se había cargado alguna vez y es del mismo paciente.
+    var IMG_EVENTS = ['smyl:dental-context-updated', 'smyl:clinical-photo-indexed', 'smyl:patient-file-created'];
+    function onImgEvent(e) {
+      if (disposed || img.status === 'idle' || !host.isConnected) return;
+      var d = (e && e.detail) || {};
+      if (d.patient && String(d.patient) !== String(c.patient)) return;
+      if (d.tenant && c.tenant && String(d.tenant) !== String(c.tenant)) return;
+      if (d.reason === 'draft' || d.reason === 'dentition') return; // borradores del mapa: no cambian las imágenes
+      imgLoad(true); paintImages();
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) IMG_EVENTS.forEach(function (n) { window.addEventListener(n, onImgEvent); });
+    function imgHost(name, arg) {
+      var fn = c[name]; if (typeof fn !== 'function') return;
+      try { fn({ teeth: arg.slice() }); } catch (e) { /* el anfitrión decide */ }
+    }
+    function imagesBlock() {
+      var w = el('section', 'pc-sec nt-img', null, { 'aria-label': 'Imágenes de esta zona' }); w.dataset.step = 'images'; els.img = w; w.hidden = true;
+      var h = el('div', 'pc-sec-h'); h.append(el('h4', null, 'Imágenes de esta zona')); w.append(h);
+      els.imgMsg = el('p', 'nt-img-msg', '', { role: 'status' });
+      els.imgRetry = btn('Reintentar', 'pc-btn nt-link nt-img-retry', function () { imgLoad(true); paintImages(); });
+      els.imgToggle = btn('', 'pc-btn nt-link nt-img-toggle', function () { img.open = !img.open; paintImages(); });
+      els.imgToggle.setAttribute('aria-expanded', 'false');
+      els.imgBody = el('div', 'nt-img-body'); els.imgBody.hidden = true;
+      els.imgAct = el('div', 'nt-img-act');
+      els.imgAll = btn('Ver todas', 'pc-btn nt-link nt-img-all', function () { imgHost('onOpenEvidence', img.teeth); });
+      els.imgAdd = btn('Agregar radiografía o foto', 'pc-btn nt-link nt-img-add', function () { if (frozen()) return; imgHost('onAddEvidence', img.teeth); });
+      els.imgAct.append(els.imgAll, els.imgAdd);
+      w.append(els.imgMsg, els.imgRetry, els.imgToggle, els.imgBody, els.imgAct);
+      return w;
+    }
+    function paintImages() {
+      if (!els.img) return;
+      if (view === 1) imgLoad(false);
+      var s = img.status, d = img.data, lk = frozen();
+      if (s === 'idle') { els.img.hidden = true; return; }
+      els.img.hidden = s === 'missing';
+      var msg = s === 'loading' ? 'Buscando imágenes…' : s === 'noaccess' ? 'Sin acceso' : s === 'error' ? 'No se pudieron leer las imágenes.'
+        : s === 'empty' ? 'Sin radiografías ni fotos de ' + (img.teeth.length ? (img.teeth.length === 1 ? 'la pieza ' : 'las piezas ') + img.teeth.join(', ') : 'la boca') + ' todavía.' : '';
+      els.imgMsg.textContent = msg; els.imgMsg.hidden = !msg;
+      els.imgRetry.hidden = s !== 'error';
+      var show = s === 'ok' && d; els.imgToggle.hidden = !show;
+      if (!show) els.imgBody.hidden = true;
+      else {
+        var nr = 0, np = 0; d.studies.forEach(function (x) { if (x && x.source === 'photo') np++; else nr++; });
+        var parts = [imgZone(img.teeth)];
+        if (nr) parts.push(imgNum(nr, 'radiografía', 'radiografías'));
+        if (np) parts.push(imgNum(np, 'foto', 'fotos'));
+        if (d.findings.length) parts.push(imgNum(d.findings.length, 'hallazgo confirmado', 'hallazgos confirmados'));
+        els.imgToggle.textContent = parts.join(' · ');
+        els.imgToggle.setAttribute('aria-expanded', String(!!img.open)); els.imgBody.hidden = !img.open;
+        if (img.open) {
+          els.imgBody.replaceChildren();
+          if (d.studies.length) {
+            els.imgBody.append(el('h5', 'nt-img-h', 'Estudios'));
+            var ul = el('ul', 'nt-img-list');
+            d.studies.forEach(function (x) {
+              x = x || {}; var ty = IMG_TYPES[str(x.type).toLowerCase()] || str(x.type) || IMG_SRC[x.source] || 'Estudio';
+              var li = el('li', 'nt-img-i'), fe = imgDate(x.date), pz = Array.isArray(x.teeth) && x.teeth.length ? 'Piezas ' + x.teeth.join(', ') : '';
+              li.append(el('b', null, ty), el('span', null, [fe, pz, str(x.label)].filter(Boolean).join(' · ')));
+              ul.append(li);
+            });
+            els.imgBody.append(ul);
+          }
+          if (d.findings.length) {
+            els.imgBody.append(el('h5', 'nt-img-h', 'Hallazgos confirmados'));
+            var ul2 = el('ul', 'nt-img-list');
+            d.findings.forEach(function (x) {
+              x = x || {}; var li = el('li', 'nt-img-i'), where = [x.tooth != null && str(x.tooth) !== '' ? 'Pieza ' + x.tooth : '', str(x.surface)].filter(Boolean).join(' · ');
+              li.append(el('b', null, where || 'Hallazgo'), el('span', null, [str(x.text), imgDate(x.date), IMG_SRC[x.source] || ''].filter(Boolean).join(' · ')));
+              ul2.append(li);
+            });
+            els.imgBody.append(ul2);
+          }
+          if (d.truncated) els.imgBody.append(el('p', 'nt-img-more', 'Se muestran los más recientes.'));
+        }
+      }
+      els.imgAll.hidden = typeof c.onOpenEvidence !== 'function';
+      els.imgAdd.hidden = typeof c.onAddEvidence !== 'function'; els.imgAdd.disabled = lk;
+      els.imgAct.hidden = els.imgAll.hidden && els.imgAdd.hidden;
+    }
     // Registro opcional en «Antes», justo debajo de Seguridad (fuera de su sección: la casilla de seguridad sigue siendo una sola).
     function sterileBlock() {
       var sl = el('label', 'nt-check nt-sterile'); els.sterileCb = el('input', null, null, { type: 'checkbox' });
@@ -2226,14 +2350,18 @@
       els.regStart = el('input', 'pc-input nt-time', null, { type: 'time' });
       els.regEnd = el('input', 'pc-input nt-time', null, { type: 'time' });
       els.regAsst = el('input', 'pc-input nt-asst', null, { type: 'text', maxlength: '60', placeholder: 'Nombre (opcional)' });
-      els.regNow = btn('Empezar ahora', 'pc-btn nt-link nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      // Un solo botón a la vista: «Empezar ahora» pone el inicio; con inicio puesto pasa a «Terminar ahora», que pone el fin.
+      // Las dos horas se pueden escribir o corregir a mano; si no se pulsa «Terminar ahora», al abrir la firma se propone la hora (endAuto).
+      els.regNow = btn('Empezar ahora', 'pc-btn nt-reg-btn nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      els.regStop = btn('Terminar ahora', 'pc-btn nt-reg-btn nt-reg-end', function () { if (frozen() || !st.reg.start) return; st.reg.end = hhmm(); st.reg.endAuto = false; changed(); });
+      els.regInfo = el('p', 'nt-reg-info', '', { role: 'status' }); els.regInfo.hidden = true;
       ['input', 'change'].forEach(function (ev) {
         els.regStart.addEventListener(ev, function () { set('start', els.regStart.value); });
         els.regEnd.addEventListener(ev, function () { if (!frozen()) st.reg.endAuto = false; set('end', els.regEnd.value); });
       });
       els.regAsst.addEventListener('input', function () { set('assistant', els.regAsst.value); });
-      var ini = lab('Inicio', els.regStart); ini.append(els.regNow);
-      w.append(ini, lab('Fin', els.regEnd), lab('Asistió', els.regAsst));
+      var act = el('div', 'nt-reg-act'); act.append(els.regNow, els.regStop);
+      w.append(lab('Inicio', els.regStart), lab('Fin', els.regEnd), act, lab('Asistió', els.regAsst), els.regInfo);
       return w;
     }
     function paintReg() {
@@ -2242,6 +2370,10 @@
       if (els.regStart) {
         sync(els.regStart, r.start); sync(els.regEnd, r.end); sync(els.regAsst, r.assistant);
         els.regStart.disabled = lk; els.regEnd.disabled = lk; els.regAsst.disabled = lk; els.regNow.disabled = lk; els.regNow.hidden = !!r.start;
+        els.regStop.disabled = lk; els.regStop.hidden = !r.start || (!!r.end && !r.endAuto);
+        var mins = regMinutes(r.start, r.end), warn = mins !== null && mins < 0;
+        els.regInfo.hidden = mins === null; els.regInfo.dataset.warn = String(warn);
+        els.regInfo.textContent = mins === null ? '' : warn ? 'El fin queda antes del inicio: revisa las horas.' : 'Duración: ' + durText(mins) + (r.endAuto ? ' (fin propuesto al abrir la firma)' : '');
       }
       if (els.sterileCb) { els.sterileCb.checked = r.sterile; els.sterileCb.disabled = lk; sync(els.cycle, r.cycle); els.cycle.disabled = lk; }
     }
@@ -2506,7 +2638,7 @@
     watch();
     applyKits();
     ensureCatalog();
-    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; if (root.removeEventListener) root.removeEventListener('smyl:inbox-access', onInboxAccess); closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
+    return { receive: receive, setPlanItem: setPlanItem, setFormat: chooseProc, state: function () { return st; }, afterSaved: afterSaved, dispose: function () { disposed = true; if (typeof window !== 'undefined' && window.removeEventListener) IMG_EVENTS.forEach(function (n) { window.removeEventListener(n, onImgEvent); }); if (root.removeEventListener) root.removeEventListener('smyl:inbox-access', onInboxAccess); closePop(false); if (sheet) sheet.close(false); stopTracks(); rec = null; live = live.filter(function (p) { return p !== self; }); } };
   }
 
   /* La parte del plan que la cita lleva ligada (smyl_appointment_procedure). La lee quien monta la tarjeta y se la pasa con setPlanItem.

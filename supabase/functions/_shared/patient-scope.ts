@@ -43,3 +43,34 @@ export async function filterAccessiblePatients<T>(
   );
   return rows.filter((_row, i) => checks[i]);
 }
+
+// Casos de simulación (camila_casos): la base decide con smyl_actor_case_visible_explicit (misma regla que la RLS): con paciente
+// (propio o el de su vínculo de chat) rige el alcance del paciente; sin paciente y con creador, solo él y el perfil global;
+// sin paciente ni creador (casos viejos, prospectos), como hasta ahora (el permiso clínico lo comprueba quien llama).
+// Falla cerrado ante cualquier error.
+export interface CaseScopeRow {
+  id?: string | null;
+  paciente_id?: string | null;
+  user_id?: string | null;
+}
+
+export async function actorCanAccessCase(
+  admin: RpcClient,
+  tenantId: string,
+  actorId: string,
+  row: CaseScopeRow | null | undefined,
+): Promise<boolean> {
+  if (!tenantId || !actorId || !row || !row.id) return false;
+  try {
+    const { data, error } = await admin.rpc("smyl_actor_case_visible_explicit", {
+      p_actor: actorId,
+      p_tenant: tenantId,
+      p_case: row.id,
+      p_paciente: row.paciente_id ?? null,
+      p_user: row.user_id ?? null,
+    });
+    return !error && data === true;
+  } catch (_e) {
+    return false;
+  }
+}

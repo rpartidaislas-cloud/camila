@@ -309,6 +309,7 @@ const SENTINELAS = {
   '20261217100000': { sentinel: `select (${proc('smyl_tenant_active')} and ${proc('smyl_tenant_member_can_read')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_current_tenant' and p.prosrc like '%smyl_tenant_active%') and exists(select 1 from pg_policies where schemaname = 'public' and tablename = 'camila_tenants' and policyname = 'camila_tenants_select_propia') and ${proc('smyl_member_of_other_tenant')} and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_case_owner' and p.prosrc like '%smyl_tenant_active%')) as ok` },
   '20270127100000': { sentinel: `select (${proc('smyl_actor_is_global_explicit')} and ${proc('smyl_actor_branch_ids_explicit')} and ${proc('smyl_actor_in_branch_explicit')} and ${proc('smyl_actor_patient_in_branches_explicit')} and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_actor_is_global_explicit' and p.prosrc like '%smyl_tenant_active%') and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_lana_patient_candidates' and pg_get_function_identity_arguments(p.oid) like '%p_actor%')) as ok` },
   '20270127110000': { sentinel: `select (exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_guard_branch_write' and pg_get_functiondef(p.oid) like '%pg_trigger_depth%' and pg_get_functiondef(p.oid) like '%v_clinical%' and pg_get_functiondef(p.oid) like '%is distinct from v_old%') and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_guard_patient_write' and pg_get_functiondef(p.oid) like '%pg_trigger_depth%') and (select count(*) from pg_trigger t where t.tgname='smyl_branch_guard' and not t.tgisinternal) >= 20 and exists(select 1 from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname='smyl_branch_guard' and c.relname='smyl_encounters' and not t.tgisinternal and position('patient' in encode(t.tgargs,'escape')) > 0) and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_waitlist_add' and pg_get_functiondef(p.oid) like '%de otra sucursal.%')) as ok` },
+  '20270202110000': { sentinel: `select (exists(select 1 from pg_policies where schemaname='public' and tablename='camila_casos' and policyname='camila_casos_scope_read') and ${proc('smyl_proposal_photo_path_allowed')} and ${proc('smyl_case_visible')} and ${proc('smyl_actor_case_visible_explicit')} and exists(select 1 from pg_trigger t where t.tgname='smyl_camila_casos_guard' and not t.tgisinternal) and exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='proposal_photos_permission_read' and qual like '%smyl_proposal_photo_path_allowed%')) as ok` },
   '20270131100000': { sentinel: `select (to_regclass('public.smyl_patient_access_log') is not null and ${proc('smyl_log_patient_access')} and ${proc('smyl_cross_branch_access_report')}) as ok` },
   '20270130100000': { sentinel: `select (${proc('smyl_set_patient_branch')} and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_patient_branch_guard' and pg_get_functiondef(p.oid) like '%smyl.assign_patient_branch%')) as ok` },
   '20270129120000': { sentinel: `select (to_regclass('public.smyl_patient_branch_backfill_log') is not null and ${proc('smyl_patient_branch_backfill_preview')} and ${proc('smyl_patient_branch_backfill_apply')} and ${proc('smyl_patient_branch_backfill_rows')} and exists(select 1 from pg_trigger t where t.tgname='smyl_patient_branch_default' and not t.tgisinternal)) as ok` },
@@ -387,6 +388,9 @@ const SENTINELAS = {
   '20261202110000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20261202100000': { reapply: true }, // solo create or replace de una función (idempotente por diseño)
   '20270201100000': { sentinel: `select (to_regclass('public.smyl_appointment_procedures') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_appointment_procedures' and column_name='quote_link_created') and ${proc('smyl_link_appointment_procedure')} and ${proc('smyl_unlink_appointment_procedure')} and ${proc('smyl_appointment_procedure')} and ${proc('smyl_patient_procedure_appointments')}) as ok` },
+  '20270202100000': { sentinel: `select exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_consulta_tooth_evidence' and p.pronargs = 2 and p.prosecdef) as ok` },
+  '20270203100000': { sentinel: `select (to_regclass('public.smyl_dental_study_teeth') is not null and to_regclass('public.smyl_dental_study_teeth_versions') is not null and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_set_dental_study_teeth' and p.pronargs = 3 and p.prosecdef) and exists(select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'smyl_consulta_tooth_evidence' and p.prosrc like '%smyl_dental_study_teeth%')) as ok` },
+  '20270203120000': { sentinel: `select (exists(select 1 from information_schema.columns where table_schema='public' and table_name='smyl_inventory_items' and column_name='usage_mode') and exists(select 1 from pg_constraint where conname='smyl_inventory_items_usage_mode_check') and exists(select 1 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='smyl_create_inventory_item' and pg_get_functiondef(p.oid) like '%usage_mode%')) as ok` },
 };
 
 // Decide qué hacer con cada versión pendiente. `resultadoSentinela(version)` devuelve true/false (ya consultado).
@@ -855,7 +859,7 @@ return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, 
 })();
 
 // ── _shared/mila-interview-contract.mjs ──
-const { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, buildFromForm } = (() => {
+const { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, buildFromForm } = (() => {
 // MILA · Entrevista (historia clínica) y exploración dictada desde el celular.
 // Contrato puro (sin red ni Deno) para que se pueda probar en Node: esquemas que se piden al modelo,
 // prompts y normalización/validación de lo que devuelve. Lo que el modelo diga NUNCA se guarda en el
@@ -864,7 +868,7 @@ const { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, HIST
 const HISTORY_SECTIONS = ['alerts', 'allergies', 'conditions', 'medications', 'surgeries', 'dental', 'habits'];
 const SECTION_LABELS = {
   alerts: 'Alertas médicas', allergies: 'Alergias', conditions: 'Condiciones médicas', medications: 'Medicamentos',
-  surgeries: 'Cirugías y hospitalizaciones', dental: 'Antecedentes dentales', habits: 'Hábitos', emergency_contact: 'Contacto de emergencia',
+  surgeries: 'Cirugías y hospitalizaciones', dental: 'Antecedentes dentales', habits: 'Hábitos', emergency_contact: 'Contacto de emergencia', mental_health: 'Salud mental',
 };
 const TEETH = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28, 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(String);
 const SURFACES = ['whole', 'M', 'D', 'V', 'L', 'O', 'I'];
@@ -873,6 +877,22 @@ const STATUS = ['yes', 'no', 'unknown', 'not_asked'];
 const SEVERITY = ['', 'low', 'moderate', 'high'];
 const COND_STATUS = ['', 'active', 'controlled', 'resolved', 'unknown'];
 const MAX_RECORDS = 20;
+const MAX_MENTAL = 8;
+
+/* Salud mental y comodidad en consulta. Lista única: el formulario del paciente (entrevista-inicial.html), la guía de MILA, el
+ * extractor y el expediente (smyl-history-model.js) usan estas mismas claves; una prueba vigila que las copias del cliente coincidan.
+ * Lo que la persona marque es un PRE-LLENADO: nada entra a la historia hasta que el dentista lo revisa y pulsa «Guardar historia». */
+const COMFORT_OPTIONS = [
+  ['ruido_blanco', 'Ruido blanco o música'],
+  ['explicar', 'Que le expliquen cada paso antes de hacerlo'],
+  ['pausas', 'Pausas durante el tratamiento'],
+  ['senal', 'Acordar una señal para detenerse'],
+  ['sin_espera', 'Evitar esperas largas'],
+  ['acompanante', 'Entrar con un acompañante'],
+];
+const COMFORT_KEYS = COMFORT_OPTIONS.map((o) => o[0]);
+/* Casillas rápidas de salud mental; «otra condición» va como texto libre. */
+const MENTAL_HEALTH_OPTIONS = ['Ansiedad', 'Depresión'];
 
 const str = { type: 'string' };
 const statusProp = { type: 'string', enum: STATUS };
@@ -889,6 +909,7 @@ const HISTORY_SCHEMA = obj({
   surgeries: obj({ status: statusProp, records: list(obj({ procedure: str, date: str, quote: str })) }),
   dental: obj({ status: statusProp, history_text: str, last_visit: str, quote: str }),
   habits: obj({ status: statusProp, text: str, quote: str }),
+  mental_health: obj({ status: statusProp, items: list(obj({ text: str, quote: str })), comfort: list({ type: 'string', enum: COMFORT_KEYS }), comfort_notes: str }),
   emergency_contact: obj({ text: str, quote: str }),
   notes: str,
   follow_ups: list(str),
@@ -921,6 +942,7 @@ Reglas obligatorias:
 - Fechas: formato AAAA-MM-DD, o AAAA-MM si solo se dijo mes y año. Si solo hay un año o una fecha relativa ("hace 3 años"), escribe el texto tal cual dicho (ej. "2019", "hace 3 años").
 - alerts: condiciones que cambian la atención dental (anticoagulantes, marcapasos, embarazo, bifosfonatos, diabetes descontrolada, hipertensión, problemas de coagulación, cardiopatía, etc.) SOLO si se mencionaron.
 - dental.history_text: empieza con «Motivo de consulta: …». Si hay dolor, agrega desde cuándo, intensidad 0-10, localización y qué lo empeora o alivia, solo si se dijeron. Después tratamientos dentales previos, complicaciones con anestesia, sensibilidad o sangrado. Frases clínicas breves.
+- mental_health: SOLO si la persona refirió una condición de salud mental (ansiedad, depresión u otra) con sus palabras; items.text es el nombre breve («Ansiedad»). comfort: SOLO las opciones que la persona dijo que le ayudan en consulta (ruido_blanco, explicar, pausas, senal, sin_espera, acompanante); comfort_notes: lo que dijo que le ayuda o prefiere evitar, tal cual. No infieras salud mental de otros datos. Si no quiso responder, status "unknown".
 - habits.text: tabaco, alcohol, bruxismo, respiración oral, onicofagia, dieta azucarada, higiene (frecuencia de cepillado, hilo dental) SOLO si se mencionaron.
 - quote: fragmento textual breve (máx. 160 caracteres) de la transcripción que respalda el dato. Copia las palabras exactas.
 - follow_ups: máximo 6 preguntas concretas que el dentista aún debería hacer o confirmar (ej. "Confirmar dosis del anticoagulante", "Preguntar por alergia a anestésicos locales"). Prioriza la seguridad clínica.
@@ -956,6 +978,11 @@ function quoteFound(quote: any, transcript: any) {
   if (!words.length) return false;
   const hits = words.filter((w) => t.includes(w)).length;
   return hits / words.length >= 0.8;
+}
+/* Claves permitidas de comodidad, sin repetir y en el orden de la lista. */
+function cleanComfort(v: any) {
+  const wanted = new Set(Array.isArray(v) ? v : []);
+  return COMFORT_KEYS.filter((k) => wanted.has(k));
 }
 function status(v: any) { return STATUS.includes(v) ? v : 'not_asked'; }
 function oneOf(v: any, allowed: any) { return allowed.includes(v) ? v : ''; }
@@ -1065,6 +1092,13 @@ function normalizeHistory(raw: any, transcript: any) {
   if (doc.habits) note('habits', doc.habits, ha.quote);
   coverage.habits = status(ha.status);
 
+  const mh = r.mental_health || {};
+  doc.mental_health = rows('mental_health', mh.items, (it) => { const t = text(it && it.text, 80); if (!t) return null; note('mental_health', t, it.quote); return t; }).slice(0, MAX_MENTAL);
+  doc.mental_health_status = docStatus(status(mh.status), doc.mental_health.length);
+  doc.comfort_options = cleanComfort(mh.comfort);
+  doc.comfort_notes = text(mh.comfort_notes, 300);
+  coverage.mental_health = doc.mental_health.length ? 'yes' : status(mh.status);
+
   const ec = r.emergency_contact || {};
   doc.emergency_contact = text(ec.text, 160);
   if (doc.emergency_contact) note('emergency_contact', doc.emergency_contact, ec.quote);
@@ -1114,7 +1148,8 @@ function normalizeExam(raw: any, transcript: any) {
 const INTERVIEW_GUIDE = [
   { key: 'allergies', title: 'Alergias', questions: ['¿Es alérgico a algún medicamento, anestesia, látex o alimento?', 'Si sí: ¿qué le pasó? ¿Tuvo que ir a urgencias?'] },
   { key: 'alerts', title: 'Alertas médicas', questions: ['¿Toma anticoagulantes o aspirina?', '¿Tiene marcapasos, problemas del corazón o de coagulación?', '¿Está embarazada o en lactancia?'] },
-  { key: 'conditions', title: 'Condiciones médicas', questions: ['¿Tiene diabetes, presión alta, asma, tiroides u otra enfermedad?', '¿Desde cuándo? ¿Está controlada?'] },
+  { key: 'conditions', title: 'Condiciones médicas', questions: ['¿Tiene alguna enfermedad, por ejemplo diabetes, presión alta, problemas del corazón, asma, tiroides, epilepsia, hepatitis, problemas del riñón o artritis? Menciona solo algunos ejemplos para que la persona recuerde; no leas toda la lista.', '¿Desde cuándo? ¿Está controlada?'] },
+  { key: 'mental_health', title: 'Salud mental', questions: ['Con toda confianza y sin presión: ¿vive con alguna condición de salud mental, como ansiedad o depresión? Si prefiere no decirlo, no hay problema.', 'Solo si dijo que sí: ¿hay algo que le ayude a sentirse tranquilo(a) en consulta, o algo que prefiera evitar? Es opcional.'] },
   { key: 'medications', title: 'Medicamentos', questions: ['¿Qué medicamentos toma actualmente?', '¿Qué dosis y cada cuánto?'] },
   { key: 'surgeries', title: 'Cirugías y hospitalizaciones', questions: ['¿Lo han operado u hospitalizado?', '¿De qué y cuándo?'] },
   { key: 'dental', title: 'Motivo de consulta y antecedentes dentales', questions: ['¿Qué le trae hoy a consulta?', 'Si hay dolor: ¿desde cuándo? Del 0 al 10, ¿qué tanto duele? ¿Qué lo empeora?', '¿Cuándo fue su última visita al dentista?', '¿Ha tenido problemas con la anestesia, sangrado o sensibilidad?'] },
@@ -1181,6 +1216,7 @@ function buildInterviewerInstructions(patientFirstName: any, opts = {}) {
       guideOf('alerts'),
       guideOf('medications'),
       guideOf('conditions'),
+      guideOf('mental_health'),
     ];
     const stage2 = [
       guideOf('surgeries'),
@@ -1218,6 +1254,7 @@ ${sections}
 Reglas de la entrevista:
 - Si responde «sí» a algo, repregunta lo necesario (qué medicamento, dosis, cada cuánto, qué reacción tuvo, desde cuándo).
 - En cuanto escuches una alergia grave, anticoagulante, marcapasos o enfermedad del corazón, embarazo u otra condición de riesgo, llama a la función registrar_alerta y continúa con naturalidad.
+- Salud mental: pregunta con tacto y sin insistir; es opcional y puede no responder. Solo si dice que sí, pregunta qué le ayuda a sentirse tranquilo(a) en consulta o qué prefiere evitar. No comentes, no diagnostiques ni ofrezcas consejos.
 - Si el paciente quiere detenerse, respétalo y despídete.
 - Al terminar, haz un RESUMEN breve en voz alta de lo que entendiste (alergias, medicamentos, enfermedades, cirugías, motivo de consulta, hábitos) y pregunta «¿Es correcto o quiere corregir algo?». Corrige lo que te indique.
 - Después despídete diciendo ${intake ? 'que en un momento verá en la pantalla un resumen escrito de lo que entendiste, para que lo revise y lo envíe a la clínica, y que el equipo lo revisará y se pondrá en contacto' : pre ? 'que sus respuestas quedaron enviadas y el doctor las revisará en su cita' : 'que el doctor lo atenderá enseguida'} y llama a entrevista_completa.${pre ? `
@@ -1257,6 +1294,8 @@ function summarizeKnownHistory(doc: any) {
   const conditions = list(d.condition_records).map((r) => t(r && r.name)).filter(Boolean);
   if (conditions.length) out.push(`Condiciones: ${conditions.join(', ')}`);
   else if (d.conditions_status === 'no') out.push('Condiciones médicas: negó tener');
+  const mental = list(d.mental_health).map((x) => t(x, 80)).filter(Boolean);
+  if (mental.length) out.push(`Salud mental: ${mental.join(', ')}`);
   const meds = list(d.medication_records).map((r) => [t(r && r.name), t(r && r.dose, 40), t(r && r.frequency, 60)].filter(Boolean).join(' ')).filter(Boolean);
   if (meds.length) out.push(`Medicamentos: ${meds.join('; ')}`);
   else if (d.medications_status === 'no') out.push('Medicamentos: negó tomar');
@@ -1264,7 +1303,7 @@ function summarizeKnownHistory(doc: any) {
   if (surgeries.length) out.push(`Cirugías: ${surgeries.join(', ')}`);
   else if (d.surgeries_status === 'no') out.push('Cirugías: negó tener');
   if (t(d.habits)) out.push(`Hábitos: ${t(d.habits, 200)}`);
-  return out.slice(0, 12);
+  return out.slice(0, 13);
 }
 
 // ---------------------------------------------------------------- Formulario previo a la cita
@@ -1282,6 +1321,75 @@ const FORM_HABIT_OPTIONS = [
   ['respiracion_oral', 'Respira por la boca'], ['unas', 'Se muerde las uñas'], ['azucar', 'Consume dulces o refrescos a diario'],
 ];
 const YNU = ['yes', 'no', 'unknown'];
+
+/* BORRADOR: la lista de enfermedades que el paciente puede marcar. La debe validar el responsable clínico antes de darla por buena.
+ * [clave, texto, sinónimos]: los sinónimos sirven para marcar de antemano lo que la persona ya dijo por voz (sin acentos ni mayúsculas;
+ * cada uno coincide con el INICIO de una palabra). Las copias de entrevista-inicial.html y smyl-history-model.js las vigila una prueba. */
+const CONDITION_OPTIONS = [
+  ['diabetes', 'Diabetes', ['diabetes', 'diabetic']],
+  ['hipertension', 'Presión alta (hipertensión)', ['hipertension', 'hipertens', 'presion alta', 'presion arterial alta']],
+  ['corazon', 'Enfermedad del corazón', ['corazon', 'cardiac', 'cardiopatia', 'infarto', 'arritmia', 'insuficiencia cardiaca']],
+  ['asma_epoc', 'Asma o EPOC', ['asma', 'epoc', 'enfisema', 'bronquitis cronica']],
+  ['tiroides', 'Tiroides', ['tiroides', 'hipotiroid', 'hipertiroid']],
+  ['epilepsia', 'Epilepsia o convulsiones', ['epilepsia', 'convulsion']],
+  ['higado', 'Hepatitis o enfermedad del hígado', ['hepatitis', 'higado', 'cirrosis']],
+  ['rinon', 'Enfermedad del riñón', ['rinon', 'renal', 'dialisis']],
+  ['vih', 'VIH', ['vih', 'sida']],
+  ['cancer', 'Cáncer o tratamiento de quimio/radioterapia', ['cancer', 'quimio', 'radioterapia', 'leucemia']],
+  ['osteoporosis', 'Osteoporosis', ['osteoporosis']],
+  ['anemia', 'Anemia o problemas de coagulación', ['anemia', 'coagulacion', 'hemofilia']],
+  ['artritis', 'Artritis', ['artritis', 'artrosis', 'reuma']],
+  ['gastritis', 'Gastritis o reflujo', ['gastritis', 'reflujo', 'ulcera']],
+];
+
+/* Qué opciones de la lista menciona un texto dicho por la persona (por sinónimo). */
+function conditionKeysOf(line: any) {
+  const t = ` ${plain(line)}`;
+  return CONDITION_OPTIONS.filter((o) => o[2].some((a) => t.includes(` ${a}`))).map((o) => o[0]);
+}
+/* Voz → casillas: líneas de «Condiciones médicas» del borrador → { keys: casillas por marcar, other: lo que no coincide con ninguna }. */
+function matchConditionLines(lines: any) {
+  const keys = new Set(), other = [];
+  for (const raw of Array.isArray(lines) ? lines : []) {
+    const line = text(raw, 120);
+    if (!line) continue;
+    const found = conditionKeysOf(line);
+    if (found.length) found.forEach((k) => keys.add(k)); else if (!other.some((o) => o.toLowerCase() === line.toLowerCase())) other.push(line);
+  }
+  return { keys: CONDITION_OPTIONS.map((o) => o[0]).filter((k) => keys.has(k)), other };
+}
+/* Lo que cambió la persona al revisar: contra las líneas del borrador y la selección final { keys, other } → { removed, added }.
+ * Una línea del borrador se conserva (con su detalle) mientras siga marcada su casilla o su texto; sin duplicar. */
+function conditionEdits(draftLines: any, selection: any) {
+  const sel = selection && typeof selection === 'object' ? selection : {};
+  const keys = new Set(Array.isArray(sel.keys) ? sel.keys : []);
+  const other = (Array.isArray(sel.other) ? sel.other : []).map((o) => text(o, 80)).filter(Boolean);
+  const otherSet = new Set(other.map((o) => o.toLowerCase()));
+  const removed = [], covered = new Set(), seenDraft = new Set();
+  for (const raw of Array.isArray(draftLines) ? draftLines : []) {
+    const line = text(raw, 120);
+    if (!line || seenDraft.has(line.toLowerCase())) continue;
+    seenDraft.add(line.toLowerCase());
+    const found = conditionKeysOf(line);
+    const keep = found.length ? found.some((k) => keys.has(k)) : otherSet.has(line.toLowerCase());
+    if (keep) { found.forEach((k) => covered.add(k)); } else removed.push(line);
+  }
+  const added = [];
+  for (const o of CONDITION_OPTIONS) if (keys.has(o[0]) && !covered.has(o[0])) added.push(o[1]);
+  for (const o of other) if (!seenDraft.has(o.toLowerCase()) && !added.some((a) => a.toLowerCase() === o.toLowerCase())) added.push(o);
+  return { removed, added };
+}
+const EDITS_HEAD = 'Condiciones al revisar.';
+const editName = (v) => text(String(v == null ? '' : v).replace(/[;:]/g, ','), 80);
+/* Texto de una línea que viaja en la nota de «Enviar a la clínica» (el servidor solo guarda una nota): la clínica lo lee y lo aplica al
+ * pre-llenado de la historia. Devuelve '' si no hubo cambios. */
+function conditionEditsNote(edits: any) {
+  const e = edits && typeof edits === 'object' ? edits : {};
+  const clean = (v) => (Array.isArray(v) ? v : []).map(editName).filter(Boolean).slice(0, 20);
+  const removed = clean(e.removed), added = clean(e.added);
+  if (!removed.length && !added.length) return '';
+  return [EDITS_HEAD, removed.length ? ` Quitó: ${removed.join('; ')}.` : '', added.length ? ` Agregó: ${added.join('; ')}.` : ''].join('');
+}
 
 /* Convierte las respuestas del formulario en el mismo borrador que produce la entrevista por voz (sin IA, sin costo). */
 function buildFromForm(raw: any) {
@@ -1305,8 +1413,23 @@ function buildFromForm(raw: any) {
   doc.allergies_status = docStatus(coverage.allergies, doc.allergy_records.length);
 
   doc.condition_records = rows(a.conditions, (r) => { const name = text(r.name, 120); const since = text(r.since, 40); return name ? { name: since ? `${name} (desde ${since})` : name, diagnosed_at: '', status: '' } : null; });
-  coverage.conditions = doc.condition_records.length ? 'yes' : st(a.conditions_status);
+  // Casillas de enfermedades (lista BORRADOR CONDITION_OPTIONS): entran igual que lo dicho por voz, sin repetir nombres.
+  const seenCond = new Set(doc.condition_records.map((r) => r.name.toLowerCase()));
+  const pushCond = (name) => { if (name && doc.condition_records.length < MAX_RECORDS && !seenCond.has(name.toLowerCase())) { seenCond.add(name.toLowerCase()); doc.condition_records.push({ name, diagnosed_at: '', status: '' }); } };
+  for (const o of CONDITION_OPTIONS) if ((Array.isArray(a.condition_checks) ? a.condition_checks : []).includes(o[0])) pushCond(o[1]);
+  pushCond(text(a.condition_other, 120));
+  coverage.conditions = doc.condition_records.length ? 'yes' : a.condition_none === true ? 'no' : st(a.conditions_status);
   doc.conditions_status = docStatus(coverage.conditions, doc.condition_records.length);
+
+  // Salud mental y comodidad en consulta (opcional): pre-llenado, la persona puede no responder.
+  const mentalNames = (Array.isArray(a.mental_health) ? a.mental_health : []).filter((k) => MENTAL_HEALTH_OPTIONS.includes(k));
+  const mentalOther = text(a.mental_health_other, 80);
+  doc.mental_health = mentalNames.concat(mentalOther && !mentalNames.some((k) => k.toLowerCase() === mentalOther.toLowerCase()) ? [mentalOther] : []).slice(0, MAX_MENTAL);
+  // «Prefiero no responder» queda como «unknown», nunca como «Ninguna confirmada»; si marcara ambas, gana «unknown».
+  coverage.mental_health = doc.mental_health.length ? 'yes' : a.mental_health_skip === true ? 'unknown' : a.mental_health_none === true ? 'no' : 'not_asked';
+  doc.mental_health_status = docStatus(coverage.mental_health, doc.mental_health.length);
+  doc.comfort_options = doc.mental_health.length ? cleanComfort(a.comfort_options) : [];
+  doc.comfort_notes = doc.mental_health.length ? text(a.comfort_notes, 300) : '';
 
   doc.medication_records = rows(a.medications, (r) => { const name = text(r.name, 120); return name ? { name, dose: text(r.dose, 60), frequency: text(r.frequency, 80), changed_at: '' } : null; });
   coverage.medications = doc.medication_records.length ? 'yes' : st(a.medications_status);
@@ -1344,18 +1467,19 @@ function buildFromForm(raw: any) {
   doc.emergency_contact = [ecName, ecPhone].filter(Boolean).join(' · ');
   doc.notes = text(a.notes, 800);
 
-  for (const [section, label] of [['allergies', 'Alergias'], ['alerts', 'Alertas médicas'], ['conditions', 'Condiciones'], ['medications', 'Medicamentos'], ['surgeries', 'Cirugías'], ['dental', 'Motivo y antecedentes dentales'], ['habits', 'Hábitos']]) {
+  for (const [section, label] of [['allergies', 'Alergias'], ['alerts', 'Alertas médicas'], ['conditions', 'Condiciones'], ['mental_health', 'Salud mental'], ['medications', 'Medicamentos'], ['surgeries', 'Cirugías'], ['dental', 'Motivo y antecedentes dentales'], ['habits', 'Hábitos']]) {
     if (coverage[section] && coverage[section] !== 'not_asked') evidence.push({ section, label, quote: from, verified: true });
   }
   const followUps = [];
   if (doc.medication_records.some((m) => !m.dose)) followUps.push('Confirmar dosis de los medicamentos que refirió');
   if (doc.allergy_records.some((r) => !r.reaction)) followUps.push('Preguntar qué reacción tuvo en sus alergias');
+  if (doc.mental_health.length && !doc.comfort_options.length && !doc.comfort_notes) followUps.push('Preguntar qué le ayuda a sentirse tranquilo(a) en consulta');
   for (const k of HISTORY_SECTIONS) if (!coverage[k] || coverage[k] === 'not_asked') followUps.push(`Preguntar en consulta: ${SECTION_LABELS[k]}`);
   const urgent = a.pain === 'yes' && painLevel != null && painLevel >= 8;
   return { document: doc, evidence, needs_review: urgent ? ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'] : [], follow_ups: followUps.slice(0, 6), coverage, source: 'form' };
 }
 
-return { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, buildFromForm };
+return { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, buildFromForm };
 })();
 
 // ── _shared/mila-tts-core.mjs ──
@@ -1862,6 +1986,12 @@ function reviewSections(answers: any) {
     return str(str(r.substance) + (r.reaction ? " · " + str(r.reaction) : "") + (sev ? " (" + sev + ")" : ""));
   }));
   add("Condiciones médicas", "conditions", arr(doc.condition_records).map((x) => str(rec(x).name)));
+  if (arr(doc.mental_health).length || cov.mental_health === "yes") {
+    const mentalLines = [str(arr(doc.mental_health).map(str).filter((v) => v).join(", "))];
+    if (arr(doc.comfort_options).length) mentalLines.push(str("Le ayuda: " + arr(doc.comfort_options).map((k) => { const o = COMFORT_OPTIONS.find((x) => x[0] === k); return o ? o[1].toLowerCase() : ""; }).filter((v) => v).join("; ")));
+    if (str(doc.comfort_notes)) mentalLines.push(str("Nota: " + str(doc.comfort_notes)));
+    add("Salud mental", "mental_health", mentalLines);
+  }
   add("Medicamentos", "medications", arr(doc.medication_records).map((x) => {
     const r = rec(x);
     return str([r.name, r.dose, r.frequency].map(str).filter((v) => v).join(" · "));
@@ -2314,7 +2444,17 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
     const correction = body.correction === undefined || body.correction === null ? "" : body.correction;
     if (!isText(correction)) return fail(400, "La nota no es válida.");
     if (correction.length > 4000) return fail(400, "La nota es demasiado larga.");
-    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correction });
+    // Cambios a la lista de enfermedades al revisar (casillas): el servidor solo guarda una nota, así que viajan como una línea
+    // legible que la clínica aplica al pre-llenado. Nada llega a la historia hasta que el equipo la revisa y la guarda.
+    let correctionOut = correction;
+    const ce = body.conditions;
+    if (ce !== undefined && ce !== null) {
+      if (typeof ce !== "object" || Array.isArray(ce) || !["removed", "added"].every((k) => ce[k] === undefined || (Array.isArray(ce[k]) && ce[k].length <= 20 && ce[k].every((x) => typeof x === "string" && x.length <= 200)))) return fail(400, "Las enfermedades marcadas no son válidas.");
+      const line = conditionEditsNote({ removed: ce.removed, added: ce.added });
+      if (line) correctionOut = correction.trim() ? `${line} Nota: ${correction.trim()}` : line;
+      if (correctionOut.length > 1000) return fail(400, "La nota es demasiado larga.");
+    }
+    const r = await deps.rpc("smyl_interview_intake_voice_confirm", { p_id: id, p_device_hash: deviceHash, p_correction: correctionOut });
     if (r && r.ok === false && r.reason === "no_review") return fail(409, MSG_NO_REVIEW);
     if (r && r.ok === false && r.reason === "voice_open") return fail(409, "Tiene una conversación con MILA abierta. Termínela o espere unos minutos y vuelva a abrir su enlace.");
     if (!r || r.ok !== true) return await enlaceInvalido();

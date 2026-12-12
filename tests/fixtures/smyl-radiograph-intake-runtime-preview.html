@@ -55,8 +55,8 @@
         const sourceInput=await waitFor(()=>document.querySelector('.sec-file-input'));
         const transfer=new DataTransfer(),file=new File(['radiograph-qa'],'panoramica-qa.png',{type:'image/png'});
         transfer.items.add(file);sourceInput.files=transfer.files;sourceInput.dispatchEvent(new Event('change',{bubbles:true}));
-        const typeSelect=await waitFor(()=>document.querySelector('.sec-quick-type'));
-        typeSelect.value='panoramic';typeSelect.dispatchEvent(new Event('change',{bubbles:true}));
+        const typeChip=await waitFor(()=>document.querySelector('.sec-quick-radio[data-type="panoramic"]'));
+        typeChip.click();
         document.querySelector('.sec-file-input').form.requestSubmit();
         const editor=await waitFor(()=>{const value=document.querySelector('.cw-advanced-editor');return value?.querySelector('.dr-record')&&value?.querySelector('input[type="file"]')?.files?.length?value:null;});
         const targetInput=editor.querySelector('input[type="file"]');

@@ -28,6 +28,7 @@ test('cada texto dice dónde va la conclusión del caso y dónde la nota de la v
 test('agregar evidencia desde Consulta abre la misma pantalla de evidencia, sin fijar el tipo', () => {
   assert.match(p360, /data-upload>Agregar evidencia<\/button>/);
   assert.match(p360, /ev\.openAdd\(\)===true/);
+  assert.match(p360, /ev\.openAdd\(undefined,\{tooth:/);
   assert.doesNotMatch(p360, /ev\.openAdd\('document'\)/);
 });
 

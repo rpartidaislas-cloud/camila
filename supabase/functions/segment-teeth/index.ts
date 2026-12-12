@@ -25,6 +25,7 @@ import {
   checkLimitSinConsumir,
 } from "../_shared/limits.ts";
 import { makeCors } from "../_shared/cors.ts";
+import { actorCanAccessCase } from "../_shared/patient-scope.ts";
 import { permisoIA, respuestaIAnegada } from "../_shared/privacy.ts";
 import { decode as decodeImage, Image } from "https://deno.land/x/imagescript@1.2.17/mod.ts";
 import {
@@ -575,7 +576,7 @@ serve(async (req) => {
     }
     const { data: casoExistente, error: casoExistenteError } = await createClient(SB_URL, SB_SERVICE_ROLE_KEY)
       .from("camila_casos")
-      .select("tenant_id, es_prospecto")
+      .select("id, tenant_id, es_prospecto, paciente_id, user_id")
       .eq("id", casoId)
       .maybeSingle();
     if (casoExistenteError) {
@@ -586,7 +587,10 @@ serve(async (req) => {
     }
     const ajeno = casoExistente && casoExistente.tenant_id !== tenantId;
     const realParaAnonimo = casoExistente && !user && casoExistente.es_prospecto !== true;
-    if (ajeno || realParaAnonimo) {
+    // Esta función usa la llave de servicio (se salta la RLS): el alcance del caso (paciente / sucursal) se comprueba con la persona de la sesión.
+    const sinAlcance = !!(casoExistente && !ajeno && user && tenantId &&
+      !(await actorCanAccessCase(createClient(SB_URL, SB_SERVICE_ROLE_KEY), tenantId, user.id, casoExistente)));
+    if (ajeno || realParaAnonimo || sinAlcance) {
       return new Response(JSON.stringify({ error: "Ese caso no está disponible para esta solicitud." }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

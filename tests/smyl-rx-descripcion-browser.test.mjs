@@ -35,7 +35,8 @@ before(async () => {
   masks = await page.evaluate(() => {
     const mk = (draw) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 600; const x = c.getContext('2d'); x.fillStyle = '#fff'; draw(x); return c.toDataURL('image/png').split(',')[1]; };
     const ell = (cx) => mk((x) => { x.beginPath(); x.ellipse(cx, 300, 28, 70, 0, 0, Math.PI * 2); x.fill(); });
-    return { a: ell(215), b: ell(385), c: ell(555), huge: mk((x) => x.fillRect(0, 0, 1200, 600)), tiny: mk((x) => x.fillRect(10, 10, 4, 4)), empty: mk(() => {}) };
+    const merged = mk((x) => { x.beginPath(); x.ellipse(215, 300, 28, 70, 0, 0, Math.PI * 2); x.ellipse(385, 300, 28, 70, 0, 0, Math.PI * 2); x.fill(); x.fillRect(240, 270, 120, 60); });
+    return { merged, a: ell(215), b: ell(385), c: ell(555), huge: mk((x) => x.fillRect(0, 0, 1200, 600)), tiny: mk((x) => x.fillRect(10, 10, 4, 4)), empty: mk(() => {}) };
   });
   await page.close();
 });
@@ -240,7 +241,7 @@ test('textos fijos y código: sin almacenamiento, sin innerHTML, sin lenguaje de
   assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|XMLHttpRequest|sendBeacon|innerHTML/);
   assert.equal((js.match(/fetch\(/g) || []).length, 1, 'una sola salida de red'); assert.match(js, /radiograph-specialist-pilot/); assert.match(js, /radiograph-sam-lab/);
   assert.doesNotMatch(js, /huggingface|new Worker|Worker\(|wasm|onnx|transformers/i, 'sin motor SAM local');
-  assert.match(html, /segmentacion-rx-core\.js\?v=3/); assert.match(html, /descripcion-radiografia\.js\?v=5/);
+  assert.match(html, /segmentacion-rx-core\.js\?v=4/); assert.match(html, /descripcion-radiografia\.js\?v=7/);
   assert.match(html, /<input type="checkbox" id="sam"><span>Dibujar también contornos automáticos con SAM 3 \(la imagen se envía además a otro servicio externo: Replicate\)<\/span>/);
   assert.doesNotMatch(html, /id="sam"[^>]*checked/);
   assert.match(html, /connect-src 'self' https:\/\/rpxshsiwoxdbuevjjpfw\.supabase\.co; img-src 'self' data: blob:;/);
@@ -263,7 +264,7 @@ test('tras enviar se desmarcan las casillas y el resultado lleva su aviso propio
   } finally { await context.close(); }
 });
 
-const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.$/;
+const SAM_COUNT = /^SAM dibujó (\d+) contornos? candidatos?\. No es un conteo de piezas: SAM no numera ni identifica dientes, puede dejar dientes fuera o incluir otras zonas, y una zona sin contorno no significa que falte una pieza\. Revísalos en la imagen\.( Para SAM se ajustó el contraste de una copia; la imagen que ves y la que va a la IA no cambiaron\.)?( Recibidos: \d+\. Descartados por tamaño poco probable: \d+\. Contornos grandes que abarcaban otros menores \(se quitó el grande y se conservaron los menores\): \d+\. Repetidos: \d+\.)?$/;
 const goSam = async (page) => { await page.check('#test'); await page.check('#external'); await page.check('#sam'); await page.click('#start'); await page.waitForFunction(() => !document.getElementById('start').disabled, null, { timeout: 15000 }); };
 
 test('sin la tercera casilla no se llama a SAM y la página se comporta como antes', async (t) => {
@@ -295,7 +296,7 @@ test('con la tercera casilla se llaman ambas funciones, se dibujan y se alternan
     await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
     assert.deepEqual(sam.map((x) => x.action), ['start', 'status', 'status']);
     assert.deepEqual(Object.keys(sam[0]).sort(), ['action', 'confirm', 'imageBase64', 'mime', 'prompt', 'threshold']);
-    assert.deepEqual([sam[0].confirm, sam[0].mime, sam[0].prompt, sam[0].threshold], [true, 'image/jpeg', 'teeth', 0.15]);
+    assert.deepEqual([sam[0].confirm, sam[0].mime, sam[0].prompt, sam[0].threshold], [true, 'image/jpeg', 'teeth', 0.08]);
     assert.deepEqual([...Buffer.from(sam[0].imageBase64, 'base64').subarray(0, 3)], [0xff, 0xd8, 0xff]);
     assert.deepEqual([sam[1].predictionId, sam[1].ticket], ['p1', 't1']);
     assert.equal(calls.length, 1); assert.deepEqual(Object.keys(calls[0].body).sort(), ['imageBase64', 'mime', 'modality', 'testImageConfirmed'], 'a la IA no le llega nada de SAM');
@@ -341,7 +342,7 @@ test('máscaras fuera de rango o repetidas se descartan; si no queda nada se dic
     await page.unroute('**/functions/v1/radiograph-sam-lab'); await samRoute(page, sam, { list: ['huge', 'tiny'] });
     await load(page); await goSam(page);
     await page.waitForFunction(() => /^SAM no dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
-    assert.equal(await page.locator('#sam-note').textContent(), 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas.');
+    assert.equal(await page.locator('#sam-note').textContent(), 'SAM no dibujó contornos en esta imagen. Esto no indica nada sobre las piezas. Para SAM se ajustó el contraste de una copia; la imagen que ves y la que va a la IA no cambiaron.');
     assert.equal(await page.locator('#contours path').count(), 0); assert.equal(await page.locator('#sam-toggle').isVisible(), false);
     assert.equal(await page.locator('#list li').count(), 2, 'la descripción no depende de SAM'); assert.equal(await page.locator('#out').isVisible(), true);
   } finally { await context.close(); }
@@ -728,4 +729,29 @@ test('resaltado: aviso fijo con los números y «Sin numerar»; el extractor ign
   assert.match(js, /Solo sigue los números que pusiste tú; no confirma que la descripción corresponda a ese contorno ni señala dónde está lo descrito\./);
   assert.match(js, /Sin numerar: /); assert.match(js, /a\[ñn\]os\?\|d\[ií\]as\?\|mes\(es\)\?\|semanas\?\|veces/);
   assert.doesNotMatch(js, /pieza ' \+ v/);
+});
+
+test('dos dientes unidos en una máscara grande: se conservan las partes y el detalle lo dice (SAM entrega las tres)', async (t) => {
+  if (!browser) return t.skip(reason);
+  const { context, page } = await open();
+  const calls = [], sam = []; await route(page, calls, () => ({ body: PILOT_OUT })); await samRoute(page, sam, { list: ['merged', 'a', 'b', 'c'] });
+  try {
+    await load(page); await goSam(page);
+    await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
+    const note = await page.locator('#sam-note').textContent();
+    assert.match(note, SAM_COUNT); assert.equal(note.match(SAM_COUNT)[1], '3', 'a, b y c; la máscara unida se descarta');
+    assert.match(note, /Recibidos: 4\. Descartados por tamaño poco probable: 0\. Contornos grandes que abarcaban otros menores \(se quitó el grande y se conservaron los menores\): 1\. Repetidos: 0\./);
+    assert.equal(await page.locator('#contours path').count(), 3);
+    // Si SAM solo entrega la unida, se conserva (no hay partes que usar).
+    await page.click('#again'); sam.length = 0;
+    await page.unroute('**/functions/v1/radiograph-sam-lab'); await samRoute(page, sam, { list: ['merged'] });
+    await load(page); await goSam(page);
+    await page.waitForFunction(() => /^SAM dibujó/.test(document.getElementById('sam-note').textContent), null, { timeout: 15000 });
+    assert.equal((await page.locator('#sam-note').textContent()).match(SAM_COUNT)[1], '1');
+  } finally { await context.close(); }
+});
+
+test('SAM recibe la imagen a hasta 2000 px de lado', async () => {
+  const js = fs.readFileSync(path.join(root, 'descripcion-radiografia.js'), 'utf8');
+  assert.match(js, /var SAM = \{ side: 2000,/); assert.match(js, /maxBytes: 1400000/);
 });

@@ -534,6 +534,7 @@
       intake.shell.classList.remove('is-open');
     }
     state.pendingRadiographIntake = null;
+    state.pendingRadiographCategory = null;
     state.root.hidden = false;
     if (current(state)) {
       state.fingerprint = '';
@@ -553,13 +554,13 @@
     const center = state.center;
     if (!center?.dialog) return;
     const originalOpenAdd = center.openAdd.bind(center);
-    center.openAdd = modality => {
+    center.openAdd = (modality, opts) => {
       const capability = modality ? creationCapability(modality) : null;
       if (capability && !capability.enabled) {
         announce(state, capability.reason, 'attention');
         return false;
       }
-      return originalOpenAdd(modality);
+      return originalOpenAdd(modality, opts);
     };
   }
 
@@ -665,16 +666,22 @@
     const caseId = global.SmylCaseWorkspace?.context?.(state.tenant, state.patient)?.caseId;
     const status = global.SmylDentalProgress?.status?.(state.tenant, state.patient, caseId) || null;
     const before = new Set((status?.studyItems || []).map(item => String(item.id)));
-    if (payload.categoryIds?.length) {
-      state.pendingRadiographCategory = {
-        before,
-        categoryIds: payload.categoryIds.slice(),
-        expiresAt: Date.now() + 15 * 60 * 1000
-      };
-    }
+    const teeth = cleanTeeth(payload.teeth);
+    // Cada ingreso reemplaza al pendiente anterior (nunca sobrevive el de otra radiografía).
+    state.pendingRadiographCategory = (payload.categoryIds?.length || teeth.length) ? {
+      before,
+      categoryIds: (payload.categoryIds || []).slice(),
+      teeth,
+      expiresAt: Date.now() + 15 * 60 * 1000
+    } : null;
     const editor = global.SmylCaseWorkspace?.openRadiographIntake?.(payload);
-    if (!editor) throw new Error('No pudimos abrir el cargador radiográfico. Conservamos tu selección para que puedas intentarlo de nuevo.');
-    beginRadiographIntake(state, payload, editor, before);
+    if (!editor) { state.pendingRadiographCategory = null; throw new Error('No pudimos abrir el cargador radiográfico. Conservamos tu selección para que puedas intentarlo de nuevo.'); }
+    try {
+      beginRadiographIntake(state, payload, editor, before);
+    } catch (error) {
+      state.pendingRadiographCategory = null;
+      throw error;
+    }
     try {
       return prefillRadiograph(state, payload, editor);
     } catch (error) {
@@ -693,12 +700,58 @@
     }
     const caseId = global.SmylCaseWorkspace?.context?.(state.tenant, state.patient)?.caseId;
     const status = global.SmylDentalProgress?.status?.(state.tenant, state.patient, caseId) || null;
-    const created = (status?.studyItems || []).find(item => !pending.before.has(String(item.id)));
-    if (!created) return;
+    const items = status?.studyItems || [];
+    // Solo el estudio de ESTE ingreso: si el cargador fijó un id, solo ese (si no aparece, no se liga nada); sin id, exactamente uno nuevo.
+    const intakeId = String(state.pendingRadiographIntake?.studyId || '');
+    const fresh = items.filter(item => !pending.before.has(String(item.id)));
+    let created = null;
+    if (intakeId) created = !pending.before.has(intakeId) ? items.find(item => String(item.id) === intakeId) || null : null;
+    else if (fresh.length === 1) created = fresh[0];
+    if (!created) {
+      if (!fresh.length) return;
+      state.pendingRadiographCategory = null;
+      const message = 'Radiografía guardada. No se ligó la pieza: ábrela y márcala en el visor.';
+      announce(state, message, 'attention');
+      return { message, tone: 'attention' };
+    }
     state.pendingRadiographCategory = null;
-    await assignMany(state, 'dental_record', created.id, pending.categoryIds);
-    await refreshCategories(state);
-    announce(state, 'Radiografía guardada y clasificada en el archivo clínico.', 'neutral');
+    if (pending.categoryIds?.length) {
+      await assignMany(state, 'dental_record', created.id, pending.categoryIds);
+      await refreshCategories(state);
+    }
+    const base = pending.categoryIds?.length ? 'Radiografía guardada y clasificada en el archivo clínico.' : 'Radiografía guardada en el archivo clínico.';
+    if (!pending.teeth?.length) {
+      if (pending.categoryIds?.length) announce(state, base, 'neutral');
+      return { message: base, tone: 'neutral' };
+    }
+    const linked = await linkTeeth(state, created.id, pending.teeth);
+    const outcome = linked.ok
+      ? { message: `${base} Ligada ${pending.teeth.length > 1 ? 'a las piezas' : 'a la pieza'} ${pending.teeth.join(', ')}.`, tone: 'neutral' }
+      : { message: linked.message, tone: 'attention' };
+    announce(state, outcome.message, outcome.tone);
+    return outcome;
+  }
+
+  function cleanTeeth(list) {
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.map(item => String(item || '').trim()).filter(item => /^([1-4][1-8]|[5-8][1-5])$/.test(item)))].sort().slice(0, 8);
+  }
+
+  // Liga la radiografía recién creada a sus piezas (RPC en el servidor, con permiso y alcance). Nunca lanza: la radiografía ya quedó guardada.
+  async function linkTeeth(state, studyId, teeth) {
+    if (!current(state)) return { ok: false, message: 'Radiografía guardada. La pieza no se pudo ligar todavía.' };
+    try {
+      // La escritura la hace el módulo del expediente dental (esta integración no consulta la base).
+      if (typeof global.SmylDentalProgress?.linkStudyTeeth !== 'function') throw Object.assign(new Error('no disponible'), { code: 'PGRST202' });
+      await global.SmylDentalProgress.linkStudyTeeth(state.tenant, state.patient, studyId, teeth);
+      if (current(state)) global.dispatchEvent(new CustomEvent('smyl:dental-context-updated', { detail: { tenant: state.tenant, patient: state.patient, reason: 'teeth' } }));
+      return { ok: true };
+    } catch (error) {
+      const code = String(error?.code || '');
+      if (code === '42501') return { ok: false, message: 'Radiografía guardada sin ligar la pieza: tu cuenta no tiene permiso.' };
+      if (code === 'PGRST202' || code === '42883' || /could not find the function|does not exist/i.test(String(error?.message || ''))) return { ok: false, message: 'Radiografía guardada. La pieza no se pudo ligar todavía.' };
+      return { ok: false, message: 'Radiografía guardada, pero no se pudo ligar la pieza. Intenta de nuevo más tarde.' };
+    }
   }
 
   async function routeDraft(state, payload) {
@@ -1076,10 +1129,10 @@
     ['smyl:dental-context-updated', 'smyl:patient-summary', 'smyl:case-selection'].forEach(name => addEventListener(name, event => {
       if (current(active)) {
         refresh(active);
-        if (name === 'smyl:dental-context-updated' && event.detail?.reason === 'saved' && active.pendingRadiographIntake) completePendingRadiograph(active).then(() => {
+        if (name === 'smyl:dental-context-updated' && event.detail?.reason === 'saved' && active.pendingRadiographIntake) completePendingRadiograph(active).then(outcome => {
           if (!current(active)) return;
           finishRadiographIntake(active, { focusArchive: true });
-          announce(active, 'Radiografía guardada en el archivo clínico.', 'neutral');
+          announce(active, outcome?.message || 'Radiografía guardada en el archivo clínico.', outcome?.tone || 'neutral');
         }).catch(error => {
           if (!current(active)) return;
           finishRadiographIntake(active, { focusArchive: true });
@@ -1178,10 +1231,12 @@
       openItem(state, item);
       return true;
     },
-    openAdd(modality) {
+    openAdd(modality, opts) {
       if (!current(active)) mount();
       if (!current(active) || !active.center) return false;
-      return active.center.openAdd(modality || undefined) !== false;
+      const patient = global.pacienteActual;
+      const patientName = [patient?.nombre, patient?.apellido].filter(Boolean).join(' ');
+      return active.center.openAdd(modality || undefined, { patientName, tooth: opts?.tooth || '' }) !== false;
     }
   });
 
