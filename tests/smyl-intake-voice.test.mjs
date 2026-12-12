@@ -1039,7 +1039,7 @@ test('realtime: pide el perfil a la base con id y dispositivo y a MILA solo le l
     assert.equal(r2.status, 200, 'la falla del perfil no rompe la conversación');
     assert.match(JSON.parse(f.net.sent[0].init.body.get('session')).instructions, /Si aplica en su caso, ¿está embarazada o en lactancia\?/);
   }
-  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v3');
+  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v4');
 });
 
 // ---- Datos de contacto por voz: MILA los pide, la persona los confirma en pantalla ------------------------------------------------

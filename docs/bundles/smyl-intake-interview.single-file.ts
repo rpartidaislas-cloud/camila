@@ -859,7 +859,7 @@ return { CONTRACT_VERSION, MAX_BODY_BYTES, RENEWS_SOON_DAYS, MIN_SECRET_LENGTH, 
 })();
 
 // ── _shared/mila-interview-contract.mjs ──
-const { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, buildFromForm } = (() => {
+const { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, INFORMANT_RELATIONS, cleanInformant, buildFromForm } = (() => {
 // MILA · Entrevista (historia clínica) y exploración dictada desde el celular.
 // Contrato puro (sin red ni Deno) para que se pueda probar en Node: esquemas que se piden al modelo,
 // prompts y normalización/validación de lo que devuelve. Lo que el modelo diga NUNCA se guarda en el
@@ -1391,6 +1391,28 @@ function conditionEditsNote(edits: any) {
   return [EDITS_HEAD, removed.length ? ` Quitó: ${removed.join('; ')}.` : '', added.length ? ` Agregó: ${added.join('; ')}.` : ''].join('');
 }
 
+/* Quién contestó la entrevista cuando NO fue la persona paciente (madre/padre, hijo(a), tutor, cuidador…). Solo es un dato descriptivo:
+ * no cambia ningún permiso ni regla. Las etiquetas se comparten con la clínica (smyl-history-model.js tiene una copia; una prueba las compara). */
+const INFORMANT_RELATIONS = [
+  ['madre_padre', 'Su madre o padre'],
+  ['hijo_hija', 'Su hija o hijo'],
+  ['pareja', 'Su pareja'],
+  ['familiar', 'Otro familiar'],
+  ['tutor', 'Su tutor o representante legal'],
+  ['cuidador', 'Su cuidador(a)'],
+  ['otra', 'Otra persona'],
+];
+
+/* { name, relation } válido o null. Nunca lanza: un valor malo simplemente se ignora. */
+function cleanInformant(v: any) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  if (typeof v.name !== 'string' || typeof v.relation !== 'string') return null;
+  const name = v.name.replace(/\s+/g, ' ').trim();
+  if (!name || name.length > 80) return null;
+  if (!INFORMANT_RELATIONS.some((o) => o[0] === v.relation)) return null;
+  return { name, relation: v.relation };
+}
+
 /* Convierte las respuestas del formulario en el mismo borrador que produce la entrevista por voz (sin IA, sin costo). */
 function buildFromForm(raw: any) {
   const a = raw && typeof raw === 'object' ? raw : {};
@@ -1476,10 +1498,14 @@ function buildFromForm(raw: any) {
   if (doc.mental_health.length && !doc.comfort_options.length && !doc.comfort_notes) followUps.push('Preguntar qué le ayuda a sentirse tranquilo(a) en consulta');
   for (const k of HISTORY_SECTIONS) if (!coverage[k] || coverage[k] === 'not_asked') followUps.push(`Preguntar en consulta: ${SECTION_LABELS[k]}`);
   const urgent = a.pain === 'yes' && painLevel != null && painLevel >= 8;
-  return { document: doc, evidence, needs_review: urgent ? ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'] : [], follow_ups: followUps.slice(0, 6), coverage, source: 'form' };
+  // Quién contestó va DENTRO del documento: así viaja con el pre-llenado de la historia y la clínica lo ve junto a las respuestas.
+  const informant = cleanInformant(a.informant);
+  if (informant) doc.informant = informant;
+  const out = { document: doc, evidence, needs_review: urgent ? ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'] : [], follow_ups: followUps.slice(0, 6), coverage, source: 'form' };
+  return out;
 }
 
-return { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, buildFromForm };
+return { HISTORY_SECTIONS, SECTION_LABELS, TEETH, SURFACES, CONDITION_CODES, COMFORT_OPTIONS, COMFORT_KEYS, MENTAL_HEALTH_OPTIONS, HISTORY_SCHEMA, EXAM_SCHEMA, HISTORY_PROMPT, EXAM_PROMPT, plain, quoteFound, cleanComfort, splitDate, normalizeHistory, surfaceAllowed, normalizeExam, INTERVIEW_GUIDE, ALERT_TYPES, ALERT_LABELS, INTERVIEWER_TOOLS, firstName, buildInterviewerInstructions, summarizeKnownHistory, FORM_ALERT_OPTIONS, FORM_HABIT_OPTIONS, CONDITION_OPTIONS, conditionKeysOf, matchConditionLines, conditionEdits, conditionEditsNote, INFORMANT_RELATIONS, cleanInformant, buildFromForm };
 })();
 
 // ── _shared/mila-tts-core.mjs ──
@@ -1746,7 +1772,7 @@ const INTAKE_TOOLS = INTERVIEWER_TOOLS.concat([
   },
 ]);
 
-const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-v3";
+const VOICE_CONSENT_VERSION = "smyl-intake-voz-2026-12-v4";
 const DEFAULT_LINK_SECONDS = 900;
 const DEFAULT_DAILY_SECONDS = 3600;
 const REALTIME_PER_HOUR_PER_IP = 6;
@@ -1846,8 +1872,24 @@ DATOS DE CONTACTO (esta conversación empieza SIN sus datos confirmados):
 - No sigas con las preguntas de salud hasta recibir el resultado «Datos confirmados». Entonces continúa con la primera pregunta de la guía, usando su nombre de pila.`;
 }
 
+// Quien habla NO es la persona paciente (madre, hijo, tutor, cuidador…). `informant` ya viene validado con cleanInformant (o null).
+function informantSection(informant: any) {
+  if (!informant) return "";
+  const rel = (INFORMANT_RELATIONS.find((o) => o[0] === informant.relation) || [])[1] || "Otra persona";
+  // El nombre lo escribe la persona en su celular: se limpia para que no pueda cambiar las reglas de MILA.
+  const nombre = String(informant.name || "").replace(/[<>«»"\n\r]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return `
+
+QUIEN CONTESTA (no es la persona paciente):
+- Quien habla contigo es ${nombre}; en la pantalla indicó que es ${rel.toLowerCase()} de la persona paciente y que contesta en su nombre. Esto reemplaza lo de saludar a la persona paciente: salúdala a ELLA por su nombre (no uses el nombre de la persona paciente para saludar) y dile que le harás preguntas sobre la persona paciente.
+- Haz todas las preguntas de la guía en TERCERA persona y adaptadas a la relación (por ejemplo «¿Su hija toma algún medicamento?» o «¿Su mamá es alérgica a algo?»); si no sabes cuál es el parentesco, usa «la persona paciente» o «ella/él» sin suponer.
+- Los datos de contacto que pidas (nombre, apellidos, fecha de nacimiento y sexo) son los de la PERSONA PACIENTE, no los de quien habla. El teléfono celular puede ser el de quien habla: acláralo al pedirlo.
+- La pregunta de embarazo y lactancia, si aplica, es sobre la persona paciente.
+- Si quien habla no sabe una respuesta, acéptalo («no sé») sin insistir.`;
+}
+
 // sinContacto: la conversación empieza sin datos confirmados (la base no tiene contacto); MILA los pide por voz con la herramienta datos_contacto.
-function buildVoiceInstructions(nombre: any, resumeTranscript: any, perfil: any, sinContacto: any) {
+function buildVoiceInstructions(nombre: any, resumeTranscript: any, perfil: any, sinContacto: any, informant: any) {
   const base = buildInterviewerInstructions(firstName(nombre), { intake: true });
   return `${base}
 
@@ -1863,7 +1905,7 @@ ENTREVISTA INICIAL (la persona AÚN NO ES PACIENTE de la clínica):
 - Si responde por voz, llama a decision_etapa_2 con decision «seguir» o «enviar». Con «seguir», continúa con la ETAPA 2. Con «enviar», haz el resumen breve SOLO de lo que contestó, pregunta «¿Es correcto o quiere corregir algo?», despídete como se indicó y llama a entrevista_completa.
 - Si recibes una indicación de que la persona tocó «Seguir» o «Enviar así», hazle caso sin volver a preguntar.
 ${embarazoSection(perfil, sinContacto)}
-- Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».${datosSection(sinContacto)}
+- Avisos de avance: no digas «a la mitad». En la ETAPA 2, antes de las últimas preguntas di «Ya casi terminamos».${datosSection(sinContacto)}${informantSection(informant)}
 ${resumeSection(resumeTranscript, sinContacto)}`;
 }
 
@@ -1935,14 +1977,16 @@ function extractOutputText(payload: any) {
 }
 
 // Transcripción → historia normalizada (con evidencias verificadas contra el texto). Lanza si OpenAI falla.
-async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any) {
+async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any, informant: any) {
+  // Si contestó otra persona, se le avisa al intérprete (el resultado sigue siendo de la persona paciente).
+  const nota = informant ? `Quien respondió fue ${((INFORMANT_RELATIONS.find((o) => o[0] === informant.relation) || [])[1] || "otra persona").toLowerCase()} de la persona paciente; todo lo que se registra es de la persona paciente.\n\n` : "";
   const body = {
     model: cfg.extractModel,
     store: false,
     max_output_tokens: 6000,
     input: [
       { role: "system", content: [{ type: "input_text", text: HISTORY_PROMPT }] },
-      { role: "user", content: [{ type: "input_text", text: `TRANSCRIPCIÓN:\n${transcript}` }] },
+      { role: "user", content: [{ type: "input_text", text: `${nota}TRANSCRIPCIÓN:\n${transcript}` }] },
     ],
     text: { format: { type: "json_schema", name: "mila_history_interview", strict: true, schema: HISTORY_SCHEMA } },
   };
@@ -1964,6 +2008,11 @@ async function interpretTranscript(fetchImpl: any, cfg: any, transcript: any) {
 // citas textuales, «por revisar» ni pendientes: eso es para el equipo clínico. Texto plano con largos acotados.
 const REVIEW_MAX_LINES = 12;
 const REVIEW_MAX_LINE_CHARS = 300;
+function informantOf(v: any) {
+  const i = cleanInformant(v);
+  if (!i) return null;
+  return { name: i.name, label: ((INFORMANT_RELATIONS.find((o) => o[0] === i.relation) || [])[1] || "Otra persona").toLowerCase() };
+}
 const REVIEW_SEVERITY = { low: "leve", moderate: "moderada", high: "grave" };
 
 function reviewSections(answers: any) {
@@ -1974,6 +2023,8 @@ function reviewSections(answers: any) {
   const str = (v) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, REVIEW_MAX_LINE_CHARS) : "");
   const rec = (r) => (r && typeof r === "object" ? r : {});
   const out = [];
+  const who = informantOf(doc.informant);
+  if (who) out.push({ title: "Contestó", status: "", lines: [str(`${who.name} (${who.label})`)] });
   const add = (title, key, rawLines) => {
     const lines = rawLines.filter((l) => l).slice(0, REVIEW_MAX_LINES);
     let status = "";
@@ -2042,7 +2093,7 @@ const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
 const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts", "tts_screen"];
 
 // Pantallas de la página que el botón «Escuchar» puede leer (ids de LISTEN_VIEWS en entrevista-inicial.html).
-const SCREEN_IDS = ["v-welcome", "v-choose", "v-notice", "v-contact", "v-vconsent", "v-mictest", "v-review", "v-thanks", "v-lost", "v-error"];
+const SCREEN_IDS = ["v-welcome", "v-who", "v-choose", "v-notice", "v-contact", "v-vconsent", "v-mictest", "v-review", "v-thanks", "v-lost", "v-error"];
 
 const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe uno nuevo.";
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
@@ -2432,7 +2483,7 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
       if (pr && pr.ok === true) perfil = { sexo: pr.sexo, edad: pr.edad };
     } catch { perfil = null; }
     let call;
-    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name), wantEleven); } catch { call = null; }
+    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name, cleanInformant(body.informant)), wantEleven); } catch { call = null; }
     if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }
@@ -2475,16 +2526,19 @@ async function manejarVoz(action: any, body: any, id: any, deviceHash: any, req:
   if (!e.already) await charge(e.tenant_id, e.started_ms, seconds, reported, false);
   const transcript = String(e.transcript || "");
   let history = null;
+  // Quién contestó (si no fue la persona paciente): dato descriptivo; si no es válido se ignora, nunca falla la solicitud.
+  const informant = cleanInformant(body.informant);
   // Solo se interpreta si la PERSONA dijo algo (no basta con que haya hablado MILA).
   if (Number(e.patient_chars) >= MIN_PATIENT_CHARS) {
     try {
-      const out = await interpretTranscript(deps.fetch, cfg, transcript);
+      const out = await interpretTranscript(deps.fetch, cfg, transcript, informant);
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch { history = null; }
   }
   // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
   if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
+  if (informant && history && history.document && typeof history.document === "object") history.document.informant = informant;
   // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
   if (body.review === true) {
     // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.

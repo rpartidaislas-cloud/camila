@@ -311,6 +311,7 @@
   }
   function historyForm(s,editing,mila){
     var d=Object.assign(defaultHistory(),mila&&editing?mila.document:s.history?s.history.document:{});
+    s.informant=H.cleanInformant?H.cleanInformant(d.informant):null; /* quién contestó la entrevista: se conserva al guardar la historia */
     var alerts=arr(d.alerts),allergyRecords=historyRecords(d,'allergy_records'),conditionRecords=historyRecords(d,'condition_records'),medicationRecords=historyRecords(d,'medication_records'),surgeryRecords=historyRecords(d,'surgery_records'),allergies=allergyRecords.map(function(row){return row.substance;}).filter(Boolean),revision=s.history?s.history.revision:0;
     var alertsStatus=historyStatus(d,'alerts_status',alerts.length),allergiesStatus=historyStatus(d,'allergies_status',allergyRecords.length),conditionsStatus=historyStatus(d,'conditions_status',conditionRecords.length),medicationsStatus=historyStatus(d,'medications_status',medicationRecords.length),surgeriesStatus=historyStatus(d,'surgeries_status',surgeryRecords.length),dentalStatus=historyStatus(d,'dental_status',d.dental_history||d.last_dental_visit),habitsStatus=historyStatus(d,'habits_status',d.habits);
     var mentalStatus=historyStatus(d,'mental_health_status',arr(d.mental_health).length);
@@ -340,7 +341,7 @@
     s.historyHost.querySelectorAll('[data-record-link]').forEach(function(button){button.onclick=function(){if(button.dataset.recordLink==='p360-dental'){openExploration(s,'findings');return;}showSection(s,'treatment');setTimeout(function(){var target=document.getElementById(button.dataset.recordLink);if(target)target.scrollIntoView({behavior:'smooth',block:'start'});},0);};});
   }
   async function saveHistory(s,f){
-    var doc=H.buildDocument(f);
+    var doc=H.buildDocument(f);if(s.informant)doc.informant=s.informant;
     try{s.history=await rpc('smyl_save_patient_history',{p_patient_id:s.patient,p_expected_revision:s.history?s.history.revision:0,p_document:doc});
       if(s.milaInterviewId){dispatchEvent(new CustomEvent('smyl:mila-history-saved',{detail:{interviewId:s.milaInterviewId,patient:s.patient}}));s.milaInterviewId=null;}window.onbeforeunload=null;await reloadTimeline(s);historyForm(s,false);renderOverview(s);announcePatientContext(s);notify(s,'Historia clínica actualizada.','success');}catch(e){notify(s,msg(e),'error');}
   }
