@@ -6,6 +6,7 @@
 (function(root,factory){var api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SmylHistoryModel=api;})(globalThis,function(){
   'use strict';
   var MAX_RECORDS=20,MAX_ALERTS=40;
+  var MED_NAME_UNKNOWN='No recuerda el nombre'; /* mismo texto que mila-interview-contract.mjs */
   var STATUSES=['yes','no','unknown','pending'];
   var MAX_MENTAL=8;
   /* Copia para el navegador de COMFORT_OPTIONS / MENTAL_HEALTH_OPTIONS (supabase/functions/_shared/mila-interview-contract.mjs);
@@ -16,7 +17,7 @@
   var RECORD_KINDS={
     allergy:{records:'allergy_records',primary:'substance',fields:['substance','reaction','severity']},
     condition:{records:'condition_records',primary:'name',fields:['name','diagnosed_at','status']},
-    medication:{records:'medication_records',primary:'name',fields:['name','dose','frequency','changed_at']},
+    medication:{records:'medication_records',primary:'name',fields:['name','dose','frequency','reason','changed_at']},
     surgery:{records:'surgery_records',primary:'procedure',fields:['procedure','date']}
   };
   function inputName(kind,field){return kind+'_'+field;}
@@ -85,7 +86,7 @@
   var summaries={
     allergy:function(row){return [row.substance,row.reaction?'Reacción: '+row.reaction:'',severityLabel(row.severity)?'Gravedad: '+severityLabel(row.severity):''].filter(Boolean).join(' · ');},
     condition:function(row){return [row.name,date(row.diagnosed_at),conditionStatusLabel(row.status)].filter(Boolean).join(' · ');},
-    medication:function(row){return [row.name,row.dose,row.frequency,date(row.changed_at)].filter(Boolean).join(' · ');},
+    medication:function(row){return [row.name,row.dose,row.frequency,row.reason?'para: '+row.reason:'',date(row.changed_at)].filter(Boolean).join(' · ');},
     surgery:function(row){return [row.procedure,date(row.date)].filter(Boolean).join(' · ');}
   };
 
@@ -196,7 +197,7 @@
   var FIELD_WORDS={
     allergy:{reaction:['reacción'],severity:['gravedad',severityLabel]},
     condition:{diagnosed_at:['fecha de diagnóstico',date],status:['estado',conditionStatusLabel]},
-    medication:{dose:['dosis'],frequency:['frecuencia'],changed_at:['inicio o ajuste',date]},
+    medication:{dose:['dosis'],frequency:['frecuencia'],reason:['para qué'],changed_at:['inicio o ajuste',date]},
     surgery:{date:['fecha',date]}
   };
   var SIMPLE_FIELDS=[
@@ -288,10 +289,12 @@
       incoming.forEach(function(row){
         if(rows.length>=MAX_RECORDS)return;
         var clean={};spec.fields.forEach(function(field){clean[field]=text(row[field]);});
-        var at=rows.findIndex(function(old){return same(old[spec.primary],row[spec.primary]);});
+        /* «No recuerda el nombre» es un texto fijo: no identifica al medicamento, así que solo se considera repetido si todo el detalle coincide. */
+        var unnamed=block[0]==='medication'&&text(row.name).toLocaleLowerCase('es-MX').indexOf(MED_NAME_UNKNOWN.toLocaleLowerCase('es-MX'))===0;
+        var at=rows.findIndex(function(old){return unnamed?spec.fields.every(function(field){return same(old[field],clean[field]);}):same(old[spec.primary],row[spec.primary]);});
         /* Un registro que solo trae el nombre (p. ej. de la lista antigua) se completa con el detalle que llega; uno con detalle no se toca. */
         if(at>=0){var old=rows[at],bare=spec.fields.every(function(field){return field===spec.primary||!text(old[field]);}),rich=spec.fields.some(function(field){return field!==spec.primary&&clean[field];});if(bare&&rich){clean[spec.primary]=text(old[spec.primary]);rows[at]=clean;added.push(block[2]+': '+clean[spec.primary]+' (detalle)');}return;}
-        rows.push(clean);added.push(block[2]+': '+clean[spec.primary]);
+        rows.push(clean);added.push(block[2]+': '+clean[spec.primary]+(unnamed&&clean.reason?' (para: '+clean.reason+')':''));
       });
       out[spec.records]=rows;
       var mine=String(base[block[1]]||'pending'),theirs=String(s[block[1]]||'pending');

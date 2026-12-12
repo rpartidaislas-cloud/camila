@@ -545,7 +545,7 @@
       if (doc.comfort_notes) ml.push('Nota: ' + txt(doc.comfort_notes));
       add('Salud mental', 'mental_health', ml);
     }
-    add('Medicamentos', 'medications', arr(doc.medication_records).map(function (r) { return [r && r.name, r && r.dose, r && r.frequency].map(txt).filter(function (x) { return x; }).join(' · '); }));
+    add('Medicamentos', 'medications', arr(doc.medication_records).map(function (r) { var why = txt(r && r.reason); return [r && r.name, r && r.dose, r && r.frequency].map(txt).concat(why ? ['para: ' + why] : []).filter(function (x) { return x; }).join(' · '); }));
     add('Cirugías', 'surgeries', arr(doc.surgery_records).map(function (r) { return txt(r && r.procedure); }));
     add('Motivo y antecedentes dentales', 'dental', [txt(doc.dental_history)]);
     add('Hábitos', 'habits', [txt(doc.habits)]);
