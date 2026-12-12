@@ -1,3 +1,12 @@
+## 2026-12-12 — Claude — Vínculo chat ↔ paciente: la lectura vuelve a pedir alcance sobre el paciente (migración, SIN APLICAR)
+
+- **Por qué:** `20261030110000_smyl_membership_reads_to_permissions` recreó `camila_lana_handoffs_read` y `camila_lana_clinical_links_read` (solo `messages.read`). Al sumarse (OR) a `*_scoped_read` anulaban el filtro `smyl_can_access_patient(…,'messages')`: quien veía un chat sabía a qué paciente está ligado aunque ese paciente no estuviera en su alcance. Confirmado en producción con una consulta de solo lectura a `pg_policies` (las 6 reglas existen; 0 vínculos sin paciente; ninguna vista ni función SECURITY INVOKER lee estas tablas).
+- **Qué hace** `supabase/migrations/20270205100000_smyl_lana_links_patient_scope_only.sql`: quita las dos reglas amplias y recrea (misma definición) las de alcance; la guardia restrictiva `smyl_chat_assignment_guard` no cambia. Sin cambios de datos ni de cliente. Sentinel en `migration-sentinels.mjs` (bundles `smyl-contacto`, `smyl-intake-interview`, `smyl-platform` regenerados).
+- **⚠️ Aplicar a mano** en el SQL Editor de SMYL.
+- **Efecto visible (esperado):** recepción, caja y otros roles con alcance «sus sedes» (sin `branches.all`), y odontólogo/asistente con alcance «propio» o «equipo tratante», dejan de ver el vínculo de chat de pacientes fuera de su alcance: no les sale el botón de WhatsApp de esos pacientes en Finanzas, Agenda, lista de espera, Consulta, etc. Es el mismo alcance que ya aplica a la ficha. Pacientes sin sede asignada quedan fuera para quien tenga alcance «sus sedes» (igual que hoy en la ficha).
+- **Revisión:** `reviewer` (Opus): APROBADO; se aplicó su sugerencia de que el sentinel revise la definición de la regla.
+- **Pruebas:** `tests/lana-links-patient-scope-pglite.test.mjs` (PGlite: antes se ve la liga fuera de alcance, después no; idempotente; lista final de reglas). Usa dobles de las funciones de permiso: no ejerce la lógica real de sedes/equipo tratante.
+
 ## 2026-12-12 — Claude — Ficha: aviso «MILA tiene respuestas sin pasar al expediente» (SQL a aplicar a mano)
 
 - **Problema:** al aceptar una entrevista inicial, las respuestas de salud quedan 30 días en `smyl_interview_intakes.answers` y solo llegaban a la historia si alguien tocaba «Revisar historia con estas respuestas» en la lista de entrevistas. Quien entraba por «Abrir ficha» veía Historia «versión 0», todo «por confirmar», y las respuestas se perdían a los 30 días.
