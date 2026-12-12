@@ -219,11 +219,11 @@ test('contratos de fuente: selector, plan con temporales, versiones y copias en 
   assert.doesNotMatch(rec, /filter\(f=>!M\.isPrimary\(f\.tooth\)\)|filter\(item=>!M\.isPrimary/, 'findings() y planContext ya no excluyen temporales');
   assert.doesNotMatch(rec, /if\(M\.isPrimary\(tooth\)\)continue/);
   const app = read('app.html'), sw = read('sw.js');
-  for (const tag of ['smyl-dental-model.js?v=7', 'smyl-tooth-map.js?v=4', 'smyl-dental-record.js?v=45', 'smyl-dental-record.css?v=7', 'smyl-case-workspace.js?v=71', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
+  for (const tag of ['smyl-dental-model.js?v=7', 'smyl-tooth-map.js?v=5', 'smyl-dental-record.js?v=45', 'smyl-dental-record.css?v=8', 'smyl-case-workspace.js?v=71', 'smyl-case-workspace.css?v=48', 'smyl-oral-exploration.js?v=3', 'smyl-dental-finding-editor.js?v=3']) {
     assert.ok(app.includes(tag), `app.html: ${tag}`);
     assert.ok(sw.includes(tag), `sw.js: ${tag}`);
   }
-  for (const f of ['my-smyl.html', 'my-smyl-private.html']) assert.ok(read(f).includes('smyl-tooth-map.js?v=4'), f);
+  for (const f of ['my-smyl.html', 'my-smyl-private.html']) assert.ok(read(f).includes('smyl-tooth-map.js?v=5'), f);
   assert.match(sw, /const CACHE_VERSION = '[^']*-denticion-temporal-v1(?:-[a-z0-9]+)*';/);
   for (const f of ['smyl-dental-model.js', 'smyl-tooth-map.js', 'smyl-dental-record.js', 'smyl-dental-record.css', 'smyl-case-workspace.js', 'smyl-case-workspace.css', 'smyl-oral-exploration.js', 'smyl-dental-finding-editor.js', 'app.html', 'sw.js', 'my-smyl.html', 'my-smyl-private.html']) {
     assert.equal(read('mobile/www/' + f), read(f), `mobile/www/${f} idéntico`);

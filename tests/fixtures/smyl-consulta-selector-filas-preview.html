@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA · Selector de piezas en filas (Consulta, datos sintéticos)</title>
+<link rel="stylesheet" href="../../smyl-dental-record.css?v=8">
+<link rel="stylesheet" href="../../smyl-protocol-checklist.css?v=22">
+<style>body{margin:0;padding:12px;font-family:system-ui,sans-serif;background:#f4f7fb;color:#23284c}.card{max-width:640px;margin:0 auto;background:#fff;border:1px solid #dce4eb;border-radius:14px;padding:12px}h1{font-size:16px;margin:0 0 8px}</style>
+</head><body>
+<div class="card">
+<h1>Pieza y caras</h1>
+<!-- ?m=permanent|mixed|primary · ?sel=16,26 (elegidas) · ?plan=36,46 (del plan de la cita) -->
+<div id="plan" class="pc-plan-pick" role="group" aria-label="Piezas del plan"></div>
+<div id="map" class="pc-map"></div>
+<p id="out" role="status"></p>
+</div>
+<script src="../../smyl-tooth-map.js?v=5"></script>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),mode=q.get('m')||'permanent';
+  var sel={},plan={};(q.get('sel')||'').split(',').filter(Boolean).forEach(function(x){sel[x]=1;});(q.get('plan')||'36,46').split(',').filter(Boolean).forEach(function(x){plan[x]=1;});
+  function draw(){
+    window.SmylToothMap.render(document.getElementById('map'),{dentition:mode,layout:'rows',
+      state:function(id){return {selected:!!sel[id],className:(sel[id]?'pc-tooth-on':'')+(plan[id]?' pc-tooth-plan':''),label:(sel[id]?'Elegida':'Sin elegir')+(plan[id]?' · en el plan':'')};},
+      onSelect:toggle});
+    var box=document.getElementById('plan');box.replaceChildren();var ids=Object.keys(plan);
+    if(ids.length){var s=document.createElement('span');s.textContent='Del plan:';box.append(s);ids.forEach(function(id){var b=document.createElement('button');b.type='button';b.className='pc-btn';b.textContent=id+' · Resina cara oclusal';b.setAttribute('aria-pressed',String(!!sel[id]));b.onclick=function(){toggle(id);};box.append(b);});}
+    document.getElementById('out').textContent='Elegidas: '+(Object.keys(sel).join(', ')||'ninguna');
+  }
+  function toggle(id){if(sel[id])delete sel[id];else sel[id]=1;draw();}
+  draw();
+})();
+</script>
+</body></html>

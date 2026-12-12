@@ -103,6 +103,20 @@
     });
     return out;
   }
+  // «Lo de siempre» de anestesia por servicio: clave reservada `_anestesia` dentro de consulta_defaults. NO es un campo de plantilla:
+  // `clean` la descarta, así que nunca se mezcla con los valores de la nota. `ps` = SmylProcedureSafety (anestésicos y tope de cartuchos).
+  // Devuelve {none:true} | {agent, carts, technique} | null (clave ausente o inválida: se ignora, nunca se corrige a la fuerza).
+  var ANES_KEY = '_anestesia';
+  function cleanAnesthesia(raw, ps) {
+    var x = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw[ANES_KEY] : null;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+    if (x.none === true) return { none: true };
+    var list = ps && ps.ANESTHETICS ? ps.ANESTHETICS : [], max = ps && ps.MAX_CARTRIDGES ? ps.MAX_CARTRIDGES : 12;
+    if (typeof x.agent !== 'string' || !list.some(function (a) { return a.id === x.agent; })) return null;
+    var n = x.carts; if (typeof n !== 'number' || n % 1 !== 0 || n < 1 || n > max) return null;
+    var t = typeof x.technique === 'string' && TECHNIQUES.indexOf(x.technique) >= 0 ? x.technique : '';
+    return { agent: x.agent, carts: n, technique: t };
+  }
   function hasContent(procId, values, observaciones) {
     return Object.keys(clean(procId, values)).length > 0 || !!block(observaciones, MAX_TEXT);
   }
@@ -249,5 +263,5 @@
   }
 
   return { PROCEDURES: PROCEDURES, ORDER: ORDER, SCOPES: SCOPES, SCOPE_DEFAULT: SCOPE_DEFAULT, SURFACES: SURFACES, TECHNIQUES: TECHNIQUES, MAX_TEXT: MAX_TEXT,
-    guessProcedure: guessProcedure, procedureFor: procedureFor, sentenceParts: sentenceParts, sentenceText: sentenceText, blanksMissing: blanksMissing, hasContent: hasContent, clean: clean };
+    guessProcedure: guessProcedure, procedureFor: procedureFor, sentenceParts: sentenceParts, sentenceText: sentenceText, blanksMissing: blanksMissing, hasContent: hasContent, clean: clean, ANES_KEY: ANES_KEY, cleanAnesthesia: cleanAnesthesia };
 });

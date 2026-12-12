@@ -95,7 +95,7 @@
       allergies: { done: false },
       bp: { sys: '', dia: '', na: false, proposed: false },
       site: { tooth: '', confirmed: false, at: null, proposed: false },
-      anesthesia: { agent: '', carts: null, none: false, at: null, proposed: false, technique: '' },
+      anesthesia: { agent: '', carts: null, none: false, at: null, proposed: false, technique: '', from: '' },
       // text: nota que se manda al registro (si hay procedimiento, sale de `proc`; ver syncDid); proposed: MILA dictó algo.
       did: { text: '', proposed: false },
       // Procedimiento: id (limpieza|resina|extraccion|endodoncia|otro), auto = elegido por el nombre del servicio, values = lo tocado
@@ -114,7 +114,7 @@
       // Parte del plan de tratamiento ligada a la cita: solo la ejecución y si ya quedó ligada (la nota se guarda una vez con ella); off = el doctor desmarcó la casilla.
       plan: { executionId: '', linked: false, off: false },
       // Registro de la consulta (todo opcional, no bloquea la firma): horas HH:MM, quién asistió e instrumental estéril (ciclo o paquete).
-      reg: { start: '', end: '', endAuto: false, assistant: '', sterile: false, cycle: '' },
+      reg: { start: '', startAuto: false, end: '', endAuto: false, assistant: '', sterile: false, cycle: '' },
       message: '',
       details: []
     };
@@ -137,7 +137,8 @@
     var T0 = plantillas();
     if (T0 && !b.proc.id && b.did.text.trim()) { b.proc.id = 'otro'; b.proc.auto = false; b.proc.values.que = b.did.text.trim().slice(0, MAX_DID); }
     b.plan.executionId = str(b.plan.executionId); b.plan.linked = b.plan.linked === true; b.plan.off = b.plan.off === true;
-    b.reg.start = str(b.reg.start).slice(0, 5); b.reg.end = str(b.reg.end).slice(0, 5); b.reg.assistant = str(b.reg.assistant).slice(0, 60); b.reg.sterile = b.reg.sterile === true; b.reg.endAuto = b.reg.endAuto === true && !!b.reg.end; b.reg.cycle = str(b.reg.cycle).slice(0, 40);
+    b.anesthesia.from = b.anesthesia.proposed === true ? str(b.anesthesia.from) : '';
+    b.reg.start = str(b.reg.start).slice(0, 5); b.reg.end = str(b.reg.end).slice(0, 5); b.reg.assistant = str(b.reg.assistant).slice(0, 60); b.reg.sterile = b.reg.sterile === true; b.reg.startAuto = b.reg.startAuto === true && !!b.reg.start; b.reg.endAuto = b.reg.endAuto === true && !!b.reg.end; b.reg.cycle = str(b.reg.cycle).slice(0, 40);
     if (!Array.isArray(b.charge.ids)) b.charge.ids = [];
     if (!Array.isArray(b.charge.items)) b.charge.items = [];
     if (!b.charge.names || typeof b.charge.names !== 'object') b.charge.names = {};
@@ -278,6 +279,8 @@
       if ((st.anesthesia.none || st.anesthesia.agent || st.anesthesia.carts) && !st.anesthesia.proposed) skip('anesthesia', 'la anestesia');
       else {
         var a = st.anesthesia, label = [];
+        // Lo dictado reemplaza por completo una propuesta de «lo de siempre» del servicio: no hereda cartuchos ni técnica ni se marca como del servicio.
+        if (a.from) { a.agent = ''; a.carts = null; a.technique = ''; a.none = false; } a.from = '';
         if (p.noAnesthesia) { a.none = true; a.agent = ''; a.carts = null; label.push('Sin anestesia'); }
         else {
           a.none = false;
@@ -559,9 +562,11 @@
     function dropDefaults() {
       var d = st.proc.defaults || {}, v = st.proc.values;
       Object.keys(d).forEach(function (k) { if (jsonEq(v[k], d[k])) delete v[k]; });
+      // La anestesia que vino de «lo de siempre» del servicio y el doctor no tocó (sigue «propuesta») se retira; si ya la tocó o la confirmó, se queda.
+      var a = st.anesthesia; if (a.from && a.from === st.proc.defaultsFrom && a.proposed) { st.anesthesia = Object.assign({}, blank().anesthesia); }
       st.proc.defaults = {}; st.proc.defaultsFrom = '';
     }
-    // «Lo de siempre» del primer servicio: solo a claves vacías de la plantilla elegida por el servicio, una vez por servicio. Nunca toca anestesia, pieza, caras ni observaciones. true = se llenó algo.
+    // «Lo de siempre» del primer servicio: solo a claves vacías de la plantilla elegida por el servicio, una vez por servicio. La anestesia solo se propone (clave `_anestesia`, por confirmar); nunca toca pieza, caras ni observaciones. true = se llenó algo.
     function applyDefaults() {
       var T = plantillas(), x = st.service.items[0];
       if (!T || !x || frozen() || catalog.status !== 'ok' || !st.proc.auto || !st.proc.id || st.proc.defaultsFrom === x.id) return false;
@@ -571,6 +576,13 @@
       st.proc.defaultsFrom = x.id; st.proc.defaults = {}; st.proc.defaultsOk = false;
       var raw = f.consulta_defaults; if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { persist(); return false; }
       var clean = T.clean(st.proc.id, raw), have = T.clean(st.proc.id, st.proc.values), n = 0;
+      // Anestesia «de siempre» (clave reservada `_anestesia`): solo si la anestesia está vacía y MILA/dictado no propuso nada; queda «propuesta» para que el doctor la confirme.
+      var an = T.cleanAnesthesia ? T.cleanAnesthesia(raw, PS) : null, aa = st.anesthesia;
+      if (an && !(aa.none || aa.agent || aa.carts) && !aa.proposed) {
+        if (an.none) { aa.none = true; aa.agent = ''; aa.carts = null; }
+        else { aa.none = false; aa.agent = an.agent; aa.carts = an.carts; if (!aa.technique) aa.technique = an.technique; }
+        aa.at = null; aa.proposed = true; aa.from = x.id; n++;
+      }
       Object.keys(clean).forEach(function (k) {
         if (k === 'que' || have[k] !== undefined) return;
         var val = JSON.parse(JSON.stringify(clean[k])); st.proc.values[k] = val; st.proc.defaults[k] = JSON.parse(JSON.stringify(val)); n++;
@@ -632,7 +644,7 @@
       } catch (e) { return { text: 'Alergias: No se pudo cargar', tone: 'error', alerts: [], confirmed: true }; }
     }
     function datum(key) {
-      var s = normalize(st), prop = stepStatus(s, key) === 'proposed' ? 'MILA propone: ' : '', pd = procDef(s);
+      var s = normalize(st), prop = stepStatus(s, key) === 'proposed' ? (key === 'anesthesia' && s.anesthesia.from ? 'Lo de siempre del servicio: ' : 'MILA propone: ') : '', pd = procDef(s);
       switch (key) {
         case 'services': { if (!s.service.items.length) return 'Sin servicio elegido'; return stepStatus(s, 'services') === 'proposed' ? 'Tomado de la cita: ' + s.service.items.map(svcLabel).join(', ') : ''; }
         case 'allergies': return allergyInfo().text;
@@ -644,7 +656,7 @@
           var what = pd && pd.site === 'scope' ? s.site.tooth : 'Pieza ' + s.site.tooth;
           return prop + what + (s.site.proposed ? '' : s.site.confirmed ? ' · confirmada' : ' · falta confirmar');
         }
-        case 'anesthesia': { var a = s.anesthesia; if (a.none) return 'Sin anestesia'; var ag = PS && a.agent ? PS.ANESTHETICS.filter(function (x) { return x.id === a.agent; })[0] : null; return ag ? prop + ag.short + (a.carts ? ' ×' + a.carts : ' · faltan los cartuchos') : 'Sin registrar'; }
+        case 'anesthesia': { var a = s.anesthesia; if (a.none) return prop + 'Sin anestesia'; var ag = PS && a.agent ? PS.ANESTHETICS.filter(function (x) { return x.id === a.agent; })[0] : null; return ag ? prop + ag.short + (a.carts ? ' ×' + a.carts : ' · faltan los cartuchos') : 'Sin registrar'; }
         case 'did': return prop ? 'MILA propone texto: revísalo' : '';
         case 'materials': { if (s.materials.na) return 'Sin material'; var ms = materialSummary(s); return ms ? (stepStatus(s, 'materials') === 'proposed' ? DATUM_BY_ORIGIN[matOrigin()] : '') + ms : (canInv ? 'Sin elegir' : 'Sin registrar'); }
         case 'instructions': return s.instructions.na ? 'No aplica' : s.instructions.text.trim() || 'Opcional';
@@ -794,7 +806,7 @@
       var inNote = !!(act && (els.paper.contains(act) || (els.optRow && els.optRow.contains(act))));
       var had = inNote ? (act.getAttribute('data-blank') || (act.getAttribute('data-add') ? 'add:' + act.getAttribute('data-add') : '')) : '';
       syncQue(other);
-      if (els.defNote) { var dx = st.service.items[0], dd = st.proc.defaults || {}, on = !!(dx && st.proc.defaultsFrom === dx.id && Object.keys(dd).some(function (k) { return jsonEq(st.proc.values[k], dd[k]); })); els.defNote.hidden = !on; els.defNote.textContent = on ? 'Con lo de siempre de ' + (svcRow(dx).name || 'este servicio') + (defaultsPending() ? ': revisa lo marcado' : '') : ''; }
+      if (els.defNote) { var dx = st.service.items[0], dd = st.proc.defaults || {}, anFrom = !!(dx && st.anesthesia.proposed && st.anesthesia.from === dx.id), on = !!(dx && st.proc.defaultsFrom === dx.id && (anFrom || Object.keys(dd).some(function (k) { return jsonEq(st.proc.values[k], dd[k]); }))); els.defNote.hidden = !on; els.defNote.textContent = on ? 'Con lo de siempre de ' + (svcRow(dx).name || 'este servicio') + (defaultsPending() || anFrom ? ': revisa lo marcado' : '') : ''; }
       els.paper.replaceChildren(); els.optChips.replaceChildren();
       var chips = [], seen = {};
       T.sentenceParts(pd.id, noteModel(st)).forEach(function (pg) {
@@ -1645,16 +1657,29 @@
     function sitePop(anchor, b) {
       var pd = procDef(st), surf = pd.site === 'teeth_surfaces', other = pd.id === 'otro';
       openPop(anchor, b.id, surf ? 'Pieza y caras' : other ? 'Pieza o zona' : 'Pieza', function (body) {
-        var mapHost = el('div', 'pc-map'), surfBox = null;
+        var mapHost = el('div', 'pc-map'), planHost = el('div', 'pc-plan-pick', null, { role: 'group', 'aria-label': 'Piezas del plan' }), surfBox = null;
+        // Tocar una pieza (en el mapa o en «Del plan:») hace lo mismo: elegirla o quitarla.
+        function pickTooth(id) { if (frozen()) return; st.site.tooth = PS.toggleTooth(st.site.tooth, id); clearSite(); changed(); drawMap(); placePop(); }
+        function planTeeth() { return plan && plan.teeth ? plan.teeth.slice().sort(function (a, b) { return Number(a) - Number(b); }) : []; }
         function drawMap() {
-          if (!root.SmylToothMap || !PS) { mapHost.replaceChildren(el('p', 'pc-hint', 'El odontograma no está disponible: recarga la página.')); return; }
-          var sel = PS.parseTeeth(st.site.tooth), hasPrimary = sel.some(function (x) { return /^[5-8]/.test(x); }), hasPerm = sel.some(function (x) { return /^[1-4]/.test(x); });
-          // Sin una dentición registrada para el paciente se muestra la permanente; una pieza temporal ya elegida nunca se oculta.
-          var mode = hasPrimary ? (hasPerm ? 'mixed' : 'primary') : 'permanent', set = {}; sel.forEach(function (x) { set[x] = 1; });
-          root.SmylToothMap.render(mapHost, { dentition: mode, state: function (id) { return { selected: !!set[id], className: set[id] ? 'pc-tooth-on' : '', label: set[id] ? 'Elegida' : 'Sin elegir' }; },
-            onSelect: function (id) { if (frozen()) return; st.site.tooth = PS.toggleTooth(st.site.tooth, id); clearSite(); changed(); drawMap(); placePop(); } });
+          if (!root.SmylToothMap || !PS) { mapHost.replaceChildren(el('p', 'pc-hint', 'El odontograma no está disponible: recarga la página.')); planHost.hidden = true; return; }
+          var sel = PS.parseTeeth(st.site.tooth), pt = st.plan.off ? [] : planTeeth(), all = sel.concat(pt);
+          var hasPrimary = all.some(function (x) { return /^[5-8]/.test(x); }), hasPerm = all.some(function (x) { return /^[1-4]/.test(x); });
+          // Sin una dentición registrada para el paciente se muestra la permanente; una pieza temporal ya elegida (o del plan) nunca se oculta.
+          var mode = hasPrimary ? (hasPerm ? 'mixed' : 'primary') : 'permanent', set = {}, inPlan = {}; sel.forEach(function (x) { set[x] = 1; }); pt.forEach(function (x) { inPlan[x] = 1; });
+          root.SmylToothMap.render(mapHost, { dentition: mode, layout: 'rows', state: function (id) {
+              return { selected: !!set[id], className: (set[id] ? 'pc-tooth-on' : '') + (inPlan[id] ? ' pc-tooth-plan' : ''), label: (set[id] ? 'Elegida' : 'Sin elegir') + (inPlan[id] ? ' · en el plan' : '') };
+            }, onSelect: pickTooth });
+          planHost.replaceChildren(); planHost.hidden = !pt.length;
+          if (pt.length) {
+            planHost.append(el('span', null, 'Del plan:'));
+            pt.forEach(function (id) {
+              var x = btn(id + ' · ' + plan.label, 'pc-btn pc-plan-tooth', function () { pickTooth(id); });
+              x.dataset.planTooth = id; x.setAttribute('aria-pressed', String(!!set[id])); x.disabled = frozen(); planHost.append(x);
+            });
+          }
         }
-        body.append(mapHost); drawMap();
+        body.append(planHost, mapHost); drawMap();
         if (surf) {
           surfBox = el('div', 'nt-surf', null, { role: 'group', 'aria-label': 'Caras tratadas' }); surfBox.append(el('span', 'nt-surf-k', 'Caras'));
           plantillas().SURFACES.forEach(function (s) {
@@ -2354,11 +2379,11 @@
       els.regAsst = el('input', 'pc-input nt-asst', null, { type: 'text', maxlength: '60', placeholder: 'Nombre (opcional)' });
       // Un solo botón a la vista: «Empezar ahora» pone el inicio; con inicio puesto pasa a «Terminar ahora», que pone el fin.
       // Las dos horas se pueden escribir o corregir a mano; si no se pulsa «Terminar ahora», al abrir la firma se propone la hora (endAuto).
-      els.regNow = btn('Empezar ahora', 'pc-btn nt-reg-btn nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); changed(); });
+      els.regNow = btn('Empezar ahora', 'pc-btn nt-reg-btn nt-reg-now', function () { if (frozen()) return; st.reg.start = hhmm(); st.reg.startAuto = false; changed(); });
       els.regStop = btn('Terminar ahora', 'pc-btn nt-reg-btn nt-reg-end', function () { if (frozen() || !st.reg.start) return; st.reg.end = hhmm(); st.reg.endAuto = false; changed(); });
       els.regInfo = el('p', 'nt-reg-info', '', { role: 'status' }); els.regInfo.hidden = true;
       ['input', 'change'].forEach(function (ev) {
-        els.regStart.addEventListener(ev, function () { set('start', els.regStart.value); });
+        els.regStart.addEventListener(ev, function () { if (!frozen()) st.reg.startAuto = false; set('start', els.regStart.value); });
         els.regEnd.addEventListener(ev, function () { if (!frozen()) st.reg.endAuto = false; set('end', els.regEnd.value); });
       });
       els.regAsst.addEventListener('input', function () { set('assistant', els.regAsst.value); });
@@ -2374,8 +2399,9 @@
         els.regStart.disabled = lk; els.regEnd.disabled = lk; els.regAsst.disabled = lk; els.regNow.disabled = lk; els.regNow.hidden = !!r.start;
         els.regStop.disabled = lk; els.regStop.hidden = !r.start || (!!r.end && !r.endAuto);
         var mins = regMinutes(r.start, r.end), warn = mins !== null && mins < 0;
-        els.regInfo.hidden = mins === null; els.regInfo.dataset.warn = String(warn);
-        els.regInfo.textContent = mins === null ? '' : warn ? 'El fin queda antes del inicio: revisa las horas.' : 'Duración: ' + durText(mins) + (r.endAuto ? ' (fin propuesto al abrir la firma)' : '');
+        var solo = mins === null && r.startAuto && !!r.start;
+        els.regInfo.hidden = mins === null && !solo; els.regInfo.dataset.warn = String(warn);
+        els.regInfo.textContent = solo ? 'Hora de inicio puesta (inicio automático al confirmar la seguridad): corrígela si hace falta.' : mins === null ? '' : warn ? 'El fin queda antes del inicio: revisa las horas.' : 'Duración: ' + durText(mins) + (r.startAuto ? ' (inicio automático al confirmar la seguridad)' : '') + (r.endAuto ? ' (fin propuesto al abrir la firma)' : '');
       }
       if (els.sterileCb) { els.sterileCb.checked = r.sterile; els.sterileCb.disabled = lk; sync(els.cycle, r.cycle); els.cycle.disabled = lk; }
     }
@@ -2436,6 +2462,8 @@
     function confirmAll(on) {
       if (frozen()) { paint(); return; }
       st.site.confirmed = on; st.site.at = on ? nowIso() : null; st.allergies.done = on;
+      // Al confirmar la seguridad empieza la consulta: se propone la hora de inicio si está vacía (desmarcar no la borra).
+      if (on && !st.reg.start) { st.reg.start = hhmm(); st.reg.startAuto = true; }
       if (on) { st.site.proposed = false; st.bp.proposed = false; safeHit = false; }
       signErr = ''; persist(); paint();
     }

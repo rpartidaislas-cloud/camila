@@ -73,7 +73,7 @@ test('regText y estado viejo: la frase omite lo vacío y un estado sin `reg` no 
     assert.equal(r.solo, 'Instrumental estéril.');
     assert.equal(r.noEster, '', 'con «estéril» apagado no se menciona el instrumental ni el ciclo');
     assert.equal(r.inicio, 'Registro: inicio 10:32.'); assert.equal(r.asist, 'Asistió: Ana.');
-    assert.deepEqual(r.reg, { start: '', end: '', endAuto: false, assistant: '', sterile: false, cycle: '' }, 'el estado viejo se completa con `reg` vacío');
+    assert.deepEqual(r.reg, { start: '', startAuto: false, end: '', endAuto: false, assistant: '', sterile: false, cycle: '' }, 'el estado viejo se completa con `reg` vacío');
     assert.equal(await page.locator('.nt-reg').count(), 1);
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
@@ -87,7 +87,7 @@ test('Antes: «Instrumental estéril» y ciclo cambian el estado y la nota; no c
     assert.equal(await page.locator('.nt-safety input[type=checkbox]').count(), 1, 'la seguridad sigue con una sola casilla');
     assert.equal(await page.textContent('label.nt-check.nt-sterile'), 'Instrumental estéril');
     assert.equal(await page.getAttribute('.nt-cycle', 'placeholder'), 'Ciclo o paquete (opcional)'); assert.equal(await page.getAttribute('.nt-cycle', 'maxlength'), '40');
-    assert.deepEqual(await reg(page), { start: '', end: '', endAuto: false, assistant: '', sterile: false, cycle: '' });
+    assert.deepEqual(await reg(page), { start: '', startAuto: false, end: '', endAuto: false, assistant: '', sterile: false, cycle: '' });
     await page.check('label.nt-sterile input'); await page.fill('.nt-cycle', '12');
     const r = await reg(page); assert.equal(r.sterile, true); assert.equal(r.cycle, '12');
     assert.match(await didText(page), /Instrumental estéril \(ciclo 12\)\.$/);
@@ -145,8 +145,11 @@ test('Firmar nota: con inicio y sin fin se pone la hora de fin antes de la hoja;
     await etapa(page, 2); await page.locator('.nt-reg input[type=time]').first().fill('10:32'); await page.locator('.nt-reg input[type=time]').nth(1).fill('10:50');
     await abrirFirma(page); assert.equal((await reg(page)).end, '10:50'); await page.close();
     ({ page, errs } = await abrir(browser));
-    await abrirFirma(page); assert.deepEqual(await reg(page), { start: '', end: '', endAuto: false, assistant: '', sterile: false, cycle: '' });
-    assert.equal((await page.$eval('.nt-sum', (e) => e.innerText)).includes('—'), true, 'sin datos el resumen dice «—»');
+    // Fase 1: al confirmar la seguridad la hora de inicio se pone sola (startAuto) y al abrir la firma se propone el fin; lo demás sigue vacío.
+    await abrirFirma(page); const auto = await reg(page);
+    assert.match(auto.start, HORA); assert.equal(auto.startAuto, true); assert.match(auto.end, HORA); assert.equal(auto.endAuto, true);
+    assert.deepEqual([auto.assistant, auto.sterile, auto.cycle], ['', false, '']);
+    assert.match(await page.$eval('.nt-sum', (e) => e.innerText), /Registro: inicio \d\d:\d\d, fin \d\d:\d\d/, 'con la hora automática el resumen la muestra');
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
 });
@@ -168,7 +171,10 @@ test('la frase de registro llega al texto guardado y al resumen de la firma; sin
     assert.deepEqual(errs, []); await page.close();
     // Sin datos de registro: el texto guardado es exactamente el de antes (sin frase ni espacio de más).
     ({ page, errs } = await abrir(browser));
-    await abrirFirma(page); await page.click('.pc-sign-go'); await page.waitForFunction(() => window.__saves.length === 1);
+    await abrirFirma(page);
+    // La hora automática de la Fase 1 sí viaja en la frase; para comprobar el texto «de siempre» se vacía el registro.
+    await page.evaluate(() => { const r = window.__api.state().reg; r.start = ''; r.end = ''; r.startAuto = false; r.endAuto = false; });
+    await page.click('.pc-sign-go'); await page.waitForFunction(() => window.__saves.length === 1);
     const h = await page.evaluate(() => window.__saves[0].values);
     assert.equal(h.did, 'Profilaxis · boca completa. Placa escasa.\nServicios: Limpieza dental');
     assert.equal(h.plan, h.did);
@@ -252,6 +258,6 @@ test('anfitriones: la ficha y el consultorio pasan onOpenPlan; versiones y copia
   assert.match(read('smyl-consultorio.js'), /if \(typeof P\.context === 'function' && !P\.context\(window\.tenantId, patientId\)\) \{[^}]*setTimeout\(go, 150\); return; \}\s*var ok = false; try \{ ok = P\.open\(tab\);/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
   const app = read('app.html'), sw = read('sw.js');
-  for (const a of ['smyl-protocol-checklist.js?v=32', 'smyl-protocol-checklist.css?v=21', 'smyl-patient-360.js?v=87', 'smyl-consultorio.js?v=29']) { assert.ok(app.includes(a), a); assert.ok(sw.includes(a), a); }
+  for (const a of ['smyl-protocol-checklist.js?v=33', 'smyl-protocol-checklist.css?v=22', 'smyl-patient-360.js?v=87', 'smyl-consultorio.js?v=29']) { assert.ok(app.includes(a), a); assert.ok(sw.includes(a), a); }
   assert.match(sw.split('\n')[2], /-resena-cotizar-v1(-[a-z0-9-]+)?';$/);
 });

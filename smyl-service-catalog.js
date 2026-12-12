@@ -242,11 +242,32 @@
   function nvOk(){return state.services.some(function(x){return x&&Object.prototype.hasOwnProperty.call(x,'next_visit_days');});}
   function plantillas(){var P=window.SmylConsultaPlantillas;return P&&P.PROCEDURES&&typeof P.clean==='function'?P:null;}
   var LDS_BOX='display:block;min-height:44px;box-sizing:border-box;width:100%;';
+  // Anestesia «de siempre» (clave reservada _anestesia de consulta_defaults; la plantilla la ignora): Sin definir (no guarda la clave) / Sin anestesia / un anestésico con cartuchos y técnica.
+  function safetyLib(){var S=window.SmylProcedureSafety;return S&&S.ANESTHETICS?S:null;}
+  function ldsAnesField(P,PSx,values){
+    if(!PSx||typeof P.cleanAnesthesia!=='function')return '';
+    var cur=P.cleanAnesthesia(values,PSx),mode=!cur?'':cur.none?'none':cur.agent,max=PSx.MAX_CARTRIDGES||12,carts=cur&&cur.carts?cur.carts:1,tech=cur&&cur.technique?cur.technique:'',i,ops='';
+    ops+='<option value=""'+(mode===''?' selected':'')+'>Sin definir</option><option value="none"'+(mode==='none'?' selected':'')+'>Sin anestesia</option>';
+    PSx.ANESTHETICS.forEach(function(a){ops+='<option value="'+esc(a.id)+'"'+(mode===a.id?' selected':'')+'>'+esc(a.label)+'</option>';});
+    var cs='';for(i=1;i<=max;i++)cs+='<option value="'+i+'"'+(i===carts?' selected':'')+'>'+i+'</option>';
+    var ts='<option value="">Sin definir</option>'+P.TECHNIQUES.map(function(t){return '<option value="'+esc(t)+'"'+(t===tech?' selected':'')+'>'+esc(t)+'</option>';}).join('');
+    var show=mode&&mode!=='none';
+    return '<div class="lds-f lds-anes" data-lds-anes style="margin-top:10px"><span class="catalog-label">Anestesia</span>'
+      +'<select data-an="mode" aria-label="Anestesia de siempre" style="'+LDS_BOX+'">'+ops+'</select>'
+      +'<div data-an-extra'+(show?'':' hidden')+' style="display:'+(show?'grid':'none')+';grid-template-columns:1fr 2fr;gap:8px;margin-top:6px"><label><span class="catalog-label">Cartuchos</span><select data-an="carts" aria-label="Cartuchos de anestesia" style="'+LDS_BOX+'">'+cs+'</select></label>'
+      +'<label><span class="catalog-label">Técnica</span><select data-an="technique" aria-label="Técnica de anestesia" style="'+LDS_BOX+'">'+ts+'</select></label></div>'
+      +'<small class="catalog-hint">En la consulta se propone y el doctor la confirma; nunca se registra sola.</small></div>';
+  }
+  function ldsAnesSync(scope){
+    var m=scope.querySelector('[data-an="mode"]'),x=scope.querySelector('[data-an-extra]');if(!m||!x)return;
+    var on=!!m.value&&m.value!=='none';x.hidden=!on;x.style.display=on?'grid':'none';
+  }
   function ldsInner(tipo,values){
     var P=plantillas(),proc=P&&tipo&&Object.prototype.hasOwnProperty.call(P.PROCEDURES,tipo)?P.PROCEDURES[tipo]:null;
     // «Qué se hizo» (texto libre de Nota libre/Otro) no se prellena en la consulta: no se ofrece aquí.
     var fields=proc?proc.fields.filter(function(f){return f.key!=='que';}):[];
-    if(!fields.length)return '';
+    var PSx=safetyLib();
+    if(!fields.length&&!(proc&&PSx&&typeof P.cleanAnesthesia==='function'))return '';
     var v=P.clean(tipo,values),h='<legend>Lo de siempre</legend><small class="catalog-hint">Se prellena en la consulta; el doctor lo revisa antes de firmar.</small>';
     fields.forEach(function(f){
       var cur=v[f.key];
@@ -256,7 +277,7 @@
       else h+='<input type="text" data-k="'+esc(f.key)+'" maxlength="'+(f.max||120)+'" aria-label="'+esc(f.label)+'" value="'+esc(cur||'')+'" style="'+LDS_BOX+'">';
       h+='</div>';
     });
-    return h;
+    return h+ldsAnesField(P,PSx,values);
   }
   function ldsField(existing){
     if(!cdOk()||!plantillas())return '';
@@ -274,6 +295,12 @@
       else if(el.value)raw[k]=el.value;
     });
     var out=P.clean(tipo,raw);delete out.que;
+    var am=box.querySelector('[data-an="mode"]'),PSx=safetyLib();
+    if(am&&PSx&&typeof P.cleanAnesthesia==='function'&&am.value){
+      var ac=box.querySelector('[data-an="carts"]'),at=box.querySelector('[data-an="technique"]');
+      var cand=am.value==='none'?{none:true}:{agent:am.value,carts:Number(ac&&ac.value),technique:at?at.value:''};
+      var cl=P.cleanAnesthesia({_anestesia:cand},PSx);if(cl)out[P.ANES_KEY||'_anestesia']=cl;
+    }
     return Object.keys(out).length?out:null;
   }
   // Al cambiar el tipo se redibuja con los campos del nuevo tipo; lo que no aplica se descarta.
@@ -522,7 +549,7 @@
       var fb=d.querySelector('[data-go="facturacion"]');if(fb){if(row.fiscal_status!=='reviewed'&&fisMissing(row).length)fb.dataset.warn='true';else delete fb.dataset.warn;}
       var cp=d.querySelector('[data-pill-cat]'),cat=catByKey(edVal('category'))&&[edVal('category'),catName(edVal('category'))];if(cp&&cat)cp.textContent=cat[1];
     }
-    edForm.addEventListener('change',function(ev){var t=ev.target;if(t&&t.name==='consulta_tipo')ldsRedraw(edForm,t.value);});edForm.addEventListener('input',edLive);edForm.addEventListener('change',edLive);edLive();matBind(d,existing,edForm);
+    edForm.addEventListener('change',function(ev){var t=ev.target;if(t&&t.name==='consulta_tipo')ldsRedraw(edForm,t.value);if(t&&t.getAttribute&&t.getAttribute('data-an')==='mode')ldsAnesSync(edForm);});edForm.addEventListener('input',edLive);edForm.addEventListener('change',edLive);edLive();matBind(d,existing,edForm);
     function edActive(id){d.querySelectorAll('[data-go]').forEach(function(b){b.classList.toggle('is-on',b.dataset.go===id);});}
     d.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){var sec=d.querySelector('[data-sec="'+b.dataset.go+'"]');if(!sec)return;edActive(b.dataset.go);try{sec.scrollIntoView({block:'start',behavior:'smooth'});}catch(x){sec.scrollIntoView();}};});
     setTimeout(function(){var sc=d.querySelector('.smyl-dialog-body');if(!sc)return;sc.onscroll=function(){var secs=Array.prototype.slice.call(d.querySelectorAll('[data-sec]')),top=sc.getBoundingClientRect().top,cur=secs[0];secs.forEach(function(x){if(x.getBoundingClientRect().top-top<=80)cur=x;});if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-4)cur=secs[secs.length-1];if(cur)edActive(cur.dataset.sec);};},0);

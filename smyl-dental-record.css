@@ -39,3 +39,22 @@
 .dr-dentition-option[aria-pressed=true]{border-color:#0e26bf;background:#eef1ff;color:#0a1c8f;font-weight:700}
 .dr-dentition-option:disabled{opacity:.6;cursor:default}
 .dr-dentition-option:focus-visible{outline:3px solid #0e26bf;outline-offset:2px}
+/* Disposición «rows» del selector de piezas (Consulta): dos filas rectas con dibujo corona + raíz. El arco de arriba no cambia. */
+.dr-map.dr-rows,.dr-map.dr-rows[data-dentition]{aspect-ratio:auto;max-width:640px;width:100%;margin:8px auto;display:grid;gap:6px;box-sizing:border-box;isolation:auto}
+.dr-rows-sides{display:flex;justify-content:space-around;font-size:11px;color:#566b92;letter-spacing:.02em}
+.dr-rows .dr-row{display:flex;align-items:stretch;gap:0;min-width:0}
+.dr-rows .dr-row-primary{max-width:70%;margin-inline:auto;width:100%}
+.dr-rows .dr-quad{display:flex;flex:1 1 0;min-width:0;padding-inline:3px;align-items:stretch}
+.dr-rows .dr-quad+.dr-quad{border-left:2px solid #c3cddd}
+.dr-rows .dr-rows-cap{margin:2px 0;text-align:center;font-size:12px;font-weight:600;color:#566b92}
+.dr-map.dr-rows .dr-tooth{position:relative;left:auto;top:auto;width:auto;height:auto;min-width:0;min-height:44px;transform:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:1px;padding:2px 0;border:0;border-radius:6px;background:transparent;cursor:pointer;overflow:visible;-webkit-tap-highlight-color:transparent}
+.dr-map.dr-rows .dr-tooth:disabled{cursor:default;opacity:.7}
+.dr-map.dr-rows .dr-tooth:focus-visible{outline:3px solid #2d3a9e;outline-offset:1px}
+.dr-rows .dr-shape{display:block;width:100%;height:auto;overflow:visible;pointer-events:none;transform-origin:50% 50%}
+.dr-rows .dr-tooth-primary .dr-shape{width:88%}
+.dr-rows .dr-root{fill:#efe6d4;stroke:#7d8ca2;stroke-width:1.1;stroke-linejoin:round;transition:fill .15s,stroke .15s}
+.dr-map.dr-rows .dr-enamel{fill:#fff;stroke:#7d8ca2;stroke-width:1.4}
+.dr-map.dr-rows .dr-fissure{stroke:#9aa7bb;stroke-width:1}
+.dr-map.dr-rows .dr-tooth-number{display:block;height:auto;font-size:11px;line-height:1.1;font-weight:650;text-shadow:none}
+.dr-map.dr-rows .dr-tooth:hover .dr-enamel{stroke:#2032a7;stroke-width:1.8}
+@media(max-width:600px){.dr-map.dr-rows .dr-tooth-number{font-size:10px}.dr-rows .dr-quad{padding-inline:1px}.dr-rows .dr-row-primary{max-width:86%}.dr-rows-sides{font-size:10px}}

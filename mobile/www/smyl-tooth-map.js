@@ -15,7 +15,17 @@
  // Temporales en arco: 5 por lado. Se reparten sobre las posiciones 1, 2, 3, 5 y 6 del arco permanente (los molares temporales ocupan el lugar de los molares).
  const primaryArc=[1,2,4,6,7];
  const kindOf=(unit,primary)=>unit<3?'incisor':unit===3?'canine':primary?'molar':unit<6?'premolar':'molar';
- function render(host,{state=()=>({}),onSelect=()=>{},disabled=false,dentition='permanent'}){
+ // Dibujo vestibular (corona + raíz) para la disposición «rows». Coordenadas de un diente SUPERIOR; la fila inferior voltea el svg con scaleY(-1).
+ const crownM='M5 42 C2 50 2 59 5 65 Q8.5 71 13 69 Q16.5 67 20 70 Q23.5 67 27 69 Q31.5 71 35 65 C38 59 38 50 35 42 Q20 39 5 42 Z',fissM='M20 70 Q19 62 20 54 M11 66 Q12 60 11 55 M29 66 Q28 60 29 55';
+ const rowShapes={
+  incisor:{vb:'9 0 22 72',w:22,roots:['M15 42 C15 28 17 12 20 4 C23 12 25 28 25 42 Z'],crown:'M14 42 C12 51 11 60 12 69 Q20 71.5 28 69 C29 60 28 51 26 42 Q20 40 14 42 Z',fissure:'M16 68 L16 60 M20 69 L20 58 M24 68 L24 60'},
+  canine:{vb:'8 0 24 72',w:24,roots:['M14.5 42 C14 26 17 8 20 1 C23 8 26 26 25.5 42 Z'],crown:'M13 42 C10 50 10 57 13 62 L20 71 L27 62 C30 57 30 50 27 42 Q20 40 13 42 Z',fissure:'M20 48 L20 66'},
+  premolar:{vb:'6 0 28 72',w:28,roots:['M14 42 C14 28 17 12 20 5 C23 12 26 28 26 42 Z'],crown:'M12 42 C8 49 7 58 10 64 Q14 69 20 71 Q26 69 30 64 C33 58 32 49 28 42 Q20 40 12 42 Z',fissure:'M15 64 Q20 58 25 64'},
+  molar3:{vb:'1 0 38 72',w:38,roots:['M16 42 C16 30 18 16 20 7 C22 16 24 30 24 42 Z','M8 42 C7 30 6 18 8 9 Q10.5 6 13 9 C14 19 16 31 18 42 Z','M22 42 C24 31 26 19 27 9 Q29.5 6 32 9 C34 18 33 30 32 42 Z'],crown:crownM,fissure:fissM},
+  molar2:{vb:'1 0 38 72',w:38,roots:['M8 42 C7 30 7 18 9 9 Q11.5 6 14 9 C15 19 17 31 18 42 Z','M22 42 C23 31 25 19 26 9 Q28.5 6 31 9 C33 18 33 30 32 42 Z'],crown:crownM,fissure:fissM}
+ };
+ function render(host,{state=()=>({}),onSelect=()=>{},disabled=false,dentition='permanent',layout='arch'}){
+  if(layout==='rows')return renderRows(host,{state,onSelect,disabled,dentition});
   const mode=Object.prototype.hasOwnProperty.call(labels,dentition)?dentition:'permanent';
   const H=mode==='mixed'?940:760,band=H-760;
   host.replaceChildren();host.classList.add('dr-map');host.dataset.dentition=mode;
@@ -56,6 +66,44 @@
     addTooth(id,{x,y,w:46,h:46,kind:kindOf(id%10,true),rotate:0,small:true});
    });
   }
+ }
+ // Disposición en filas rectas (Consulta): mismos botones y contrato que el arco, con dibujo corona + raíz.
+ function renderRows(host,{state,onSelect,disabled,dentition}){
+  const mode=Object.prototype.hasOwnProperty.call(labels,dentition)?dentition:'permanent';
+  host.replaceChildren();host.classList.add('dr-map','dr-rows');host.dataset.dentition=mode;host.dataset.layout='rows';
+  const NS='http://www.w3.org/2000/svg',svg=(tag,attrs)=>{const e=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));return e;};
+  const half=(a)=>[a.slice(0,a.length/2),a.slice(a.length/2)];
+  const side=document.createElement('div');side.className='dr-rows-sides';side.setAttribute('aria-hidden','true');
+  for(const t of ['Derecha del paciente','Izquierda del paciente']){const s=document.createElement('span');s.textContent=t;side.append(s);}
+  host.append(side);
+  const tooth=(id,flip,primary)=>{
+   const s=state(String(id))||{},unit=id%10,kind=kindOf(unit,primary),shape=rowShapes[kind==='molar'?(flip||primary?'molar2':'molar3'):kind];
+   const b=document.createElement('button');b.type='button';b.className='dr-tooth '+(primary?'dr-tooth-primary ':'')+(s.className||'');b.dataset.tooth=String(id);b.dataset.toothKind=kind;
+   if(primary)b.dataset.toothSet='primary';
+   b.style.flex=(primary?shape.w*.8:shape.w)+' 1 0';b.disabled=disabled;
+   const g=svg('svg',{viewBox:shape.vb,class:'dr-shape','aria-hidden':'true',focusable:'false',preserveAspectRatio:'xMidYMid meet'});if(flip)g.style.transform='scaleY(-1)';
+   shape.roots.forEach((d,i)=>{const r=svg('path',{d,class:'dr-root'});if(kind==='molar'&&!flip&&!primary&&i===0)r.setAttribute('opacity','.75');g.append(r);});
+   g.append(svg('path',{d:shape.crown,class:'dr-enamel'}),svg('path',{d:shape.fissure,class:'dr-fissure'}));
+   const number=document.createElement('span');number.className='dr-tooth-number';number.textContent=String(id);
+   // Número debajo del diente en la fila superior y encima en la inferior.
+   if(flip)b.append(number,g);else b.append(g,number);
+   b.setAttribute('aria-label','Diente '+id+(primary?' temporal':'')+' · '+(s.label||'Sin evaluar'));b.onclick=()=>onSelect(String(id));
+   if(s.selected!==undefined)b.setAttribute('aria-pressed',String(!!s.selected));
+   if(s.count>1){const count=document.createElement('span');count.className='pr-tooth-count';count.textContent=String(s.count);b.append(count);}
+   const surfaceEntries=Object.entries(s.surfaces||{}).filter(([,value])=>value&&Number(value.count)>0).slice(0,5);
+   if(surfaceEntries.length){const summary=document.createElement('span');summary.className='dr-tooth-surface-summary';summary.setAttribute('aria-hidden','true');for(const [surface,value] of surfaceEntries){const mark=document.createElement('i');mark.dataset.surface=surface;mark.dataset.tone=value.tone||'condition';mark.textContent=surface==='whole'?'P':surface;summary.append(mark);}b.append(summary);}
+   return b;
+  };
+  const row=(ids,flip,primary,name)=>{
+   const r=document.createElement('div');r.className='dr-row'+(primary?' dr-row-primary':'');r.dataset.row=name;r.dataset.set=primary?'primary':'permanent';
+   for(const part of half(ids)){const q=document.createElement('div');q.className='dr-quad';part.forEach(id=>q.append(tooth(id,flip,primary)));r.append(q);}
+   host.append(r);
+  };
+  const cap=(t)=>{const s=document.createElement('p');s.className='dr-rows-cap';s.textContent=t;host.append(s);};
+  const rev=(a)=>a.slice();
+  if(mode==='permanent'){row(rev(upper),false,false,'upper');row(rev(lower),true,false,'lower');}
+  else if(mode==='primary'){row(primaryUpper,false,true,'upper');row(primaryLower,true,true,'lower');}
+  else{row(upper,false,false,'upper');cap('Dientes temporales');row(primaryUpper,false,true,'primary-upper');row(primaryLower,true,true,'primary-lower');row(lower,true,false,'lower');}
  }
  // Selector «Dentición: Permanente · Mixta · Temporal». El que lo monta decide qué hace el cambio (guardar el borrador, avisar si oculta piezas).
  function dentitionControl({value='permanent',onChange=()=>{},disabled=false}={}){
