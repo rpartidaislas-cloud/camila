@@ -141,6 +141,34 @@ server.listen(0, '127.0.0.1', async () => {
     check(!errs.filter(e => !/ERR_FAILED/.test(e)).length, `cuándo se acaba (${name}): sin errores de página ${JSON.stringify(errs.slice(0, 2))}`);
     await pg.close();
   }
+  // Fase 4: al terminar una cita cuyo kit se gasta completo, el material se descuenta solo y se puede deshacer.
+  {
+    const pg = await b.newPage({ viewport: { width: 390, height: 844 } }); const errs = [];
+    pg.on('pageerror', e => errs.push(e.message.slice(0, 200)));
+    await pg.goto(`http://127.0.0.1:${server.address().port}/tests/fixtures/smyl-inventory-simple-preview.html`);
+    await pg.waitForFunction(() => document.querySelector('#p-inventario')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+    const info = await pg.evaluate(async () => {
+      const db = window.__inventoryDB, svc = db.smyl_services[0], loc = db.smyl_inventory_locations[0];
+      db.smyl_inventory_locations = [loc];
+      const pieces = db.smyl_inventory_items.filter(i => i.usage_mode === 'piece' && !i.track_lot && !i.track_expiry).slice(0, 1);
+      db.smyl_service_materials = pieces.map(i => ({ tenant_id: window.tenantId, service_id: svc.id, item_id: i.id, expected_quantity: 1 }));
+      const app = { id: 'cita-auto', tenant_id: window.tenantId, service_id: svc.id, patient_id: null, status: 'completed', starts_at: new Date().toISOString() };
+      db.smyl_appointments = [app];
+      const realRpc = window.sb.rpc.bind(window.sb); window.sb.rpc = async (n, p) => { const r = await realRpc(n, p); return n === 'smyl_post_inventory_movement' ? { data: p.p_id, error: null } : r; };
+      await window.SmylInventory.reload(); window.__inventoryCalls.length = 0;
+      window.dispatchEvent(new CustomEvent('smyl:appointment-completed', { detail: { appointment: app } }));
+      return { n: pieces.length };
+    });
+    await pg.waitForSelector('#inventory-material-toast', { timeout: 8000 }).catch(() => {});
+    const toast = await pg.evaluate(() => (document.querySelector('#inventory-material-toast') || {}).innerText || '');
+    const posts = await pg.evaluate(() => window.__inventoryCalls.filter(c => c.rpc === 'smyl_post_inventory_movement').map(c => ({ reason: c.args.p_reason, lines: c.args.p_lines.length, app: c.args.p_appointment_id })));
+    check(info.n >= 1 && /Material descontado/.test(toast), `descuento automático: aviso «${toast.replace(/\s+/g, ' ').slice(0, 90)}»`);
+    check(posts.length === 1 && posts[0].reason === 'Descuento automático del kit' && posts[0].app === 'cita-auto' && posts[0].lines === info.n, `descuento automático: un solo movimiento ligado a la cita ${JSON.stringify(posts)}`);
+    check(await pg.evaluate(() => !!document.querySelector('#inventory-material-toast [data-undo]')), 'descuento automático: ofrece «Deshacer»');
+    check(!errs.filter(e => !/ERR_FAILED/.test(e)).length, `descuento automático: sin errores de página ${JSON.stringify(errs.slice(0, 2))}`);
+    await pg.screenshot({ path: path.join(shots, 'inventario-descuento-automatico-celular.png') });
+    await pg.close();
+  }
   await b.close(); server.close();
   console.log(failures ? failures + ' falla(s)' : 'Todo bien');
   process.exit(failures ? 1 : 0);
