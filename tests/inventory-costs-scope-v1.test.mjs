@@ -38,6 +38,6 @@ test('el costo del material de la cita exige inventory.costs y la interfaz no mu
 
 test('web y móvil publican los mismos archivos con versiones nuevas', () => {
   for (const f of ['smyl-inventory.js', 'smyl-clinic-admin.js', 'app.html', 'sw.js']) assert.equal(read(f), read(`mobile/www/${f}`), `${f} idéntico en mobile/www`);
-  assert.match(read('app.html'), /smyl-inventory\.js\?v=27/);
+  assert.match(read('app.html'), /smyl-inventory\.js\?v=28/);
   assert.match(read('sw.js'), /inventario-costos-alcance-v1/);
 });

@@ -109,6 +109,38 @@ server.listen(0, '127.0.0.1', async () => {
     check(!(await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `se acabó (${name}): sin scroll horizontal`);
     await pg.close();
   }
+  // Fase 3: aviso «se acaba en N semanas» en la lista y «Cuándo se acaba» en la ficha (rendimiento con datos ficticios).
+  for (const [name, w, h] of [['escritorio', 1280, 900], ['celular', 390, 844]]) {
+    const pg = await b.newPage({ viewport: { width: w, height: h } }); const errs = [];
+    pg.on('pageerror', e => errs.push(e.message.slice(0, 200))); pg.on('dialog', d => d.accept());
+    await pg.addInitScript(() => {
+      let real; Object.defineProperty(window, 'sb', { configurable: true, get: () => real, set: v => {
+        real = v; const original = v.rpc.bind(v);
+        v.rpc = (name, args) => {
+          if (name !== 'smyl_inventory_movements_page') return original(name, args);
+          const item = (window.__inventoryDB.smyl_inventory_items || []).find(i => /Resina/.test(i.name));
+          const rows = item ? Array.from({ length: 30 }, (_, i) => ({ total_count: 30, id: 'm' + i, movement_type: 'consumption', reason: 'Se terminó un envase', occurred_at: new Date(Date.now() - (i + 1) * 86400000).toISOString(), reversed: false, lines: [{ item_id: item.id, quantity: 1 }] })) : [];
+          return Promise.resolve({ data: rows, error: null });
+        };
+      } });
+      window.__forecastSetup = true;
+    });
+    await pg.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { (window.__inventoryDB.smyl_inventory_items || []).forEach(i => { if (/Resina/.test(i.name)) { i.usage_mode = 'container'; i.created_at = new Date(Date.now() - 200 * 86400000).toISOString(); } }); }); });
+    await pg.goto(`http://127.0.0.1:${server.address().port}/tests/fixtures/smyl-inventory-simple-preview.html`);
+    await pg.waitForFunction(() => document.querySelector('#p-inventario')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+    await pg.waitForSelector('#p-inventario .inventory-forecast', { timeout: 8000 }).catch(() => {});
+    const chip = await pg.evaluate(() => (document.querySelector('#p-inventario .inventory-forecast') || {}).textContent || '');
+    check(/^Se acaba en (menos de una semana|una semana|unas \d+ semanas)$/.test(chip), `cuándo se acaba (${name}): la lista avisa en el producto de envase «${chip}»`);
+    check(await pg.evaluate(() => document.querySelectorAll('#p-inventario .inventory-forecast').length === 1), `cuándo se acaba (${name}): solo en el producto que lo necesita`);
+    await pg.screenshot({ path: path.join(shots, `inventario-se-acaba-lista-${name}.png`) });
+    await pg.evaluate(() => window.SmylInventoryUx.openProduct(window.__inventoryDB.smyl_inventory_items.find(i => /Resina/.test(i.name)).id));
+    await pg.waitForSelector('#inventory-dialog [data-ficha-forecast]:not([hidden])', { timeout: 8000 }).catch(() => {});
+    const ficha = await pg.evaluate(() => (document.querySelector('#inventory-dialog [data-ficha-forecast]') || {}).innerText || '');
+    check(/Cuándo se acaba/.test(ficha) && /Usas cerca de/.test(ficha), `cuándo se acaba (${name}): la ficha explica cuánto se usa «${ficha.replace(/\s+/g, ' ').slice(0, 120)}»`);
+    await pg.screenshot({ path: path.join(shots, `inventario-se-acaba-ficha-${name}.png`) });
+    check(!errs.filter(e => !/ERR_FAILED/.test(e)).length, `cuándo se acaba (${name}): sin errores de página ${JSON.stringify(errs.slice(0, 2))}`);
+    await pg.close();
+  }
   await b.close(); server.close();
   console.log(failures ? failures + ' falla(s)' : 'Todo bien');
   process.exit(failures ? 1 : 0);
