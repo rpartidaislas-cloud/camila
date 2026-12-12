@@ -43,7 +43,7 @@ export const HISTORY_SCHEMA = obj({
   alerts: obj({ status: statusProp, items: list(obj({ text: str, quote: str })) }),
   allergies: obj({ status: statusProp, records: list(obj({ substance: str, reaction: str, severity: { type: 'string', enum: SEVERITY }, quote: str })) }),
   conditions: obj({ status: statusProp, records: list(obj({ name: str, diagnosed_at: str, status: { type: 'string', enum: COND_STATUS }, quote: str })) }),
-  medications: obj({ status: statusProp, records: list(obj({ name: str, dose: str, frequency: str, changed_at: str, quote: str })) }),
+  medications: obj({ status: statusProp, records: list(obj({ name: str, dose: str, frequency: str, reason: str, changed_at: str, quote: str })) }),
   surgeries: obj({ status: statusProp, records: list(obj({ procedure: str, date: str, quote: str })) }),
   dental: obj({ status: statusProp, history_text: str, last_visit: str, quote: str }),
   habits: obj({ status: statusProp, text: str, quote: str }),
@@ -76,7 +76,7 @@ Reglas obligatorias:
 - Si en una pregunta posterior el paciente corrige lo que dijo, usa la versión corregida.
 - Un registro por elemento (una alergia, un medicamento, una cirugía…). Usa el nombre tal como se dijo, con ortografía correcta.
 - Alergias: severity "high" solo si describe anafilaxia, dificultad para respirar, hinchazón de garganta o hospitalización; "moderate"/"low" solo si se describe; si no, "".
-- Medicamentos: dosis y frecuencia solo si se dijeron (ej. "500 mg", "cada 12 horas").
+- Medicamentos: dosis y frecuencia solo si se dijeron (ej. "500 mg", "cada 12 horas"). reason = para qué dijo la persona que lo toma, breve y con sus palabras (ej. "la presión"); si no lo dijo, "". Si no recordó el nombre, name = "No recuerda el nombre" (exacto) y conserva reason. Nunca inventes nombres de medicamentos ni dosis.
 - Fechas: formato AAAA-MM-DD, o AAAA-MM si solo se dijo mes y año. Si solo hay un año o una fecha relativa ("hace 3 años"), escribe el texto tal cual dicho (ej. "2019", "hace 3 años").
 - alerts: condiciones que cambian la atención dental (anticoagulantes, marcapasos, embarazo, bifosfonatos, diabetes descontrolada, hipertensión, problemas de coagulación, cardiopatía, etc.) SOLO si se mencionaron.
 - dental.history_text: empieza con «Motivo de consulta: …». Si hay dolor, agrega desde cuándo, intensidad 0-10, localización y qué lo empeora o alivia, solo si se dijeron. Después tratamientos dentales previos, complicaciones con anestesia, sensibilidad o sangrado. Frases clínicas breves.
@@ -197,13 +197,15 @@ export function normalizeHistory(raw, transcript) {
 
   const me = r.medications || {};
   doc.medication_records = rows('medications', me.records, (it) => {
-    const name = text(it.name, 120); if (!name) return null;
+    let name = text(it.name, 120); if (!name) return null;
+    if (plain(name) === plain(MED_NAME_UNKNOWN)) name = MED_NAME_UNKNOWN;
     const [changed_at, extra] = splitDate(it.changed_at, 'date');
     note('medications', name, it.quote);
-    return { name: withExtra(name, extra && `desde ${extra}`), dose: text(it.dose, 60), frequency: text(it.frequency, 80), changed_at };
+    return { name: withExtra(name, extra && `desde ${extra}`), dose: text(it.dose, 60), frequency: text(it.frequency, 80), reason: text(it.reason, 80), changed_at };
   });
   doc.medications_status = docStatus(status(me.status), doc.medication_records.length);
   coverage.medications = status(me.status);
+  const medFollow = medNameFollowUp(doc.medication_records);
 
   const su = r.surgeries || {};
   doc.surgery_records = rows('surgeries', su.records, (it) => {
@@ -243,7 +245,8 @@ export function normalizeHistory(raw, transcript) {
   doc.notes = text(r.notes, 1500);
 
   const followUps = (Array.isArray(r.follow_ups) ? r.follow_ups : []).map((v) => text(v, 200)).filter(Boolean).slice(0, 6);
-  return { document: doc, evidence: evidence.slice(0, 120), needs_review: needsReview.slice(0, 20), follow_ups: followUps, coverage };
+  if (medFollow && !followUps.includes(medFollow)) followUps.unshift(medFollow);
+  return { document: doc, evidence: evidence.slice(0, 120), needs_review: needsReview.slice(0, 20), follow_ups: followUps.slice(0, 6), coverage };
 }
 
 export function surfaceAllowed(tooth, surface) {
@@ -288,7 +291,7 @@ export const INTERVIEW_GUIDE = [
   { key: 'alerts', title: 'Alertas médicas', questions: ['¿Toma anticoagulantes o aspirina?', '¿Tiene marcapasos, problemas del corazón o de coagulación?', '¿Está embarazada o en lactancia?'] },
   { key: 'conditions', title: 'Condiciones médicas', questions: ['¿Tiene alguna enfermedad, por ejemplo diabetes, presión alta, problemas del corazón, asma, tiroides, epilepsia, hepatitis, problemas del riñón o artritis? Menciona solo algunos ejemplos para que la persona recuerde; no leas toda la lista.', '¿Desde cuándo? ¿Está controlada?'] },
   { key: 'mental_health', title: 'Salud mental', questions: ['Con toda confianza y sin presión: ¿vive con alguna condición de salud mental, como ansiedad o depresión? Si prefiere no decirlo, no hay problema.', 'Solo si dijo que sí: ¿hay algo que le ayude a sentirse tranquilo(a) en consulta, o algo que prefiera evitar? Es opcional.'] },
-  { key: 'medications', title: 'Medicamentos', questions: ['¿Qué medicamentos toma actualmente?', '¿Qué dosis y cada cuánto?'] },
+  { key: 'medications', title: 'Medicamentos', questions: ['¿Qué medicamentos toma actualmente?', '¿Para qué toma cada uno? (por ejemplo, la presión, el azúcar, el corazón, el estómago, el dolor o los huesos)', '¿Qué dosis y cada cuánto? Si no recuerda el nombre o la dosis, está bien: que diga para qué lo toma y que lleve la caja o la receta a su cita.', 'Si es para el corazón: ¿alguno es para que la sangre no coagule?'] },
   { key: 'surgeries', title: 'Cirugías y hospitalizaciones', questions: ['¿Lo han operado u hospitalizado?', '¿De qué y cuándo?'] },
   { key: 'dental', title: 'Motivo de consulta y antecedentes dentales', questions: ['¿Qué le trae hoy a consulta?', 'Si hay dolor: ¿desde cuándo? Del 0 al 10, ¿qué tanto duele? ¿Qué lo empeora?', '¿Cuándo fue su última visita al dentista?', '¿Ha tenido problemas con la anestesia, sangrado o sensibilidad?'] },
   { key: 'habits', title: 'Hábitos', questions: ['¿Fuma o toma alcohol?', '¿Aprieta o rechina los dientes?', '¿Cuántas veces se cepilla al día? ¿Usa hilo dental?'] },
@@ -390,6 +393,8 @@ Orden de la entrevista:
 ${sections}
 
 Reglas de la entrevista:
+- Nunca sugieras nombres de medicamentos ni dosis; si no los recuerda, registra para qué lo toma.
+- Si pregunta si debe suspender, cambiar o seguir tomando un medicamento, no lo indiques: dile que no cambie nada por su cuenta, que siga lo que le indicó su médico y que lo comente ${intake ? 'con el equipo de la clínica' : 'con el doctor en su cita'}.
 - Si responde «sí» a algo, repregunta lo necesario (qué medicamento, dosis, cada cuánto, qué reacción tuvo, desde cuándo).
 - En cuanto escuches una alergia grave, anticoagulante, marcapasos o enfermedad del corazón, embarazo u otra condición de riesgo, llama a la función registrar_alerta y continúa con naturalidad.
 - Salud mental: pregunta con tacto y sin insistir; es opcional y puede no responder. Solo si dice que sí, pregunta qué le ayuda a sentirse tranquilo(a) en consulta o qué prefiere evitar. No comentes, no diagnostiques ni ofrezcas consejos.
@@ -434,7 +439,7 @@ export function summarizeKnownHistory(doc) {
   else if (d.conditions_status === 'no') out.push('Condiciones médicas: negó tener');
   const mental = list(d.mental_health).map((x) => t(x, 80)).filter(Boolean);
   if (mental.length) out.push(`Salud mental: ${mental.join(', ')}`);
-  const meds = list(d.medication_records).map((r) => [t(r && r.name), t(r && r.dose, 40), t(r && r.frequency, 60)].filter(Boolean).join(' ')).filter(Boolean);
+  const meds = list(d.medication_records).map((r) => { const base = [t(r && r.name), t(r && r.dose, 40), t(r && r.frequency, 60)].filter(Boolean).join(' '); const why = t(r && r.reason, 80); return base && why ? `${base} (${why})` : base; }).filter(Boolean);
   if (meds.length) out.push(`Medicamentos: ${meds.join('; ')}`);
   else if (d.medications_status === 'no') out.push('Medicamentos: negó tomar');
   const surgeries = list(d.surgery_records).map((r) => t(r && r.procedure)).filter(Boolean);
@@ -459,6 +464,30 @@ export const FORM_HABIT_OPTIONS = [
   ['respiracion_oral', 'Respira por la boca'], ['unas', 'Se muerde las uñas'], ['azucar', 'Consume dulces o refrescos a diario'],
 ];
 const YNU = ['yes', 'no', 'unknown'];
+
+/* BORRADOR: «¿Para qué lo toma?». La lista de motivos del medicamento la debe validar el responsable clínico antes de darla por buena.
+ * Solo orienta a la persona sobre PARA QUÉ toma algo: nunca sugiere nombres de medicamentos ni dosis. [clave, texto]. Las copias de
+ * entrevista-inicial.html las vigila una prueba. */
+export const MED_REASON_OPTIONS = [
+  ['presion', 'La presión'],
+  ['azucar', 'El azúcar (diabetes)'],
+  ['corazon', 'El corazón'],
+  ['coagulacion', 'Para que la sangre no coagule'],
+  ['estomago', 'El estómago o la acidez'],
+  ['dolor', 'Dolor o inflamación'],
+  ['tiroides', 'La tiroides'],
+  ['colesterol', 'El colesterol'],
+  ['animo', 'Ánimo, ansiedad o sueño'],
+  ['huesos', 'Los huesos (osteoporosis)'],
+  ['hormonas', 'Anticonceptivo u hormonas'],
+  ['reservado', 'Prefiero no decirlo'],
+  ['otro', 'Otra cosa'],
+];
+/* Texto que se guarda como nombre cuando la persona no recuerda cómo se llama el medicamento (así los filtros por nombre siguen funcionando y el dentista puede sobrescribirlo). */
+export const MED_NAME_UNKNOWN = 'No recuerda el nombre';
+export function medNameFollowUp(records) {
+  return (Array.isArray(records) ? records : []).some((m) => m && String(m.name || '').startsWith(MED_NAME_UNKNOWN)) ? 'Confirmar nombre del medicamento (pedir la caja o la receta)' : '';
+}
 
 /* BORRADOR: la lista de enfermedades que el paciente puede marcar. La debe validar el responsable clínico antes de darla por buena.
  * [clave, texto, sinónimos]: los sinónimos sirven para marcar de antemano lo que la persona ya dijo por voz (sin acentos ni mayúsculas;
@@ -591,7 +620,7 @@ export function buildFromForm(raw) {
   doc.comfort_options = doc.mental_health.length ? cleanComfort(a.comfort_options) : [];
   doc.comfort_notes = doc.mental_health.length ? text(a.comfort_notes, 300) : '';
 
-  doc.medication_records = rows(a.medications, (r) => { const name = text(r.name, 120); return name ? { name, dose: text(r.dose, 60), frequency: text(r.frequency, 80), changed_at: '' } : null; });
+  doc.medication_records = rows(a.medications, (r) => { const name = text(r.name, 120) || (r.name_unknown === true ? MED_NAME_UNKNOWN : ''); return name ? { name, dose: text(r.dose, 60), frequency: text(r.frequency, 80), reason: text(r.reason, 80), changed_at: '' } : null; });
   coverage.medications = doc.medication_records.length ? 'yes' : st(a.medications_status);
   doc.medications_status = docStatus(coverage.medications, doc.medication_records.length);
 
@@ -632,6 +661,10 @@ export function buildFromForm(raw) {
   }
   const followUps = [];
   if (doc.medication_records.some((m) => !m.dose)) followUps.push('Confirmar dosis de los medicamentos que refirió');
+  const medNameFollow = medNameFollowUp(doc.medication_records);
+  if (medNameFollow) followUps.push(medNameFollow);
+  // «Los huesos» no marca ninguna alerta por su cuenta: si la persona no marcó bifosfonatos, lo confirma el profesional.
+  if (doc.medication_records.some((m) => m.reason === MED_REASON_OPTIONS.find((o) => o[0] === 'huesos')[1]) && !alertKeys.includes('bifosfonatos')) followUps.push('Confirmar qué medicamento toma para los huesos (pedir la caja o la receta)');
   if (doc.allergy_records.some((r) => !r.reaction)) followUps.push('Preguntar qué reacción tuvo en sus alergias');
   if (doc.mental_health.length && !doc.comfort_options.length && !doc.comfort_notes) followUps.push('Preguntar qué le ayuda a sentirse tranquilo(a) en consulta');
   for (const k of HISTORY_SECTIONS) if (!coverage[k] || coverage[k] === 'not_asked') followUps.push(`Preguntar en consulta: ${SECTION_LABELS[k]}`);
