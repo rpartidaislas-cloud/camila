@@ -136,7 +136,7 @@ test('ficha: el editor tiene «¿Para qué lo toma?» y la copia del celular es 
   for (const f of ['entrevista-inicial.html', 'smyl-history-model.js', 'smyl-patient-360.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
   assert.match(read('app.html'), /smyl-history-model\.js\?v=8/);
   assert.match(read('sw.js'), /smyl-history-model\.js\?v=8/);
-  assert.match(read('sw.js'), /smyl-patient-360\.js\?v=86/);
+  assert.match(read('sw.js'), /smyl-patient-360\.js\?v=87/);
   assert.match(read('sw.js'), /-medicamentos-para-que-v2(?:-[a-z0-9]+)*';/);
 });
 
