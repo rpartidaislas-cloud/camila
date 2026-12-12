@@ -52,12 +52,8 @@ test('Inventario: identidad de operaciones, conteo, existencia utilizable, histo
   });
 
   await t.test('preparación guiada y contexto de sucursal/almacén', async () => {
-    const card = page.locator('.inventory-readiness');
-    assert.equal(await card.count(), 1);
-    assert.match(await card.innerText(), /Preparación del inventario/);
-    await card.locator('summary').click();
-    assert.match(await card.innerText(), /Proveedores/);
-    assert.match(await card.innerText(), /Mínimos/);
+    // Con productos y existencias ya cargados, la preparación (solo 2 pasos) está completa y no estorba.
+    assert.equal(await page.locator('.inventory-readiness').count(), 0);
     assert.match(await page.locator('#inventory-context').innerText(), /Viendo/);
     await stock.locator('[data-section="catalog"][data-focus="inventory-locations"]').first().waitFor({ state: 'visible' });
     assert.equal(await stock.locator('[data-section="catalog"][data-focus="inventory-kits"]').first().isVisible(), true, 'Almacenes y Kits son visibles para quien administra');

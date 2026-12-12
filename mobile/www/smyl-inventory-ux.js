@@ -85,6 +85,7 @@
       + '<section><h3>Existencias</h3>' + (rows.length ? '<table class="inventory-table"><thead><tr><th>Ubicación</th><th>Utilizable</th><th>Total</th><th>Mínimo</th></tr></thead><tbody>' + rows.map(function (r) {
         var exp = c.expiredQty(r); return '<tr><td>' + esc(r.location_name) + '</td><td>' + c.fmt(c.usableQty(r)) + ' ' + esc(r.unit) + (r.below_minimum ? ' <b class="inventory-shortage">Por reponer</b>' : '') + '</td><td>' + c.fmt(r.on_hand) + (exp > 0 ? ' <small class="inventory-expired-note">' + c.fmt(exp) + ' vencidas</small>' : '') + '</td><td>' + (Number(r.minimum_quantity) > 0 ? c.fmt(r.minimum_quantity) : '<small>Sin definir</small>') + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>Este producto aún no tiene existencias en ninguna ubicación.</p>') + '</section>'
+      + '<section data-ficha-forecast class="inventory-ficha-forecast" hidden></section>'
       + (lots.length ? '<section><h3>Lotes</h3><ul class="inventory-ficha-list">' + lots.filter(function (l) { return Number(l.on_hand) > 0; }).map(function (l) {
         var loc = c.by(c.state.locations, l.location_id), expired = l.expires_on && new Date(l.expires_on + 'T23:59:59') < new Date();
         return '<li><span>' + esc([l.lot_code || 'Lote', l.serial_number && 'serie ' + l.serial_number].filter(Boolean).join(' · ')) + '<small>' + esc(loc ? loc.name : '') + '</small></span><span>' + c.fmt(l.on_hand) + (l.expires_on ? ' · ' + (expired ? '<b class="inventory-expired-note">venció ' : 'vence ') + esc(c.date(l.expires_on)) + (expired ? '</b>' : '') : '') + '</span></li>';
@@ -108,6 +109,18 @@
         if (b) b.disabled = true;
         try { await run(itemId); d.close(); } catch (e) { c.notify(c.error(e), 'error'); if (b) b.disabled = false; }
       });
+    }
+    // Cuándo se acaba y cuánto rinde un envase (solo productos que duran varios pacientes; sale de los «Se terminó» ya registrados).
+    if (it.usage_mode === 'container' && window.SmylInventory && window.SmylInventory.forecastFor) {
+      window.SmylInventory.forecastFor(itemId).then(function (r) {
+        var host = d.querySelector('[data-ficha-forecast]'); if (!host || !r) return;
+        var f = r.forecast, html = '';
+        if (f.state === 'ok') html = '<strong>' + esc(f.text) + '</strong><small>' + esc(f.detail) + '</small>';
+        else if (f.state === 'few') html = '<small>Aún no hay suficientes datos para estimar cuándo se acaba. Se calcula solo con cada «Se terminó».</small>';
+        else if (f.state === 'out') html = '<strong>Ya no hay</strong>';
+        if (r.yield) html += '<small>Cada envase rinde cerca de ' + r.yield + (r.yield === 1 ? ' cita.' : ' citas.') + '</small>';
+        if (html) { host.innerHTML = '<h3>Cuándo se acaba</h3>' + html; host.hidden = false; }
+      }).catch(function () { /* sin estimación: no estorba */ });
     }
     quick('finished', function (id) { return window.SmylInventory.finishItem(id); });
     quick('depleted', function (id) { return window.SmylInventory.depletedItem(id); }, 'Se dejará en cero lo que hay registrado y quedará en el historial como «Se agotó».');
@@ -135,13 +148,12 @@
     var suppliers = s.suppliers.filter(function (x) { return x.active !== false; });
     var linked = new Set((s.supplierItems || []).map(function (l) { return l.item_id; }).concat(items.filter(function (x) { return x.preferred_supplier_id; }).map(function (x) { return x.id; })));
     return {
-      steps: [
-        { key: 'locations', title: 'Almacenes', done: locs.length > 0, detail: locs.length ? locs.length + (locs.length === 1 ? ' almacén activo' : ' almacenes activos') : 'Crea el lugar donde guardas el material.', action: 'Agregar almacén', run: 'location' },
+      steps: (locs.length ? [] : [
+        { key: 'locations', title: 'Almacén', done: false, detail: 'Crea el lugar donde guardas el material (solo la primera vez).', action: 'Agregar almacén', run: 'location' }
+      ]).concat([
         { key: 'items', title: 'Productos', done: items.length > 0, detail: items.length ? items.length + ' en el catálogo' : 'Agrega tus productos uno por uno o impórtalos desde Excel.', action: 'Importar CSV', run: 'import', alt: 'Agregar producto', altRun: 'item' },
         { key: 'stock', title: 'Existencias', done: stocked, detail: stocked ? 'Hay existencias registradas' : 'Registra cuánto tienes hoy (al crear el producto, al importar o con un conteo).', action: 'Hacer conteo físico', run: 'count' },
-        { key: 'minimums', title: 'Mínimos', done: items.length > 0 && withoutMin.length === 0, detail: items.length ? (items.length - withoutMin.length) + ' de ' + items.length + ' productos con mínimo' : 'Define cuándo avisar que falta material.', action: withoutMin.length ? 'Definir el siguiente mínimo' : '', run: 'minimum', target: withoutMin[0] },
-        { key: 'suppliers', title: 'Proveedores', done: suppliers.length > 0 && items.length > 0 && items.every(function (x) { return linked.has(x.id); }), detail: suppliers.length ? linked.size + ' de ' + items.length + ' productos con proveedor' : 'Agrega a quién le compras para preparar pedidos.', action: suppliers.length ? 'Vincular proveedores' : 'Agregar proveedor', run: suppliers.length ? 'catalog' : 'supplier' }
-      ], withoutMin: withoutMin.length, items: items.length
+      ]), withoutMin: withoutMin.length, items: items.length
     };
   }
   function renderReadiness() {
@@ -149,8 +161,8 @@
     if (!c.state.canManage || !c.state.loaded) { host.innerHTML = ''; return; }
     var r = readiness(), done = r.steps.filter(function (x) { return x.done; }).length;
     if (done === r.steps.length) { host.innerHTML = ''; return; }
-    host.innerHTML = '<details class="inventory-readiness"' + (done < 3 ? ' open' : '') + '><summary><span>Preparación del inventario</span><b>' + done + ' de ' + r.steps.length + '</b></summary>'
-      + '<p>Con estos pasos las alertas de «Por reponer» y los pedidos sugeridos funcionan de verdad. Mientras falten mínimos, un «0» no significa que todo esté abastecido.</p><ol>'
+    host.innerHTML = '<details class="inventory-readiness"' + (done < 2 ? ' open' : '') + '><summary><span>Preparación del inventario</span><b>' + done + ' de ' + r.steps.length + '</b></summary>'
+      + '<p>Solo dos pasos: agrega tus productos y cuenta lo que hay. El aviso de «cuándo avisarme» y el proveedor se definen en cada producto, cuando los necesites.</p><ol>'
       + r.steps.map(function (x) { return '<li data-done="' + x.done + '"><span class="inventory-readiness-mark" aria-hidden="true">' + (x.done ? '✓' : '') + '</span><div><strong>' + esc(x.title) + '</strong><small>' + esc(x.detail) + '</small></div>' + (!x.done || x.key === 'minimums' && x.action ? '<span class="inventory-readiness-actions"><button type="button" class="btn btn-secondary btn-sm" data-ready="' + x.run + '"' + (x.target ? ' data-target="' + esc(x.target.id) + '"' : '') + '>' + esc(x.action) + '</button>' + (x.alt ? '<button type="button" class="inventory-link" data-ready="' + x.altRun + '">' + esc(x.alt) + '</button>' : '') + '</span>' : '') + '</li>'; }).join('') + '</ol></details>';
     host.querySelectorAll('[data-ready]').forEach(function (b) {
       b.onclick = function () {

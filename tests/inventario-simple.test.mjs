@@ -64,9 +64,9 @@ test('el alta usa el formulario completo dentro de «Más opciones», manda usag
 
 test('el módulo se publica antes que el inventario en web, móvil y PWA, con copias idénticas', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=2"><\/script>\s*<script defer src="smyl-inventory\.js\?v=27"><\/script>/, f);
+    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=4"><\/script>\s*<script defer src="smyl-inventory\.js\?v=29"><\/script>/, f);
   }
-  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=2'/, f);
+  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=4'/, f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-inventory-simple\.js/);
   for (const f of ['smyl-inventory-simple.js', 'smyl-inventory.js', 'smyl-inventory.css', 'sw.js', 'app.html']) assert.equal(read(f), read('mobile/www/' + f), f);
 });
@@ -99,7 +99,7 @@ test('fase 2: «Se terminó» y «Ya no hay más» usan el registro de movimient
   assert.match(inv, /if\(!state\.canConsume\)throw new Error\('Tu rol puede consultar inventario, pero no registrar consumos\.'\)/);
   assert.match(inv, /p_movement_type:'adjustment_out'[^}]*p_reason:S\.DEPLETED_REASON/, '«Ya no hay más» deja en cero con un ajuste de salida');
   assert.match(inv, /if\(!state\.canAdjust\)throw new Error\('Hay '/, 'sin permiso de ajustar no se puede dejar en cero');
-  assert.match(inv, /openRanOut:function\(\)\{return openRanOutFlow\(\);\},finishItem:finishOne,depletedItem:depletedItem/);
+  assert.match(inv, /openRanOut:function\(\)\{return openRanOutFlow\(\);\},forecastFor:forecastFor,finishItem:finishOne,depletedItem:depletedItem/);
   assert.match(inv, /if\(!state\.canConsume\)\{notify\('Tu rol puede consultar inventario, pero no registrar consumos\.','error'\);return false;\}/);
   const ux = read('smyl-inventory-ux.js');
   assert.match(ux, /data-act="finished">Se terminó un envase/);
@@ -112,4 +112,80 @@ test('fase 2: «Se terminó» y «Ya no hay más» usan el registro de movimient
   assert.match(tools, /b\.hidden = true/, 'oculta hasta confirmar el permiso');
   assert.doesNotMatch(read('smyl-inventory-simple.js'), /\.insert\(|\.update\(|\.delete\(/);
   for (const f of ['smyl-inventory.js', 'smyl-inventory-ux.js', 'smyl-inventory-simple.js', 'smyl-clinical-tools.js', 'smyl-clinical-tools.css', 'smyl-inventory.css']) assert.equal(read(f), read('mobile/www/' + f), f);
+});
+
+test('fase 3: «se acaba en N semanas» sale de los «Se terminó»; con pocos datos no inventa una cifra', () => {
+  const now = Date.parse('2026-12-11T12:00:00Z'), ago = (d) => new Date(now - d * 86400000).toISOString();
+  const events = [{ item_id: 'a', at: ago(40), qty: 1 }, { item_id: 'a', at: ago(20), qty: 1 }, { item_id: 'a', at: ago(5), qty: 1 }, { item_id: 'b', at: ago(3), qty: 1 }];
+  const ok = S.forecast({ events, itemId: 'a', stock: 2, now, createdAt: ago(200) });
+  assert.equal(ok.state, 'ok');
+  assert.equal(ok.containers, 3);
+  assert.match(ok.text, /^Se acaba en unas \d+ semanas$/);
+  assert.match(ok.detail, /Usas 1 envase cada \d+ días \(3 envases en 8 semanas\)/);
+  assert.equal(S.forecast({ events, itemId: 'b', stock: 2, now, createdAt: ago(200) }).state, 'few', 'un solo envase no basta para estimar');
+  assert.equal(S.forecast({ events, itemId: 'a', stock: 2, now, createdAt: ago(5) }).state, 'few', 'un producto nuevo (menos de 14 días) todavía no tiene historial');
+  const out = S.forecast({ events, itemId: 'a', stock: 0, now });
+  assert.deepEqual([out.state, out.text], ['out', 'Ya no hay']);
+  const fast = S.forecast({ events: Array.from({ length: 12 }, (_, i) => ({ item_id: 'a', at: ago(i * 4 + 1), qty: 1 })), itemId: 'a', stock: 2, now, createdAt: ago(300) });
+  assert.equal(fast.short, true, 'avisa cuando quedan 4 semanas o menos'); assert.match(fast.detail, /Usas cerca de 1\.5 envases por semana/);
+  assert.equal(S.forecast({ events, itemId: 'a', stock: 500, now, createdAt: ago(200) }).text, 'Se acaba en más de 6 meses');
+});
+
+test('fase 3: los envases corregidos (reversa) no cuentan y el rendimiento pide datos suficientes', () => {
+  const rows = [{ reason: S.FINISH_REASON, occurred_at: '2026-12-01T10:00:00Z', lines: [{ item_id: 'a', quantity: 1 }] },
+    { reason: S.FINISH_REASON, reversed: true, occurred_at: '2026-12-02T10:00:00Z', lines: [{ item_id: 'a', quantity: 1 }] },
+    { reason: S.FINISH_REASON, reversal_of: 'x', occurred_at: '2026-12-03T10:00:00Z', lines: [{ item_id: 'a', quantity: 1 }] },
+    { reason: 'Material utilizado', occurred_at: '2026-12-04T10:00:00Z', lines: [{ item_id: 'a', quantity: 1 }] }];
+  assert.equal(S.finishEvents(rows).length, 1);
+  assert.equal(S.yieldPerContainer(30, 3), 10);
+  assert.equal(S.yieldPerContainer(4, 3), null, 'pocas citas');
+  assert.equal(S.yieldPerContainer(30, 1), null, 'un solo envase');
+});
+
+test('fase 3: la lista y la ficha muestran el aviso solo en productos de envase y sin pedir captura', () => {
+  const inv = read('smyl-inventory.js');
+  assert.match(inv, /p_search:S\.FINISH_REASON,p_types:\['consumption'\]/, 'lee solo los «Se terminó»');
+  assert.match(inv, /if\(!item\|\|item\.usage_mode!=='container'\)return;\s*var f=forecastOf\(item\);if\(f\.state!=='ok'\|\|!f\.short\)return;/, 'en la lista solo cuando queda poco');
+  assert.match(inv, /warmForecast\(\);/);
+  assert.match(inv, /state\.finishEvents=null;\s*await postMovement\(newScope\('finish'\)/, 'un nuevo «Se terminó» refresca el cálculo');
+  const ux = read('smyl-inventory-ux.js');
+  assert.match(ux, /data-ficha-forecast/); assert.match(ux, /Cuándo se acaba/);
+  assert.match(ux, /Aún no hay suficientes datos para estimar/);
+  for (const f of ['smyl-inventory.js', 'smyl-inventory-ux.js', 'smyl-inventory-simple.js', 'smyl-inventory.css']) assert.equal(read(f), read('mobile/www/' + f), f);
+});
+
+test('fase 4: el kit se descuenta solo únicamente cuando todo se gasta completo y alcanza', () => {
+  
+  const items = [
+    { id: 'a', name: 'Guantes', usage_mode: 'piece', active: true },
+    { id: 'b', name: 'Anestesia', usage_mode: 'piece', active: true },
+    { id: 'c', name: 'Resina', usage_mode: 'container', active: true },
+    { id: 'd', name: 'Lote', usage_mode: 'piece', active: true, track_lot: true }
+  ];
+  const locations = [{ id: 'L1', active: true }];
+  const snapshot = [{ item_id: 'a', location_id: 'L1', on_hand: 10 }, { item_id: 'b', location_id: 'L1', on_hand: 2 }, { item_id: 'c', location_id: 'L1', on_hand: 3 }, { item_id: 'd', location_id: 'L1', on_hand: 5 }];
+  const plan = k => S.autoKitPlan({ kit: k, items, locations, snapshot });
+  const ok = plan([{ item_id: 'a', expected_quantity: 2 }, { item_id: 'b', expected_quantity: 1 }]);
+  assert.equal(ok.ok, true); assert.equal(ok.location_id, 'L1'); assert.deepEqual(ok.lines.map(l => [l.item_id, l.quantity]), [['a', 2], ['b', 1]]);
+  assert.equal(plan([]).reason, 'sin_kit');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 1 }, { item_id: 'c', expected_quantity: 1 }]).reason, 'no_completo');
+  assert.equal(plan([{ item_id: 'd', expected_quantity: 1 }]).reason, 'controles');
+  assert.equal(plan([{ item_id: 'b', expected_quantity: 3 }]).reason, 'existencia');
+  assert.equal(plan([{ item_id: 'zz', expected_quantity: 1 }]).reason, 'producto');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 0 }]).reason, 'cantidad');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 1 }, { item_id: 'a', expected_quantity: 1 }]).reason, 'cantidad');
+  assert.equal(S.autoKitPlan({ kit: [{ item_id: 'a', expected_quantity: 1 }], items, locations: [{ id: 'L1' }, { id: 'L2' }], snapshot }).reason, 'ubicaciones');
+  assert.equal(S.autoKitPlan({ kit: [{ item_id: 'a', expected_quantity: 1 }], items, locations: [{ id: 'L1' }, { id: 'L2', active: false }], snapshot }).ok, true);
+});
+
+test('fase 4: cableado del descuento automático, la preparación en 2 pasos y el conteo', () => {
+  const js = fs.readFileSync(new URL('../smyl-inventory.js', import.meta.url), 'utf8');
+  const ux = fs.readFileSync(new URL('../smyl-inventory-ux.js', import.meta.url), 'utf8');
+  assert.match(js, /var auto=await autoDeductKit\(app\);\s*if\(auto\)\{autoDeductToast\(auto\);return;\}/);
+  assert.match(js, /materialState\(st\)!=='pending'\)return null;\s*var id=await postMovement\('autokit:'\+app\.id/);
+  assert.match(js, /p_reason:S\.AUTO_REASON/);
+  assert.match(js, /data-undo/);
+  assert.doesNotMatch(ux, /key: 'minimums'|key: 'suppliers'/);
+  assert.match(ux, /locs\.length \? \[\] : \[/);
+  assert.match(js, /locs\.length===1\?locs\[0\]\.id/);
 });

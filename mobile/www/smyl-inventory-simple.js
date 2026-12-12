@@ -64,6 +64,7 @@
   // Motivos fijos: así se reconocen los eventos «se terminó» y «se agotó» en el libro de movimientos (el rendimiento automático los usará).
   var FINISH_REASON = 'Se terminó un envase';
   var DEPLETED_REASON = 'Se agotó: ya no hay más';
+  var AUTO_REASON = 'Descuento automático del kit';
   function num(v) { var n = Number(v); return Number.isFinite(n) ? n : 0; }
   // Existencia total de un producto sumando ubicaciones (filas de smyl_inventory_snapshot).
   function totalOnHand(snapshot, itemId) {
@@ -92,7 +93,68 @@
   }
   function quedanText(total, mode) { var m = modeInfo(mode); var n = Math.round(total * 1000) / 1000; return 'Quedan ' + n + ' ' + (n === 1 ? m.counted.replace(/s$/, '') : m.counted); }
 
-  var api = { FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
+  // ── Fase 3: cuándo se acaba y cuánto rinde un envase ───────────────────────────────────────────────────────────
+  // Todo sale de los «Se terminó» ya registrados: no hace falta capturar nada más. Con pocos datos no se inventa una cifra.
+  var DAY = 86400000, FORECAST_DAYS = 56, MIN_CONTAINERS = 2, MIN_SPAN_DAYS = 14;
+  // Eventos «Se terminó» a partir de las filas de smyl_inventory_movements_page; lo corregido (reversa) no cuenta.
+  function finishEvents(rows) {
+    var out = [];
+    (rows || []).forEach(function (m) {
+      if (!m || m.reason !== FINISH_REASON || m.reversed || m.reversal_of) return;
+      (m.lines || []).forEach(function (l) { out.push({ item_id: l.item_id, at: m.occurred_at, qty: num(l.quantity) }); });
+    });
+    return out;
+  }
+  function weeksText(w) {
+    if (w < 1) return 'en menos de una semana';
+    if (w < 1.5) return 'en una semana';
+    if (w > 26) return 'en más de 6 meses';
+    return 'en unas ' + Math.round(w) + ' semanas';
+  }
+  // opts: { events, itemId, stock, now, createdAt }. state: 'ok' (hay estimación), 'few' (faltan datos), 'out' (ya no hay).
+  function forecast(opts) {
+    var now = opts.now != null ? opts.now : Date.now(), start = now - FORECAST_DAYS * DAY;
+    var created = Date.parse(opts.createdAt || '') || 0, begin = Math.max(start, created || start);
+    var spanDays = Math.max(0, (now - begin) / DAY);
+    var containers = (opts.events || []).filter(function (e) { var at = Date.parse(e.at); return e.item_id === opts.itemId && at >= begin && at <= now; })
+      .reduce(function (sum, e) { return sum + num(e.qty); }, 0);
+    var base = { containers: containers, spanDays: Math.round(spanDays) };
+    if (num(opts.stock) <= 0) return Object.assign(base, { state: 'out', text: 'Ya no hay', short: true });
+    if (containers < MIN_CONTAINERS || spanDays < MIN_SPAN_DAYS) return Object.assign(base, { state: 'few', text: '', short: false });
+    var perWeek = containers / (spanDays / 7), weeks = num(opts.stock) / perWeek;
+    var use = perWeek >= 1 ? 'Usas cerca de ' + (Math.round(perWeek * 10) / 10) + ' envases por semana' : 'Usas 1 envase cada ' + Math.round(7 / perWeek) + ' días';
+    return Object.assign(base, { state: 'ok', perWeek: perWeek, weeksLeft: weeks, short: weeks <= 4, text: 'Se acaba ' + weeksText(weeks), detail: use + ' (' + (Math.round(containers * 10) / 10) + (containers === 1 ? ' envase' : ' envases') + ' en ' + Math.round(spanDays / 7) + ' semanas)' });
+  }
+  // Citas por envase: citas terminadas cuyo tratamiento usa el producto, entre envases terminados. Pide datos suficientes.
+  function yieldPerContainer(uses, containers) {
+    if (num(containers) < MIN_CONTAINERS || num(uses) < 5) return null;
+    return Math.max(1, Math.round(num(uses) / num(containers)));
+  }
+
+  // ── Fase 4: descuento automático del kit al terminar la cita ───────────────────────────────────────
+  // Solo cuando TODO el kit se gasta completo (piezas), sin lote, caducidad, serie ni trazabilidad, hay una sola ubicación
+  // activa y alcanza la existencia. Si algo no cuadra no se descuenta nada y la persona registra el material como siempre.
+  function autoKitPlan(o) {
+    var kit = (o && o.kit) || [], items = (o && o.items) || [], locs = ((o && o.locations) || []).filter(function (l) { return l.active !== false; });
+    if (!kit.length) return { ok: false, reason: 'sin_kit' };
+    if (locs.length !== 1) return { ok: false, reason: 'ubicaciones' };
+    var loc = locs[0].id, lines = [], seen = {};
+    for (var i = 0; i < kit.length; i += 1) {
+      var k = kit[i], item = items.filter(function (x) { return x.id === k.item_id; })[0], qty = num(k.expected_quantity != null ? k.expected_quantity : k.quantity);
+      if (!item || item.active === false) return { ok: false, reason: 'producto' };
+      if (item.usage_mode !== 'piece') return { ok: false, reason: 'no_completo' };
+      if (item.track_lot || item.track_expiry || item.track_serial || item.requires_patient_trace) return { ok: false, reason: 'controles' };
+      if (!(qty > 0) || seen[item.id]) return { ok: false, reason: 'cantidad' };
+      seen[item.id] = true;
+      var row = ((o && o.snapshot) || []).filter(function (r) { return r.item_id === item.id && r.location_id === loc; })[0];
+      var have = row ? (row.usable_on_hand != null ? num(row.usable_on_hand) : num(row.on_hand)) : 0;
+      if (have < qty) return { ok: false, reason: 'existencia' };
+      lines.push({ item_id: item.id, lot_id: null, quantity: qty, unit_cost: null });
+    }
+    return { ok: true, location_id: loc, lines: lines };
+  }
+
+  var api = { autoKitPlan: autoKitPlan, AUTO_REASON: AUTO_REASON, finishEvents: finishEvents, forecast: forecast, yieldPerContainer: yieldPerContainer, FORECAST_DAYS: FORECAST_DAYS, FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
   if (typeof document === 'undefined') return api;
 
   // ───────────────────────── Pantalla ─────────────────────────
