@@ -61,7 +61,38 @@
     ['Exploradores', 'tool', 'instrumental']
   ].map(function (r) { return { name: r[0], mode: r[1], category: r[2] }; });
 
-  var api = { MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
+  // Motivos fijos: así se reconocen los eventos «se terminó» y «se agotó» en el libro de movimientos (el rendimiento automático los usará).
+  var FINISH_REASON = 'Se terminó un envase';
+  var DEPLETED_REASON = 'Se agotó: ya no hay más';
+  function num(v) { var n = Number(v); return Number.isFinite(n) ? n : 0; }
+  // Existencia total de un producto sumando ubicaciones (filas de smyl_inventory_snapshot).
+  function totalOnHand(snapshot, itemId) {
+    return (snapshot || []).filter(function (r) { return r.item_id === itemId; }).reduce(function (sum, r) { return sum + num(r.on_hand); }, 0);
+  }
+  // La ubicación con más existencia: de ahí sale el envase que se terminó. null si no hay existencia.
+  function pickStockRow(snapshot, itemId) {
+    var rows = (snapshot || []).filter(function (r) { return r.item_id === itemId && num(r.on_hand) > 0; });
+    rows.sort(function (a, b) { return num(b.on_hand) - num(a.on_hand); });
+    return rows[0] || null;
+  }
+  // Lote vigente con existencia suficiente, el que caduca primero; null si no hay (los lotes caducados no se consumen).
+  function pickLot(lots, itemId, locationId, qty, today) {
+    var base = today || new Date().toISOString().slice(0, 10);
+    var list = (lots || []).filter(function (l) {
+      return l.item_id === itemId && l.location_id === locationId && num(l.on_hand) >= qty && (!l.expires_on || String(l.expires_on).slice(0, 10) >= base);
+    });
+    list.sort(function (a, b) { return String(a.expires_on || '9999-12-31').localeCompare(String(b.expires_on || '9999-12-31')); });
+    return list[0] || null;
+  }
+  // Líneas para dejar en cero un producto en una ubicación (una por lote con existencia, o una sola sin lote).
+  function zeroLines(item, row, lots) {
+    if (!item.track_lot) return [{ item_id: item.id, lot_id: null, quantity: num(row.on_hand), unit_cost: null }];
+    return (lots || []).filter(function (l) { return l.item_id === item.id && l.location_id === row.location_id && num(l.on_hand) > 0; })
+      .map(function (l) { return { item_id: item.id, lot_id: l.lot_id, quantity: num(l.on_hand), unit_cost: null }; });
+  }
+  function quedanText(total, mode) { var m = modeInfo(mode); var n = Math.round(total * 1000) / 1000; return 'Quedan ' + n + ' ' + (n === 1 ? m.counted.replace(/s$/, '') : m.counted); }
+
+  var api = { FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
   if (typeof document === 'undefined') return api;
 
   // ───────────────────────── Pantalla ─────────────────────────
@@ -173,6 +204,67 @@
         else fail(ctx.error(err));
       }
     };
+    return d;
+  };
+
+  // Diálogo «Se acabó un producto» (tarjeta de Consultorio): buscar el producto y avisar que se terminó un envase o que ya no hay.
+  // Usa su propio <dialog> en <body>: el del inventario vive dentro de una pantalla que puede estar oculta.
+  // ctx: { state, notify, error, finish(itemId), depleted(itemId), order(itemId), canOrder() }
+  api.openRanOut = function (ctx) {
+    var old = document.getElementById('inventory-ranout'); if (old) old.remove();
+    var d = document.createElement('dialog'); d.id = 'inventory-ranout'; d.className = 'inventory-dialog inventory-ranout';
+    d.setAttribute('aria-labelledby', 'inventory-ranout-title');
+    document.body.append(d);
+    d.addEventListener('close', function () { d.remove(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+    function items() { return ctx.state.items.filter(function (x) { return x.active !== false; }); }
+    function head(title) { return '<header class="inventory-ranout-head"><h2 id="inventory-ranout-title">' + esc(title) + '</h2><button type="button" class="inventory-ranout-x" data-x aria-label="Cerrar">×</button></header>'; }
+    function bindX() { var x = d.querySelector('[data-x]'); if (x) x.onclick = function () { d.close(); }; }
+    function list(term) {
+      var t = norm(term);
+      var rows = items().filter(function (x) { return !t || norm(x.name).indexOf(t) !== -1; })
+        .sort(function (a, b) { return ((b.usage_mode === 'container') - (a.usage_mode === 'container')) || a.name.localeCompare(b.name, 'es'); }).slice(0, 40);
+      return rows.length ? rows.map(function (x) {
+        var total = totalOnHand(ctx.state.snapshot, x.id);
+        return '<button type="button" class="inventory-ranout-row" data-item="' + esc(x.id) + '"><strong>' + esc(x.name) + '</strong><small>' + esc(quedanText(total, x.usage_mode)) + '</small></button>';
+      }).join('') : '<p class="inventory-ranout-empty">No encontramos ese producto. Agrégalo desde Inventario.</p>';
+    }
+    function home() {
+      d.innerHTML = head('Se acabó un producto') + '<label class="inventory-ranout-search"><span class="smyl-field-label">¿Cuál es?</span><input type="search" data-q placeholder="Buscar producto" autocomplete="off" aria-label="Buscar producto"></label><div class="inventory-ranout-list" data-list>' + list('') + '</div>';
+      bindX();
+      var input = d.querySelector('[data-q]'), host = d.querySelector('[data-list]');
+      function bindRows() { Array.prototype.forEach.call(host.querySelectorAll('[data-item]'), function (b) { b.onclick = function () { detail(b.dataset.item); }; }); }
+      input.addEventListener('input', function () { host.innerHTML = list(input.value); bindRows(); });
+      bindRows();
+    }
+    function detail(itemId, done) {
+      var it = items().filter(function (x) { return x.id === itemId; })[0]; if (!it) return home();
+      var total = totalOnHand(ctx.state.snapshot, itemId), container = it.usage_mode === 'container';
+      d.innerHTML = head(it.name) + '<p class="inventory-ranout-now" role="status">' + esc(quedanText(total, it.usage_mode)) + '</p>'
+        + (done ? '<p class="inventory-ranout-done" role="status">' + esc(done) + '</p>' : '')
+        + '<div class="inventory-ranout-actions">'
+        + (container && total >= 1 ? '<button type="button" class="btn btn-primary" data-finish>Abrí uno nuevo<small>Se terminó este envase</small></button>' : '')
+        + '<button type="button" class="btn btn-secondary" data-depleted>Ya no hay más<small>Se acabó y hay que pedirlo</small></button>'
+        + (done && ctx.canOrder() ? '<button type="button" class="btn btn-secondary" data-order>Pedirlo ahora</button>' : '')
+        + '<button type="button" class="inventory-ranout-back" data-back>← Otro producto</button></div><p class="inventory-form-error" role="alert" data-err hidden></p>';
+      bindX();
+      var err = d.querySelector('[data-err]');
+      function fail(e) { err.textContent = ctx.error(e); err.hidden = false; }
+      function busy(on) { Array.prototype.forEach.call(d.querySelectorAll('.inventory-ranout-actions button'), function (b) { b.disabled = on; }); }
+      d.querySelector('[data-back]').onclick = home;
+      var fin = d.querySelector('[data-finish]');
+      if (fin) fin.onclick = async function () { err.hidden = true; busy(true); try { var r = await ctx.finish(itemId); detail(itemId, r.message); } catch (e) { busy(false); fail(e); } };
+      var dep = d.querySelector('[data-depleted]'), armed = false;
+      dep.onclick = async function () {
+        err.hidden = true;
+        if (!armed && total > 0) { armed = true; dep.innerHTML = 'Toca otra vez para confirmar<small>Se dejará en cero lo que hay registrado</small>'; return; }
+        busy(true);
+        try { var r = await ctx.depleted(itemId); detail(itemId, r.message); } catch (e) { busy(false); armed = false; fail(e); }
+      };
+      var ord = d.querySelector('[data-order]'); if (ord) ord.onclick = function () { d.close(); ctx.order(itemId); };
+    }
+    home(); d.showModal();
+    var q = d.querySelector('[data-q]'); if (q) setTimeout(function () { q.focus(); }, 0);
     return d;
   };
 

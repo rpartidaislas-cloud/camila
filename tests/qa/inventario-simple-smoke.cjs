@@ -76,6 +76,39 @@ server.listen(0, '127.0.0.1', async () => {
   await page.waitForFunction(() => window.__inventoryCalls.filter(c => c.rpc === 'smyl_create_inventory_item').length >= 2, null, { timeout: 8000 }).catch(() => {});
   const calls = await page.evaluate(() => window.__inventoryCalls.filter(c => c.rpc === 'smyl_create_inventory_item').map(c => ({ n: c.args.p_item.name, m: c.args.p_item.usage_mode, u: c.args.p_item.unit, q: c.args.p_setup.quantity })));
   check(calls.length === 2 && calls.some(c => c.m === 'container' && c.u === 'envase' && c.q === 2), `productos típicos: crea los marcados con su modo y existencia ${JSON.stringify(calls)}`);
+  // «Se acabó un producto» (fase 2): buscar, terminar un envase y dejar en cero, con confirmación en dos toques.
+  for (const [name, w, h] of [['escritorio', 1280, 900], ['celular', 390, 844]]) {
+    const pg = await b.newPage({ viewport: { width: w, height: h } }); const errs = [];
+    pg.on('pageerror', e => errs.push(e.message.slice(0, 200))); pg.on('dialog', d => d.accept());
+    await pg.goto(`http://127.0.0.1:${server.address().port}/tests/fixtures/smyl-inventory-simple-preview.html`);
+    await pg.waitForFunction(() => document.querySelector('#p-inventario')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+    await pg.evaluate(async () => { const r = window.__inventoryDB.smyl_inventory_items.find(i => /Resina/.test(i.name)); r.usage_mode = 'container'; await window.SmylInventory.reload(); window.__inventoryCalls.length = 0; });
+    await pg.evaluate(() => { window.SmylInventory.openRanOut(); });
+    await pg.waitForSelector('#inventory-ranout [data-q]');
+    const dlg = pg.locator('#inventory-ranout');
+    check(await dlg.locator('[data-item]').count() >= 2, `se acabó (${name}): lista los productos`);
+    await dlg.locator('[data-q]').fill('resina');
+    check(await dlg.locator('[data-item]').count() === 1, `se acabó (${name}): el buscador filtra`);
+    await dlg.locator('[data-item]').first().click();
+    check(await dlg.locator('[data-finish]').isVisible() && await dlg.locator('[data-depleted]').isVisible(), `se acabó (${name}): ofrece «Abrí uno nuevo» y «Ya no hay más»`);
+    await pg.screenshot({ path: path.join(shots, `inventario-se-acabo-detalle-${name}.png`) });
+    await dlg.locator('[data-finish]').click();
+    await pg.waitForFunction(() => window.__inventoryCalls.some(c => c.rpc === 'smyl_post_inventory_movement'), null, { timeout: 8000 }).catch(() => {});
+    const fin = await pg.evaluate(() => window.__inventoryCalls.find(c => c.rpc === 'smyl_post_inventory_movement'));
+    check(fin && fin.args.p_movement_type === 'consumption' && fin.args.p_patient_id === null && fin.args.p_reason === 'Se terminó un envase' && fin.args.p_lines[0].quantity === 1, `se acabó (${name}): «Abrí uno nuevo» registra un consumo de un envase sin paciente ${JSON.stringify(fin && { t: fin.args.p_movement_type, r: fin.args.p_reason, q: fin.args.p_lines[0].quantity })}`);
+    await pg.waitForSelector('#inventory-ranout .inventory-ranout-done', { timeout: 8000 }).catch(() => {});
+    check(await dlg.locator('.inventory-ranout-done').count() === 1, `se acabó (${name}): avisa que quedó registrado`);
+    await pg.evaluate(() => { window.__inventoryCalls.length = 0; });
+    await dlg.locator('[data-depleted]').click();
+    check(/otra vez/i.test(await dlg.locator('[data-depleted]').innerText()) && await pg.evaluate(() => !window.__inventoryCalls.some(c => c.rpc === 'smyl_post_inventory_movement')), `se acabó (${name}): «Ya no hay más» pide un segundo toque antes de dejar en cero`);
+    await dlg.locator('[data-depleted]').click();
+    await pg.waitForFunction(() => window.__inventoryCalls.some(c => c.rpc === 'smyl_post_inventory_movement'), null, { timeout: 8000 }).catch(() => {});
+    const dep = await pg.evaluate(() => window.__inventoryCalls.find(c => c.rpc === 'smyl_post_inventory_movement'));
+    check(dep && dep.args.p_movement_type === 'adjustment_out' && dep.args.p_reason === 'Se agotó: ya no hay más', `se acabó (${name}): el segundo toque deja en cero con un ajuste de salida ${JSON.stringify(dep && { t: dep.args.p_movement_type, r: dep.args.p_reason })}`);
+    check(!errs.filter(e => !/ERR_FAILED/.test(e)).length, `se acabó (${name}): sin errores de página ${JSON.stringify(errs.slice(0, 2))}`);
+    check(!(await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `se acabó (${name}): sin scroll horizontal`);
+    await pg.close();
+  }
   await b.close(); server.close();
   console.log(failures ? failures + ' falla(s)' : 'Todo bien');
   process.exit(failures ? 1 : 0);

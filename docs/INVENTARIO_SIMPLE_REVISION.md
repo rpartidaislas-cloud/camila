@@ -106,3 +106,15 @@ Construida y verificada en local; **sin publicar**. Como no hubo respuesta a las
 Qué incluye: migración `20270203120000_smyl_inventory_usage_mode.sql` (columna `usage_mode`, función `smyl_create_inventory_item` con el modo), `smyl-inventory-simple.js` (sugerencia por nombre, campos simples, «Productos típicos»), alta nueva en una pantalla con «Más opciones» y selector «Cómo se usa» al editar. Si la migración no está aplicada, la app conserva el formulario de siempre y no muestra la pregunta.
 
 Lo que **no** incluye todavía: botón «Se terminó», tarjeta «Se acabó un producto» en Consultorio, rendimiento automático, descuento automático por cita, conteo rápido, y bajar la «preparación guiada» de 5 a 2 pasos.
+
+## Estado de la fase 2 (2026-12-11)
+
+Construida y probada en local; **sin publicar al escribir esto**. **No necesita migración nueva**: reutiliza `smyl_post_inventory_movement` y sus permisos del servidor.
+
+- **«Se terminó un envase»** (productos «dura varios pacientes»): registra un **consumo de 1 envase sin paciente** con el motivo fijo «Se terminó un envase». Lo puede hacer quien tenga `inventory.consume` (o administre). Sale de la ubicación con más existencia y, si el producto controla lote, del lote vigente que caduca primero.
+- **«Ya no hay más»**: deja en cero con un **ajuste de salida** (motivo «Se agotó: ya no hay más»), que el servidor exige a quien administra y ajusta (`inventory.manage` + ajustar). Quien solo consume ve el aviso «Hay N registrados; pide a quien administra que lo corrija con un conteo». Pide **dos toques** para no dejar en cero por accidente, y ofrece «Pedirlo ahora» (el pedido existente) si la persona puede pedir.
+- **Ficha del producto:** botones «Se terminó un envase» (solo envases) y «Ya no hay más».
+- **Tarjeta «Se acabó un producto»** en Consultorio → Herramientas clínicas: lista con buscador y los dos botones, sin pedir paciente. Solo se muestra a la cuenta titular o a quien tiene `inventory.read` + (`inventory.consume` o `inventory.manage`); el servidor lo vuelve a validar.
+- Los dos eventos quedan identificables por su **motivo** en el libro de movimientos; el rendimiento automático (fase 3) los usará. Una equivocación se corrige desde Movimientos (reversa), como cualquier otro movimiento.
+
+Valores por omisión usados: cualquier persona con permiso de consumo puede tocar «Se terminó»; cartuchos de anestesia como «se gasta completo». Sigue **sin** incluir el acceso del icono de la app para Android (`manifest-app.json`).

@@ -24,22 +24,41 @@
     b.onclick = action;
     return b;
   }
+  function toolButton(tool, select) {
+    const b = button('', 'ct-tool', () => select(tool));
+    b.dataset.tool = tool.id;
+    b.setAttribute('aria-label',tool.label);
+    const glyph = el('span','ct-tool-icon');
+    glyph.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + tool.icon + '</svg>';
+    const copy = el('span','ct-tool-copy');
+    copy.append(el('strong','',tool.label),el('small','',tool.detail));
+    b.append(glyph,copy);
+    return b;
+  }
   function cards(host, select) {
     const grid = el('div', 'ct-tools-grid');
-    for (const tool of tools) {
-      const b = button('', 'ct-tool', () => select(tool));
-      b.dataset.tool = tool.id;
-      b.setAttribute('aria-label',tool.label);
-      const glyph = el('span','ct-tool-icon');
-      glyph.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + tool.icon + '</svg>';
-      const copy = el('span','ct-tool-copy');
-      copy.append(el('strong','',tool.label),el('small','',tool.detail));
-      b.append(glyph,copy);
-      grid.append(b);
-    }
+    for (const tool of tools) grid.append(toolButton(tool, select));
     host.replaceChildren(grid);
   }
-  function mountTools(host) { cards(host, tool => open({tool:tool.id})); }
+  // «Se acabó un producto»: no necesita paciente. Solo se muestra a quien puede consultar y registrar consumos de inventario (el servidor lo vuelve a validar).
+  const ranOutTool = { id: 'inventory-ranout', label: 'Se acabó un producto', detail: 'Avisar que falta material', icon: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/><path d="M9 6.5l6 3"/>' };
+  function addRanOutTool(host, attempt = 0) {
+    const grid = host.querySelector('.ct-tools-grid'); if (!grid) return;
+    let b = grid.querySelector('[data-tool="inventory-ranout"]');
+    if (!b) {
+      b = toolButton(ranOutTool, () => { if (typeof window.SmylInventory?.openRanOut === 'function') window.SmylInventory.openRanOut(); });
+      b.hidden = true; grid.append(b);
+    }
+    (async () => {
+      try {
+        const access = await window.SmylConsultorio?.accessFor?.(window.tenantId);
+        if (!access) { if (attempt < 3) setTimeout(() => addRanOutTool(host, attempt + 1), 1200); return; }
+        const perms = access.perms || [];
+        b.hidden = !(access.owner || (perms.includes('inventory.read') && (perms.includes('inventory.consume') || perms.includes('inventory.manage'))));
+      } catch (_) { /* sin acceso conocido la tarjeta queda oculta */ }
+    })();
+  }
+  function mountTools(host) { cards(host, tool => open({tool:tool.id})); setTimeout(() => addRanOutTool(host), 0); }
   function current(s) {
     return active === s && s.dialog.open && s.tenant === window.tenantId &&
       s.actor === (window.miUsuario?.id || null);
