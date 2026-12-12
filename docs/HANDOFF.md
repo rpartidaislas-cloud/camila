@@ -1,3 +1,11 @@
+## 2026-12-12 — Claude — Ficha: las secciones se juntaban al abrir la Historia con MILA mientras la ficha cargaba
+
+- **Reporte:** al revisar con MILA lo que respondió el paciente («Revisar y validar» desde «Por revisar»), la ficha mostraba Resumen, Historia clínica, Consulta y Tratamiento juntos, con la pestaña «Historia clínica» marcada.
+- **Causa (reproducida con red lenta):** al terminar de cargar, `load()` en `smyl-patient-360.js` quita el `hidden` a todos los `[data-p360-clinical]` y solo volvía a aplicar la pestaña si seguía en «Resumen». Si la persona o MILA cambiaban de pestaña durante la carga, todo quedaba visible. Además, `SmylPatientHistoryMila.available/apply` aceptaban aplicar el borrador antes de que llegara la historia: la carga lo reemplazaba después (se perdía) y, si la carga fallaba, el editor quedaba con el borrador mezclado contra una historia vacía.
+- **Arreglo:** al terminar la carga siempre se reaplica la pestaña actual; `available`/`apply` exigen `loadState === 'ready'`; el sondeo de `smyl-interview-intake.js` espera hasta ~30 s (antes ~12 s).
+- **Archivos:** `smyl-patient-360.js` (v84), `smyl-interview-intake.js` (v16), `app.html`, `sw.js` (`-ficha-pestanas-carga-v1`), copias en `mobile/www/`; prueba nueva `tests/smyl-ficha-pestana-carga.test.mjs` (app real con el doble de Supabase y retraso; mutaciones `solo_resumen` y `sin_listo` la tumban); versiones en `smyl-consulta-registro` y `smyl-intake-interview`.
+- **No probado:** en el teléfono ni con la red real; el botón «Revisar y validar» de la propia Historia (ese aparece después de cargar y no tenía la carrera).
+
 ## 2026-12-11 — Claude — Inventario simple, fase 3: «se acaba en unas N semanas» y rendimiento (sin SQL)
 
 - **Pedido de Ricardo:** «adelante» con la fase 3 de `docs/INVENTARIO_SIMPLE_REVISION.md`.
