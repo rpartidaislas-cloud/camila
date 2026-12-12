@@ -1,3 +1,14 @@
+## 2026-12-12 — Claude — Inventario simple, fase 4: descuento automático del kit y preparación en 2 pasos (sin SQL)
+
+- **Pedido de Ricardo:** «adelante con la fase 4».
+- **Descuento automático del kit** (`smyl-inventory-simple.js` v4 `autoKitPlan`; `smyl-inventory.js` v29 `autoDeductKit`, `autoDeductToast`): al terminar una cita, si el tratamiento tiene kit y el material sigue «pendiente», se registra solo UN consumo ligado a la cita (motivo «Descuento automático del kit») **únicamente si**: todo el kit son productos «se gasta completo» (piezas), sin lote, caducidad, serie ni trazabilidad por paciente; hay una sola ubicación activa; y alcanza la existencia utilizable. Si algo no cuadra no se toca nada y sale el aviso de siempre «¿Registras lo que se usó?». Tras descontar, aviso «Material descontado» con «Deshacer» (usa la corrección por reversa existente; el servidor decide si esa persona puede).
+  - Usa el mismo RPC y permisos que el registro manual (`inventory.consume`, existencia validada en servidor); se vuelve a comprobar que siga pendiente justo antes de descontar.
+- **Preparación guiada de 5 a 2 pasos** (`smyl-inventory-ux.js` v4): «Productos» y «Existencias»; «Almacén» aparece solo mientras no exista ninguno. Mínimos y proveedores salen de la lista (se definen en cada producto).
+- **Conteo semanal:** el «Conteo físico» existente ya se abre con el almacén elegido cuando solo hay uno, y su texto sugiere hacerlo una vez por semana. **No se hizo** un conteo rápido nuevo ni un recordatorio semanal.
+- `CACHE_VERSION` `-inventario-automatico-v19`; pruebas: `tests/inventario-simple.test.mjs` (13), humo `tests/qa/inventario-simple-smoke.cjs` (descuento automático y «Deshacer» en celular), `tests/inventory-accuracy-browser.test.mjs` actualizado (la tarjeta ya no aparece cuando hay productos y existencias).
+- **No probado:** contra el Supabase real; dos aparatos terminando la misma cita a la vez (la comprobación de «pendiente» reduce pero no elimina el doble descuento); clínicas con varias sedes (no se descuenta solo); «Deshacer» con un rol sin permiso de corregir (el servidor lo rechazaría y se muestra el error).
+- **Queda:** conteo rápido semanal con recordatorio, descuento automático con varias ubicaciones (requiere decidir de dónde sale), atajo Android del manifest.
+
 ## 2026-12-11 — Claude — Inventario simple, fase 3: «se acaba en unas N semanas» y rendimiento (sin SQL)
 
 - **Pedido de Ricardo:** «adelante» con la fase 3 de `docs/INVENTARIO_SIMPLE_REVISION.md`.
