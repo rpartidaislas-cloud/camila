@@ -449,6 +449,7 @@
       <fieldset><legend>Medicamentos</legend>
         <span class="q" id="q4">¿Toma algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
         <div class="rows" data-rows="medications" hidden></div><button type="button" class="add" data-add="medications" hidden>+ Agregar medicamento</button>
+        <p class="pv-help" id="med-help" hidden>Si no recuerda algún nombre o dosis, no se preocupe: lleve a su cita la caja o la receta.</p>
       </fieldset>
       <fieldset><legend>Cirugías u hospitalizaciones</legend>
         <span class="q" id="q5">¿Lo han operado u hospitalizado?</span><div role="group" aria-labelledby="q5" class="seg3" data-ynu="surgeries_status"></div>
@@ -892,6 +893,11 @@
   // (supabase/functions/_shared/mila-interview-contract.mjs); una prueba vigila que sean idénticas.
   var COND_OPTS=[['diabetes','Diabetes',['diabetes','diabetic']],['hipertension','Presión alta (hipertensión)',['hipertension','hipertens','presion alta','presion arterial alta']],['corazon','Enfermedad del corazón',['corazon','cardiac','cardiopatia','infarto','arritmia','insuficiencia cardiaca']],['asma_epoc','Asma o EPOC',['asma','epoc','enfisema','bronquitis cronica']],['tiroides','Tiroides',['tiroides','hipotiroid','hipertiroid']],['epilepsia','Epilepsia o convulsiones',['epilepsia','convulsion']],['higado','Hepatitis o enfermedad del hígado',['hepatitis','higado','cirrosis']],['rinon','Enfermedad del riñón',['rinon','renal','dialisis']],['vih','VIH',['vih','sida']],['cancer','Cáncer o tratamiento de quimio/radioterapia',['cancer','quimio','radioterapia','leucemia']],['osteoporosis','Osteoporosis',['osteoporosis']],['anemia','Anemia o problemas de coagulación',['anemia','coagulacion','hemofilia']],['artritis','Artritis',['artritis','artrosis','reuma']],['gastritis','Gastritis o reflujo',['gastritis','reflujo','ulcera']]];
   var COMFORT_OPTS=[['ruido_blanco','Ruido blanco o música'],['explicar','Que le expliquen cada paso antes de hacerlo'],['pausas','Pausas durante el tratamiento'],['senal','Acordar una señal para detenerse'],['sin_espera','Evitar esperas largas'],['acompanante','Entrar con un acompañante']];
+  // BORRADOR: motivos de un medicamento («¿Para qué lo toma?»), por validar por el responsable clínico. Copia de MED_REASON_OPTIONS del contrato
+  // (una prueba vigila que sean idénticas). Solo pregunta PARA QUÉ; nunca sugiere nombres de medicamentos ni dosis.
+  var MED_REASONS=[['presion','La presión'],['azucar','El azúcar (diabetes)'],['corazon','El corazón'],['coagulacion','Para que la sangre no coagule'],['estomago','El estómago o la acidez'],['dolor','Dolor o inflamación'],['tiroides','La tiroides'],['colesterol','El colesterol'],['animo','Ánimo, ansiedad o sueño'],['huesos','Los huesos (osteoporosis)'],['hormonas','Anticonceptivo u hormonas'],['reservado','Prefiero no decirlo'],['otro','Otra cosa']];
+  var MED_ALERT_FOR={coagulacion:'anticoagulante'};
+  var medSeq=0;
   var MENTAL_OPTS=['Ansiedad','Depresión'];
   /*COND-MATCH-START*/
   function plainTxt(v){return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9ñ]+/g,' ').replace(/\s+/g,' ').replace(/^ | $/g,'');}
@@ -911,7 +917,54 @@
   /*COND-MATCH-END*/
   var FORM_HABITS=[['fuma','Fumo'],['alcohol','Tomo alcohol con frecuencia'],['bruxismo','Aprieto o rechino los dientes'],['respiracion_oral','Respiro por la boca'],['unas','Me muerdo las uñas'],['azucar','Consumo dulces o refrescos a diario']];
   function seg(el,opts){var name=el.dataset.yn||el.dataset.ynu;el.innerHTML=opts.map(function(o){return '<label><input type="radio" name="'+name+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';}).join('');}
+  function alertLabel(v){for(var i=0;i<FORM_ALERTS.length;i++)if(FORM_ALERTS[i][0]===v)return FORM_ALERTS[i][1];return v;}
+  // Fila de medicamento: nombre (o «No recuerdo el nombre»), ¿para qué lo toma? y dosis. No sugiere medicamentos ni dosis.
+  function medRowHtml(){
+    medSeq++;
+    var opts='<option value="">¿Para qué lo toma?</option>'+MED_REASONS.map(function(o){return '<option value="'+o[0]+'">'+esc(o[1])+'</option>';}).join('');
+    return '<div class="rowx" data-med="1">'
+      +'<input type="text" data-k="name" placeholder="Medicamento · Nombre" aria-label="Medicamento" maxlength="160">'
+      +'<label class="ck"><input type="checkbox" data-k="name_unknown"> No recuerdo el nombre</label>'
+      +'<select data-med-reason aria-label="¿Para qué lo toma?">'+opts+'</select>'
+      +'<input type="text" data-med-other placeholder="¿Para qué? · En pocas palabras" aria-label="¿Para qué lo toma? (otra cosa)" maxlength="80" hidden>'
+      +'<input type="text" data-k="dose" placeholder="Dosis · Ej. 500 mg" aria-label="Dosis" maxlength="160">'
+      +'<input type="text" data-k="frequency" placeholder="¿Cada cuánto? · Ej. cada 12 horas" aria-label="¿Cada cuánto?" maxlength="160">'
+      +'<div data-med-heart hidden><span class="q">¿Alguno de estos es para que la sangre no coagule?</span>'
+      +'<label class="ck"><input type="radio" name="medheart'+medSeq+'" data-med-heartq value="yes"> Sí</label>'
+      +'<label class="ck"><input type="radio" name="medheart'+medSeq+'" data-med-heartq value="no"> No</label></div>'
+      +'<p class="pv-help" data-med-note hidden></p></div>';
+  }
+  function setAlertChecked(v){var c=document.querySelector('#alert-opts input[value="'+v+'"]');if(!c)return;c.checked=true;$('f-alerts-none').checked=false;}
+  // Marca de antemano (visible y reversible) la alerta que corresponde a lo que la persona dijo; nunca desmarca nada por su cuenta.
+  function medRowSync(row,prefill){
+    var cb=row.querySelector('[data-k=name_unknown]'),nm=row.querySelector('[data-k=name]');
+    nm.disabled=cb.checked;if(cb.checked)nm.value='';
+    var key=row.querySelector('[data-med-reason]').value;
+    row.querySelector('[data-med-other]').hidden=key!=='otro';
+    row.querySelector('[data-med-heart]').hidden=key!=='corazon';
+    var yes=row.querySelector('[data-med-heartq][value="yes"]'),alertKey=MED_ALERT_FOR[key]||(key==='corazon'&&yes&&yes.checked?'anticoagulante':'');
+    var note=row.querySelector('[data-med-note]');
+    if(alertKey&&prefill)setAlertChecked(alertKey);
+    var ac=alertKey&&document.querySelector('#alert-opts input[value="'+alertKey+'"]');
+    // El aviso solo se muestra mientras la alerta siga marcada; si la persona la quitó, no se vuelve a marcar ni se le dice que se marcó.
+    if(ac&&ac.checked){note.textContent='También marcamos “'+alertLabel(alertKey)+'” en Para su seguridad. Quítelo si no aplica.';note.hidden=false;}
+    else if(key==='huesos'){note.textContent='Si sabe que su medicamento para los huesos aparece en «Para su seguridad», márquelo ahí. Si no está seguro, déjelo así y lleve la caja o la receta a su cita.';note.hidden=false;}
+    else{note.textContent='';note.hidden=true;}
+  }
+  function medReasonText(row){
+    var key=row.querySelector('[data-med-reason]').value;if(!key)return '';
+    if(key==='otro')return row.querySelector('[data-med-other]').value.trim().slice(0,80);
+    for(var i=0;i<MED_REASONS.length;i++)if(MED_REASONS[i][0]===key)return MED_REASONS[i][1];
+    return '';
+  }
+  function medSetReason(row,text){
+    var sel=row.querySelector('[data-med-reason]'),other=row.querySelector('[data-med-other]');text=String(text||'');
+    if(!text){sel.value='';other.value='';return;}
+    for(var i=0;i<MED_REASONS.length;i++)if(MED_REASONS[i][0]!=='otro'&&MED_REASONS[i][1]===text){sel.value=MED_REASONS[i][0];return;}
+    sel.value='otro';other.value=text.slice(0,80);
+  }
   function rowHtml(kind){
+    if(kind==='medications')return medRowHtml();
     var f={allergies:[['substance','¿A qué?','Ej. penicilina'],['reaction','¿Qué le pasó?','Ej. ronchas'],['severity','sev']],conditions:[['name','Enfermedad','Ej. diabetes'],['since','¿Desde cuándo?','Ej. 2019']],medications:[['name','Medicamento','Nombre'],['dose','Dosis','Ej. 500 mg'],['frequency','¿Cada cuánto?','Ej. cada 12 horas']],surgeries:[['procedure','¿De qué?','Ej. apéndice'],['when','¿Cuándo?','Ej. 2018']]}[kind];
     return '<div class="rowx">'+f.map(function(x){return x[1]==='sev'?'<select data-k="severity" aria-label="Gravedad"><option value="">¿Qué tan grave fue?</option><option value="low">Leve</option><option value="moderate">Moderada</option><option value="high">Grave (fui a urgencias o me costó respirar)</option></select>':'<input type="text" data-k="'+x[0]+'" placeholder="'+x[1]+(x[2]?' · '+x[2]:'')+'" aria-label="'+x[1]+'" maxlength="160">';}).join('')+'</div>';
   }
@@ -952,11 +1005,14 @@
         if((t.id==='f-mental-none'||t.id==='f-mental-skip')&&t.checked){f.querySelectorAll('[name=mental_health]').forEach(function(c){c.checked=false;});$('f-mental-other').value='';$(t.id==='f-mental-none'?'f-mental-skip':'f-mental-none').checked=false;}
         if((t.name==='mental_health'&&t.checked)||(t.id==='f-mental-other'&&t.value.trim())){$('f-mental-none').checked=false;$('f-mental-skip').checked=false;}
         syncComfort();
+        var medRow=t.closest&&t.closest('[data-med]');
+        if(medRow&&(t.hasAttribute('data-k')||t.hasAttribute('data-med-reason')||t.hasAttribute('data-med-heartq')))medRowSync(medRow,t.hasAttribute('data-med-reason')||t.hasAttribute('data-med-heartq'));
         if(t.name==='pain')$('pain-more').hidden=t.value!=='yes';
         if(t.name==='anesthesia_problems')$('f-anes').hidden=t.value!=='yes';
-        if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
+        if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(kind==='medications')$('med-help').hidden=t.value!=='yes';if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
         if(t.id==='f-alerts-none'&&t.checked)f.querySelectorAll('[name=alerts]').forEach(function(c){c.checked=false;});
         if(t.name==='alerts'&&t.checked)$('f-alerts-none').checked=false;
+        if(t.name==='alerts'||t.id==='f-alerts-none')f.querySelectorAll('[data-med]').forEach(function(r){medRowSync(r,false);});
         if(t.id==='f-habits-none'&&t.checked)f.querySelectorAll('[name=habits]').forEach(function(c){c.checked=false;});
         if(t.name==='habits'&&t.checked)$('f-habits-none').checked=false;});
       $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
@@ -973,7 +1029,7 @@
   function saveDraft(){try{sessionStorage.setItem('smyl-intake-form-'+st.id,JSON.stringify(collectAnswers()));}catch(e){}}
   function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,400);}
   function setRadio(name,val){if(!val)return;var el=document.querySelector('#pv-form-el [name="'+name+'"][value="'+val+'"]');if(el){el.checked=true;el.dispatchEvent(new Event('change',{bubbles:true}));}}
-  function fillRows(kind,rows){var box=document.querySelector('[data-rows="'+kind+'"]');if(!box||!rows||!rows.length)return;box.innerHTML='';rows.slice(0,10).forEach(function(r){box.insertAdjacentHTML('beforeend',rowHtml(kind));box.lastElementChild.querySelectorAll('[data-k]').forEach(function(i){i.value=r[i.dataset.k]||'';});});}
+  function fillRows(kind,rows){var box=document.querySelector('[data-rows="'+kind+'"]');if(!box||!rows||!rows.length)return;box.innerHTML='';rows.slice(0,10).forEach(function(r){box.insertAdjacentHTML('beforeend',rowHtml(kind));var row=box.lastElementChild;row.querySelectorAll('[data-k]').forEach(function(i){if(i.type==='checkbox')i.checked=!!r[i.dataset.k];else i.value=r[i.dataset.k]||'';});if(kind==='medications'){medSetReason(row,r.reason);medRowSync(row,false);}});}
   function restoreDraft(){
     var d=null;try{d=JSON.parse(sessionStorage.getItem('smyl-intake-form-'+st.id)||'null');}catch(e){}
     if(!d||typeof d!=='object')return;
@@ -983,6 +1039,7 @@
     ['allergies','medications','surgeries'].forEach(function(k){setRadio(k+'_status',d[k+'_status']);fillRows(k,d[k]);});
     (d.alerts||[]).forEach(function(v){var c=f.querySelector('[name=alerts][value="'+v+'"]');if(c)c.checked=true;});
     if(d.alerts_status==='no')$('f-alerts-none').checked=true;$('f-alerts-other').value=d.alerts_other||'';
+    f.querySelectorAll('[data-med]').forEach(function(r){medRowSync(r,false);});
     (d.condition_checks||[]).forEach(function(v){var c=f.querySelector('[name=condition_checks][value="'+v+'"]');if(c)c.checked=true;});
     $('f-cond-other').value=d.condition_other||'';$('f-cond-none').checked=!!d.condition_none;
     (d.mental_health||[]).forEach(function(v){var c=f.querySelector('[name=mental_health][value="'+v+'"]');if(c)c.checked=true;});
@@ -995,7 +1052,7 @@
     $('f-ec-name').value=d.emergency_name||'';$('f-ec-phone').value=d.emergency_phone||'';f.notes.value=d.notes||'';
   }
   function radio(name){var c=document.querySelector('#pv-form-el [name="'+name+'"]:checked');return c?c.value:'';}
-  function collectRows(kind){return Array.prototype.slice.call(document.querySelectorAll('[data-rows="'+kind+'"] .rowx')).map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(i){o[i.dataset.k]=i.value.trim();});return o;});}
+  function collectRows(kind){return Array.prototype.slice.call(document.querySelectorAll('[data-rows="'+kind+'"] .rowx')).map(function(r){var o={};r.querySelectorAll('[data-k]').forEach(function(i){o[i.dataset.k]=i.type==='checkbox'?i.checked:i.value.trim();});if(r.hasAttribute('data-med'))o.reason=medReasonText(r);return o;});}
   function checked(sel){return Array.prototype.slice.call($('pv-form-el').querySelectorAll(sel)).map(function(c){return c.value;});}
   function collectAnswers(){var f=$('pv-form-el');return {reason:f.reason.value.trim(),pain:radio('pain'),pain_level:radio('pain')==='yes'?$('f-pain-level').value:'',pain_since:$('f-pain-since').value.trim(),pain_trigger:$('f-pain-trigger').value.trim(),
       allergies_status:radio('allergies_status'),allergies:radio('allergies_status')==='yes'?collectRows('allergies'):[],
@@ -1015,6 +1072,8 @@
     var answers=answersWithWho();
     var missing=['allergies_status','medications_status'].filter(function(k){return !answers[k];});
     if(missing.length){err.textContent='Por favor responda al menos si tiene alergias y si toma medicamentos: es lo más importante para su seguridad.';err.hidden=false;err.scrollIntoView({block:'center'});return;}
+    var badMed=answers.medications_status==='yes'&&(answers.medications||[]).some(function(m){return !m.name&&!m.name_unknown&&(m.dose||m.frequency||m.reason);});
+    if(badMed){err.textContent='En los medicamentos, escriba el nombre o marque «No recuerdo el nombre».';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
     api({action:'submit',id:st.id,device:st.device,answers:answers}).then(function(){
       showThanks();

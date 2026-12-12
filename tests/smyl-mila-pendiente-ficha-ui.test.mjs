@@ -29,9 +29,9 @@ else if (MUTATE) assert.fail('mutación desconocida: ' + MUTATE);
 test('contrato estático: versiones, copias idénticas, sin HTML del servidor y sin guardar nada por sí solo', () => {
   const app = read('app.html'), sw = read('sw.js');
   for (const f of ['app.html', 'sw.js', 'smyl-patient-360.js', 'smyl-patient-360.css']) assert.equal(read('mobile/www/' + f), read(f), 'copia idéntica: ' + f);
-  assert.match(app, /smyl-patient-360\.js\?v=86\b/); assert.match(app, /smyl-patient-360\.css\?v=49\b/);
-  assert.ok(sw.includes("'/camila/smyl-patient-360.js?v=86'") && sw.includes("'/camila/smyl-patient-360.css?v=49'"));
-  assert.match(sw.split('\n')[2], /-mila-pendiente-v1';$/);
+  assert.match(app, /smyl-patient-360\.js\?v=87\b/); assert.match(app, /smyl-patient-360\.css\?v=49\b/);
+  assert.ok(sw.includes("'/camila/smyl-patient-360.js?v=87'") && sw.includes("'/camila/smyl-patient-360.css?v=49'"));
+  assert.match(sw.split('\n')[2], /-mila-pendiente-v1(?:-[a-z0-9]+)*';$/);
   const js = p360; // el que sirve la prueba (con la mutación, si hay)
   const a = js.indexOf('function milaSaid('), b = js.indexOf('window.SmylPatientHistoryMila=Object.freeze');
   const bloque = js.slice(a, b);
