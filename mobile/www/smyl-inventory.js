@@ -180,9 +180,35 @@
   }
   var toastTimer=null;
   function closeMaterialToast(){clearTimeout(toastTimer);var t=document.getElementById('inventory-material-toast');if(t)t.remove();}
+  // Fase 4: si todo el kit se gasta completo y alcanza la existencia, se descuenta solo; si algo no cuadra, se pregunta como siempre.
+  async function autoDeductKit(app){
+    var S=window.SmylInventorySimple;if(!S||!S.autoKitPlan||!app||!app.id||!app.service_id)return null;
+    try{
+      if(!state.loaded||state.tenant!==window.tenantId)await load(false);
+      if(!state.canConsume)return null;
+      var plan=S.autoKitPlan({kit:state.serviceMaterials.filter(function(x){return x.service_id===app.service_id;}),items:state.items,locations:state.locations,snapshot:state.snapshot});
+      if(!plan.ok)return null;
+      var st=(await materialStates([app.id]))[app.id];if(materialState(st)!=='pending')return null;
+      var id=await postMovement('autokit:'+app.id,{p_movement_type:'consumption',p_source_location_id:plan.location_id,p_destination_location_id:null,p_patient_id:app.patient_id||null,p_appointment_id:app.id,p_professional_id:app.professional_id||myProfessionalId()||null,p_reason:S.AUTO_REASON,p_lines:plan.lines});
+      state.finishEvents=null;
+      try{await reload();}catch(e){}
+      return {id:typeof id==='string'?id:'',count:plan.lines.length};
+    }catch(e){return null;}
+  }
+  function autoDeductToast(done){
+    closeMaterialToast();
+    var toast=el('div','inventory-toast');toast.id='inventory-material-toast';toast.setAttribute('role','status');
+    toast.innerHTML='<div><b>Material descontado</b><span>El kit de esta cita se descontó solo ('+done.count+(done.count===1?' producto':' productos')+').</span></div><div class="inventory-toast-actions">'+(done.id?'<button type="button" class="inventory-link" data-undo>Deshacer</button>':'')+'<button type="button" class="btn btn-primary" data-ok>Listo</button></div>';
+    document.body.appendChild(toast);
+    toast.querySelector('[data-ok]').onclick=closeMaterialToast;
+    var u=toast.querySelector('[data-undo]');if(u)u.onclick=function(){closeMaterialToast();reverseMovement(done.id);};
+    toastTimer=setTimeout(closeMaterialToast,20000);
+  }
   async function suggestMaterialAfterClose(app){
     var status=await consumptionStatus(app);
     if(status.state!=='pending')return;
+    var auto=await autoDeductKit(app);
+    if(auto){autoDeductToast(auto);return;}
     closeMaterialToast();
     var toast=el('div','inventory-toast');toast.id='inventory-material-toast';toast.setAttribute('role','status');
     toast.innerHTML='<div><b>Cita terminada</b><span>El tratamiento tiene kit de material. ¿Registras lo que se usó?</span></div><div class="inventory-toast-actions"><button type="button" class="inventory-link" data-later>Después</button><button type="button" class="btn btn-primary" data-register>Registrar material</button></div>';
@@ -945,7 +971,7 @@
   }
   function openCount(){
     var locs=state.locations.filter(function(x){return x.active!==false;});
-    var d=dialog('<form class="inventory-order-form"><h2>Conteo físico</h2><p>Cuenta lo que hay en la ubicación y captura la cantidad real. Lo que dejes vacío no se modifica. Las diferencias se registran juntas como ajuste; si alguien mueve inventario mientras cuentas, SMYL te lo avisa antes de guardar.</p><label>Ubicación<select name="loc" required><option value="">Selecciona</option>'+options(locs,'name',state.location)+'</select></label><div data-count-rows></div><div class="inventory-actions"><button type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrar ajustes</button></div></form>'),form=d.querySelector('form'),host=d.querySelector('[data-count-rows]'),counts={},rows=[],changed={},scope=newScope('count');
+    var d=dialog('<form class="inventory-order-form"><h2>Conteo físico</h2><p>Una vez por semana basta: cuenta lo que hay en la ubicación y captura la cantidad real. Lo que dejes vacío no se modifica. Las diferencias se registran juntas como ajuste; si alguien mueve inventario mientras cuentas, SMYL te lo avisa antes de guardar.</p><label>Ubicación<select name="loc" required><option value="">Selecciona</option>'+options(locs,'name',state.location||(locs.length===1?locs[0].id:''))+'</select></label><div data-count-rows></div><div class="inventory-actions"><button type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Registrar ajustes</button></div></form>'),form=d.querySelector('form'),host=d.querySelector('[data-count-rows]'),counts={},rows=[],changed={},scope=newScope('count');
     function paint(){var loc=form.elements.loc.value;rows=state.lots.filter(function(r){return r.location_id===loc;});host.innerHTML=loc?(rows.length?'<table class="inventory-table"><thead><tr><th>Insumo</th><th>Lote</th><th>Sistema</th><th>Contado</th></tr></thead><tbody>'+rows.map(function(r){var it=by(state.items,r.item_id),k=r.item_id+'|'+(r.lot_id||''),ch=changed[k];return '<tr'+(ch?' class="inventory-count-changed"':'')+'><td>'+esc(it?it.name:'Insumo')+(ch?'<small role="alert"> · Cambió durante el conteo: antes '+fmt(ch.expected)+', ahora '+fmt(ch.current)+'. Vuelve a contarlo.</small>':'')+'</td><td>'+esc(r.lot_code||'—')+(r.serial_number?' · '+esc(r.serial_number):'')+'</td><td>'+fmt(r.on_hand)+'</td><td><input type="number" min="0" step="any" inputmode="decimal" data-k="'+esc(k)+'" value="'+esc(counts[k]==null?'':counts[k])+'" aria-label="Contado '+esc(it?it.name:'')+'"></td></tr>';}).join('')+'</tbody></table>':'<p>No hay existencias registradas en esta ubicación. Para dar de alta un producto nuevo usa «Registrar movimiento» o importa tu catálogo.</p>'):'';host.querySelectorAll('input[data-k]').forEach(function(i){i.oninput=function(){counts[i.dataset.k]=i.value;};});}
     // La referencia del conteo es el saldo vigente al elegir la ubicación, no el de hace horas.
     async function baseline(){var loc=form.elements.loc.value;changed={};counts={};if(!loc){paint();return;}host.innerHTML='<p role="status">Preparando el conteo con las existencias actuales…</p>';try{var fresh=await rpc('smyl_inventory_lot_stock',{p_location_id:loc})||[];state.lots=state.lots.filter(function(r){return r.location_id!==loc;}).concat(fresh);}catch(err){notify('No se pudo actualizar la existencia de la ubicación: '+error(err),'error');}paint();}

@@ -156,7 +156,7 @@ test('entrevista-inicial voz: acciones del contrato, consentimiento de voz separ
   assert.match(page, /st\.voice=p\.voice&&typeof p\.voice==='object'\?p\.voice:null/);
   // el consentimiento de voz es una pantalla aparte, posterior al aviso de privacidad, con el texto acordado
   assert.match(page, /<section class="card" id="v-vconsent" hidden>/);
-  assert.match(page, /Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz\. Todo lo que diga durante la conversación se envía a esos proveedores: su nombre completo, su teléfono celular, su fecha de nacimiento y su sexo \(si los dice\) y sus respuestas sobre su salud\. No se guarda el audio\. Antes de enviar sus respuestas a su clínica, usted revisa y corrige sus datos en la pantalla\. Si menciona una urgencia, la clínica la verá aunque no haya terminado\./);
+  assert.match(page, /Su voz se procesa con inteligencia artificial de proveedores externos para convertir lo que dice en texto y para que MILA le conteste con voz\. Todo lo que diga durante la conversación se envía a esos proveedores: los datos que diga de usted o de la persona paciente \(nombre completo, teléfono celular, fecha de nacimiento y sexo, si los dice\) y las respuestas sobre su salud\. No se guarda el audio\. Antes de enviar sus respuestas a su clínica, usted revisa y corrige sus datos en la pantalla\. Si menciona una urgencia, la clínica la verá aunque no haya terminado\./);
   assert.match(page, /BORRADOR pendiente de revisión legal/);
   assert.doesNotMatch(page.slice(page.indexOf('<body>'), page.indexOf('<script')), /pendiente de revisión legal/i, 'el aviso de borrador va en comentario de código, no en pantalla');
   // ya consentida, la voz arranca directo solo si venimos de un toque (iOS habilita el audio así); si no, un botón «Hablar con MILA»
@@ -298,12 +298,12 @@ test('migración de revisión: sentinel registrado y archivos del cliente al dí
   assert.match(read('supabase/functions/_shared/migration-sentinels.mjs'), /'20270106100000': \{ sentinel: `select \(exists\(select 1 from information_schema\.columns[^`]*voice_review/);
   assert.ok(fs.existsSync(new URL('../supabase/migrations/20270106100000_smyl_interview_intake_voice_review.sql', import.meta.url)));
   assert.match(sw, /-entrevista-resumen-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=16/);
+  assert.match(app, /smyl-interview-intake\.js\?v=17/);
 });
 
 test('entrevista-inicial: teléfono obligatorio y correo opcional (también lo exige el servidor)', () => {
   const html = page;
-  assert.match(html, /<label for="c-telefono">Teléfono celular <span class="req" aria-hidden="true">\*<\/span><\/label><input type="tel" id="c-telefono"[^>]* required/);
+  assert.match(html, /<label for="c-telefono"><span id="c-telefono-lbl">Teléfono celular<\/span> <span class="req" aria-hidden="true">\*<\/span><\/label><input type="tel" id="c-telefono"[^>]* required/);
   assert.match(html, /<label for="c-email">Correo electrónico \(opcional\)<\/label>/);
   assert.match(html, /var phoneBad=!c\.telefono\|\|digits\.length<10,/);
   assert.doesNotMatch(html, /un teléfono o un correo/);
@@ -326,7 +326,7 @@ test('panel del personal: aviso de urgencia (consulta cada 60 s solo con la pest
   assert.match(panel, /Urgencia en una entrevista inicial: /);
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML/);
   assert.match(app, /id="intake-urgent-badge"/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=16/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=17/);
   assert.match(sw, /-entrevista-urgencia-v1(?:-[a-z0-9]+)*';/);
   // la página pública no consulta urgencias
   assert.doesNotMatch(page, /urgent_list|urgent_ack/);
@@ -358,8 +358,8 @@ test('etapas: panel muestra aviso de etapa 2 sin contestar y la versión sube a 
   assert.match(panel, /Etapa 2 sin contestar: la persona envió solo lo esencial\. Completa cirugías, antecedentes dentales, hábitos y contacto de emergencia en la cita\./);
   assert.match(sw, /-entrevista-etapas-v1[-';]/);
   assert.match(sw, /-entrevista-sin-terminar-v1(?:-[a-z0-9]+)*';/);
-  assert.match(app, /smyl-interview-intake\.js\?v=16/);
-  assert.match(sw, /smyl-interview-intake\.js\?v=16/);
+  assert.match(app, /smyl-interview-intake\.js\?v=17/);
+  assert.match(sw, /smyl-interview-intake\.js\?v=17/);
   assert.match(page, /id="live-stage-choice"/);
   assert.match(page, /Seguir \(2 min\)/);
   assert.match(page, /stage2:'skipped'|b\.stage2='skipped'/);
@@ -382,7 +382,7 @@ test('entrevista-inicial datos por voz: sin pantalla «Sus datos» en modo voz; 
   assert.match(page, /openCard\(args,callId\)/);
   assert.match(page, /if\(card\)\{cardConfirmed\(c\);return;\}/);
   assert.match(page, /type:'function_call_output',call_id:last,output:JSON\.stringify\(\{ok:true,mensaje:'Datos confirmados\./);
-  assert.match(page, /\$\('contact-title'\)\.textContent=card\?'Revise sus datos':'Sus datos'/);
+  assert.match(page, /\$\('contact-title'\)\.textContent=card\?\(other\?'Revise los datos de la persona paciente':'Revise sus datos'\):\(other\?'Datos de la persona paciente':'Sus datos'\)/);
   assert.match(page, /\$\('contact-go'\)\.textContent=card\?'Son correctos':'Continuar'/);
   // la tarjeta reutiliza el mismo formulario y la misma validación; el servidor valida igual (acción contact)
   assert.equal((page.match(/function validateContact\(/g) || []).length, 1, 'una sola validación');

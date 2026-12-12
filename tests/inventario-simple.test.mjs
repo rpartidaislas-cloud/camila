@@ -64,9 +64,9 @@ test('el alta usa el formulario completo dentro de «Más opciones», manda usag
 
 test('el módulo se publica antes que el inventario en web, móvil y PWA, con copias idénticas', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=3"><\/script>\s*<script defer src="smyl-inventory\.js\?v=28"><\/script>/, f);
+    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=4"><\/script>\s*<script defer src="smyl-inventory\.js\?v=29"><\/script>/, f);
   }
-  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=3'/, f);
+  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=4'/, f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-inventory-simple\.js/);
   for (const f of ['smyl-inventory-simple.js', 'smyl-inventory.js', 'smyl-inventory.css', 'sw.js', 'app.html']) assert.equal(read(f), read('mobile/www/' + f), f);
 });
@@ -152,4 +152,40 @@ test('fase 3: la lista y la ficha muestran el aviso solo en productos de envase 
   assert.match(ux, /data-ficha-forecast/); assert.match(ux, /Cuándo se acaba/);
   assert.match(ux, /Aún no hay suficientes datos para estimar/);
   for (const f of ['smyl-inventory.js', 'smyl-inventory-ux.js', 'smyl-inventory-simple.js', 'smyl-inventory.css']) assert.equal(read(f), read('mobile/www/' + f), f);
+});
+
+test('fase 4: el kit se descuenta solo únicamente cuando todo se gasta completo y alcanza', () => {
+  
+  const items = [
+    { id: 'a', name: 'Guantes', usage_mode: 'piece', active: true },
+    { id: 'b', name: 'Anestesia', usage_mode: 'piece', active: true },
+    { id: 'c', name: 'Resina', usage_mode: 'container', active: true },
+    { id: 'd', name: 'Lote', usage_mode: 'piece', active: true, track_lot: true }
+  ];
+  const locations = [{ id: 'L1', active: true }];
+  const snapshot = [{ item_id: 'a', location_id: 'L1', on_hand: 10 }, { item_id: 'b', location_id: 'L1', on_hand: 2 }, { item_id: 'c', location_id: 'L1', on_hand: 3 }, { item_id: 'd', location_id: 'L1', on_hand: 5 }];
+  const plan = k => S.autoKitPlan({ kit: k, items, locations, snapshot });
+  const ok = plan([{ item_id: 'a', expected_quantity: 2 }, { item_id: 'b', expected_quantity: 1 }]);
+  assert.equal(ok.ok, true); assert.equal(ok.location_id, 'L1'); assert.deepEqual(ok.lines.map(l => [l.item_id, l.quantity]), [['a', 2], ['b', 1]]);
+  assert.equal(plan([]).reason, 'sin_kit');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 1 }, { item_id: 'c', expected_quantity: 1 }]).reason, 'no_completo');
+  assert.equal(plan([{ item_id: 'd', expected_quantity: 1 }]).reason, 'controles');
+  assert.equal(plan([{ item_id: 'b', expected_quantity: 3 }]).reason, 'existencia');
+  assert.equal(plan([{ item_id: 'zz', expected_quantity: 1 }]).reason, 'producto');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 0 }]).reason, 'cantidad');
+  assert.equal(plan([{ item_id: 'a', expected_quantity: 1 }, { item_id: 'a', expected_quantity: 1 }]).reason, 'cantidad');
+  assert.equal(S.autoKitPlan({ kit: [{ item_id: 'a', expected_quantity: 1 }], items, locations: [{ id: 'L1' }, { id: 'L2' }], snapshot }).reason, 'ubicaciones');
+  assert.equal(S.autoKitPlan({ kit: [{ item_id: 'a', expected_quantity: 1 }], items, locations: [{ id: 'L1' }, { id: 'L2', active: false }], snapshot }).ok, true);
+});
+
+test('fase 4: cableado del descuento automático, la preparación en 2 pasos y el conteo', () => {
+  const js = fs.readFileSync(new URL('../smyl-inventory.js', import.meta.url), 'utf8');
+  const ux = fs.readFileSync(new URL('../smyl-inventory-ux.js', import.meta.url), 'utf8');
+  assert.match(js, /var auto=await autoDeductKit\(app\);\s*if\(auto\)\{autoDeductToast\(auto\);return;\}/);
+  assert.match(js, /materialState\(st\)!=='pending'\)return null;\s*var id=await postMovement\('autokit:'\+app\.id/);
+  assert.match(js, /p_reason:S\.AUTO_REASON/);
+  assert.match(js, /data-undo/);
+  assert.doesNotMatch(ux, /key: 'minimums'|key: 'suppliers'/);
+  assert.match(ux, /locs\.length \? \[\] : \[/);
+  assert.match(js, /locs\.length===1\?locs\[0\]\.id/);
 });

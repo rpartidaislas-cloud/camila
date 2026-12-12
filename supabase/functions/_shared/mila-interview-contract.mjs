@@ -529,6 +529,28 @@ export function conditionEditsNote(edits) {
   return [EDITS_HEAD, removed.length ? ` Quitó: ${removed.join('; ')}.` : '', added.length ? ` Agregó: ${added.join('; ')}.` : ''].join('');
 }
 
+/* Quién contestó la entrevista cuando NO fue la persona paciente (madre/padre, hijo(a), tutor, cuidador…). Solo es un dato descriptivo:
+ * no cambia ningún permiso ni regla. Las etiquetas se comparten con la clínica (smyl-history-model.js tiene una copia; una prueba las compara). */
+export const INFORMANT_RELATIONS = [
+  ['madre_padre', 'Su madre o padre'],
+  ['hijo_hija', 'Su hija o hijo'],
+  ['pareja', 'Su pareja'],
+  ['familiar', 'Otro familiar'],
+  ['tutor', 'Su tutor o representante legal'],
+  ['cuidador', 'Su cuidador(a)'],
+  ['otra', 'Otra persona'],
+];
+
+/* { name, relation } válido o null. Nunca lanza: un valor malo simplemente se ignora. */
+export function cleanInformant(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  if (typeof v.name !== 'string' || typeof v.relation !== 'string') return null;
+  const name = v.name.replace(/\s+/g, ' ').trim();
+  if (!name || name.length > 80) return null;
+  if (!INFORMANT_RELATIONS.some((o) => o[0] === v.relation)) return null;
+  return { name, relation: v.relation };
+}
+
 /* Convierte las respuestas del formulario en el mismo borrador que produce la entrevista por voz (sin IA, sin costo). */
 export function buildFromForm(raw) {
   const a = raw && typeof raw === 'object' ? raw : {};
@@ -614,5 +636,9 @@ export function buildFromForm(raw) {
   if (doc.mental_health.length && !doc.comfort_options.length && !doc.comfort_notes) followUps.push('Preguntar qué le ayuda a sentirse tranquilo(a) en consulta');
   for (const k of HISTORY_SECTIONS) if (!coverage[k] || coverage[k] === 'not_asked') followUps.push(`Preguntar en consulta: ${SECTION_LABELS[k]}`);
   const urgent = a.pain === 'yes' && painLevel != null && painLevel >= 8;
-  return { document: doc, evidence, needs_review: urgent ? ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'] : [], follow_ups: followUps.slice(0, 6), coverage, source: 'form' };
+  // Quién contestó va DENTRO del documento: así viaja con el pre-llenado de la historia y la clínica lo ve junto a las respuestas.
+  const informant = cleanInformant(a.informant);
+  if (informant) doc.informant = informant;
+  const out = { document: doc, evidence, needs_review: urgent ? ['Refiere dolor intenso (8/10 o más): valorar prioridad de la cita.'] : [], follow_ups: followUps.slice(0, 6), coverage, source: 'form' };
+  return out;
 }
