@@ -1,4 +1,4 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync,mkdirSync,existsSync} from 'node:fs';
@@ -9,9 +9,14 @@ const base=createRequire(import.meta.url);
 const searchPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
 function load(name){
   for(const dir of searchPaths){try{return base(base.resolve(name,{paths:[dir]}));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}}
-  throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+  // Sin la dependencia la suite se omite, como las demás pruebas con PGlite o Chromium; con SMYL_REQUIRE_PGLITE=1 falla.
+  if(process.env.SMYL_REQUIRE_PGLITE==='1')throw new Error('No se encontró '+name+' (probado: '+searchPaths.join(', ')+'). Define SMYL_PGLITE_DIR o instala las dependencias.');
+  return null;
 }
-const {chromium}=load('playwright');
+const playwrightModule=load('playwright');
+const {chromium}=playwrightModule||{};
+const skip=playwrightModule?false:'Instala playwright o define SMYL_PGLITE_DIR para correr esta prueba de navegador.';
+const test=(name,fn)=>nodeTest(name,{skip},fn);
 const bundledChromium=()=>{try{const p=chromium.executablePath();return p&&existsSync(p)?p:'';}catch{return '';}};
 const root=new URL('../',import.meta.url);
 test('Muse settings: desktop, tablet and mobile; personal consent and credential clearing',async t=>{

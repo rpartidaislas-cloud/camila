@@ -1,4 +1,4 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
@@ -9,7 +9,11 @@ import * as core from '../supabase/functions/_shared/muse-core.mjs';
 // TypeScript: SMYL_PGLITE_DIR, luego node_modules del repositorio, luego la carpeta hermana anterior.
 const tsPaths=[...(process.env.SMYL_PGLITE_DIR?[path.resolve(process.env.SMYL_PGLITE_DIR)]:[]),fileURLToPath(new URL('../',import.meta.url)),path.resolve('../promodesk-calendar-voice/node_modules')];
 const require=createRequire(import.meta.url);
-const ts=require(require.resolve('typescript',{paths:tsPaths}));
+// Sin TypeScript la suite se omite, como las demás pruebas con dependencias locales; con SMYL_REQUIRE_PGLITE=1 falla.
+let ts=null;
+try{ts=require(require.resolve('typescript',{paths:tsPaths}));}catch(e){if(e.code!=='MODULE_NOT_FOUND'||process.env.SMYL_REQUIRE_PGLITE==='1')throw e;}
+const skip=ts?false:'Instala typescript o define SMYL_PGLITE_DIR para correr esta suite.';
+const test=(name,fn)=>nodeTest(name,{skip},fn);
 function load(relative,modules,serve,env=()=>undefined){
   const file=new URL('../supabase/functions/'+relative,import.meta.url);
   const js=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
