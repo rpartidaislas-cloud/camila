@@ -11,7 +11,7 @@ const BUCKETS = [
   'camila-fotos', 'camila-masks', 'camila-analisis',
   'smyl-case-photos', 'smyl-radiographs', 'smyl-clinical-files',
   'smyl-proposal-photos', 'smyl-professional-cv', 'smyl-professional-cases',
-  'smyl-professional-public', 'mila-audio', 'smyl-cloud',
+  'smyl-professional-public', 'mila-audio', 'smyl-intake-photos', 'smyl-cloud',
   'smyl-assistant-media',
 ];
 const STORAGE_ATTEMPTS = 4;

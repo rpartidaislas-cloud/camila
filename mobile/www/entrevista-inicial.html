@@ -62,6 +62,9 @@
     .rowx{display:grid;gap:6px;padding:10px;border-radius:14px;background:rgba(0,0,0,.18)}
     .add{min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:var(--blue);font:inherit;font-weight:700;width:100%;cursor:pointer}
     .pv-help{font-size:13px;color:var(--muted);margin:6px 0 0}
+    .photo-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+    .photo-list li{display:flex;gap:6px;align-items:center;min-height:44px;font-size:15px}
+    .photo-del{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--blue);font:inherit;font-weight:700;cursor:pointer}
     /* conversación por voz con MILA */
     .info{color:#ffe2a8;background:rgba(244,189,91,.1);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px}
     /* ---- «Perla»: el mismo diseño que MILA en el celular (mila-movil.html). Solo estilo: ids y comportamiento no cambian. ---- */
@@ -450,6 +453,13 @@
         <span class="q" id="q4">¿Toma algún medicamento actualmente?</span><div role="group" aria-labelledby="q4" class="seg3" data-ynu="medications_status"></div>
         <div class="rows" data-rows="medications" hidden></div><button type="button" class="add" data-add="medications" hidden>+ Agregar medicamento</button>
         <p class="pv-help" id="med-help" hidden>Si no recuerda algún nombre o dosis, no se preocupe: lleve a su cita la caja o la receta.</p>
+        <div id="med-photos" hidden>
+          <input type="file" id="med-photo-input" accept="image/*" capture="environment" hidden>
+          <button type="button" class="add" id="med-photo-btn">Tomar o elegir foto de la caja o la receta</button>
+          <p class="pv-help">Opcional. Solo la verá el equipo de la clínica. No se guarda en su expediente; se borra después de que la clínica termine de revisar sus respuestas.</p>
+          <ul class="photo-list" id="med-photo-list"></ul>
+          <p class="error" id="med-photo-error" role="alert" hidden></p>
+        </div>
       </fieldset>
       <fieldset><legend>Cirugías u hospitalizaciones</legend>
         <span class="q" id="q5">¿Lo han operado u hospitalizado?</span><div role="group" aria-labelledby="q5" class="seg3" data-ynu="surgeries_status"></div>
@@ -986,6 +996,75 @@
     lab.hidden=!ok;
   }
   var formReady=false,draftTimer=null;
+  // ---- fotos de la caja o la receta (opcional). Se re-codifican SIEMPRE con canvas a JPEG (sin EXIF) antes de enviarse; la IA no las lee.
+  var MAX_PHOTOS=4,photos=[],photosLoaded=false,photoBusy=false;
+  function photoMsg(t){var e=$('med-photo-error');e.textContent=t||'';e.hidden=!t;}
+  function renderPhotos(){
+    var ul=$('med-photo-list');ul.textContent='';
+    photos.forEach(function(p,i){
+      var li=document.createElement('li'),sp=document.createElement('span'),b=document.createElement('button');
+      sp.textContent='Foto '+(i+1)+' · ';b.type='button';b.className='photo-del';b.textContent='Quitar';
+      b.onclick=function(){removePhoto(p.id,b);};
+      li.appendChild(sp);li.appendChild(b);ul.appendChild(li);
+    });
+    var btn=$('med-photo-btn');btn.disabled=photoBusy||photos.length>=MAX_PHOTOS;
+    btn.textContent=photoBusy?'Enviando foto…':(photos.length>=MAX_PHOTOS?'Ya envió el máximo de fotos (4)':'Tomar o elegir foto de la caja o la receta');
+  }
+  function syncMedPhotos(visible){
+    $('med-photos').hidden=!visible;
+    if(visible&&!photosLoaded&&st.id){
+      photosLoaded=true;
+      api({action:'photo_list',id:st.id,device:st.device}).then(function(r){
+        (r.photos||[]).forEach(function(p){var id=String(p&&p.id||'');if(id&&photos.length<MAX_PHOTOS&&!photos.some(function(q){return q.id===id;}))photos.push({id:id});});
+        renderPhotos();
+      },function(){});
+    }
+    if(visible)renderPhotos();
+  }
+  function readAsDataURL(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result||''));};r.onerror=function(){rej(new Error('read'));};r.readAsDataURL(blob);});}
+  function encodePhoto(file){
+    return readAsDataURL(file).then(function(url){
+      return new Promise(function(res,rej){var img=new Image();img.onload=function(){res(img);};img.onerror=function(){rej(new Error('img'));};img.src=url;});
+    }).then(function(img){
+      var w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+      if(!w||!h)throw new Error('size');
+      var sc=Math.min(1,1600/Math.max(w,h)),cw=Math.max(1,Math.round(w*sc)),ch=Math.max(1,Math.round(h*sc));
+      var c=document.createElement('canvas');c.width=cw;c.height=ch;
+      var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,ch);g.drawImage(img,0,0,cw,ch);
+      var q=0.8;
+      function attempt(){
+        return new Promise(function(res,rej){c.toBlob(function(b){if(b)res(b);else rej(new Error('blob'));},'image/jpeg',q);}).then(function(b){
+          if(b.size>1.9*1024*1024){if(q<=0.35)throw new Error('big');q=Math.round((q-0.15)*100)/100;return attempt();}
+          return readAsDataURL(b);
+        });
+      }
+      return attempt();
+    }).then(function(dataUrl){return dataUrl.slice(dataUrl.indexOf(',')+1);});
+  }
+  function onPhotoPicked(){
+    var inp=$('med-photo-input'),file=inp.files&&inp.files[0];
+    try{inp.value='';}catch(e){}
+    if(!file||photoBusy||photos.length>=MAX_PHOTOS)return;
+    photoMsg('');photoBusy=true;renderPhotos();
+    encodePhoto(file).then(function(b64){return api({action:'photo',id:st.id,device:st.device,image:b64});}).then(function(r){
+      photos.push({id:String(r.photo_id||'')});photoBusy=false;renderPhotos();
+    },function(e){
+      photoBusy=false;renderPhotos();
+      photoMsg(e&&(e.server||e.network)?userMessage(e):'No pudimos preparar la foto. Intente con otra o continúe sin ella.');
+    });
+  }
+  function removePhoto(id,btn){
+    btn.disabled=true;photoMsg('');
+    api({action:'photo_remove',id:st.id,device:st.device,photo_id:id}).then(function(){
+      photos=photos.filter(function(p){return p.id!==id;});renderPhotos();
+    },function(e){btn.disabled=false;photoMsg(userMessage(e));});
+  }
+  // Si la persona cambió a «No»/«No sé» en medicamentos, las fotos que ya había subido se quitan antes de enviar.
+  function dropPhotosUnlessMeds(answers){
+    if(answers.medications_status==='yes'||!photos.length)return Promise.resolve();
+    var list=photos.slice();photos=[];renderPhotos();
+    return list.reduce(function(p,ph){return p.then(function(){return api({action:'photo_remove',id:st.id,device:st.device,photo_id:ph.id}).then(function(){},function(){});});},Promise.resolve());
+  }
   // Las preguntas de comodidad solo aparecen si la persona marcó algo de salud mental. Lo que ya escribió se conserva al ocultarlas.
   function syncComfort(){var any=!!document.querySelector('#pv-form-el [name=mental_health]:checked')||!!$('f-mental-other').value.trim();$('comfort-box').hidden=!any;}
   function openForm(){
@@ -1009,7 +1088,7 @@
         if(medRow&&(t.hasAttribute('data-k')||t.hasAttribute('data-med-reason')||t.hasAttribute('data-med-heartq')))medRowSync(medRow,t.hasAttribute('data-med-reason')||t.hasAttribute('data-med-heartq'));
         if(t.name==='pain')$('pain-more').hidden=t.value!=='yes';
         if(t.name==='anesthesia_problems')$('f-anes').hidden=t.value!=='yes';
-        if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(kind==='medications')$('med-help').hidden=t.value!=='yes';if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
+        if(/_status$/.test(t.name)){var kind=t.name.replace('_status','');var rows=f.querySelector('[data-rows="'+kind+'"]'),add=f.querySelector('[data-add="'+kind+'"]');rows.hidden=add.hidden=t.value!=='yes';if(kind==='medications'){$('med-help').hidden=t.value!=='yes';syncMedPhotos(t.value==='yes');}if(t.value==='yes'&&!rows.children.length)rows.insertAdjacentHTML('beforeend',rowHtml(kind));}
         if(t.id==='f-alerts-none'&&t.checked)f.querySelectorAll('[name=alerts]').forEach(function(c){c.checked=false;});
         if(t.name==='alerts'&&t.checked)$('f-alerts-none').checked=false;
         if(t.name==='alerts'||t.id==='f-alerts-none')f.querySelectorAll('[data-med]').forEach(function(r){medRowSync(r,false);});
@@ -1018,6 +1097,8 @@
       $('f-pain-level').oninput=function(){$('pain-val').textContent=this.value;};
       f.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var rows=f.querySelector('[data-rows="'+b.dataset.add+'"]');if(rows.children.length<10)rows.insertAdjacentHTML('beforeend',rowHtml(b.dataset.add));};});
       f.onsubmit=sendForm;
+      $('med-photo-btn').onclick=function(){$('med-photo-input').click();};
+      $('med-photo-input').onchange=onPhotoPicked;
       $('f-mental-other').addEventListener('input',syncComfort);
       f.addEventListener('input',saveDraftSoon);f.addEventListener('change',saveDraftSoon);
       restoreDraft();
@@ -1075,7 +1156,7 @@
     var badMed=answers.medications_status==='yes'&&(answers.medications||[]).some(function(m){return !m.name&&!m.name_unknown&&(m.dose||m.frequency||m.reason);});
     if(badMed){err.textContent='En los medicamentos, escriba el nombre o marque «No recuerdo el nombre».';err.hidden=false;err.scrollIntoView({block:'center'});return;}
     var b=$('form-send');b.disabled=true;b.textContent='Enviando…';
-    api({action:'submit',id:st.id,device:st.device,answers:answers}).then(function(){
+    dropPhotosUnlessMeds(answers).then(function(){return api({action:'submit',id:st.id,device:st.device,answers:answers});}).then(function(){
       showThanks();
     },function(x){handleStepError(x,err,b,'Enviar mis respuestas');if(!err.hidden)err.scrollIntoView({block:'center'});});
   }

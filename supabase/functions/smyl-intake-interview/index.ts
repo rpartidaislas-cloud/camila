@@ -9,7 +9,7 @@
 // (pura y probada); aquí solo se conecta con Supabase. Nunca se registran token, hash, dispositivo ni datos personales.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requirePermission, requireUser } from "../_shared/auth.ts";
-import { manejarIntake, MAX_INTAKE_BYTES } from "../_shared/smyl-intake-core.mjs";
+import { manejarIntake, MAX_PHOTO_REQUEST_BYTES } from "../_shared/smyl-intake-core.mjs";
 import { voiceConfig } from "../_shared/smyl-intake-voice.mjs";
 import { generarVoz } from "../_shared/mila-tts-run.ts";
 import { inicioDiaUTC } from "../_shared/ai-quota.ts";
@@ -46,11 +46,11 @@ function ipDelRequest(req: Request): string {
   return "sin-ip";
 }
 
-// Lee el cuerpo contando BYTES y se rinde al pasar el tope.
+// Lee el cuerpo contando BYTES y se rinde al pasar el tope (~2.9 MB, solo por la acción `photo`; el núcleo vuelve a exigir 64 KB a todo lo demás).
 async function readBody(req: Request): Promise<string> {
   const tooLarge = () => Object.assign(new Error("too_large"), { tooLarge: true });
   const declared = Number(req.headers.get("Content-Length") || 0);
-  if (declared > MAX_INTAKE_BYTES) throw tooLarge();
+  if (declared > MAX_PHOTO_REQUEST_BYTES) throw tooLarge();
   if (!req.body) return "";
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -59,7 +59,7 @@ async function readBody(req: Request): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_INTAKE_BYTES) { await reader.cancel().catch(() => {}); throw tooLarge(); }
+    if (total > MAX_PHOTO_REQUEST_BYTES) { await reader.cancel().catch(() => {}); throw tooLarge(); }
     chunks.push(value);
   }
   const all = new Uint8Array(total);
@@ -99,6 +99,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       let message = "No tienes acceso a esta acción.";
       try { const b = await denied.json(); if (b && typeof b.error === "string") message = b.error; } catch { /* mensaje por defecto */ }
       return { ok: false, status: denied.status, error: message };
+    },
+    // Foto de medicamentos: bucket privado; solo service_role sube y borra. No se registra nada de la persona.
+    storePhoto: async (path: string, bytes: Uint8Array) => {
+      const { error } = await admin.storage.from("smyl-intake-photos").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+      if (error) { console.error("[smyl-intake-interview:photo]", "storage_error"); throw new Error("storage_error"); }
     },
     sha256,
     randomToken,

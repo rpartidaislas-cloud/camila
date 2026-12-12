@@ -15,6 +15,10 @@ import {
 } from "./smyl-intake-voice.mjs";
 
 export const MAX_INTAKE_BYTES = 64 * 1024;
+// Solo la acción `photo` puede pasar de 64 KB (una foto de hasta 2 MB en base64 + JSON). Es el tope de LECTURA del cuerpo.
+export const MAX_PHOTO_REQUEST_BYTES = Math.floor(2.9 * 1024 * 1024);
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+export const PHOTO_PER_HOUR_PER_IP = 30;
 export const MAX_ANSWERS_CHARS = 30000;
 export const RATE_LIMIT_PER_HOUR = 240; // por IP; una clínica comparte conexión entre varias personas
 export const BAD_TOKEN_LIMIT_PER_HOUR = 10; // intentos de enlace inválido por IP
@@ -35,6 +39,7 @@ const GENEROS = ["femenino", "masculino", "otro"];
 const CONTACT_KEYS = ["nombre", "apellido", "telefono", "email", "fecha_nacimiento", "genero"];
 const CLINIC_ACTIONS = ["create", "list", "revoke"];
 const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
+const PHOTO_ACTIONS = ["photo", "photo_remove", "photo_list"];
 const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts", "tts_screen"];
 
 // Pantallas de la página que el botón «Escuchar» puede leer (ids de LISTEN_VIEWS en entrevista-inicial.html).
@@ -44,6 +49,8 @@ const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
 const MSG_VOICE_FALLBACK = "No pudimos registrar su conversación con MILA. Conteste el formulario y listo.";
 const MSG_NO_REVIEW = "No hay respuestas por enviar. Vuelva a abrir su enlace o conteste el formulario.";
+const MSG_PHOTO = "No pudimos guardar la foto. Intente de nuevo; si no funciona, puede continuar sin ella.";
+const MSG_PHOTO_MAX = "Ya alcanzó el máximo de fotos.";
 const MSG_BUSY = "No pudimos procesar su solicitud en este momento. Intente de nuevo en unos minutos.";
 
 const reply = (status, body) => ({ status, body });
@@ -67,6 +74,7 @@ function mapPublicError(error) {
   const code = codeOf(error);
   if (code === "23514") return fail(409, "Faltan sus datos o aceptar el aviso de privacidad.");
   if (code === "22023") return fail(400, "No pudimos validar sus datos. Revíselos e intente de nuevo.");
+  if (code === "54000") return fail(409, MSG_PHOTO_MAX);
   return fail(500, MSG_BUSY);
 }
 
@@ -137,9 +145,12 @@ export async function manejarIntake(req) {
   const deps = req.deps;
   let raw;
   try { raw = await req.readBody(); } catch (error) { return error && error.tooLarge ? fail(413, "La solicitud es demasiado grande.") : fail(400, "No se pudo leer la solicitud."); }
-  if (typeof raw !== "string" || new TextEncoder().encode(raw).length > MAX_INTAKE_BYTES) return fail(413, "La solicitud es demasiado grande.");
+  const rawBytes = typeof raw === "string" ? new TextEncoder().encode(raw).length : Infinity;
+  if (rawBytes > MAX_PHOTO_REQUEST_BYTES) return fail(413, "La solicitud es demasiado grande.");
   let body;
   try { body = JSON.parse(raw); } catch { body = null; }
+  // Solo `photo` puede pasar de 64 KB; cualquier otra acción (o cuerpo inválido) conserva el tope de siempre.
+  if (rawBytes > MAX_INTAKE_BYTES && !(body && typeof body === "object" && !Array.isArray(body) && body.action === "photo")) return fail(413, "La solicitud es demasiado grande.");
   // Límite por IP ANTES de ejecutar nada (el cuerpo ya está acotado a 64 KB); si no se puede verificar, se rechaza (falla cerrado).
   // Los turnos, alertas y voz de una conversación en curso tienen su propio contador, amplio, para que varias personas en el mismo wifi
   // no agoten el límite general; todo lo demás (y cualquier cuerpo inválido) usa el general.
@@ -156,7 +167,7 @@ export async function manejarIntake(req) {
   if (typeof body !== "object" || Array.isArray(body)) return fail(400, "Los datos enviados no son válidos.");
   const action = body.action;
   if (CLINIC_ACTIONS.includes(action)) return manejarClinica(action, body, deps);
-  if (PUBLIC_ACTIONS.includes(action) || VOICE_ACTIONS.includes(action)) return manejarPublico(action, body, req);
+  if (PUBLIC_ACTIONS.includes(action) || VOICE_ACTIONS.includes(action) || PHOTO_ACTIONS.includes(action)) return manejarPublico(action, body, req);
   return fail(400, "Acción desconocida.");
 }
 
@@ -232,6 +243,7 @@ async function manejarPublico(action, body, req) {
     const id = body.id.toLowerCase();
     const deviceHash = await deps.sha256(body.device.trim());
     if (VOICE_ACTIONS.includes(action)) return await manejarVoz(action, body, id, deviceHash, req, enlaceInvalido);
+    if (PHOTO_ACTIONS.includes(action)) return await manejarFoto(action, body, id, deviceHash, req, enlaceInvalido);
     let r;
     if (action === "contact") {
       const v = validateContact(body.contact, deps.now ? deps.now() : Date.now());
@@ -249,6 +261,12 @@ async function manejarPublico(action, body, req) {
       const nowIso = new Date(deps.now ? deps.now() : Date.now()).toISOString();
       const a = buildAnswers(body.answers, nowIso);
       if (!a.ok) return fail(a.status, a.message);
+      // Si al final dijo que NO toma medicamentos (o «No sé»), se quitan en el servidor las fotos que haya subido, aunque la página no las
+      // conozca (otra pestaña, borrador perdido): la clínica no debe recibir fotos que contradicen la respuesta.
+      // Se decide con la respuesta CRUDA de la persona (igual que la página): «Sí» sin nombre escrito queda «pending» en el documento,
+      // y justo ahí la foto de la caja es más útil.
+      const medsYes = body.answers.medications_status === "yes";
+      if (!medsYes && (await quitarFotos(deps, id, deviceHash)) === false) return await enlaceInvalido();
       r = await deps.rpc("smyl_interview_intake_submit", { p_id: id, p_device_hash: deviceHash, p_answers: a.history });
     }
     if (!r || r.ok !== true) return await enlaceInvalido();
@@ -256,6 +274,85 @@ async function manejarPublico(action, body, req) {
   } catch (error) {
     return mapPublicError(error);
   }
+}
+
+// Quita todas las fotos activas de la entrevista. Si la migración de fotos aún no está aplicada (la función no existe), no hay fotos.
+// Devuelve false si el enlace o el dispositivo no valen: el envío se corta ahí (un solo intento fallido, no dos).
+async function quitarFotos(deps, id, deviceHash) {
+  let list;
+  try { list = await deps.rpc("smyl_interview_intake_photo_list_public", { p_id: id, p_device_hash: deviceHash }); }
+  catch (e) { const c = codeOf(e); if (c === "PGRST202" || c === "42883") return true; throw e; }
+  if (!list || list.ok !== true) return false;
+  const photos = Array.isArray(list.photos) ? list.photos : [];
+  for (const p of photos) {
+    if (p && isText(p.id) && UUID.test(p.id)) await deps.rpc("smyl_interview_intake_photo_remove", { p_id: id, p_device_hash: deviceHash, p_photo: p.id.toLowerCase() });
+  }
+}
+
+// ---- Foto de la caja o la receta de medicamentos (etapa 2b) ------------------------------------------------------------------
+// La IA NO lee las fotos. El cliente siempre re-codifica con canvas (JPEG sin EXIF); aquí se revisa de nuevo y se rechaza lo que traiga EXIF.
+// Devuelve { ok:true, bytes: Uint8Array } o { ok:false, message }.
+export function decodeJpegBase64(image) {
+  const bad = { ok: false, message: "La foto no es válida. Intente con otra." };
+  if (!isText(image) || image.length < 8 || image.length > MAX_PHOTO_REQUEST_BYTES) return bad;
+  if (image.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) return bad;
+  let bin;
+  try { bin = atob(image); } catch { return bad; }
+  if (bin.length > MAX_PHOTO_BYTES) return { ok: false, message: "La foto es demasiado pesada. Intente con otra." };
+  const n = bin.length;
+  const bytes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+  if (n < 20 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || bytes[n - 2] !== 0xff || bytes[n - 1] !== 0xd9) return { ok: false, message: "La foto debe ser una imagen JPEG." };
+  // Recorre los segmentos hasta el inicio de la imagen (SOS) buscando APP1 con «Exif\0\0» (puede traer ubicación GPS).
+  let i = 2;
+  while (i + 3 < n) {
+    if (bytes[i] !== 0xff) return bad;
+    const marker = bytes[i + 1];
+    if (marker === 0xff) { i += 1; continue; }
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { i += 2; continue; }
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (len < 2 || i + 2 + len > n) return bad;
+    // APP1 (EXIF o XMP), APP13 (IPTC) y comentarios pueden traer datos ocultos como la ubicación; canvas no los genera.
+    if (marker === 0xe1 || marker === 0xed || marker === 0xfe) {
+      return { ok: false, message: "La foto trae datos ocultos (por ejemplo, la ubicación). Tómela de nuevo desde esta página." };
+    }
+    i += 2 + len;
+  }
+  return { ok: true, bytes };
+}
+
+async function manejarFoto(action, body, id, deviceHash, req, enlaceInvalido) {
+  const deps = req.deps;
+  if (action === "photo_list") {
+    const r = await deps.rpc("smyl_interview_intake_photo_list_public", { p_id: id, p_device_hash: deviceHash });
+    if (!r || r.ok !== true) return await enlaceInvalido();
+    const photos = Array.isArray(r.photos) ? r.photos.filter((p) => p && isText(p.id) && UUID.test(p.id)).slice(0, 12).map((p) => ({ id: p.id })) : [];
+    return reply(200, { ok: true, photos });
+  }
+  if (action === "photo_remove") {
+    if (!isText(body.photo_id) || !UUID.test(body.photo_id)) return fail(400, "La foto no es válida.");
+    const r = await deps.rpc("smyl_interview_intake_photo_remove", { p_id: id, p_device_hash: deviceHash, p_photo: body.photo_id.toLowerCase() });
+    if (!r || r.ok !== true) return await enlaceInvalido();
+    return reply(200, { ok: true });
+  }
+  // photo
+  try {
+    const allowed = await deps.rpc("camila_anon_rate_check", { p_ip: "smyl-intake-photo:" + (req.ip || "sin-ip"), p_limite: PHOTO_PER_HOUR_PER_IP, p_ventana_seg: RATE_WINDOW_SEC });
+    if (allowed !== true) return fail(429, "Ya envió muchas fotos desde esta conexión. Intente de nuevo en un rato.");
+  } catch { return fail(503, MSG_BUSY); }
+  const d = decodeJpegBase64(body.image);
+  if (!d.ok) return fail(400, d.message);
+  const reserved = await deps.rpc("smyl_interview_intake_photo_reserve", { p_id: id, p_device_hash: deviceHash });
+  if (!reserved || reserved.ok !== true || !isText(reserved.photo_id) || !isText(reserved.path)) return await enlaceInvalido();
+  const undo = async () => {
+    try { await deps.rpc("smyl_interview_intake_photo_remove", { p_id: id, p_device_hash: deviceHash, p_photo: reserved.photo_id }); } catch { /* mejor esfuerzo */ }
+  };
+  try { await deps.storePhoto(reserved.path, d.bytes); } catch { await undo(); return fail(500, MSG_PHOTO); }
+  let up;
+  try { up = await deps.rpc("smyl_interview_intake_photo_uploaded", { p_id: id, p_device_hash: deviceHash, p_photo: reserved.photo_id, p_bytes: d.bytes.length }); } catch { await undo(); return fail(500, MSG_PHOTO); }
+  if (!up || up.ok !== true) { await undo(); return fail(500, MSG_PHOTO); }
+  return reply(200, { ok: true, photo_id: reserved.photo_id });
 }
 
 // ---- Voz de MILA (fase 4) -------------------------------------------------------------------------------------------------------
