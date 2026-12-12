@@ -7,7 +7,7 @@ import { generarVoz } from '../supabase/functions/_shared/mila-tts-run.ts';
 import { topesTts } from '../supabase/functions/_shared/mila-tts-core.mjs';
 import { manejarIntake } from '../supabase/functions/_shared/smyl-intake-core.mjs';
 import {
-  voiceConfig, voiceAvailable, buildVoiceInstructions, embarazoDecision, buildRealtimeSession, openRealtimeCall, interpretTranscript,
+  voiceConfig, voiceAvailable, buildVoiceInstructions, embarazoDecision, buildRealtimeSession, openRealtimeCall, interpretTranscript, interpretWithRetry, INTERPRET_MAX_OUTPUT_TOKENS,
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, EMBARAZO_TEXT,
 } from '../supabase/functions/_shared/smyl-intake-voice.mjs';
 
@@ -46,7 +46,7 @@ function interpretacion() {
 function armar({ cfg = CFG, rpcs = {}, rateAllowed = true, voiceRate = true, voiceRateError = null, ioRate = true, fetchOpts = {}, wallet = 5000 } = {}) {
   const calls = [];
   const net = fakeFetch(fetchOpts);
-  const billed = [], logged = [], ttsCalls = [];
+  const billed = [], logged = [], ttsCalls = [], errors = [];
   const defaults = {
     smyl_interview_intake_voice_consent: () => ({ ok: true }),
     smyl_interview_intake_voice_start: () => ({ ok: true, tenant_id: TENANT, started_at: '2026-12-04T12:00:00.000Z', started_ms: 1796385600000, first_name: 'Marisol', remaining_seconds: 900, abandoned: null }),
@@ -82,10 +82,11 @@ function armar({ cfg = CFG, rpcs = {}, rateAllowed = true, voiceRate = true, voi
     consume: async (c) => { billed.push(c); return true; },
     walletBalance: async () => wallet,
     logUsage: async (u) => { logged.push(u); },
+    logError: (where, detail) => { errors.push(where + ': ' + detail); },
     tts: async (o) => { ttsCalls.push(o); return { status: 200, fake: 'audio' }; },
   };
   const run = (body) => manejarIntake({ method: 'POST', ip: '203.0.113.9', readBody: async () => JSON.stringify(body), deps });
-  return { calls, run, net, billed, logged, ttsCalls, by: (n) => calls.filter((c) => c.name === n) };
+  return { calls, run, net, billed, logged, ttsCalls, errors, by: (n) => calls.filter((c) => c.name === n) };
 }
 const base = { id: ID, device };
 const dump = (x) => JSON.stringify(x);
@@ -1039,7 +1040,7 @@ test('realtime: pide el perfil a la base con id y dispositivo y a MILA solo le l
     assert.equal(r2.status, 200, 'la falla del perfil no rompe la conversación');
     assert.match(JSON.parse(f.net.sent[0].init.body.get('session')).instructions, /Si aplica en su caso, ¿está embarazada o en lactancia\?/);
   }
-  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v3');
+  assert.equal(VOICE_CONSENT_VERSION, 'smyl-intake-voz-2026-12-v4');
 });
 
 // ---- Datos de contacto por voz: MILA los pide, la persona los confirma en pantalla ------------------------------------------------
@@ -1173,4 +1174,70 @@ test('confirm con enfermedades marcadas al revisar: viajan como una línea valid
     assert.equal((await b.run({ action: 'realtime_confirm', ...base, conditions: bad })).status, 400, JSON.stringify(bad));
     assert.equal(b.by('smyl_interview_intake_voice_confirm').length, 0);
   }
+});
+
+// ---- Interpretación con reintento y motivo de la falla en el registro (sin datos de la persona) ----
+function seqFetch(steps) {
+  const sent = [];
+  const f = async (url, init) => {
+    sent.push({ url, init });
+    const st = steps[Math.min(sent.length - 1, steps.length - 1)];
+    if (st === 'network') throw new TypeError('fetch failed');
+    if (st === 'timeout') throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    if (typeof st === 'number') return { ok: false, status: st, json: async () => ({ error: { message: 'x' } }) };
+    if (st === 'incomplete') return { ok: true, status: 200, json: async () => ({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output_text: '{"alerts":' }) };
+    if (st === 'refusal') return { ok: true, status: 200, json: async () => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'no' }] }] }) };
+    if (st === 'parse') return { ok: true, status: 200, json: async () => ({ status: 'completed', output_text: 'no es json' }) };
+    return { ok: true, status: 200, json: async () => ({ status: 'completed', output_text: JSON.stringify(interpretacion()), usage: { input_tokens: 10, output_tokens: 5 } }) };
+  };
+  return { f, sent };
+}
+
+test('interpretTranscript: motivo corto en el error; tope de salida amplio', async () => {
+  for (const [step, reason] of [[500, 'http_500'], [429, 'http_429'], ['incomplete', 'incomplete_max_output_tokens'], ['refusal', 'refusal'], ['parse', 'parse'], ['network', 'network'], ['timeout', 'timeout']]) {
+    await assert.rejects(() => interpretTranscript(seqFetch([step]).f, CFG, TRANSCRIPT), (e) => e.reason === reason, String(step));
+  }
+  const n = seqFetch(['ok']);
+  await interpretTranscript(n.f, CFG, TRANSCRIPT);
+  assert.equal(JSON.parse(n.sent[0].init.body).max_output_tokens, INTERPRET_MAX_OUTPUT_TOKENS);
+  assert.ok(INTERPRET_MAX_OUTPUT_TOKENS >= 16000);
+});
+
+test('interpretWithRetry: un segundo intento si el primero falla; no reintenta un rechazo ni una petición inválida; respeta el tiempo', async () => {
+  const fails = [];
+  const a = seqFetch([500, 'ok']);
+  const out = await interpretWithRetry(a.f, CFG, TRANSCRIPT, { onFail: (n, r) => fails.push(`${n}:${r}`) });
+  assert.equal(out.attempts, 2);
+  assert.deepEqual(fails, ['1:http_500']);
+  assert.equal(out.history.document.alerts[0], 'Toma warfarina');
+  for (const step of ['refusal', 400]) {
+    const b = seqFetch([step, 'ok']);
+    await assert.rejects(() => interpretWithRetry(b.f, CFG, TRANSCRIPT));
+    assert.equal(b.sent.length, 1, `${step} no se reintenta`);
+  }
+  const c = seqFetch(['incomplete', 'incomplete']);
+  await assert.rejects(() => interpretWithRetry(c.f, CFG, TRANSCRIPT), (e) => e.reasons.join(',') === 'incomplete_max_output_tokens,incomplete_max_output_tokens');
+  assert.equal(c.sent.length, 2);
+  // Sin tiempo para otro intento (el primero se comió el presupuesto): no se reintenta.
+  let t = 0;
+  const d = seqFetch([500, 'ok']);
+  const slow = async (u, i) => { t += 90000; return d.f(u, i); };
+  await assert.rejects(() => interpretWithRetry(slow, CFG, TRANSCRIPT, { now: () => t }));
+  assert.equal(d.sent.length, 1);
+});
+
+test('finish: si la IA falla dos veces, el registro dice por qué (solo códigos, sin la conversación)', async () => {
+  const t = armar({ fetchOpts: { responses: 'fail' }, rpcs: { smyl_interview_intake_voice_finish: { ok: true, submitted: false } } });
+  const r = await t.run({ action: 'realtime_finish', ...base });
+  assert.equal(r.status, 502);
+  assert.equal(t.net.sent.length, 2, 'dos intentos');
+  assert.deepEqual(t.errors, ['interpretación: intento 1: http_500', 'interpretación: intento 2: http_500', 'interpretación: sin resumen tras 2 intento(s): http_500']);
+  assert.ok(!dump(t.errors).includes('warfarina'));
+});
+
+test('finish: si la persona habló muy poco, el registro lo dice', async () => {
+  const t = armar({ rpcs: { smyl_interview_intake_voice_end: { ok: true, already: false, tenant_id: TENANT, started_ms: 1, seconds: 5, transcript: 'MILA: Hola\nPaciente: sí', patient_chars: 2, alerts: [] }, smyl_interview_intake_voice_finish: { ok: true, submitted: false } } });
+  await t.run({ action: 'realtime_finish', ...base });
+  assert.equal(t.errors.length, 1);
+  assert.match(t.errors[0], /la persona dijo 2 caracteres/);
 });

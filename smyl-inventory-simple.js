@@ -64,6 +64,7 @@
   // Motivos fijos: así se reconocen los eventos «se terminó» y «se agotó» en el libro de movimientos (el rendimiento automático los usará).
   var FINISH_REASON = 'Se terminó un envase';
   var DEPLETED_REASON = 'Se agotó: ya no hay más';
+  var AUTO_REASON = 'Descuento automático del kit';
   function num(v) { var n = Number(v); return Number.isFinite(n) ? n : 0; }
   // Existencia total de un producto sumando ubicaciones (filas de smyl_inventory_snapshot).
   function totalOnHand(snapshot, itemId) {
@@ -130,7 +131,30 @@
     return Math.max(1, Math.round(num(uses) / num(containers)));
   }
 
-  var api = { finishEvents: finishEvents, forecast: forecast, yieldPerContainer: yieldPerContainer, FORECAST_DAYS: FORECAST_DAYS, FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
+  // ── Fase 4: descuento automático del kit al terminar la cita ───────────────────────────────────────
+  // Solo cuando TODO el kit se gasta completo (piezas), sin lote, caducidad, serie ni trazabilidad, hay una sola ubicación
+  // activa y alcanza la existencia. Si algo no cuadra no se descuenta nada y la persona registra el material como siempre.
+  function autoKitPlan(o) {
+    var kit = (o && o.kit) || [], items = (o && o.items) || [], locs = ((o && o.locations) || []).filter(function (l) { return l.active !== false; });
+    if (!kit.length) return { ok: false, reason: 'sin_kit' };
+    if (locs.length !== 1) return { ok: false, reason: 'ubicaciones' };
+    var loc = locs[0].id, lines = [], seen = {};
+    for (var i = 0; i < kit.length; i += 1) {
+      var k = kit[i], item = items.filter(function (x) { return x.id === k.item_id; })[0], qty = num(k.expected_quantity != null ? k.expected_quantity : k.quantity);
+      if (!item || item.active === false) return { ok: false, reason: 'producto' };
+      if (item.usage_mode !== 'piece') return { ok: false, reason: 'no_completo' };
+      if (item.track_lot || item.track_expiry || item.track_serial || item.requires_patient_trace) return { ok: false, reason: 'controles' };
+      if (!(qty > 0) || seen[item.id]) return { ok: false, reason: 'cantidad' };
+      seen[item.id] = true;
+      var row = ((o && o.snapshot) || []).filter(function (r) { return r.item_id === item.id && r.location_id === loc; })[0];
+      var have = row ? (row.usable_on_hand != null ? num(row.usable_on_hand) : num(row.on_hand)) : 0;
+      if (have < qty) return { ok: false, reason: 'existencia' };
+      lines.push({ item_id: item.id, lot_id: null, quantity: qty, unit_cost: null });
+    }
+    return { ok: true, location_id: loc, lines: lines };
+  }
+
+  var api = { autoKitPlan: autoKitPlan, AUTO_REASON: AUTO_REASON, finishEvents: finishEvents, forecast: forecast, yieldPerContainer: yieldPerContainer, FORECAST_DAYS: FORECAST_DAYS, FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
   if (typeof document === 'undefined') return api;
 
   // ───────────────────────── Pantalla ─────────────────────────
