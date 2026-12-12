@@ -9,6 +9,18 @@
 - **Límites:** los textos de consentimiento por tercero deben revisarlos el asesor de privacidad o legal de la clínica; nada afirma cumplimiento legal ni verifica que la persona sea realmente tutor o representante. Es un dato descriptivo: no cambia permisos ni reglas. `VOICE_CONSENT_VERSION` sube a `smyl-intake-voz-2026-12-v4` porque cambió el texto del consentimiento de voz (la base acepta cualquier versión con formato válido; sin migración). Una entrevista nueva contestada por la propia persona quita el informante anterior de la sugerencia (queda en las versiones de la historia). No probado en un celular real ni con voz real.
 - **Falta:** que quien revise el consentimiento decida si la versión del texto de voz debe cambiar; la lista de enfermedades y textos de preguntas del formulario siguen en segunda persona (solo hay una nota arriba).
 
+## 2026-12-11 — Claude — Inventario simple, fase 3: «se acaba en unas N semanas» y rendimiento (sin SQL)
+
+- **Pedido de Ricardo:** «adelante» con la fase 3 de `docs/INVENTARIO_SIMPLE_REVISION.md`.
+- **Qué hace:** con los avisos «Se terminó un envase» de las últimas 8 semanas calcula cuántos envases se usan por semana y avisa cuándo se acabará el producto.
+  - Lista de Inventario: solo en productos de envase, y solo cuando faltan 4 semanas o menos («Se acaba en unas N semanas»).
+  - Ficha del producto: sección «Cuándo se acaba» con el ritmo de uso, el mensaje de pocos datos («aún no hay suficientes») o «Ya no hay»; y «Cada envase rinde cerca de N citas» (citas completadas de los servicios con ese material entre envases terminados; pide al menos 2 envases y 5 usos).
+  - Reglas: mínimo 2 envases y 14 días de historia; ignora movimientos revertidos; la información se guarda 5 minutos y se renueva al marcar «Se terminó».
+- **Archivos:** `smyl-inventory-simple.js` v3 (`finishEvents`, `forecast`, `yieldPerContainer`, `weeksText`), `smyl-inventory.js` v28, `smyl-inventory-ux.js` v3, `smyl-inventory.css` v20, `CACHE_VERSION` `-inventario-rendimiento-v18`, copias en `mobile/www/`.
+- **Pruebas:** `tests/inventario-simple.test.mjs` (11), humo `tests/qa/inventario-simple-smoke.cjs` (escritorio y celular; el fixture ahora carga `smyl-inventory-ux.js`), 190 pruebas relacionadas sin fallas.
+- **No probado:** contra el Supabase real, con datos reales de uso, ni en un celular real. El cálculo es una estimación, no una promesa.
+- **Queda (fase 4):** descontar el kit solo al completar una cita para productos «se gasta completo», conteo semanal rápido y reducir la preparación guiada de 5 a 2 pasos.
+
 ## 2026-12-11 — Claude — «Agregar evidencia»: vista previa de cada archivo y tipo de radiografía en botones
 
 - **Pedido de Ricardo:** ver qué imagen se eligió antes de guardarla y elegir el tipo de radiografía con botones en vez de una lista.
