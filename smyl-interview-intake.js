@@ -569,11 +569,62 @@
         if (got.status === 'accepted') d.result = { patient_id: got.linked_patient_id, created: null, already: true };
       }
       render(); focusDetail();
+      if (d.data) loadPhotos(d);
     }, function (e) {
       var d = state.detail; if (!d || d.id !== it.id) return;
       d.loading = false; d.error = e.message; render(); focusDetail();
     });
   }
+  // Fotos de la caja o la receta (etapa 2b). Si la función aún no existe en la base (migración sin aplicar), no se muestra nada.
+  // La IA no lee estas fotos; se borran con la entrevista. Las URL firmadas duran 10 minutos y no se guardan.
+  function loadPhotos(d) {
+    var sb = window.sb;
+    if (!sb || typeof sb.rpc !== 'function') return;
+    d.photos = { status: 'loading', items: [] };
+    function done(status, items) { if (state.detail !== d) return; d.photos = { status: status, items: items || [] }; render(); }
+    var call;
+    try { call = sb.rpc('smyl_interview_intake_photos', { p_id: d.id }); } catch (e) { return done('none'); }
+    Promise.resolve(call).then(function (r) {
+      if (state.detail !== d) return;
+      if (r && r.error) {
+        var code = String(r.error.code || '');
+        return done(code === 'PGRST202' || code === '42883' ? 'none' : 'error');
+      }
+      var got = r && r.data;
+      if (!got || got.ok !== true) return done('none');
+      if (got.photos_hidden === true) return done('hidden');
+      var items = arr(got.photos).slice(0, 4).filter(function (p) { return p && typeof p.path === 'string'; }).map(function (p) { return { id: String(p.id || ''), path: p.path, url: '', failed: false }; });
+      if (!items.length) return done('none');
+      done('ok', items);
+      var bucket;
+      try { bucket = sb.storage.from('smyl-intake-photos'); } catch (e) { items.forEach(function (it) { it.failed = true; }); render(); return; }
+      Promise.all(items.map(function (it) {
+        return Promise.resolve().then(function () { return bucket.createSignedUrl(it.path, 600); }).then(function (res) {
+          var url = res && res.data && res.data.signedUrl;
+          if (typeof url === 'string' && /^https?:\/\//i.test(url)) it.url = url; else it.failed = true;
+        }, function () { it.failed = true; });
+      })).then(function () { if (state.detail === d) render(); });
+    }, function () { done('error'); });
+  }
+  function renderPhotos(d) {
+    var ph = d.photos; if (!ph) return null;
+    var sec = el('section', 'ii-block ii-photos'); sec.setAttribute('data-ii-photos', ph.status);
+    if (ph.status === 'hidden') { sec.appendChild(el('h4', null, 'Fotos de medicamentos')); sec.appendChild(el('p', 'ii-empty', 'Sin acceso. Tu rol no permite ver las fotos de medicamentos.')); return sec; }
+    if (ph.status === 'error') { sec.appendChild(el('h4', null, 'Fotos de la caja o la receta')); sec.appendChild(el('p', 'ii-empty', 'No se pudieron cargar las fotos.')); return sec; }
+    if (ph.status !== 'ok') return null;
+    sec.appendChild(el('h4', null, 'Fotos de la caja o la receta (enviadas por la persona; SMYL no las lee; se borran al guardar la historia o descartar la entrevista)'));
+    var row = el('div', 'ii-photo-row');
+    ph.items.forEach(function (it, i) {
+      var label = 'Foto ' + (i + 1) + ' de la caja o la receta';
+      if (it.url) {
+        var a = el('a', 'ii-photo'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Abrir ' + label.toLowerCase() + ' en grande');
+        var img = el('img'); img.src = it.url; img.alt = label; img.loading = 'lazy'; a.appendChild(img); row.appendChild(a);
+      } else row.appendChild(el('p', 'ii-empty', it.failed ? 'No se pudo cargar la foto.' : 'Cargando foto…'));
+    });
+    sec.appendChild(row);
+    return sec;
+  }
+
   function focusDetail() { var h = state.dialog && state.dialog.querySelector('[data-ii-focus]'); if (h) h.focus(); }
   function closeDetail() { state.detail = null; state.notice = ''; state.error = ''; render(); }
 
@@ -619,6 +670,7 @@
       if (fu.length) { sa.appendChild(el('p', 'ii-hint', 'Falta confirmar en consulta:')); var fl = el('ul', 'ii-ans-list'); fu.forEach(function (t) { fl.appendChild(el('li', null, txt(t))); }); sa.appendChild(fl); }
     }
     box.appendChild(sa);
+    var photosBlock = renderPhotos(d); if (photosBlock) box.appendChild(photosBlock);
 
     if (d.result) box.appendChild(renderResult(d));
     else {

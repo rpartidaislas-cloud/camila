@@ -302,6 +302,21 @@ Deno.serve(async(req:Request)=>{
       }catch(error){errors++;console.error('[file-lifecycle] mila-audio',error instanceof Error?error.message:'error');}
     }
 
+    // Fotos de medicamentos de la entrevista inicial (bucket smyl-intake-photos): se borran con la entrevista. Si la migración aún no
+    // está aplicada o falla la consulta, solo se anota el error y el resto del mantenimiento sigue.
+    try{
+      const intakePhotos=await admin.rpc('smyl_interview_intake_photo_cleanup_candidates',{p_tenant:tenant,p_limit:50});
+      if(intakePhotos.error)throw intakePhotos.error;
+      for(const photo of intakePhotos.data||[]){
+        try{
+          const removedPhoto=await admin.storage.from('smyl-intake-photos').remove([photo.object_path]);
+          if(removedPhoto.error)throw removedPhoto.error;
+          const marked=await admin.rpc('smyl_interview_intake_photo_mark_deleted',{p_photo:photo.id});
+          if(marked.error)throw marked.error;deleted++;
+        }catch(error){errors++;console.error('[file-lifecycle] smyl-intake-photos',error instanceof Error?error.message:'error');}
+      }
+    }catch(error){errors++;console.error('[file-lifecycle] smyl-intake-photos lista',error instanceof Error?error.message:'error');}
+
     // Papelera de la Nube: a los 30 días se elimina el archivo definitivamente (primero el objeto, luego la fila y su registro).
     const cutoff=new Date(Date.now()-30*24*60*60*1000).toISOString();
     const expiredCloud=await admin.from('smyl_cloud_files').select('id,storage_path').eq('tenant_id',tenant).eq('status','trashed').lte('trashed_at',cutoff).limit(50);

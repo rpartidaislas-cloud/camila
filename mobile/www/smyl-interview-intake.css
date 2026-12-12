@@ -77,3 +77,7 @@
 .ii-bar{height:10px;margin-top:4px;border-radius:999px;background:#e6ecf5;overflow:hidden}
 .ii-bar-fill{display:block;height:100%;border-radius:999px;background:var(--smyl-accent,#122dd8)}
 .ii-sub-h{margin:14px 0 6px;font-size:14px}
+
+.ii-photo-row{display:flex;flex-wrap:wrap;gap:10px}
+.ii-photo{display:block;width:120px;height:120px;border-radius:12px;overflow:hidden;border:1px solid var(--smyl-border,#dfe5ea);background:#f3f6f8}
+.ii-photo img{width:100%;height:100%;object-fit:cover;display:block}
