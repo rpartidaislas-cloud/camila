@@ -123,3 +123,8 @@ Valores por omisión usados: cualquier persona con permiso de consumo puede toca
 ## Estado de la fase 3
 
 Hecha (sin SQL): aviso «Se acaba en unas N semanas» en la lista (solo cuando faltan 4 semanas o menos) y sección «Cuándo se acaba» con rendimiento por envase en la ficha. Usa los avisos «Se terminó un envase» de las últimas 8 semanas; necesita al menos 2 envases y 14 días de historia. Pendiente: fase 4.
+
+
+## Estado de la fase 4
+
+Hecha (sin SQL): descuento automático del kit al terminar la cita (solo piezas que se gastan completas, una ubicación, existencia suficiente; con «Deshacer») y preparación guiada de 2 pasos. Pendiente: conteo rápido semanal con recordatorio y descuento con varias ubicaciones.

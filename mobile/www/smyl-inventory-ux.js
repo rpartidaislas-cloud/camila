@@ -148,13 +148,12 @@
     var suppliers = s.suppliers.filter(function (x) { return x.active !== false; });
     var linked = new Set((s.supplierItems || []).map(function (l) { return l.item_id; }).concat(items.filter(function (x) { return x.preferred_supplier_id; }).map(function (x) { return x.id; })));
     return {
-      steps: [
-        { key: 'locations', title: 'Almacenes', done: locs.length > 0, detail: locs.length ? locs.length + (locs.length === 1 ? ' almacén activo' : ' almacenes activos') : 'Crea el lugar donde guardas el material.', action: 'Agregar almacén', run: 'location' },
+      steps: (locs.length ? [] : [
+        { key: 'locations', title: 'Almacén', done: false, detail: 'Crea el lugar donde guardas el material (solo la primera vez).', action: 'Agregar almacén', run: 'location' }
+      ]).concat([
         { key: 'items', title: 'Productos', done: items.length > 0, detail: items.length ? items.length + ' en el catálogo' : 'Agrega tus productos uno por uno o impórtalos desde Excel.', action: 'Importar CSV', run: 'import', alt: 'Agregar producto', altRun: 'item' },
         { key: 'stock', title: 'Existencias', done: stocked, detail: stocked ? 'Hay existencias registradas' : 'Registra cuánto tienes hoy (al crear el producto, al importar o con un conteo).', action: 'Hacer conteo físico', run: 'count' },
-        { key: 'minimums', title: 'Mínimos', done: items.length > 0 && withoutMin.length === 0, detail: items.length ? (items.length - withoutMin.length) + ' de ' + items.length + ' productos con mínimo' : 'Define cuándo avisar que falta material.', action: withoutMin.length ? 'Definir el siguiente mínimo' : '', run: 'minimum', target: withoutMin[0] },
-        { key: 'suppliers', title: 'Proveedores', done: suppliers.length > 0 && items.length > 0 && items.every(function (x) { return linked.has(x.id); }), detail: suppliers.length ? linked.size + ' de ' + items.length + ' productos con proveedor' : 'Agrega a quién le compras para preparar pedidos.', action: suppliers.length ? 'Vincular proveedores' : 'Agregar proveedor', run: suppliers.length ? 'catalog' : 'supplier' }
-      ], withoutMin: withoutMin.length, items: items.length
+      ]), withoutMin: withoutMin.length, items: items.length
     };
   }
   function renderReadiness() {
@@ -162,8 +161,8 @@
     if (!c.state.canManage || !c.state.loaded) { host.innerHTML = ''; return; }
     var r = readiness(), done = r.steps.filter(function (x) { return x.done; }).length;
     if (done === r.steps.length) { host.innerHTML = ''; return; }
-    host.innerHTML = '<details class="inventory-readiness"' + (done < 3 ? ' open' : '') + '><summary><span>Preparación del inventario</span><b>' + done + ' de ' + r.steps.length + '</b></summary>'
-      + '<p>Con estos pasos las alertas de «Por reponer» y los pedidos sugeridos funcionan de verdad. Mientras falten mínimos, un «0» no significa que todo esté abastecido.</p><ol>'
+    host.innerHTML = '<details class="inventory-readiness"' + (done < 2 ? ' open' : '') + '><summary><span>Preparación del inventario</span><b>' + done + ' de ' + r.steps.length + '</b></summary>'
+      + '<p>Solo dos pasos: agrega tus productos y cuenta lo que hay. El aviso de «cuándo avisarme» y el proveedor se definen en cada producto, cuando los necesites.</p><ol>'
       + r.steps.map(function (x) { return '<li data-done="' + x.done + '"><span class="inventory-readiness-mark" aria-hidden="true">' + (x.done ? '✓' : '') + '</span><div><strong>' + esc(x.title) + '</strong><small>' + esc(x.detail) + '</small></div>' + (!x.done || x.key === 'minimums' && x.action ? '<span class="inventory-readiness-actions"><button type="button" class="btn btn-secondary btn-sm" data-ready="' + x.run + '"' + (x.target ? ' data-target="' + esc(x.target.id) + '"' : '') + '>' + esc(x.action) + '</button>' + (x.alt ? '<button type="button" class="inventory-link" data-ready="' + x.altRun + '">' + esc(x.alt) + '</button>' : '') + '</span>' : '') + '</li>'; }).join('') + '</ol></details>';
     host.querySelectorAll('[data-ready]').forEach(function (b) {
       b.onclick = function () {
