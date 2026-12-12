@@ -7,7 +7,7 @@
 // token inválido limitados, respuestas genéricas (no revelan si un enlace existe) y nunca se devuelve token/hash/dispositivo ajeno.
 // (Parámetros sin desestructurar: el empaquetador anota tipos.)
 import { validateLead } from "./smyl-platform-core.mjs";
-import { buildFromForm, ALERT_TYPES, conditionEditsNote } from "./mila-interview-contract.mjs";
+import { buildFromForm, ALERT_TYPES, conditionEditsNote, cleanInformant } from "./mila-interview-contract.mjs";
 import { limpiarTextoVoz, contextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
@@ -38,7 +38,7 @@ const PUBLIC_ACTIONS = ["pair", "contact", "consent", "submit"];
 const VOICE_ACTIONS = ["voice_consent", "realtime", "realtime_turn", "realtime_alert", "realtime_finish", "realtime_confirm", "realtime_suspend", "tts", "tts_screen"];
 
 // Pantallas de la página que el botón «Escuchar» puede leer (ids de LISTEN_VIEWS en entrevista-inicial.html).
-const SCREEN_IDS = ["v-welcome", "v-choose", "v-notice", "v-contact", "v-vconsent", "v-mictest", "v-review", "v-thanks", "v-lost", "v-error"];
+const SCREEN_IDS = ["v-welcome", "v-who", "v-choose", "v-notice", "v-contact", "v-vconsent", "v-mictest", "v-review", "v-thanks", "v-lost", "v-error"];
 
 const MSG_LINK = "Este enlace ya no es válido. Pida a su clínica que le envíe uno nuevo.";
 const MSG_VOICE_OFF = "La conversación con MILA no está disponible por ahora. Puede contestar con el formulario.";
@@ -428,7 +428,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
       if (pr && pr.ok === true) perfil = { sexo: pr.sexo, edad: pr.edad };
     } catch { perfil = null; }
     let call;
-    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name), wantEleven); } catch { call = null; }
+    try { call = await openRealtimeCall(deps.fetch, cfg, sdp, buildVoiceInstructions(s.first_name, resumeText, perfil, !s.first_name, cleanInformant(body.informant)), wantEleven); } catch { call = null; }
     if (!call || !call.ok || !call.answer) { await release(resumeText !== ""); return fail(502, "No se pudo abrir la conversación de voz. Puede contestar con el formulario."); }
     const voice = wantEleven && call.textOnly ? "elevenlabs" : "openai";
     if (wantEleven && voice === "openai") { try { await deps.rpc("smyl_interview_intake_voice_provider", { p_id: id, p_device_hash: deviceHash, p_provider: "openai" }); } catch { /* sin voz de ElevenLabs de todos modos: la sesión habla con OpenAI */ } }
@@ -471,11 +471,13 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
   if (!e.already) await charge(e.tenant_id, e.started_ms, seconds, reported, false);
   const transcript = String(e.transcript || "");
   let history = null;
+  // Quién contestó (si no fue la persona paciente): dato descriptivo; si no es válido se ignora, nunca falla la solicitud.
+  const informant = cleanInformant(body.informant);
   // Solo se interpreta si la PERSONA dijo algo (no basta con que haya hablado MILA).
   if (Number(e.patient_chars) >= MIN_PATIENT_CHARS) {
     try {
       // Hasta 2 intentos; cada fallo deja en el registro SOLO un código corto (nunca la transcripción ni datos de la persona).
-      const out = await interpretWithRetry(deps.fetch, cfg, transcript, { now: nowMs, onFail: (n, reason) => { if (deps.logError) deps.logError("interpretación", `intento ${n}: ${reason}`); } });
+      const out = await interpretWithRetry(deps.fetch, cfg, transcript, { now: nowMs, informant, onFail: (n, reason) => { if (deps.logError) deps.logError("interpretación", `intento ${n}: ${reason}`); } });
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
     } catch (err) {
@@ -487,6 +489,7 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
   }
   // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
   if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
+  if (informant && history && history.document && typeof history.document === "object") history.document.informant = informant;
   // Con `review: true` (estricto) no se envía: se guarda un borrador y la persona lo revisa y lo envía con realtime_confirm.
   if (body.review === true) {
     // Reintento de un cierre cuya respuesta se perdió: la conversación ya terminó y su resumen ya está guardado; se devuelve el mismo.
