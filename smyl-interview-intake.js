@@ -725,7 +725,7 @@
           var a2 = aE.patient_correction ? Object.assign({}, aE, { needs_review: ['Corrección de la persona: ' + txt(aE.patient_correction)].concat(arr(aE.needs_review)) }) : aE;
           if (api.apply(tenant, pid, a2, { interviewId: iid, consentAt: consentAt })) { pendingRelease[iid] = true; return; }
         }
-        if (tries++ < 80) { setTimeout(tick, 150); return; }
+        if (tries++ < 200) { setTimeout(tick, 150); return; }
         window.alert('No se pudo abrir el editor de historia. Tu rol quizá no puede editar la historia clínica, o la ficha aún no cargó. La entrevista sigue en «Por revisar».');
       })();
     });

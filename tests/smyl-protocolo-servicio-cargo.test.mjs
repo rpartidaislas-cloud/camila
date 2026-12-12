@@ -310,9 +310,9 @@ test('servicios: máximo 10, tocar de nuevo quita, buscador sobre el catálogo a
     c.host.querySelector('.nt-svc-opt').click(); r.quito = c.svc().length;   // un segundo toque sobre el mismo renglón lo quita
     for (let i = 0; i < 12; i++) { const b = c.host.querySelector('.nt-svc-opt[aria-pressed="false"]'); if (b) b.click(); await window.__wait(5); if (c.q('.nt-svc-change') && !c.q('.nt-svc-change').hidden) c.q('.nt-svc-change').click(); }
     r.n = c.svc().length; r.ids = new Set(c.st.service.items.map((x) => x.id)).size; r.aviso = c.q('.nt-svc-browser').textContent.includes('Máximo 10');
-    const d = window.__boot({ patient: 'z', canInventory: false, appointment: null, cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } }); await window.__wait(40);
+    const d = window.__boot({ patient: 'z', canInventory: false, appointment: null, cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } }); await window.__wait(40); d.openSvc(); await window.__wait(20);
     r.sinCatalogo = d.q('.nt-svc-msg').textContent + '|' + d.host.querySelectorAll('.nt-svc-tab').length;
-    const e = window.__boot({ patient: 'v', canInventory: false, appointment: null, cfg: { services: [] } }); await window.__wait(40);
+    const e = window.__boot({ patient: 'v', canInventory: false, appointment: null, cfg: { services: [] } }); await window.__wait(40); e.openSvc(); await window.__wait(20);
     r.vacio = e.q('.nt-svc-msg').textContent;
     return r;
   }));
@@ -330,14 +330,14 @@ test('pestañas de categoría: «★ Frecuentes» solo si hay marcados, categor�
     base[5].active = false;
     const tabs = (c) => [...c.host.querySelectorAll('.nt-svc-tab')].map((t) => t.textContent + (t.getAttribute('aria-pressed') === 'true' ? '*' : ''));
     const opts = (c) => [...c.host.querySelectorAll('.nt-svc-opt')].map((t) => t.querySelector('.nt-opt-n').textContent + ' / ' + t.querySelector('.nt-opt-f').textContent);
-    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base } }); await window.__wait(60);
+    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base } }); await window.__wait(60); r.cerradaSinServicio = [c.q('.nt-svc-browser').hidden, c.q('.nt-svc-change').textContent]; c.openSvc(); await window.__wait(20);
     r.tabs = tabs(c); r.fav = opts(c);
     c.q('.nt-svc-tab[data-tab="preventive"]').click(); r.prev = opts(c); r.tabsPrev = tabs(c);
     c.q('.nt-svc-tab[data-tab="other"]').click(); r.otros = opts(c).map((x) => x.split(' / ')[0]);
     c.q('.nt-svc-tab-s').click(); const q = c.q('.nt-svc-q'); q.value = 'resi'; q.dispatchEvent(new Event('input', { bubbles: true })); r.busca = opts(c);
     q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); r.vacioBusca = [opts(c).length, c.q('.nt-svc-browser').textContent.includes('Escribe el nombre')];
     // Sin ningún marcado: no hay «Frecuentes» y abre en la categoría del servicio de la cita.
-    c = window.__boot({ canInventory: false, appointment: { id: 'c1', branchId: 'b1', serviceId: 'c', status: 'arrived' }, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [], seeded: true, proposed: false, kit: {} } }), cfg: { services: base.map((x) => Object.assign({}, x, { en_consulta: false })) } }); await window.__wait(60);
+    c = window.__boot({ canInventory: false, appointment: { id: 'c1', branchId: 'b1', serviceId: 'c', status: 'arrived' }, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [], seeded: true, proposed: false, kit: {} } }), cfg: { services: base.map((x) => Object.assign({}, x, { en_consulta: false })) } }); await window.__wait(60); c.openSvc(); await window.__wait(20);
     r.sinFav = tabs(c);
     // Con la cita ya elegida y «+ Otro servicio»: la cita aparece como chip «De la cita» y la pestaña es la de su categoría.
     c = window.__boot({ canInventory: false, appointment: { id: 'c2', branchId: 'b1', serviceId: 'c', status: 'arrived' }, cfg: { services: base } }); await window.__wait(60);
@@ -345,10 +345,11 @@ test('pestañas de categoría: «★ Frecuentes» solo si hay marcados, categor�
     c.q('.nt-svc-change').click(); await window.__wait(10); r.citaTabs = tabs(c); r.marcada = [...c.host.querySelectorAll('.nt-svc-opt[aria-pressed="true"] .nt-opt-n')].map((x) => x.textContent);
     c.q('.nt-svc-done').click(); await window.__wait(10); r.cerrada = c.q('.nt-svc-browser').hidden;
     // Sin la columna en_consulta (base anterior): sin «Frecuentes», categorías sí.
-    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base.map((x) => { const y = Object.assign({}, x); delete y.en_consulta; return y; }) } }); await window.__wait(60);
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base.map((x) => { const y = Object.assign({}, x); delete y.en_consulta; return y; }) } }); await window.__wait(60); c.openSvc(); await window.__wait(20);
     r.sinColumna = tabs(c);
     return r;
   }));
+  assert.deepEqual(out.cerradaSinServicio, [true, 'Elegir servicio'], 'sin servicio la lista no se abre sola: solo el botón «Elegir servicio»');
   assert.deepEqual(out.tabs, ['★ Frecuentes*', 'Prevención y limpieza', 'Odontología restauradora', 'Otros', '⌕ Buscar']);
   assert.deepEqual(out.fav, ['Limpieza dental / Limpieza', 'Resina clase II / Resina']);
   assert.deepEqual(out.prev, ['Aplicación de flúor / Limpieza', 'Limpieza dental / Limpieza'], 'en orden alfabético'); assert.deepEqual(out.tabsPrev[1], 'Prevención y limpieza*');
@@ -386,9 +387,9 @@ test('servicio de hoy: renglones alternan agregar/quitar por la misma ruta, aria
 test('servicio de hoy: sin acceso al catálogo lo dice, deja el servicio de la cita y la nota libre con su pista; renglones de 48 px en celular', { skip }, async () => {
   const out = await withPage(390, (page) => page.evaluate(async () => {
     const c = window.__boot({ canInventory: false, appointment: { id: 'cita1', branchId: 'b1', serviceId: 's-resina', status: 'arrived' }, state: Object.assign(window.SmylProtocolChecklist.blank(), { service: { items: [], seeded: true, proposed: false, kit: {} } }), cfg: { tableError: { smyl_services: Object.assign(new Error('x'), { code: '42501' }) } } });
-    await window.__wait(60);
+    await window.__wait(60); c.openSvc(); await window.__wait(20);
     const r = { msg: c.q('.nt-svc-msg').textContent, tabs: c.host.querySelectorAll('.nt-svc-tab').length, hint: c.q('.nt-hint').hidden };
-    const d = window.__boot({ canInventory: false, appointment: null, cfg: { services: [{ id: 'a', name: 'Limpieza dental', category: 'preventive', active: true, en_consulta: true }] } }); await window.__wait(60);
+    const d = window.__boot({ canInventory: false, appointment: null, cfg: { services: [{ id: 'a', name: 'Limpieza dental', category: 'preventive', active: true, en_consulta: true }] } }); await window.__wait(60); d.openSvc(); await window.__wait(20);
     r.altos = [...d.host.querySelectorAll('.nt-svc-opt')].map((b) => Math.round(b.getBoundingClientRect().height)); r.altosTab = [...d.host.querySelectorAll('.nt-svc-tab')].map((b) => Math.round(b.getBoundingClientRect().height));
     return r;
   }));
@@ -765,13 +766,13 @@ test('pestañas con categorías propias: nombre, orden, ocultas fuera de pestañ
     const base = [S('a', 'Limpieza dental', 'preventive'), S('b', 'Resina clase II', 'restorative'), S('c', 'Ortopedia suave', 'c_orto'), S('d', 'Blanqueamiento', 'aesthetic')];
     const tabs = (c) => [...c.host.querySelectorAll('.nt-svc-tab')].map((t) => t.textContent);
     const cats = [{ key: 'c_orto', name: 'Ortopedia funcional', sort_order: -10, hidden: false }, { key: 'preventive', name: 'Higiene', sort_order: 5, hidden: false }, { key: 'aesthetic', name: 'Estética', sort_order: 6, hidden: true }];
-    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, categories: cats } }); await window.__wait(60);
+    let c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, categories: cats } }); await window.__wait(60); c.openSvc(); await window.__wait(20);
     r.tabs = tabs(c); r.pressed = c.host.querySelector('.nt-svc-tabs').getAttribute('role');
     const q = c.q('.nt-svc-tab-s'); q.click(); const inp = c.q('.nt-svc-q'); inp.value = 'blanq'; inp.dispatchEvent(new Event('input', { bubbles: true })); r.oculta = [...c.host.querySelectorAll('.nt-svc-opt .nt-opt-n')].map((x) => x.textContent);
-    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, tableError: { smyl_service_categories: Object.assign(new Error('x'), { code: '42P01' }) } } }); await window.__wait(60);
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: base, tableError: { smyl_service_categories: Object.assign(new Error('x'), { code: '42P01' }) } } }); await window.__wait(60); c.openSvc(); await window.__wait(20);
     r.sinTabla = tabs(c);
     const many = []; for (let i = 0; i < 45; i++) many.push(S('m' + i, 'Servicio ' + String(i).padStart(2, '0'), 'preventive'));
-    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: many } }); await window.__wait(60);
+    c = window.__boot({ canInventory: false, appointment: null, cfg: { services: many } }); await window.__wait(60); c.openSvc(); await window.__wait(20);
     c.q('.nt-svc-tab[data-tab="preventive"]').click(); r.msg = c.q('.nt-svc-browser .nt-svc-msg').textContent; r.n = c.host.querySelectorAll('.nt-svc-opt').length;
     return r;
   }));

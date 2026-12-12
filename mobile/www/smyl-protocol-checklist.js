@@ -1345,8 +1345,10 @@
       });
     }
     function paintServiceChips() {
-      var items = st.service.items, open = !items.length || svcForce, a = appt();
-      els.svcBrowser.hidden = !open; els.svcRow.hidden = !items.length; els.svcChange.hidden = open; els.svcDone.hidden = !(open && items.length);
+      // La lista del catálogo solo se abre si se pide: con servicio de la cita se ve solo ese; sin servicio, un botón «Elegir servicio».
+      var items = st.service.items, open = svcForce, a = appt();
+      els.svcBrowser.hidden = !open; els.svcRow.hidden = false; els.svcChange.hidden = open; els.svcDone.hidden = !open;
+      els.svcChange.textContent = items.length ? '+ Otro servicio' : 'Elegir servicio'; els.svcDone.textContent = items.length ? 'Listo' : 'Cerrar';
       els.svcChange.disabled = frozen();
       els.svcChips.replaceChildren();
       items.forEach(function (x) {
