@@ -154,7 +154,39 @@
     return { ok: true, location_id: loc, lines: lines };
   }
 
-  var api = { autoKitPlan: autoKitPlan, AUTO_REASON: AUTO_REASON, finishEvents: finishEvents, forecast: forecast, yieldPerContainer: yieldPerContainer, FORECAST_DAYS: FORECAST_DAYS, FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
+  // ── Fase 5: conteo rápido semanal ─────────────────────────────────────────────────────────────────
+  // Una cifra por producto («cuántas hay ahora»). Solo productos sin lote ni caducidad; el instrumental y lo que se cuenta con lote van en el conteo completo.
+  var COUNT_EVERY_DAYS = 7;
+  function quickCountRows(o) {
+    var items = (o && o.items) || [], lots = (o && o.lots) || [], loc = o && o.locationId, out = [];
+    items.forEach(function (it) {
+      if (!it || it.active === false || it.usage_mode === 'tool' || it.track_lot || it.track_expiry || it.track_serial) return;
+      var row = lots.filter(function (r) { return r.item_id === it.id && r.location_id === loc && !r.lot_id; })[0];
+      if (!row) return;
+      out.push({ item_id: it.id, name: it.name, mode: it.usage_mode || 'piece', system: num(row.on_hand) });
+    });
+    out.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'es'); });
+    return out;
+  }
+  // Líneas para smyl_post_inventory_count: solo lo que cambió respecto al sistema; vacío = no se cuenta.
+  function quickCountLines(rows, counts) {
+    var lines = [];
+    (rows || []).forEach(function (r) {
+      var n = parseCount(counts && counts[r.item_id]);
+      if (n == null || !Number.isFinite(n) || n < 0 || Math.abs(n - r.system) < 0.0005) return;
+      lines.push({ item_id: r.item_id, lot_id: null, counted: n, expected: r.system });
+    });
+    return lines;
+  }
+  function countDue(lastAt, now) {
+    var t = lastAt ? Date.parse(lastAt) : NaN, base = now == null ? Date.now() : now;
+    if (!Number.isFinite(t)) return { due: true, never: true, days: null };
+    var days = Math.floor((base - t) / 86400000);
+    return { due: days >= COUNT_EVERY_DAYS, never: false, days: days };
+  }
+  function countDueText(d) { return d.never ? 'Aún no has contado tu inventario.' : d.days <= 0 ? 'Contaste hoy.' : d.days === 1 ? 'Contaste ayer.' : 'Hace ' + d.days + ' días que no cuentas.'; }
+
+  var api = { quickCountRows: quickCountRows, quickCountLines: quickCountLines, countDue: countDue, countDueText: countDueText, COUNT_EVERY_DAYS: COUNT_EVERY_DAYS, autoKitPlan: autoKitPlan, AUTO_REASON: AUTO_REASON, finishEvents: finishEvents, forecast: forecast, yieldPerContainer: yieldPerContainer, FORECAST_DAYS: FORECAST_DAYS, FINISH_REASON: FINISH_REASON, DEPLETED_REASON: DEPLETED_REASON, totalOnHand: totalOnHand, pickStockRow: pickStockRow, pickLot: pickLot, zeroLines: zeroLines, quedanText: quedanText, MODES: MODES, CATEGORIES: CATEGORIES, STARTER: STARTER, suggestMode: suggestMode, modeInfo: modeInfo, unitFor: unitFor, targetFor: targetFor, parseCount: parseCount, norm: norm };
   if (typeof document === 'undefined') return api;
 
   // ───────────────────────── Pantalla ─────────────────────────

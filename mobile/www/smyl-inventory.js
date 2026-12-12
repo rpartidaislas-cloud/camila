@@ -566,7 +566,7 @@
     document.getElementById('inventory-new-movement').hidden=!(state.canAdjust || state.canManage);
     document.getElementById('inventory-use-material').hidden=!state.canConsume;
     document.getElementById('inventory-new-order').hidden=!state.canPurchase;
-    const count=document.getElementById('inventory-count'); count.hidden=!state.canAdjust; count.onclick=openCount;
+    const count=document.getElementById('inventory-count'); count.hidden=!state.canAdjust; count.onclick=openCount; const quick=document.getElementById('inventory-quick-count'); if(quick){quick.hidden=!state.canAdjust||!window.SmylInventorySimple; quick.onclick=openQuickCount;}
     if(window.SmylInventoryRouting) window.SmylInventoryRouting.renderActions();
   }
   function sk(k,o){return window.SmylSkeleton?window.SmylSkeleton.html(k,o):'<p>'+((o&&o.label)||'Cargando…')+'</p>';}
@@ -602,7 +602,7 @@
       var details=await Promise.all([state.orders.length?q(window.sb.from('smyl_purchase_order_lines').select('*').eq('tenant_id',state.tenant).in('purchase_order_id',state.orders.map(function(x){return x.id;}))):Promise.resolve([]),state.movements.length?q(window.sb.from('smyl_inventory_movement_lines').select('*').eq('tenant_id',state.tenant).in('movement_id',state.movements.map(function(x){return x.id;}))):Promise.resolve([])]);
       state.orderLines=details[0]||[];state.movementLines=details[1]||[];try{state.lastMoves=await rpc('smyl_inventory_last_movements',{p_location_id:null})||[];}catch(e){state.lastMoves=[];}await ensurePatients();await loadPendingMaterial();
       if(!state.locations.some(function(l){return l.id===state.location&&l.active;}))state.location='';
-      if(window.SmylInventoryProcurement)await window.SmylInventoryProcurement.load();state.loaded=true;render();notify('');loadHistory(true);warmForecast();
+      if(window.SmylInventoryProcurement)await window.SmylInventoryProcurement.load();state.loaded=true;render();notify('');loadHistory(true);warmForecast();renderWeekly();
     }catch(e){loadingSkeleton(false);state.loadError=error(e);if(!state.loaded)renderLoadError(state.loadError);notify('No se pudo cargar inventario: '+error(e),'error');}finally{state.loading=false;var page=document.getElementById('p-inventario');if(page)page.setAttribute('aria-busy','false');}
   }
   async function reload(message){state.loaded=false;await load(true);if(message)notify(message,'success');}
@@ -993,6 +993,59 @@
     });
     async function baselineKeep(loc){try{var fresh=await rpc('smyl_inventory_lot_stock',{p_location_id:loc})||[];state.lots=state.lots.filter(function(r){return r.location_id!==loc;}).concat(fresh);}catch(x){}paint();}
   }
+  // Fase 5: conteo rápido semanal. Una cifra por producto; las diferencias se guardan juntas con el conteo físico de siempre.
+  function countKey(){return 'smyl-inventory-quick-count-'+(window.tenantId||'');}
+  function localCountAt(){try{return localStorage.getItem(countKey())||'';}catch(e){return '';}}
+  function rememberCount(){try{localStorage.setItem(countKey(),new Date().toISOString());}catch(e){}}
+  async function lastCountAt(){
+    var best=localCountAt();
+    try{var rows=await rpc('smyl_inventory_movements_page',{p_search:'Conteo',p_types:null,p_location_id:null,p_item_id:null,p_patient_id:null,p_from:null,p_to:null,p_limit:5,p_offset:0})||[];
+      rows.forEach(function(m){if(!m.reversed&&/^Conteo/.test(m.reason||'')&&m.occurred_at&&(!best||Date.parse(m.occurred_at)>Date.parse(best)))best=m.occurred_at;});}catch(e){}
+    return best;
+  }
+  async function renderWeekly(){
+    var host=document.getElementById('inventory-weekly'),S=window.SmylInventorySimple;if(!host)return;
+    if(!S||!state.canAdjust||!state.loaded||!state.items.some(function(i){return i.active&&i.usage_mode!=='tool';})){host.innerHTML='';return;}
+    var at=await lastCountAt(),d=S.countDue(at);
+    if(!d.due){host.innerHTML='';return;}
+    host.innerHTML='<section class="inventory-weekly" role="status"><div><b>Toca contar tu inventario</b><span>'+esc(S.countDueText(d))+' Toma un par de minutos y mantiene los avisos al día.</span></div><button type="button" class="btn btn-primary" data-quick-count>Contar ahora</button></section>';
+    host.querySelector('[data-quick-count]').onclick=openQuickCount;
+  }
+  function openQuickCount(){
+    var S=window.SmylInventorySimple,locs=state.locations.filter(function(x){return x.active!==false;});
+    if(!S||!locs.length){notify('Primero crea un almacén.','error');return;}
+    var d=dialog('<form class="inventory-order-form inventory-quick"><h2>Conteo rápido</h2><p>Escribe cuántas hay ahora de cada producto. Lo que dejes vacío no se modifica.</p>'+(locs.length>1?'<label>Ubicación<select name="loc">'+options(locs,'name',state.location||locs[0].id)+'</select></label>':'<input type="hidden" name="loc" value="'+esc(locs[0].id)+'">')+'<div data-quick-rows role="status">Preparando el conteo con las existencias actuales…</div><div class="inventory-actions"><button type="button" class="btn btn-secondary" data-same hidden>Todo está igual</button><button type="button" data-close>Cancelar</button><button class="btn btn-primary" type="submit" disabled>Guardar conteo</button></div></form>'),form=d.querySelector('form'),host=d.querySelector('[data-quick-rows]'),rows=[],counts={},scope=newScope('quickcount'),submit=form.querySelector('[type=submit]'),same=form.querySelector('[data-same]');
+    function paint(){
+      host.removeAttribute('role');
+      host.innerHTML=rows.length?rows.map(function(r){var m=S.modeInfo(r.mode);return '<label class="inventory-quick-row"><span><b>'+esc(r.name)+'</b><small>Sistema: '+fmt(r.system)+' '+esc(m.counted)+'</small></span><input type="text" inputmode="decimal" data-i="'+esc(r.item_id)+'" value="'+esc(counts[r.item_id]==null?'':counts[r.item_id])+'" aria-label="Hay ahora de '+esc(r.name)+'" placeholder="'+fmt(r.system)+'"></label>';}).join(''):'<p>No hay productos para contar aquí. Los que se cuentan por lote o caducidad usan «Conteo físico».</p>';
+      submit.disabled=!rows.length;same.hidden=!rows.length;
+      host.querySelectorAll('input[data-i]').forEach(function(i){i.oninput=function(){counts[i.dataset.i]=i.value;};});
+    }
+    async function baseline(){
+      var loc=form.elements.loc.value;counts={};rows=[];submit.disabled=true;host.textContent='Preparando el conteo con las existencias actuales…';
+      try{var fresh=await rpc('smyl_inventory_lot_stock',{p_location_id:loc})||[];state.lots=state.lots.filter(function(r){return r.location_id!==loc;}).concat(fresh);}catch(err){notify('No se pudo actualizar la existencia: '+error(err),'error');}
+      rows=S.quickCountRows({items:state.items,lots:state.lots,locationId:loc});paint();
+    }
+    if(form.elements.loc.tagName==='SELECT')form.elements.loc.onchange=baseline;
+    same.onclick=function(){rows.forEach(function(r){counts[r.item_id]=String(r.system);});paint();};
+    baseline();
+    form.onsubmit=once(form,async function(){
+      var loc=form.elements.loc.value,bad=rows.filter(function(r){var n=S.parseCount(counts[r.item_id]);return n!==null&&!Number.isFinite(n);});
+      if(bad.length){notify('Revisa «'+bad[0].name+'»: escribe solo un número.','error');return;}
+      var typed=rows.filter(function(r){return S.parseCount(counts[r.item_id])!==null;}).length;
+      if(!typed){notify('Escribe al menos una cantidad, o usa «Todo está igual».','error');return;}
+      var lines=S.quickCountLines(rows,counts);
+      if(!lines.length){rememberCount();close();state.weeklyDone=true;renderWeekly();notify('Todo coincide con el sistema. Conteo anotado.','info');return;}
+      if(!await confirmAction({title:'¿Registrar '+lines.length+(lines.length===1?' diferencia':' diferencias')+'?',text:'Los ajustes se guardan juntos y quedan en el libro de movimientos; no se pueden editar.',confirm:'Guardar conteo',cancel:'Volver'}))return;
+      var params={p_location_id:loc,p_lines:lines,p_reason:'Conteo rápido '+new Date().toISOString().slice(0,10)},sig=JSON.stringify(params),op;
+      try{op=await resolveIdentity(scope,sig);}catch(err){if(err&&err.code==='already_done'){close();await reload(err.message);return;}throw err;}
+      try{var r=await rpc('smyl_post_inventory_count',Object.assign({p_id:op.id,p_idempotency_key:op.key},params));release(scope);rememberCount();close();await reload(r&&r.replayed?'Este conteo ya estaba registrado.':'Conteo registrado: '+r.adjustments+(r.adjustments===1?' ajuste.':' ajustes.'));}
+      catch(err){
+        if(err&&(err.code==='40001'||err.hint==='count_conflict')){release(scope);await baseline();notify('El inventario cambió mientras contabas. Nada se guardó; vuelve a contar.','error');return;}
+        if(ambiguous(err)){op.unresolved=true;if(await operationFound(op.key)){release(scope);rememberCount();close();await reload('El conteo sí se registró. No se repitió ningún ajuste.');return;}notify('No pudimos confirmar si se guardó. Pulsa «Guardar conteo» otra vez: no se duplicará.','error');return;}
+        notify(error(err),'error');}
+    });
+  }
   function openOrder(opts){if(window.SmylInventoryProcurement)return window.SmylInventoryProcurement.openPurchase(opts);
     opts=opts||{};
     var suppliers=function(){return state.suppliers.filter(function(x){return x.active;});},
@@ -1071,7 +1124,7 @@
             <button data-section="catalog">Administrar catálogo</button><button data-section="costs">Costos y uso</button><button type="button" data-starter-menu data-admin-only hidden>Productos típicos</button>
           </div></details><button type="button" class="btn btn-primary" id="inventory-create-product" hidden>Agregar producto</button></div>
         </div>
-        <div id="inventory-context" class="inventory-context" aria-live="polite"></div><div id="inventory-readiness"></div>
+        <div id="inventory-context" class="inventory-context" aria-live="polite"></div><div id="inventory-readiness"></div><div id="inventory-weekly"></div>
         <div class="inventory-toolbar"><input id="inventory-search" type="search" placeholder="Buscar producto o código" aria-label="Buscar producto o código">
           <select id="inventory-location" aria-label="Filtrar ubicación"><option value="">Todas las ubicaciones</option></select></div>
         <div class="inventory-stock-filters" role="group" aria-label="Filtrar productos">
@@ -1086,7 +1139,7 @@
         <button class="btn btn-primary" id="inventory-new-order" hidden>Preparar pedido</button></div><div id="inventory-orders" class="inventory-order-list"></div></section>
       <section data-inventory-panel="suppliers" hidden><article class="inventory-card"><div class="inventory-section-title"><h2>Proveedores</h2><button id="inventory-add-supplier" hidden>Agregar proveedor</button></div><div id="inventory-suppliers" class="inventory-simple-list"></div></article></section>
       <section data-inventory-panel="movements" hidden><div class="inventory-section-title"><h2>Libro de movimientos</h2><div class="inventory-actions">
-        <button type="button" id="inventory-count" hidden>Conteo físico</button><button type="button" id="inventory-new-movement" hidden>Otros movimientos</button>
+        <button type="button" id="inventory-quick-count" hidden>Conteo rápido</button><button type="button" id="inventory-count" hidden>Conteo físico</button><button type="button" id="inventory-new-movement" hidden>Otros movimientos</button>
         <button class="btn btn-primary" id="inventory-use-material">Registrar uso de material</button></div></div><div class="inventory-history-filters" role="search" aria-label="Buscar en el historial">
           <label class="inventory-history-search"><span>Buscar</span><input id="inventory-history-q" type="search" placeholder="Producto, lote, serie o motivo" autocomplete="off"></label>
           <label><span>Tipo</span><select id="inventory-history-type"><option value="">Todos</option><option value="receipt">Recepciones</option><option value="consumption">Consumos</option><option value="transfer">Traslados</option><option value="waste">Mermas</option><option value="adjustment_in">Ajustes de entrada</option><option value="adjustment_out">Ajustes de salida</option><option value="reversal">Correcciones</option></select></label>

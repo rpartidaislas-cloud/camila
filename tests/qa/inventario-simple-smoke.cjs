@@ -169,6 +169,39 @@ server.listen(0, '127.0.0.1', async () => {
     await pg.screenshot({ path: path.join(shots, 'inventario-descuento-automatico-celular.png') });
     await pg.close();
   }
+  // Fase 5: conteo rápido semanal (aviso, una cifra por producto, solo diferencias).
+  for (const [name, w, h] of [['escritorio', 1280, 900], ['celular', 390, 844]]) {
+    const pg = await b.newPage({ viewport: { width: w, height: h } }); const errs = [];
+    pg.on('pageerror', e => errs.push(e.message.slice(0, 200)));
+    await pg.goto(`http://127.0.0.1:${server.address().port}/tests/fixtures/smyl-inventory-simple-preview.html`);
+    await pg.waitForFunction(() => document.querySelector('#p-inventario')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+    await pg.evaluate(async () => {
+      const db = window.__inventoryDB, loc = db.smyl_inventory_locations[0]; db.smyl_inventory_locations = [loc];
+      const item = db.smyl_inventory_items.find(i => /Guantes/.test(i.name)), real = window.sb.rpc.bind(window.sb);
+      window.sb.rpc = async (n, p) => { const r = await real(n, p); return n === 'smyl_inventory_lot_stock' && Array.isArray(r.data) ? { data: r.data.concat([{ location_id: loc.id, item_id: item.id, lot_id: null, lot_code: '', serial_number: '', expires_on: null, on_hand: 80 }]), error: null } : r; };
+      await window.SmylInventory.reload();
+    });
+    await pg.waitForSelector('#inventory-weekly [data-quick-count]', { timeout: 8000 }).catch(() => {});
+    const banner = await pg.evaluate(() => (document.querySelector('#inventory-weekly') || {}).innerText || '');
+    check(/Toca contar tu inventario/.test(banner) && /Aún no has contado/.test(banner), `conteo rápido (${name}): avisa que toca contar «${banner.replace(/\s+/g, ' ').slice(0, 80)}»`);
+    await pg.screenshot({ path: path.join(shots, `inventario-conteo-aviso-${name}.png`) });
+    await pg.click('#inventory-weekly [data-quick-count]'); await pg.waitForSelector('#inventory-dialog .inventory-quick-row', { timeout: 8000 }).catch(() => {});
+    const nrows = await pg.evaluate(() => document.querySelectorAll('#inventory-dialog .inventory-quick-row').length);
+    check(nrows >= 1, `conteo rápido (${name}): una cifra por producto (${nrows})`);
+    await pg.screenshot({ path: path.join(shots, `inventario-conteo-rapido-${name}.png`) });
+    await pg.evaluate(() => window.__inventoryCalls.splice(0));
+    await pg.fill('#inventory-dialog .inventory-quick-row input', '77');
+    await pg.click('#inventory-dialog button[type=submit]');
+    await pg.waitForSelector('#inventory-confirm[open] [data-confirm-yes]', { timeout: 8000 }).catch(() => {});
+    await pg.click('#inventory-confirm [data-confirm-yes]').catch(() => {});
+    await pg.waitForFunction(() => window.__inventoryCalls.some(c => c.rpc === 'smyl_post_inventory_count'), null, { timeout: 8000 }).catch(() => {});
+    const call = await pg.evaluate(() => (window.__inventoryCalls.find(c => c.rpc === 'smyl_post_inventory_count') || {}).args || null);
+    check(!!call && call.p_lines.length === 1 && call.p_lines[0].counted === 77 && /^Conteo rápido /.test(call.p_reason), `conteo rápido (${name}): guarda solo la diferencia ${JSON.stringify(call && call.p_lines)}`);
+    await pg.waitForFunction(() => !document.querySelector('#inventory-weekly [data-quick-count]'), null, { timeout: 8000 }).catch(() => {});
+    check(await pg.evaluate(() => !document.querySelector('#inventory-weekly [data-quick-count]')), `conteo rápido (${name}): el aviso desaparece al contar`);
+    check(!errs.filter(e => !/ERR_FAILED/.test(e)).length, `conteo rápido (${name}): sin errores de página ${JSON.stringify(errs.slice(0, 2))}`);
+    await pg.close();
+  }
   await b.close(); server.close();
   console.log(failures ? failures + ' falla(s)' : 'Todo bien');
   process.exit(failures ? 1 : 0);

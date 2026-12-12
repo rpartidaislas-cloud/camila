@@ -607,3 +607,11 @@ body.smyl-ui-governed .contenido .inventory-order-line .inventory-money input{bo
 .inventory-ficha-forecast h3 { margin: 0 0 2px; font-size: 13px; color: #7a4b00; }
 .inventory-ficha-forecast strong { font-size: 16px; color: #16243a; }
 .inventory-ficha-forecast small { color: #526477; font-size: 13px; line-height: 1.4; }
+
+.inventory-weekly{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--smyl-ui-line,#dbe4ec);border-left:4px solid var(--smyl-ui-accent,#1b2477);border-radius:14px;background:var(--smyl-ui-surface,#fff)}
+.inventory-weekly>div{display:grid;gap:2px;min-width:0;flex:1 1 220px}
+.inventory-weekly span{color:var(--smyl-ui-muted,#5b6b7a);font-size:.92rem}
+.inventory-quick-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--smyl-ui-line,#e3eaf0)}
+.inventory-quick-row>span{display:grid;gap:2px;min-width:0}
+.inventory-quick-row small{color:var(--smyl-ui-muted,#5b6b7a)}
+.inventory-quick-row input{width:96px;min-height:44px;text-align:right;font-size:1rem}

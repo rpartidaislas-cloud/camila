@@ -1,3 +1,15 @@
+## 2026-12-12 — Claude — Inventario simple, fase 5: conteo rápido semanal (sin SQL)
+
+- **Pedido de Ricardo:** «adelante con el conteo rápido semanal».
+- **Qué hace** (`smyl-inventory-simple.js` v5: `quickCountRows`, `quickCountLines`, `countDue`; `smyl-inventory.js` v30: `renderWeekly`, `openQuickCount`; `smyl-inventory.css` v21):
+  - Botón «Conteo rápido» junto a «Conteo físico» y, si pasaron 7 días o nunca se ha contado, un aviso «Toca contar tu inventario» con «Contar ahora» (solo quien puede ajustar).
+  - Una cifra por producto («Hay ahora»); vacío = no se toca; «Todo está igual» llena con lo del sistema. Solo productos activos sin lote/caducidad/serie y que no son instrumental; los demás siguen en «Conteo físico».
+  - Guarda solo las diferencias con `smyl_post_inventory_count` (el mismo RPC del conteo físico: mismas reglas, ajuste atómico, conflicto 40001 si alguien movió inventario, clave de idempotencia). Motivo «Conteo rápido AAAA-MM-DD».
+  - «Última vez que se contó» = el movimiento más reciente cuyo motivo empieza con «Conteo» (servidor) o la marca de este navegador (cuando no hubo diferencias y por eso no se creó movimiento).
+- `CACHE_VERSION` `-inventario-conteo-v20`; pruebas: `tests/inventario-simple.test.mjs` (15), humo `tests/qa/inventario-simple-smoke.cjs` (aviso, conteo y guardado en escritorio y celular), pruebas de versión ampliadas (`dental-inventory-stage4`, `inventory-operations-professional-stage6`).
+- **No probado:** contra Supabase real; el RPC `smyl_post_inventory_count` con un rol sin ajuste (lo rechaza el servidor, no se probó aquí); clínicas con muchos productos (la lista no está paginada); recordatorio fuera de la pantalla de Inventario (no hay notificación push).
+- **Queda:** recordatorio fuera de Inventario (Consultorio / aviso), descuento automático del kit con varias ubicaciones.
+
 ## 2026-12-12 — Claude — Ficha: aviso «MILA tiene respuestas sin pasar al expediente» (SQL a aplicar a mano)
 
 - **Problema:** al aceptar una entrevista inicial, las respuestas de salud quedan 30 días en `smyl_interview_intakes.answers` y solo llegaban a la historia si alguien tocaba «Revisar historia con estas respuestas» en la lista de entrevistas. Quien entraba por «Abrir ficha» veía Historia «versión 0», todo «por confirmar», y las respuestas se perdían a los 30 días.

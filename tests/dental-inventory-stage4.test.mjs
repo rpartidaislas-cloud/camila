@@ -59,8 +59,8 @@ test('browser can manage catalog but cannot write ledger or purchases directly',
 });
 
 test('inventory interface covers stock, movements, purchasing and configuration', () => {
-  assert.match(app, /smyl-inventory\.css\?v=20/);
-  assert.match(app, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
+  assert.match(app, /smyl-inventory\.css\?v=21/);
+  assert.match(app, /smyl-inventory\.js\?v=(?:[6-9]|[1-9][0-9])/);
   assert.match(script, /data-inventory-tab="stock" aria-selected="true">Productos/);
   assert.match(script, /Libro de movimientos/);
   assert.match(script, /Órdenes y recepciones/);
@@ -77,8 +77,8 @@ test('web, mobile and offline inventory assets stay in lockstep', () => {
   assert.equal(script, read('../mobile/www/smyl-inventory.js'));
   assert.equal(styles, read('../mobile/www/smyl-inventory.css'));
 assert.match(worker, /smyl-v263-lana-connection-recovery/);
-  assert.match(worker, /smyl-inventory\.js\?v=(?:[6-9]|[12][0-9])/);
-  assert.match(worker, /smyl-inventory\.css\?v=20/);
+  assert.match(worker, /smyl-inventory\.js\?v=(?:[6-9]|[1-9][0-9])/);
+  assert.match(worker, /smyl-inventory\.css\?v=21/);
 });
 
 test('clinical consumption can start from a patient appointment with context prefilled', () => {

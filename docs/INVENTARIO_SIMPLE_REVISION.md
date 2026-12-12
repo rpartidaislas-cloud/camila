@@ -128,3 +128,8 @@ Hecha (sin SQL): aviso «Se acaba en unas N semanas» en la lista (solo cuando f
 ## Estado de la fase 4
 
 Hecha (sin SQL): descuento automático del kit al terminar la cita (solo piezas que se gastan completas, una ubicación, existencia suficiente; con «Deshacer») y preparación guiada de 2 pasos. Pendiente: conteo rápido semanal con recordatorio y descuento con varias ubicaciones.
+
+
+## Estado de la fase 5
+
+Hecho (sin SQL): conteo rápido semanal con aviso a los 7 días, una cifra por producto y guardado solo de diferencias. Pendiente: recordatorio fuera de Inventario.

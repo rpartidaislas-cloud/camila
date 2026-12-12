@@ -64,9 +64,9 @@ test('el alta usa el formulario completo dentro de «Más opciones», manda usag
 
 test('el módulo se publica antes que el inventario en web, móvil y PWA, con copias idénticas', () => {
   for (const f of ['app.html', 'mobile/www/app.html']) {
-    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=4"><\/script>\s*<script defer src="smyl-inventory\.js\?v=29"><\/script>/, f);
+    assert.match(read(f), /<script defer src="smyl-inventory-simple\.js\?v=5"><\/script>\s*<script defer src="smyl-inventory\.js\?v=30"><\/script>/, f);
   }
-  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=4'/, f);
+  for (const f of ['sw.js', 'mobile/www/sw.js']) assert.match(read(f), /'\/camila\/smyl-inventory-simple\.js\?v=5'/, f);
   assert.match(read('mobile/scripts/sync-web.js'), /smyl-inventory-simple\.js/);
   for (const f of ['smyl-inventory-simple.js', 'smyl-inventory.js', 'smyl-inventory.css', 'sw.js', 'app.html']) assert.equal(read(f), read('mobile/www/' + f), f);
 });
@@ -188,4 +188,37 @@ test('fase 4: cableado del descuento automático, la preparación en 2 pasos y e
   assert.doesNotMatch(ux, /key: 'minimums'|key: 'suppliers'/);
   assert.match(ux, /locs\.length \? \[\] : \[/);
   assert.match(js, /locs\.length===1\?locs\[0\]\.id/);
+});
+
+test('fase 5: el conteo rápido pide una cifra por producto sin lote y solo guarda diferencias', () => {
+  const items = [
+    { id: 'a', name: 'Guantes', usage_mode: 'piece', active: true }, { id: 'b', name: 'Anestesia', usage_mode: 'piece', active: true },
+    { id: 'c', name: 'Resina', usage_mode: 'container', active: true, track_lot: true }, { id: 'd', name: 'Fresa', usage_mode: 'tool', active: true },
+    { id: 'e', name: 'Viejo', usage_mode: 'piece', active: false }, { id: 'f', name: 'Adhesivo', usage_mode: 'container', active: true }
+  ];
+  const lots = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ item_id: id, location_id: 'L1', lot_id: id === 'c' ? 'lote1' : null, on_hand: i + 1 }))
+    .concat([{ item_id: 'a', location_id: 'L2', lot_id: null, on_hand: 99 }]);
+  const rows = S.quickCountRows({ items, lots, locationId: 'L1' });
+  assert.deepEqual(rows.map(r => r.item_id), ['f', 'b', 'a'].sort((x, y) => ({ a: 'Guantes', b: 'Anestesia', f: 'Adhesivo' }[x]).localeCompare({ a: 'Guantes', b: 'Anestesia', f: 'Adhesivo' }[y], 'es')), 'sin lote, sin instrumental ni inactivos, en orden alfabético');
+  assert.equal(rows.find(r => r.item_id === 'a').system, 1, 'solo la ubicación elegida');
+  const lines = S.quickCountLines(rows, { a: '1', b: '5', f: '', zz: '3' });
+  assert.deepEqual(lines, [{ item_id: 'b', lot_id: null, counted: 5, expected: 2 }], 'igual o vacío no genera ajuste');
+  assert.deepEqual(S.quickCountLines(rows, { a: '2,5' }).map(l => l.counted), [2.5]);
+  assert.deepEqual(S.quickCountLines(rows, { a: 'abc', b: '-1' }), [], 'texto o negativo no se guardan');
+  const day = 86400000, now = Date.parse('2026-12-12T12:00:00Z');
+  assert.deepEqual(S.countDue(null, now), { due: true, never: true, days: null });
+  assert.equal(S.countDue(new Date(now - 6 * day).toISOString(), now).due, false);
+  assert.equal(S.countDue(new Date(now - 7 * day).toISOString(), now).due, true);
+  assert.match(S.countDueText(S.countDue(new Date(now - 9 * day).toISOString(), now)), /Hace 9 días/);
+  assert.match(S.countDueText(S.countDue(null, now)), /Aún no/);
+});
+
+test('fase 5: cableado del conteo rápido semanal', () => {
+  const js = read('smyl-inventory.js');
+  assert.match(js, /id="inventory-weekly"/);
+  assert.match(js, /warmForecast\(\);renderWeekly\(\);/);
+  assert.match(js, /rpc\('smyl_post_inventory_count',Object\.assign\(\{p_id:op\.id,p_idempotency_key:op\.key\},params\)\);release\(scope\);rememberCount\(\)/);
+  assert.match(js, /p_reason:'Conteo rápido '/);
+  assert.match(js, /quick\.hidden=!state\.canAdjust/);
+  assert.match(js, /if\(!S\|\|!state\.canAdjust\|\|!state\.loaded/);
 });
