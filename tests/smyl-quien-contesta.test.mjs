@@ -114,7 +114,7 @@ test('buildVoiceInstructions: la sección de «quien contesta» solo aparece si 
 });
 
 test('interpretTranscript: avisa al intérprete quién respondió solo cuando no fue la persona paciente', async () => {
-  const bodyOf = async (inf) => { const n = fakeFetch(); await interpretTranscript(n.f, CFG, TRANSCRIPT, inf); return JSON.parse(n.sent[0].init.body).input[1].content[0].text; };
+  const bodyOf = async (inf) => { const n = fakeFetch(); await interpretTranscript(n.f, CFG, TRANSCRIPT, { informant: inf }); return JSON.parse(n.sent[0].init.body).input[1].content[0].text; };
   const sin = await bodyOf(undefined);
   assert.match(sin, /^TRANSCRIPCIÓN:/);
   const con = await bodyOf(cleanInformant(INF));

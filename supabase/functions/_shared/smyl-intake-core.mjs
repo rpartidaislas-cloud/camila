@@ -11,7 +11,7 @@ import { buildFromForm, ALERT_TYPES, conditionEditsNote, cleanInformant } from "
 import { limpiarTextoVoz, contextoVoz } from "./mila-tts-core.mjs";
 import {
   VOICE_CONSENT_VERSION, REALTIME_PER_HOUR_PER_IP, MAX_SDP_CHARS, MAX_TURN_CHARS, MAX_ALERT_CHARS, MIN_PATIENT_CHARS,
-  voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretTranscript, reviewSections,
+  voiceAvailable, cleanText, tokenCount, buildVoiceInstructions, openRealtimeCall, interpretWithRetry, reviewSections,
 } from "./smyl-intake-voice.mjs";
 
 export const MAX_INTAKE_BYTES = 64 * 1024;
@@ -476,10 +476,16 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
   // Solo se interpreta si la PERSONA dijo algo (no basta con que haya hablado MILA).
   if (Number(e.patient_chars) >= MIN_PATIENT_CHARS) {
     try {
-      const out = await interpretTranscript(deps.fetch, cfg, transcript, informant);
+      // Hasta 2 intentos; cada fallo deja en el registro SOLO un código corto (nunca la transcripción ni datos de la persona).
+      const out = await interpretWithRetry(deps.fetch, cfg, transcript, { now: nowMs, informant, onFail: (n, reason) => { if (deps.logError) deps.logError("interpretación", `intento ${n}: ${reason}`); } });
       history = { ...out.history, updated_at: new Date(nowMs()).toISOString() };
       if (deps.logUsage) { try { await deps.logUsage({ tenantId: e.tenant_id, requestId: `smyl-intake-voice:${id}:${e.started_ms}-int`, model: cfg.extractModel, seconds: 0, usage: out.usage, outcome: "ok" }); } catch { /* solo medición */ } }
-    } catch { history = null; }
+    } catch (err) {
+      history = null;
+      if (deps.logError) deps.logError("interpretación", `sin resumen tras ${(err && err.reasons ? err.reasons.length : 1)} intento(s): ${(err && err.reason) || "error"}`);
+    }
+  } else if (deps.logError && transcript) {
+    deps.logError("interpretación", `no se interpretó: la persona dijo ${Number(e.patient_chars) || 0} caracteres (mínimo ${MIN_PATIENT_CHARS})`);
   }
   // La persona eligió enviar sin la etapa 2: se marca en el borrador. Solo el valor exacto; cualquier otro se ignora.
   if (body.stage2 === "skipped" && history) history.stage2 = "skipped";
@@ -495,7 +501,10 @@ async function manejarVoz(action, body, id, deviceHash, req, enlaceInvalido) {
     const w = await deps.rpc("smyl_interview_intake_voice_review", { p_id: id, p_device_hash: deviceHash, p_history: history });
     if (w && w.ok === false && w.reason === "no_voice") return fail(409, "No hay una conversación con MILA en curso.");
     if (!w || w.ok !== true) return await enlaceInvalido();
-    if (w.reviewing !== true) return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    if (w.reviewing !== true) {
+      if (deps.logError) deps.logError("interpretación", history ? "la base no guardó el resumen: ninguna respuesta útil" : "sin resumen: se abre el formulario");
+      return reply(502, { ok: false, fallback: "form", submitted: false, error: MSG_VOICE_FALLBACK });
+    }
     return reply(200, { ok: true, review: { sections: reviewSections(history) }, seconds });
   }
   const f = await deps.rpc("smyl_interview_intake_voice_finish", { p_id: id, p_device_hash: deviceHash, p_history: history });
