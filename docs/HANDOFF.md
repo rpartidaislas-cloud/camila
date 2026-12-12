@@ -10,6 +10,17 @@
 - **No probado:** contra el Supabase real, con datos reales de uso, ni en un celular real. El cálculo es una estimación, no una promesa.
 - **Queda (fase 4):** descontar el kit solo al completar una cita para productos «se gasta completo», conteo semanal rápido y reducir la preparación guiada de 5 a 2 pasos.
 
+## 2026-12-11 — Claude — «Agregar evidencia»: vista previa de cada archivo y tipo de radiografía en botones
+
+- **Pedido de Ricardo:** ver qué imagen se eligió antes de guardarla y elegir el tipo de radiografía con botones en vez de una lista.
+- **Cliente** (`smyl-evidence-center.js` v22, `.css` v15, `CACHE_VERSION` `-vista-previa-v1`; copiados a `mobile/www/`):
+  - Miniatura fija de 72x72 (también en celular) junto al nombre de cada imagen; el texto alternativo es «Vista previa de {nombre}» puesto como propiedad (no HTML). Un PDF muestra la etiqueta «PDF», sin miniatura.
+  - Las URL de vista previa se registran y se revocan en cada re-render, al quitar un archivo, al cambiar de tipo, al cerrar y al guardar. No se sube nada hasta «Guardar».
+  - Radiografía: el `<select>` pasa a un grupo `radiogroup` de botones (Periapical, Aleta de mordida, Panorámica; solo los que la integración habilita), con flechas para moverse, un solo botón en el orden de Tab y 44 px de alto. Se conserva la propuesta automática de panorámica (proporción > 1.8) y el mismo `subtype` en el payload. Fotografías y Documento siguen con su lista.
+- **Prueba nueva:** `tests/smyl-evidencia-vista-previa.test.mjs` (10 pruebas, jsdom, con `createObjectURL` simulado). Mutaciones en memoria: `sin_revocar`, `alt_innerhtml`, `chip_sin_subtype`, `sin_panoramica`, `miniatura_en_pdf`. Se actualizaron las 4 pruebas que fijan `?v=22` / `?v=15`.
+- **No se hizo, a propósito:** girar o corregir la orientación de la imagen, recortar, ni transcodificar (el original se guarda tal cual); tampoco una categoría sugerida automática, porque sugerirla a partir del contenido o la proporción de la imagen sería una lectura clínica que no corresponde a esta ventana y requeriría decisión del responsable clínico.
+- **No probado:** cámara y selector de archivos en un celular real, ni el aspecto en un navegador real (solo jsdom y las reglas CSS por texto).
+
 ## 2026-12-10 — Claude — Radiografía ligada a piezas al guardarla (SQL `20270203100000` aplicado en SMYL; verificación todo true)
 
 - **Pedido de Ricardo** (opción A): que una radiografía subida desde «Agregar evidencia» quede ligada a su pieza y salga en «Imágenes de esta zona».

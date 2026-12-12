@@ -927,7 +927,10 @@
     }
 
     releasePreview() {
-      (this.draft?.files || []).forEach(entry => { if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl); entry.previewUrl = ''; });
+      // Registro de miniaturas: se revoca todo lo creado (al re-renderizar, quitar, cerrar o guardar).
+      (this.previewUrls || []).forEach(url => { try { global.URL?.revokeObjectURL?.(url); } catch (_) { /* ya revocada */ } });
+      this.previewUrls = [];
+      (this.draft?.files || []).forEach(entry => { entry.previewUrl = ''; });
     }
 
     addFiles(fileList, errorNode) {
@@ -952,6 +955,7 @@
     renderAdd() {
       const modality = this.draft.modality, category = categoryById(modality), isRadiograph = modality === 'radiograph_2d';
       const keepScroll = this.dialog.querySelector('.sec-dialog-body')?.scrollTop || 0;
+      this.releasePreview();
       this.dialog.replaceChildren();
       const head = element('header', 'sec-dialog-head');
       const title = element('div');
@@ -1009,46 +1013,83 @@
         const item = element('li', 'sec-quick-file');
         const thumb = element('span', 'sec-quick-thumb');
         if (entry.file.type?.startsWith('image/') && global.URL?.createObjectURL) {
-          if (!entry.previewUrl) entry.previewUrl = global.URL.createObjectURL(entry.file);
+          entry.previewUrl = global.URL.createObjectURL(entry.file);
+          (this.previewUrls ||= []).push(entry.previewUrl);
           const image = element('img');
           image.src = entry.previewUrl;
-          image.alt = '';
+          image.alt = `Vista previa de ${entry.file.name || 'archivo'}`;
           image.addEventListener('load', () => {
             // Una radiografía muy ancha casi siempre es panorámica: se propone, la persona puede cambiarlo.
             if (isRadiograph && entry.auto && image.naturalHeight && image.naturalWidth / image.naturalHeight > 1.8 && this.quickTypes(modality).some(([id]) => id === 'panoramic')) {
               entry.subtype = 'panoramic';
               const select = item.querySelector('select');
               if (select) select.value = 'panoramic';
+              item.querySelectorAll('.sec-quick-radio').forEach(chip => { chip.setAttribute('aria-checked', String(chip.dataset.type === 'panoramic')); chip.tabIndex = chip.dataset.type === 'panoramic' ? 0 : -1; });
             }
           }, { once: true });
           thumb.append(image);
+        } else if (/pdf/i.test(entry.file.type || '') || /\.pdf$/i.test(entry.file.name || '')) {
+          thumb.append(element('span', 'sec-quick-thumb-label', 'PDF'));
         } else thumb.append(icon(category.icon));
         const meta = element('span', 'sec-quick-meta');
         meta.append(element('strong', '', entry.file.name || 'Archivo'), element('small', '', humanFileSize(entry.file.size)));
-        const select = element('select', 'sec-quick-type');
-        select.setAttribute('aria-label', `${isRadiograph ? 'Tipo de radiografía' : modality === 'photograph' ? 'Vista de la fotografía' : 'Tipo de documento'} de ${entry.file.name || 'archivo'}`);
-        const groups = new Map();
-        this.quickTypes(modality).forEach(([id, label]) => {
-          const group = modality === 'photograph' ? typeGroup(category, id) : '';
-          if (!groups.has(group)) groups.set(group, []);
-          groups.get(group).push(Object.assign(element('option', '', label), { value: id }));
-        });
-        groups.forEach((options, label) => {
-          if (!label) { options.forEach(option => select.append(option)); return; }
-          const optgroup = element('optgroup');
-          optgroup.label = label;
-          options.forEach(option => optgroup.append(option));
-          select.append(optgroup);
-        });
-        select.value = entry.subtype;
-        select.addEventListener('change', () => { entry.subtype = select.value; entry.auto = false; this.remember({ subtypes: { ...(this.remembered().subtypes || {}), [modality]: select.value } }); });
+        let typeControl;
+        const chipTypes = isRadiograph ? this.quickTypes(modality).filter(([id]) => ['periapical', 'bitewing', 'panoramic'].includes(id)) : [];
+        if (chipTypes.length) {
+          typeControl = element('div', 'sec-quick-radios');
+          typeControl.setAttribute('role', 'radiogroup');
+          typeControl.setAttribute('aria-label', `Tipo de radiografía de ${entry.file.name || 'archivo'}`);
+          const chips = [];
+          const choose = (id, focus) => {
+            entry.subtype = id; entry.auto = false;
+            this.remember({ subtypes: { ...(this.remembered().subtypes || {}), [modality]: id } });
+            chips.forEach(chip => { const on = chip.dataset.type === id; chip.setAttribute('aria-checked', String(on)); chip.tabIndex = on ? 0 : -1; if (on && focus) chip.focus(); });
+          };
+          chipTypes.forEach(([id, label], position) => {
+            const chip = element('button', 'sec-quick-radio', label);
+            chip.type = 'button';
+            chip.dataset.type = id;
+            chip.setAttribute('role', 'radio');
+            const on = entry.subtype === id;
+            chip.setAttribute('aria-checked', String(on));
+            chip.tabIndex = on || (!chipTypes.some(([value]) => value === entry.subtype) && position === 0) ? 0 : -1;
+            chip.addEventListener('click', () => choose(id, false));
+            chip.addEventListener('keydown', event => {
+              const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 })[event.key];
+              if (!step) return;
+              event.preventDefault();
+              choose(chipTypes[(position + step + chipTypes.length) % chipTypes.length][0], true);
+            });
+            chips.push(chip);
+            typeControl.append(chip);
+          });
+        } else {
+          const select = element('select', 'sec-quick-type');
+          select.setAttribute('aria-label', `${isRadiograph ? 'Tipo de radiografía' : modality === 'photograph' ? 'Vista de la fotografía' : 'Tipo de documento'} de ${entry.file.name || 'archivo'}`);
+          const groups = new Map();
+          this.quickTypes(modality).forEach(([id, label]) => {
+            const group = modality === 'photograph' ? typeGroup(category, id) : '';
+            if (!groups.has(group)) groups.set(group, []);
+            groups.get(group).push(Object.assign(element('option', '', label), { value: id }));
+          });
+          groups.forEach((options, label) => {
+            if (!label) { options.forEach(option => select.append(option)); return; }
+            const optgroup = element('optgroup');
+            optgroup.label = label;
+            options.forEach(option => optgroup.append(option));
+            select.append(optgroup);
+          });
+          select.value = entry.subtype;
+          select.addEventListener('change', () => { entry.subtype = select.value; entry.auto = false; this.remember({ subtypes: { ...(this.remembered().subtypes || {}), [modality]: select.value } }); });
+          typeControl = select;
+        }
         const remove = button('Quitar', 'sec-quick-remove', () => {
-          if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl);
+          this.releasePreview();
           this.draft.files = this.draft.files.filter(value => value !== entry);
           this.renderAdd();
         });
         remove.setAttribute('aria-label', `Quitar ${entry.file.name || 'archivo'}`);
-        item.append(thumb, meta, select, remove);
+        item.append(thumb, meta, typeControl, remove);
         if (entry.error) { item.dataset.failed = 'true'; item.append(element('p', 'sec-quick-file-error', entry.error)); }
         list.append(item);
       });
@@ -1201,7 +1242,7 @@
       this.dialog.dataset.busy = 'false';
       if (!failed.length) { this.closeAdd(); return; }
       // Lo que no se pudo guardar se queda en la lista, con su motivo, para reintentar sin volver a elegirlo.
-      this.draft.files.filter(entry => entry.saved).forEach(entry => { if (entry.previewUrl && global.URL?.revokeObjectURL) global.URL.revokeObjectURL(entry.previewUrl); });
+      this.releasePreview();
       this.draft.files = this.draft.files.filter(entry => !entry.saved);
       this.renderAdd();
       const target = this.dialog.querySelector('.sec-inline-error');
