@@ -1,3 +1,10 @@
+## 2026-12-12 — Claude — «Antes» de Consulta: la lista de servicios ya no se abre sola
+
+- **Qué:** sin servicio, la lista del catálogo queda cerrada y se ve el botón «Elegir servicio» (con «Cerrar» al abrirla); con el servicio de la cita se ve solo esa ficha («De la cita:») y la lista completa aparece al tocar «+ Otro servicio» («Listo» la cierra). Al elegir el primer servicio la lista se cierra sola.
+- **Cliente:** `smyl-protocol-checklist.js` (`paintServiceChips`) v32 en `app.html` y `sw.js`, `CACHE_VERSION` `-servicio-cerrado-v1`; copiados a `mobile/www/`.
+- **Pruebas:** nueva `tests/smyl-servicio-lista-cerrada.test.mjs` (jsdom, mutación `SMYL_MUTATE=lista_abierta_sin_servicio`). Actualizadas `smyl-protocolo-servicio-cargo`, `smyl-consulta-plantillas`, `smyl-consulta-prellenada` (primero tocan «Elegir servicio») y la versión en `smyl-consulta-registro`.
+- **No probado:** en un navegador real ni en celular; solo jsdom y Playwright con Supabase simulado.
+
 ## 2026-12-11 — Claude — «Agregar evidencia»: vista previa de cada archivo y tipo de radiografía en botones
 
 - **Pedido de Ricardo:** ver qué imagen se eligió antes de guardarla y elegir el tipo de radiografía con botones en vez de una lista.

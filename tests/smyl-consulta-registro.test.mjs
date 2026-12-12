@@ -252,6 +252,6 @@ test('anfitriones: la ficha y el consultorio pasan onOpenPlan; versiones y copia
   assert.match(read('smyl-consultorio.js'), /if \(typeof P\.context === 'function' && !P\.context\(window\.tenantId, patientId\)\) \{[^}]*setTimeout\(go, 150\); return; \}\s*var ok = false; try \{ ok = P\.open\(tab\);/);
   for (const f of ['smyl-protocol-checklist.js', 'smyl-protocol-checklist.css', 'smyl-patient-360.js', 'smyl-consultorio.js', 'app.html', 'sw.js']) assert.equal(read('mobile/www/' + f), read(f), f);
   const app = read('app.html'), sw = read('sw.js');
-  for (const a of ['smyl-protocol-checklist.js?v=31', 'smyl-protocol-checklist.css?v=21', 'smyl-patient-360.js?v=83', 'smyl-consultorio.js?v=29']) { assert.ok(app.includes(a), a); assert.ok(sw.includes(a), a); }
+  for (const a of ['smyl-protocol-checklist.js?v=32', 'smyl-protocol-checklist.css?v=21', 'smyl-patient-360.js?v=83', 'smyl-consultorio.js?v=29']) { assert.ok(app.includes(a), a); assert.ok(sw.includes(a), a); }
   assert.match(sw.split('\n')[2], /-resena-cotizar-v1(-[a-z0-9-]+)?';$/);
 });

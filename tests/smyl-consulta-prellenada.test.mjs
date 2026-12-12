@@ -102,7 +102,7 @@ test('«lo de siempre» no pisa lo que ya había (doctor o MILA) y sin defaults 
 test('cambiar de servicio: lo de siempre del anterior que no se tocó se quita, lo tocado pasa a Observaciones y se aplica lo del nuevo', { skip }, con(async (browser) => {
   const { page, errs } = await abrir(browser, 'defaults=1&servicio=' + encodeURIComponent('Limpieza dental'));
   await page.click('[data-stage="2"]'); await pick(page, 'placa', 'Abundante');   // el doctor tocó «Placa»
-  await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))'); await page.waitForTimeout(150);
+  await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-change'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))'); await page.waitForTimeout(150);
   const p = await proc(page);
   assert.equal(p.id, 'resina'); assert.equal(p.defaultsFrom, 's3');
   assert.equal(p.values.aislamiento, 'Absoluto'); assert.equal(p.values.color, 'A2');

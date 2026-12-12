@@ -325,14 +325,14 @@ test('al cambiar de servicio no se pierde nada: caras de resina → «Otro», zo
     // Limpieza con zona → Resina: la zona pasa a Observaciones (setProc vacía el sitio).
     ({ page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Limpieza dental') + '&confirmado=1'));
     await page.click('[data-blank="scope"]'); await page.click('.nt-opt:text-is("Arcada superior")');
-    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))');
+    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-change'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))');
     s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'resina'); assert.match(s.proc.values.observaciones, /Zona: Arcada superior/); assert.match(await page.textContent('.pc-msg'), /pasó a «Observaciones»/);
     await page.close();
     // Resina en pieza 36 → Limpieza: la pieza pasa a Observaciones (setProc la reemplaza por la zona).
     ({ page, errs } = await abrir(browser, 1100, 'servicio=' + encodeURIComponent('Resina clase II') + '&confirmado=1'));
     await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="36"]'); await page.keyboard.press('Escape');
     await pick(page, 'color', 'A2');
-    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Limpieza dental"))');
+    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-change'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Limpieza dental"))');
     s = await page.evaluate(() => window.__api.state()); assert.equal(s.proc.id, 'limpieza'); assert.match(s.proc.values.observaciones, /Pieza: 36/); assert.match(s.proc.values.observaciones, /Color: A2/);
     await page.close();
     // Texto largo: si no cabe, no se corta nada y el formato no cambia (se avisa).
@@ -375,14 +375,14 @@ test('el formato sigue al servicio aunque ya se haya tocado la nota: sin menú d
     await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); let e = await st(); assert.equal(e.id, 'otro'); assert.match(e.values.que, /Placa: Moderada/); assert.match(await page.textContent('.pc-msg'), /cambió con el servicio/);
     assert.equal(await page.inputValue('[data-que]'), e.values.que);
     // Servicio sin tipo declarado y sin pista en el nombre → «Otro»; «Extracción de muela» declara «extraccion» → plantilla de extracción.
-    assert.ok(await page.locator('.nt-svc-opt').count() > 0, 'sin servicio la lista queda abierta');
+    assert.equal(await page.locator('.nt-svc-opt').count(), 0, 'sin servicio la lista queda cerrada'); assert.equal(await page.textContent('.nt-svc-change'), 'Elegir servicio'); await page.click('.nt-svc-change'); assert.ok(await page.locator('.nt-svc-opt').count() > 0, 'al tocar «Elegir servicio» se abre la lista');
     await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Extracción de muela"))'); await page.waitForTimeout(100);
     e = await st(); assert.equal(e.id, 'extraccion'); assert.match(e.values.observaciones, /Placa: Moderada/);
     // Extracción «Quirúrgica» → ruta de cirugía (consentimiento y presión).
     await page.click('[data-stage="2"]'); await pick(page, 'tipo', 'Quirúrgica'); assert.equal(await page.evaluate(() => window.SmylProtocolChecklist.prefill(window.__api.state()).type), 'surgery');
     // Cambiar a Resina: la plantilla sigue al servicio y la pieza elegida se conserva.
     await page.click('[data-stage="2"]'); await page.click('[data-blank="teeth"]'); await page.click('.pc-map [data-tooth="38"]'); await page.keyboard.press('Escape');
-    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))');
+    await page.click('[data-stage="1"]'); await page.click('.pc-svc-chip'); await page.click('.nt-svc-change'); await page.click('.nt-svc-opt:has(.nt-opt-n:text-is("Resina clase II"))');
     e = await st(); assert.equal(e.id, 'resina'); assert.equal(await page.evaluate(() => window.__api.state().site.tooth), '38');
     assert.deepEqual(errs, []);
   } finally { await browser.close(); }
